@@ -1,4 +1,4 @@
-//! Runs the real binary to check `buddy level` on event logs written by hand.
+//! Runs the real binary to check `buddy level` on event logs written by hand, and `buddy --version`.
 
 use std::fs;
 use std::io;
@@ -56,6 +56,18 @@ fn session(kinds: &[&str]) -> TempDir {
     let lines = kinds.iter().enumerate();
     let lines = lines.map(|(i, kind)| line("a", "s", &i.to_string(), kind));
     home(&[("a", lines.collect())])
+}
+
+#[test]
+fn the_program_tells_its_version_under_its_own_name() {
+    let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success() && output.stderr.is_empty());
+    let expected = concat!("buddy ", env!("CARGO_PKG_VERSION"), "\n");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
 }
 
 #[test]

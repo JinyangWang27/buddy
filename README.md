@@ -22,10 +22,21 @@ Buddy is a triage tool for people who run several coding agents at once, and it 
 
 ## Try it
 
-You need a Rust toolchain and a truecolor terminal.
+You need a truecolor terminal and Rust 1.97 or later. Install the program from GitHub:
 
 ```sh
-cargo install --path .
+cargo install --git https://github.com/JinyangWang27/buddy
+```
+
+From a checkout, `cargo install --path .` does the same. The package is called `buddy-cli`, the command is `buddy`. `buddy --version` prints the version you have.
+
+If you installed Buddy before the package was renamed, cargo refuses to replace the old `buddy`. Remove it once, then install again:
+
+```sh
+cargo uninstall buddy
+```
+
+```sh
 buddy connect claude
 buddy watch
 ```
@@ -48,7 +59,7 @@ buddy watch
 | --- | --- |
 | macOS | In daily use, and tested in CI |
 | Linux | Tested in CI on Ubuntu, with stand-ins for Rex, tmux and cmux. Not yet tried in a live terminal, Rex or cmux. |
-| Windows | Not supported yet. It compiles, and CI tests the hook, the event log, the level, sync and the entries for Claude Code, which need Git Bash. Read about [what is missing](docs/architecture.md#windows). |
+| Windows | Not supported yet. It compiles with Rust 1.101 or later, and CI tests the hook, the event log, the level, sync and the entries for Claude Code, which need Git Bash. Read about [what is missing](docs/architecture.md#windows). |
 
 ### Inside Claude Code
 

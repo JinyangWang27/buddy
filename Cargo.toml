@@ -1,7 +1,22 @@
 [package]
-name = "buddy"
+name = "buddy-cli"
 version = "0.1.0"
 edition = "2024"
+# The oldest that was tried, on macOS. Windows needs 1.101, for one call in `src/background.rs`.
+rust-version = "1.97"
+description = "A terminal pet that shows which of your Claude Code and Codex sessions is waiting for you"
+license = "MIT"
+repository = "https://github.com/JinyangWang27/buddy"
+readme = "README.md"
+keywords = ["claude-code", "codex", "agents", "tui", "pet"]
+categories = ["command-line-utilities", "development-tools"]
+# What it takes to build and to read. The tests in `tests/` need the documentation and stay out.
+include = ["/src/**/*", "/README.md", "/LICENSE"]
+
+# `buddy` is taken on crates.io. Only the package has the longer name.
+[[bin]]
+name = "buddy"
+path = "src/main.rs"
 
 [dependencies]
 base64 = "0.22.1"
