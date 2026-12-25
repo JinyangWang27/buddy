@@ -38,7 +38,7 @@ The output of `cargo test` with stdout and stderr together, for one or several t
 - **`cargo test -- --list` and `--no-run`** are refused, because no test ran.
 - **`cargo nextest`** was not tried. Its output can hold whole blocks of libtest. It is refused if one of its first lines is there, `Nextest run ID …` or `Starting 3 tests across 2 binaries`. These are written from memory. Without them, it may be misread.
 - The JSON output of libtest is refused.
-- At most 8 MiB. More is an error, because the end of the input decides.
+- At most 8 MiB. More is an error, because the end of the input decides. The worst inputs of that size that were tried took below 1 second and 150 MB on a Mac with an Apple M6.
 
 `pytest` is the second format, and comes later. A measurement holds only for the format that was measured.
 
@@ -53,7 +53,7 @@ These lines of cargo are taken as its word, also with other text before them or 
 
 If no failed test explains such a line, the target is told as crashed. That happens when a binary ends with an error after a good summary, or has a harness of its own. Cargo gives no reason if the exit code was 101. After a run without failures, any other line that begins with `error` is a refusal, and so is one of the lines above in the middle of what a test printed.
 
-libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names and every test that was seen to fail. A summary that is left over is an error too. A run ends where cargo goes on to the next binary, and never takes a summary from there. Only text that libtest repeats may hold such lines, and then the failures and numbers must fit exactly.
+libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names, none of them twice, and every test that was seen to fail. With `--show-output`, libtest repeats what passed tests printed too. There a summary only counts below the list of exactly the tests that passed. A summary that is left over is an error too. A run ends where cargo goes on to the next binary, and never takes a summary from there. Only text that libtest repeats may hold such lines, and then the failures and numbers must fit exactly.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -92,7 +92,7 @@ FAILED tests::in_a_thread at src/lib.rs:71:38 in thread cashier
 ```
 
 - Text from the input is always indented or behind a word of Buddy's own. So nothing a test printed can pass for a line of the answer.
-- `rerun with` repeats the options that cargo itself names, and only if they do nothing but choose a target.
+- `rerun with` repeats the options that cargo itself names, and only if they do nothing but choose a target and have at most 300 characters.
 - With `-q`, cargo does not name the binaries. The heading is then `In the binary of --lib:`, or `In a binary that cargo did not name:` without that line of cargo.
 - **`Cargo stopped at the first binary that failed, so others may not have run`** is the last line without `--no-fail-fast`.
 - A binary that cargo calls failed without a failed test to explain it is `CRASHED`, with the reason that cargo gives, the last lines before the end, and the number of tests without a result. If text of the tests got between the results, that number is not known, and the answer says so. The counts then hold only the results that were recognized.
@@ -219,6 +219,7 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `fail_fast` | The first binary of it, where cargo stopped | 2314 | 1144 | 2646 | 578 → 286 |
 | `nocapture` | `--nocapture` | 2097 | 1114 | 2570 | 524 → 278 |
 | `show_output` | `--show-output` | 2365 | 1144 | 2646 | 591 → 286 |
+| `show_output_pass` | `--show-output`, with tests that pass and print the format of libtest | 1126 | 75 | 357 | 282 → 19 |
 | `stdout_only` | Without `2>&1` | 2058 | 1057 | 2423 | 514 → 264 |
 | `backtrace` | One failure with `RUST_BACKTRACE=1` | 1826 | 382 | 675 | 456 → 96 |
 | `workspace` | Two crates with a failure of the same name | 1450 | 276 | 786 | 362 → 69 |

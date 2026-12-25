@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tempfile::tempdir;
@@ -97,10 +98,11 @@ fn failing(tests: &[(&str, &str)]) -> String {
     )
 }
 
-const CASES: [(&str, i32); 34] = [
+const CASES: [(&str, i32); 35] = [
     ("pass", 0),
     ("slow", 0),
     ("nothing_ran", 0),
+    ("show_output_pass", 0),
     ("verbose_pass", 0),
     ("failures", 1),
     ("fail_fast", 1),
@@ -751,5 +753,193 @@ fn the_output_of_nextest_is_refused() {
         "    Starting 1 test across 1 binary (1 test skipped)\n",
     ] {
         assert!(refused(format!("{header}{block}").as_bytes()).contains("cargo nextest"));
+    }
+}
+
+/// With `--show-output`, libtest repeats what passed tests printed. `show_output_pass.txt` is a real one.
+#[test]
+fn what_a_passed_test_printed_is_neither_trusted_nor_in_the_way() {
+    let ok = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+    let run = |printed: &str, names: &str| {
+        format!(
+            "     Running tests/a.rs (target/debug/deps/a-0123456789abcdef)\n\nrunning 2 tests\n\
+             test a ... ok\ntest b ... ok\n\nsuccesses:\n\n---- a stdout ----\n{printed}\n\n\
+             \nsuccesses:\n{names}\n{ok}"
+        )
+    };
+    let names = "    a\n    b\n";
+    let other = "     Running tests/b.rs (target/debug/deps/b-0123456789abcdef)\n\nrunning 1 test\ntest x ... FAILED\n";
+    let fake = "failures:\n    a\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    for printed in ["", other, ok, fake, "successes:\n    a\n    a\n"] {
+        assert_eq!(text(run(printed, names).as_bytes()).0, 0, "{printed}");
+    }
+    // The word of cargo counts, wherever it stands.
+    for word in [
+        "error: test failed, to rerun pass `--test a`\n",
+        "error: 1 target failed:\n    `--test a`\n",
+    ] {
+        refused(run(word, names).as_bytes());
+        let (code, ..) = text(format!("{}{word}", run("", names)).as_bytes());
+        assert_eq!(code, 1);
+    }
+    for names in ["", "    a\n", "    a\n    a\n", "    a\n    c\n"] {
+        refused(run("", names).as_bytes());
+    }
+    // A test wrote the heading itself and crashed.
+    let crash = "     Running tests/a.rs (target/debug/deps/a-0123456789abcdef)\n\nrunning 2 tests\n\
+                 test a ... ok\nsuccesses:\nerror: test failed, to rerun pass `--test a`\n";
+    let (code, answer) = json(crash.as_bytes());
+    assert_eq!(
+        (code, &answer["crashed"][0]["rerun"]),
+        (1, &"--test a".into())
+    );
+}
+
+#[test]
+fn a_list_that_names_a_test_twice_is_refused() {
+    let input = failing(&[("a", "boom"), ("a", "boom")]);
+    refused(input.as_bytes());
+}
+
+/// Cut, they would name another target.
+#[test]
+fn options_longer_than_a_line_are_not_repeated() {
+    for (length, is_told) in [(293, true), (294, false), (1 << 20, false)] {
+        let options = format!("--test {}", "a".repeat(length));
+        let input = format!(
+            "{}error: test failed, to rerun pass `{options}`\n",
+            failing(&[("a", "")])
+        );
+        let (code, answer) = json(input.as_bytes());
+        assert_eq!(code, 1);
+        let rerun = &answer["failures"][0]["rerun"];
+        assert_eq!(rerun.as_str(), is_told.then_some(options.as_str()));
+    }
+}
+
+/// Each takes a second or less on a fast machine, also without optimization. If the time grew with the square
+/// of the size, it would be minutes. The bound is wide, so that a slow machine is no failure.
+#[test]
+fn the_worst_inputs_take_time_in_proportion_to_their_size() {
+    const SIZE: usize = 8 * 1024 * 1024;
+    const LONGEST: Duration = Duration::from_secs(60);
+    let fill = |start: &str, unit: &str, end: &str| {
+        let count = (SIZE - start.len() - end.len()) / unit.len();
+        format!("{start}{}{end}", unit.repeat(count))
+    };
+    let numbered = |n: usize, line: &dyn Fn(usize) -> String| (0..n).map(line).collect::<String>();
+    let failed = "error: test failed, to rerun pass `--lib`\n";
+    let compiled = "error: could not compile `x`\n";
+    let header = "     Running tests/a.rs (target/debug/deps/a-0123456789abcdef)\n";
+    let one = format!("{header}\nrunning 1 test\n");
+    let bad = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let good = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let section = format!("{one}test a ... FAILED\n\nfailures:\n\n---- a stdout ----\n");
+    let list = format!("\nfailures:\n    a\n\n{bad}{failed}");
+    let repeated = format!(
+        "{section}{}\nfailures:\n{}\n{}",
+        "boom\n".repeat(900_000),
+        "    a\n".repeat(200_000),
+        bad.replace("1 failed", "200000 failed")
+    )
+    .replace("running 1 test\n", "running 200000 tests\n");
+    let names = format!(
+        "{one}{}{failed}",
+        numbered(300_000, &|n| format!("test {n} ... FAILED\n"))
+    );
+    let errors = numbered(500_000, &|n| format!("error: {n}\n")) + compiled;
+    let inputs = [
+        ("line breaks in a run", fill(&one, "\n", failed), 1),
+        ("one name many times", repeated, 2),
+        ("many names", names, 1),
+        ("different errors", errors, 1),
+        (
+            "one long error",
+            fill("error: x\n", "  |  ^\n", compiled),
+            1,
+        ),
+        (
+            "build scripts",
+            fill(
+                "",
+                "error: failed to run custom build command for `x v1`\n",
+                "",
+            ),
+            1,
+        ),
+        (
+            "words in a name",
+            fill(
+                &format!("{one}test a"),
+                " - x",
+                &format!(" ... FAILED\n{failed}"),
+            ),
+            1,
+        ),
+        ("targets that failed", fill("", failed, ""), 1),
+        (
+            "runs below one header",
+            fill(
+                "   Doc-tests x\n",
+                &format!("running 0 tests\n{good}"),
+                failed,
+            ),
+            1,
+        ),
+        (
+            "lists of failures",
+            fill(
+                &format!("{one}test b ... FAILED\nfailures:\n"),
+                &format!("failures:\n    a\n\n{bad}"),
+                "",
+            ),
+            2,
+        ),
+        (
+            "headers of tests",
+            fill(&section, "---- a stdout ----\n", &list),
+            1,
+        ),
+        (
+            "panics",
+            fill(&section, "thread 'a' panicked at x:1:1:\n", &list),
+            1,
+        ),
+        (
+            "errors of a doctest",
+            fill(
+                &section,
+                "error: x\n --> a\n",
+                &format!("Couldn't compile the test.\n{list}"),
+            ),
+            1,
+        ),
+        ("escape sequences", fill("", "\u{1b}[1;", ""), 2),
+    ];
+    for (what, input, expected) in inputs {
+        assert!(input.len() <= SIZE, "{what}: {}", input.len());
+        let mut child = Command::new(env!("CARGO_BIN_EXE_buddy"))
+            .args(["run", "test-failures"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(input.as_bytes()).unwrap();
+        drop(stdin);
+        let code = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status.code();
+            }
+            if start.elapsed() > LONGEST {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("{what}: not done after {LONGEST:?}");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(code, Some(expected), "{what}");
     }
 }

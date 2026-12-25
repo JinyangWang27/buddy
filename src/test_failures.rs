@@ -11,6 +11,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
+use std::rc::Rc;
 
 use serde::Serialize;
 
@@ -121,8 +122,9 @@ struct CompileError {
 #[derive(Debug, PartialEq)]
 pub struct Problem {
     reason: String,
-    /// Tests that had failed before that.
+    /// The first tests that had failed before that, and how many there were.
     failed: Vec<String>,
+    count: usize,
 }
 
 impl fmt::Display for Problem {
@@ -131,14 +133,9 @@ impl fmt::Display for Problem {
         if self.failed.is_empty() {
             return Ok(());
         }
-        let names: Vec<_> = self.failed.iter().take(IN_FULL).map(|n| shown(n)).collect();
-        write!(
-            f,
-            ". {} had failed by then: ",
-            counted(self.failed.len(), "test")
-        )?;
-        f.write_str(&names.join(", "))?;
-        match self.failed.len() - names.len() {
+        write!(f, ". {} had failed by then: ", counted(self.count, "test"))?;
+        f.write_str(&self.failed.join(", "))?;
+        match self.count - self.failed.len() {
             0 => Ok(()),
             more => write!(f, " and {more} more"),
         }
@@ -153,6 +150,7 @@ impl From<&str> for Problem {
         Self {
             reason: reason.into(),
             failed: Vec::new(),
+            count: 0,
         }
     }
 }
@@ -367,8 +365,12 @@ fn is_nextest(line: &str) -> bool {
         || (line.starts_with("Starting ") && line.contains(" across ") && line.contains(" binar"))
 }
 
-/// Whether these are options of cargo that only choose a target. Someone may copy them into a shell.
+/// Whether these are options of cargo that only choose a target. Someone may copy them into a shell. Longer
+/// ones than a line can hold are none, because without their end they would name something else.
 fn is_target(options: &str) -> bool {
+    if options.len() > LINE {
+        return false;
+    }
     let is_word = |c: char| c.is_ascii_alphanumeric() || "-_.@/:".contains(c);
     let mut words = options.split(' ');
     let mut any = false;
@@ -413,21 +415,26 @@ fn listed(reported: &str) -> impl Iterator<Item = &str> {
 struct Binary {
     /// Which header it is. Doctests can have several runs below one.
     number: usize,
-    label: String,
+    label: Rc<str>,
     is_doc: bool,
     has_run: bool,
 }
 
 /// One `running N tests` with all that follows from it.
-struct Run {
+///
+/// There can be many of these, so what they share is not copied. Only what is told in full is put together.
+struct Run<'a> {
     binary: Option<Binary>,
-    rerun: Option<String>,
+    rerun: Option<&'a str>,
     counts: [u64; 5],
+    /// All tests that failed.
+    failed: Vec<&'a str>,
+    /// The first of them, as far as there is room for them in the report.
     failures: Vec<Failure>,
     crash: Option<Crash>,
 }
 
-impl Run {
+impl Run<'_> {
     fn is_bad(&self) -> bool {
         self.counts[1] > 0 || self.crash.is_some()
     }
@@ -438,7 +445,12 @@ struct Parser<'a> {
     at: usize,
     header: Option<Binary>,
     headers: usize,
-    runs: Vec<Run>,
+    runs: Vec<Run<'a>>,
+    /// How many more failures can be told in full.
+    room: usize,
+    /// Targets of cargo's list that nothing else tells of, and those of them beyond the limit.
+    unseen: usize,
+    unseen_not_listed: usize,
     /// Where the last run ended, and how many there were when cargo last said that a target failed.
     end: usize,
     judged: usize,
@@ -476,6 +488,9 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
         header: None,
         headers: 0,
         runs: Vec::new(),
+        room: IN_FULL,
+        unseen: 0,
+        unseen_not_listed: 0,
         end: 0,
         judged: 0,
         targets_failed: Vec::new(),
@@ -495,6 +510,10 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
 impl<'a> Parser<'a> {
     fn read(&mut self) -> Result<(), Problem> {
         while let Some(line) = self.lines.get(self.at).copied() {
+            if line.is_empty() {
+                self.at += 1;
+                continue;
+            }
             if let Some((before, options)) = target_failed(line) {
                 self.target_failed(before, options);
                 self.end = self.at;
@@ -537,7 +556,7 @@ impl<'a> Parser<'a> {
         self.end = self.at + 1;
         self.header = Some(Binary {
             number: self.headers,
-            label: shown(label),
+            label: shown(label).into(),
             is_doc,
             has_run: false,
         });
@@ -545,18 +564,21 @@ impl<'a> Parser<'a> {
     }
 
     fn problem(&self, reason: String, failed: &[&str]) -> Problem {
-        let before = self.runs.iter().flat_map(|run| &run.failures);
-        let before = before.map(|failure| failure.name.name.clone());
+        let before = self.runs.iter().flat_map(|run| &run.failed);
+        let names = before.chain(failed);
         Problem {
             reason,
-            failed: before
-                .chain(failed.iter().map(|name| (*name).into()))
+            failed: names
+                .clone()
+                .take(IN_FULL)
+                .map(|name| shown(name))
                 .collect(),
+            count: names.count(),
         }
     }
 
     fn label(&self) -> String {
-        let label = self.header.as_ref().map(|binary| binary.label.clone());
+        let label = self.header.as_ref().map(|binary| binary.label.to_string());
         label.unwrap_or_else(|| "a test binary".into())
     }
 
@@ -658,6 +680,7 @@ impl<'a> Parser<'a> {
             binary,
             rerun: None,
             counts: [0; 5],
+            failed: Vec::new(),
             failures: Vec::new(),
             crash: Some(crash),
         });
@@ -669,6 +692,7 @@ impl<'a> Parser<'a> {
         self.targets_failed.push(options);
         let number = |run: &Run| run.binary.as_ref().map(|binary| binary.number);
         let last = self.runs.last().and_then(number);
+        let rerun = is_target(options).then_some(options);
         for run in &mut self.runs[self.judged..] {
             // Without headers, only what went wrong is known to belong to it.
             if if last.is_some() {
@@ -676,7 +700,7 @@ impl<'a> Parser<'a> {
             } else {
                 run.is_bad()
             } {
-                run.rerun = is_target(options).then(|| options.into());
+                run.rerun = rerun;
             }
         }
         self.judged = self.runs.len();
@@ -702,16 +726,23 @@ impl<'a> Parser<'a> {
                 Some(n) if *n > 0 => *n -= 1,
                 _ => {
                     missing = missing.saturating_sub(1);
-                    self.push_unseen(is_target(options).then(|| options.into()));
+                    self.push_unseen(is_target(options).then_some(options));
                 }
             }
         }
         if missing > 0 {
             self.push_unseen(None);
         }
+        // What comes now belongs to another run of cargo.
+        self.judged = self.runs.len();
     }
 
-    fn push_unseen(&mut self, rerun: Option<String>) {
+    fn push_unseen(&mut self, rerun: Option<&'a str>) {
+        self.unseen += 1;
+        if self.unseen > IN_FULL {
+            self.unseen_not_listed += 1;
+            return;
+        }
         let how = "cargo lists it as failed, and nothing else in the output tells why";
         let crash = Crash {
             binary: None,
@@ -792,6 +823,7 @@ impl<'a> Parser<'a> {
         let start = self.at + 1;
         let binary = self.begin();
         let mut failed: Vec<&'a str> = Vec::new();
+        let mut succeeded: Vec<&'a str> = Vec::new();
         let mut slow = BTreeSet::new();
         let (mut passed, mut ignored) = (0, 0);
         // Where the last result ended, and whether something between the results may hide one.
@@ -800,37 +832,52 @@ impl<'a> Parser<'a> {
         // Whether each test has a line of its own. With `-q`, a result is only a dot, and any text can hide one.
         let mut has_lines = false;
         // Where libtest repeats what the tests printed. Any line there can be one of a test, also a summary or
-        // a line of cargo. A test can also write such a heading itself, so it only counts after a failure.
+        // a line of cargo. A test can also write such a heading itself. So it only counts after a failure, or
+        // if all tests have a result, because a test that still writes has none.
         let mut sections = None;
         let mut is_repeating = false;
+        let mut is_complete = false;
         // Whether cargo went on to something else, unless a test only printed that.
         let mut has_gone_on = false;
         for at in start..self.lines.len() {
             let line = self.lines[at];
+            if line.is_empty() {
+                continue;
+            }
             if matches!(line, "failures:" | "successes:") && !is_repeating {
                 sections = Some(at);
-                is_repeating = !failed.is_empty();
+                is_complete = passed + ignored + failed.len() as u64 == tests;
+                is_repeating = !failed.is_empty() || (is_complete && line == "successes:");
                 continue;
             }
             let content = Line::of(line);
             if let Line::Summary(summary) = &content
                 && summary.is_of(tests)
             {
-                if summary.is_ok && failed.is_empty() {
-                    self.finish(binary, *summary, Vec::new(), at);
-                    return Ok(());
-                }
                 let from = sections.unwrap_or(start);
+                let is_same = [passed, ignored] == [summary.counts[0], summary.counts[2]];
+                if summary.is_ok && failed.is_empty() {
+                    // Among repeated text, only the one below the list of exactly the tests that passed.
+                    if !is_repeating
+                        || (is_same
+                            && self
+                                .names("successes:", from, at, passed, &succeeded)
+                                .is_some())
+                    {
+                        self.finish(binary, *summary, Vec::new(), Vec::new(), at);
+                        return Ok(());
+                    }
+                }
                 if !summary.is_ok
-                    && let Some((names, ended)) = self.names(from, at, summary, &failed)
+                    && let Some((names, ended)) =
+                        self.names("failures:", from, at, summary.counts[1], &failed)
                 {
-                    let is_exact = !failed.is_empty()
-                        && ended.len() == names.len()
-                        && [passed, ignored] == [summary.counts[0], summary.counts[2]];
-                    if !has_gone_on || is_exact {
+                    let is_exact = !failed.is_empty() && ended.len() == names.len() && is_same;
+                    let is_doubtful = has_gone_on || (is_complete && is_repeating);
+                    if !is_doubtful || is_exact {
                         let list = at - 2 - names.len();
                         let failures = self.failures(&names, &ended, start..from, from..list);
-                        self.finish(binary, *summary, failures, at);
+                        self.finish(binary, *summary, names, failures, at);
                         return Ok(());
                     }
                 }
@@ -888,6 +935,7 @@ impl<'a> Parser<'a> {
                     binary,
                     rerun: None,
                     counts: [passed, failed.len() as u64, ignored, 0, 0],
+                    failed,
                     failures,
                     crash: Some(crash),
                 });
@@ -898,7 +946,10 @@ impl<'a> Parser<'a> {
                 slow.remove(name);
                 has_lines |= line.starts_with("test ");
                 match result {
-                    "ok" => passed += 1,
+                    "ok" => {
+                        passed += 1;
+                        succeeded.push(name);
+                    }
                     "ignored" => ignored += 1,
                     _ => failed.push(name),
                 }
@@ -922,23 +973,27 @@ impl<'a> Parser<'a> {
         Err(self.unfinished(&slow, &failed))
     }
 
-    /// The names in the list above a summary, and those of them that were seen to fail, in the order in which
-    /// they ended. Only if the list is as long as the summary says and holds every test that was seen to fail.
+    /// The names in the list with this heading above a summary, and those of them that were seen to end so, in
+    /// that order. Only if there are as many as the summary says, none of them twice, and each that was seen.
     fn names(
         &self,
+        heading: &str,
         from: usize,
         summary_at: usize,
-        summary: &Summary,
-        failed: &[&'a str],
+        count: u64,
+        seen: &[&'a str],
     ) -> Option<(Vec<&'a str>, Vec<&'a str>)> {
-        let list = self.list_before(from, summary_at)?;
+        let list = self.list_before(heading, from, summary_at)?;
         let names = self.lines[list + 1..summary_at - 1].iter();
         let names: Vec<&str> = names.map(|line| &line[4..]).collect();
-        if names.len() as u64 != summary.counts[1] || names.len() < failed.len() {
+        if names.len() as u64 != count || names.len() < seen.len() {
             return None;
         }
         let known: HashSet<&str> = names.iter().copied().collect();
-        let ended = failed
+        if known.len() != names.len() {
+            return None;
+        }
+        let ended = seen
             .iter()
             .map(|reported| listed(reported).find(|name| known.contains(name)));
         let ended = ended.collect::<Option<Vec<_>>>()?;
@@ -947,7 +1002,7 @@ impl<'a> Parser<'a> {
 
     fn unfinished(&self, slow: &BTreeSet<&str>, failed: &[&str]) -> Problem {
         let mut reason = format!(
-            "{} has no summary that fits its tests, so the output was cut off or the binary ended early",
+            "{} has no summary that fits its tests and failures, so the output was cut off, the binary ended early or something else is mixed in",
             self.label()
         );
         if !slow.is_empty() {
@@ -961,6 +1016,7 @@ impl<'a> Parser<'a> {
         &mut self,
         binary: Option<Binary>,
         summary: Summary,
+        failed: Vec<&'a str>,
         failures: Vec<Failure>,
         at: usize,
     ) {
@@ -968,27 +1024,28 @@ impl<'a> Parser<'a> {
             binary,
             rerun: None,
             counts: summary.counts,
+            failed,
             failures,
             crash: None,
         });
         self.at = at + 1;
     }
 
-    /// The line `failures:` above the list of names that ends right before this summary.
-    fn list_before(&self, from: usize, summary: usize) -> Option<usize> {
+    /// The heading above the list of names that ends right before this summary.
+    fn list_before(&self, heading: &str, from: usize, summary: usize) -> Option<usize> {
         let end = summary
             .checked_sub(1)
             .filter(|end| self.lines[*end].is_empty())?;
         let list = (from..end)
             .rev()
             .find(|at| !self.lines[*at].starts_with("    "))?;
-        (self.lines[list] == "failures:" && list + 1 < end).then_some(list)
+        (self.lines[list] == heading).then_some(list)
     }
 
-    /// What is known of each of these tests. `ended` holds the names in the order of their sections, as far
-    /// as it is known. No name is ever left out, whatever the sections hold.
+    /// What is known of the first of these tests, as many as there is room for. `ended` holds the names in the order of their sections, as far
+    /// as it is known. None of them is ever left out, whatever the sections hold.
     fn failures(
-        &self,
+        &mut self,
         names: &[&'a str],
         ended: &[&'a str],
         before: Range<usize>,
@@ -1036,7 +1093,7 @@ impl<'a> Parser<'a> {
         }
         let mut inline: Option<HashMap<&str, Vec<Block>>> = None;
         let mut failures = Vec::new();
-        for name in names {
+        for name in names.iter().take(self.room) {
             let section = starts[place[name]].map(|n| {
                 let end = accepted.get(n + 1).copied().unwrap_or(sections.end);
                 &self.lines[accepted[n] + 1..end]
@@ -1050,6 +1107,7 @@ impl<'a> Parser<'a> {
             }
             failures.push(parts.within_limits(name));
         }
+        self.room -= failures.len();
         failures
     }
 
@@ -1119,23 +1177,28 @@ impl<'a> Parser<'a> {
             report.ignored = report.ignored.saturating_add(ignored);
             report.measured = report.measured.saturating_add(measured);
             report.filtered_out = report.filtered_out.saturating_add(filtered_out);
-            let binary = run.binary.map(|binary| binary.label);
+            let binary = || run.binary.as_ref().map(|binary| binary.label.to_string());
+            let rerun = || run.rerun.map(str::to_owned);
+            let mut others = run.failed.iter().skip(run.failures.len());
             for mut failure in run.failures {
-                failure.name.binary.clone_from(&binary);
-                failure.name.rerun.clone_from(&run.rerun);
-                if report.failures.len() < IN_FULL {
-                    report.failures.push(failure);
-                } else if report.more_failures.len() < NAMED {
-                    report.more_failures.push(failure.name);
-                } else {
-                    report.failures_not_listed += 1;
-                }
+                failure.name.binary = binary();
+                failure.name.rerun = rerun();
+                report.failures.push(failure);
             }
+            let room = NAMED - report.more_failures.len();
+            report
+                .more_failures
+                .extend(others.by_ref().take(room).map(|name| Name {
+                    name: shown(name),
+                    binary: binary(),
+                    rerun: rerun(),
+                }));
+            report.failures_not_listed += others.count();
             if let Some(crash) = run.crash {
                 if report.crashed.len() < IN_FULL {
                     report.crashed.push(Crash {
-                        binary,
-                        rerun: run.rerun,
+                        binary: binary(),
+                        rerun: rerun(),
                         ..crash
                     });
                 } else {
@@ -1143,22 +1206,17 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        report.crashed_not_listed += self.unseen_not_listed;
         if has_errors {
-            // A crate is compiled once for itself and once for its tests.
-            let mut seen = HashSet::new();
-            let mut targets = self.not_compiled;
-            targets.retain(|target| seen.insert(target.clone()));
-            // Cargo compiles them at the same time, in any order.
-            targets.sort_unstable();
+            // A crate is compiled once for itself and once for its tests. Cargo does both at the same time, in
+            // any order.
+            let targets: BTreeSet<_> = self.not_compiled.iter().collect();
             report.not_compiled_not_listed = targets.len().saturating_sub(IN_FULL);
-            targets.truncate(IN_FULL);
-            report.not_compiled = targets;
+            report.not_compiled = targets.into_iter().take(IN_FULL).cloned().collect();
             let mut seen = HashSet::new();
-            let mut errors = self.errors;
-            errors.retain(|error| seen.insert(error.clone()));
-            report.errors_not_listed = errors.len().saturating_sub(IN_FULL);
-            errors.truncate(IN_FULL);
-            report.errors = errors;
+            let mut errors = self.errors.iter().filter(|error| seen.insert(*error));
+            report.errors = errors.by_ref().take(IN_FULL).cloned().collect();
+            report.errors_not_listed = errors.count();
         }
         report.result = if has_errors && !has_run {
             Outcome::NotCompiled

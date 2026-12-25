@@ -1,0 +1,48 @@
+   Compiling chatty v0.1.0 (/work/chatty)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests src/lib.rs (target/debug/build/chatty/08d4f0e532ec43fb/out/chatty-08d4f0e532ec43fb)
+
+running 3 tests
+test a_prints_a_run ... ok
+test b_prints_a_summary ... ok
+test c_is_ignored ... ignored, one more kind of result
+
+successes:
+
+---- a_prints_a_run stdout ----
+     Running unittests src/other.rs (target/debug/deps/other-0123456789abcdef)
+
+running 1 test
+test example ... FAILED
+
+failures:
+    example
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+---- b_prints_a_summary stdout ----
+running 3 tests
+successes:
+    a_prints_a_run
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+
+successes:
+    a_prints_a_run
+    b_prints_a_summary
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests chatty
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
