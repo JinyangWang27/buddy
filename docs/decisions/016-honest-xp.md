@@ -10,7 +10,7 @@ XP should be harder to farm, and an edited log should be noticed. It is not mean
 
 **The owner, on 2026-12-25:** rule set 2 applies to old events too, without a point in time where it begins. So a level may fall once with the update.
 
-**On the owner's behalf on 2026-12-25, and the owner may overrule it:** everything else on this page.
+**On the owner's behalf on 2026-12-25, and the owner may overrule it:** everything else on this page. The details in the specification, such as the 30 days for which a finding is shown, were decided in the same way.
 
 ## Decision
 

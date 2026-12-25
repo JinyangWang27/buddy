@@ -133,11 +133,13 @@ These rules need only the events there are today. The XP for each thing and the 
 | Rule | Value | What it stops |
 | --- | --- | --- |
 | A turn counts only if its beginning is in the log | — | A script that only reports ends |
-| A turn counts only if it took long enough | 5 seconds | Events fired by a script, and a fast loop of trivial turns. A question that is answered faster earns nothing either. |
+| A turn counts only if it took long enough | 5 seconds | Events fired by a script, and a fast loop of trivial turns. A prompt whose turn ends sooner earns nothing. |
 | Only so many turns of a session count in a day | 100 | One session in a loop |
 | Only so many turns and answers of a device count in a day | 300 turns and 100 answers | Many sessions in a loop |
 | A bottle counts only if the turn or the answer it stands for counted, and at most one bottle for each of them | — | A script that opens everything |
 
+- **The checks go in this order:** the beginning, the length, the limit of the session, the limit of the device. The first one that a turn fails is the reason that is shown.
+- **Only what counts uses up a limit.** A turn that is too short takes nothing from the 100 of its session, and one over the limit of its session takes nothing from the 300 of the device.
 - The values were checked against a log of real use. They may change, with a new rule set number.
 - **The limits stop careless loops that go through the normal hook.** A script that waits five seconds still earns up to 6500 XP per device ID and day: 300 turns, 100 answers and 400 bottles.
 - **They do not stop somebody who writes logs or invents devices.** Each made-up device ID, each back-dated day and each fresh `BUDDY_HOME` whose log is then brought along has limits of its own. The witness is for logs that are changed after they were sent. New logs that are made up as a whole look honest, and on one's own devices nothing prevents them.
@@ -150,16 +152,39 @@ These rules need only the events there are today. The XP for each thing and the 
 
 **What times cost.** Today, clocks play no part, and [decision 004](decisions/004-event-logs.md#merge-rules) lets them decide only about freshness and expiry. Decision 016 extends that. With these rules, a device whose clock jumps can lose a turn or put it on another day, and setting the clock forward gives a fresh limit. All devices still agree, because the time stands in the event. If a turn seems to end before it began, its length is unknown and it counts. Only times of one device are ever compared with each other.
 
-`buddy level` says what was left out, each event under the first rule that applies:
+`buddy level` says what was left out:
 
 ```text
 Level 6
 1570 XP, 530 more for level 7
 155 turns finished, 1 request answered, 1 bottle opened
-Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day
+Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day, 9 bottles opened
 ```
 
-With `--json`, `rules` is 2 and an object `not_counted` has a number for each rule.
+With `--json`, `rules` is 2. `finished`, `answered` and `opened` hold what counted. An object `not_counted` always has all of these keys, each with a number:
+
+| Key | What it counts |
+| --- | --- |
+| `turns_without_start` | Turns whose beginning is not in the log |
+| `turns_too_short` | Turns under 5 seconds |
+| `turns_over_session_limit` | Turns over the limit of their session for one day |
+| `turns_over_device_limit` | Turns over the limit of their device for one day |
+| `answers_over_device_limit` | Answers over the limit of their device for one day |
+| `bottles` | Opened bottles that earned nothing: their turn or answer did not count, or another bottle of it did. The bottle of a request is among them until the request is answered. |
+
+#### Examples for tests
+
+| The log of a session | What counts |
+| --- | --- |
+| `working`, 20 seconds later `finished` | The turn |
+| `finished` as its first event | Nothing, `turns_without_start` |
+| `working`, 2 seconds later `finished`, and its bottle is opened | Nothing, `turns_too_short` and `bottles` |
+| 101 turns of 20 seconds on one day | 100, and one in `turns_over_session_limit` |
+| 4 sessions with 76 such turns each on one day | 300, and 4 in `turns_over_device_limit` |
+| 101 answers of a device on one day | 100, and one in `answers_over_device_limit` |
+| `working`, `needs_you`, `needs_you`, `working`, and both bottles are opened | One answer and one bottle, the other one in `bottles` |
+| `working` at 23:59 UTC, `finished` at 00:01 | The turn, for the second day |
+| `working`, then `finished` with an earlier time | The turn. Its length is unknown, and its day is that of `finished`. |
 
 ### Another device as a witness
 

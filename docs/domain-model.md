@@ -146,7 +146,7 @@ A past day with 1 to 99 finished turns leaves a scallop, and one with 100 or mor
 | Concept | Identity and scope | Invariant |
 | --- | --- | --- |
 | Skill definition | Source, skill ID and version | Declares inputs, result shape and required capabilities. |
-| Learned skill | Buddy ID, source and skill ID, for a [project's skill](skills.md#planned--learning) also the repository on this device | Only the user teaches one. Learning twice is harmless. Each device confirms it before use. |
+| Learned skill | Buddy ID, source and skill ID, for a [project's skill](skills.md#planned--learning) also the repository on this device, with its worktrees | Only the user teaches one. Learning twice is harmless. Each device confirms it before use. |
 | Mastery | Buddy ID, source and skill ID | A successful execution contributes at most once. |
 | Execution | Unique execution ID | Only internal accounting retries reuse the ID. A new invocation gets a new ID. |
 | Workspace | Device-local reference | Resolve the workspace per request, never from the last active session. |

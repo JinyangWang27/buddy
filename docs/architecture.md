@@ -222,7 +222,7 @@ Nothing in this section is implemented. It applies once [skills](skills.md) exis
 
 **The first skill** is a plain command. It reads its input, prints a result and records nothing.
 
-**With learning**, every way leads to one handler: `buddy run`, the slash command and the tools of the mod, and MCP if it is built.
+**With learning**, every way leads to one handler: `buddy run`, for a recipe also the slash command and its tool in the mod, and MCP if it is built.
 
 1. The handler resolves the repository and the skill with its source. It refuses a skill that is not learned, or not [confirmed on this device](skills.md#planned--learning).
 2. For a [recipe](skills.md#planned--what-a-skill-of-your-own-is), it compares the exact definition and the repository with the approval, and starts the approved program without a shell. Bundled skills start none.

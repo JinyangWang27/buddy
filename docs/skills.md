@@ -16,7 +16,7 @@ cargo test 2>&1 | buddy run test-failures --json
 
 So the test command stays under the permission rules of the host, Buddy needs no permission, and the long output never reaches the agent. A skill that took any command from the agent would be a way around those rules.
 
-**It needs no learning.** In its stage, `buddy run test-failures` is a plain command of the program that anybody can type, like `buddy level`. No agent is told about it. Learning begins with the stage "Skills where you work", which offers skills to an agent. From then on, this skill has to be learned like any other. That changes a command people may already use, so its refusal has to name `buddy learn`, and the release has to say it.
+**It needs no learning.** In its stage, `buddy run test-failures` is a plain command of the program that anybody can type, like `buddy level`. No agent is told about it. Learning begins with the stage "Skills where you work", which offers skills to an agent. From then on, `buddy run` wants this skill to be learned like any other. A recipe that uses it as its reducer needs only its own approval. That changes a command people may already use, so its refusal has to name `buddy learn`, and the release has to say it.
 
 **It has to earn its place by structure.** Tools that shorten the output of commands exist already. The result must be something to act on: each failed test with its name, file, line and message, and how many passed, failed and were skipped. A few limits follow:
 
@@ -74,14 +74,14 @@ A Buddy has a skill only after it was taught that skill. Whatever is present at 
 | The definition of a user's skill | In the data directory | No, like [your own pet](agent-integration.md#your-own-pet) |
 | The confirmation, for a recipe the approval of its command | In a file of the device, outside `events/` and outside every repository | Never |
 
-**What arrives by sync switches nothing on.** Whoever can write to the sync repository can write that a skill was learned. So each device asks once before it uses a skill that arrived as learned, also a bundled one. Until then, `buddy skills` lists it as `learned, not confirmed on this device`, `buddy run` refuses it, and the mod registers no tool for it. This follows the rule that nothing received [becomes a command, an argument or a path](integration-reference.md#the-jump).
+**What arrives by sync switches nothing on.** Whoever can write to the sync repository can write that a skill was learned. So each device asks once before it uses a skill that arrived as learned, also a bundled one. Until then, `buddy skills` lists it as `learned, not confirmed on this device`, `buddy run` refuses it, and it gets no tool. This follows the rule that nothing received [becomes a command, an argument or a path](integration-reference.md#the-jump).
 
-- Only the IDs of bundled skills and definitions that were approved on this device may appear in the name or the description of a tool. A model reads it, so no text from a synced event may get there.
+- Only definitions that were approved on this device may appear in the name or the description of a tool. A model reads it, so no text from a synced event may get there.
 - In lists and questions, IDs and `about` texts are [cleaned](domain-model.md#events) as names are today.
 
-`buddy learn` needs a terminal, has no `--yes` and does not exist inside Claude Code. That keeps an agent from approving by accident. It is no protection from an agent that may already run any command as the user.
+`buddy learn` needs a terminal, has no `--yes` and does not exist inside Claude Code. That keeps an agent from approving by accident. It is no protection from an agent that may already run any command as the user. **The cost:** someone who uses only the desktop app or VS Code has to open a terminal once for each skill. A confirmation inside the mod is [to be tried](#to-be-tried).
 
-**What would be stored in addition:** in the event log, and so in the sync repository, the source and ID of each learned skill that is bundled or the user's own. The user chooses the ID of their own skill, so it can say something private, and `buddy learn` has to say that it travels. Only on the device: the confirmations, with full paths of repositories and programs.
+**What would be stored in addition:** in the event log, and so in the sync repository, the source and ID of each learned skill that is bundled or the user's own. The user chooses the ID of their own skill, so it can say something private, and `buddy learn` has to say that it travels. Only on the device: the confirmations, with full paths of repositories and programs, and the mark of each repository.
 
 ## Planned — three sources
 
@@ -91,7 +91,9 @@ A Buddy has a skill only after it was taught that skill. Whatever is present at 
 | User | `skills/<id>.json` in the data directory | Learn it, and approve it for each repository on each device |
 | Project | `.buddy/skills/<id>.json` in the repository | Learn and approve it for this repository, on each device |
 
-- **An approval holds for the exact bytes of the definition and for one repository** by its canonical path, also for a user's skill. `npm test` runs what the repository says, so approving it in one says nothing about another. Another clone asks again, and so does a linked worktree. It is never given for all repositories at once, because an agent could then run the code of one the user never looked at.
+- **An approval holds for the exact bytes of the definition and for one repository**, also for a user's skill. `npm test` runs what the repository says, so approving it in one says nothing about another. Another clone asks again. It is never given for all repositories at once, because an agent could then run the code of one the user never looked at.
+- **Linked worktrees share the approval of their repository**, which is known by the canonical path of its common git directory. A branch switch in one checkout changes the code that a recipe runs just as much as another worktree does. Asking in each one would add no protection, and agents that work in fresh worktrees could never use a recipe. A worktree whose definition differs asks again.
+- A folder counts as a linked worktree only if the repository itself lists it. A `.git` file that merely points to an approved repository is not enough, because a folder from elsewhere could bring one. A folder without git is known by its own canonical path.
 - **A changed definition asks again**, and shows the old and the new command. Until then, the skill does not run.
 - The file that was checked is the one that runs: read it once, compare the hash, and use what was read.
 - Only the root of the repository is searched for `.buddy/skills`, also if it holds several packages.
@@ -114,8 +116,8 @@ Skills at user and project scope are Buddy's own. Such a skill is a **recipe**: 
 ```
 
 - The command is a list of arguments. No shell reads it, so nothing in it is expanded.
-- The program, the first argument, is looked up when the recipe is approved: in `PATH`, or from the root of the repository if it has a slash. The question shows the absolute path, and the approval keeps it. Later, exactly that path runs, whatever `PATH` says by then. If nothing is there any more, it asks again.
-- It runs in the root of the repository, with the environment of the caller and without input. It is stopped after its time, and when its caller is gone.
+- The program, the first argument, is looked up when the recipe is approved: in `PATH`, or from the root of the repository if it has a slash. The question shows the absolute path. The approval keeps it for a program from `PATH`, and exactly that path runs later, whatever `PATH` says by then. A program inside the repository is kept relative to the root, so that a worktree runs its own and not that of another one. One that leads out of the repository is refused. If nothing is there any more, it asks again.
+- It runs in the root of the repository, or of the worktree it is called in, with the environment of the caller and without input. It is stopped after its time, and when its caller is gone.
 - Reducers are part of Buddy: test failures first, then perhaps compiler errors, or the last lines without repeats. The last one is mere shortening, so it has to show that it is worth anything.
 - Buddy keeps no output, because it can hold private text. An agent that needs more than the result runs the command itself.
 - The result holds the exit code of the command, which a pipe hides. If the reducer does not understand the output, the run failed.
@@ -126,27 +128,32 @@ Skills at user and project scope are Buddy's own. Such a skill is a **recipe**: 
 | --- | --- |
 | The definition, byte for byte | The code that the command runs. `cargo test` runs whatever is in the repository that day. |
 | The path of the program | The program at that path, which an update or a script in the repository can replace |
-| The repository | Other programs that the command starts, and the environment |
+| The repository, with its worktrees | Other programs that the command starts |
+| | The environment. Variables such as `PATH` or `RUSTC_WRAPPER` can make an approved `cargo test` start another program. |
+
+**The environment is a risk that stays.** Through the tool of the mod, it is that of Claude Code, and the agent does not set it. In a shell, `VAR=x buddy run …` is the agent's own command and needs the permission of the host for it. But a user who allowed `buddy run` there for good may have allowed it with any environment. Buddy does not filter it, because build tools need theirs.
 
 **Where this shape is too weak:** the agent cannot say which test to run. Free text as an argument would undo the approval, since many programs take options that run something else. A later version could let a definition list the values that are allowed.
 
-**Where it is more than needed:** an agent that can use a shell gets the same with a pipe into a reducer, under the rules of its host and without any approval in Buddy. A recipe adds a name, a slash command, the exit code and one call instead of a line the agent has to know. So build the reducers first, and recipes only if these gains show in the measurement.
+**Where it is more than needed:** an agent that can use a shell gets the same with a pipe into a reducer, under the rules of its host and without any approval in Buddy. A recipe adds a name, a slash command, the exit code and one call instead of a line the agent has to know. So the first reducer comes first, and recipes follow once it has [saved something](roadmap.md#after-v01).
 
 ## Planned — who calls
 
-Both the user and the main agent can call a learned skill. All ways lead to the handler of `buddy run`, which checks the confirmation or approval each time.
+Both the user and the main agent can call a learned skill. **A recipe runs by itself, so it has a slash command and a tool. A reducer needs input, so it has neither.** An agent uses it with a pipe in its own shell, as in `cargo test 2>&1 | buddy run test-failures`, under the ordinary permission of the host for that command. A recipe is what joins the command and the reducer into one call. All ways lead to the handler of `buddy run`, which checks the confirmation or approval each time.
 
 | Who | Inside Claude Code | Elsewhere |
 | --- | --- | --- |
-| The user | `/pet-run <skill>` of the mod | `buddy run <skill>` |
-| The agent by itself | One tool of the mod for each learned skill | `buddy run` in its shell, later perhaps [MCP](integration-reference.md#mcp-and-workspace-grants) |
+| The user | `/pet-run <recipe>` of the mod | `buddy run <skill>` |
+| The agent by itself | One tool of the mod for each learned recipe, and a pipe into `buddy run` in its shell for a reducer | `buddy run` in its shell, later perhaps [MCP](integration-reference.md#mcp-and-workspace-grants) |
 
-- **One tool for each learned skill**, so that the permission of Claude Code is given skill by skill. Allowing one for good must never cover a skill that is learned later. Whether it does not has to be [tried](integration-reference.md#a-tool-inside-claude-code).
-- The name of a tool holds the source and the ID of its skill, so that two skills never share one. The mod registers a tool only where its skill may run: confirmed on this device, and for a recipe approved for the repository of the session.
-- **Each tool costs tokens**, and more skills cost more. So the tools stay behind the tool search by default, and the cost is [measured](integration-reference.md#measuring-delegation).
-- **One slash command** with the skill as argument is enough for the user. A command for each skill could collide with others.
+- **One tool for each learned recipe**, so that the permission of Claude Code is given recipe by recipe. Allowing one for good must never cover one that is learned later. Whether it does not has to be [tried](integration-reference.md#a-tool-inside-claude-code).
+- **No two recipes share the name of a tool**, because the host may keep a permission by that name. It holds the source and the ID, and for a recipe of a project also a short mark of its repository. Otherwise allowing `unit-tests` in one repository would allow that of another.
+- **The mark is random.** Buddy makes it when a recipe of the repository is first approved on this device, and keeps it with the approvals. It is the same for all recipes and worktrees of that repository, and stays when a changed definition is approved. It never comes from a file of the repository, from its path or from sync. Once nothing of the repository is approved any more, the mark is gone, and a later approval gets a new one that no old permission fits.
+- A recipe of the user has the same name everywhere. So a permission for its tool can hold in every repository, but only where the user has approved the recipe.
+- The mod registers a tool only where its recipe may run: approved on this device for the repository of the session.
+- **Each tool costs tokens**, and more recipes cost more. So the tools stay behind the tool search by default, and the cost is [measured](integration-reference.md#measuring-delegation).
+- **One slash command** with the recipe as argument is enough for the user. A command for each could collide with others.
 - The reference says [what the plugin API offers for this](integration-reference.md#a-tool-inside-claude-code), and what still has to be tried.
-- The first skill reads output. A tool has no pipe, so the tools offer recipes, or need a skill that reads a file. This is why they come with this stage and not with the first skill.
 - In Codex, an agent can run `buddy run` as any other command. Whether its sandbox lets Buddy read its data directory, and how the agent learns that a skill exists, has to be checked first.
 
 **Skills and commands of Claude Code itself** are something else. They are texts that a model reads, at user scope in `~/.claude/skills` and at project scope in `.claude/skills`. A recipe is an operation with a fixed result.
@@ -157,7 +164,7 @@ Both the user and the main agent can call a learned skill. All ways lead to the 
 
 ## Extension policy
 
-The first version accepts only bundled operations. [Recipes](#planned--what-a-skill-of-your-own-is) would be the first step beyond it: a command the user approved word for word for one repository, run with the rights of the user and without a claim of isolation. A definition cannot declare permissions, because Buddy could not enforce them. Before enabling other third-party executables, downstream MCP tools or model-backed workflows, define how each implementation enforces workspace, network, credential and background execution permissions. Reject unsupported restrictions. Declared permissions alone provide no isolation.
+The first version accepts only bundled operations. [Recipes](#planned--what-a-skill-of-your-own-is) are the first step beyond it: a command the user approved word for word for one repository, run with the rights of the user and without a claim of isolation. A definition cannot declare permissions, because Buddy could not enforce them. Before enabling other third-party executables, downstream MCP tools or model-backed workflows, define how each implementation enforces workspace, network, credential and background execution permissions. Reject unsupported restrictions. Declared permissions alone provide no isolation.
 
 Keep approval local to the device. Never execute downloaded content just because a Buddy learned a skill or acquired a cosmetic item. Treat tool output as untrusted data.
 
@@ -166,6 +173,8 @@ Keep approval local to the device. Never execute downloaded content just because
 - Does the first skill save tokens on `cargo test`, and how often does the agent run the tests again to see more?
 - Can a recipe run inside the sandbox of Claude Code where one is on? The [API has an option](integration-reference.md#a-tool-inside-claude-code) for it.
 - Does a recipe that still runs end with its session, also if the session is killed?
-- Does an open session get the tool of a skill that was just learned, and lose that of one that was forgotten?
+- Does an open session get the tool of a recipe that was just learned, and lose that of one that was forgotten?
+- Does the host keep a permission by the name of the tool, or does anything else keep two tools apart?
+- Can the user confirm a skill inside the mod? Only if the agent cannot give that confirmation, with any tool or command it has.
 - Does an agent find a tool behind the tool search without being told? What does each more tool cost?
 - Can an agent in Codex run `buddy run` inside its sandbox?

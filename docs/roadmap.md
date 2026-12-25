@@ -28,21 +28,47 @@ Steps 1 to 5 and step 7 are implemented. Step 6 has its first transport and sync
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | Progression (implemented) | [XP and level](progression.md) from the event logs, shown in the views | `buddy level` gives the same total on every device that holds the same logs, in any read order. An event that is read twice counts once. `buddy level` writes nothing. `buddy watch` and the pet inside Claude Code show the level, and say so for ten seconds when it rises. A session that needs the user is never delayed or covered by that. |
-| 1. One line (planned) | `buddy line`, for a status line where no pet can be drawn: `2 waiting · 1 finished · 1 working` | Prints exactly one line: the sessions that wait, also after their bottles were opened, the unopened bottles of finished turns, and the sessions that work, by the same rules as the views. A count of zero is left out. If all are zero, it prints `nothing waiting`, so that an empty place always means a fault. No color, no control characters, no animation. It writes no files and starts no sync. If part of the logs cannot be read, the line ends with `some logs unread`, one line on stderr says why, and the exit code is 0, as with `buddy open`. The time it takes with a log of 100,000 events is measured and written down. |
-| 2. Rule set 2 (planned) | [Rules against farming](progression.md#rule-set-2) | One fixture log for each rule. 100 turns of 2 seconds earn nothing. Of 500 turns of 15 seconds in one session and one UTC day, 100 count. Of 360 such turns in 4 sessions with 90 each, 300 count. Of 120 answers on one day, 100 count. 3 sessions with 40 turns between 1 and 20 minutes and 10 answers, all on one day, earn the same as under rule set 1. The total is the same in any read order and any time zone. `buddy level` says what was not counted and why. An event that does not count costs nothing beyond itself. The new rules also apply to old events, so the total can be lower after the update, and a level may fall once. |
+| 1. One line (planned) | [`buddy line`](#buddy-line), for a status line where no pet can be drawn: `2 waiting · 1 finished · 3 working` | Fixture logs give exactly these lines: `2 waiting · 1 finished · 3 working`, `1 working` with the other counts at zero, `nothing waiting` with all at zero, and `nothing waiting · some logs unread` with a gap. The counts follow the same rules as the views. No color, no control characters, no animation. It writes no files and starts no sync. A gap writes nothing to stderr, and the exit code is 0. A data directory that is not there yet gives `nothing waiting`, as for `buddy level`. If no data directory can be worked out or it cannot be read, there is an error on stderr, nothing on stdout and a non-zero exit code. It reads the logs once and does no more work than `buddy watch` in a pipe. The time with a log of 100,000 events is measured and written down here. |
+| 2. Rule set 2 (planned) | [Rules against farming](progression.md#rule-set-2) | Short fixture logs for [each rule and each special case](progression.md#examples-for-tests), and these for the limits: 100 turns of 2 seconds earn nothing. Of 500 turns of 15 seconds in one session and one UTC day, 100 count. Of 360 such turns in 4 sessions with 90 each, 300 count. Of 120 answers on one day, 100 count. 3 sessions, together with 40 turns of 1 to 20 minutes and 10 answers on one day, earn the same as under rule set 1. The total is the same in any read order and any time zone. `buddy level` says what was not counted and why. An event that does not count costs nothing beyond itself. The new rules also apply to old events, so the total can be lower after the update, and a level may fall once. |
 | 3. First skill (planned) | One bundled [skill](skills.md#first-skill), measured: structured test failures from the output of `cargo test`. `pytest` comes second. | `buddy run test-failures` works without learning. The same input gives the same result, byte for byte. Input it does not recognize is an error, never "no failures". It starts no process and writes nothing. A failed run returns a clear error with no award. Direct agent use is [benchmarked](integration-reference.md#measuring-delegation) against the skill before anybody claims savings. The result holds only for the format measured. If it saves nothing, the stage "Skills where you work" waits. |
 | 4. The witness (planned) | [Another device notices](progression.md#another-device-as-a-witness) a log that changed its past | A second device reports a log that no longer begins with what it had received, and takes it in all the same. A log that only grew is never reported. Each case that [must not look like an edit](progression.md#another-device-as-a-witness) is a test that reports nothing. No report changes the total or an exit code. |
-| 5. Skills where you work (planned) | [Learning](skills.md#planned--learning), [three sources](skills.md#planned--three-sources), a [slash command, and a tool for each learned skill](skills.md#planned--who-calls), inside Claude Code. It waits if the first skill saves nothing. | Skills of the user and of a project are [recipes of Buddy](skills.md#planned--what-a-skill-of-your-own-is). Buddy never reads, lists or learns the host's own skills and commands. A definition that is merely present is listed and never runs. The user's command, the agent's tools and `buddy run` give equal results through one handler. A skill of the user or of a project runs only after an approval on this device and for this repository that showed the exact command. In another repository, and after one changed byte in its definition, it asks again. An approval inside a repository or in a synced log has no effect. A skill that arrives as learned by sync, also a bundled one, does not run and registers no tool before it is confirmed on this device, and no text of it reaches the description of a tool. Each learned skill has a tool of its own, and none exists where its skill may not run. The tokens the tools cost in a session that never uses them are measured. |
+| 5. Skills where you work (planned) | [Learning](skills.md#planned--learning), [three sources](skills.md#planned--three-sources), a [slash command, and a tool for each learned recipe](skills.md#planned--who-calls), inside Claude Code. It waits if the first skill saves nothing. | Skills of the user and of a project are [recipes of Buddy](skills.md#planned--what-a-skill-of-your-own-is). Buddy never reads, lists or learns the host's own skills and commands. A definition that is merely present is listed and never runs. For a recipe, the user's command, the agent's tool and `buddy run` give equal results through one handler. A skill of the user or of a project runs only after an approval on this device and for this repository that showed the exact command. In another repository, and after one changed byte in its definition, it asks again. An approval inside a repository or in a synced log has no effect. A skill that arrives as learned by sync, also a bundled one, does not run before it is confirmed on this device, and no text of it reaches the description of a tool. Each learned recipe has a tool of its own, and none exists where its recipe may not run. Without a learned recipe, the mod registers no tool. Two repositories with a recipe of the same ID get two tool names. A linked worktree shares the approval of its repository, and one with another definition asks again. The tokens the tools cost in a session that never uses them are measured. |
 | 6. MCP (planned) | [Typed access](integration-reference.md#mcp-and-workspace-grants) to the same skills, for hosts where neither the mod nor `buddy run` will do. The stage starts once such a host is known. | Invoke a skill through stdio MCP and CLI with equal results. Test absent and revoked grants, a sibling path and a symlink escape. Verify denial before inspection with zero XP and no terminal output on the protocol stream. |
 | 7. Mastery (planned) | [Mastery](progression.md#planned--mastery) per learned skill | A successful execution counts once across concurrent retries and across devices. One that failed, was cancelled or was denied counts nothing. The limits of honest XP hold for it too. |
 
-**Where `buddy line` could stand.** None of this has been tried, because the command does not exist yet.
+### `buddy line`
 
-- **tmux** can show the output of a command, perhaps as in `set -g status-right '#(buddy line)'`. Check the syntax against its manual.
+These details were decided on the owner's behalf as well.
+
+- **It counts all sessions**: those that wait, also after their bottles were opened, the unopened bottles of finished turns, and the sessions that work. It does not know which session it is shown in. So inside Claude Code, it also counts the finished bottle of that session, which the mod leaves out.
+- **The wording is its own.** Only the counts follow the views. The mod writes `2 waiting for you`, for example.
+- **An empty place always means a fault**, because a quiet moment prints `nothing waiting`. So does a data directory that holds no logs yet, and one that is not there yet, as for `buddy level`: someone may set up the status line before their first agent session. Only a data directory that cannot be worked out or read is a fault.
+- **It says nothing on stderr about logs it cannot read**, unlike `buddy open`. In a shell prompt, only stdout is captured, so a message would appear at every prompt. The line ends in `some logs unread` instead, and `buddy status` says more.
+- **There is no `--json`.** `buddy frames` and `buddy status --json` serve programs.
+
+**Where it could stand.** None of this has been tried, because the command does not exist yet.
+
+- **tmux.** By [its manual](https://man.openbsd.org/tmux.1), the right side of the status line shows 40 columns unless told otherwise, and the longest lines need more. It is drawn anew every 15 seconds. The command runs with `/bin/sh` and the global environment of tmux, so give the full path if `buddy` is not in that `PATH`:
+
+  ```text
+  set -g status-right-length 80
+  set -g status-right '#(/full/path/to/buddy line)'
+  ```
+
 - **A shell prompt** can call it before each prompt. Then every prompt waits for it, so the time it takes matters most here.
-- **Claude Code** takes a command for its status line from the setting `statusLine`, as its API types say. Check the form of the entry against its documentation.
+- **Claude Code.** By [its documentation](https://code.claude.com/docs/en/statusline), it runs the command at events of its own session, and these can stop while that session is idle, which is just when others may wait. So the entry needs `refreshInterval`, in seconds and at least 1. The line stays blank in a folder that is not trusted, after a non-zero exit code and without output.
 
-`buddy watch` in a pipe reads the same logs. On a Mac mini, it took about 6 ms with a few events and about 85 ms with 100,000. That is a first idea and no measurement of this command.
+  ```json
+  {
+    "statusLine": {
+      "type": "command",
+      "command": "buddy line",
+      "refreshInterval": 5
+    }
+  }
+  ```
+
+`buddy watch` in a pipe reads the same logs. On a Mac mini, it took about 6 ms with a few events and about 85 ms with 100,000. That is a first idea and no measurement of this command. Reading less than all logs is a [known debt](#known-debts).
 
 Later still, each after its own design review:
 
@@ -61,11 +87,12 @@ Nothing in this section is decided or ordered. Each is an idea, with what would 
 ## Known debts
 
 - A sync with nothing new still reads and compares every log, about 1 second for two logs of 100,000 events.
+- Every command that shows something reads all logs from the start, also for a question about the last few hours.
 - The full beach sends a lot of output on very large panes, about 0.9 MB per second at 200×60, which matters over SSH.
 - The animation clock of the live view gets coarse after about 12 days without a restart.
 
 ## Decisions still open
 
-About the stages after v0.1, nothing is left to decide before they start, only [things to try for honest XP](progression.md#to-be-tried) and [for skills](skills.md#to-be-tried). Mastery comes last and still needs [a design of its own](progression.md#planned--mastery).
+About the stages after v0.1, no question of direction is left. The first skill still needs its specification: the result schema, error codes, exit codes and a size limit. There are [things to try for honest XP](progression.md#to-be-tried) and [for skills](skills.md#to-be-tried). Mastery comes last and still needs [a design of its own](progression.md#planned--mastery).
 
 Playtest species artwork, the wave, the XP curve and the stages of the sandcastle. Define supported versions of operating systems and hosts from integration tests. [CI](../CONTRIBUTING.md) runs them on Ubuntu and macOS, and part of them on Windows, which is [not supported yet](architecture.md#windows). Settle the [open questions about sync](sync.md#open-questions), first how long "needs you" takes between real devices.

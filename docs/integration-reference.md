@@ -394,7 +394,7 @@ Nothing in this section is implemented.
 
 ### A tool inside Claude Code
 
-The mod is to register one tool for each learned [skill](skills.md#planned--who-calls), so that the agent can call it by itself. This is what the API types that Claude Code 2.1.357 writes say about it. Nothing of it has been tried.
+The mod is to register one tool for each learned [recipe](skills.md#planned--who-calls), so that the agent can call it by itself. This is what the API types that Claude Code 2.1.357 writes say about it. Nothing of it has been tried.
 
 - `$.tool.register` declares a tool with a name, a description and a JSON schema for its input. The model calls it as `mcp__buddy__<name>`, from the next prompt on. `dispose` takes it off the list again.
 - The mod answers the call in a hook. At `tool.run`, the call has passed the permission check. At `tool.call`, it comes before that check. **So Buddy must answer at `tool.run`**, or the rules of the user would not apply.
@@ -420,6 +420,6 @@ Hooks cannot grant permissions or certify a successful skill execution.
 
 Compare direct agent execution with a Buddy call on identical fixture repositories using the same host, model, task and initial context. Include discovery, tool results and retries. Record answer correctness, input and output tokens, latency and any secondary inference separately. Report unavailable metrics as unknown. A shorter tool response alone does not establish total savings.
 
-**A tool costs tokens in sessions that never use it.** Each learned skill has one, so measure with one, five and twenty. In the tool list, its description and schema are part of every request. Behind the tool search, the types say that its schema is not, but the model then needs a search before the first call, and may not find the tool. So measure three things: a session that never calls it, one that calls it once and one that calls it often, each with the tool in front and behind the search. Count cached and uncached input apart. The savings of a call have to pay for all sessions without one.
+**A tool costs tokens in sessions that never use it.** Each learned recipe has one, so measure with one, five and twenty. In the tool list, its description and schema are part of every request. Behind the tool search, the types say that its schema is not, but the model then needs a search before the first call, and may not find the tool. So measure three things: a session that never calls it, one that calls it once and one that calls it often, each with the tool in front and behind the search. Count cached and uncached input apart. The savings of a call have to pay for all sessions without one.
 
 Compare with what an agent would have without Buddy, also with a tool that shortens command output, and not only with the raw output. Record whether the agent then ran the tests again to see more.
