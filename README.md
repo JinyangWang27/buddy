@@ -146,7 +146,7 @@ Keep the repository private. A copy of the event log goes there: what each sessi
 
 ## What comes next
 
-Skills, mastery of them and MCP follow later. None of this exists yet, see the [roadmap](docs/roadmap.md).
+Planned are rules that make XP harder to farm, skills that do work for your agent, and mastery of them. None of this exists yet, see the [roadmap](docs/roadmap.md).
 
 ## Documentation
 

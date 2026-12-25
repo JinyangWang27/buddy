@@ -1,6 +1,6 @@
 # Roadmap
 
-Someone running several coding agents cannot see which one is waiting for them. Buddy is a triage tool for agent sessions that happens to be a pet, shown inside Claude Code and in a pane of its own. It is not a pet platform. Buddy has no generator, gallery or plugins of its own. A pet made elsewhere can be brought in, see step 4. Doing work itself comes later. Each row describes an independently reviewable change. Sequence numbers indicate dependencies, not reserved PR numbers.
+Someone running several coding agents cannot see which one is waiting for them. Buddy is a triage tool for agent sessions that happens to be a pet, shown inside Claude Code and in a pane of its own. It is not a pet platform. Buddy has no generator, gallery or plugins of its own. A pet made elsewhere can be brought in, see step 4. Doing work for an agent [comes later](#after-v01), and only what the user has taught it. Each row describes an independently reviewable change. Sequence numbers indicate dependencies, not reserved PR numbers.
 
 ## v0.1
 
@@ -23,18 +23,31 @@ Steps 1 to 5 and step 7 are implemented. Step 6 has its first transport and sync
 
 ## After v0.1
 
-These stages keep their existing specifications. Their order is fixed, their details are not.
+This order is a proposal, and [the owner has not decided it](#decisions-still-open). Honest XP comes before skills in it, because mastery adds something more that is worth farming.
 
 | Stage | Deliverable | Acceptance criteria |
 | --- | --- | --- |
-| Progression | [XP and level](progression.md) from the event logs (implemented), shown in the views (implemented), and mastery (planned) | `buddy level` gives the same total on every device that holds the same logs, in any read order. An event that is read twice counts once. `buddy level` writes nothing. `buddy watch` and the pet inside Claude Code show the level, and say so for ten seconds when it rises. A session that needs the user is never delayed or covered by that. Mastery follows with skills: a successful execution counts once across concurrent retries and across devices. |
-| Skills | First [useful skill](skills.md) | Prefer structured test-failure extraction over `git-summary`. Benchmark direct agent use against delegated execution before claiming savings. A failed run returns a clear error with no award. |
-| MCP | [Typed access](integration-reference.md#mcp-and-workspace-grants) to the same skill | Invoke it through stdio MCP and CLI with equal results. Test absent and revoked grants, a sibling path and a symlink escape. Verify denial before inspection with zero XP, a single award per execution and no terminal output on the protocol stream. |
+| Progression (implemented) | [XP and level](progression.md) from the event logs, shown in the views | `buddy level` gives the same total on every device that holds the same logs, in any read order. An event that is read twice counts once. `buddy level` writes nothing. `buddy watch` and the pet inside Claude Code show the level, and say so for ten seconds when it rises. A session that needs the user is never delayed or covered by that. |
+| Honest XP (planned) | [Rule set 2](progression.md#planned--honest-xp) against farming, and a [witness](progression.md#another-device-as-a-witness) on other devices. Later and optional: a [chain](progression.md#a-chain-in-each-log) through each log, undecided until the witness exists. | **Farming:** a fixture log with 100 turns of 2 seconds in one session earns nothing for them. One with 500 turns of 15 seconds in one session and one UTC day earns 60 turns. One with 3 sessions, 40 turns between 1 and 20 minutes and 10 answers, all on one day, earns the same as under rule set 1. The total is the same in any read order and any time zone. `buddy level` says what was not counted and why. An event that does not count costs nothing beyond itself. The new rules also apply to old events, so the total can be lower after the update, unless [the owner decides otherwise](progression.md#open-questions-about-honest-xp). **Witness:** a second device reports a log that no longer begins with what it had received, and takes it in all the same. No report changes the total or an exit code. **Only if the chain is built:** in a log written by hooks one after the other, a changed or removed event is reported if a later one names it, and an inserted one if at least two chained events follow it, also on a device that received the log. Events from before the chain, and what is added at the end, are not reported. Each case that is [no edit](progression.md#what-must-not-look-like-an-edit) is a test that reports nothing, except the one marked as open there. |
+| First skill (planned) | One bundled [skill](skills.md#first-skill), measured: structured test failures from the output of a test run | `buddy run test-failures` works without learning. The same input gives the same result, byte for byte. Input it does not recognize is an error, never "no failures". It starts no process and writes nothing. A failed run returns a clear error with no award. Direct agent use is [benchmarked](integration-reference.md#measuring-delegation) against the skill before anybody claims savings. What follows if it saves nothing [is open](#decisions-still-open). |
+| Skills where you work (planned) | [Learning](skills.md#planned--learning), [three sources](skills.md#planned--three-sources), a [slash command and a tool](skills.md#planned--who-calls) inside Claude Code | The details depend on [what user and project skills are](skills.md#open-questions). A definition that is merely present is listed and never runs. The user's command, the agent's tool and `buddy run` give equal results through one handler. A skill of the user or of a project runs only after an approval on this device and for this repository that showed the exact command. In another repository, and after one changed byte in its definition, it asks again. An approval inside a repository or in a synced log has no effect. A skill that arrives as learned by sync, also a bundled one, does not run and registers no tool before it is confirmed on this device, and no text of it reaches the description of a tool. The tokens the tool costs in a session that never uses it are measured. |
+| MCP (planned) | [Typed access](integration-reference.md#mcp-and-workspace-grants) to the same skills, for hosts where neither the mod nor `buddy run` will do. The stage starts once such a host is known. | Invoke a skill through stdio MCP and CLI with equal results. Test absent and revoked grants, a sibling path and a symlink escape. Verify denial before inspection with zero XP and no terminal output on the protocol stream. |
+| Mastery (planned) | [Mastery](progression.md#planned--mastery) per learned skill | A successful execution counts once across concurrent retries and across devices. One that failed, was cancelled or was denied counts nothing. The limits of honest XP hold for it too. |
 
 Later still, each after its own design review:
 
 - External tools and downstream MCP workflows with enforceable permissions. Add a scheduler only when a skill needs to outlive its caller.
 - Optional model-backed skills.
+
+## Candidates
+
+Nothing in this section is decided or ordered. Each is an idea, with what would have to be checked first.
+
+- **How long sessions have waited.** Each bottle already says how long its session has waited, as in `waiting for you · 12m ago`. What is missing is a figure for the day, in the journal or in `buddy status`. First check how far off it would be: after an approval, a session [counts as waiting until its tool has finished](agent-integration.md#known-limits-of-codex).
+- **One line for status lines.** A command that prints `2 waiting · 1 working` for tmux, a shell prompt or the status line of Claude Code, where no pet can be drawn. `buddy watch` in a pipe comes close, but prints a line for each bottle and no counts, and `buddy status` tells about the Buddy. First check the time it takes with long logs, because it reads all of them each time and a status line asks often.
+- **Tell me when I am away.** A desktop notification after a session has waited for some minutes and nobody opened its bottle, also on another device through sync. Claude Code has notifications of its own, so the gain is one place for all agents and devices. First find a rule for who sends it, and only once: Buddy has no background service, only its views and hooks, and no log says whether anybody looked at a view.
+- **More agents.** Other coding agents with a command line, each only if it offers hooks or events that Buddy can read. None is supported or promised. Check each against its own documentation, and then live.
+- **Answer without leaving.** Allow or refuse a waiting request from the pet. This is the riskiest one, because Buddy would then decide about permissions. It needs a design review of its own, and nothing that arrives through sync may ever answer a request.
 
 ## Known debts
 
@@ -43,5 +56,14 @@ Later still, each after its own design review:
 - The animation clock of the live view gets coarse after about 12 days without a restart.
 
 ## Decisions still open
+
+**For the owner, about the stages after v0.1**
+
+1. **Is the proposed order right?** Honest XP first keeps mastery from adding to a level that can be farmed. Skills first brings what saves tokens sooner, and mastery comes last either way.
+2. **What if the first skill saves nothing when it is measured?** Either the stage "Skills where you work" waits until some skill does, or it goes on, because your own skills and commands may be worth it for other reasons.
+
+The questions about [honest XP](progression.md#open-questions-about-honest-xp) and [skills](skills.md#open-questions) stand with their plans. Decide those of a stage before it starts.
+
+**Everything else**
 
 Playtest species artwork, the wave, the XP curve and the stages of the sandcastle. Define supported versions of operating systems and hosts from integration tests. [CI](../CONTRIBUTING.md) runs them on Ubuntu and macOS, and part of them on Windows, which is [not supported yet](architecture.md#windows). Settle the [open questions about sync](sync.md#open-questions), first how long "needs you" takes between real devices.
