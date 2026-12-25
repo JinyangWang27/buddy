@@ -22,7 +22,18 @@ Nobody has to choose which side wins, because every event of both stays. Only of
 
 There is no command that gives up what the repository holds. Who wants that deletes the device's branch in the repository.
 
-While the log is rebuilt, a hook that records an event waits for it. Both use `log.lock`, which events share among themselves.
+### Events that come meanwhile
+
+Hooks go on recording while the log is rebuilt. A hook must not hang, and no event may get lost.
+
+- **Without a lock**, the copy is fetched, the new log is worked out and written to a draft, and the old one is kept aside.
+- **Under `log.lock`**, the old log is read again, what was added since goes into the draft, and the draft takes its place. This does not depend on the network, and hardly on the size: 3 ms for 100,000 events (23 MB) on a Mac mini. If the log was edited or cut off meanwhile, it is not replaced, and the command fails.
+- An event takes the same lock, shared with other events, and waits up to 200 ms for it. **If it does not get it, for whatever reason, it is written all the same.** Then the hook reads the log again and writes the event once more if it is not there. While the draft takes the place of the log, macOS can say for a moment that there is no log, so opening it is tried again.
+- The restore for its part looks into the old log once more after it was replaced, and carries over what it finds.
+
+So whichever of the two comes last finds the event. If both do, it is in the log twice. The hook looks for the ID of the event and not for a replaced file, because Windows has no reliable sign of one.
+
+**An event that is there twice counts once**, where it came first. All folds read the logs through `in_order`, which sees to that, and so does the search for the last state of a session. The comparison before a send goes line by line, so a repeated line is a line like any other. The way back keeps the lines of the copy as they are, and adds no event the copy has.
 
 ## Still one replaced commit
 
@@ -41,4 +52,5 @@ What it would add is a way to find old states in the repository after a fault in
 
 - A Buddy from before this decision still replaces the copy, on the device where it runs.
 - Events that were never sent exist only on the device. Nothing brings them back.
+- If a restore is killed in the moment between replacing the log and its last look into the old one, an event that was written without the lock right before that is lost. One that had the lock is not.
 - Whoever can write to the repository can still delete or change what is there.

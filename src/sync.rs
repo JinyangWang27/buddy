@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
-use std::mem;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -147,54 +146,66 @@ fn extends(log: &[u8], copy: &[u8], own: &str) -> bool {
     lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(fields)))
 }
 
+/// Fields of an event and their values, as they were written.
+type Content = Vec<(String, String)>;
+
 /// What an event says, without the name its device had.
-fn content(mut fields: Fields) -> Vec<(String, String)> {
+fn content(mut fields: Fields) -> Content {
     fields.remove("device_label");
     let text = |(name, value): (String, Box<RawValue>)| (name, value.get().into());
     fields.into_iter().map(text).collect()
 }
 
 /// What tells an event from all others: its ID, or everything it says if it has none.
-fn key(fields: &Fields) -> Vec<(String, String)> {
+fn key(fields: &Fields) -> Content {
     match fields.get("id") {
         Some(id) => vec![("id".into(), id.get().into())],
         None => content(fields.clone()),
     }
 }
 
-/// This device's log after a loss.
-#[derive(Default)]
-struct Merged {
-    log: Vec<u8>,
-    /// How many events came back, how many read as in the copy again, and how many only this device had.
-    back: usize,
+/// Puts this device's log together after a loss. Everything the copy holds comes first and as it is there, so
+/// that the result extends the copy. The events that the copy does not know follow in their order.
+struct Merge<'a> {
+    own: &'a str,
+    /// What the copy says about each event.
+    copy: HashMap<Content, Content>,
+    /// The events of the copy that did not turn up in the log. They come back.
+    missing: HashSet<Content>,
+    /// How many read as in the copy again.
     changed: usize,
+    /// How many only this device had.
     kept: usize,
 }
 
-/// Everything the copy holds comes first and as it is there, so that the result extends the copy. The events
-/// that the copy does not know follow in their order.
-fn merge(copy: &[u8], log: &[u8], own: &str) -> Merged {
-    let had: HashMap<_, _> = lines_of(log, own)
-        .map(|(_, fields)| (key(&fields), content(fields)))
-        .collect();
-    let (mut merged, mut known) = (Merged::default(), HashSet::new());
-    for (line, fields) in lines_of(copy, own) {
-        let key = key(&fields);
-        match had.get(&key) {
-            None => merged.back += 1,
-            Some(old) => merged.changed += usize::from(*old != content(fields)),
-        }
-        known.insert(key);
-        merged.log.extend_from_slice(line);
-    }
-    for (line, fields) in lines_of(log, own) {
-        if !known.contains(&key(&fields)) {
-            merged.kept += 1;
-            merged.log.extend_from_slice(line);
+impl<'a> Merge<'a> {
+    fn new(copy: &[u8], own: &'a str) -> Self {
+        let events = lines_of(copy, own).map(|(_, fields)| (key(&fields), content(fields)));
+        let copy: HashMap<_, _> = events.collect();
+        Self {
+            own,
+            missing: copy.keys().cloned().collect(),
+            copy,
+            changed: 0,
+            kept: 0,
         }
     }
-    merged
+
+    /// What the copy lacks of a piece of the log.
+    fn keep(&mut self, log: &[u8]) -> Vec<u8> {
+        let mut kept = Vec::new();
+        for (line, fields) in lines_of(log, self.own) {
+            let key = key(&fields);
+            if let Some(event) = self.copy.get(&key) {
+                let is_first = self.missing.remove(&key);
+                self.changed += usize::from(is_first && *event != content(fields));
+            } else {
+                self.kept += 1;
+                kept.extend_from_slice(line);
+            }
+        }
+        kept
+    }
 }
 
 /// The fields of a line in a fixed order, each value as it was written. Of a repeated field, the last
@@ -279,8 +290,11 @@ pub fn use_git(store: &Store, url: &str) -> io::Result<()> {
 
 /// Takes back what the other side holds of this device's log and the log here lacks, then syncs.
 pub fn restore(store: &Store) -> io::Result<()> {
-    let setup = Setup::load(store)?;
+    // Without a setup, nothing is written.
+    Setup::load(store)?;
     let lock = store.lock_sync()?;
+    // Whoever had the lock may have changed it.
+    let setup = Setup::load(store)?;
     let cancelled = cancelled_by_signals()?;
     let own = store.device()?;
     let mut transport = setup.open(store, Arc::clone(&cancelled))?;
@@ -293,18 +307,16 @@ pub fn restore(store: &Store) -> io::Result<()> {
         say("This device's log lacks nothing that the repository holds.")?;
         return run_locked(store, lock);
     }
-    let mut merged = Merged::default();
-    let backup = store.rebuild_log(&own, |log| {
-        merged = merge(&copy, log, &own);
-        mem::take(&mut merged.log)
-    })?;
+    let mut merge = Merge::new(&copy, &own);
+    let head = incoming_copy(&copy, &own);
+    let backup = store.rebuild_log(&own, &head, |log| merge.keep(log))?;
     let events = |n: usize| format!("{n} event{}", if n == 1 { "" } else { "s" });
     let mut text = format!(
         "This device's log holds everything again that the repository has. {} came back, {} changed back, \
          and {} that only this device had come after them.",
-        events(merged.back),
-        merged.changed,
-        merged.kept
+        events(merge.missing.len()),
+        merge.changed,
+        merge.kept
     );
     if let Some(backup) = backup {
         text += &format!("\nThe log from before is in {}.", backup.display());
@@ -787,6 +799,13 @@ mod tests {
         assert_eq!(log(&dir, OTHER), Some(good));
     }
 
+    /// The whole log after a loss.
+    fn merged(copy: &str, log: &str) -> String {
+        let mut text = incoming_copy(copy.as_bytes(), OTHER);
+        text.extend(Merge::new(copy.as_bytes(), OTHER).keep(log.as_bytes()));
+        String::from_utf8(text).unwrap()
+    }
+
     #[test]
     fn a_log_extends_a_copy_only_if_it_begins_with_all_of_its_events() {
         let [one, two, three] = ["1", "2", "3"].map(|id| line(OTHER, id));
@@ -818,14 +837,35 @@ mod tests {
             let extended = extends(log.as_bytes(), copy.as_bytes(), OTHER);
             assert_eq!(extended, expected, "{copy} {log}");
             // Afterwards it always does, and once is enough.
-            let merged = merge(copy.as_bytes(), log.as_bytes(), OTHER).log;
-            assert!(extends(&merged, copy.as_bytes(), OTHER));
-            assert_eq!(merge(copy.as_bytes(), &merged, OTHER).log, merged);
+            let whole = merged(&copy, &log);
+            assert!(extends(whole.as_bytes(), copy.as_bytes(), OTHER));
+            assert_eq!(merged(&copy, &whole), whole);
         }
-        let log = format!("{edited}garbage\n{three}");
-        let merged = merge(format!("{one}{two}").as_bytes(), log.as_bytes(), OTHER);
-        assert_eq!(merged.log, format!("{one}{two}{three}").as_bytes());
-        assert_eq!((merged.back, merged.changed, merged.kept), (1, 1, 1));
+        let (copy, log) = (format!("{one}{two}"), format!("{edited}garbage\n{three}"));
+        assert_eq!(merged(&copy, &log), format!("{one}{two}{three}"));
+        let mut merge = Merge::new(copy.as_bytes(), OTHER);
+        merge.keep(log.as_bytes());
+        assert_eq!((merge.missing.len(), merge.changed, merge.kept), (1, 1, 1));
+    }
+
+    #[test]
+    fn an_event_that_is_there_twice_confuses_neither_the_comparison_nor_the_way_back() {
+        let [one, two, three] = ["1", "2", "3"].map(|id| line(OTHER, id));
+        let twice = format!("{one}{two}{one}");
+        let extends = |log: &str, copy: &str| extends(log.as_bytes(), copy.as_bytes(), OTHER);
+        // As the log grows, each copy that was sent stays its beginning.
+        assert!(extends(&twice, &format!("{one}{two}")));
+        assert!(extends(&twice, &twice));
+        assert!(extends(&format!("{twice}{three}"), &twice));
+        // A log that has it once lacks a line. The way back brings it, and nothing a second time.
+        let once = format!("{one}{two}{three}");
+        assert!(!extends(&once, &twice));
+        assert_eq!(merged(&twice, &once), format!("{twice}{three}"));
+        assert_eq!(merged(&once, &twice), once);
+        assert_eq!(
+            merged(&one, &format!("{one}{two}{two}")),
+            format!("{one}{two}{two}")
+        );
     }
 
     #[test]

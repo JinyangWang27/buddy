@@ -111,7 +111,7 @@ buddy sync: the repository holds events of this device that its log here lacks. 
 - The logs of other devices still arrive, as often as before.
 - What this device records stays in its own log until then.
 
-`buddy sync restore` puts the log together again: first every event of the copy, as it is there, then those that only this device has, in their order. An event that both have but that differs counts as in the copy. The log from before is kept as `log-before-restore.jsonl` in the data directory, until the next time. Then it syncs, and the whole log is sent. [Decision 014](decisions/014-a-sent-log-only-grows.md) gives the reasons.
+`buddy sync restore` puts the log together again: first every event of the copy, as it is there, then those that only this device has, in their order. An event that both have but that differs counts as in the copy. The log from before is kept as `log-before-restore.jsonl` in the data directory, until the next time. Agents can go on working meanwhile, and [no event they record gets lost](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). Then it syncs, and the whole log is sent. [Decision 014](decisions/014-a-sent-log-only-grows.md) gives the reasons.
 
 ## The git transport
 

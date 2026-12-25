@@ -1,6 +1,6 @@
 //! The data directory: this device's identity and the event logs of every device.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
@@ -30,11 +30,10 @@ const LONGEST_NAME: usize = 32;
 /// Longest file a device name is read from. Room for 32 characters of four bytes and some space.
 const LONGEST_NAME_FILE: u64 = 256;
 
-/// How long a hook waits for the pane record. It must not hang because another one does.
+/// How long a hook waits for the pane record, and an event for its log. It must not hang because another
+/// process does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
-/// How long an event waits while this device's log is replaced, which takes a moment.
-const APPEND_PATIENCE: Duration = Duration::from_secs(2);
-/// How long that waits for events that are being written.
+/// How long the replacement of this device's log waits for events that are being written.
 const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
 /// How long a sync waits for another one, which may have started by itself.
 const SYNC_PATIENCE: Duration = Duration::from_secs(5);
@@ -230,40 +229,61 @@ impl Store {
         file.seek(SeekFrom::Start(start)).ok()?;
         let mut tail = Vec::new();
         file.read_to_end(&mut tail).ok()?;
-        tail.rsplit(|&b| b == b'\n')
-            // What follows the last line break is unfinished, and readers ignore it too.
-            .skip(1)
+        // What follows the last line break is unfinished, and readers ignore it too.
+        tail.truncate(complete(&tail));
+        let mut seen = HashSet::new();
+        // An event that is there twice stands where it came first, as in `in_order`.
+        tail.split(|&b| b == b'\n')
             .filter_map(Event::parse)
-            .find(|e| e.host == host && e.session == session && e.kind.is_of_session())
+            .filter(|e| seen.insert(e.id.clone()))
+            .filter(|e| e.host == host && e.session == session && e.kind.is_of_session())
+            .last()
     }
 
     /// Adds one line to the log of the device that wrote the event.
     pub fn append(&self, event: &Event) -> io::Result<()> {
         fs::create_dir_all(self.events())?;
-        // Shared with other events. If it cannot be had, the event is still worth more than the wait.
-        let _lock = self.lock_with("log.lock", APPEND_PATIENCE, File::try_lock_shared);
-        let mut file = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .create(true)
-            .open(self.log(&event.device))?;
-        let mut line = Vec::new();
-        // Close a line that an earlier write left unfinished, or this one is lost with it.
-        let mut last = *b"\n";
-        if file.metadata()?.len() > 0 {
-            file.seek(SeekFrom::End(-1))?;
-            file.read_exact(&mut last)?;
-        }
-        if last != *b"\n" {
-            line.push(b'\n');
-        }
-        serde_json::to_writer(&mut line, event)?;
+        // Shared with other events. It keeps `rebuild_log` from replacing the log meanwhile.
+        let lock = self.lock_with("log.lock", HOOK_PATIENCE, File::try_lock_shared);
+        let mut log = self.open_log(&event.device)?;
+        let mut line = serde_json::to_vec(event)?;
         line.push(b'\n');
-        // One write in append mode keeps lines from concurrent hooks whole.
-        if file.write(&line)? != line.len() {
-            return Err(io::Error::new(ErrorKind::WriteZero, "event was cut short"));
+        add_lines(&mut log, &line)?;
+        match lock {
+            Ok(_) => Ok(()),
+            // The event is worth more than the lock, but may have gone into a log that was just replaced.
+            Err(_) => self.ensure(event, &line),
+        }
+    }
+
+    /// Adds the line of an event that was written without the lock again if the log does not hold it.
+    /// `rebuild_log` looks into the old log once more after it has replaced it. So whichever of the two
+    /// comes last finds the event. If both do, it is there twice, and readers count it once.
+    fn ensure(&self, event: &Event, line: &[u8]) -> io::Result<()> {
+        for _ in 0..3 {
+            let log = self.read_log(&event.device)?;
+            let mut lines = log.rsplit(|&b| b == b'\n').filter_map(Event::parse);
+            if lines.any(|written| written.id == event.id) {
+                return Ok(());
+            }
+            add_lines(&mut self.open_log(&event.device)?, line)?;
         }
         Ok(())
+    }
+
+    /// Opens a log to add to it. Creates it if there is none.
+    fn open_log(&self, device: &str) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        options.read(true).append(true).create(true);
+        let path = self.log(device);
+        // While another file takes its place, macOS may say that there is none, although it could create it.
+        for _ in 0..20 {
+            match options.open(&path) {
+                Err(e) if e.kind() == ErrorKind::NotFound => thread::yield_now(),
+                result => return result,
+            }
+        }
+        options.open(&path)
     }
 
     /// A device's log as it is, empty if there is none.
@@ -272,8 +292,7 @@ impl Store {
     }
 
     /// Replaces the log of another device with a copy that arrived. Returns whether it differed. The
-    /// caller checks the ID with `is_canonical_id` and holds the lock from `lock_sync`. For this device,
-    /// `rebuild_log` calls it.
+    /// caller checks the ID with `is_canonical_id` and holds the lock from `lock_sync`.
     pub fn replace_log(&self, device: &str, log: &[u8]) -> io::Result<bool> {
         let path = self.log(device);
         if read_if_any(&path)?.is_some_and(|old| old == log) {
@@ -289,23 +308,72 @@ impl Store {
         result.map(|()| true)
     }
 
-    /// Replaces this device's own log with what `merge` makes of it. No event gets lost meanwhile, because
-    /// `append` waits. The log from before is kept, and its path is returned if there was one. The caller
-    /// holds the lock from `lock_sync`.
+    /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets
+    /// that in pieces of whole lines, because events may be added all the time and none may get lost. The log
+    /// from before is kept too, and its path is returned if there was one. The caller holds the lock from
+    /// `lock_sync`.
     pub fn rebuild_log(
         &self,
         device: &str,
-        merge: impl FnOnce(&[u8]) -> Vec<u8>,
+        head: &[u8],
+        mut keep: impl FnMut(&[u8]) -> Vec<u8>,
     ) -> io::Result<Option<PathBuf>> {
-        let _lock = self.lock("log.lock", REPLACE_PATIENCE)?;
+        fs::create_dir_all(self.events())?;
         let old = self.read_log(device)?;
         // Outside `events/`, where it would count as a log.
         let backup = self.home.join("log-before-restore.jsonl");
         if !old.is_empty() {
             fs::write(&backup, &old)?;
         }
-        self.replace_log(device, &merge(&old))?;
-        Ok((!old.is_empty()).then_some(backup))
+        let draft = self.events().join(format!(".{device}.new"));
+        let result = self.swap_log(device, &draft, head, &old, &mut keep);
+        if result.is_err() {
+            let _ = fs::remove_file(&draft);
+        }
+        result.map(|()| (!old.is_empty()).then_some(backup))
+    }
+
+    fn swap_log(
+        &self,
+        device: &str,
+        draft: &Path,
+        head: &[u8],
+        old: &[u8],
+        keep: &mut dyn FnMut(&[u8]) -> Vec<u8>,
+    ) -> io::Result<()> {
+        // What takes long comes before the lock.
+        let start = complete(old);
+        let mut new = File::create(draft)?;
+        new.write_all(head)?;
+        new.write_all(&keep(&old[..start]))?;
+
+        let _lock = self.lock("log.lock", REPLACE_PATIENCE)?;
+        // If there is no log yet, an event without the lock must not create one that nobody looks into.
+        let mut file = self.open_log(device)?;
+        let mut log = Vec::new();
+        file.read_to_end(&mut log)?;
+        if !log.starts_with(old) {
+            let text =
+                "this device's log was changed meanwhile, so it was left as it is. Try again";
+            return Err(io::Error::other(text));
+        }
+        let end = complete(&log);
+        new.write_all(&keep(&log[start..end]))?;
+        drop(new);
+        fs::rename(draft, self.log(device))?;
+
+        // Events that came without the lock since the log was read, and a last line without its line break.
+        file.seek(SeekFrom::Start(end as u64))?;
+        let mut late = Vec::new();
+        file.read_to_end(&mut late)?;
+        if !late.is_empty() && !late.ends_with(b"\n") {
+            late.push(b'\n');
+        }
+        let late = keep(&late);
+        if late.is_empty() {
+            return Ok(());
+        }
+        add_lines(&mut self.open_log(device)?, &late)
     }
 
     fn sync_file(&self) -> PathBuf {
@@ -831,7 +899,7 @@ impl Reader {
         let mut added = Vec::new();
         file.read_to_end(&mut added)?;
         // The last line may still be on its way, so stop at the last line break.
-        let complete = added.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        let complete = complete(&added);
         position.offset += complete as u64;
         let known = events.len();
         events.extend(
@@ -841,6 +909,31 @@ impl Reader {
         );
         Ok(changed || events.len() != known)
     }
+}
+
+/// How much of a log is whole lines.
+fn complete(log: &[u8]) -> usize {
+    log.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1)
+}
+
+/// Adds whole lines to the end of a log.
+fn add_lines(log: &mut File, lines: &[u8]) -> io::Result<()> {
+    let mut text = Vec::new();
+    // Close a line that an earlier write left unfinished, or the next one is lost with it.
+    let mut last = *b"\n";
+    if log.metadata()?.len() > 0 {
+        log.seek(SeekFrom::End(-1))?;
+        log.read_exact(&mut last)?;
+    }
+    if last != *b"\n" {
+        text.push(b'\n');
+    }
+    text.extend_from_slice(lines);
+    // One write in append mode keeps lines from concurrent hooks whole.
+    if log.write(&text)? != text.len() {
+        return Err(io::Error::new(ErrorKind::WriteZero, "event was cut short"));
+    }
+    Ok(())
 }
 
 /// The name of a log without its extension. Hidden files are unfinished transfers.
@@ -1238,31 +1331,131 @@ mod tests {
         assert_eq!(pane_of(&store, "claude", &endless), None);
     }
 
+    /// The IDs in a log, in its order, each as often as it is there.
+    fn ids(store: &Store, device: &str) -> Vec<String> {
+        let log = store.read_log(device).unwrap();
+        let events = log.split(|&b| b == b'\n').filter_map(Event::parse);
+        events.map(|event| event.id).collect()
+    }
+
     #[test]
-    fn an_event_that_comes_while_the_log_is_replaced_is_not_lost() {
+    fn no_event_is_lost_whenever_it_comes_while_the_log_is_replaced() {
+        for has_log in [true, false] {
+            let (_dir, store) = store();
+            let device = store.device().unwrap();
+            let add = |id: &str| store.append(&event(&device, id, Kind::Working)).unwrap();
+            if has_log {
+                add("old");
+            }
+            let old = store.read_log(&device).unwrap();
+            let head = line(&event(&device, "head", Kind::Working));
+            let mut slow = None;
+            let mut step = 0;
+            let backup = store.rebuild_log(&device, head.as_bytes(), |log| {
+                step += 1;
+                match step {
+                    // Before the lock, so this one does not have to wait for it.
+                    1 => {
+                        let lock = store.lock("log.lock", Duration::ZERO);
+                        drop(lock.expect("the log is worked out without the lock"));
+                        add("before");
+                    }
+                    // The log was read for the last time, and an event that gets no lock still goes into it.
+                    2 => {
+                        assert!(store.lock("log.lock", Duration::ZERO).is_err());
+                        add("under");
+                        slow = Some(store.open_log(&device).unwrap());
+                    }
+                    // The new log is there, and nobody looks into the old one again.
+                    _ => {
+                        let late = event(&device, "late", Kind::Working);
+                        let text = line(&late);
+                        add_lines(slow.as_mut().unwrap(), text.as_bytes()).unwrap();
+                        store.ensure(&late, text.as_bytes()).unwrap();
+                        // Once is enough.
+                        store.ensure(&late, text.as_bytes()).unwrap();
+                    }
+                }
+                log.to_vec()
+            });
+            assert_eq!(step, 3);
+            let mut expected = vec!["head", "old", "before", "late", "under"];
+            expected.retain(|id| has_log || *id != "old");
+            assert_eq!(ids(&store, &device), expected);
+            let backup = backup.unwrap().map(|path| fs::read(path).unwrap());
+            assert_eq!(backup, has_log.then_some(old));
+        }
+    }
+
+    #[test]
+    fn many_events_at_once_survive_a_log_that_is_replaced_again_and_again() {
+        let (_dir, store) = store();
+        let device = store.device().unwrap();
+        thread::scope(|scope| {
+            for writer in 0..4 {
+                let (store, device) = (&store, &device);
+                scope.spawn(move || {
+                    for n in 0..50 {
+                        let event = event(device, &format!("{writer}-{n}"), Kind::Working);
+                        if writer % 2 == 0 {
+                            store.append(&event).unwrap();
+                        } else {
+                            // As if it never got the lock.
+                            let text = line(&event);
+                            let mut log = store.open_log(device).unwrap();
+                            add_lines(&mut log, text.as_bytes()).unwrap();
+                            store.ensure(&event, text.as_bytes()).unwrap();
+                        }
+                    }
+                });
+            }
+            for _ in 0..20 {
+                store.rebuild_log(&device, b"", <[u8]>::to_vec).unwrap();
+            }
+        });
+        let ids: HashSet<String> = ids(&store, &device).into_iter().collect();
+        assert_eq!(ids.len(), 200);
+    }
+
+    #[test]
+    fn an_event_needs_no_lock_but_a_new_log_does() {
+        let (_dir, store) = store();
+        let device = store.device().unwrap();
+        // Something that can never be locked.
+        fs::create_dir(store.home.join("log.lock")).unwrap();
+        for id in ["1", "2"] {
+            store.append(&event(&device, id, Kind::Working)).unwrap();
+        }
+        let old = store.read_log(&device).unwrap();
+        assert!(store.rebuild_log(&device, b"", |_| Vec::new()).is_err());
+        assert_eq!(store.read_log(&device).unwrap(), old);
+        assert_eq!(ids(&store, &device), ["1", "2"]);
+        assert_eq!(fs::read_dir(store.events()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_log_that_somebody_edits_meanwhile_is_not_replaced() {
         let (_dir, store) = store();
         let device = store.device().unwrap();
         store.append(&event(&device, "1", Kind::Working)).unwrap();
-        let old = store.read_log(&device).unwrap();
-        thread::scope(|scope| {
-            let backup = store.rebuild_log(&device, |log| {
-                let (starting, started) = std::sync::mpsc::channel();
-                let (store, device) = (&store, &device);
-                scope.spawn(move || {
-                    starting.send(()).unwrap();
-                    store.append(&event(device, "2", Kind::Working)).unwrap();
-                });
-                started.recv().unwrap();
-                // Long enough to write it if nothing held it up. Then it would be lost below.
-                thread::sleep(Duration::from_millis(50));
-                [b"{}\n", log].concat()
-            });
-            assert_eq!(fs::read(backup.unwrap().unwrap()).unwrap(), old);
+        let error = store.rebuild_log(&device, b"", |log| {
+            fs::write(store.log(&device), "edited\n").unwrap();
+            log.to_vec()
         });
-        let log = String::from_utf8(store.read_log(&device).unwrap()).unwrap();
-        let lines: Vec<&str> = log.lines().collect();
-        assert_eq!((lines.len(), lines[0]), (3, "{}"));
-        assert!(lines[2].contains(r#""id":"2""#), "{log}");
+        assert!(error.unwrap_err().to_string().contains("changed meanwhile"));
+        assert_eq!(store.read_log(&device).unwrap(), b"edited\n");
+        assert_eq!(fs::read_dir(store.events()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn an_event_that_is_there_twice_is_the_last_state_only_where_it_came_first() {
+        let (_dir, store) = store();
+        let work = event("a", "1", Kind::Working);
+        for event in [&work, &event("a", "2", Kind::Ended), &work] {
+            store.append(event).unwrap();
+        }
+        let last = store.last_state("a", &work.host, &work.session).unwrap();
+        assert_eq!(last.id, "2");
     }
 
     #[test]

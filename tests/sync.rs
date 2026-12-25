@@ -1249,6 +1249,50 @@ fn two_computers_with_one_device_id_do_not_overwrite_each_other() {
 }
 
 #[test]
+fn the_way_out_follows_a_setup_that_changes_while_it_waits() {
+    let world = World::new();
+    let second = world.repository("second.git");
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    let other = world.device("other");
+    other.ok(&["sync", "git", second.to_str().unwrap()]);
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.ask("late");
+    let log = a.log(&a.id());
+    let setup = a.home.join("sync.json");
+    for (new, complaint) in [
+        (Some(other.home.join("sync.json")), "holds no copy"),
+        (None, "not set up"),
+    ] {
+        let first = fs::read(&setup).unwrap();
+        // What `buddy sync git` and `buddy sync off` do while they hold the lock.
+        let lock = fs::File::create(a.home.join("sync.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut command = a.command(&["sync", "restore"]);
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let child = command.spawn().unwrap();
+        // Time to get to the lock. If that is too short, this shows nothing, but does not fail.
+        thread::sleep(Duration::from_millis(500));
+        fs::remove_dir_all(a.home.join("sync")).unwrap();
+        match new {
+            Some(new) => drop(fs::copy(new, &setup).unwrap()),
+            None => fs::remove_file(&setup).unwrap(),
+        }
+        drop(lock);
+        let output = child.wait_with_output().unwrap();
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        assert!(errors.contains(complaint), "{errors}");
+        assert_eq!(a.log(&a.id()), log);
+        let refs = ["--git-dir", second.to_str().unwrap(), "for-each-ref"];
+        assert_eq!(world.git(&refs, b""), "");
+        fs::write(&setup, first).unwrap();
+        fs::create_dir_all(a.home.join("sync")).unwrap();
+    }
+}
+
+#[test]
 fn the_way_out_needs_a_repository_that_holds_a_copy() {
     let world = World::new();
     let a = world.device("a");
