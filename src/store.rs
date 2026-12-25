@@ -277,17 +277,18 @@ impl Store {
 
     /// Closes the last line of this device's log if a write was interrupted right before its line break. The
     /// event counts from then on. The next event would do the same, but whoever decides by the logs what to
-    /// write has to know it before.
-    pub fn close_last_line(&self) -> io::Result<()> {
+    /// write has to know it before. Returns whether there was anything to close.
+    pub fn close_last_line(&self) -> io::Result<bool> {
         let Some(device) = self.known_device() else {
-            return Ok(());
+            return Ok(false);
         };
         let log = self.read_log(&device)?;
         if log.is_empty() || log.ends_with(b"\n") {
-            return Ok(());
+            return Ok(false);
         }
         let _lock = self.lock_with("log.lock", HOOK_PATIENCE, File::try_lock_shared)?;
-        add_lines(&mut self.open_log(&device)?, b"")
+        add_lines(&mut self.open_log(&device)?, b"")?;
+        Ok(true)
     }
 
     /// Opens a log to add to it. Creates it if there is none.
@@ -904,15 +905,10 @@ struct Position {
     lines: u64,
     /// How many of them are damaged, and the number of the first one.
     damaged: Option<(u64, u64)>,
-    damage: Option<Damage>,
-}
-
-/// What was wrong with a log, for as long as it stays the same.
-struct Damage {
-    /// As `damaged` in `Position`, with the last line if that is damaged already.
-    lines: (u64, u64),
-    /// The length and the time of the last change when it was read.
-    stamp: (u64, Option<SystemTime>),
+    /// The same with the last line, if that is damaged already.
+    shown: Option<(u64, u64)>,
+    /// The length and the time of the last change, right before the file was read.
+    stamp: Option<(u64, Option<SystemTime>)>,
 }
 
 impl Reader {
@@ -1007,19 +1003,23 @@ impl Reader {
         let file_id = identity(&meta);
         let is_same_file = position.file == file_id && meta.len() >= position.offset;
         let stamp = (meta.len(), meta.modified().ok());
-        // Damage is only looked at again when the file has changed. Anything in it may have been repaired in
-        // place then, not only what follows, so all of it is read. A change that keeps the length is missed if
-        // the modification time stays too, as with two within two seconds on a FAT disk.
-        if let Some(damage) = &position.damage
-            && is_same_file
-            && damage.stamp == stamp
-        {
+        if is_same_file && position.stamp == Some(stamp) {
             return Ok(Caught {
                 is_new: false,
-                damaged: Some(damage.lines),
+                damaged: position.shown,
             });
         }
-        let goes_on = is_same_file && position.damaged.is_none();
+        // What was read may have changed in place, so all of it is read again
+        // - after any change to a damaged log, which may be its repair
+        // - after a change that keeps the length. Buddy only ever makes a log longer or replaces it. If something
+        //   else touches the file, that costs one reading and is no news.
+        // Two changes are missed, because finding them would take reading everything after every event: one that
+        // keeps the modification time too, as may happen within two seconds on a FAT disk, and one before the old
+        // end of an undamaged log that also gets longer before the next look.
+        let keeps_length = position
+            .stamp
+            .is_some_and(|(length, _)| length == meta.len());
+        let goes_on = is_same_file && position.damaged.is_none() && !keeps_length;
         let mut next = Position {
             file: file_id,
             ..Position::default()
@@ -1050,7 +1050,7 @@ impl Reader {
         if Event::is_damaged(rest) {
             note_damage(&mut damaged, next.lines + 1);
         }
-        next.damage = damaged.map(|lines| Damage { lines, stamp });
+        (next.shown, next.stamp) = (damaged, Some(stamp));
         *position = next;
         let is_new = if goes_on {
             !fresh.is_empty()
@@ -1070,7 +1070,7 @@ impl Reader {
 /// What a look at one log found.
 struct Caught {
     is_new: bool,
-    /// As `lines` in `Damage`.
+    /// As `shown` in `Position`.
     damaged: Option<(u64, u64)>,
 }
 
@@ -1359,6 +1359,53 @@ mod tests {
             write(&format!("{good}x\n{other}"), 5);
             assert!(reader.poll());
             assert_eq!((reader.gaps().len(), ids(&reader).len()), (1, 2));
+        }
+    }
+
+    #[test]
+    fn a_healthy_log_is_read_again_when_it_changed_but_kept_its_length() {
+        let (_dir, store) = store();
+        fs::create_dir_all(store.events()).unwrap();
+        let path = store.log("a");
+        let write = |text: &str, seconds| {
+            fs::write(&path, text).unwrap();
+            let file = OpenOptions::new().append(true).open(&path).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+                .unwrap();
+        };
+        let first = line(&event("a", "1", Kind::NeedsYou));
+        let second = line(&event("a", "2", Kind::Finished));
+        // Also with a last line that is still on its way.
+        for tail in ["", "{\"v\":1,"] {
+            let whole = format!("{first}{second}{tail}");
+            let torn = format!("{first}{}{tail}", second.replacen('{', "x", 1));
+            let known = |reader: &Reader| (reader.logs()["a"].len(), reader.gaps().len());
+            write(&whole, 1);
+            let mut reader = store.reader();
+            assert!(reader.poll());
+            assert_eq!(known(&reader), (2, 0));
+
+            // Something touched it, such as a backup. That is no news.
+            write(&whole, 2);
+            assert!(!reader.poll());
+            assert_eq!(known(&reader), (2, 0));
+
+            // What is written behind the back of the reader shows that it reads only once for that.
+            write(&torn, 2);
+            assert!(!reader.poll());
+            assert_eq!(known(&reader), (2, 0));
+
+            // Damaged in place. A reader that starts now sees the same.
+            write(&torn, 3);
+            assert!(reader.poll());
+            assert_eq!(known(&reader), (1, 1));
+            let mut fresh = store.reader();
+            fresh.poll();
+            assert_eq!(reader.gaps(), fresh.gaps());
+
+            write(&whole, 4);
+            assert!(reader.poll());
+            assert_eq!(known(&reader), (2, 0));
         }
     }
 

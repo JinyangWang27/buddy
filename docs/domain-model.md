@@ -75,16 +75,16 @@ These are no gaps, and nothing is said:
 | `buddy sync`, `buddy sync restore` | Fail if this device's own log cannot be opened. Nothing is sent or replaced then. Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
 | `buddy hook` | Never fails and never writes to stdout, as always |
 
-A log that could be read before stays as it was known until it can be read again. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
+A log that could be read before stays as it was known until it can be read again. A running view also notices damage to what it has read already, as long as the log keeps its length and gets a new modification time. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
 
 ### Interrupted writes
 
 A crash, a power cut or a full disk can stop a write in the middle of a line. Whoever adds the next event first closes that line with a line break, and changes nothing else in the log.
 
-- **If only the line break was missing**, the event counts from then on. `buddy hatch` and `buddy rename` close the last line of this device's log before they decide, so they know it.
+- **If only the line break was missing**, the event counts from then on. `buddy hatch` and `buddy rename` close the last line of this device's log before they decide anything, also whether there is a Buddy or the name is the same already.
 - **If more was missing**, that one event is lost. It was never recorded, so no command mentions it, neither before the line is closed nor after. The rest of the line stays in the log, does no harm and never leaves the device.
 
-Whether a line is damaged does not depend on what follows it. So adding an event never turns a log that can be read into one with a gap. Once `buddy hatch` or `buddy rename` has recorded its event, it succeeds, and tells on stderr if a log cannot be read any more.
+Whether a line is damaged does not depend on what follows it. So adding an event never turns a log that can be read into one with a gap. Once `buddy hatch` or `buddy rename` has recorded its event, it succeeds. If a log cannot be read any more by then, it says that on stderr, and on stdout that the event is recorded but may not count. It draws no conclusion from what it knew before.
 
 ### State
 

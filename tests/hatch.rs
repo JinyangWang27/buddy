@@ -600,6 +600,36 @@ fn a_name_without_its_line_break_counts_before_the_next_one() {
 }
 
 #[test]
+fn a_rename_closes_the_last_line_before_it_looks_for_the_buddy() {
+    let home = home(&[]);
+    let home = home.path();
+    fs::write(home.join("device-id"), A).unwrap();
+    let log = home.join(format!("events/{A}.jsonl"));
+    // The hatch itself lacks its line break.
+    fs::write(&log, hatched(A, "1", AT, "Momo").to_string()).unwrap();
+    let said = "Momo the ember is now called Mine.\n";
+    assert_eq!(ok(home, &["rename", "Mine"]), said);
+    assert_eq!(name(home), "Mine");
+
+    // The name asked for is the known one, but another one is about to count.
+    let later = renamed(A, "3", 4_102_444_800_000, A, "Later");
+    let text = fs::read_to_string(&log).unwrap();
+    fs::write(&log, format!("{text}{later}")).unwrap();
+    assert_eq!(name(home), "Mine");
+    let said = "Later the ember is now called Mine.\n";
+    assert_eq!(ok(home, &["rename", "Mine"]), said);
+    assert_eq!(name(home), "Mine");
+
+    // The other way round, the name is there already, and only its line is closed.
+    let last = renamed(A, "4", 4_102_444_900_000, A, "Last");
+    let text = fs::read_to_string(&log).unwrap();
+    fs::write(&log, format!("{text}{last}")).unwrap();
+    let said = "Your Buddy is already called Last. Nothing was changed.\n";
+    assert_eq!(ok(home, &["rename", "Last"]), said);
+    assert_eq!(fs::read_to_string(&log).unwrap(), format!("{text}{last}\n"));
+}
+
+#[test]
 fn renaming_fails_without_a_buddy_or_with_a_name_that_is_none() {
     let parent = tempdir().unwrap();
     let home = parent.path().join("home");

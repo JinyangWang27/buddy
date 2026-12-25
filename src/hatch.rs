@@ -10,7 +10,7 @@ use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, ago};
 use crate::identity::Buddy;
 use crate::progression::Progress;
 use crate::species::Species;
-use crate::store::{self, Gap, Store};
+use crate::store::{self, Gap, Reader, Store};
 use crate::sync;
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
@@ -30,7 +30,6 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
     }
     // Of two that hatch at once, the second one finds the Buddy of the first.
     let _lock = store.lock_hatch()?;
-    store.close_last_line()?;
     if let Some(text) = present(&store)? {
         return say(&format!("{text} Nothing was changed."));
     }
@@ -40,26 +39,47 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
         species: species.key(),
     };
     let id = append(&store, store::now(), kind)?;
-    // The logs decide who it is. An older hatch may have come with a sync. From here on, nothing is a failure,
-    // because the hatch is recorded.
+    // From here on, nothing is a failure, because the hatch is recorded.
     let mut reader = store.reader();
     reader.poll();
     store::tell_gaps("hatch", reader.gaps());
-    match Buddy::find(reader.logs()) {
-        Some(buddy) if buddy.hatched.id != id => say(&format!(
-            "{} The new hatch counts for nothing.",
-            already_here(&store, &buddy)
-        )),
-        Some(_) => {
-            let choice = choose(Some(&store), None, None);
-            let hatched = format!("{} has hatched.", title(name, species, &choice));
-            say(&match &choice.own {
-                Some((id, _)) => format!("{hatched} It is drawn {}.", own_text(id, asked)),
-                None => hatched,
-            })
-        }
-        None => say(&format!("{name} has hatched, but its log cannot be read.")),
+    say(&after_hatch(&store, &reader, &id, name, asked))
+}
+
+/// What came of a hatch that is recorded. The logs decide who the Buddy is, and an older hatch may have come
+/// with a sync. A log that cannot be read may hold one too.
+fn after_hatch(
+    store: &Store,
+    reader: &Reader,
+    id: &str,
+    name: &str,
+    asked: Option<Species>,
+) -> String {
+    let Some(buddy) = decided(reader) else {
+        return format!(
+            "The hatch of {name} is recorded. Whether it counts cannot be told until all event logs can be read."
+        );
+    };
+    if buddy.hatched.id != id {
+        let here = already_here(store, &buddy);
+        return format!("{here} The new hatch counts for nothing.");
     }
+    let choice = choose(Some(store), None, None);
+    let hatched = format!(
+        "{} has hatched.",
+        title(name, asked.unwrap_or_default(), &choice)
+    );
+    match &choice.own {
+        Some((id, _)) => format!("{hatched} It is drawn {}.", own_text(id, asked)),
+        None => hatched,
+    }
+}
+
+/// The Buddy, if the last look at the logs can tell who it is. With a gap it cannot: the reader then keeps
+/// what it knew before, which may lack the newest events.
+fn decided(reader: &Reader) -> Option<Buddy<'_>> {
+    let is_complete = reader.gaps().is_empty();
+    is_complete.then(|| Buddy::find(reader.logs())).flatten()
 }
 
 /// Writes an event that belongs to no session, asks for a sync and returns the event's ID.
@@ -91,14 +111,13 @@ pub fn rename(name: &str) -> io::Result<()> {
         ))
     };
     let mut reader = store.reader();
-    reader.read()?;
+    read_to_decide(&store, &mut reader)?;
     if find(reader.logs())?.name == name {
         return same();
     }
     // Only one hatch or rename at a time, so each sees the one before.
     let _lock = store.lock_hatch()?;
-    store.close_last_line()?;
-    reader.read()?;
+    read_to_decide(&store, &mut reader)?;
     let buddy = find(reader.logs())?;
     if buddy.name == name {
         return same();
@@ -115,21 +134,26 @@ pub fn rename(name: &str) -> io::Result<()> {
         name: name.into(),
     };
     append(&store, store::now().max(after), kind)?;
-    // As after a hatch, the logs decide, and nothing is a failure.
+    // As after a hatch, nothing is a failure.
     reader.poll();
     store::tell_gaps("rename", reader.gaps());
-    let Some(buddy) = Buddy::find(reader.logs()) else {
-        return say(&format!(
-            "The name {name} was recorded, but the logs are gone."
-        ));
-    };
-    if buddy.id == id && buddy.name == name {
-        return say(&format!("{before} is now called {name}."));
+    say(&after_rename(&reader, &id, name, &before, &choice))
+}
+
+/// What came of a rename that is recorded. `id` and `before` are the Buddy it was meant for.
+fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Choice) -> String {
+    match decided(reader) {
+        None => format!(
+            "The name {name} is recorded. Whether it counts cannot be told until all event logs can be read."
+        ),
+        Some(buddy) if buddy.id == id && buddy.name == name => {
+            format!("{before} is now called {name}.")
+        }
+        Some(buddy) => format!(
+            "Your Buddy is {}. The new name counts for nothing.",
+            title(buddy.name, buddy.species, choice)
+        ),
     }
-    say(&format!(
-        "Your Buddy is {}. The new name counts for nothing.",
-        title(buddy.name, buddy.species, &choice)
-    ))
 }
 
 fn find(logs: &Logs) -> io::Result<Buddy<'_>> {
@@ -137,10 +161,20 @@ fn find(logs: &Logs) -> io::Result<Buddy<'_>> {
     Buddy::find(logs).ok_or_else(|| io::Error::other(none))
 }
 
+/// Reads the logs for a decision about what to write. Fails if one cannot be read. The last event of this
+/// device may lack only its line break, and counts as soon as anything closes its line. So that comes first.
+fn read_to_decide(store: &Store, reader: &mut Reader) -> io::Result<()> {
+    reader.read()?;
+    if store.close_last_line()? {
+        reader.read()?;
+    }
+    Ok(())
+}
+
 /// What to say if there is a Buddy already. Fails if a log that may hold one cannot be read.
 fn present(store: &Store) -> io::Result<Option<String>> {
     let mut reader = store.reader();
-    reader.read()?;
+    read_to_decide(store, &mut reader)?;
     Ok(Buddy::find(reader.logs()).map(|buddy| already_here(store, &buddy)))
 }
 
@@ -303,5 +337,82 @@ fn say(text: &str) -> io::Result<()> {
         // The reader left early, which is fine.
         Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
         result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::tempdir;
+
+    use super::*;
+
+    const DEVICE: &str = "00000000-0000-4000-8000-00000000000a";
+    const BUDDY: &str = "00000000-0000-4000-8000-0000000000bb";
+
+    /// The moment between the write and the look after it cannot be hit from outside.
+    #[test]
+    fn nothing_is_concluded_from_logs_that_cannot_be_read_after_the_write() {
+        let dir = tempdir().unwrap();
+        let store = Store::at(dir.path().into());
+        let events = dir.path().join("events");
+        fs::create_dir_all(&events).unwrap();
+        fs::write(dir.path().join("device-id"), DEVICE).unwrap();
+        let log = events.join(format!("{DEVICE}.jsonl"));
+        let line = |id: &str, at, kind| {
+            let event = Event {
+                schema: SCHEMA,
+                id: id.into(),
+                device: DEVICE.into(),
+                device_label: "desk".into(),
+                at,
+                host: String::new(),
+                session: String::new(),
+                project: String::new(),
+                kind,
+            };
+            serde_json::to_string(&event).unwrap() + "\n"
+        };
+        let hatch = Kind::Hatched {
+            buddy: BUDDY.into(),
+            name: "Old".into(),
+            species: Species::default().key(),
+        };
+        let rename = Kind::Renamed {
+            buddy: BUDDY.into(),
+            name: "New".into(),
+        };
+        let (born, named) = (line("1", 1, hatch), line("2", 2, rename));
+        let choice = choose(Some(&store), None, None);
+        let renamed = |reader: &Reader| after_rename(reader, BUDDY, "New", "Old", &choice);
+        let hatched = |reader: &Reader, id| after_hatch(&store, reader, id, "Other", None);
+
+        fs::write(&log, &born).unwrap();
+        let mut reader = store.reader();
+        reader.read().unwrap();
+        assert!(renamed(&reader).ends_with("The new name counts for nothing."));
+        assert!(hatched(&reader, "9").ends_with("The new hatch counts for nothing."));
+
+        // The event is written, and then the log cannot be read. The reader still knows the old name.
+        let kept = dir.path().join("kept");
+        fs::write(&log, born + &named).unwrap();
+        fs::rename(&log, &kept).unwrap();
+        fs::create_dir(&log).unwrap();
+        reader.poll();
+        assert_eq!(Buddy::find(reader.logs()).unwrap().name, "Old");
+        let open =
+            "is recorded. Whether it counts cannot be told until all event logs can be read.";
+        assert_eq!(renamed(&reader), format!("The name New {open}"));
+        // Not even for a hatch that the reader knows, because an older one may be out of its sight.
+        for id in ["1", "9"] {
+            assert_eq!(hatched(&reader, id), format!("The hatch of Other {open}"));
+        }
+
+        fs::remove_dir(&log).unwrap();
+        fs::rename(&kept, &log).unwrap();
+        reader.poll();
+        assert_eq!(renamed(&reader), "Old is now called New.");
+        assert_eq!(hatched(&reader, "1"), "Other the sprout has hatched.");
     }
 }
