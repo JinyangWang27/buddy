@@ -88,15 +88,24 @@ impl Event {
             .filter(|event: &Self| event.schema == SCHEMA)
     }
 
-    /// Whether a complete line cannot be an event of any version, because it is no JSON object. One that is
-    /// but that `parse` does not understand is no reason to worry: a newer Buddy wrote it, here or on another
-    /// device, or it breaks a rule and counts for nothing on every device.
+    /// Whether a line cannot be an event of any version, or the beginning of one.
+    ///
+    /// A JSON object that `parse` does not understand is no reason to worry: a newer Buddy wrote it, here or
+    /// on another device, or it breaks a rule and counts for nothing on every device. An object that stops
+    /// before its end is a write that was interrupted. That event was never recorded, and it makes no
+    /// difference whether its line is still the last one or was closed so that others could follow.
     pub fn is_damaged(line: &[u8]) -> bool {
-        !line.trim_ascii().is_empty()
-            // What is ignored is not checked for UTF-8.
-            && str::from_utf8(line).map_or(true, |line| {
-                serde_json::from_str::<BTreeMap<String, IgnoredAny>>(line).is_err()
-            })
+        let line = line.trim_ascii();
+        if line.is_empty() {
+            return false;
+        }
+        let is_cut = match serde_json::from_slice::<BTreeMap<String, IgnoredAny>>(line) {
+            Ok(_) => false,
+            Err(e) if e.is_eof() && line.starts_with(b"{") => true,
+            Err(_) => return true,
+        };
+        // What is ignored was not checked for UTF-8. The cut may go through a character.
+        str::from_utf8(line).is_err_and(|e| !is_cut || e.error_len().is_some())
     }
 
     /// A clock that runs ahead makes an event look new, never negative.
@@ -547,14 +556,30 @@ mod tests {
 
     #[test]
     fn only_a_line_that_no_version_can_have_written_is_damaged() {
-        for harmless in ["", " \r", "{}", r#"{"v":2}"#, r#"{"v":1,"kind":"danced"}"#] {
+        for harmless in [
+            "",
+            " \r",
+            "{}",
+            r#"{"v":2}"#,
+            r#"{"v":1,"kind":"danced"}"#,
+            "{",
+        ] {
             assert!(!Event::is_damaged(harmless.as_bytes()), "{harmless}");
             assert_eq!(Event::parse(harmless.as_bytes()), None);
         }
-        for damaged in ["x", "[]", "1", r#"{"v":1,"kind":"wor"#, r#"{"v":1}{"v":1}"#] {
+        for damaged in ["x", "[]", "1", "tru", r#"{"v":1,x"#, r#"{"v":1}{"v":1}"#] {
             assert!(Event::is_damaged(damaged.as_bytes()), "{damaged}");
         }
         assert!(Event::is_damaged(b"{\"v\":1,\"kind\":\"\xff\"}"));
+        assert!(Event::is_damaged(b"{\"v\":1,\"kind\":\"\xff-"));
+        // Wherever a write stops, and whether its line was closed or not.
+        let mut event = event("a", "s", "1", NOW, Kind::NeedsYou);
+        event.project = "海".into();
+        let line = serde_json::to_vec(&event).unwrap();
+        for end in 0..=line.len() {
+            assert!(!Event::is_damaged(&line[..end]), "{end}");
+            assert!(!Event::is_damaged(&[&line[..end], b"\n"].concat()), "{end}");
+        }
     }
 
     #[test]

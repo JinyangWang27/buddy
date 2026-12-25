@@ -241,7 +241,7 @@ fn a_second_hatch_writes_nothing_and_says_who_is_there() {
 }
 
 #[test]
-fn an_older_hatch_without_its_line_break_is_reported_and_not_the_new_one() {
+fn a_hatch_without_its_line_break_is_found_and_gets_no_rival() {
     let home = home(&[]);
     let home = home.path();
     fs::write(home.join("device-id"), A).unwrap();
@@ -252,13 +252,12 @@ fn an_older_hatch_without_its_line_break_is_reported_and_not_the_new_one() {
 
     let said = ok(home, &["hatch", "Other"]);
     assert!(said.starts_with("Momo the ember is already here"), "{said}");
-    assert!(
-        said.ends_with(" The new hatch counts for nothing.\n"),
-        "{said}"
-    );
+    assert!(said.ends_with(" Nothing was changed.\n"), "{said}");
     assert_eq!(name(home), "Momo");
 
-    // From then on it is an ordinary second hatch.
+    // Only its line was closed. From then on nothing is written at all.
+    let line = format!("{}\n", hatched(A, "1", 1, "Momo"));
+    assert_eq!(fs::read_to_string(&log).unwrap(), line);
     let before = files(home);
     let said = ok(home, &["hatch", "Other"]);
     assert!(said.ends_with(" Nothing was changed.\n"), "{said}");
@@ -581,7 +580,7 @@ fn a_name_given_here_counts_after_one_from_a_clock_that_runs_ahead() {
 }
 
 #[test]
-fn a_later_name_without_its_line_break_is_reported_and_not_the_new_one() {
+fn a_name_without_its_line_break_counts_before_the_next_one() {
     let home = home(&[]);
     let home = home.path();
     fs::write(home.join("device-id"), A).unwrap();
@@ -595,9 +594,9 @@ fn a_later_name_without_its_line_break_is_reported_and_not_the_new_one() {
     )
     .unwrap();
     assert_eq!(name(home), "Born");
-    let said = "Your Buddy is Later the ember. The new name counts for nothing.\n";
+    let said = "Later the ember is now called Mine.\n";
     assert_eq!(ok(home, &["rename", "Mine"]), said);
-    assert_eq!(name(home), "Later");
+    assert_eq!(name(home), "Mine");
 }
 
 #[test]

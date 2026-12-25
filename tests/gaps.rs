@@ -207,7 +207,7 @@ fn a_log_that_holds_something_else_is_as_bad_as_none() {
         (vec![0; 4096], "line 1 is damaged"),
         (b"never a line break".to_vec(), "line 1 is damaged"),
         (
-            b"{\"v\":1,\n[]\n".to_vec(),
+            b"{\"v\":1;\n[]\n".to_vec(),
             "2 lines are damaged, the first is line 1",
         ),
     ] {
@@ -217,7 +217,7 @@ fn a_log_that_holds_something_else_is_as_bad_as_none() {
 
 #[test]
 fn one_damaged_line_is_named_and_costs_only_itself() {
-    let log = hatched() + &finished("1") + "{\"v\":1,\"id\":\"to\n" + &finished("2");
+    let log = hatched() + &finished("1") + "{\"v\":1,\"id\":to}\n" + &finished("2");
     let home = home(b"", log.as_bytes());
     let home = home.path();
     let name = format!("{OTHER}.jsonl");
@@ -229,7 +229,7 @@ fn one_damaged_line_is_named_and_costs_only_itself() {
     assert_eq!(level["finished"], 2);
     // Taking the line out is enough.
     let path = home.join("events").join(name);
-    fs::write(path, log.replace("{\"v\":1,\"id\":\"to\n", "")).unwrap();
+    fs::write(path, log.replace("{\"v\":1,\"id\":to}\n", "")).unwrap();
     shows_none(home);
 }
 
@@ -243,6 +243,54 @@ fn what_a_newer_buddy_wrote_and_an_unfinished_line_are_no_gaps() {
     shows_none(home.path());
     let (code, _, errors) = run(home.path(), &["rename", "Kiki"]);
     assert_eq!((code, errors.as_str()), (0, ""));
+}
+
+/// What a crash in the middle of a write leaves in the log of this device, and a write that only lacks its
+/// line break. No command may complain, neither before nor after another event closes that line.
+#[test]
+fn a_write_that_was_interrupted_stays_silent_when_others_follow() {
+    let whole = event(
+        OWN,
+        "whole",
+        json!({"kind": "finished", "session": "whole"}),
+    );
+    let whole = whole.trim_end();
+    let events = [
+        &["hatch", "Kiki"][..],
+        &["hook", "claude"],
+        &["rename", "Coco"],
+    ];
+    for fragment in ["{", "{\"v\":1,", &whole[..whole.len() - 1], whole] {
+        for first in 0..events.len() {
+            let good = event(OWN, "good", json!({"kind": "finished", "session": "good"}));
+            // Without a hatch among the events, there has to be a Buddy already.
+            let other = if first > 0 { hatched() } else { String::new() };
+            let home = home((good + fragment).as_bytes(), other.as_bytes());
+            let home = home.path();
+            shows_none(home);
+            for args in &events[first..] {
+                let mut child = command(home, args)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                let payload = br#"{"session_id":"new","hook_event_name":"Stop"}"#;
+                // Only the hook reads it.
+                let _ = std::io::Write::write_all(&mut child.stdin.take().unwrap(), payload);
+                let output = child.wait_with_output().unwrap();
+                assert!(output.status.success(), "{fragment} {args:?} {output:?}");
+                assert!(output.stderr.is_empty(), "{fragment} {args:?} {output:?}");
+                shows_none(home);
+            }
+            let (_, status) = json_of(home, &["status", "--json"]);
+            assert_eq!(status["buddy"]["name"], "Coco");
+            // Only the event that was whole counts, once its line is closed.
+            let turns = if first == 2 { 1 } else { 2 } + u64::from(fragment == whole);
+            let (_, level) = json_of(home, &["level", "--json"]);
+            assert_eq!(level["finished"], turns, "{fragment} {first}");
+        }
+    }
 }
 
 #[cfg(unix)]

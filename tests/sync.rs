@@ -1468,13 +1468,49 @@ fn a_log_that_cannot_be_read_is_neither_sent_nor_restored() {
     assert!(a.ok(&["sync"]).contains("log was sent"));
 }
 
+/// The copy only grows, whether the fragment of an interrupted write is the last line, closed or taken out.
+#[test]
+fn a_write_that_was_interrupted_never_leaves_and_holds_nothing_back() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    let copy = || world.on_remote(&["show", &format!("{}:events.jsonl", a.branch())], b"");
+    let path = a.log_path(&a.id());
+    let fragment = "{\"v\":1,\"id\":\"to";
+    fs::write(&path, a.log(&a.id()).unwrap() + fragment).unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    let before = copy();
+    a.ask("api");
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert!(copy().starts_with(&before) && !copy().contains(fragment));
+    assert_eq!(copy().lines().count(), 2);
+    a.ok(&["sync", "status"]);
+    let clean = a
+        .log(&a.id())
+        .unwrap()
+        .replace(&format!("{fragment}\n"), "");
+    fs::write(&path, clean).unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    // An event that lacks only its line break is sent once that is there.
+    fs::write(
+        &path,
+        a.log(&a.id()).unwrap() + line(&a.id(), "whole").trim_end(),
+    )
+    .unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    a.ask("docs");
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert_eq!(copy().lines().count(), 4);
+}
+
 #[test]
 fn a_damaged_line_stays_here_and_costs_no_event() {
     let world = World::new();
     let a = world.device("a");
     a.ask("web");
     a.set_up();
-    let log = a.log(&a.id()).unwrap() + "{\"v\":1,\"id\":\"to\n";
+    let log = a.log(&a.id()).unwrap() + "{\"v\":1,\"id\":to}\n";
     fs::write(a.log_path(&a.id()), &log).unwrap();
     a.ask("api");
     assert!(a.ok(&["sync"]).contains("log was sent"));
@@ -1486,10 +1522,7 @@ fn a_damaged_line_stays_here_and_costs_no_event() {
         2
     );
     // Taking the line out changes nothing for the others.
-    let clean = a
-        .log(&a.id())
-        .unwrap()
-        .replace("{\"v\":1,\"id\":\"to\n", "");
+    let clean = a.log(&a.id()).unwrap().replace("{\"v\":1,\"id\":to}\n", "");
     fs::write(a.log_path(&a.id()), clean).unwrap();
     assert!(a.ok(&["sync"]).contains("log was unchanged"));
 }

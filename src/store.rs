@@ -6,7 +6,6 @@ use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};
 use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
-use std::mem;
 use std::ops::Not;
 use std::path::{self, Path, PathBuf};
 use std::thread;
@@ -263,7 +262,10 @@ impl Store {
     /// comes last finds the event. If both do, it is there twice, and readers count it once.
     fn ensure(&self, event: &Event, line: &[u8]) -> io::Result<()> {
         for _ in 0..3 {
-            let log = self.read_log(&event.device)?;
+            // It was written, and nothing says that it is lost.
+            let Ok(log) = self.read_log(&event.device) else {
+                return Ok(());
+            };
             let mut lines = log.rsplit(|&b| b == b'\n').filter_map(Event::parse);
             if lines.any(|written| written.id == event.id) {
                 return Ok(());
@@ -271,6 +273,21 @@ impl Store {
             add_lines(&mut self.open_log(&event.device)?, line)?;
         }
         Ok(())
+    }
+
+    /// Closes the last line of this device's log if a write was interrupted right before its line break. The
+    /// event counts from then on. The next event would do the same, but whoever decides by the logs what to
+    /// write has to know it before.
+    pub fn close_last_line(&self) -> io::Result<()> {
+        let Some(device) = self.known_device() else {
+            return Ok(());
+        };
+        let log = self.read_log(&device)?;
+        if log.is_empty() || log.ends_with(b"\n") {
+            return Ok(());
+        }
+        let _lock = self.lock_with("log.lock", HOOK_PATIENCE, File::try_lock_shared)?;
+        add_lines(&mut self.open_log(&device)?, b"")
     }
 
     /// Opens a log to add to it. Creates it if there is none.
@@ -987,62 +1004,66 @@ impl Reader {
         let meta = file.metadata()?;
         let events = self.logs.entry(name.into()).or_default();
         let position = self.files.entry(name.into()).or_default();
+        let file_id = identity(&meta);
+        let is_same_file = position.file == file_id && meta.len() >= position.offset;
         let stamp = (meta.len(), meta.modified().ok());
         // Damage is only looked at again when the file has changed. Anything in it may have been repaired in
         // place then, not only what follows, so all of it is read. A change that keeps the length is missed if
         // the modification time stays too, as with two within two seconds on a FAT disk.
-        let is_repaired = match &position.damage {
-            Some(damage) if damage.stamp == stamp && position.file == identity(&meta) => {
-                return Ok(Caught {
-                    is_new: false,
-                    damaged: Some(damage.lines),
-                });
-            }
-            Some(_) => position.damaged.is_some(),
-            None => false,
-        };
-        let mut before = None;
-        if meta.len() < position.offset || position.file != identity(&meta) || is_repaired {
-            before = Some(mem::take(events));
-            *position = Position {
-                file: identity(&meta),
-                ..Position::default()
-            };
-        }
-        if meta.len() == position.offset {
-            position.damage = None;
+        if let Some(damage) = &position.damage
+            && is_same_file
+            && damage.stamp == stamp
+        {
             return Ok(Caught {
-                is_new: before.is_some_and(|before| !before.is_empty()),
-                damaged: None,
+                is_new: false,
+                damaged: Some(damage.lines),
             });
         }
-        file.seek(SeekFrom::Start(position.offset))?;
+        let goes_on = is_same_file && position.damaged.is_none();
+        let mut next = Position {
+            file: file_id,
+            ..Position::default()
+        };
+        if goes_on {
+            (next.offset, next.lines) = (position.offset, position.lines);
+        }
         let mut added = Vec::new();
-        file.read_to_end(&mut added)?;
+        if meta.len() != next.offset {
+            file.seek(SeekFrom::Start(next.offset))?;
+            file.read_to_end(&mut added)?;
+        }
+        // Nothing fails from here on. Until then, what was known has to stay.
+        let mut fresh = Vec::new();
         // The last line may still be on its way, so stop at the last line break.
-        let complete = complete(&added);
-        position.offset += complete as u64;
-        let known = events.len();
-        for line in added[..complete].split_inclusive(|&b| b == b'\n') {
-            position.lines += 1;
+        let (whole, rest) = added.split_at(complete(&added));
+        next.offset += whole.len() as u64;
+        for line in whole.split_inclusive(|&b| b == b'\n') {
+            next.lines += 1;
             if let Some(event) = Event::parse(line) {
-                events.push(event);
+                fresh.push(event);
             } else if Event::is_damaged(line) {
-                note_damage(&mut position.damaged, position.lines);
+                note_damage(&mut next.damaged, next.lines);
             }
         }
-        let mut damaged = position.damaged;
+        let mut damaged = next.damaged;
         // Whatever else follows, this will never be an event. The next look reads it again.
-        let start = added[complete..].trim_ascii_start().first();
-        if start.is_some_and(|&start| start != b'{') {
-            note_damage(&mut damaged, position.lines + 1);
+        if Event::is_damaged(rest) {
+            note_damage(&mut damaged, next.lines + 1);
         }
-        position.damage = damaged.map(|lines| Damage { lines, stamp });
-        Ok(Caught {
+        next.damage = damaged.map(|lines| Damage { lines, stamp });
+        *position = next;
+        let is_new = if goes_on {
+            !fresh.is_empty()
+        } else {
             // The same again after a second reading is no news.
-            is_new: before.map_or(events.len() != known, |before| before != *events),
-            damaged,
-        })
+            *events != fresh
+        };
+        if goes_on {
+            events.append(&mut fresh);
+        } else {
+            *events = fresh;
+        }
+        Ok(Caught { is_new, damaged })
     }
 }
 
@@ -1093,6 +1114,9 @@ fn add_lines(log: &mut File, lines: &[u8]) -> io::Result<()> {
         text.push(b'\n');
     }
     text.extend_from_slice(lines);
+    if text.is_empty() {
+        return Ok(());
+    }
     // One write in append mode keeps lines from concurrent hooks whole.
     if log.write(&text)? != text.len() {
         return Err(io::Error::new(ErrorKind::WriteZero, "event was cut short"));
@@ -1255,6 +1279,36 @@ mod tests {
         file.write_all(end.as_bytes()).unwrap();
         assert!(reader.poll());
         assert_eq!(bottles(&reader), ["1"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_was_known_of_a_log_stays_when_it_cannot_be_read_again() {
+        let ask = line(&event("a", "1", Kind::NeedsYou));
+        for damage in ["", "x\n"] {
+            let (_dir, store) = store();
+            fs::create_dir_all(store.events()).unwrap();
+            fs::write(store.log("a"), format!("{ask}{damage}")).unwrap();
+            let mut reader = store.reader();
+            reader.poll();
+            assert_eq!(bottles(&reader), ["1"]);
+            // It opens, but reading it fails.
+            fs::remove_file(store.log("a")).unwrap();
+            fs::create_dir(store.log("a")).unwrap();
+            assert!(!reader.poll());
+            assert_eq!(
+                (bottles(&reader), reader.gaps().len()),
+                (vec!["1".into()], 1)
+            );
+            // News from another log does not cost it either.
+            store.append(&event("b", "2", Kind::Finished)).unwrap();
+            assert!(reader.poll());
+            assert_eq!(bottles(&reader), ["1", "2"]);
+            fs::remove_dir(store.log("a")).unwrap();
+            fs::write(store.log("a"), &ask).unwrap();
+            assert!(!reader.poll());
+            assert_eq!((bottles(&reader).len(), reader.gaps().len()), (2, 0));
+        }
     }
 
     #[test]

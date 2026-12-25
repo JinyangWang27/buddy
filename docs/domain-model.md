@@ -55,13 +55,13 @@ An opened event carries the host, session and project of its bottle. Its device 
 Every command that shows what the logs hold says so if it could not read all of them. There is one notion for all, a gap:
 
 - The folder `events/` or a log in it cannot be opened or read, for example for lack of permission.
-- A line is damaged: it is no JSON object in UTF-8. That includes a file that holds something else altogether. A last line without its line break counts only if it does not start like an object.
+- A line is damaged: it is no JSON object in UTF-8. That includes a file that holds something else altogether.
 
 These are no gaps, and nothing is said:
 
 - An object of an unknown kind or schema version, which a newer Buddy wrote
 - An event that breaks a rule, such as a hatch with an unknown species or a missing field. It counts for nothing on every device.
-- An unfinished last line, which may still be arriving, and empty lines
+- A line that starts like an object and stops before its end, and empty lines. As the last line, it may still be arriving. Anywhere else, [a write was interrupted](#interrupted-writes).
 - A log that is not there
 
 | Command | With a gap |
@@ -76,6 +76,15 @@ These are no gaps, and nothing is said:
 | `buddy hook` | Never fails and never writes to stdout, as always |
 
 A log that could be read before stays as it was known until it can be read again. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
+
+### Interrupted writes
+
+A crash, a power cut or a full disk can stop a write in the middle of a line. Whoever adds the next event first closes that line with a line break, and changes nothing else in the log.
+
+- **If only the line break was missing**, the event counts from then on. `buddy hatch` and `buddy rename` close the last line of this device's log before they decide, so they know it.
+- **If more was missing**, that one event is lost. It was never recorded, so no command mentions it, neither before the line is closed nor after. The rest of the line stays in the log, does no harm and never leaves the device.
+
+Whether a line is damaged does not depend on what follows it. So adding an event never turns a log that can be read into one with a gap. Once `buddy hatch` or `buddy rename` has recorded its event, it succeeds, and tells on stderr if a log cannot be read any more.
 
 ### State
 

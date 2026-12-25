@@ -82,7 +82,7 @@ Its other lines come from what could be read. Do not worry if they name no Buddy
 
 **A file that cannot be opened** needs your permission to read it. Give yourself access again, and everything is back.
 
-**A damaged line** is no event any more, for example after a power cut. Every line stands for itself, so all others still count. Close your agent sessions, make a copy of the file, and delete the line in a text editor that keeps the others as they are. Then Buddy is quiet again. If that line had already been sent, `buddy sync` notices that it is missing, and `buddy sync restore` brings it back, see below. That also takes out the damaged lines.
+**A damaged line** is no event any more, for example after an edit or a fault of the disk. A line that merely stops too early is not reported: a crash [interrupted the write](domain-model.md#interrupted-writes) of that one event, and there is nothing to do. Every line stands for itself, so all others still count. Close your agent sessions, make a copy of the file, and delete the line in a text editor that keeps the others as they are. Then Buddy is quiet again. If that line had already been sent, `buddy sync` notices that it is missing, and `buddy sync restore` brings it back, see below. That also takes out the damaged lines.
 
 **If the whole file holds something else**, put a backup in its place, or move the file away. If it is the log of another device, the next sync brings it back. If it is this device's own, whose name is in the file `device-id`, read on.
 

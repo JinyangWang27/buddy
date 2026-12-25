@@ -30,6 +30,7 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
     }
     // Of two that hatch at once, the second one finds the Buddy of the first.
     let _lock = store.lock_hatch()?;
+    store.close_last_line()?;
     if let Some(text) = present(&store)? {
         return say(&format!("{text} Nothing was changed."));
     }
@@ -39,13 +40,11 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
         species: species.key(),
     };
     let id = append(&store, store::now(), kind)?;
-    // The logs decide who it is. An older hatch may have come with a sync, or was a last line without its
-    // line break, which counts only since another line follows it.
+    // The logs decide who it is. An older hatch may have come with a sync. From here on, nothing is a failure,
+    // because the hatch is recorded.
     let mut reader = store.reader();
-    reader.read().map_err(|e| {
-        let text = format!("{name} was recorded, but may not be your Buddy: {e}");
-        io::Error::new(e.kind(), text)
-    })?;
+    reader.poll();
+    store::tell_gaps("hatch", reader.gaps());
     match Buddy::find(reader.logs()) {
         Some(buddy) if buddy.hatched.id != id => say(&format!(
             "{} The new hatch counts for nothing.",
@@ -59,9 +58,7 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
                 None => hatched,
             })
         }
-        None => Err(io::Error::other(
-            "the hatch was recorded, but is not in the logs",
-        )),
+        None => say(&format!("{name} has hatched, but its log cannot be read.")),
     }
 }
 
@@ -100,6 +97,7 @@ pub fn rename(name: &str) -> io::Result<()> {
     }
     // Only one hatch or rename at a time, so each sees the one before.
     let _lock = store.lock_hatch()?;
+    store.close_last_line()?;
     reader.read()?;
     let buddy = find(reader.logs())?;
     if buddy.name == name {
@@ -117,12 +115,14 @@ pub fn rename(name: &str) -> io::Result<()> {
         name: name.into(),
     };
     append(&store, store::now().max(after), kind)?;
-    // As after a hatch, the logs decide.
-    reader.read().map_err(|e| {
-        let text = format!("the name {name} was recorded, but may not count: {e}");
-        io::Error::new(e.kind(), text)
-    })?;
-    let buddy = find(reader.logs())?;
+    // As after a hatch, the logs decide, and nothing is a failure.
+    reader.poll();
+    store::tell_gaps("rename", reader.gaps());
+    let Some(buddy) = Buddy::find(reader.logs()) else {
+        return say(&format!(
+            "The name {name} was recorded, but the logs are gone."
+        ));
+    };
     if buddy.id == id && buddy.name == name {
         return say(&format!("{before} is now called {name}."));
     }
