@@ -140,6 +140,14 @@ More is in the [limits of the strip](agent-integration.md#known-limits-of-the-st
 
 VS Code and mobile apps always show one line.
 
+These lines appear for a few seconds as a toast, or as the answer to `/pet-open`:
+
+| Line | What it means |
+| --- | --- |
+| `Claude Code refused these commands of Buddy: …` | Claude Code has commands of its own with these names. The pet and Buddy's other commands work. |
+| `Went to a guessed pane, which can be the wrong one.` | The session is one of Codex, and Buddy took [the pane of the one Codex process in its folder](agent-integration.md#the-pane-of-a-codex-session). |
+| `Rex did not bring its pane to the front. Is Remote Control on in its settings?` | See what [each terminal needs](agent-integration.md#jump-to-the-pane). For a guessed pane, the line says `the guessed pane`. |
+
 ## A new feature is missing
 
 Your shell or the hooks may start another `buddy` than you think.

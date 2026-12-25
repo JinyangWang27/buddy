@@ -12,7 +12,7 @@ The first version.
 
 ### Where you work
 
-- A mod for Claude Code shows the pet above the prompt or in a side pane, with `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`. It is installed separately.
+- A mod for Claude Code shows the pet above the prompt or in a side pane, with `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`. It is installed separately. `/pet-open` says when Buddy guessed the pane of a Codex session, because it can be the wrong one.
 - `buddy strip on` opens the pet by itself in a small pane below agent sessions in Rex and cmux.
 
 ### A Buddy of your own
