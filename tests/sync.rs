@@ -562,6 +562,275 @@ fn a_log_that_is_too_large_or_missing_is_refused_without_stopping_the_rest() {
     assert_eq!(files(&a.home.join("events")).len(), 2);
 }
 
+/// What `buddy status` says about the only log it cannot read.
+fn gap(device: &Device) -> String {
+    let output = device.run(&["status"]);
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    let gap = errors.strip_prefix("buddy status: incomplete, ").unwrap();
+    assert_eq!(gap.lines().count(), 1, "{gap}");
+    gap.trim_end().into()
+}
+
+const THIRD: &str = "00000000-0000-4000-8000-00000000000c";
+
+/// A device that has something to send, while the remote has news in the logs of two others.
+fn with_news(world: &World) -> Device<'_> {
+    let a = world.device("a");
+    a.ask("web");
+    world.plant(
+        &format!("device/{OTHER}"),
+        "events.jsonl",
+        line(OTHER, "1").as_bytes(),
+    );
+    a.set_up();
+    for device in [OTHER, THIRD] {
+        let log = line(device, "1") + &line(device, "2");
+        world.plant(&format!("device/{device}"), "events.jsonl", log.as_bytes());
+    }
+    a.ask("api");
+    a
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copy_of_another_log_that_may_not_be_read_is_replaced() {
+    use std::os::unix::fs::PermissionsExt;
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let world = World::new();
+    let a = with_news(&world);
+    fs::set_permissions(a.log_path(OTHER), fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(gap(&a).contains(OTHER));
+    let said = "Received the logs of 2 other devices, 2 changed. This device's log was sent.\n";
+    assert_eq!(a.ok(&["sync"]), said);
+    assert!(world.holds(&a, "api"));
+    for device in [OTHER, THIRD] {
+        assert_eq!(a.events(device).len(), 2);
+    }
+    a.ok(&["sync", "status"]);
+    assert!(a.run(&["status"]).status.success());
+}
+
+#[test]
+fn what_is_in_the_way_of_another_log_stops_neither_the_rest_nor_the_own_one() {
+    let world = World::new();
+    let a = with_news(&world);
+    fs::remove_file(a.log_path(OTHER)).unwrap();
+    fs::create_dir(a.log_path(OTHER)).unwrap();
+    // Both commands name the same fault in the same words.
+    let gap = gap(&a);
+    let output = a.run(&["sync"]);
+    assert_eq!(output.status.code(), Some(1));
+    let said = "Received the log of 1 other device, 1 changed. This device's log was sent.\n";
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), said);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    let expected = format!(
+        "buddy sync: skipped the log of {OTHER}: {gap}\n\
+         buddy sync: a fault on this device kept out at least one log\n"
+    );
+    assert_eq!(errors, expected);
+    assert!(world.holds(&a, "api"));
+    assert_eq!(a.events(THIRD).len(), 2);
+    let names = files(&a.home.join("events"));
+    assert!(names.iter().all(|name| !name.starts_with('.')), "{names:?}");
+
+    // After a sync in the background, only the status can tell.
+    let output = a.run(&["sync", "status"]);
+    assert_eq!(output.status.code(), Some(1));
+    let said = String::from_utf8(output.stdout).unwrap();
+    let expected = format!("\nThe log of {OTHER} was skipped: {gap}\n");
+    assert!(said.ends_with(&expected), "{said}");
+    assert_eq!(a.record()["failures"], 0);
+
+    // Without its branch there is nothing to skip.
+    let branch = format!("refs/heads/device/{OTHER}");
+    let tip = world.on_remote(&["rev-parse", &branch], b"");
+    world.on_remote(&["update-ref", "-d", &branch], b"");
+    a.ok(&["sync"]);
+    assert!(!a.ok(&["sync", "status"]).contains("skipped"));
+    world.on_remote(&["update-ref", &branch, &tip], b"");
+    assert_eq!(a.run(&["sync"]).status.code(), Some(1));
+
+    fs::remove_dir(a.log_path(OTHER)).unwrap();
+    a.ok(&["sync"]);
+    assert_eq!(a.events(OTHER).len(), 2);
+    assert!(!a.ok(&["sync", "status"]).contains("skipped"));
+}
+
+/// Whatever ends a sync after the logs of others had their turn, both commands tell what was skipped.
+#[cfg(unix)]
+#[test]
+fn what_was_skipped_is_told_also_if_the_own_log_does_not_leave() {
+    use rustix::process::{Pid, Signal, kill_process};
+    let world = World::new();
+    let a = with_news(&world);
+    fs::remove_file(a.log_path(OTHER)).unwrap();
+    fs::create_dir(a.log_path(OTHER)).unwrap();
+    let gap = gap(&a);
+    let forget = || {
+        let mut record = a.record();
+        record["kept_out"] = json!([]);
+        fs::write(a.home.join("sync-status.json"), record.to_string()).unwrap();
+    };
+    let tells = |output: Output, end: &str| {
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        let lines: Vec<&str> = errors.lines().collect();
+        let skipped = format!("buddy sync: skipped the log of {OTHER}: {gap}");
+        assert_eq!((lines.len(), lines[0]), (2, skipped.as_str()), "{errors}");
+        assert!(lines[1].contains(end), "{errors}");
+        let output = a.run(&["sync", "status"]);
+        assert_eq!(output.status.code(), Some(1));
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            said.contains(&format!("\nThe log of {OTHER} was skipped: {gap}\n")),
+            "{said}"
+        );
+        forget();
+        said
+    };
+
+    // The remote refuses the push.
+    let hooks = world.remote().join("hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    script(&hooks.join("pre-receive"), "exit 1");
+    let said = tells(a.run(&["sync"]), "git push failed");
+    assert!(said.contains("The latest attempt failed"), "{said}");
+
+    // A signal comes during the push.
+    let pushing = world.dir.path().join("pushing");
+    let wait = format!("echo x > '{}'\nexec /bin/sleep 20", pushing.display());
+    script(&hooks.join("pre-receive"), &wait);
+    let child = spawn(&mut a.command(&["sync"]));
+    wait_until("the push", || pushing.exists());
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    tells(child.wait_with_output().unwrap(), "stopped by a signal");
+    fs::remove_file(hooks.join("pre-receive")).unwrap();
+
+    // This device's log cannot be read.
+    let (own, kept) = (a.log_path(&a.id()), a.home.join("kept"));
+    fs::rename(&own, &kept).unwrap();
+    fs::create_dir(&own).unwrap();
+    tells(a.run(&["sync"]), "cannot read the event log");
+    fs::remove_dir(&own).unwrap();
+    fs::rename(&kept, &own).unwrap();
+
+    // It lacks something.
+    let away = line(&a.id(), "away");
+    world.plant(&a.branch(), "events.jsonl", away.as_bytes());
+    let said = tells(a.run(&["sync"]), "its log here lacks");
+    assert!(said.contains("This device's log was not sent"), "{said}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_damaged_local_repository_is_told_from_a_branch_without_a_log() {
+    const WAY_OUT: &str =
+        "The local repository seems damaged. `buddy sync git <URL>` builds it again";
+    let world = World::new();
+    let a = with_news(&world);
+    let local = a.home.join("sync/git");
+    let object = |device: &str, what: &str| {
+        let name = format!("refs/remotes/origin/device/{device}{what}");
+        let id = world.git(
+            &["--git-dir", local.to_str().unwrap(), "rev-parse", &name],
+            b"",
+        );
+        local.join("objects").join(&id[..2]).join(&id[2..])
+    };
+    a.ok(&["sync"]);
+    // Now it has also fetched its own log.
+    a.ok(&["sync"]);
+
+    // The file and the folder that holds it. The fetch does not notice that they are gone.
+    for what in [":events.jsonl", "^{tree}"] {
+        fs::remove_file(object(OTHER, what)).unwrap();
+        a.ask(what);
+        let output = a.run(&["sync"]);
+        assert_eq!(output.status.code(), Some(1));
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(said.starts_with("Received the log of 1 other device,"));
+        assert!(said.ends_with("This device's log was sent.\n"), "{said}");
+        let errors = String::from_utf8(output.stderr).unwrap();
+        let skipped = format!("buddy sync: skipped the log of {OTHER}: git ");
+        assert!(errors.starts_with(&skipped), "{errors}");
+        assert!(errors.contains(WAY_OUT) && !errors.contains("its branch has no"));
+        assert_eq!(a.run(&["sync", "status"]).status.code(), Some(1));
+        // The way out it names.
+        assert!(
+            a.set_up()
+                .starts_with("Received the logs of 2 other devices")
+        );
+        a.ok(&["sync"]);
+
+        // Nothing is sent or restored without the own copy.
+        fs::remove_file(object(&a.id(), what)).unwrap();
+        let (log, tip) = (a.log(&a.id()), world.tip(&a));
+        for args in [&["sync"][..], &["sync", "restore"]] {
+            let errors = a.fails(args);
+            let start = "buddy sync: the copy of this device's log cannot be read: git ";
+            assert!(errors.starts_with(start), "{errors}");
+            assert!(errors.contains(WAY_OUT) && !errors.contains("its branch has no"));
+        }
+        assert_eq!((a.log(&a.id()), world.tip(&a)), (log, tip));
+        a.set_up();
+        a.ok(&["sync"]);
+    }
+
+    // With a commit that cannot be read, git fetches nothing at all.
+    let commit = object(OTHER, "");
+    fs::remove_file(&commit).unwrap();
+    fs::write(&commit, "damaged").unwrap();
+    let errors = a.fails(&["sync"]);
+    assert!(
+        errors.contains("git fetch failed") && errors.contains(WAY_OUT),
+        "{errors}"
+    );
+    a.set_up();
+    // A remote that is not there is no damage.
+    fs::rename(world.remote(), world.dir.path().join("away.git")).unwrap();
+    let errors = a.fails(&["sync"]);
+    assert!(
+        errors.contains("git fetch failed") && !errors.contains("damaged"),
+        "{errors}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn git_speaks_english_in_every_locale_and_still_knows_the_characters() {
+    let world = World::new();
+    let a = world.device("a");
+    let (ssh, seen) = (world.dir.path().join("ssh"), world.dir.path().join("seen"));
+    // What git starts gets the environment of git.
+    let text = "echo \"${LC_ALL-none} ${LC_MESSAGES-none} ${LC_CTYPE-none}\"";
+    script(&ssh, &format!("{text} > '{}'\nexit 1", seen.display()));
+    for (all, characters, expected) in [
+        ("de_DE.UTF-8", "fr_FR.UTF-8", "none C de_DE.UTF-8\n"),
+        // Set but empty, it counts for nothing.
+        ("", "fr_FR.UTF-8", "none C fr_FR.UTF-8\n"),
+    ] {
+        let mut sync = a.command(&["sync", "git", "git@events.invalid:a.git"]);
+        sync.env("GIT_SSH_COMMAND", &ssh)
+            .env("LC_ALL", all)
+            .env("LC_MESSAGES", "de_DE.UTF-8")
+            .env("LC_CTYPE", characters);
+        failure(output(&mut sync));
+        assert_eq!(fs::read_to_string(&seen).unwrap(), expected);
+    }
+
+    let (b, remote) = (world.device("gerät"), world.repository("büro.git"));
+    b.ask("über");
+    let mut sync = b.command(&["sync", "git", remote.to_str().unwrap()]);
+    let output = output(sync.env("LC_ALL", "de_DE.UTF-8"));
+    assert!(output.status.success());
+    let copy = format!("{}:events.jsonl", b.branch());
+    let copy = world.git(&["--git-dir", remote.to_str().unwrap(), "show", &copy], b"");
+    assert!(copy.contains("über"), "{copy}");
+}
+
 #[test]
 fn a_refused_address_writes_nothing() {
     let world = World::new();

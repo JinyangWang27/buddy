@@ -24,7 +24,7 @@ Buddy runs your own `git`, version 2.31 or later, with your credential helper an
 
 Sync signs in as the device, the same from every session. A login in the environment of one terminal or agent session is therefore not passed on to git: `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`. The credential helper of `gh` prefers these, and a sync started from such a session would sign in as an account that may not see the repository, which GitHub reports as "not found". If such a variable is your only login, use an ssh address, or store a login with `gh auth login` or another credential helper.
 
-A failure of these commands is one line on stderr and exit code 1. `buddy sync status` writes its answer to stdout also when it [ends with 1](#what-buddy-sync-status-shows). A log that is refused is named on stderr by `buddy sync`, and the rest still syncs.
+A failure of these commands is one line on stderr and exit code 1. Lines about logs that were skipped can come before it. `buddy sync status` writes its answer to stdout also when it [ends with 1](#what-buddy-sync-status-shows). A log of another device that is refused is named on stderr by `buddy sync` with the reason, and [the rest still syncs](#a-log-that-is-skipped).
 
 ## Syncing by itself
 
@@ -56,7 +56,7 @@ It last worked 12m ago.
 The latest attempt failed 1m ago: git fetch failed: Could not resolve host: github.com
 ```
 
-The last line appears only if the latest attempt failed. The address is shown without its login. One more line appears if this device's log [was not sent because it lost something](#a-log-that-lost-something). The exit code is 0 if sync is set up, the latest attempt worked or none was made yet, and nothing was held back. Otherwise it is 1. Logs that were refused are not mentioned here, only by `buddy sync`.
+The last line appears only if the latest attempt failed. The address is shown without its login. One more line appears if this device's log [was not sent because it lost something](#a-log-that-lost-something), and one for each log that was [skipped because of a fault on this device](#a-log-that-is-skipped). The exit code is 0 if sync is set up, the latest attempt worked or none was made yet, and none of these lines appears. Otherwise it is 1. Logs that were refused for what the repository holds are not mentioned here, only by `buddy sync`.
 
 ## What syncs
 
@@ -92,11 +92,30 @@ The order is:
 1. List the devices. One counts only if its ID is a UUID in lowercase and not this device's own. This device's log is never taken from a transport here, only by `buddy sync restore`. With more than 64 other devices, stop before any log is read.
 2. Read the logs one at a time, so that only one is in memory. Refuse one above 32 MiB.
 3. Keep only complete lines that are JSON objects written by that device. A log without any such line is refused.
-4. Replace `events/<device-id>.jsonl` as a whole, and only if it differs. A log the transport no longer has stays on the device.
+4. Replace `events/<device-id>.jsonl` as a whole, and only if it differs or cannot be read. A log the transport no longer has stays on the device. If a log cannot be taken in, in this step or before, [skip it](#a-log-that-is-skipped) and go on.
 5. Compare this device's log with the copy of it on the other side. If the log does not begin with all events of that copy, [send nothing](#a-log-that-lost-something). If the copy cannot be read, fail.
 6. Send a copy of this device's log. The transport replaces the one that was compared, and no other. The new one holds only its own complete lines, each under the [current name](#labels). All other fields keep their values exactly as written, also those this version does not know. Only their order may change, and of a field that appears twice the last one counts. The same log and name always give the same bytes. A copy above 32 MiB is not sent, and the command fails.
 
 Nothing received becomes a command or a file path, except for a device ID that passed step 1. `sync.lock` is held for the whole run. A second run waits up to five seconds for it, then a command gives up and a background process goes on waiting.
+
+### A log that is skipped
+
+Whatever is wrong with the log of another device, the others are taken in and this device's log is sent. What arrived from that device earlier stays. `buddy sync` names it:
+
+```text
+buddy sync: skipped the log of 00000000-0000-4000-8000-00000000000b: cannot read the event log "00000000-0000-4000-8000-00000000000b.jsonl": Is a directory (os error 21)
+Received the log of 1 other device, 1 changed. This device's log was sent.
+buddy sync: a fault on this device kept out at least one log
+```
+
+| The fault | Example | `buddy sync` | `buddy sync status` |
+| --- | --- | --- | --- |
+| In what the repository holds | The log is too large, there is no `events.jsonl` on the branch, or it holds no event of that device | Names it, exit code 0 | Says nothing |
+| On this device, until you mend it | Something else is in the place of the file, `events/` may not be written, or the [local repository is damaged](#the-git-transport) | Names it, exit code 1 | Names it, exit code 1 |
+
+Neither counts as a failed attempt, so sync goes on as often as before. If something else then goes wrong, for example this device's log cannot be sent or a signal stops the sync, both commands still say what was skipped until then.
+
+**A file that is there but may not be read** is no fault. The log that arrived takes its place, as it would with one that can be read. It is only a copy, and that device sends its whole log, so nothing is lost. A folder in its place is left alone, because Buddy did not put it there.
 
 ### A log that lost something
 
@@ -119,6 +138,8 @@ Each device has one branch, `device/<device-id>`. It holds one file, `events.jso
 
 - The commit has a fixed author, `Buddy <buddy@localhost>`, and a fixed date. The same log gives the same commit, and then nothing is pushed.
 - Buddy works in a bare repository of its own, `sync/git` in the data directory. It has no work tree and runs no hooks.
+- If git cannot read what it has already fetched, for example after a fault of the disk, Buddy says that the local repository seems damaged. `buddy sync git <URL>` with the same address builds it again, and no event is lost by that. Buddy does not do this by itself. Usually this keeps out [only the log it concerns](#a-log-that-is-skipped). If it is the copy of this device's own log, nothing is sent until then. If git cannot read the commit of any branch, it fetches nothing at all, and the whole sync fails.
+- Git's messages are always in English, because Buddy picks the reason of a failure from them. For this, `LC_MESSAGES` is `C` for git and what it starts. Which characters they use stays as you set it.
 - Commands on the local repository may take 30 seconds each, fetch and push 120 seconds each. After that, Buddy ends git: first it asks, so that git removes its lock files, and two seconds later it insists. A signal to Buddy (SIGINT, SIGTERM or SIGHUP) does the same at once.
 - Without a terminal, as in a background job, whatever git started ends with it, such as `ssh` or a credential helper. Only a program that moved into a process group of its own is not reached. This also happens when git fails. Buddy waits until they are gone, for at most five seconds, before another sync may start. After a command that succeeded, what it left running stays, such as a shared ssh connection or a cache for logins.
 - With a terminal, git shares it with Buddy, so that `ssh` can ask there and Ctrl-C reaches all of them. A program that git started may then outlive the time limit, or a signal sent to Buddy alone. What counts is whether Buddy has a terminal at all, not whether its input comes from one, because `ssh` opens the terminal itself.

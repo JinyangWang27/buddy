@@ -159,7 +159,7 @@ enum SyncAction {
         url: String,
     },
     /// Print whether sync is set up, when it last worked, and what went wrong. Exits with 1 if it is not
-    /// set up, the last attempt failed or this device's log was not sent.
+    /// set up, the last attempt failed, this device's log was not sent or a fault here kept out another one.
     Status,
     /// Take back what the repository holds of this device's log and the log here lacks. What was recorded
     /// here since then stays and follows it.

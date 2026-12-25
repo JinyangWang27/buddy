@@ -72,7 +72,7 @@ These are no gaps, and nothing is said:
 | `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
 | `buddy hatch`, `buddy rename` | Fail and write nothing |
-| `buddy sync`, `buddy sync restore` | Fail if this device's own log cannot be opened. Nothing is sent or replaced then. Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
+| `buddy sync`, `buddy sync restore` | Fail if this device's own log cannot be opened. Nothing is sent, and this device's log is not replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
 | `buddy hook` | Never fails and never writes to stdout, as always |
 
 A log that could be read before stays as it was known until it can be read again. A running view also notices damage to what it has read already, as long as the log keeps its length and gets a new modification time. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.

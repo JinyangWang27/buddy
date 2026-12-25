@@ -67,7 +67,7 @@ buddy status: incomplete, cannot read all of the event log "….jsonl": line 7 i
 
 Its other lines come from what could be read. Do not worry if they name no Buddy. `buddy hatch` and `buddy rename` refuse to do anything until all logs can be read.
 
-**A file that cannot be opened** needs your permission to read it. Give yourself access again, and everything is back.
+**A file that cannot be opened** needs your permission to read it. Give yourself access again, and everything is back. If it is the log of another device, the next sync does that by replacing it.
 
 **A damaged line** is no event any more, for example after an edit or a fault of the disk. A line that merely stops too early is not reported: a crash [interrupted the write](domain-model.md#interrupted-writes) of that one event, and there is nothing to do. Every line stands for itself, so all others still count. Close your agent sessions, make a copy of the file, and delete the line in a text editor that keeps the others as they are. Then Buddy is quiet again. If that line had already been sent, `buddy sync` notices that it is missing, and `buddy sync restore` brings it back, see below. That also takes out the damaged lines.
 
@@ -91,7 +91,7 @@ If you do want the shorter log, there is no command for it. Delete this device's
 
 ## Sync fails
 
-`buddy sync status` gives the reason in its last line, and `buddy sync` tries at once.
+`buddy sync status` gives the reason in its last lines, and `buddy sync` tries at once.
 
 | It says | What helps |
 | --- | --- |
@@ -100,9 +100,10 @@ If you do want the shorter log, there is no command for it. Delete this device's
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
 | `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read) |
-| `the copy of this device's log cannot be read` | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
-| `cannot read the event log` | [Get access to the file](#a-log-cannot-be-read) |
-| `skipped the log of …`, only from `buddy sync` | The log of that device was refused, with the reason. All others were synced. |
+| `The local repository seems damaged` | `buddy sync git <URL>` with the same address builds it again. Your logs stay. Until then, the log it names does not arrive, or nothing is sent if it is this device's own. |
+| `the copy of this device's log cannot be read`, without that | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
+| `cannot read the event log` | If it is this device's own, [get access to the file](#a-log-cannot-be-read). If it is the log of another device, something else is in its place, such as a folder. Move that away, and the next sync brings the log back. |
+| `skipped the log of …` from `buddy sync`, `The log of … was skipped` from the status | The log of that device was not taken in, with the reason. [All others were synced](sync.md#a-log-that-is-skipped). |
 
 Nothing is lost while sync fails. Events stay on the device, and the [next sync that works](sync.md#syncing-by-itself) sends them.
 
