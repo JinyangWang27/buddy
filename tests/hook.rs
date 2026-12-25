@@ -709,3 +709,47 @@ fn a_codex_pane_counts_only_if_codex_itself_has_a_terminal() {
         assert_eq!(kinds(&home), ["finished"; 2]);
     }
 }
+
+/// Where Buddy's data is without `BUDDY_HOME`. That folder is Buddy's own.
+#[cfg(unix)]
+#[test]
+fn a_hook_closes_the_usual_data_directory_and_leaves_one_that_the_user_named() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let input = json!({"hook_event_name": "Stop", "session_id": "s", "cwd": "/a/web"}).to_string();
+    for is_named in [false, true] {
+        let person = tempdir().unwrap();
+        let home = person.path().join(if cfg!(target_os = "macos") {
+            "Library/Application Support/buddy"
+        } else {
+            ".local/share/buddy"
+        });
+        let run = || {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+            for name in TERMINALS {
+                command.env_remove(name);
+            }
+            command.args(["hook", "claude"]).env("HOME", person.path());
+            command.env_remove("XDG_DATA_HOME").env_remove("BUDDY_HOME");
+            if is_named {
+                command.env("BUDDY_HOME", &home);
+            }
+            let mut child = command.stdin(Stdio::piped()).spawn().unwrap();
+            let mut stdin = child.stdin.take().unwrap();
+            stdin.write_all(input.as_bytes()).unwrap();
+            drop(stdin);
+            assert!(child.wait().unwrap().success());
+        };
+        run();
+        assert_eq!(mode(&home), 0o700);
+        let above = home.parent().unwrap();
+        for folder in [above, &home] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        run();
+        assert_eq!(mode(&home), if is_named { 0o755 } else { 0o700 });
+        assert_eq!(mode(above), 0o755);
+        assert_eq!(mode(&home.join("events")), 0o700);
+    }
+}

@@ -46,7 +46,7 @@ flowchart LR
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
 | infrastructure | `store` | Data directory, device ID, log files, pane record, device name, sync setup, request and record, the switch and record of strips, files of a pet and clock. |
-| infrastructure | `files` | Read a file that may not be there, and replace one as a whole, with or without flushing it and with its permissions. Shared by `store` and `config_file`. |
+| infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
 | infrastructure | `codex` | Tell whether Codex has a terminal of its own, and else [find its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
 | infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump and the strip. |
@@ -92,15 +92,26 @@ Introduce a trait where substitution or testing needs one. There are two, `Trans
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
 | `strip-on` | Empty, there while [strips](agent-integration.md#the-strip) are on | Never |
-| `strips.json` | For each of the 200 windows of Rex and workspaces of cmux whose strip changed last, its ID, the block or surface ID of the strip, and whether it is open, leaving or dismissed. Only the user may read it. | Never |
+| `strips.json` | For each of the 200 windows of Rex and workspaces of cmux whose strip changed last, its ID, the block or surface ID of the strip, and whether it is open, leaving or dismissed. | Never |
 | `strips.lock` | Empty, held while a strip opens or `strips.json` is replaced | Never |
-| `sync.json` | The transport and its address, which can hold a token. Only the user may read it. | Never |
+| `sync.json` | The transport and its address, which can hold a token. | Never |
 | `sync/git/` | A bare repository for the [git transport](sync.md#the-git-transport). It can be fetched again. | Only this device's branch |
 | `sync.lock` | Empty, held during a sync | Never |
 | `sync.wanted` | Empty, there while something recorded here waits to be sent | Never |
 | `sync-background.lock` | Empty, held by the one process that syncs in the background | Never |
-| `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, and the last reason. Never the address. Only the user may read it. | Never |
+| `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, and the last reason. Never the address. | Never |
 | `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Buddy only reads it. | Never |
+
+**Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.
+
+- Files and folders of earlier versions could be read by every user of the machine. The next time Buddy writes to such a file, or to a log in `events/`, it takes the permissions of the others away. It never gives any. If that fails, it writes all the same.
+- At the usual place, the data directory itself is closed in the same way by the next event, and with it everything inside, also what is never written again. If `BUDDY_HOME` names a folder that exists, its permissions stay, because it may have other uses.
+- Whoever gave others access on purpose loses it. Buddy cannot tell that from what an earlier version did.
+- Git creates the files in `sync/git/` by its own rules. The folder around them keeps others out.
+- `pets/` is yours, so Buddy leaves its permissions alone.
+- On Windows, Buddy sets nothing. `%LOCALAPPDATA%` belongs to one user already. A folder elsewhere that `BUDDY_HOME` names has the access rules of the folder above it.
+
+Hooks, views, the mod, strips and the sync all run `buddy` as the same user, so nothing else has to read these files.
 
 An append is a single write to a file opened in append mode, so lines from concurrent hooks stay whole. If an earlier write was cut off, the next one starts on a new line. [Decision 004](decisions/004-event-logs.md) records the merge rules.
 
