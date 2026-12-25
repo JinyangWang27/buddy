@@ -597,7 +597,15 @@ impl Store {
 
     /// Whether the user wants strips on this device, for a command that tells it. Fails if nobody can know.
     pub fn strip_choice(&self) -> io::Result<bool> {
-        Ok(read_if_any(&self.strip_switch())?.is_some())
+        // Only whether it is there counts, as for hooks. So nothing is read from it.
+        let switch = self.strip_switch();
+        match fs::metadata(&switch) {
+            Ok(_) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                dead_link(&switch).map_or(Ok(false), Err)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// The same for hooks and views, which take what they cannot read for off. Costs one look at the disk.
