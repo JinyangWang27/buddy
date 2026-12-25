@@ -2,7 +2,7 @@
 //!
 //! Nothing here is stored. The same logs name the same Buddy on every device, whatever its clock says.
 
-use crate::events::{Event, Kind, Logs, in_order};
+use crate::events::{Event, Kind, Logs, clean, in_order};
 use crate::species::Species;
 use crate::store::{is_canonical_id, parse_name};
 
@@ -10,6 +10,7 @@ use crate::store::{is_canonical_id, parse_name};
 #[derive(Debug, PartialEq)]
 pub struct Buddy<'a> {
     pub id: &'a str,
+    /// As the event has it, for comparing. `shown_name` is the one to show.
     pub name: &'a str,
     pub species: Species,
     pub hatched: &'a Event,
@@ -31,6 +32,10 @@ impl<'a> Buddy<'a> {
             (buddy.name, buddy.renamed) = (name, Some(event));
         }
         Some(buddy)
+    }
+
+    pub fn shown_name(&self) -> String {
+        clean(self.name)
     }
 
     /// Checks everything, because the event may come from another device.

@@ -434,6 +434,15 @@ fn the_hatched_buddy_gives_its_name_and_the_species_unless_one_was_asked_for() {
 }
 
 #[test]
+fn a_name_reaches_the_stream_without_direction_characters() {
+    let home = tempdir().unwrap();
+    hatch(home.path(), "other", 5, "Mo\u{202e}mo", "ember");
+    let stream = Stream::start(home.path(), &[]);
+    stream.next();
+    assert_eq!(stream.next(), named(json!("Mo?mo")));
+}
+
+#[test]
 fn a_hatch_that_arrives_changes_a_running_stream() {
     let home = tempdir().unwrap();
     let home = home.path();

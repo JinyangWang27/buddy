@@ -6,7 +6,7 @@ use std::io::{self, ErrorKind, Write};
 use serde::Serialize;
 
 use crate::choice::{Choice, choose};
-use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, ago};
+use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, ago, clean};
 use crate::identity::Buddy;
 use crate::progression::Progress;
 use crate::species::Species;
@@ -57,7 +57,8 @@ fn after_hatch(
 ) -> String {
     let Some(buddy) = decided(reader) else {
         return format!(
-            "The hatch of {name} is recorded. Whether it counts cannot be told until all event logs can be read."
+            "The hatch of {} is recorded. Whether it counts cannot be told until all event logs can be read.",
+            clean(name)
         );
     };
     if buddy.hatched.id != id {
@@ -107,7 +108,8 @@ pub fn rename(name: &str) -> io::Result<()> {
     let store = open_store()?;
     let same = || {
         say(&format!(
-            "Your Buddy is already called {name}. Nothing was changed."
+            "Your Buddy is already called {}. Nothing was changed.",
+            clean(name)
         ))
     };
     let mut reader = store.reader();
@@ -144,10 +146,11 @@ pub fn rename(name: &str) -> io::Result<()> {
 fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Choice) -> String {
     match decided(reader) {
         None => format!(
-            "The name {name} is recorded. Whether it counts cannot be told until all event logs can be read."
+            "The name {} is recorded. Whether it counts cannot be told until all event logs can be read.",
+            clean(name)
         ),
         Some(buddy) if buddy.id == id && buddy.name == name => {
-            format!("{before} is now called {name}.")
+            format!("{before} is now called {}.", clean(name))
         }
         Some(buddy) => format!(
             "Your Buddy is {}. The new name counts for nothing.",
@@ -181,8 +184,9 @@ fn present(store: &Store) -> io::Result<Option<String>> {
 /// The name, with the species only if that is what the views draw. Beside a pet of the user's own, it would
 /// seem to say what that is.
 fn title(name: &str, species: Species, choice: &Choice) -> String {
+    let name = clean(name);
     match choice.own {
-        Some(_) => name.into(),
+        Some(_) => name,
         None => format!("{name} the {}", species.key()),
     }
 }
@@ -230,7 +234,7 @@ struct OwnPet<'a> {
 #[derive(Serialize)]
 struct Identity<'a> {
     id: &'a str,
-    name: &'a str,
+    name: String,
     species: String,
     /// Milliseconds since the Unix epoch.
     hatched_at: u64,
@@ -269,7 +273,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     };
     let buddy = buddy.map(|buddy| Identity {
         id: buddy.id,
-        name: buddy.name,
+        name: buddy.shown_name(),
         species: buddy.species.key(),
         hatched_at: buddy.hatched.at,
         hatched_on: buddy.hatched.device_name(own.as_ref()),
