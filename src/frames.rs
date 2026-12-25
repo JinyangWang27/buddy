@@ -5,6 +5,7 @@
 
 use std::io::ErrorKind::{BrokenPipe, ConnectionReset, NotConnected};
 use std::io::{self, Write};
+use std::ops::Not;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::thread;
@@ -74,6 +75,9 @@ enum Message {
         working: usize,
         /// Unopened, most urgent first, and no more than `MOST_BOTTLES`.
         bottles: Vec<Bottle>,
+        /// Part of the event logs cannot be read, so something may be missing. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        incomplete: bool,
     },
     /// How far the Buddy has come. The names are those of `buddy level --json`.
     Level {
@@ -249,7 +253,8 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         if tick % POLL == 0 {
             // The user may rename the device at any time.
             let own = store.as_ref().and_then(Store::own_device);
-            let news = Some(news(&state, now, own.as_ref()));
+            let incomplete = reader.as_ref().is_some_and(|r| !r.gaps().is_empty());
+            let news = Some(news(&state, now, own.as_ref(), incomplete));
             if news != last_news {
                 news.iter().try_for_each(send)?;
                 last_news = news;
@@ -284,7 +289,7 @@ fn frame(pixels: &[Option<[u8; 3]>]) -> Message {
     }
 }
 
-fn news(state: &State, now: u64, own: Option<&OwnDevice>) -> Message {
+fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> Message {
     let bottles = state.bottles(now);
     let bottles = bottles.iter().take(MOST_BOTTLES).map(|bottle| Bottle {
         urgent: bottle.needs_you(),
@@ -295,6 +300,7 @@ fn news(state: &State, now: u64, own: Option<&OwnDevice>) -> Message {
         waiting: state.waiting(now).len(),
         working: state.working(now),
         bottles: bottles.collect(),
+        incomplete,
     }
 }
 

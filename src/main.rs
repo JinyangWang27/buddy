@@ -101,7 +101,8 @@ enum Command {
         #[arg(value_name = "NAME", value_parser = store::parse_name)]
         name: String,
     },
-    /// Print who your Buddy is, when and where it hatched, and its level.
+    /// Print who your Buddy is, when and where it hatched, and its level. Fails if an event log cannot be
+    /// read, and names it.
     Status {
         /// Print one JSON object instead.
         #[arg(long)]
@@ -125,8 +126,8 @@ enum Command {
         #[command(subcommand)]
         action: Option<SyncAction>,
     },
-    /// Let `buddy watch` open by itself in a small pane below agent sessions, once per window. Only in
-    /// Rex. Without a subcommand, print whether it does.
+    /// Let `buddy watch` open by itself in a small pane below agent sessions, once per window in Rex and
+    /// once per workspace in cmux. Without a subcommand, print whether it does.
     Strip {
         #[command(subcommand)]
         action: Option<StripAction>,
@@ -156,7 +157,8 @@ enum SyncAction {
         #[arg(value_name = "URL", allow_hyphen_values = true)]
         url: String,
     },
-    /// Print whether sync is set up, when it last worked and why it failed. Fails if it does not work.
+    /// Print whether sync is set up, when it last worked, and why it failed or did not send this device's
+    /// log. Fails in these cases.
     Status,
     /// Take back what the repository holds of this device's log and the log here lacks. What was recorded
     /// here since then stays and follows it.
@@ -170,7 +172,7 @@ enum SyncAction {
 
 #[derive(Subcommand)]
 enum StripAction {
-    /// Open strips from now on, also in windows where you closed one.
+    /// Open strips from now on, also in windows and workspaces where you closed one.
     On,
     /// Open no strips. Those that are open close within seconds.
     Off,
@@ -265,13 +267,14 @@ fn main() -> io::Result<()> {
             }
             Ok(())
         }
-        Command::Status { json } => {
-            if let Err(e) = hatch::status(json) {
+        Command::Status { json } => match hatch::status(json) {
+            Ok(true) => Ok(()),
+            Ok(false) => process::exit(1),
+            Err(e) => {
                 let _ = writeln!(io::stderr(), "buddy status: {e}");
                 process::exit(1);
             }
-            Ok(())
-        }
+        },
         Command::Level { json } => {
             if let Err(e) = level::run(json) {
                 let _ = writeln!(io::stderr(), "buddy level: {e}");

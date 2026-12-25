@@ -1438,6 +1438,95 @@ fn the_way_out_takes_nothing_from_a_repository_that_a_sync_refuses() {
     assert_eq!(a.sessions(), ["web", "late"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_log_that_cannot_be_read_is_neither_sent_nor_restored() {
+    use std::os::unix::fs::PermissionsExt;
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    a.ask("web");
+    a.set_up();
+    a.ask("api");
+    b.ask("other");
+    b.set_up();
+    let (path, log, tip) = (a.log_path(&a.id()), a.log(&a.id()), world.tip(&a));
+    let allow = |mode| fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o000);
+    for args in [&["sync"][..], &["sync", "restore"]] {
+        let errors = a.fails(args);
+        assert!(errors.contains("cannot read the event log"), "{errors}");
+    }
+    assert!(!a.run(&["sync", "status"]).status.success());
+    assert_eq!(world.tip(&a), tip);
+    // The logs of others still arrive.
+    assert!(a.log(&b.id()).is_some());
+    allow(0o644);
+    assert_eq!(a.log(&a.id()), log);
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+}
+
+/// The copy only grows, whether the fragment of an interrupted write is the last line, closed or taken out.
+#[test]
+fn a_write_that_was_interrupted_never_leaves_and_holds_nothing_back() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    let copy = || world.on_remote(&["show", &format!("{}:events.jsonl", a.branch())], b"");
+    let path = a.log_path(&a.id());
+    let fragment = "{\"v\":1,\"id\":\"to";
+    fs::write(&path, a.log(&a.id()).unwrap() + fragment).unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    let before = copy();
+    a.ask("api");
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert!(copy().starts_with(&before) && !copy().contains(fragment));
+    assert_eq!(copy().lines().count(), 2);
+    a.ok(&["sync", "status"]);
+    let clean = a
+        .log(&a.id())
+        .unwrap()
+        .replace(&format!("{fragment}\n"), "");
+    fs::write(&path, clean).unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    // An event that lacks only its line break is sent once that is there.
+    fs::write(
+        &path,
+        a.log(&a.id()).unwrap() + line(&a.id(), "whole").trim_end(),
+    )
+    .unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    a.ask("docs");
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert_eq!(copy().lines().count(), 4);
+}
+
+#[test]
+fn a_damaged_line_stays_here_and_costs_no_event() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    let log = a.log(&a.id()).unwrap() + "{\"v\":1,\"id\":to}\n";
+    fs::write(a.log_path(&a.id()), &log).unwrap();
+    a.ask("api");
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert_eq!(
+        world
+            .on_remote(&["show", &format!("{}:events.jsonl", a.branch())], b"")
+            .lines()
+            .count(),
+        2
+    );
+    // Taking the line out changes nothing for the others.
+    let clean = a.log(&a.id()).unwrap().replace("{\"v\":1,\"id\":to}\n", "");
+    fs::write(a.log_path(&a.id()), clean).unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+}
+
 #[test]
 fn the_way_out_needs_a_repository_that_holds_a_copy() {
     let world = World::new();

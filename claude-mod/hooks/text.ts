@@ -41,12 +41,13 @@ const TROUBLE = {
 /** Everything in one line, for places without room for more. */
 export function summary(pet: Pet): Line {
   if (pet.link !== 'live') return { text: TROUBLE[pet.link], isWaiting: false }
-  const { waiting, working, bottles } = pet.news
+  const { waiting, working, bottles, isIncomplete } = pet.news
   const finished = bottles.filter(bottle => !bottle.urgent).length
   const parts = [
     waiting > 0 ? `${waiting} waiting for you` : finished === 0 && 'nothing waiting',
     finished > 0 && `${finished} finished`,
     working > 0 && `${working} working`,
+    isIncomplete && 'some logs unread',
   ]
   return { text: parts.filter(Boolean).join(' · '), isWaiting: waiting > 0 }
 }
@@ -54,10 +55,16 @@ export function summary(pet: Pet): Line {
 /** Whether opening leads anywhere: to a bottle, or back to a session that still waits. */
 export const canOpen = (pet: Pet) => pet.link === 'live' && (pet.news.bottles.length > 0 || pet.news.waiting > 0)
 
+/** Its reason after the colon stands alone where space is short, see `noticeFor`. */
+const UNREAD = '`buddy status` says more: some logs unread'
+
 /** What to write beside the pet: its news, then a notice if there is one. */
 export function lines(pet: Pet & { link: 'live' }, columns: number, rows: number): Line[] {
-  if (pet.notice === null || rows < 2) return bottleLines(pet, columns, rows)
-  return [...bottleLines(pet, columns, rows - 1), { text: noticeFor(pet.notice, columns), isWaiting: false }]
+  // Without bottles, the summary says it already.
+  const isUnread = pet.news.isIncomplete && pet.news.bottles.length > 0
+  const notice = isUnread ? UNREAD : pet.notice
+  if (notice === null || rows < 2) return bottleLines(pet, columns, rows)
+  return [...bottleLines(pet, columns, rows - 1), { text: noticeFor(notice, columns), isWaiting: false }]
 }
 
 /** The whole notice where it fits, else only the reason, which follows its first colon. */

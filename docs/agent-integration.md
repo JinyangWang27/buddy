@@ -212,6 +212,7 @@ Both take a UUID and nothing else. They are only compared with what the logs hol
 | `working` | Sessions that work, only with `nothing` |
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
+- If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
 - If the bottle cannot be opened, nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
 - SIGINT, SIGTERM and SIGHUP stop a jump that is still running.
 - Two calls at the same moment may both open the same bottle. Both then show it and go to the same pane, and the second `opened` event changes nothing.
@@ -574,6 +575,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. No field tells of a [nap](domain-model.md#napping), only the pictures show it. |
 | | `working` | Sessions that work |
 | | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
+| | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
@@ -593,6 +595,7 @@ The model never sees the pet or the text of a bottle. After a command, its next 
 ### Lifecycle
 
 - Each Claude Code session that has a surface to draw on runs one child. `claude -p` runs none.
+- If part of the event logs cannot be read, the text beside the pet says `some logs unread`. Run `buddy status` to see which.
 - Without the binary on the `PATH`, the mod tries `~/.cargo/bin/buddy`.
 - If the child ends, cannot start, does not send a stream of version 1, or has not sent a picture and the state ten seconds after it started, a line of text says so. If there is no binary, the band says it for one minute and then shows nothing until Claude Code is started again, also after `/clear` or `/resume`, while `/pet` goes on saying why. The mod tries again after one second, then after twice as long each time, up to a minute.
 - The child [ends with its session](architecture.md#the-stream), also when Claude Code is killed.

@@ -241,7 +241,7 @@ fn a_second_hatch_writes_nothing_and_says_who_is_there() {
 }
 
 #[test]
-fn an_older_hatch_without_its_line_break_is_reported_and_not_the_new_one() {
+fn a_hatch_without_its_line_break_is_found_and_gets_no_rival() {
     let home = home(&[]);
     let home = home.path();
     fs::write(home.join("device-id"), A).unwrap();
@@ -252,13 +252,12 @@ fn an_older_hatch_without_its_line_break_is_reported_and_not_the_new_one() {
 
     let said = ok(home, &["hatch", "Other"]);
     assert!(said.starts_with("Momo the ember is already here"), "{said}");
-    assert!(
-        said.ends_with(" The new hatch counts for nothing.\n"),
-        "{said}"
-    );
+    assert!(said.ends_with(" Nothing was changed.\n"), "{said}");
     assert_eq!(name(home), "Momo");
 
-    // From then on it is an ordinary second hatch.
+    // Only its line was closed. From then on nothing is written at all.
+    let line = format!("{}\n", hatched(A, "1", 1, "Momo"));
+    assert_eq!(fs::read_to_string(&log).unwrap(), line);
     let before = files(home);
     let said = ok(home, &["hatch", "Other"]);
     assert!(said.ends_with(" Nothing was changed.\n"), "{said}");
@@ -312,12 +311,20 @@ fn what_cannot_be_read_stops_a_hatch_and_is_told_by_the_status() {
         allow(0o000);
         let output = run(home, &["status", "--json"]);
         allow(mode);
-        assert!(output.status.success());
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stderr.is_empty());
+        let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(answer["buddy"]["name"], seen);
+        assert_eq!(answer["gaps"].as_array().unwrap().len(), 1);
+        allow(0o000);
+        let output = run(home, &["status"]);
+        allow(mode);
+        assert_eq!(output.status.code(), Some(1));
         let errors = String::from_utf8(output.stderr).unwrap();
         let start = format!("buddy status: incomplete, cannot read {what}");
         assert!(errors.starts_with(&start), "{errors}");
-        let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(answer["buddy"]["name"], seen);
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(!said.contains("Hatch one"), "{said}");
     }
     assert_eq!(name(home), "Momo");
 }
@@ -573,7 +580,7 @@ fn a_name_given_here_counts_after_one_from_a_clock_that_runs_ahead() {
 }
 
 #[test]
-fn a_later_name_without_its_line_break_is_reported_and_not_the_new_one() {
+fn a_name_without_its_line_break_counts_before_the_next_one() {
     let home = home(&[]);
     let home = home.path();
     fs::write(home.join("device-id"), A).unwrap();
@@ -587,9 +594,39 @@ fn a_later_name_without_its_line_break_is_reported_and_not_the_new_one() {
     )
     .unwrap();
     assert_eq!(name(home), "Born");
-    let said = "Your Buddy is Later the ember. The new name counts for nothing.\n";
+    let said = "Later the ember is now called Mine.\n";
     assert_eq!(ok(home, &["rename", "Mine"]), said);
-    assert_eq!(name(home), "Later");
+    assert_eq!(name(home), "Mine");
+}
+
+#[test]
+fn a_rename_closes_the_last_line_before_it_looks_for_the_buddy() {
+    let home = home(&[]);
+    let home = home.path();
+    fs::write(home.join("device-id"), A).unwrap();
+    let log = home.join(format!("events/{A}.jsonl"));
+    // The hatch itself lacks its line break.
+    fs::write(&log, hatched(A, "1", AT, "Momo").to_string()).unwrap();
+    let said = "Momo the ember is now called Mine.\n";
+    assert_eq!(ok(home, &["rename", "Mine"]), said);
+    assert_eq!(name(home), "Mine");
+
+    // The name asked for is the known one, but another one is about to count.
+    let later = renamed(A, "3", 4_102_444_800_000, A, "Later");
+    let text = fs::read_to_string(&log).unwrap();
+    fs::write(&log, format!("{text}{later}")).unwrap();
+    assert_eq!(name(home), "Mine");
+    let said = "Later the ember is now called Mine.\n";
+    assert_eq!(ok(home, &["rename", "Mine"]), said);
+    assert_eq!(name(home), "Mine");
+
+    // The other way round, the name is there already, and only its line is closed.
+    let last = renamed(A, "4", 4_102_444_900_000, A, "Last");
+    let text = fs::read_to_string(&log).unwrap();
+    fs::write(&log, format!("{text}{last}")).unwrap();
+    let said = "Your Buddy is already called Last. Nothing was changed.\n";
+    assert_eq!(ok(home, &["rename", "Last"]), said);
+    assert_eq!(fs::read_to_string(&log).unwrap(), format!("{text}{last}\n"));
 }
 
 #[test]

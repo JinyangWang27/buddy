@@ -10,7 +10,13 @@ export type Bottle = {
 }
 
 /** What the sessions are doing, as `buddy frames` sends it. Bottles come most urgent first. */
-export type News = { waiting: number; working: number; bottles: Bottle[] }
+export type News = {
+  waiting: number
+  working: number
+  bottles: Bottle[]
+  /** Part of the event logs cannot be read, so the rest may be too little. */
+  isIncomplete: boolean
+}
 
 /** How far the Buddy has come, as `buddy frames` sends it. */
 export type Level = {
@@ -84,10 +90,12 @@ export class Lines {
         return { type: 'buddy', name: message.name === null ? null : plainName(message.name) }
       case 'state': {
         const { waiting, working, bottles } = message
+        // Only sent if it is so, and not by versions from before it.
+        const isIncomplete = message.incomplete === true
         if (!isCount(waiting) || !isCount(working) || !Array.isArray(bottles) || !bottles.every(isBottle)) {
           throw new Error('state of the wrong shape')
         }
-        return { type: 'state', news: { waiting, working, bottles } }
+        return { type: 'state', news: { waiting, working, bottles, isIncomplete } }
       }
       case 'level': {
         const { level, xp, level_xp: start, next_level_xp: next, rose } = message

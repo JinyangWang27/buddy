@@ -84,8 +84,9 @@ Level 6
 | `finished` | Turns finished |
 | `answered` | Requests answered |
 | `opened` | Bottles opened |
+| `gaps` | Only if part of the logs cannot be read, as in [`buddy status --json`](domain-model.md#the-buddy) |
 
-The command writes no files and starts no sync. Without any logs, it is level 1 with 0 XP. A log that cannot be read is left out, as in the other commands.
+The command writes no files and starts no sync. Without any logs, it is level 1 with 0 XP. If [part of the logs cannot be read](domain-model.md#what-cannot-be-read), it answers from the rest and says so.
 
 ## What follows from this
 

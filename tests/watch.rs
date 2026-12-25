@@ -524,6 +524,23 @@ fn a_strip_keeps_the_reason_to_itself() {
 }
 
 #[test]
+fn a_log_that_cannot_be_read_is_told_after_enter_and_after_leaving() {
+    let desk = Desk::new(OWN, "[]");
+    let log = desk.path("home/events/other.jsonl");
+    fs::remove_file(desk.path(&format!("home/events/{OWN}.jsonl"))).unwrap();
+    fs::write(&log, "garbage\n").unwrap();
+    let mut view = desk.watch();
+    view.press(b"\r");
+    assert!(view.shows("some logs"));
+    let end = view.quit();
+    assert!(end.contains("buddy watch: part of the event logs"), "{end}");
+
+    // A strip has nobody to tell when it ends.
+    let seen = all_output(&desk.path("home"), &["--strip"], (80, 10));
+    assert!(!seen.contains("buddy watch:"));
+}
+
+#[test]
 fn text_fallback_accepts_a_closed_pipe() {
     let home = tempdir().unwrap();
     let (reader, writer) = io::pipe().unwrap();

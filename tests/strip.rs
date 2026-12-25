@@ -591,6 +591,8 @@ fn a_strip_opens_and_looks_around_where_rex_is_not_on_the_path() {
     desk.until_looked(101);
 }
 
+/// Six hooks at once on a busy machine may take longer than one of them waits for the record of panes. It then
+/// gives up its pane and its strip, and the session's next event makes up for both.
 fn hooks_at_the_same_moment_open_one_strip(kind: Kind) {
     let desk = Desk::with_strips(kind);
     desk.place(3, ONE, "shell");
@@ -600,8 +602,22 @@ fn hooks_at_the_same_moment_open_one_strip(kind: Kind) {
             desk.start_hook(&block, &format!("s{n}"), "UserPromptSubmit")
         })
         .collect();
-    hooks.into_iter().for_each(finish);
-    desk.settle(6);
+    let outputs = hooks
+        .into_iter()
+        .map(|hook| hook.wait_with_output().unwrap());
+    let runs = outputs.filter(|output| {
+        assert!(
+            output.status.success() && output.stdout.is_empty(),
+            "{output:?}"
+        );
+        let has_given_up = output.stderr == b"buddy hook: panes.lock is busy\n";
+        assert!(has_given_up || output.stderr.is_empty(), "{output:?}");
+        !has_given_up
+    });
+    // The one that has the lock gets its way, however many wait.
+    let runs = runs.count();
+    assert!(runs > 0);
+    desk.settle(runs);
     assert_eq!(desk.splits(), 1);
 }
 
