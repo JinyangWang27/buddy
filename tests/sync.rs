@@ -1292,6 +1292,112 @@ fn the_way_out_follows_a_setup_that_changes_while_it_waits() {
     }
 }
 
+/// A signal at each moment of the way out. The log is as it was or whole again, and nothing is sent.
+#[cfg(unix)]
+#[test]
+fn an_interrupted_way_out_does_nothing_by_halves_and_exchanges_nothing_more() {
+    use rustix::process::{Pid, Signal, kill_process};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.ask("late");
+    let (log, tip) = (a.log(&a.id()), world.tip(&a));
+    let stop = |child: &Child, signal| kill_process(Pid::from_child(child), signal).unwrap();
+    let complaint = |child: Child| {
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let is_as_before = |errors: &str, fetches: usize| {
+        assert!(
+            errors.contains("this device's log is as it was"),
+            "{errors}"
+        );
+        assert_eq!((a.log(&a.id()), world.tip(&a)), (log.clone(), tip.clone()));
+        assert_eq!(git.fetches(), fetches);
+        assert!(!a.home.join("log-before-restore.jsonl").exists());
+    };
+
+    // While it fetches.
+    let before = git.fetches();
+    git.hold();
+    let child = spawn(&mut a.command(&["sync", "restore"]));
+    wait_until("the fetch", || git.fetches() > before);
+    stop(&child, Signal::INT);
+    is_as_before(&complaint(child), before + 1);
+    git.let_go();
+    // The git that was stopped could not tidy up.
+    let _ = fs::remove_dir(git.dir.join("busy"));
+
+    // After that, when the new log is about to take its place.
+    let lock = fs::File::create(a.home.join("log.lock")).unwrap();
+    lock.lock().unwrap();
+    let child = spawn(&mut a.command(&["sync", "restore"]));
+    let draft = a.home.join(format!("events/.{}.new", a.id()));
+    wait_until("the draft", || draft.exists());
+    stop(&child, Signal::TERM);
+    drop(lock);
+    is_as_before(&complaint(child), before + 2);
+    assert!(!draft.exists());
+
+    // When it has. The child cannot say so yet, because nobody reads what is already in the way.
+    let (mut reader, mut writer) = UnixStream::pair().unwrap();
+    writer.set_nonblocking(true).unwrap();
+    while writer.write(&[b'.'; 1024]).is_ok() {}
+    while writer.write(b".").is_ok() {}
+    writer.set_nonblocking(false).unwrap();
+    let mut command = a.command(&["sync", "restore"]);
+    let command = command.stdout(OwnedFd::from(writer)).stderr(Stdio::piped());
+    let child = command.spawn().unwrap();
+    // It holds the other end too.
+    command.stdout(Stdio::null());
+    wait_until("the restored log", || {
+        a.sessions() == ["one", "two", "late"]
+    });
+    stop(&child, Signal::INT);
+    let mut said = String::new();
+    std::io::Read::read_to_string(&mut reader, &mut said).unwrap();
+    let errors = complaint(child);
+    assert!(said.contains("2 events came back"), "{said}");
+    assert!(
+        errors.contains("log was restored, and the next sync sends it"),
+        "{errors}"
+    );
+    assert_eq!((world.tip(&a), git.fetches()), (tip.clone(), before + 3));
+
+    // While it syncs afterwards. What a hook asked for meanwhile waits for the next occasion.
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    let script = git.dir.join("before-push");
+    fs::write(
+        &script,
+        "echo x > \"$dir/pushing\"; exec /bin/sleep 20\n"
+            .replace("$dir", git.dir.to_str().unwrap()),
+    )
+    .unwrap();
+    fs::write(a.home.join("sync.wanted"), "").unwrap();
+    let mut command = a.command(&["sync", "restore"]);
+    a.ask("later");
+    let child = spawn(&mut command);
+    wait_until("the push", || git.dir.join("pushing").exists());
+    stop(&child, Signal::INT);
+    let errors = complaint(child);
+    assert!(errors.contains("log was restored"), "{errors}");
+    let fetches = git.fetches();
+    thread::sleep(Duration::from_millis(500));
+    assert!(!is_syncing(&a.home));
+    assert_eq!(git.fetches(), fetches);
+    fs::remove_file(&script).unwrap();
+    let _ = fs::remove_dir(git.dir.join("busy"));
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert_eq!(a.sessions(), ["one", "two", "later"]);
+}
+
 #[test]
 fn the_way_out_needs_a_repository_that_holds_a_copy() {
     let world = World::new();

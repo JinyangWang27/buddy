@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -146,20 +147,26 @@ fn extends(log: &[u8], copy: &[u8], own: &str) -> bool {
     lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(fields)))
 }
 
-/// Fields of an event and their values, as they were written.
-type Content = Vec<(String, String)>;
+/// A value in JSON. A text is what it says, however it is spelled, because readers take it that way too.
+/// Anything else is as it was written.
+type Value = Result<String, String>;
+type Content = Vec<(String, Value)>;
+
+fn value(raw: &RawValue) -> Value {
+    serde_json::from_str(raw.get()).map_err(|_| raw.get().into())
+}
 
 /// What an event says, without the name its device had.
 fn content(mut fields: Fields) -> Content {
     fields.remove("device_label");
-    let text = |(name, value): (String, Box<RawValue>)| (name, value.get().into());
-    fields.into_iter().map(text).collect()
+    let values = fields.into_iter().map(|(name, raw)| (name, value(&raw)));
+    values.collect()
 }
 
 /// What tells an event from all others: its ID, or everything it says if it has none.
 fn key(fields: &Fields) -> Content {
     match fields.get("id") {
-        Some(id) => vec![("id".into(), id.get().into())],
+        Some(id) => vec![("id".into(), value(id))],
         None => content(fields.clone()),
     }
 }
@@ -180,12 +187,17 @@ struct Merge<'a> {
 
 impl<'a> Merge<'a> {
     fn new(copy: &[u8], own: &'a str) -> Self {
-        let events = lines_of(copy, own).map(|(_, fields)| (key(&fields), content(fields)));
-        let copy: HashMap<_, _> = events.collect();
+        let mut events = HashMap::new();
+        for (_, fields) in lines_of(copy, own) {
+            // Readers count the first of several with the same ID.
+            events
+                .entry(key(&fields))
+                .or_insert_with(|| content(fields));
+        }
         Self {
             own,
-            missing: copy.keys().cloned().collect(),
-            copy,
+            missing: events.keys().cloned().collect(),
+            copy: events,
             changed: 0,
             kept: 0,
         }
@@ -205,6 +217,22 @@ impl<'a> Merge<'a> {
             }
         }
         kept
+    }
+
+    /// What was done, once the log is replaced.
+    fn text(&self, backup: Option<&Path>) -> String {
+        let events = |n: usize| format!("{n} event{}", if n == 1 { "" } else { "s" });
+        let mut text = format!(
+            "This device's log holds everything again that the repository has. {} came back, {} changed \
+             back, and {} that only this device had come after them.",
+            events(self.missing.len()),
+            self.changed,
+            self.kept
+        );
+        if let Some(backup) = backup {
+            text += &format!("\nThe log from before is in {}.", backup.display());
+        }
+        text
     }
 }
 
@@ -285,44 +313,62 @@ pub fn use_git(store: &Store, url: &str) -> io::Result<()> {
     store.clear_sync_folder()?;
     store.forget_sync_status()?;
     store.set_sync_setup(&setup)?;
-    run_locked(store, lock)
+    run_locked(store, lock, &cancelled_by_signals()?, true)
 }
 
-/// Takes back what the other side holds of this device's log and the log here lacks, then syncs.
+/// How a restore ends that a signal stopped, depending on when it came.
+const LEFT_ALONE: &str = "stopped by a signal, so this device's log is as it was";
+const RESTORED: &str =
+    "stopped by a signal. This device's log was restored, and the next sync sends it";
+
+/// Takes back what the other side holds of this device's log and the log here lacks, then syncs. A signal
+/// stops it before the log is replaced or after that, and then nothing more is exchanged.
 pub fn restore(store: &Store) -> io::Result<()> {
     // Without a setup, nothing is written.
     Setup::load(store)?;
     let lock = store.lock_sync()?;
     // Whoever had the lock may have changed it.
     let setup = Setup::load(store)?;
+    // One for all that follows, or a signal between two parts would be forgotten.
     let cancelled = cancelled_by_signals()?;
+    let unless_stopped = |text| match cancelled.load(Ordering::Relaxed) {
+        true => Err(io::Error::new(ErrorKind::Interrupted, text)),
+        false => Ok(()),
+    };
     let own = store.device()?;
-    let mut transport = setup.open(store, Arc::clone(&cancelled))?;
-    if !transport.devices()?.contains(&own) {
-        let text = "the repository holds no copy of this device's log";
-        return Err(io::Error::other(text));
-    }
-    let copy = own_copy(transport.as_mut(), &own)?;
-    if extends(&store.read_log(&own)?, &copy, &own) {
+    let copy = setup
+        .open(store, Arc::clone(&cancelled))
+        .and_then(|mut transport| {
+            if !transport.devices()?.contains(&own) {
+                let text = "the repository holds no copy of this device's log";
+                return Err(io::Error::other(text));
+            }
+            own_copy(transport.as_mut(), &own)
+        });
+    // Then whatever went wrong did so for this reason.
+    unless_stopped(LEFT_ALONE)?;
+    let copy = copy?;
+    let ending = if extends(&store.read_log(&own)?, &copy, &own) {
         say("This device's log lacks nothing that the repository holds.")?;
-        return run_locked(store, lock);
+        LEFT_ALONE
+    } else {
+        let mut merge = Merge::new(&copy, &own);
+        let head = incoming_copy(&copy, &own);
+        let backup = store.rebuild_log(
+            &own,
+            &head,
+            |log| merge.keep(log),
+            || unless_stopped(LEFT_ALONE),
+        )?;
+        say(&merge.text(backup.as_deref()))?;
+        RESTORED
+    };
+    unless_stopped(ending)?;
+    let result = run_locked(store, lock, &cancelled, false);
+    if result.is_err() {
+        unless_stopped(ending)?;
     }
-    let mut merge = Merge::new(&copy, &own);
-    let head = incoming_copy(&copy, &own);
-    let backup = store.rebuild_log(&own, &head, |log| merge.keep(log))?;
-    let events = |n: usize| format!("{n} event{}", if n == 1 { "" } else { "s" });
-    let mut text = format!(
-        "This device's log holds everything again that the repository has. {} came back, {} changed back, \
-         and {} that only this device had come after them.",
-        events(merge.missing.len()),
-        merge.changed,
-        merge.kept
-    );
-    if let Some(backup) = backup {
-        text += &format!("\nThe log from before is in {}.", backup.display());
-    }
-    say(&text)?;
-    run_locked(store, lock)
+    result
 }
 
 /// Exchanges logs once over the remembered transport, whatever happened before.
@@ -330,17 +376,23 @@ pub fn run(store: &Store) -> io::Result<()> {
     // Without a setup, nothing is written.
     Setup::load(store)?;
     let lock = store.lock_sync()?;
-    run_locked(store, lock)
+    run_locked(store, lock, &cancelled_by_signals()?, true)
 }
 
-/// Lets go of the lock from `lock_sync` when the exchange is over.
-fn run_locked(store: &Store, lock: File) -> io::Result<()> {
-    let cancelled = cancelled_by_signals()?;
-    let result = attempt(store, Asker::User, &cancelled).flatten();
+/// Lets go of the lock from `lock_sync` when the exchange is over. `resumes` is whether the background may
+/// go on with what hooks asked for if a signal stopped it.
+fn run_locked(
+    store: &Store,
+    lock: File,
+    cancelled: &Arc<AtomicBool>,
+    resumes: bool,
+) -> io::Result<()> {
+    let result = attempt(store, Asker::User, cancelled).flatten();
     drop(lock);
     // The background process that waited with a request may have ended when this run took it. If it
     // was put back, somebody has to see to it again.
-    if result.is_err() && store.is_sync_requested() {
+    let may_start = resumes || !cancelled.load(Ordering::Relaxed);
+    if result.is_err() && may_start && store.is_sync_requested() {
         start(store);
     }
     let outcome = result?;
@@ -846,6 +898,28 @@ mod tests {
         let mut merge = Merge::new(copy.as_bytes(), OTHER);
         merge.keep(log.as_bytes());
         assert_eq!((merge.missing.len(), merge.changed, merge.kept), (1, 1, 1));
+    }
+
+    #[test]
+    fn a_text_counts_for_what_it_says_and_not_for_its_spelling() {
+        let copy = line(OTHER, "abc");
+        let spelled = copy.replace("abc", "\\u0061bc").replace(":", ": ");
+        assert_ne!(spelled, copy);
+        // Readers see the same event.
+        assert_eq!(value(&to_raw_value("abc").unwrap()), Ok("abc".into()));
+        assert!(extends(spelled.as_bytes(), copy.as_bytes(), OTHER));
+        assert!(extends(copy.as_bytes(), spelled.as_bytes(), OTHER));
+        let more = line(OTHER, "more");
+        // It is one event, and the copy wins.
+        let log = format!("{more}{spelled}");
+        assert_eq!(merged(&copy, &log), format!("{copy}{more}"));
+        let mut merge = Merge::new(copy.as_bytes(), OTHER);
+        merge.keep(log.as_bytes());
+        assert_eq!((merge.missing.len(), merge.changed, merge.kept), (0, 0, 1));
+        // A text is never a number.
+        let number = copy.replace("\"abc\"", "7");
+        let text = copy.replace("abc", "7");
+        assert!(!extends(number.as_bytes(), text.as_bytes(), OTHER));
     }
 
     #[test]

@@ -310,26 +310,34 @@ impl Store {
 
     /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets
     /// that in pieces of whole lines, because events may be added all the time and none may get lost. The log
-    /// from before is kept too, and its path is returned if there was one. The caller holds the lock from
+    /// from before is kept too, and its path is returned if there was one. `confirm` is asked right before
+    /// anything is replaced, and if it fails, everything stays as it was. The caller holds the lock from
     /// `lock_sync`.
     pub fn rebuild_log(
         &self,
         device: &str,
         head: &[u8],
         mut keep: impl FnMut(&[u8]) -> Vec<u8>,
+        confirm: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<Option<PathBuf>> {
         fs::create_dir_all(self.events())?;
         let old = self.read_log(device)?;
+        let draft = self.events().join(format!(".{device}.new"));
         // Outside `events/`, where it would count as a log.
         let backup = self.home.join("log-before-restore.jsonl");
-        if !old.is_empty() {
-            fs::write(&backup, &old)?;
-        }
-        let draft = self.events().join(format!(".{device}.new"));
-        let result = self.swap_log(device, &draft, head, &old, &mut keep);
-        if result.is_err() {
-            let _ = fs::remove_file(&draft);
-        }
+        let backup_draft = backup.with_extension("jsonl.new");
+        let replace = || {
+            confirm()?;
+            if !old.is_empty() {
+                fs::rename(&backup_draft, &backup)?;
+            }
+            fs::rename(&draft, self.log(device))
+        };
+        let result = fs::write(&backup_draft, &old)
+            .and_then(|()| self.swap_log(device, &draft, head, &old, &mut keep, replace));
+        // What is left of them.
+        let _ = fs::remove_file(&draft);
+        let _ = fs::remove_file(&backup_draft);
         result.map(|()| (!old.is_empty()).then_some(backup))
     }
 
@@ -340,12 +348,15 @@ impl Store {
         head: &[u8],
         old: &[u8],
         keep: &mut dyn FnMut(&[u8]) -> Vec<u8>,
+        replace: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
         // What takes long comes before the lock.
         let start = complete(old);
         let mut new = File::create(draft)?;
         new.write_all(head)?;
         new.write_all(&keep(&old[..start]))?;
+        // To the disk before the lock, so that the flush under it has little left to do.
+        new.sync_all()?;
 
         let _lock = self.lock("log.lock", REPLACE_PATIENCE)?;
         // If there is no log yet, an event without the lock must not create one that nobody looks into.
@@ -359,8 +370,10 @@ impl Store {
         }
         let end = complete(&log);
         new.write_all(&keep(&log[start..end]))?;
+        // A power cut after the rename must not leave a log that is only partly on the disk.
+        new.sync_all()?;
         drop(new);
-        fs::rename(draft, self.log(device))?;
+        replace()?;
 
         // Events that came without the lock since the log was read, and a last line without its line break.
         file.seek(SeekFrom::Start(end as u64))?;
@@ -373,7 +386,12 @@ impl Store {
         if late.is_empty() {
             return Ok(());
         }
-        add_lines(&mut self.open_log(device)?, &late)
+        self.open_log(device)
+            .and_then(|mut log| add_lines(&mut log, &late))
+            .map_err(|e| {
+                let text = "this device's log was restored, but without the last events recorded meanwhile";
+                io::Error::new(e.kind(), format!("{text}: {e}"))
+            })
     }
 
     fn sync_file(&self) -> PathBuf {
@@ -1351,33 +1369,38 @@ mod tests {
             let head = line(&event(&device, "head", Kind::Working));
             let mut slow = None;
             let mut step = 0;
-            let backup = store.rebuild_log(&device, head.as_bytes(), |log| {
-                step += 1;
-                match step {
-                    // Before the lock, so this one does not have to wait for it.
-                    1 => {
-                        let lock = store.lock("log.lock", Duration::ZERO);
-                        drop(lock.expect("the log is worked out without the lock"));
-                        add("before");
+            let backup = store.rebuild_log(
+                &device,
+                head.as_bytes(),
+                |log| {
+                    step += 1;
+                    match step {
+                        // Before the lock, so this one does not have to wait for it.
+                        1 => {
+                            let lock = store.lock("log.lock", Duration::ZERO);
+                            drop(lock.expect("the log is worked out without the lock"));
+                            add("before");
+                        }
+                        // The log was read for the last time, and an event that gets no lock still goes into it.
+                        2 => {
+                            assert!(store.lock("log.lock", Duration::ZERO).is_err());
+                            add("under");
+                            slow = Some(store.open_log(&device).unwrap());
+                        }
+                        // The new log is there, and nobody looks into the old one again.
+                        _ => {
+                            let late = event(&device, "late", Kind::Working);
+                            let text = line(&late);
+                            add_lines(slow.as_mut().unwrap(), text.as_bytes()).unwrap();
+                            store.ensure(&late, text.as_bytes()).unwrap();
+                            // Once is enough.
+                            store.ensure(&late, text.as_bytes()).unwrap();
+                        }
                     }
-                    // The log was read for the last time, and an event that gets no lock still goes into it.
-                    2 => {
-                        assert!(store.lock("log.lock", Duration::ZERO).is_err());
-                        add("under");
-                        slow = Some(store.open_log(&device).unwrap());
-                    }
-                    // The new log is there, and nobody looks into the old one again.
-                    _ => {
-                        let late = event(&device, "late", Kind::Working);
-                        let text = line(&late);
-                        add_lines(slow.as_mut().unwrap(), text.as_bytes()).unwrap();
-                        store.ensure(&late, text.as_bytes()).unwrap();
-                        // Once is enough.
-                        store.ensure(&late, text.as_bytes()).unwrap();
-                    }
-                }
-                log.to_vec()
-            });
+                    log.to_vec()
+                },
+                || Ok(()),
+            );
             assert_eq!(step, 3);
             let mut expected = vec!["head", "old", "before", "late", "under"];
             expected.retain(|id| has_log || *id != "old");
@@ -1410,7 +1433,9 @@ mod tests {
                 });
             }
             for _ in 0..20 {
-                store.rebuild_log(&device, b"", <[u8]>::to_vec).unwrap();
+                store
+                    .rebuild_log(&device, b"", <[u8]>::to_vec, || Ok(()))
+                    .unwrap();
             }
         });
         let ids: HashSet<String> = ids(&store, &device).into_iter().collect();
@@ -1427,10 +1452,44 @@ mod tests {
             store.append(&event(&device, id, Kind::Working)).unwrap();
         }
         let old = store.read_log(&device).unwrap();
-        assert!(store.rebuild_log(&device, b"", |_| Vec::new()).is_err());
+        assert!(
+            store
+                .rebuild_log(&device, b"", |_| Vec::new(), || Ok(()))
+                .is_err()
+        );
         assert_eq!(store.read_log(&device).unwrap(), old);
         assert_eq!(ids(&store, &device), ["1", "2"]);
         assert_eq!(fs::read_dir(store.events()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_log_that_is_not_replaced_after_all_leaves_everything_as_it_was() {
+        let (_dir, store) = store();
+        let device = store.device().unwrap();
+        store.append(&event(&device, "1", Kind::Working)).unwrap();
+        let backup = store.home.join("log-before-restore.jsonl");
+        fs::write(&backup, "from an earlier time").unwrap();
+        let old = store.read_log(&device).unwrap();
+        let stop = || Err(ErrorKind::Interrupted.into());
+        let result = store.rebuild_log(&device, b"", |_| Vec::new(), stop);
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::Interrupted);
+        assert_eq!(store.read_log(&device).unwrap(), old);
+        assert_eq!(fs::read(&backup).unwrap(), b"from an earlier time");
+        assert_eq!(fs::read_dir(store.events()).unwrap().count(), 1);
+        // The ID, the logs, their lock and that file.
+        assert_eq!(fs::read_dir(&store.home).unwrap().count(), 4);
+    }
+
+    #[test]
+    fn an_event_is_found_in_the_log_however_its_id_is_spelled() {
+        let (_dir, store) = store();
+        let event = event("a", "abc", Kind::Working);
+        let text = line(&event);
+        fs::create_dir_all(store.events()).unwrap();
+        let spelled = text.replace("abc", "\\u0061bc");
+        fs::write(store.log("a"), &spelled).unwrap();
+        store.ensure(&event, text.as_bytes()).unwrap();
+        assert_eq!(store.read_log("a").unwrap(), spelled.as_bytes());
     }
 
     #[test]
@@ -1438,10 +1497,15 @@ mod tests {
         let (_dir, store) = store();
         let device = store.device().unwrap();
         store.append(&event(&device, "1", Kind::Working)).unwrap();
-        let error = store.rebuild_log(&device, b"", |log| {
-            fs::write(store.log(&device), "edited\n").unwrap();
-            log.to_vec()
-        });
+        let error = store.rebuild_log(
+            &device,
+            b"",
+            |log| {
+                fs::write(store.log(&device), "edited\n").unwrap();
+                log.to_vec()
+            },
+            || Ok(()),
+        );
         assert!(error.unwrap_err().to_string().contains("changed meanwhile"));
         assert_eq!(store.read_log(&device).unwrap(), b"edited\n");
         assert_eq!(fs::read_dir(store.events()).unwrap().count(), 1);

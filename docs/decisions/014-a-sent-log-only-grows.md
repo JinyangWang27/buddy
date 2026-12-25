@@ -6,7 +6,7 @@ A device has one writer for its log, and the [git transport](007-sync-transports
 
 **Before a device sends its log, it compares it with the copy the repository holds, and sends only if its log begins with every event of that copy.** `exchange` decides this once for every transport.
 
-- Events are compared one by one, in their order and with all their fields, as they are written. Only the device's name does not count, because [every copy carries the current one](../sync.md#labels) in all lines.
+- Events are compared one by one, in their order and with all their fields. A text counts for what it says, as for readers, so `"\u0061"` is `"a"`. Other values count as they are written. Only the device's name does not count, because [every copy carries the current one](../sync.md#labels) in all lines.
 - Lines that are no events of this device do not count, on either side. Buddy never sends such lines.
 - A last line without a line break does not count in the log of the device, because it may still be on its way. In the copy it counts.
 - The same content is no change, and nothing is sent.
@@ -16,11 +16,13 @@ If the log lacks something, the copy stays, and `buddy sync` and `buddy sync sta
 
 ## The way back
 
-`buddy sync restore` puts all events of the copy first, as they are there, and after them those that only this device has, in their order. An event with the same ID on both sides counts once, as the copy has it. The log from before is kept in a file of its own. The result extends the copy, so it is sent like any other.
+`buddy sync restore` puts all events of the copy first, as they are there, and after them those that only this device has, in their order. An event with the same ID on both sides counts once, as the copy has it. IDs are compared as readers compare them, however they are spelled. The log from before is kept in a file of its own. The result extends the copy, so it is sent like any other.
 
 Nobody has to choose which side wins, because every event of both stays. Only of one that was edited, the version of the copy wins, and the other is in the kept file. The user has to ask for it, because this is the one time that a device takes its own log from the repository, and [whoever can write there](../sync.md#open-questions) could have changed it.
 
 There is no command that gives up what the repository holds. Who wants that deletes the device's branch in the repository.
+
+**A signal** stops it before the log is replaced, and then the log and the kept file are as they were. Or it comes after that, and then the log is whole again and the next sync sends it. The message says which. Either way, the restore begins no other exchange.
 
 ### Events that come meanwhile
 
