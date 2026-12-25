@@ -57,12 +57,13 @@ const FAULT_HERE: &str = "a fault on this device kept out at least one log";
 
 /// Takes in the logs of the other devices, then sends a copy of this device's log if that only adds to the
 /// one the other side holds. What was taken in and what was not is in `incoming`, also if the rest fails.
+/// Returns how much of this device's log the other side holds now too, or `None` if it holds something else.
 fn exchange(
     store: &Store,
     transport: &mut dyn Transport,
     cancelled: &AtomicBool,
     incoming: &mut Incoming,
-) -> io::Result<Outgoing> {
+) -> io::Result<(Outgoing, Option<u64>)> {
     let own = store.device()?;
     // This device's log is never taken from a transport here, only by `restore`.
     let (others, has_copy) = devices(transport, &own)?;
@@ -90,16 +91,18 @@ fn exchange(
         }
         pending.remove(0);
     }
-    let log = outgoing_copy(&store.read_log(&own)?, &own, &store.device_name(&own))?;
+    let here = store.read_log(&own)?;
+    let log = outgoing_copy(&here, &own, &store.device_name(&own))?;
     let copy = if has_copy {
         own_copy(transport, &own)?
     } else {
         Vec::new()
     };
-    Ok(if !extends(&log, &copy, &own) {
-        Outgoing::HeldBack
-    } else if log.is_empty() {
-        Outgoing::Empty
+    if !extends(&log, &copy, &own) {
+        return Ok((Outgoing::HeldBack, None));
+    }
+    let outgoing = if log.is_empty() {
+        return Ok((Outgoing::Empty, Some(0)));
     } else if log.len() as u64 > LARGEST_LOG {
         let text = "this device's log is too large to send, other devices would refuse it";
         return Err(io::Error::new(ErrorKind::InvalidData, text));
@@ -107,7 +110,10 @@ fn exchange(
         Outgoing::Sent
     } else {
         Outgoing::Unchanged
-    })
+    };
+    // A last line without its line break was not sent.
+    let sent = here.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    Ok((outgoing, Some(sent as u64)))
 }
 
 fn stopped() -> io::Error {
@@ -154,11 +160,22 @@ fn own_copy(transport: &mut dyn Transport, own: &str) -> io::Result<Vec<u8>> {
 /// Whether a log begins with everything that a copy holds of this device, line by line. The name of the
 /// device does not count, because every copy carries the current one.
 fn extends(log: &[u8], copy: &[u8], own: &str) -> bool {
-    if log.starts_with(copy) {
-        return true;
+    log.starts_with(copy) || covered(log, copy, own).is_some()
+}
+
+/// How much of the log, from its start, that takes. `None` if the log does not begin with it.
+fn covered(log: &[u8], copy: &[u8], own: &str) -> Option<usize> {
+    let mut lines = lines_of(log, own);
+    let mut end = 0;
+    for (_, fields) in lines_of(copy, own) {
+        let (line, here) = lines.next()?;
+        if content(here) != content(fields) {
+            return None;
+        }
+        // Both are parts of the same log.
+        end = line.as_ptr_range().end.addr() - log.as_ptr().addr();
     }
-    let mut lines = lines_of(log, own).map(|(_, fields)| content(fields));
-    lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(fields)))
+    Some(end)
 }
 
 /// A value in JSON. A text is what it says, however it is spelled, because readers take it that way too.
@@ -363,7 +380,14 @@ pub fn restore(store: &Store) -> io::Result<()> {
     // Then whatever went wrong did so for this reason.
     unless_stopped(LEFT_ALONE)?;
     let copy = copy?;
-    let ending = if extends(&store.read_log(&own)?, &copy, &own) {
+    // The log is as a sync would want it from here on, also if the one that follows fails.
+    let record = |sent: usize| {
+        let mut status = Status::load(store);
+        (status.is_held_back, status.sent) = (false, sent as u64);
+        status.save(store)
+    };
+    let ending = if let Some(held) = covered(&store.read_log(&own)?, &copy, &own) {
+        record(held)?;
         say("This device's log lacks nothing that the repository holds.")?;
         LEFT_ALONE
     } else {
@@ -375,13 +399,11 @@ pub fn restore(store: &Store) -> io::Result<()> {
             |log| merge.keep(log),
             || unless_stopped(LEFT_ALONE),
         )?;
+        // The new log begins with all of the copy.
+        record(head.len())?;
         say(&merge.text(backup.as_deref()))?;
         RESTORED
     };
-    // Also if the sync fails that follows, nothing is missing any more.
-    let mut status = Status::load(store);
-    (status.is_held_back, status.sent) = (false, 0);
-    status.save(store)?;
     unless_stopped(ending)?;
     let result = run_locked(store, lock, &cancelled, false);
     if result.is_err() {
@@ -465,11 +487,14 @@ fn attempt(
     status.attempt = Some(store::now());
     status.save(store)?;
     let was_requested = store.take_sync_request()?;
-    // Before the log is read, because it may grow meanwhile.
-    let size = store.own_log_size().unwrap_or_default();
     let result = Setup::load(store)
         .and_then(|setup| setup.open(store, Arc::clone(cancelled)))
         .and_then(|mut transport| exchange(store, transport.as_mut(), cancelled, incoming));
+    // What the other side has shown to hold, it holds also if a signal came right after that.
+    if let Ok((_, Some(sent))) = result {
+        status.sent = sent;
+    }
+    let result = result.map(|(outgoing, _)| outgoing);
     // Then whatever went wrong did so for this reason.
     let is_cancelled = cancelled.load(Ordering::Relaxed);
     let result = if is_cancelled { Err(stopped()) } else { result };
@@ -486,10 +511,7 @@ fn attempt(
                 attempt: Some(now),
                 success: Some(now),
                 is_held_back: *outgoing == Outgoing::HeldBack,
-                sent: match outgoing {
-                    Outgoing::Sent | Outgoing::Unchanged => size,
-                    Outgoing::Empty | Outgoing::HeldBack => 0,
-                },
+                sent: status.sent,
                 kept_out: status.kept_out,
                 ..Status::default()
             }
@@ -537,8 +559,10 @@ struct Status {
     error: Option<String>,
     /// The last one that worked did not send this device's log, because it lacks something.
     is_held_back: bool,
-    /// How long this device's log was when the other side last held all of it. The log only grows, so a
-    /// shorter one has lost something, also if no sync has noticed yet.
+    /// How many bytes of this device's log, from its start, the other side was last seen to hold. That is after
+    /// a send, after finding the same there, or after comparing for a restore. A failure tells nothing new, for
+    /// example a push that was refused because the copy had changed. The log only grows, so a shorter one has
+    /// lost something, also if no sync has noticed yet. Another setup starts without a record.
     sent: u64,
     /// The devices whose logs were not taken in when they last had their turn, because of a fault on this one,
     /// and what that is. This does not depend on whether the rest of that attempt worked.
@@ -802,7 +826,7 @@ mod tests {
     fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<(Incoming, Outgoing)> {
         let mut incoming = Incoming::default();
         let go_on = AtomicBool::new(false);
-        let outgoing = super::exchange(store, transport, &go_on, &mut incoming)?;
+        let (outgoing, _) = super::exchange(store, transport, &go_on, &mut incoming)?;
         Ok((incoming, outgoing))
     }
 
@@ -1079,6 +1103,60 @@ mod tests {
         status.keep_out(&incoming);
         let expected = [(LATE, "old"), (LAST, "old"), (BAD, "new")];
         assert_eq!(status, kept_out(&expected));
+    }
+
+    #[test]
+    fn an_exchange_tells_how_much_of_the_log_the_other_side_holds() {
+        /// Meanwhile, a hook adds these to the log.
+        struct Slow<'a>(&'a Store, Fake, Vec<String>);
+        impl Transport for Slow<'_> {
+            fn devices(&mut self) -> io::Result<Vec<String>> {
+                let own = self.0.device()?;
+                let mut log = self.0.read_log(&own)?;
+                log.extend(self.2.drain(..).flat_map(String::into_bytes));
+                self.0.replace_log(&own, &log)?;
+                self.1.devices()
+            }
+            fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
+                self.1.receive(device)
+            }
+            fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool> {
+                self.1.send(device, log)
+            }
+        }
+        let (dir, store) = store();
+        let own = store.device().unwrap();
+        let [one, two] = ["1", "2"].map(|id| line(&own, id));
+        let mut slow = Slow(&store, Fake::default(), Vec::new());
+        let mut exchange = |late: &[&str]| {
+            slow.2 = late.iter().map(|text| (*text).into()).collect();
+            let go_on = AtomicBool::new(false);
+            super::exchange(&store, &mut slow, &go_on, &mut Incoming::default()).unwrap()
+        };
+        assert_eq!(exchange(&[]), (Outgoing::Empty, Some(0)));
+        // A last line that is still arriving is not sent.
+        let whole = (one.len() + two.len()) as u64;
+        let sent = exchange(&[&one, &two, "{\"device"]);
+        assert_eq!(sent, (Outgoing::Sent, Some(whole)));
+        assert_eq!(exchange(&[]), (Outgoing::Unchanged, Some(whole)));
+        fs::remove_file(dir.path().join(format!("home/events/{own}.jsonl"))).unwrap();
+        assert_eq!(exchange(&[&one]), (Outgoing::HeldBack, None));
+    }
+
+    #[test]
+    fn a_log_covers_a_copy_up_to_the_last_event_of_it() {
+        let [one, two, three] = ["1", "2", "3"].map(|id| line(OTHER, id));
+        let log = format!("garbage\n{one}more\n{two}{three}");
+        let renamed = |text: &str| text.replace("old-host.local", "a longer name");
+        let end = log.len() - three.len();
+        for (copy, expected) in [
+            (String::new(), Some(0)),
+            (renamed(&format!("{one}{two}")), Some(end)),
+            (format!("{one}{two}{three}"), Some(log.len())),
+            (format!("{one}{three}"), None),
+        ] {
+            assert_eq!(covered(log.as_bytes(), copy.as_bytes(), OTHER), expected);
+        }
     }
 
     #[test]

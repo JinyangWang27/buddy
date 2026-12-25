@@ -1855,10 +1855,13 @@ fn a_copy_that_changes_right_before_the_push_is_not_replaced() {
         a.branch()
     );
     fs::write(&script, text).unwrap();
+    let sent = a.record()["sent"].clone();
     a.ask("here");
     let errors = a.fails(&["sync"]);
     assert!(errors.contains("git push failed"), "{errors}");
     assert_eq!(world.tip(&a), planted);
+    // Nobody has seen how much of the log it holds now.
+    assert_eq!(a.record()["sent"], sent);
 
     // The same where there was no copy.
     world.on_remote(
@@ -2308,6 +2311,98 @@ fn a_buddy_that_was_lost_with_the_log_is_not_replaced_by_another() {
     fs::remove_file(a.log_path(&a.id())).unwrap();
     a.ok(&["sync", "off"]);
     a.ok(&["hatch", "Kiki"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn what_is_recorded_during_a_sync_counts_as_sent_with_the_rest() {
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("web");
+    a.set_up();
+    let path = a.log_path(&a.id());
+    let before = fs::read(&path).unwrap();
+    git.hold();
+    let fetches = git.fetches();
+    let child = spawn(&mut a.command(&["sync"]));
+    wait_until("the fetch", || git.fetches() > fetches);
+    // As a hook adds it, but without asking for another sync.
+    let log = [&before[..], line(&a.id(), "late").as_bytes()].concat();
+    fs::write(&path, &log).unwrap();
+    git.let_go();
+    assert!(child.wait_with_output().unwrap().status.success());
+    assert!(world.holds(&a, "late"));
+    assert_eq!(a.record()["sent"], log.len());
+    assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+    fs::write(&path, &before).unwrap();
+    assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+}
+
+/// The sync that follows a restore may fail, and then the restore itself has to tell what the repository holds.
+#[cfg(unix)]
+#[test]
+fn a_loss_right_after_a_restore_is_noticed_also_if_its_sync_failed() {
+    let world = World::new();
+    let git = Git::new(&world);
+    for (name, is_lost) in [("whole", false), ("short", true)] {
+        let a = git.device(&world, name);
+        a.ask("web");
+        a.set_up();
+        let path = a.log_path(&a.id());
+        let size = fs::metadata(&path).unwrap().len();
+        assert_eq!(a.record()["sent"], size);
+        if is_lost {
+            fs::remove_file(&path).unwrap();
+            a.held_back();
+        }
+        a.ask("late");
+        // The repository is out of reach between the fetch and the push.
+        let (remote, away) = (world.remote(), world.dir.path().join("away.git"));
+        let script = format!("mv '{}' '{}'\n", remote.display(), away.display());
+        let script_path = world.dir.path().join("before-push");
+        fs::write(&script_path, script).unwrap();
+        let output = a.run(&["sync", "restore"]);
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert!(errors.contains("git push failed"), "{name}: {errors}");
+        fs::remove_file(&script_path).unwrap();
+        assert_eq!(a.sessions(), ["web", "late"]);
+        let record = a.record();
+        assert_eq!(
+            (&record["is_held_back"], &record["sent"]),
+            (&json!(false), &json!(size))
+        );
+        assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+        fs::remove_file(&path).unwrap();
+        assert!(a.ok(&["status"]).contains("`buddy sync restore`"), "{name}");
+        fs::rename(&away, &remote).unwrap();
+    }
+}
+
+#[test]
+fn what_one_repository_held_says_nothing_about_another() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    let nowhere = world.dir.path().join("nowhere.git");
+    for is_off_between in [false, true] {
+        a.set_up();
+        fs::remove_file(a.log_path(&a.id())).unwrap();
+        assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+        if is_off_between {
+            a.ok(&["sync", "off"]);
+        }
+        // Nobody knows yet what this one holds.
+        a.fails(&["sync", "git", nowhere.to_str().unwrap()]);
+        assert_eq!(a.record()["sent"], 0);
+        assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+        // Back at the first one, a sync finds out again.
+        let remote = world.remote();
+        let output = a.run(&["sync", "git", remote.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+        a.ok(&["sync", "restore"]);
+    }
 }
 
 #[test]

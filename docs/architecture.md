@@ -99,7 +99,7 @@ Introduce a trait where substitution or testing needs one. There are two, `Trans
 | `sync.lock` | Empty, held during a sync | Never |
 | `sync.wanted` | Empty, there while something recorded here waits to be sent | Never |
 | `sync-background.lock` | Empty, held by the one process that syncs in the background | Never |
-| `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, the last reason, and how long this device's log was when the other side last held all of it. Never the address. | Never |
+| `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, the last reason, and how many bytes of this device's log the other side was last seen to hold. Never the address. | Never |
 | `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Buddy only reads it. | Never |
 
 **Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.
