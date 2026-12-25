@@ -24,4 +24,4 @@ A subject without a prefix is ignored, as every subject before this decision is.
 - **The workflow uses an action of others,** which [CI](../../.github/workflows/ci.yml) avoids. It is pinned to a commit, because the job may write to the repository.
 - **The repository lets workflows open pull requests,** a setting of GitHub that is off by default.
 - **Publishing stays a step by hand.** Nothing in the workflow publishes to crates.io. After the release pull request is merged, `cargo publish` is run from the tag. crates.io can take a release from a workflow without a stored token (Trusted Publishing), but not the first release of a crate. That step can be added once 0.1.0 is published.
-- **0.1.0 is the starting point.** release-please looks for the tag `v0.1.0`, so this decision takes effect after that release.
+- **0.1.0 is the starting point.** release-please counts from the tag `v0.1.0`. Until that tag exists, the workflow prepares nothing.
