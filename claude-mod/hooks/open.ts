@@ -56,23 +56,25 @@ async function run($: EngineInterface, stage: Stage): Promise<string> {
 
 /** Throws on anything that is not an answer of this version. */
 export function parse(text: string): Answer {
-  const { v, type, working, id, lines, jump, terminal } = JSON.parse(text)
+  const { v, type, working, id, lines, jump, terminal, inferred } = JSON.parse(text)
   if (v !== VERSION) throw new Error(`unknown version ${v}`)
   if (type === 'nothing' && Number.isSafeInteger(working)) return { type, working }
   const line = Array.isArray(lines) ? lines[0] : undefined
   if ((type !== 'opened' && type !== 'waiting') || typeof line !== 'string') throw new Error('unknown answer')
   // It may come from another device and goes back as an argument, so only the shape of an ID passes.
-  return { type, id: typeof id === 'string' && ID.test(id) ? id : null, line, where: where(jump, terminal) }
+  const place = where(jump, terminal, inferred === true)
+  return { type, id: typeof id === 'string' && ID.test(id) ? id : null, line, where: place }
 }
 
-function where(jump: unknown, terminal: unknown): string {
+/** `isGuessed` says that the pane was found by the session's folder and could be that of another one. */
+function where(jump: unknown, terminal: unknown, isGuessed: boolean): string {
   switch (jump) {
     case 'done':
-      return 'Went to its pane.'
+      return isGuessed ? 'Went to a guessed pane, which can be the wrong one.' : 'Went to its pane.'
     case 'failed':
       return terminal === 'rex'
-        ? 'Rex did not bring its pane to the front. Is Remote Control on in its settings?'
-        : 'Its terminal did not bring the pane to the front.'
+        ? `Rex did not bring ${isGuessed ? 'the guessed' : 'its'} pane to the front. Is Remote Control on in its settings?`
+        : `Its terminal did not bring the ${isGuessed ? 'guessed ' : ''}pane to the front.`
     case 'here':
       return 'That is this session.'
     case 'elsewhere':
