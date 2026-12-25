@@ -137,7 +137,7 @@ buddy sync: the repository holds events of this device that its log here lacks. 
 
 ### A log that was rewritten
 
-When the log of another device arrives, Buddy checks that it begins with every event of the copy from before. The [comparison](decisions/014-a-sent-log-only-grows.md) is the one that is made before a log is sent. If it does not, `buddy status` says so for 30 days:
+When the log of another device arrives, Buddy checks that it begins with every event of the copy from before. The [comparison](decisions/014-a-sent-log-only-grows.md) is the one that is made before a log is sent, and it also notices [a line that can no longer be understood](progression.md#another-device-as-a-witness). If it does not, `buddy status` says so for 30 days:
 
 ```text
 The log of laptop no longer begins with the events this device had seen, noticed 3 days ago: 2 events gone, 1 changed
@@ -150,7 +150,7 @@ If you did not want this, do not run `buddy sync restore` on that device, even i
 | It counts events that are | Meaning |
 | --- | --- |
 | `gone` | Not in the new log |
-| `changed` | There, but they say something else |
+| `changed` | There, but they say something else, or Buddy can no longer read them, or only now |
 | `moved` | There, but in another order |
 | `inserted` | New, and among the old ones instead of after them |
 

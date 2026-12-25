@@ -6,7 +6,7 @@ A device has one writer for its log, and the [git transport](007-sync-transports
 
 **Before a device sends its log, it compares it with the copy the repository holds, and sends only if its log begins with every event of that copy.** `exchange` decides this once for every transport.
 
-- Events are compared one by one, in their order and with all their fields. A text counts for what it says, as for readers, so `"\u0061"` is `"a"`. Other values count as they are written. Only the device's name does not count, because [every copy carries the current one](../sync.md#labels) in all lines.
+- Events are compared one by one, in their order and with all their fields. A text counts for what it says, as for readers, so `"\u0061"` is `"a"`. Other values count as they are written. Only the device's name does not count, because [every copy carries the current one](../sync.md#labels) in all lines. Nor does it count here whether a line of the copy has a name, or a field twice. Readers skip such a line, but Buddy never sends one: what it sends has one name in each line and each field once. If the copy holds one, somebody else wrote it, and the next send puts it right. The [witness](../progression.md#another-device-as-a-witness) does look at that, because it compares what others sent.
 - Lines that are no events of this device do not count, on either side. Buddy never sends such lines.
 - A last line without a line break does not count in the log of the device, because it may still be on its way. In the copy it counts.
 - The same content is no change, and nothing is sent.

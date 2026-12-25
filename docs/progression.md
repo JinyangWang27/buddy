@@ -194,7 +194,7 @@ None of them is part of rule set 2. If `source` proves reliable, a later rule se
 
 ### Another device as a witness
 
-A device that receives the log of another one still has the copy from before. It can check that the new log begins with every event of that copy, with the comparison that is made [before a log is sent](decisions/014-a-sent-log-only-grows.md).
+A device that receives the log of another one still has the copy from before. It can check that the new log begins with every event of that copy, with the comparison that is made [before a log is sent](decisions/014-a-sent-log-only-grows.md). It also looks whether each line can still be understood.
 
 - If the log does not begin with them, the device takes it in all the same, as today. Otherwise the devices would disagree for good. It notes whose log changed its past, and when, in [a file outside `events/`](#what-is-stored-in-addition) that never leaves the device.
 - `buddy status` names it, with the day and what is different: `The log of laptop no longer begins with the events this device had seen, noticed 3 days ago: 2 events gone, 1 changed`. After 30 days it stays only in `--json`, so that something settled does not come up for good. The exit code stays.
@@ -207,6 +207,7 @@ A device that receives the log of another one still has the copy from before. It
 **Decided when it was built**, on 2026-12-26 and on the owner's behalf like the rest:
 
 - **What is told apart.** Four counts: events that are gone, that say something else, that changed places, and new ones among the old ones. An event is the same if its ID is. Without an ID, it is what it says.
+- **A line that readers no longer understand has changed**, and so has one that they understand only now. The comparison before a send leaves out the name of the device, and of a field that is there twice it takes the last. But a reader skips a line without a name or with a field twice, so its event would vanish unnoticed. Another name is still no change.
 - **Lines that are there more or less often than before are no finding on their own**, although the comparison before a send minds them. Of several lines with the same ID, readers count the first that they understand, and that one is compared. If this version understands none of them, for example because a newer Buddy wrote them, the first is compared.
 - **A copy that was damaged on this device** is still compared, but new events among the old ones are not counted then. One of them may be the one that the damaged line held. A copy that was cut off here is only shorter, and one that cannot be read or is gone gives nothing to compare.
 - **One rewrite is one finding.** The rewritten log takes the place of the copy, so the next sync compares with that. A second rewrite is another finding, also if it only takes the first one back.
@@ -218,7 +219,7 @@ A device that receives the log of another one still has the copy from before. It
 
 **The events count all the same.** The witness knows that the past of a log changed, and not which version is true. Holding XP back could punish a fault of the disk or a wrong restore.
 
-**What must not look like an edit.** The comparison goes by what each event says, and leaves the name of the device out. So these cases report nothing, and each needs a test:
+**What must not look like an edit.** The comparison goes by what each event says, and leaves out what the device is called. So these cases report nothing, and each needs a test:
 
 - A line that is in the log twice, because a hook and a restore both saved it. It is sent twice as well.
 - `buddy sync restore`, which puts all events of the copy first. Two events can [change places](decisions/014-a-sent-log-only-grows.md#limits) around a restore, but only if they were not sent yet. Otherwise the sender holds the log back.
