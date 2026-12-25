@@ -78,19 +78,16 @@ impl HeldBack {
         self.difference != only_gone
     }
 
-    /// What is wrong and what to do, in one line. Whoever may have changed the copy must not be helped by it.
-    pub fn text(self) -> String {
+    /// What is wrong and what to do, in one line. `own` is the ID of this device. Whoever may have changed the
+    /// copy must not be helped by it.
+    pub fn text(self, own: &str) -> String {
         const BACKUP: &str = "log-before-restore.jsonl";
+        const PAGES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs");
         if self.is_loss() {
-            let events = match self.difference.gone {
-                0 => "events".into(),
-                1 => "1 event".into(),
-                count => format!("{count} events"),
-            };
-            let them = if self.difference.gone == 1 {
-                "it"
-            } else {
-                "them"
+            let (events, them) = match self.difference.gone {
+                0 => ("events".into(), "them"),
+                1 => ("1 event".into(), "it"),
+                count => (format!("{count} events"), "them"),
             };
             return format!(
                 "the repository holds {events} of this device that its log here lacks. Take {them} back with \
@@ -101,19 +98,22 @@ impl HeldBack {
         if self.is_copy_own == Some(true) {
             return format!(
                 "the log here was changed since this device sent it{counts}. `buddy sync restore` puts back what \
-                 the repository holds, and keeps the log from before as {BACKUP}"
+                 the repository holds, and keeps the log from before as {BACKUP}. If you changed it on purpose, \
+                 see {PAGES}/recovery.md#keep-the-log-as-it-is-here"
             );
         }
-        let what = match self.is_copy_own {
-            Some(_) => "is not the one that was sent from here last",
-            None => "differs from the log here",
+        // Without a mark, an edit here may be all there is to it.
+        let (what, or_edited) = match self.is_copy_own {
+            Some(_) => ("is not the one that was sent from here last", ""),
+            None => ("differs from the log here", ", the log here was edited"),
         };
         format!(
-            "the repository's copy of this device's log {what}{counts}. Possible causes: somebody changed the \
-             branch, a second computer uses the same device ID, an older repository or backup is in use here, or \
-             the log here was edited. `buddy sync restore` would take the repository's version into the log here, \
-             and keep the log from before as {BACKUP}. To keep the log here instead and give up what only the \
-             repository holds, delete the branch of this device there and run `buddy sync`"
+            "the repository's copy of this device's log {what}{counts}. Possible causes: this data directory came \
+             from a backup, a second computer uses the same device ID{or_edited}, or somebody changed the branch \
+             device/{own}. `buddy sync restore` takes the repository's version, and keeps the log here as \
+             {BACKUP}. To keep the log here instead, and give up what only the repository holds, delete that \
+             branch and run `buddy sync`. Which one is right: \
+             {PAGES}/sync.md#a-copy-that-is-not-what-this-device-sent"
         )
     }
 
@@ -208,6 +208,8 @@ fn exchange(
         // Whoever wrote it, this log has all of it.
         status.mark = mark;
     }
+    // Either that was the one on its way, or it never arrived.
+    status.sending = None;
     if log.is_empty() {
         status.sent = 0;
         return Ok(Outgoing::Empty);
@@ -218,7 +220,6 @@ fn exchange(
     }
     // A copy can arrive although the send seems to fail, or this process ends before it knows. So it is known
     // before that what would be this device's own.
-    status.sending = None;
     let is_new = transport.send(&own, &log, &mut |mark| {
         status.sending = Some(mark);
         status.save(store)
@@ -557,10 +558,26 @@ impl Setup {
 pub fn use_git(store: &Store, url: &str) -> io::Result<()> {
     let url = git::parse_url(url).map_err(io::Error::other)?;
     let lock = store.lock_sync()?;
+    // The same address again only builds the local repository anew. Whose copy the other side holds is still
+    // known then, and forgetting it could turn a warning into the advice to restore.
+    let known = match Setup::load(store) {
+        Ok(Setup::Git { url: before }) if before == url => {
+            let Status { mark, sending, .. } = Status::load(store);
+            Some(Status {
+                mark,
+                sending,
+                ..Status::default()
+            })
+        }
+        _ => None,
+    };
     let setup = serde_json::to_vec(&Setup::Git { url })?;
     // First what was fetched, so that it can never be taken for the new repository's.
     store.clear_sync_folder()?;
     store.forget_sync_status()?;
+    if let Some(known) = known {
+        known.save(store)?;
+    }
     store.set_sync_setup(&setup)?;
     run_locked(store, lock, &cancelled_by_signals()?, true)
 }
@@ -603,6 +620,8 @@ pub fn restore(store: &Store) -> io::Result<()> {
         let mut status = Status::load(store);
         status.hold(None);
         (status.sent, status.mark) = (count_of(&copy, &own), mark.clone());
+        // One that never arrived, or the restore would not have found another.
+        status.sending = None;
         status.save(store)
     };
     let ending = if extends(&store.read_log(&own)?, &copy, &own) {
@@ -637,20 +656,15 @@ pub fn held_back(store: &Store) -> Option<HeldBack> {
         return None;
     }
     let status = Status::load(store);
-    let lost = || {
-        // No sync has looked at the copy since.
-        let gone = status.sent.checked_sub(own_events(store)?)?;
-        let gone = usize::try_from(gone).ok().filter(|gone| *gone > 0)?;
-        let difference = Rewrite {
-            gone,
-            ..Rewrite::default()
-        };
-        Some(HeldBack {
-            difference,
+    // No sync has looked at the copy since. How many events are missing only a comparison can tell, because new
+    // ones may have come.
+    let is_shorter = || own_events(store).is_some_and(|count| count < status.sent);
+    status.held_back().or_else(|| {
+        is_shorter().then_some(HeldBack {
+            difference: Rewrite::default(),
             is_copy_own: None,
         })
-    };
-    status.held_back().or_else(lost)
+    })
 }
 
 /// How many events this device's log holds now. `None` if it cannot be read, which is told elsewhere.
@@ -695,7 +709,7 @@ fn run_locked(
     let outgoing = result?;
     say(&incoming.text(&outgoing))?;
     if let Outgoing::HeldBack(why) = outgoing {
-        return Err(io::Error::other(why.text()));
+        return Err(io::Error::other(why.text(&store.device()?)));
     }
     // What the other side holds is not for this device to mend, so that is no failure.
     if incoming.refused.iter().any(|(_, refusal)| refusal.is_here) {
@@ -1002,7 +1016,9 @@ pub fn status(store: &Store) -> io::Result<bool> {
     let Setup::Git { url } = Setup::load(store)?;
     let status = Status::load(store);
     let now = store::now();
-    let mut text = status.text(&git::without_login(&url), now);
+    // A log that is held back has one.
+    let own = store.known_device().unwrap_or_default();
+    let mut text = status.text(&git::without_login(&url), &own, now);
     // This is no fault of the sync, so it does not count for the answer.
     if let Some(hint) = witness::hint(&witness::findings(store), now) {
         text += &format!("\n{hint}");
@@ -1041,7 +1057,7 @@ impl Incoming {
 }
 
 impl Status {
-    fn text(&self, address: &str, now: u64) -> String {
+    fn text(&self, address: &str, own: &str, now: u64) -> String {
         let since = |at: u64| ago(now.saturating_sub(at));
         let mut text = format!("Sync is set up with {address}.\n");
         text += &match self.success {
@@ -1052,7 +1068,7 @@ impl Status {
             text += &format!("\nThe latest attempt failed {}: {error}", since(at));
         }
         if let Some(why) = self.held_back() {
-            text += &format!("\nThis device's log was not sent: {}.", why.text());
+            text += &format!("\nThis device's log was not sent: {}.", why.text(own));
         }
         for (device, reason) in &self.kept_out {
             text += &format!("\nThe log of {device} was skipped: {reason}");
@@ -1830,7 +1846,7 @@ mod tests {
     #[test]
     fn each_reason_has_its_text_and_only_a_loss_is_sent_to_the_restore_at_once() {
         let text = |outgoing: Outgoing| match outgoing {
-            Outgoing::HeldBack(why) => why.text(),
+            Outgoing::HeldBack(why) => why.text(OTHER),
             _ => panic!("{outgoing:?}"),
         };
         for is_copy_own in [Some(true), None] {
@@ -1868,7 +1884,8 @@ mod tests {
             let said = text(why);
             assert!(said.starts_with(start), "{said}");
             assert!(
-                said.contains("log-before-restore.jsonl") && said.contains("delete the branch")
+                said.contains("log-before-restore.jsonl")
+                    && said.contains(&format!("changed the branch device/{OTHER}. "))
             );
             assert_eq!(said.lines().count(), 1);
         }

@@ -112,7 +112,9 @@ They go by [what the last sync recorded](sync.md#a-log-that-lost-something) and 
 
 Without sync, or for events that were never sent, only a backup of your own helps.
 
-If you do want the shorter log, there is no command for it. Delete this device's branch `device/<ID>` in the repository, with the ID from the file `device-id`. The next sync then sends the log as it is. Your other devices take it in, and [`buddy status` there says](sync.md#a-log-that-was-rewritten) for 30 days that it was rewritten.
+### Keep the log as it is here
+
+If you do want the shorter log, or changed it on purpose, there is no command for it. Delete this device's branch `device/<ID>` in the repository, with the ID from the file `device-id`: `git push <URL> --delete device/<ID>`. If that is refused, [make another branch the default one](sync.md#if-the-branch-may-not-be-deleted) first. The next sync then sends the log as it is, and what only the repository held is gone. Your other devices take it in, and [`buddy status` there says](sync.md#a-log-that-was-rewritten) for 30 days that it was rewritten.
 
 ## Sync fails
 
@@ -125,7 +127,7 @@ If you do want the shorter log, there is no command for it. Delete this device's
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
 | `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read), unless another device says that [this log was rewritten](sync.md#a-log-that-was-rewritten) |
-| `the log here was changed since this device sent it` | `buddy sync restore`, if you want back what was sent |
+| `the log here was changed since this device sent it` | `buddy sync restore`, if you want back what was sent. Otherwise [keep the log as it is here](#keep-the-log-as-it-is-here). |
 | `the repository's copy of this device's log` … `Possible causes` | [Look for the cause first](sync.md#a-copy-that-is-not-what-this-device-sent). A restore takes the repository's version. |
 | `The local repository seems damaged` | `buddy sync git <URL>` with the same address builds it again. Your logs stay. Until then, the log it names does not arrive, or nothing is sent if it is this device's own. |
 | `the copy of this device's log cannot be read`, without that | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
@@ -136,9 +138,14 @@ Nothing is lost while sync fails. Events stay on the device, and the [next sync 
 
 **Stop syncing on one device** with `buddy sync off`, on that device. Logs that arrived stay there, and its own stays in the repository and on the other devices.
 
-**Make the others forget a device.** There is no command for this. Once that device has stopped syncing, you can delete its branch `device/<ID>` in the repository, but devices that have its log keep it. Delete the file `events/<ID>.jsonl` there too. Its XP goes with it, and also the Buddy if it hatched there.
+**Make the others forget a device.** There is no command for this. Once that device has stopped syncing, you can [delete its branch](#keep-the-log-as-it-is-here) `device/<ID>` in the repository, but devices that have its log keep it. Delete the file `events/<ID>.jsonl` there too. Its XP goes with it, and also the Buddy if it hatched there.
 
-**Two devices with the same data directory**, for example after copying one to a new computer, count as one device. The one that syncs later is told that [the copy is not the one it sent](sync.md#a-copy-that-is-not-what-this-device-sent), and after `buddy sync restore` there, the other one is. On the new one, [start over](#start-over) and sync instead of copying.
+**Two devices with the same data directory**, for example after copying one to a new computer, count as one device. The one that syncs later is told that [the copy is not the one it sent](sync.md#a-copy-that-is-not-what-this-device-sent), and after `buddy sync restore` there, the other one is. To part them, do this on the new one:
+
+1. Run `buddy sync restore`. It sends what was recorded there, which is nowhere else.
+2. [Start over](#start-over), and set up sync again. It is a device of its own then.
+
+The old one is told once more that the copy is not the one it sent. Run `buddy sync restore` there too, and it has the events of both.
 
 ## Another command is running
 

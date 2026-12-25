@@ -146,7 +146,7 @@ Buddy remembers which copy of its log it sent last, or found and could go on fro
 | Is another one, or that is not known and more differs than events that are only there | Any of these | See below |
 
 ```text
-buddy sync: the repository's copy of this device's log is not the one that was sent from here last: 1 event with other content, 1 only there. Possible causes: somebody changed the branch, a second computer uses the same device ID, an older repository or backup is in use here, or the log here was edited. `buddy sync restore` would take the repository's version into the log here, and keep the log from before as log-before-restore.jsonl. To keep the log here instead and give up what only the repository holds, delete the branch of this device there and run `buddy sync`
+buddy sync: the repository's copy of this device's log is not the one that was sent from here last: 1 event with other content, 1 only there. Possible causes: this data directory came from a backup, a second computer uses the same device ID, or somebody changed the branch device/<ID>. `buddy sync restore` takes the repository's version, and keeps the log here as log-before-restore.jsonl. To keep the log here instead, and give up what only the repository holds, delete that branch and run `buddy sync`. Which one is right: …
 ```
 
 `buddy sync status`, `buddy status`, `buddy hatch` and `buddy rename` say the same, and `buddy status --json` has [the numbers](domain-model.md#the-buddy). What to do depends on the cause:
@@ -154,9 +154,11 @@ buddy sync: the repository's copy of this device's log is not the one that was s
 - **The data directory came from a backup.** The copy is newer and right. Run `buddy sync restore`.
 - **A second computer has the same `device-id`**, because its data directory was copied. A restore gives this one the events of both, and then the other one is told the same. So let one of them [start over](recovery.md#start-over). Neither overwrites the other until then.
 - **Somebody changed the branch by hand.** Do not restore. [Delete the branch](#if-somebody-wrote-the-branch-by-hand), and this device sends its own log again.
-- **The log here was edited**, or an older repository is in use. A restore takes the repository's version, and deleting the branch keeps the one here.
+- **The log here was edited**, if Buddy does not know whose copy it is. A restore takes the repository's version, and deleting the branch [keeps the one here](recovery.md#keep-the-log-as-it-is-here).
 
-**It does not always know.** Nothing is remembered before the first sync, after `buddy sync git` or `buddy sync off`, and before the first sync that worked after an update from a version without this. Then Buddy suspects nobody: events that are only in the repository count as a loss, also if somebody added them there. If another device [says that this log was rewritten](#a-log-that-was-rewritten), look before you restore.
+A repository that went back to an older state is no cause on its own. The log here goes on from what it holds, so it is sent again without a message.
+
+**It does not always know.** Nothing is remembered before the first sync, after `buddy sync off` or `buddy sync git` with another address, and before the first sync that worked after an update from a version without this. Then Buddy suspects nobody: events that are only in the repository count as a loss, also if somebody added them there. If another device [says that this log was rewritten](#a-log-that-was-rewritten), look before you restore.
 
 ### A log that was rewritten
 
@@ -190,10 +192,26 @@ Buddy never sends such a log by itself. So something got around it:
 **Do not run `buddy sync restore` on the device it belongs to.** That device usually [notices by itself](#a-copy-that-is-not-what-this-device-sent) that the copy is not its own. If it cannot know, it may take the change for a loss and suggest the restore. A restore takes the version of the repository, so the changed events would be in its own log, and it would send them as its own. Instead:
 
 1. Check who may write to the repository.
-2. Make sure that the log on that device is right. Then delete its branch, with the ID from its file `device-id`: `git push <URL> --delete device/<ID>`.
+2. Make sure that the log on that device is right. Then delete its branch, with the ID from its file `device-id`: `git push <URL> --delete device/<ID>`. If that is refused, [see below](#if-the-branch-may-not-be-deleted).
 3. Run `buddy sync` there. It sends its own log again. The other devices take that in and report it once more, because it differs from the changed one.
 
-**If you ran the restore already**, the log from before it is still there as `log-before-restore.jsonl`, until the next restore. Close your agent sessions on that device. Look into the current log for events that were recorded since, and add their lines to the end of the kept one. Put that in the place of `events/<ID>.jsonl`, and go on with step 2.
+**If you ran the restore already**, the log from before it is still there as `log-before-restore.jsonl`, until the next restore. Close your agent sessions on that device. Look into the current log for events that were recorded since, and add their lines to the end of the kept one. Put that in the place of `events/<ID>.jsonl`, and go on with step 2. Until the branch is deleted, `buddy sync` will suggest the restore again, because it takes the changed copy for the known one now. Do not run it.
+
+#### If the branch may not be deleted
+
+The first branch in an empty repository becomes its default branch, so that is often the one of your first device. Git hosts refuse to delete that one, and git itself says `refusing to delete the current branch`. Make another branch the default one first:
+
+1. Push an empty branch. Buddy ignores every branch that is not called `device/<ID>`.
+
+   ```sh
+   git init default-branch
+   cd default-branch
+   git commit --allow-empty -m "Default branch"
+   git push <URL> HEAD:refs/heads/main
+   ```
+
+2. Make `main` the default branch. Hosts have a setting for that. On GitHub, it is in the general settings of the repository. In a bare repository of your own, run `git --git-dir <PATH> symbolic-ref HEAD refs/heads/main`.
+3. Delete the branch of the device as above.
 
 `buddy status --json` has the ID of the device, for example if two have the same name, and keeps the findings [after the 30 days](domain-model.md#the-buddy). A new device name, a restore, a damaged line and the like [are not reported](progression.md#another-device-as-a-witness). The device that the log belongs to does not learn of the finding. It compares the branch [with its own log](#a-copy-that-is-not-what-this-device-sent).
 

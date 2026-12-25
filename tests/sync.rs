@@ -1245,7 +1245,8 @@ impl Git {
              mkdir \"$dir/busy\" || echo x >> \"$dir/overlaps\"\n\
              case \" $* \" in *' fetch '*)\n\
              echo x >> \"$dir/fetches\"\n\
-             while [ -e \"$dir/hold\" ]; do /bin/sleep 0.02; done;;\n\
+             while [ -e \"$dir/hold\" ]; do /bin/sleep 0.02; done\n\
+             [ ! -e \"$dir/before-fetch\" ] || /bin/sh \"$dir/before-fetch\";;\n\
              *' push '*) [ ! -e \"$dir/before-push\" ] || /bin/sh \"$dir/before-push\";;\n\
              esac\n\
              '{}' \"$@\"\nstatus=$?\n/bin/rmdir \"$dir/busy\"\nexit $status",
@@ -2410,29 +2411,177 @@ fn a_loss_right_after_a_restore_is_noticed_also_if_its_sync_failed() {
     }
 }
 
-/// Whoever restores accepts the copy, so a loss after that is one.
+/// Whoever restores accepts the copy, so a loss after that is one. The sync that follows would find that out too,
+/// so it fails here before it can.
 #[cfg(unix)]
 #[test]
-fn a_copy_that_a_restore_took_over_is_known_also_if_its_sync_failed() {
+fn a_copy_that_a_restore_took_over_is_the_only_one_known_after_it() {
     let world = World::new();
     let git = Git::new(&world);
     let a = git.device(&world, "a");
     a.ask("web");
     a.set_up();
-    a.forge(&(a.log(&a.id()).unwrap() + &line(&a.id(), "from elsewhere")));
-    assert!(a.why().starts_with(NOT_OURS));
-    a.ask("late");
+    let web = a.log(&a.id()).unwrap();
     let (remote, away) = (world.remote(), world.dir.path().join("away.git"));
-    let script = format!("mv '{}' '{}'\n", remote.display(), away.display());
-    let script_path = world.dir.path().join("before-push");
-    fs::write(&script_path, script).unwrap();
-    assert_eq!(a.run(&["sync", "restore"]).status.code(), Some(1));
-    fs::remove_file(&script_path).unwrap();
+    let leaves = format!("mv '{}' '{}'\n", remote.display(), away.display());
+    // A push that never arrives.
+    a.ask("late");
+    fs::write(world.dir.path().join("before-push"), &leaves).unwrap();
+    assert!(a.fails(&["sync"]).contains("git push failed"));
+    fs::remove_file(world.dir.path().join("before-push")).unwrap();
     fs::rename(&away, &remote).unwrap();
+    let abandoned = a.record()["sending"].as_str().unwrap().to_string();
+
+    a.forge(&(web + &line(&a.id(), "from elsewhere")));
+    let taken = world.tip(&a);
+    assert!(a.why().starts_with(NOT_OURS));
+    // The restore fetches, and the sync after it cannot any more.
+    let once = world.dir.path().join("once");
+    let second = format!(
+        "[ -e '{0}' ] || {{ : > '{0}'; exit; }}\n{leaves}",
+        once.display()
+    );
+    fs::write(world.dir.path().join("before-fetch"), second).unwrap();
+    let output = a.run(&["sync", "restore"]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(errors.contains("git fetch failed"), "{errors}");
+    fs::remove_file(world.dir.path().join("before-fetch")).unwrap();
+    fs::rename(&away, &remote).unwrap();
+    assert_eq!(a.record()["mark"], json!(taken));
+    assert_eq!(a.record()["sending"], Value::Null);
     assert_eq!(a.events(&a.id()).len(), 3);
+
     fs::write(a.log_path(&a.id()), "").unwrap();
     assert!(a.why().contains(LACKS));
     assert_eq!(a.difference(), json!(["lacks", true, 2, 0, 0, 0]));
+    // Nobody but somebody else can have put the abandoned one there.
+    let local = a.home.join("sync/git");
+    let branch = format!("+{abandoned}:refs/heads/{}", a.branch());
+    let remote = remote.to_str().unwrap();
+    let push = [
+        "--git-dir",
+        local.to_str().unwrap(),
+        "push",
+        "--quiet",
+        remote,
+        &branch,
+    ];
+    world.git(&push, b"");
+    assert!(a.why().starts_with(NOT_OURS));
+}
+
+#[test]
+fn the_same_address_again_does_not_forget_whose_copy_it_is() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    a.forge(&(a.log(&a.id()).unwrap() + &line(&a.id(), "forged")));
+    let why = a.why();
+    assert!(why.starts_with(NOT_OURS));
+    a.set_up_again();
+    assert_eq!(a.why(), why);
+    // Another one is another matter, also if it holds the same.
+    let moved = world.dir.path().join("moved.git");
+    fs::rename(world.remote(), &moved).unwrap();
+    let output = a.run(&["sync", "git", moved.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(a.difference(), json!(["lacks", null, 1, 0, 0, 0]));
+}
+
+/// The first branch in an empty repository becomes the default one, and git hosts refuse to delete that. This goes
+/// the way in `docs/sync.md`.
+#[test]
+fn a_branch_that_may_not_be_deleted_can_go_once_another_is_the_default_one() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    let genuine = a.log(&a.id()).unwrap();
+    let head = |branch: &str| {
+        world.on_remote(
+            &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+            b"",
+        );
+    };
+    head(&a.branch());
+    a.forge(&(genuine.clone() + &line(&a.id(), "forged")));
+    assert!(a.why().starts_with(NOT_OURS));
+    let remote = world.remote();
+    let remote = remote.to_str().unwrap();
+    let delete = || {
+        let args = ["push", remote, "--delete", &a.branch()];
+        let mut git = world.isolated("git");
+        output(git.args(["-C", remote]).args(args))
+    };
+    let refused = delete();
+    assert!(!refused.status.success());
+    let errors = String::from_utf8(refused.stderr).unwrap();
+    assert!(
+        errors.contains("refusing to delete the current branch"),
+        "{errors}"
+    );
+
+    let work = world.dir.path().join("default-branch");
+    let work = work.to_str().unwrap();
+    world.git(&["init", "--quiet", work], b"");
+    let who = ["-c", "user.name=x", "-c", "user.email=x@localhost"];
+    let commit = ["commit", "--quiet", "--allow-empty", "-m", "Default branch"];
+    world.git(&[&["-C", work], &who[..], &commit].concat(), b"");
+    world.git(
+        &[
+            "-C",
+            work,
+            "push",
+            "--quiet",
+            remote,
+            "HEAD:refs/heads/main",
+        ],
+        b"",
+    );
+    // On a host, this is a setting.
+    head("main");
+    assert!(delete().status.success());
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert_eq!(a.log(&a.id()).unwrap(), genuine);
+    assert_eq!(world.branches(), [a.branch(), "main".into()]);
+    // The other branch disturbs nobody.
+    let b = world.device("b");
+    assert!(
+        b.set_up()
+            .starts_with("Received the log of 1 other device,")
+    );
+}
+
+/// `docs/recovery.md`: what a copied data directory recorded goes to the repository before it starts over.
+#[test]
+fn a_copied_data_directory_starts_over_without_losing_an_event() {
+    let world = World::new();
+    let (a, copy) = (world.device("a"), world.device("copy"));
+    a.ask("web");
+    a.set_up();
+    fs::create_dir_all(copy.home.join("events")).unwrap();
+    let log = format!("events/{}.jsonl", a.id());
+    for file in ["device-id", "sync.json", "sync-status.json", &log] {
+        fs::copy(a.home.join(file), copy.home.join(file)).unwrap();
+    }
+    copy.ask("there");
+    a.ask("here");
+    a.ok(&["sync"]);
+    copy.ok(&["sync", "restore"]);
+    fs::remove_dir_all(&copy.home).unwrap();
+    copy.set_up();
+    assert_ne!(copy.id(), a.id());
+    // The old one takes over what the new one had sent, once.
+    assert!(a.why().starts_with(NOT_OURS));
+    a.ok(&["sync", "restore"]);
+    copy.ask("new");
+    for device in [&copy, &a, &copy, &a] {
+        device.ok(&["sync"]);
+    }
+    assert_eq!(a.sessions(), ["web", "here", "there"]);
+    assert_eq!(copy.events(&a.id()), a.events(&a.id()));
+    assert_eq!(a.events(&copy.id()).len(), 1);
 }
 
 /// As `docs/recovery.md` says: the damaged lines are deleted, and all others stay as they are.
@@ -2982,8 +3131,9 @@ fn a_copy_that_somebody_changed_is_not_taken_for_a_loss() {
         assert!(why.starts_with(&format!("{NOT_OURS}{counts}. ")), "{why}");
         // The warning comes before the way that keeps this log.
         let (warning, way) = why.split_once("To keep the log here instead").unwrap();
-        assert!(warning.contains("would take the repository's version"));
-        assert!(warning.contains("log-before-restore.jsonl") && way.contains("delete the branch"));
+        assert!(warning.contains("takes the repository's version"));
+        assert!(warning.contains(&format!("changed the branch {}. ", a.branch())));
+        assert!(warning.contains("log-before-restore.jsonl") && way.contains("delete that branch"));
         assert_eq!(a.difference(), difference);
         // Without a Buddy, it may be there.
         let maybe = format!("the sync repository may hold your Buddy: {why}");
@@ -3050,7 +3200,7 @@ fn what_happened_to_the_log_here_is_told_as_that() {
     let first = whole.split_inclusive('\n').next().unwrap();
     fs::write(&path, first).unwrap();
     // No sync has noticed yet.
-    assert_eq!(a.difference(), json!(["lacks", null, 2, 0, 0, 0]));
+    assert_eq!(a.difference(), json!(["lacks", null, 0, 0, 0, 0]));
     a.ask("late");
     let why = a.why();
     assert_eq!(
