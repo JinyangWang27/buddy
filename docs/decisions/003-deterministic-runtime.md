@@ -1,8 +1,8 @@
 # 003 — Deterministic execution by default
 
-**Status** Proposed
+**Status** Proposed, extended by [017](017-skills-taught-one-by-one.md)
 
-> No skill exists yet. The first one is now meant to be [test-failure extraction](../skills.md#first-skill) and not a Git summary.
+> No skill exists yet. The first one is now meant to be [test-failure extraction](../skills.md#first-skill) and not a Git summary. Skills of the user and of a project go beyond bundled operations: they run a command the user approved.
 
 The first useful workflow should run without an inference subscription and give equivalent results through the CLI and MCP.
 

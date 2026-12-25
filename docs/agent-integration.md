@@ -98,7 +98,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 - After `buddy sync restore`, this device's log from before it
 - Empty files that serve as locks and switches
 
-**Planned, not stored today** [Honest XP](progression.md#what-would-be-stored-in-addition) and [skills](skills.md#planned--learning) would add to both lists. The IDs of learned skills, your own included, would go to your sync repository.
+**Planned, not stored today** [Honest XP](progression.md#what-would-be-stored-in-addition) would add a file on this device, and [skills](skills.md#planned--learning) would add to both lists. The IDs of learned skills, your own included, would go to your sync repository.
 
 **Never stored** The host name, the full path of a project, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 

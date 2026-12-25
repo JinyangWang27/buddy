@@ -222,7 +222,7 @@ Nothing in this section is implemented. It applies once [skills](skills.md) exis
 
 **The first skill** is a plain command. It reads its input, prints a result and records nothing.
 
-**With learning**, every way leads to one handler: `buddy run`, the slash command and the tool of the mod, and MCP if it is built.
+**With learning**, every way leads to one handler: `buddy run`, the slash command and the tools of the mod, and MCP if it is built.
 
 1. The handler resolves the repository and the skill with its source. It refuses a skill that is not learned, or not [confirmed on this device](skills.md#planned--learning).
 2. For a [recipe](skills.md#planned--what-a-skill-of-your-own-is), it compares the exact definition and the repository with the approval, and starts the approved program without a shell. Bundled skills start none.
@@ -255,5 +255,5 @@ An MCP process lives for its client connection. No always-on service is required
 - [013 — SHA-1 objects in this repository](decisions/013-sha-1-objects.md)
 - [014 — A sent log only grows](decisions/014-a-sent-log-only-grows.md)
 - [015 — Releases prepared by release-please](decisions/015-release-please.md)
-- [016 — Honest XP](decisions/016-honest-xp.md) (proposed)
-- [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md) (proposed)
+- [016 — Honest XP](decisions/016-honest-xp.md)
+- [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md)
