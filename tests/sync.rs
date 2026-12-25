@@ -3306,7 +3306,7 @@ fn a_copy_that_somebody_changed_is_not_taken_for_a_loss() {
     let status = a.ok(&["status"]);
     assert!(status.starts_with("Momo the sprout\n"), "{status}");
     assert!(
-        status.ends_with(&format!("\nThis device's log was not sent: {why}.\n")),
+        status.ends_with(&format!("\nThis device's log cannot be sent: {why}.\n")),
         "{status}"
     );
 }
@@ -3344,6 +3344,18 @@ fn what_happened_to_the_log_here_is_told_as_that() {
     );
     assert_eq!(a.difference(), json!(["lacks", true, 2, 0, 0, 0]));
     assert!(!a.ok(&["status"]).contains("not sent"));
+    // What the user puts right is right at once, but only a sync sends it.
+    let short = a.log(&a.id()).unwrap();
+    fs::write(&path, &whole).unwrap();
+    assert_eq!(a.difference(), Value::Null);
+    let output = a.run(&["sync", "status"]);
+    assert_eq!(output.status.code(), Some(1));
+    let status = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        status.contains("not sent, but it changed since"),
+        "{status}"
+    );
+    fs::write(&path, short).unwrap();
     a.ok(&["sync", "restore"]);
     assert_eq!(a.events(&a.id()).len(), 4);
     a.ok(&["sync", "status"]);
@@ -3375,8 +3387,8 @@ fn lines_that_only_repeat_an_event_are_not_taken_for_a_loss() {
         let before = (seen(&a), seen(&b));
 
         fs::write(&path, here).unwrap();
-        // Not before a sync noticed either.
-        assert_eq!(a.difference(), Value::Null);
+        // Also before a sync noticed.
+        assert_eq!(a.difference(), json!(["repeats", null, 0, 0, 0, 0]));
         a.ask("late");
         let tip = world.tip(&a);
         let why = a.why();
@@ -3390,7 +3402,7 @@ fn lines_that_only_repeat_an_event_are_not_taken_for_a_loss() {
         // A loss after that is one at once, and also for the next sync.
         let whole = a.log(&a.id()).unwrap();
         fs::write(&path, format!("{first}{first}{first}")).unwrap();
-        assert_eq!(a.difference(), json!(["lacks", null, 0, 0, 0, 0]));
+        assert_eq!(a.difference(), json!(["lacks", true, 0, 0, 0, 0]));
         let refused = a.run(&["hatch", "Momo"]);
         assert_eq!(refused.status.code(), Some(1));
         assert!(
@@ -3406,10 +3418,10 @@ fn lines_that_only_repeat_an_event_are_not_taken_for_a_loss() {
         // Without the ID, nothing tells that all events are here, also if none was ever sent.
         let id = a.id();
         let mut record = a.record();
-        (record["sent"], record["sent_events"]) = (json!(0), json!(0));
+        (record["sent"], record["seen"]) = (json!(0), Value::Null);
         fs::write(a.home.join("sync-status.json"), record.to_string()).unwrap();
         fs::remove_file(a.home.join("device-id")).unwrap();
-        assert_eq!(a.difference()[0], "lacks");
+        assert_eq!(a.difference()[0], "unknown");
         assert!(a.ok(&["status"]).contains("the ID of this device is gone"));
         fs::write(a.home.join("device-id"), id).unwrap();
 
@@ -3479,12 +3491,15 @@ fn after_an_update_a_loss_is_a_loss() {
     assert_eq!(a.difference(), json!(["lacks", null, 1, 0, 0, 0]));
     // What the old one held back.
     update(true);
-    assert_eq!(a.difference(), json!(["lacks", null, 0, 0, 0, 0]));
+    assert_eq!(a.difference(), json!(["unknown", null, 0, 0, 0, 0]));
     let status = String::from_utf8(a.run(&["sync", "status"]).stdout).unwrap();
     assert!(
-        status.contains(&format!("holds events {LACKS} them back")),
+        status.contains("not sent: the log here may lack events") && !status.contains("restore"),
         "{status}"
     );
+    // One that did not notice yet. The line may have repeated an event.
+    update(false);
+    assert_eq!(a.difference()[0], "unknown");
     a.ok(&["sync", "restore"]);
     assert_eq!(a.log(&a.id()).unwrap().lines().count(), 2);
     // From here on, it knows.

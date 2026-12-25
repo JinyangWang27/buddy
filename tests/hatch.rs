@@ -753,17 +753,17 @@ fn a_command_that_waits_in_vain_says_what_runs_and_names_no_file() {
 
 #[test]
 fn after_a_loss_the_status_leads_to_the_way_out_and_nothing_hatches() {
-    const WAY: &str = "this device's log lacks events that the sync repository holds, and your Buddy may be \
-                       among them. Take them back with `buddy sync restore`";
+    const WAY: &str = "the sync repository may hold your Buddy: the log here may lack events that the sync \
+                       repository holds, or differ from them. `buddy sync` compares the two and says what helps";
     let other = json!({
         "v": 1, "id": "7", "device": A, "device_label": "desk", "at": AT, "host": "claude",
         "session": "s", "project": "web", "kind": "working",
     });
     let setup = r#"{"transport":"git","url":"/nowhere/x.git"}"#;
     for (record, is_set_up, is_lost) in [
-        // Noticed by a sync.
+        // Noticed by a sync of an earlier version, which kept neither why nor how much.
         (json!({"attempt": AT, "is_held_back": true}), true, true),
-        // The log holds fewer events than at the last one.
+        // The log holds fewer lines than at the last one. They may have repeated an event.
         (json!({"attempt": AT, "sent": 2}), true, true),
         (json!({"attempt": AT, "sent": 1}), true, false),
         // As an older version wrote it.
