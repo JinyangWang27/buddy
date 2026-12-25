@@ -180,7 +180,7 @@ With none or several in the folder, or with anything in doubt, for example a Cod
 - With more than eight Codex processes in terminals, none is looked at.
 - **The event is written first and never waits for this**, also if Codex has a terminal of its own. So if the session ends while the hook still looks, the end is the later event and the session stays ended. Before the event, an older pane of the session is removed. Finding the pane usually takes about 0.15 seconds. A view that opens the bottle in between shows only the text, never the older pane. The search is left out when the session ends.
 - **After one second, the hook goes on without a pane**, whatever the search is waiting for, for example a folder on a network drive that does not answer. The search runs on a thread that only reads, and ends with the hook.
-- **A later hook of the same session wins.** Each hook puts an ID on record before it asks `ps` anything, also if Codex has a terminal of its own. The pane it finds counts only if that ID is still there and the session has not ended. So a slow hook cannot bring back the pane of a session that has ended or moved meanwhile, and opens no strip for it. A search without a result removes its own ID and nothing else.
+- **A later hook of the same session wins.** Each hook puts an ID on record before it asks `ps` anything, also if Codex has a terminal of its own. The pane it finds counts only if that ID is still there and the log holds no later event of the session. So a slow hook cannot bring back the pane of a session that has ended or moved meanwhile, and opens no strip for it. A search without a result removes its own ID and nothing else.
 
 ## The jump
 
@@ -200,7 +200,7 @@ With each event it records, the hook also notes the terminal pane it runs in. It
 - If `TERM_PROGRAM` is not set, the first terminal in the table whose first variable is set counts. Set to an empty value or to something that is not text, it names no terminal in the table, and no pane is recorded. tmux usually runs inside another terminal, and a Rex server started from a cmux terminal keeps the variables of cmux.
 - If the values of the terminal that counts do not have the expected shape, no other one is tried, because it would be the wrong pane.
 
-Elsewhere, or when a value does not have the expected shape, nothing is recorded and an older entry of the session is removed. A pane that cannot be recorded never costs the event. Codex sessions have [a condition of their own](#how-the-pane-of-a-codex-session-is-found).
+Elsewhere, or when a value does not have the expected shape, nothing is recorded and an older entry of the session is removed. A pane that cannot be recorded never costs the event. The event is written first, and the pane right after it. Several hooks at once [wait for each other](architecture.md#data-directory), for a second at most. A bottle opened in that moment leads to the pane the session had before, if any. Codex sessions have [a condition of their own](#how-the-pane-of-a-codex-session-is-found).
 
 The record is `panes.json` in the [data directory](architecture.md#data-directory), outside `events/`, and **never syncs**. It keeps the 200 sessions with the latest events. A pane that was [found by the folder of a Codex session](agent-integration.md#the-pane-of-a-codex-session) has the field `inferred`. While a hook looks for the pane of a Codex session, the session's entry holds only an ID named `search`. It stays only if the hook was stopped, and never takes the place of a pane.
 
