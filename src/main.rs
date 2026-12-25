@@ -39,7 +39,9 @@ use species::Species;
 use store::Store;
 
 /// A terminal pet that shows which of your coding agents is waiting for you.
+// Without the name, clap takes that of the package.
 #[derive(Parser)]
+#[command(name = "buddy", version)]
 struct Cli {
     #[command(subcommand)]
     command: Command,

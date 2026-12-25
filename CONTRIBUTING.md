@@ -16,6 +16,8 @@ cargo test --all-features
 
 CI has no live terminal program, no Rex, tmux or cmux, no Claude Code and no Codex. The tests use stand-ins for them. A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
 
+The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. CI does not check it.
+
 For changes to `claude-mod/`, run these with a current Claude Code. The tests take up to a minute and a half.
 
 ```sh

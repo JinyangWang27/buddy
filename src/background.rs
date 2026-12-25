@@ -32,6 +32,10 @@ pub fn start(store: &Store, args: &[&str], variables: &[(&str, Option<&str>)]) {
             // It gets a console of its own that nobody sees, or closing the terminal would end it. Without
             // the last call it would hold the pipes of this process, although its own lead nowhere, and an
             // agent would wait for the hook until the sync is over.
+            #[allow(
+                clippy::incompatible_msrv,
+                reason = "the package names the version for Unix"
+            )]
             command
                 .creation_flags(CREATE_NO_WINDOW)
                 .inherit_handles(false);

@@ -23,7 +23,7 @@ If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in t
 
 ### Set it up
 
-Install the binary with `cargo install --path .`, then run:
+[Install the binary](../README.md#try-it), then run:
 
 ```sh
 buddy connect claude
