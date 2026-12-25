@@ -41,25 +41,5 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
-      - name: Sample
-        if: matrix.os == 'windows-latest'
-        shell: bash
-        timeout-minutes: 14
-        run: |
-          bin=$(cargo test --locked --test sync --no-run 2>&1 | sed -n 's/.*(\(target.*\.exe\))/\1/p' | tr '\\' '/')
-          echo "bin $bin"
-          sample() {
-            for i in $(seq "$2"); do
-              "$bin" --exact "$1" --nocapture 2>&1 | grep -aE "TIMES|DIAG|vain|test result" | tr '\n' ' '; echo "| $1"
-            done
-          }
-          for t in old_probe a_hook_ends_at_once_while_a_remote_says_nothing; do
-            for j in 1 2 3 4 5 6; do sample $t 25 > "s-$t-$j.txt" & done
-            wait
-            cat s-$t-*.txt > "all-$t.txt"
-            echo "RESULT $t ok=$(grep -c 'result: ok' all-$t.txt) bad=$(grep -c 'FAILED' all-$t.txt)"
-          done
-          grep -h FAILED all-*.txt || true
-          grep -h TIMES all-old_probe.txt | head -40
       - name: Test
         run: cargo test --all-features --locked --no-fail-fast

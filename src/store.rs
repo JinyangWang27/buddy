@@ -387,25 +387,9 @@ impl Store {
     /// Held by the one background process for as long as it runs. `None` if there is one already.
     pub fn lock_background_sync(&self) -> io::Result<Option<File>> {
         let file = File::create(self.home.join("sync-background.lock"))?;
-        let created = Instant::now();
-        if let Some(ms) = env::var("TRACE_WIDEN").ok().and_then(|v| v.parse().ok()) {
-            thread::sleep(Duration::from_millis(ms));
-        }
         match file.try_lock() {
-            Ok(()) => {
-                let _ = fs::write(
-                    self.home.join("trace-locked"),
-                    format!("{:?}", created.elapsed()),
-                );
-                Ok(Some(file))
-            }
-            Err(TryLockError::WouldBlock) => {
-                let _ = fs::write(
-                    self.home.join("trace-refused"),
-                    format!("{:?}", created.elapsed()),
-                );
-                Ok(None)
-            }
+            Ok(()) => Ok(Some(file)),
+            Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(e)) => Err(e),
         }
     }

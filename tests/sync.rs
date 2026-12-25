@@ -1107,59 +1107,6 @@ fn a_hook_ends_at_once_while_a_remote_says_nothing() {
     assert!(is_syncing(&a.home));
 }
 
-#[test]
-fn old_probe() {
-    let world = World::new();
-    let a = world.device("a");
-    a.hook("before");
-    // Takes connections, and git waits for the first word. It gives up once this is dropped.
-    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("https://{}/events.git", silent.local_addr().unwrap());
-    let setup = json!({"transport": "git", "url": url});
-    fs::write(a.home.join("sync.json"), setup.to_string()).unwrap();
-    let start = Instant::now();
-    let file = a.home.join("sync.json");
-    let _give_up = thread::spawn(move || {
-        thread::sleep(Duration::from_secs(8));
-        // Without a setup, nothing tries again.
-        let _ = fs::remove_file(file);
-        drop(silent);
-    });
-    // Returns once both pipes of the hook are closed, also by whatever it started.
-    a.hook("web");
-    let took = start.elapsed();
-    let begun = Instant::now();
-    let hold = std::env::var("TRACE_HOLD")
-        .ok()
-        .and_then(|v| v.parse().ok());
-    let mut held = Duration::ZERO;
-    let mut probe = || {
-        let begun = Instant::now();
-        let Ok(lock) = fs::File::open(a.home.join("sync-background.lock")) else {
-            return false;
-        };
-        let is_free = lock.try_lock().is_ok();
-        if let (true, Some(ms)) = (is_free, hold) {
-            thread::sleep(Duration::from_millis(ms));
-        }
-        drop(lock);
-        held = held.max(begun.elapsed());
-        !is_free
-    };
-    while !probe() {
-        if begun.elapsed() > LIMIT {
-            let names = files(&a.home);
-            let refused = names.iter().any(|n| n == "trace-refused");
-            let locked = names.iter().any(|n| n == "trace-locked");
-            panic!("DIAG refused={refused} locked={locked} hook={took:?} {names:?}");
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-    let gap = fs::read_to_string(a.home.join("trace-locked")).unwrap_or_default();
-    println!("TIMES hook={took:?} probe={held:?} gap={gap}");
-    assert!(took < Duration::from_secs(3), "{took:?}");
-}
-
 #[cfg(unix)]
 #[test]
 fn a_hook_waits_neither_for_git_nor_with_its_pipes() {
