@@ -378,12 +378,26 @@ pub fn restore(store: &Store) -> io::Result<()> {
         say(&merge.text(backup.as_deref()))?;
         RESTORED
     };
+    // Also if the sync fails that follows, nothing is missing any more.
+    let mut status = Status::load(store);
+    (status.is_held_back, status.sent) = (false, 0);
+    status.save(store)?;
     unless_stopped(ending)?;
     let result = run_locked(store, lock, &cancelled, false);
     if result.is_err() {
         unless_stopped(ending)?;
     }
     result
+}
+
+/// Whether this device's log lacks events that the other side holds, as far as the record of the last syncs
+/// tells. Asks nobody else, so what happened there since does not count.
+pub fn has_lost_events(store: &Store) -> bool {
+    if !store.has_sync_setup() {
+        return false;
+    }
+    let status = Status::load(store);
+    status.is_held_back || store.own_log_size().is_some_and(|size| size < status.sent)
 }
 
 /// Exchanges logs once over the remembered transport, whatever happened before.
@@ -451,6 +465,8 @@ fn attempt(
     status.attempt = Some(store::now());
     status.save(store)?;
     let was_requested = store.take_sync_request()?;
+    // Before the log is read, because it may grow meanwhile.
+    let size = store.own_log_size().unwrap_or_default();
     let result = Setup::load(store)
         .and_then(|setup| setup.open(store, Arc::clone(cancelled)))
         .and_then(|mut transport| exchange(store, transport.as_mut(), cancelled, incoming));
@@ -470,6 +486,10 @@ fn attempt(
                 attempt: Some(now),
                 success: Some(now),
                 is_held_back: *outgoing == Outgoing::HeldBack,
+                sent: match outgoing {
+                    Outgoing::Sent | Outgoing::Unchanged => size,
+                    Outgoing::Empty | Outgoing::HeldBack => 0,
+                },
                 kept_out: status.kept_out,
                 ..Status::default()
             }
@@ -517,6 +537,9 @@ struct Status {
     error: Option<String>,
     /// The last one that worked did not send this device's log, because it lacks something.
     is_held_back: bool,
+    /// How long this device's log was when the other side last held all of it. The log only grows, so a
+    /// shorter one has lost something, also if no sync has noticed yet.
+    sent: u64,
     /// The devices whose logs were not taken in when they last had their turn, because of a fault on this one,
     /// and what that is. This does not depend on whether the rest of that attempt worked.
     kept_out: Vec<(String, String)>,

@@ -360,7 +360,10 @@ impl Watch {
             None => Ok(None),
         };
         let lines = match &opened {
-            Ok(Some(opened)) => opened.lines.clone(),
+            Ok(Some(opened)) => match opened.place {
+                Place::Pane { inferred: true, .. } => with_guess(&opened.lines),
+                _ => opened.lines.clone(),
+            },
             Err(e) => vec![format!("could not open the bottle: {e}")],
             Ok(None) if reading => return,
             // The bottle may be in what is missing.
@@ -390,6 +393,13 @@ impl Watch {
         // Read the new event back before the next frame.
         self.last_read = self.last_read.and_then(|read| read.checked_sub(POLL));
     }
+}
+
+/// Says after each version of a bottle's text that the pane it leads to was guessed. Without room for that, the
+/// same version follows as it was, so that this never costs anything of the bottle.
+fn with_guess(lines: &[String]) -> Vec<String> {
+    let both = |line: &String| [format!("{line} · guessed pane"), line.clone()];
+    lines.iter().flat_map(both).collect()
 }
 
 /// The time of day and the days, looked up once a minute.

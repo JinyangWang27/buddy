@@ -2,6 +2,7 @@
 //! another name, and tell who it is.
 
 use std::io::{self, Write};
+use std::ops::Not;
 
 use serde::Serialize;
 
@@ -22,12 +23,20 @@ pub const DEFAULT_NAME: &str = "Levey";
 
 const DAY: u64 = 24 * 60 * 60_000;
 
-/// Hatches a Buddy unless the logs hold one. Then it writes nothing. `asked` is the species the user chose.
+/// What to say instead of asking for a hatch if a Buddy may be among the events that this device has lost.
+const LOST: &str = "this device's log lacks events that the sync repository holds, and your Buddy may be among \
+                    them. Take them back with `buddy sync restore`";
+
+/// Hatches a Buddy unless the logs hold one or may have lost it. Then it writes nothing. `asked` is the species the user chose.
 pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
     let store = Store::open()?;
     let species = asked.unwrap_or_default();
     if let Some(text) = present(&store)? {
         return say(&format!("{text} Nothing was changed."));
+    }
+    // An older hatch would win once it is back, and this one would count for nothing.
+    if sync::has_lost_events(&store) {
+        return Err(io::Error::other(LOST));
     }
     // Of two that hatch at once, the second one finds the Buddy of the first.
     let _lock = store.lock_hatch()?;
@@ -115,13 +124,13 @@ pub fn rename(name: &str) -> io::Result<()> {
     };
     let mut reader = store.reader();
     read_to_decide(&store, &mut reader)?;
-    if find(reader.logs())?.name == name {
+    if find(&store, reader.logs())?.name == name {
         return same();
     }
     // Only one hatch or rename at a time, so each sees the one before.
     let _lock = store.lock_hatch()?;
     read_to_decide(&store, &mut reader)?;
-    let buddy = find(reader.logs())?;
+    let buddy = find(&store, reader.logs())?;
     if buddy.name == name {
         return same();
     }
@@ -160,9 +169,13 @@ fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Ch
     }
 }
 
-fn find(logs: &Logs) -> io::Result<Buddy<'_>> {
-    let none = "there is no Buddy yet, hatch one with `buddy hatch [NAME]`";
-    Buddy::find(logs).ok_or_else(|| io::Error::other(none))
+fn find<'a>(store: &Store, logs: &'a Logs) -> io::Result<Buddy<'a>> {
+    Buddy::find(logs).ok_or_else(|| {
+        io::Error::other(match sync::has_lost_events(store) {
+            true => LOST,
+            false => "there is no Buddy yet, hatch one with `buddy hatch [NAME]`",
+        })
+    })
 }
 
 /// Reads the logs for a decision about what to write. Fails if one cannot be read. The last event of this
@@ -219,6 +232,9 @@ struct Answer<'a> {
     /// Left out if the data directory holds no pet of the user's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_pet: Option<OwnPet<'a>>,
+    /// Whether this device's log lacks events that the sync repository holds. Left out if not.
+    #[serde(skip_serializing_if = "Not::not")]
+    lost_events: bool,
     /// What could not be read. The rest is then worked out without it. Left out if that is nothing.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     gaps: &'a [Gap],
@@ -254,6 +270,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     let progress = Progress::fold(reader.logs());
     let own = store.own_device();
     let choice = choose(Some(&store), None, None);
+    let lost_events = sync::has_lost_events(&store);
     if !json {
         for gap in gaps {
             let _ = writeln!(io::stderr(), "buddy status: incomplete, {gap}");
@@ -264,6 +281,7 @@ pub fn status(json: bool) -> io::Result<bool> {
             &choice,
             own.as_ref(),
             gaps.is_empty(),
+            lost_events,
             store::now(),
         ))?;
         return Ok(gaps.is_empty());
@@ -285,6 +303,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         level: progress.level,
         xp: progress.xp,
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
+        lost_events,
         gaps,
     })?)?;
     Ok(gaps.is_empty())
@@ -296,6 +315,7 @@ fn describe(
     choice: &Choice,
     own: Option<&OwnDevice>,
     is_complete: bool,
+    lost_events: bool,
     now: u64,
 ) -> String {
     let level = format!("Level {}, {} XP", progress.level, progress.xp);
@@ -314,6 +334,7 @@ fn describe(
             hatched(buddy.hatched, own, now),
             buddy.id
         ),
+        None if is_complete && lost_events => format!("No Buddy here, but {LOST}.\n{level}"),
         None if is_complete => {
             format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}")
         }

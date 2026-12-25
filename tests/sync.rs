@@ -2273,3 +2273,67 @@ fn whatever_buddy_creates_is_for_the_user_only() {
     let other = format!("events/{}.jsonl", b.id());
     assert_eq!(open, ["", "device-id", &other, "hatch.lock", "pets"]);
 }
+
+#[test]
+fn a_buddy_that_was_lost_with_the_log_is_not_replaced_by_another() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ok(&["hatch", "Momo"]);
+    a.set_up();
+    assert_eq!(
+        a.record()["sent"].as_u64().unwrap() as usize,
+        a.log(&a.id()).unwrap().len()
+    );
+    let way = "`buddy sync restore`";
+    let refuses = || {
+        let output = a.run(&["hatch", "Kiki"]);
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        assert!(errors.contains(way), "{errors}");
+    };
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    // No sync has noticed yet.
+    assert!(a.ok(&["status"]).contains(way));
+    refuses();
+    a.held_back();
+    assert!(a.ok(&["status"]).contains(way));
+    refuses();
+
+    a.ok(&["sync", "restore"]);
+    let said = a.ok(&["status"]);
+    assert!(said.starts_with("Momo the sprout") && !said.contains(way));
+    assert_eq!(a.record()["is_held_back"], false);
+
+    // Without sync, nothing else holds them.
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.ok(&["sync", "off"]);
+    a.ok(&["hatch", "Kiki"]);
+}
+
+#[test]
+fn a_new_device_without_events_may_hatch_after_a_sync() {
+    let world = World::new();
+    let a = world.device("a");
+    a.set_up();
+    assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+    a.ok(&["hatch", "Momo"]);
+    a.settle();
+}
+
+/// A restore gives up if events are added without a pause.
+#[test]
+fn the_way_out_that_waits_in_vain_for_the_log_says_why() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.ask("late");
+    let log = a.log(&a.id());
+    let lock = fs::File::create(a.home.join("log.lock")).unwrap();
+    lock.lock_shared().unwrap();
+    let errors = a.fails(&["sync", "restore"]);
+    assert!(errors.contains("events are being added"), "{errors}");
+    assert!(!errors.contains("log.lock"), "{errors}");
+    assert_eq!(a.log(&a.id()), log);
+}
