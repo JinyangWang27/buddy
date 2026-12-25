@@ -7,7 +7,7 @@ What to do when something is wrong, and how to update or remove Buddy. Buddy has
 | Command | What it tells |
 | --- | --- |
 | `buddy --version` | The version of the program that your shell finds. Builds from different commits can have the same one. |
-| `buddy status` | Your Buddy, its level and which pet is drawn. It says `incomplete`, names the file and ends with exit code 1 if [an event log cannot be read](#a-log-cannot-be-read). |
+| `buddy status` | Your Buddy, its level and which pet is drawn. Without a Buddy, it says if [this device's log has lost events](#a-log-cannot-be-read). It says `incomplete`, names the file and ends with exit code 1 if [an event log cannot be read](#a-log-cannot-be-read). |
 | `buddy watch \| cat` | One line per unopened bottle, without the live view |
 | `buddy connect claude`, `buddy connect codex` | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
 | `buddy sync status` | Whether sync is set up, when it last worked and why it failed |
@@ -85,6 +85,14 @@ buddy sync restore
 
 This brings the events back and puts those recorded since then after them, so nothing of either is lost. The log from before is kept as `log-before-restore.jsonl` in the data directory. Then it syncs. Read more about [what counts as a loss](sync.md#a-log-that-lost-something).
 
+**Do not hatch another Buddy meanwhile.** If yours was in the lost log, `buddy status` says so, and `buddy hatch` and `buddy rename` refuse:
+
+```text
+No Buddy here, but this device's log lacks events that the sync repository holds, and your Buddy may be among them. Take them back with `buddy sync restore`.
+```
+
+They go by [what the last sync recorded](sync.md#a-log-that-lost-something) and do not ask the repository. If it is gone for good, `buddy sync off` lets you hatch again.
+
 Without sync, or for events that were never sent, only a backup of your own helps.
 
 If you do want the shorter log, there is no command for it. Delete this device's branch `device/<ID>` in the repository, with the ID from the file `device-id`. The next sync then sends the log as it is.
@@ -112,6 +120,20 @@ Nothing is lost while sync fails. Events stay on the device, and the [next sync 
 **Make the others forget a device.** There is no command for this. Once that device has stopped syncing, you can delete its branch `device/<ID>` in the repository, but devices that have its log keep it. Delete the file `events/<ID>.jsonl` there too. Its XP goes with it, and also the Buddy if it hatched there.
 
 **Two devices with the same data directory**, for example after copying one to a new computer, count as one device. The one that syncs later is told that its log lacks something, and after `buddy sync restore` there, the other one is. On the new one, [start over](#start-over) and sync instead of copying.
+
+## Another command is running
+
+A command that finds another one at work waits for up to five seconds. Then it changes nothing and says one of these. Try again after a moment.
+
+| It says | What runs |
+| --- | --- |
+| ``another `buddy hatch` or `buddy rename` is running`` | One of them, in another terminal |
+| ``another `buddy sync` is running`` | A sync, which may have started by itself |
+| ``another `buddy strip` or a hook that opens a strip is running`` | One of them |
+| ``events are being added to this device's log all the time`` | Agents, so often that `buddy sync restore` never got its turn |
+| `` `buddy sync restore` is replacing this device's log `` | That command |
+
+A hook can also say `panes.lock is busy`. You only see that if you run one by hand. [Its session](architecture.md#data-directory) keeps the pane it had.
 
 ## The strip
 
@@ -145,7 +167,7 @@ These lines appear for a few seconds as a toast, or as the answer to `/pet-open`
 | Line | What it means |
 | --- | --- |
 | `Claude Code refused these commands of Buddy: …` | Claude Code has commands of its own with these names. The pet and Buddy's other commands work. |
-| `Went to a guessed pane, which can be the wrong one.` | The session is one of Codex, and Buddy took [the pane of the one Codex process in its folder](agent-integration.md#the-pane-of-a-codex-session). |
+| `Went to a guessed pane, which can be the wrong one.`, and ` · guessed pane` after the text of a bottle in `buddy watch` | The session is one of Codex, and Buddy took [the pane of the one Codex process in its folder](agent-integration.md#the-pane-of-a-codex-session). |
 | `Rex did not bring its pane to the front. Is Remote Control on in its settings?` | See what [each terminal needs](agent-integration.md#jump-to-the-pane). For a guessed pane, the line says `the guessed pane`. |
 
 ## A new feature is missing

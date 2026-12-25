@@ -57,12 +57,13 @@ const FAULT_HERE: &str = "a fault on this device kept out at least one log";
 
 /// Takes in the logs of the other devices, then sends a copy of this device's log if that only adds to the
 /// one the other side holds. What was taken in and what was not is in `incoming`, also if the rest fails.
+/// Returns how many events of this device's log the other side holds now, or `None` if it holds others.
 fn exchange(
     store: &Store,
     transport: &mut dyn Transport,
     cancelled: &AtomicBool,
     incoming: &mut Incoming,
-) -> io::Result<Outgoing> {
+) -> io::Result<(Outgoing, Option<u64>)> {
     let own = store.device()?;
     // This device's log is never taken from a transport here, only by `restore`.
     let (others, has_copy) = devices(transport, &own)?;
@@ -96,10 +97,11 @@ fn exchange(
     } else {
         Vec::new()
     };
-    Ok(if !extends(&log, &copy, &own) {
-        Outgoing::HeldBack
-    } else if log.is_empty() {
-        Outgoing::Empty
+    if !extends(&log, &copy, &own) {
+        return Ok((Outgoing::HeldBack, None));
+    }
+    let outgoing = if log.is_empty() {
+        return Ok((Outgoing::Empty, Some(0)));
     } else if log.len() as u64 > LARGEST_LOG {
         let text = "this device's log is too large to send, other devices would refuse it";
         return Err(io::Error::new(ErrorKind::InvalidData, text));
@@ -107,7 +109,8 @@ fn exchange(
         Outgoing::Sent
     } else {
         Outgoing::Unchanged
-    })
+    };
+    Ok((outgoing, Some(count_of(&log, &own))))
 }
 
 fn stopped() -> io::Error {
@@ -159,6 +162,11 @@ fn extends(log: &[u8], copy: &[u8], own: &str) -> bool {
     }
     let mut lines = lines_of(log, own).map(|(_, fields)| content(fields));
     lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(fields)))
+}
+
+/// How many events of this device a log or a copy holds. Damaged lines and those of others are none.
+fn count_of(log: &[u8], own: &str) -> u64 {
+    lines_of(log, own).count() as u64
 }
 
 /// A value in JSON. A text is what it says, however it is spelled, because readers take it that way too.
@@ -363,7 +371,14 @@ pub fn restore(store: &Store) -> io::Result<()> {
     // Then whatever went wrong did so for this reason.
     unless_stopped(LEFT_ALONE)?;
     let copy = copy?;
+    // The log is as a sync would want it from here on, also if the one that follows fails.
+    let record = || {
+        let mut status = Status::load(store);
+        (status.is_held_back, status.sent) = (false, count_of(&copy, &own));
+        status.save(store)
+    };
     let ending = if extends(&store.read_log(&own)?, &copy, &own) {
+        record()?;
         say("This device's log lacks nothing that the repository holds.")?;
         LEFT_ALONE
     } else {
@@ -375,6 +390,7 @@ pub fn restore(store: &Store) -> io::Result<()> {
             |log| merge.keep(log),
             || unless_stopped(LEFT_ALONE),
         )?;
+        record()?;
         say(&merge.text(backup.as_deref()))?;
         RESTORED
     };
@@ -384,6 +400,24 @@ pub fn restore(store: &Store) -> io::Result<()> {
         unless_stopped(ending)?;
     }
     result
+}
+
+/// Whether this device's log lacks events that the other side holds, as far as the record of the last syncs
+/// tells. Asks nobody else, so what happened there since does not count.
+pub fn has_lost_events(store: &Store) -> bool {
+    if !store.has_sync_setup() {
+        return false;
+    }
+    let status = Status::load(store);
+    status.is_held_back || own_events(store).is_some_and(|count| count < status.sent)
+}
+
+/// How many events this device's log holds now. `None` if it cannot be read, which is told elsewhere.
+fn own_events(store: &Store) -> Option<u64> {
+    let Some(own) = store.known_device() else {
+        return Some(0);
+    };
+    Some(count_of(&store.read_log(&own).ok()?, &own))
 }
 
 /// Exchanges logs once over the remembered transport, whatever happened before.
@@ -454,6 +488,11 @@ fn attempt(
     let result = Setup::load(store)
         .and_then(|setup| setup.open(store, Arc::clone(cancelled)))
         .and_then(|mut transport| exchange(store, transport.as_mut(), cancelled, incoming));
+    // What the other side has shown to hold, it holds also if a signal came right after that.
+    if let Ok((_, Some(sent))) = result {
+        status.sent = sent;
+    }
+    let result = result.map(|(outgoing, _)| outgoing);
     // Then whatever went wrong did so for this reason.
     let is_cancelled = cancelled.load(Ordering::Relaxed);
     let result = if is_cancelled { Err(stopped()) } else { result };
@@ -470,6 +509,7 @@ fn attempt(
                 attempt: Some(now),
                 success: Some(now),
                 is_held_back: *outgoing == Outgoing::HeldBack,
+                sent: status.sent,
                 kept_out: status.kept_out,
                 ..Status::default()
             }
@@ -517,6 +557,12 @@ struct Status {
     error: Option<String>,
     /// The last one that worked did not send this device's log, because it lacks something.
     is_held_back: bool,
+    /// How many events of this device the other side was last seen to hold, all of which its log had too. That
+    /// is known after a send, after finding the same there, or after comparing for a restore. A failure tells
+    /// nothing new, for example a push that was refused because the copy had changed. No event ever leaves the
+    /// log, so one with fewer has lost some, also if no sync has noticed yet. Bytes would not tell that,
+    /// because the user may delete a damaged line. Another setup starts without a record.
+    sent: u64,
     /// The devices whose logs were not taken in when they last had their turn, because of a fault on this one,
     /// and what that is. This does not depend on whether the rest of that attempt worked.
     kept_out: Vec<(String, String)>,
@@ -779,7 +825,7 @@ mod tests {
     fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<(Incoming, Outgoing)> {
         let mut incoming = Incoming::default();
         let go_on = AtomicBool::new(false);
-        let outgoing = super::exchange(store, transport, &go_on, &mut incoming)?;
+        let (outgoing, _) = super::exchange(store, transport, &go_on, &mut incoming)?;
         Ok((incoming, outgoing))
     }
 
@@ -1056,6 +1102,43 @@ mod tests {
         status.keep_out(&incoming);
         let expected = [(LATE, "old"), (LAST, "old"), (BAD, "new")];
         assert_eq!(status, kept_out(&expected));
+    }
+
+    #[test]
+    fn an_exchange_tells_how_many_events_the_other_side_holds() {
+        /// Meanwhile, a hook adds these to the log.
+        struct Slow<'a>(&'a Store, Fake, Vec<String>);
+        impl Transport for Slow<'_> {
+            fn devices(&mut self) -> io::Result<Vec<String>> {
+                let own = self.0.device()?;
+                let mut log = self.0.read_log(&own)?;
+                log.extend(self.2.drain(..).flat_map(String::into_bytes));
+                self.0.replace_log(&own, &log)?;
+                self.1.devices()
+            }
+            fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
+                self.1.receive(device)
+            }
+            fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool> {
+                self.1.send(device, log)
+            }
+        }
+        let (dir, store) = store();
+        let own = store.device().unwrap();
+        let [one, two] = ["1", "2"].map(|id| line(&own, id));
+        let mut slow = Slow(&store, Fake::default(), Vec::new());
+        let mut exchange = |late: &[&str]| {
+            slow.2 = late.iter().map(|text| (*text).into()).collect();
+            let go_on = AtomicBool::new(false);
+            super::exchange(&store, &mut slow, &go_on, &mut Incoming::default()).unwrap()
+        };
+        assert_eq!(exchange(&[]), (Outgoing::Empty, Some(0)));
+        // Neither a damaged line nor one that is still arriving is sent.
+        let sent = exchange(&[&one, "damaged\n", &two, "damaged\n{\"device"]);
+        assert_eq!(sent, (Outgoing::Sent, Some(2)));
+        assert_eq!(exchange(&[]), (Outgoing::Unchanged, Some(2)));
+        fs::remove_file(dir.path().join(format!("home/events/{own}.jsonl"))).unwrap();
+        assert_eq!(exchange(&[&one]), (Outgoing::HeldBack, None));
     }
 
     #[test]

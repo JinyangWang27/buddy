@@ -1855,10 +1855,13 @@ fn a_copy_that_changes_right_before_the_push_is_not_replaced() {
         a.branch()
     );
     fs::write(&script, text).unwrap();
+    let sent = a.record()["sent"].clone();
     a.ask("here");
     let errors = a.fails(&["sync"]);
     assert!(errors.contains("git push failed"), "{errors}");
     assert_eq!(world.tip(&a), planted);
+    // Nobody has seen how much of the log it holds now.
+    assert_eq!(a.record()["sent"], sent);
 
     // The same where there was no copy.
     world.on_remote(
@@ -2272,4 +2275,185 @@ fn whatever_buddy_creates_is_for_the_user_only() {
     // Written once or, like the lock of a hatch and the copy of the other device, not again here.
     let other = format!("events/{}.jsonl", b.id());
     assert_eq!(open, ["", "device-id", &other, "hatch.lock", "pets"]);
+}
+
+#[test]
+fn a_buddy_that_was_lost_with_the_log_is_not_replaced_by_another() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ok(&["hatch", "Momo"]);
+    a.set_up();
+    assert_eq!(a.record()["sent"], 1);
+    let way = "`buddy sync restore`";
+    let refuses = || {
+        let output = a.run(&["hatch", "Kiki"]);
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        assert!(errors.contains(way), "{errors}");
+    };
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    // No sync has noticed yet.
+    assert!(a.ok(&["status"]).contains(way));
+    refuses();
+    a.held_back();
+    assert!(a.ok(&["status"]).contains(way));
+    refuses();
+
+    a.ok(&["sync", "restore"]);
+    let said = a.ok(&["status"]);
+    assert!(said.starts_with("Momo the sprout") && !said.contains(way));
+    assert_eq!(a.record()["is_held_back"], false);
+
+    // Without sync, nothing else holds them.
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.ok(&["sync", "off"]);
+    a.ok(&["hatch", "Kiki"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn what_is_recorded_during_a_sync_counts_as_sent_with_the_rest() {
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("web");
+    a.set_up();
+    let path = a.log_path(&a.id());
+    let before = fs::read(&path).unwrap();
+    git.hold();
+    let fetches = git.fetches();
+    let child = spawn(&mut a.command(&["sync"]));
+    wait_until("the fetch", || git.fetches() > fetches);
+    // As a hook adds it, but without asking for another sync.
+    let log = [&before[..], line(&a.id(), "late").as_bytes()].concat();
+    fs::write(&path, &log).unwrap();
+    git.let_go();
+    assert!(child.wait_with_output().unwrap().status.success());
+    assert!(world.holds(&a, "late"));
+    assert_eq!(a.record()["sent"], 2);
+    assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+    fs::write(&path, &before).unwrap();
+    assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+}
+
+/// The sync that follows a restore may fail, and then the restore itself has to tell what the repository holds.
+#[cfg(unix)]
+#[test]
+fn a_loss_right_after_a_restore_is_noticed_also_if_its_sync_failed() {
+    let world = World::new();
+    let git = Git::new(&world);
+    for (name, is_lost) in [("whole", false), ("short", true)] {
+        let a = git.device(&world, name);
+        a.ask("web");
+        a.set_up();
+        let path = a.log_path(&a.id());
+        assert_eq!(a.record()["sent"], 1);
+        if is_lost {
+            fs::remove_file(&path).unwrap();
+            a.held_back();
+        }
+        a.ask("late");
+        // The repository is out of reach between the fetch and the push.
+        let (remote, away) = (world.remote(), world.dir.path().join("away.git"));
+        let script = format!("mv '{}' '{}'\n", remote.display(), away.display());
+        let script_path = world.dir.path().join("before-push");
+        fs::write(&script_path, script).unwrap();
+        let output = a.run(&["sync", "restore"]);
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert!(errors.contains("git push failed"), "{name}: {errors}");
+        fs::remove_file(&script_path).unwrap();
+        assert_eq!(a.sessions(), ["web", "late"]);
+        let record = a.record();
+        assert_eq!(
+            (&record["is_held_back"], &record["sent"]),
+            (&json!(false), &json!(1))
+        );
+        assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+        fs::remove_file(&path).unwrap();
+        assert!(a.ok(&["status"]).contains("`buddy sync restore`"), "{name}");
+        fs::rename(&away, &remote).unwrap();
+    }
+}
+
+/// As `docs/recovery.md` says: the damaged lines are deleted, and all others stay as they are.
+#[test]
+fn deleting_a_damaged_line_after_a_sync_is_no_loss() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.ask("api");
+    let path = a.log_path(&a.id());
+    let healthy = fs::read_to_string(&path).unwrap();
+    let [first, last]: [&str; 2] = healthy.lines().collect::<Vec<_>>().try_into().unwrap();
+    let damaged = "x".repeat(500);
+    fs::write(&path, format!("{first}\n{damaged}\n{last}\n{damaged}\n")).unwrap();
+    a.set_up();
+    assert_eq!(a.record()["sent"], 2);
+    assert_eq!(a.run(&["status"]).status.code(), Some(1));
+    fs::write(&path, &healthy).unwrap();
+    let answer: Value = serde_json::from_str(&a.ok(&["status", "--json"])).unwrap();
+    assert!(answer.get("lost_events").is_none(), "{answer}");
+    assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+
+    // Together with a line that was sent, it is one.
+    fs::write(&path, format!("{first}\n")).unwrap();
+    assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+    fs::write(&path, &healthy).unwrap();
+    let output = a.run(&["hatch", "Momo"]);
+    assert!(output.status.success());
+    a.settle();
+}
+
+#[test]
+fn what_one_repository_held_says_nothing_about_another() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    let nowhere = world.dir.path().join("nowhere.git");
+    for is_off_between in [false, true] {
+        a.set_up();
+        fs::remove_file(a.log_path(&a.id())).unwrap();
+        assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+        if is_off_between {
+            a.ok(&["sync", "off"]);
+        }
+        // Nobody knows yet what this one holds.
+        a.fails(&["sync", "git", nowhere.to_str().unwrap()]);
+        assert_eq!(a.record()["sent"], 0);
+        assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+        // Back at the first one, a sync finds out again.
+        let remote = world.remote();
+        let output = a.run(&["sync", "git", remote.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+        a.ok(&["sync", "restore"]);
+    }
+}
+
+#[test]
+fn a_new_device_without_events_may_hatch_after_a_sync() {
+    let world = World::new();
+    let a = world.device("a");
+    a.set_up();
+    assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+    a.ok(&["hatch", "Momo"]);
+    a.settle();
+}
+
+/// A restore gives up if events are added without a pause.
+#[test]
+fn the_way_out_that_waits_in_vain_for_the_log_says_why() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.ask("late");
+    let log = a.log(&a.id());
+    let lock = fs::File::create(a.home.join("log.lock")).unwrap();
+    lock.lock_shared().unwrap();
+    let errors = a.fails(&["sync", "restore"]);
+    assert!(errors.contains("events are being added"), "{errors}");
+    assert!(!errors.contains("log.lock"), "{errors}");
+    assert_eq!(a.log(&a.id()), log);
 }

@@ -311,7 +311,7 @@ impl Store {
     pub fn append<'a>(&self, event: &'a Event) -> io::Result<Written<'a>> {
         self.prepare_events()?;
         // Shared with other events. It keeps `rebuild_log` from replacing the log meanwhile.
-        let lock = self.lock_with("log.lock", HOOK_PATIENCE, File::try_lock_shared);
+        let lock = self.lock_with("log.lock", "", HOOK_PATIENCE, File::try_lock_shared);
         let mut log = self.open_log(&event.device)?;
         let start = log.metadata()?.len();
         let mut line = serde_json::to_vec(event)?;
@@ -353,7 +353,8 @@ impl Store {
         if log.is_empty() || log.ends_with(b"\n") {
             return Ok(false);
         }
-        let _lock = self.lock_with("log.lock", HOOK_PATIENCE, File::try_lock_shared)?;
+        let busy = "`buddy sync restore` is replacing this device's log";
+        let _lock = self.lock_with("log.lock", busy, HOOK_PATIENCE, File::try_lock_shared)?;
         add_lines(&mut self.open_log(&device)?, b"")?;
         Ok(true)
     }
@@ -447,7 +448,8 @@ impl Store {
         // the lock is not flushed, like any event a hook adds: that can take long, and hooks would wait.
         new.sync_all()?;
 
-        let _lock = self.lock("log.lock", REPLACE_PATIENCE)?;
+        let busy = "events are being added to this device's log all the time, so it was left as it is. Try again";
+        let _lock = self.lock("log.lock", busy, REPLACE_PATIENCE)?;
         // If there is no log yet, an event without the lock must not create one that nobody looks into.
         let mut file = self.open_log(device)?;
         let mut log = Vec::new();
@@ -563,11 +565,11 @@ impl Store {
     /// Held for a whole run, so that two never mix.
     pub fn lock_sync(&self) -> io::Result<File> {
         self.prepare_home()?;
-        self.lock("sync.lock", SYNC_PATIENCE)
-            .map_err(|e| match e.kind() {
-                ErrorKind::TimedOut => io::Error::new(e.kind(), "another `buddy sync` is running"),
-                _ => e,
-            })
+        self.lock(
+            "sync.lock",
+            "another `buddy sync` is running",
+            SYNC_PATIENCE,
+        )
     }
 
     /// Held by the one background process for as long as it runs. `None` if there is one already.
@@ -583,7 +585,8 @@ impl Store {
     /// Held from looking for a Buddy until the new one is in the log.
     pub fn lock_hatch(&self) -> io::Result<File> {
         self.prepare_home()?;
-        self.lock("hatch.lock", HATCH_PATIENCE)
+        let busy = "another `buddy hatch` or `buddy rename` is running";
+        self.lock("hatch.lock", busy, HATCH_PATIENCE)
     }
 
     fn strip_switch(&self) -> PathBuf {
@@ -620,7 +623,8 @@ impl Store {
     /// Held from looking for a strip until the new one is remembered, so that two never open at once.
     pub fn lock_strips(&self, patience: Duration) -> io::Result<File> {
         self.prepare_home()?;
-        self.lock("strips.lock", patience)
+        let busy = "another `buddy strip` or a hook that opens a strip is running";
+        self.lock("strips.lock", busy, patience)
     }
 
     /// The data directory as a path that means the same in every working directory.
@@ -737,7 +741,8 @@ impl Store {
     /// other. Whether an event is the latest is only certain under it, and it is taken even if there is nothing
     /// to change: an older hook may be about to replace the file, which does not show in it yet.
     fn lock_panes(&self, patience: Duration) -> io::Result<File> {
-        self.lock("panes.lock", patience)
+        // Only hooks wait for it. Whoever reads what they say looks for the cause, and the file is part of it.
+        self.lock("panes.lock", "panes.lock is busy", patience)
     }
 
     /// Replaces what the record says about the session of this event. The caller has held the lock from
@@ -770,13 +775,15 @@ impl Store {
         replace_file(&path, &draft, &places, &Access::Private, false)
     }
 
-    fn lock(&self, name: &str, patience: Duration) -> io::Result<File> {
-        self.lock_with(name, patience, File::try_lock)
+    /// `busy` is what to say if another process holds it for longer than that.
+    fn lock(&self, name: &str, busy: &str, patience: Duration) -> io::Result<File> {
+        self.lock_with(name, busy, patience, File::try_lock)
     }
 
     fn lock_with(
         &self,
         name: &str,
+        busy: &str,
         patience: Duration,
         try_lock: impl Fn(&File) -> Result<(), TryLockError>,
     ) -> io::Result<File> {
@@ -789,8 +796,7 @@ impl Store {
                     thread::sleep(Duration::from_millis(2));
                 }
                 Err(TryLockError::WouldBlock) => {
-                    let text = format!("{name} is busy");
-                    return Err(io::Error::new(ErrorKind::TimedOut, text));
+                    return Err(io::Error::new(ErrorKind::TimedOut, busy));
                 }
                 Err(TryLockError::Error(e)) => return Err(e),
             }
@@ -1809,13 +1815,13 @@ mod tests {
                     match step {
                         // Before the lock, so this one does not have to wait for it.
                         1 => {
-                            let lock = store.lock("log.lock", Duration::ZERO);
+                            let lock = store.lock("log.lock", "", Duration::ZERO);
                             drop(lock.expect("the log is worked out without the lock"));
                             add("before");
                         }
                         // The log was read for the last time, and an event that gets no lock still goes into it.
                         2 => {
-                            assert!(store.lock("log.lock", Duration::ZERO).is_err());
+                            assert!(store.lock("log.lock", "", Duration::ZERO).is_err());
                             add("under");
                             slow = Some(store.open_log(&device).unwrap());
                         }
@@ -2059,7 +2065,7 @@ mod tests {
             let event = of("claude", "s");
             let written = store.append(&event).unwrap();
             store.record_pane(&written, pane.clone(), PATIENCE).unwrap();
-            let lock = store.lock("panes.lock", PATIENCE).unwrap();
+            let lock = store.lock("panes.lock", "", PATIENCE).unwrap();
             let again = store.record_pane(&written, pane.clone(), Duration::ZERO);
             assert_eq!(again.unwrap_err().kind(), ErrorKind::TimedOut);
             drop(lock);

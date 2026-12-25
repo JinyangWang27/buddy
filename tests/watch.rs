@@ -811,6 +811,40 @@ fn enter_goes_to_the_rex_pane_of_a_local_session() {
 }
 
 #[test]
+fn a_guessed_pane_is_told_where_there_is_room_and_costs_nothing_of_the_text() {
+    let whole = "claude · buddy · laptop — waiting for you · 2m ago";
+    let guessed = " · guessed pane";
+    let certain = tmux_pane("%12");
+    let inferred = certain.replace("}]", r#","inferred":true}]"#);
+    for (panes, columns, text) in [
+        (&inferred, 80, format!(" {whole}{guessed} ")),
+        // One column less than that takes, and as much as the text alone takes.
+        (&inferred, 66, format!(" {whole} ")),
+        (&inferred, 52, format!(" {whole} ")),
+        // The next version has room for both again.
+        (&inferred, 40, format!(" {TOLD} ")),
+        (&certain, 80, format!(" {whole} ")),
+    ] {
+        let desk = Desk::new(OWN, panes);
+        desk.stub("tmux", NOISE);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
+            .arg("watch")
+            .env("BUDDY_HOME", desk.path("home"))
+            .env("HOME", desk.path("home"))
+            .env("PATH", desk.path("bin"));
+        let (mut child, _tty, mut keys) = spawn_sized(command, false, (columns, 10));
+        let output = read_in_background(keys.try_clone().unwrap());
+        assert!(wait_for(&output, b"\x1b[?1049h"));
+        keys.write_all(b"\r").unwrap();
+        assert!(wait_for(&output, text.as_bytes()), "{columns}: {text}");
+        assert_eq!(desk.wait_for_calls(1).len(), 1);
+        keys.write_all(b"q").unwrap();
+        assert!(wait(&mut child).success());
+    }
+}
+
+#[test]
 fn enter_goes_to_the_tmux_pane_of_a_local_session() {
     let desk = Desk::new(OWN, &tmux_pane("%12"));
     desk.stub("tmux", NOISE);

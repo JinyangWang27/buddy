@@ -5,6 +5,7 @@ mod sheet;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::thread;
 
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
@@ -696,4 +697,99 @@ fn what_cannot_be_read_stops_a_rename() {
     let start = "buddy rename: cannot read the event log";
     assert!(errors.starts_with(start), "{errors}");
     assert_eq!(files(home), before);
+}
+
+/// A lock of the data directory that somebody holds.
+fn hold(home: &Path, name: &str) -> fs::File {
+    let lock = fs::File::create(home.join(name)).unwrap();
+    lock.lock().unwrap();
+    lock
+}
+
+#[test]
+fn a_command_that_waits_in_vain_says_what_runs_and_names_no_file() {
+    let momo = hatched(A, "1", AT, "Momo");
+    let (none, one) = (home(&[]), home(&[(A, std::slice::from_ref(&momo))]));
+    // Its last line lacks the line break, which has to be written first.
+    let unfinished = home(&[]);
+    fs::write(unfinished.path().join("device-id"), A).unwrap();
+    let log = unfinished.path().join(format!("events/{A}.jsonl"));
+    fs::write(log, momo.to_string()).unwrap();
+    let hatch = "another `buddy hatch` or `buddy rename` is running";
+    thread::scope(|scope| {
+        for (home, lock, args, text) in [
+            (&none, "hatch.lock", &["hatch", "Kiki"][..], hatch),
+            (&one, "hatch.lock", &["rename", "Kiki"], hatch),
+            (
+                &unfinished,
+                "log.lock",
+                &["rename", "Kiki"],
+                "`buddy sync restore` is replacing this device's log",
+            ),
+            (
+                &one,
+                "strips.lock",
+                &["strip", "on"],
+                "another `buddy strip` or a hook that opens a strip is running",
+            ),
+        ] {
+            scope.spawn(move || {
+                let _lock = hold(home.path(), lock);
+                let output = run(home.path(), args);
+                assert_eq!(output.status.code(), Some(1), "{args:?}");
+                assert!(output.stdout.is_empty(), "{args:?}");
+                let errors = String::from_utf8(output.stderr).unwrap();
+                assert_eq!(errors, format!("buddy {}: {text}\n", args[0]));
+            });
+        }
+    });
+}
+
+#[test]
+fn after_a_loss_the_status_leads_to_the_way_out_and_nothing_hatches() {
+    const WAY: &str = "this device's log lacks events that the sync repository holds, and your Buddy may be \
+                       among them. Take them back with `buddy sync restore`";
+    let other = json!({
+        "v": 1, "id": "7", "device": A, "device_label": "desk", "at": AT, "host": "claude",
+        "session": "s", "project": "web", "kind": "working",
+    });
+    let setup = r#"{"transport":"git","url":"/nowhere/x.git"}"#;
+    for (record, is_set_up, is_lost) in [
+        // Noticed by a sync.
+        (json!({"attempt": AT, "is_held_back": true}), true, true),
+        // The log holds fewer events than at the last one.
+        (json!({"attempt": AT, "sent": 2}), true, true),
+        (json!({"attempt": AT, "sent": 1}), true, false),
+        // As an older version wrote it.
+        (json!({"attempt": AT, "success": AT}), true, false),
+        (json!({"attempt": AT, "is_held_back": true}), false, false),
+    ] {
+        let home = home(&[(A, std::slice::from_ref(&other))]);
+        let home = home.path();
+        fs::write(home.join("device-id"), A).unwrap();
+        if is_set_up {
+            fs::write(home.join("sync.json"), setup).unwrap();
+        }
+        fs::write(home.join("sync-status.json"), record.to_string()).unwrap();
+        let before = files(home);
+        let said = ok(home, &["status"]);
+        let answer = status(home);
+        assert_eq!(answer["buddy"], Value::Null);
+        assert_eq!(files(home), before);
+        if !is_lost {
+            assert!(said.starts_with("No Buddy yet. Hatch one"), "{said}");
+            assert!(answer.get("lost_events").is_none(), "{answer}");
+            continue;
+        }
+        assert_eq!(said, format!("No Buddy here, but {WAY}.\nLevel 1, 0 XP\n"));
+        assert_eq!(answer["lost_events"], true);
+        for command in ["hatch", "rename"] {
+            let output = run(home, &[command, "Kiki"]);
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            let errors = String::from_utf8(output.stderr).unwrap();
+            assert_eq!(errors, format!("buddy {command}: {WAY}\n"));
+            assert_eq!(files(home), before);
+        }
+    }
 }
