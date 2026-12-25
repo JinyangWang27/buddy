@@ -4,6 +4,7 @@ use std::env;
 use std::error::Error;
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::time::Duration;
 
 use serde::Deserialize;
 
@@ -12,6 +13,12 @@ use crate::events::{Event, Kind, SCHEMA, work_is_news};
 use crate::pane::{Pane, WORKSPACE};
 use crate::store::{self, KnownPane, Store};
 use crate::{strip, sync};
+
+/// How long a hook waits for its turn to record the pane, each time. The event is written by then. Hooks that
+/// run at once queue up, and each needs a few milliseconds, or some ten on a slow machine. The agent waits for
+/// the hook, so this must end. A Codex hook may wait twice and search for a second, and has to stay below the
+/// timeout in its entry, which is five seconds, or three for hooks that need no search.
+const PATIENCE: Duration = Duration::from_secs(1);
 
 /// The only fields Buddy reads. Prompts, messages and tool input are never kept.
 #[derive(Deserialize)]
@@ -126,55 +133,60 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
     }
-    let (name, session) = (host.name(), &payload.session_id);
     let is_over = kind == Kind::Ended;
     let mut found = Pane::from_env().map(|pane| Found {
         known: KnownPane::certain(pane),
         workspace: env::var(WORKSPACE).ok(),
     });
-    // Before the event, so that nobody opens the bottle while the record still names an older pane.
-    // Whatever goes wrong here must not cost the event, so the error waits until it is written.
-    //
-    // Codex needs a look at the processes to know its pane, which takes time. The event must not wait for
-    // that: one that a later hook writes meanwhile, such as the end of the session, would come before it.
-    // So here it only forgets the older pane and puts an ID on record. What it finds after the event counts
-    // only if no later hook has decided about the session. An ended session needs no pane.
-    let mut search = None;
-    let recorded = match host {
-        Host::Claude => {
-            let pane = found.as_ref().map(|found| found.known.pane.clone());
-            store.record_pane(name, session, pane)
-        }
-        Host::Codex if is_over => store.record_pane(name, session, None),
-        Host::Codex => {
-            let id = search.insert(store::new_id());
-            store.begin_search(name, session, id)
-        }
-    };
-    store.append(&Event {
+    // The event comes first and waits for nothing about the pane. Its place in the log also decides which of
+    // several hooks of the session has the last word about the pane, so no hook can bring back an older one,
+    // however long it waits for the record.
+    let event = Event {
         schema: SCHEMA,
         id: store::new_id(),
         device_label: store.device_name(&device),
-        device: device.clone(),
+        device,
         at: now,
-        host: name.into(),
+        host: host.name().into(),
         project: payload.project(),
-        session: session.clone(),
+        session: payload.session_id,
         kind,
-    })?;
+    };
+    store.append(&event)?;
     sync::request(&store);
-    recorded?;
+    // Codex needs a look at the processes to know its pane, which takes time. Until then no pane is on record,
+    // only the ID of this search. What it finds counts only if no later hook has decided about the session.
+    // An ended session needs no pane.
+    let mut search = None;
+    let is_recorded = match host {
+        Host::Claude => {
+            let pane = found.as_ref().map(|found| found.known.pane.clone());
+            store.record_pane(&event, pane, PATIENCE)?
+        }
+        Host::Codex if is_over => store.record_pane(&event, None, PATIENCE)?,
+        Host::Codex => {
+            let id = search.insert(store::new_id());
+            store.begin_search(&event, id, PATIENCE)?
+        }
+    };
+    // A later hook of the session sees to the pane and the strip.
+    if !is_recorded {
+        return Ok(());
+    }
     if let Some(id) = search {
+        let (name, session) = (host.name(), event.session.as_str());
         let cwd = payload.cwd.as_deref().map(Path::new);
         found = codex::find(found, cwd);
-        // A hook that ended the session may have cleared the record right before this one began.
-        let last = store.last_state(&device, name, session);
+        // The hook that ended the session may still wait for the record, or have given up.
+        let last = store.last_state(&event.device, name, session);
         if last.is_some_and(|last| last.kind == Kind::Ended) {
             found = None;
         }
         let is_recorded = match &found {
-            Some(found) => store.end_search(name, session, &id, found.known.clone())?,
-            None => store.cancel_search(name, session, &id).map(|()| false)?,
+            Some(found) => store.end_search(name, session, &id, found.known.clone(), PATIENCE)?,
+            None => store
+                .cancel_search(name, session, &id, PATIENCE)
+                .map(|()| false)?,
         };
         if !is_recorded {
             return Ok(());

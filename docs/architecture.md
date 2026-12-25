@@ -99,7 +99,14 @@ Introduce a trait where substitution or testing needs one. There are two, `Trans
 
 An append is a single write to a file opened in append mode, so lines from concurrent hooks stay whole. If an earlier write was cut off, the next one starts on a new line. [Decision 004](decisions/004-event-logs.md) records the merge rules.
 
-`panes.json` is replaced as a whole, so readers never see a part. A hook waits at most about 0.2 seconds each time it takes the lock, and an error there never costs the event. A damaged file counts as empty. The same goes for `strips.json`, which hooks never touch themselves.
+`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `strips.json`, which hooks never touch themselves.
+
+A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it.
+
+- `panes.lock` covers reading `panes.json`, a look at the end of this device's log, and replacing the file. That takes a few milliseconds, and some ten on a slow machine. Hooks that run at once queue up for it.
+- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. So waiting ends after 1.2 seconds for Claude Code and 3.2 for Codex, below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
+- A hook that gives up says so on stderr. The session then has no new pane and no strip until its next event.
+- **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane and the strip to the hook that wrote that. So a hook that had to wait cannot bring back an older pane.
 
 ## Windows
 

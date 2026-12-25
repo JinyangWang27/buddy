@@ -591,33 +591,42 @@ fn a_strip_opens_and_looks_around_where_rex_is_not_on_the_path() {
     desk.until_looked(101);
 }
 
-/// Six hooks at once on a busy machine may take longer than one of them waits for the record of panes. It then
-/// gives up its pane and its strip, and the session's next event makes up for both.
 fn hooks_at_the_same_moment_open_one_strip(kind: Kind) {
     let desk = Desk::with_strips(kind);
     desk.place(3, ONE, "shell");
+    let start = Instant::now();
     let hooks: Vec<Child> = (0..6)
         .map(|n| {
             let block = kind.block(if n % 2 == 0 { ONE } else { 3 });
             desk.start_hook(&block, &format!("s{n}"), "UserPromptSubmit")
         })
         .collect();
-    let outputs = hooks
-        .into_iter()
-        .map(|hook| hook.wait_with_output().unwrap());
-    let runs = outputs.filter(|output| {
+    let mut expected = Vec::new();
+    for (n, hook) in hooks.into_iter().enumerate() {
+        let output = hook.wait_with_output().unwrap();
         assert!(
             output.status.success() && output.stdout.is_empty(),
             "{output:?}"
         );
-        let has_given_up = output.stderr == b"buddy hook: panes.lock is busy\n";
-        assert!(has_given_up || output.stderr.is_empty(), "{output:?}");
-        !has_given_up
-    });
-    // The one that has the lock gets its way, however many wait.
-    let runs = runs.count();
-    assert!(runs > 0);
-    desk.settle(runs);
+        if output.stderr.is_empty() {
+            expected.push(format!("s{n}"));
+            continue;
+        }
+        // Only a machine that is all but stuck gets here. No hook gives up before it has waited a second.
+        assert_eq!(output.stderr, b"buddy hook: panes.lock is busy\n");
+        assert!(start.elapsed() >= Duration::from_secs(1));
+    }
+    assert!(!expected.is_empty());
+    // Whoever did not give up has its pane on record and asked for a strip.
+    let panes: Value =
+        serde_json::from_slice(&fs::read(desk.path("home/panes.json")).unwrap()).unwrap();
+    let sessions = panes.as_array().unwrap().iter();
+    let mut recorded: Vec<_> = sessions
+        .map(|place| place["session"].as_str().unwrap())
+        .collect();
+    recorded.sort_unstable();
+    assert_eq!(recorded, expected);
+    desk.settle(expected.len());
     assert_eq!(desk.splits(), 1);
 }
 
