@@ -1,4 +1,4 @@
-// Reads the stream of `buddy frames`: one JSON object per line. docs/agent-integration.md has the format.
+// Reads the stream of `buddy frames`: one JSON object per line. docs/integration-reference.md has the format.
 
 /** An unopened bottle, as `buddy frames` sends it. */
 export type Bottle = {

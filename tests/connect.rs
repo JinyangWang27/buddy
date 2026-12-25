@@ -77,7 +77,7 @@ impl Host {
 
     /// The entries in the docs that a user can paste.
     fn documented(&self) -> Value {
-        let docs = include_str!("../docs/agent-integration.md");
+        let docs = include_str!("../docs/integration-reference.md");
         let section = docs.split(self.heading).nth(1).unwrap();
         let block = section.split("```json").nth(1).unwrap();
         serde_json::from_str(block.split("```").next().unwrap()).unwrap()

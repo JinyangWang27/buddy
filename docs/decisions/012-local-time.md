@@ -1,6 +1,6 @@
 # 012 — Local time from the time zone files
 
-**Status** Proposed
+**Status** Accepted
 
 The beach in `buddy watch` has a [time of day](../architecture.md#time-of-day). The standard library knows only UTC, so Buddy needs the time zone of the device.
 

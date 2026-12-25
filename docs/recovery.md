@@ -23,20 +23,6 @@ Everything Buddy knows is in its data directory:
 
 **If `BUDDY_HOME` is set, it is used instead.** Hooks inherit it from their agent. If your Buddy seems to be gone in one terminal, look at `echo "$BUDDY_HOME"` there first.
 
-## An old install
-
-**cargo refuses because `buddy` already exists.** The package was called `buddy` before it became `buddy-cli`. Remove the old one, then [install](../README.md#install) again. Your data stays.
-
-```sh
-cargo uninstall buddy
-```
-
-**A new feature is missing.** Your shell or the hooks may start another `buddy` than you think.
-
-1. `which -a buddy` lists every one on your `PATH`. The first counts. `cargo install --list` tells where the one from cargo came from.
-2. `buddy connect claude` and `buddy connect codex` show if the hooks run one at another path, and offer to change that. Codex then wants its hooks trusted again.
-3. Programs that already run stay old. Close `buddy watch` and open it again, and restart Claude Code sessions with the mod.
-
 ## No bottles appear
 
 Go through this in order:
@@ -44,7 +30,8 @@ Go through this in order:
 1. **Are the hooks there?** Run `buddy connect claude` or `buddy connect codex`. It should say "Buddy is already connected". Every Claude Code config directory needs its own entries, see [`CLAUDE_CONFIG_DIR`](agent-integration.md#set-it-up).
 2. **Does Codex trust them?** Open `/hooks` in Codex. Buddy [cannot see this](agent-integration.md#add-the-codex-hooks), and Codex skips hooks without a word until you trust them.
 3. **Was the session open before?** Restart it.
-4. **Does Buddy itself work?** Send it a payload by hand:
+4. **Did you wait long enough?** When Claude Code asks for permission, it tells Buddy only after about six seconds without typing.
+5. **Does Buddy itself work?** Send it a payload by hand:
 
    ```sh
    echo '{"hook_event_name":"Stop","session_id":"test","cwd":"/tmp/test"}' | buddy hook claude
@@ -59,9 +46,9 @@ Go through this in order:
    buddy watch | cat)
    ```
 
-**The Buddy waves although nothing waits.** After an interrupted turn, Claude Code tells no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits) and [Codex](agent-integration.md#known-limits-of-codex).
+**The Buddy waves although nothing waits.** After an interrupted turn, Claude Code tells no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code) and [Codex](agent-integration.md#known-limits-of-codex).
 
-**A bottle opens, but the pane does not come.** The [notes about the jump](agent-integration.md#jump-to-the-pane) say what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux.
+**A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux.
 
 ## A log cannot be read
 
@@ -145,10 +132,20 @@ More is in the [limits of the strip](agent-integration.md#known-limits-of-the-st
 | --- | --- |
 | `buddy not found, install it or set its path in /config` | The mod found no program on the `PATH` or at `~/.cargo/bin/buddy`. Install it, or set the full path in `/config`. The mod tries again at least once a minute. The band says this only for the first minute and is then empty, while `/pet` still says it. |
 | `` `buddy frames` stopped, trying again (is buddy up to date?) `` | The program ran, but did not work with the mod. [Update](#update) both. To see its error, run `buddy frames \| head -1` in a terminal. |
+| `waking up` | The mod is waiting for the program to start. Only the pane says this. If it stays for more than ten seconds, another line of this table takes its place. |
+| `some logs unread` | Part of the event logs [cannot be read](#a-log-cannot-be-read). |
 | How many sessions wait or work | All is well. There is too little room, or `/pet-picture` has hidden the picture. |
 | Nothing at all | `/pet-band` may have hidden the band, use it again. Or the program is missing, see the first line. |
 
 VS Code and mobile apps always show one line.
+
+## A new feature is missing
+
+Your shell or the hooks may start another `buddy` than you think.
+
+1. `which -a buddy` lists every one on your `PATH`. The first counts. `cargo install --list` tells where the one from cargo came from.
+2. `buddy connect claude` and `buddy connect codex` show if the hooks run one at another path, and offer to change that. Codex then wants its hooks trusted again.
+3. Programs that already run stay old. Close `buddy watch` and open it again, and restart Claude Code sessions with the mod.
 
 ## Update
 
@@ -209,3 +206,23 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
 Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude` or `hook codex`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
 
 What stays: the backups `settings.json.buddy-backup` and `hooks.json.buddy-backup` beside the settings, and in Codex's `config.toml` the record that you trusted the entries.
+
+## An install from before 0.1.0
+
+This is only for those who installed Buddy before its first release.
+
+**cargo refuses because `buddy` already exists.** The package was called `buddy` before it became `buddy-cli`. Remove the old one, then [install](../README.md#install) again. Your data stays.
+
+```sh
+cargo uninstall buddy
+```
+
+**The mod or a checkout cannot be updated.** The repository was [converted](decisions/013-sha-1-objects.md) on 2026-12-25, and copies from before that belong to the old one. Clone a checkout again. For the mod, remove the marketplace and add it again, once:
+
+```sh
+claude plugin marketplace remove buddy
+claude plugin marketplace add JinyangWang27/buddy
+claude plugin install buddy@buddy
+```
+
+This resets what the mod saved, such as its options and whether the band or its picture is hidden. Buddy's own data is not touched.

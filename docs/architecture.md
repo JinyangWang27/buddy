@@ -1,6 +1,6 @@
 # Architecture
 
-Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `buddy frames`, `buddy open`, `buddy level` and `buddy status` read them, and no service runs in between. If [sync](sync.md) is set up, hooks and views start short background runs of `buddy sync`, which exchange copies of the logs with other devices. If the [strip](agent-integration.md#the-strip) is on, hooks also start short runs that open `buddy watch` beside a session. A [mod](agent-integration.md#inside-claude-code) draws what `buddy frames` sends inside Claude Code and calls `buddy open`. [`buddy connect`](agent-integration.md#set-it-up) adds the hooks to the settings of a host, and takes no part after that.
+Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `buddy frames`, `buddy open`, `buddy level` and `buddy status` read them, and no service runs in between. If [sync](sync.md) is set up, hooks and views start short background runs of `buddy sync`, which exchange copies of the logs with other devices. If the [strip](agent-integration.md#the-strip) is on, hooks also start short runs that open `buddy watch` beside a session. A [mod](agent-integration.md#inside-claude-code), a plugin that draws inside Claude Code, shows what `buddy frames` sends and calls `buddy open`. [`buddy connect`](agent-integration.md#set-it-up) adds the hooks to the settings of a host, and takes no part after that.
 
 ```mermaid
 flowchart LR
@@ -179,11 +179,11 @@ SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its termi
 
 ## Opening once
 
-`buddy open` reads the logs, opens what Enter would open in `buddy watch`, waits for the jump and writes [one JSON object](agent-integration.md#open-from-a-program). `State::next` in `events` decides what comes next, and `open_next` in `open` records it and finds the pane, for both commands. They differ in what they remember. `buddy watch` knows which text is on screen. `buddy open` is told by its options.
+`buddy open` reads the logs, opens what Enter would open in `buddy watch`, waits for the jump and writes [one JSON object](integration-reference.md#open-from-a-program). `State::next` in `events` decides what comes next, and `open_next` in `open` records it and finds the pane, for both commands. They differ in what they remember. `buddy watch` knows which text is on screen. `buddy open` is told by its options.
 
 ## The stream
 
-`buddy frames` looks at the event logs every 250 ms like `buddy watch`, and at the pet every 125 ms. It writes a line only when one of them changed. The [format](agent-integration.md#the-stream) is versioned. A [pet of your own](agent-integration.md#your-own-pet) is read once at the start, and each of its pictures is sent once. The command opens no bottles and writes no files. If sync is set up, it starts [background syncs](sync.md#syncing-by-itself), which do write.
+`buddy frames` looks at the event logs every 250 ms like `buddy watch`, and at the pet every 125 ms. It writes a line only when one of them changed. The [format](integration-reference.md#the-stream) is versioned. A [pet of your own](agent-integration.md#your-own-pet) is read once at the start, and each of its pictures is sent once. The command opens no bottles and writes no files. If sync is set up, it starts [background syncs](sync.md#syncing-by-itself), which do write.
 
 It runs for as long as someone reads. It ends with success when:
 
@@ -202,11 +202,11 @@ Nothing in this section is implemented. It applies once [skills](skills.md) exis
 3. On success, record a uniquely keyed completion and apply its progression once.
 4. Report earned XP only after the record is durable. Retry only transient accounting failures within this process, using the same execution ID and a bounded retry budget. Never repeat the skill during retries. On a permanent error or exhausted budget, return `progression_unconfirmed` (nonzero CLI exit or MCP tool error) explaining that the skill produced a result but the award could not be confirmed. After exit there is no accounting retry. A new invocation starts new work.
 
-The journal prevents duplicate awards. It cannot guarantee exactly-once execution of an external side effect. The first skill is read-only. Future mutating tools need their own retry and reconciliation policies.
+The unique execution ID prevents duplicate awards. It cannot guarantee exactly-once execution of an external side effect. The first skill is read-only. Future mutating tools need their own retry and reconciliation policies.
 
 An MCP process lives for its client connection. No always-on service is required.
 
-## Proposed decisions
+## Decisions
 
 - [001 — Rust and terminal interfaces](decisions/001-rust.md)
 - [002 — Local-first storage](decisions/002-local-first-storage.md)

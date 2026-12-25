@@ -1,6 +1,6 @@
 # 004 — Per-device event logs
 
-**Status** Proposed, XP accounting settled by [010](010-xp-from-the-event-logs.md)
+**Status** Accepted, XP accounting settled by [010](010-xp-from-the-event-logs.md)
 
 > XP is now worked out from these logs, and duplicate event IDs count once. Nothing about awards is stored.
 
@@ -11,7 +11,7 @@ Each device appends events to its own file, `events/<device-id>.jsonl`. These fi
 ## Merge rules
 
 - Duplicate event IDs count once.
-- Skip malformed lines and unknown schema versions. Ignore a final line without a line break until it is complete.
+- Skip malformed lines and unknown schema versions. Commands [say so](../domain-model.md#what-cannot-be-read) if a line is damaged. Ignore a final line without a line break until it is complete.
 - All events of a session come from one device. Order them by their position in that device's file.
 - Never compare clocks across devices to order events. Clocks only decide freshness and expiry, against the local clock. Choosing which bottle comes first compares the times in the events and changes no state.
 - There is one exception. Which of several Buddies counts, and which of its names, is decided by the times of the hatches and renames, see [decision 011](011-identity-from-the-event-logs.md).
@@ -20,7 +20,7 @@ Each device appends events to its own file, `events/<device-id>.jsonl`. These fi
 
 ## What never leaves the device
 
-`events/` is the only directory that may be synchronized. The device ID file, terminal panes, full paths, grants, credentials and running processes stay local. Events hold no prompts, notification text, tool names or tool input.
+Only copies of the logs in `events/` may leave the device, see [decision 007](007-sync-transports.md#copies-not-the-directory). The device ID file, terminal panes, full paths, grants, credentials and running processes stay local. Events hold no prompts, notification text, tool names or tool input.
 
 ## Consequences
 

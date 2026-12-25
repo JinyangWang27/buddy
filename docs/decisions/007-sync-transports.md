@@ -1,6 +1,6 @@
 # 007 — Transports exchange copies, git keeps one commit per device
 
-**Status** Proposed, sending revised by [014](014-a-sent-log-only-grows.md)
+**Status** Accepted, sending revised by [014](014-a-sent-log-only-grows.md)
 
 The first [transport](../sync.md) is a private git repository. A synced folder, iroh and others should be able to follow without new rules.
 

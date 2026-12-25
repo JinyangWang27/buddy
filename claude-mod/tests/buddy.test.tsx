@@ -325,10 +325,10 @@ describe('the band', () => {
         origin: { kind: 'composer' },
         presentation: { isFullscreen: true, columns: 100 },
       })
-    expect((await toggle()).text).toBe('Buddy is hidden above the prompt.')
+    expect((await toggle()).text).toBe('Buddy is hidden above the prompt. /pet-band shows it again.')
     expect(await wordsOf(ui)).toEqual([])
     expect(saved).toEqual({ isBandOff: true })
-    expect((await toggle()).text).toBe('Buddy is shown above the prompt.')
+    expect((await toggle()).text).toBe('Buddy is shown above the prompt. /pet-band hides it.')
     expect(await ui.find({ type: 'Raster' })).toBeDefined()
     await ui.unmount()
   })
@@ -411,7 +411,7 @@ describe('the band', () => {
 
     // Meanwhile the user hides the band here and shows it again.
     await toggle()
-    expect((await toggle()).text).toBe('Buddy is shown above the prompt.')
+    expect((await toggle()).text).toBe('Buddy is shown above the prompt. /pet-band hides it.')
     expect(saved.isBandOff).toBe(false)
     answer()
     await clock.settle()

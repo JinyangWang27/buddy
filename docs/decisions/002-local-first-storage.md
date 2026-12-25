@@ -1,6 +1,6 @@
 # 002 — Device-local SQLite and an event journal
 
-**Status** Proposed, storage revised by [004](004-event-logs.md)
+**Status** Superseded by [004](004-event-logs.md)
 
 > Per-device event logs are now the source of truth. SQLite is at most a local cache derived from them, and [XP](010-xp-from-the-event-logs.md) is worked out from the logs too.
 

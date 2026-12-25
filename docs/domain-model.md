@@ -152,4 +152,4 @@ A past day with 1 to 99 finished turns leaves a scallop, and one with 100 or mor
 
 The pet owns learned abilities and mastery. The device owns installed implementations, credentials, paths and grants. A learned skill may be unavailable on another machine.
 
-Use stable IDs independent of display names, timestamps and paths. Keep execution results separate from journal metadata. Project memory and autonomous tasks are future concepts.
+Use stable IDs independent of display names, timestamps and paths. Keep execution results out of the event logs. Project memory and autonomous tasks are future concepts.

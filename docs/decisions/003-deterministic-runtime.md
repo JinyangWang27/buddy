@@ -2,6 +2,8 @@
 
 **Status** Proposed
 
+> No skill exists yet. The first one is now meant to be [test-failure extraction](../skills.md#first-skill) and not a Git summary.
+
 The first useful workflow should run without an inference subscription and give equivalent results through the CLI and MCP.
 
 Start with a bundled Git summary operation and deterministic progression rules. Route both interfaces through one authorization and execution path. Keep the MCP surface small and typed.

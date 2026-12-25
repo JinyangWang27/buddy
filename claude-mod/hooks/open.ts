@@ -1,4 +1,4 @@
-// Runs `buddy open` and puts its answer into words. docs/agent-integration.md has the format.
+// Runs `buddy open` and puts its answer into words. docs/integration-reference.md has the format.
 
 import type { EngineInterface } from 'claude-code'
 

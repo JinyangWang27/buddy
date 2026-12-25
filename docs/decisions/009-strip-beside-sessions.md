@@ -1,6 +1,6 @@
 # 009 — A strip that looks after itself
 
-**Status** Proposed
+**Status** Accepted
 
 Codex and other agents cannot draw a pet, so `buddy watch` should [open beside them](../agent-integration.md#the-strip) and go away with them. Something has to open it, know that it is there and close it.
 

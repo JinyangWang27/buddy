@@ -1,6 +1,6 @@
 # 008 — Hooks send, views receive
 
-**Status** Proposed
+**Status** Accepted
 
 [Sync](../sync.md#syncing-by-itself) should run without a command. Something has to start it.
 

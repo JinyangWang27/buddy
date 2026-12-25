@@ -1,0 +1,407 @@
+# Integration reference
+
+The exact events, files, commands and formats behind the [guide to Buddy with your coding agents](agent-integration.md), for contributors and for programs that talk to Buddy. Everything here is implemented, except what is under [Planned](#planned).
+
+## Claude Code hook
+
+Claude Code runs `buddy hook claude` and passes one JSON payload on stdin. Buddy appends at most one event to this device's log. The names below were checked against the [hooks reference](https://code.claude.com/docs/en/hooks) in December 2026.
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `UserPromptSubmit` | `working` | |
+| `PostToolUse` | `working` | Only when the session's state changes or its last `working` event is a minute old |
+| `PostToolUseFailure` | `working` | Same rule. A failed tool does not fire `PostToolUse`, so an approved command that fails would otherwise keep the Buddy waving. |
+| `Notification` | `needs_you` | Only for `permission_prompt`, `elicitation_dialog` and `elicitation_url_dialog` |
+| `Stop` | `finished` | |
+| `SessionEnd` | `ended` | |
+
+Everything else is ignored.
+
+The hook never writes to stdout, because Claude Code adds the stdout of some hooks to the conversation. It always exits 0, also for malformed input, an unknown host or an unwritable data directory, because exit code 2 blocks some actions. Diagnostics go to stderr.
+
+If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in the background after it recorded an event. It does not wait for it and says nothing about it. The background process holds none of the hook's pipes and has no terminal. If the [strip](agent-integration.md#the-strip) is on, the hook starts another such process that may open one. Without both, the hook starts nothing. The same goes for the [Codex hook](#codex-hook).
+
+Of the payload, Buddy uses `hook_event_name`, `session_id`, `notification_type` and the last part of `cwd`. [What is stored](agent-integration.md#what-is-stored) is the full list of what it keeps.
+
+### What connect changes
+
+[`buddy connect claude`](agent-integration.md#set-it-up) adds the entries [below](#by-hand), with a longer command: the full path of the `buddy` that you ran, and an end that keeps a missing binary from disturbing a session.
+
+```sh
+/Users/you/.cargo/bin/buddy hook claude 2>/dev/null || true
+```
+
+That end also hides Buddy's diagnostics. The path is the one the binary was started by. On macOS, a symbolic link in it stays. On Linux, the system resolves it, so after an update that moves the binary, run `buddy connect claude` again. A path with special characters is quoted.
+
+On Windows, which is [not supported yet](architecture.md#windows), the entry needs Git Bash, and the program may be called `buddy.exe`.
+
+**What counts as Buddy's own.** A hook of type `command`, on any event, whose command only runs a program with the file name `buddy` and exactly the arguments `hook claude`. It may end with `2>/dev/null || true`, written just like that. A path, quotes and variables such as `$HOME` in it are fine. Any other command around it, another redirection or a variable set in front makes it someone else's. Buddy leaves those alone and does not count them, so remove them first if they run Buddy. For the same reason, a binary under another name refuses to connect.
+
+- If one of Buddy's own entries has another command than the one above, `connect` changes the command in place. Its matcher, timeout and other fields stay.
+- `connect` adds an entry only to events that have none of Buddy's.
+- `disconnect` removes all of Buddy's own. It also removes a group, an event or the `hooks` object that this leaves empty. What was empty before stays. A file that `connect` created stays as `{}`.
+
+**What happens to the file**
+
+- All other settings and hooks stay, in their order. The file is written anew with one item per line, so short lists on one line are spread out. The preview says so. The indentation and the last line break stay as they were. Windows line breaks become plain ones, and characters written as `\u` codes may be written as themselves. Integers beyond 64 bits lose digits.
+- A file that is not valid JSON, for example one with comments, or whose `hooks` are laid out in another way, is refused and not touched. So is one in which a key appears twice in the same object, at any depth, because only one of the two would stay.
+- If the path is a symbolic link, the file it leads to changes and the link stays. The preview shows both. A link to a missing file is refused.
+- The file is replaced as a whole and keeps its permissions. The previous content goes to `settings.json.buddy-backup` beside the real file. There is one backup, so the next change replaces it.
+- If the file changes while the question is open, or its path then leads to another file, nothing is written.
+
+#### By hand
+
+You can also merge this into the settings file yourself. `buddy connect claude` recognizes these entries later.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "buddy hook claude", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "buddy hook claude", "timeout": 5 }] }
+    ],
+    "PostToolUseFailure": [
+      { "hooks": [{ "type": "command", "command": "buddy hook claude", "timeout": 5 }] }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog",
+        "hooks": [{ "type": "command", "command": "buddy hook claude", "timeout": 5 }]
+      }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "buddy hook claude", "timeout": 5 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "buddy hook claude" }] }
+    ]
+  }
+}
+```
+
+Use the full path to the binary if `buddy` is not on the `PATH` that Claude Code sees. Do not set `async`. Background hooks can finish out of order, and Buddy relies on the order of a session's events. `SessionEnd` keeps its default limit of 1.5 seconds. To remove Buddy, delete these entries or run `buddy disconnect claude`.
+
+### Subagents
+
+The hooks reference says that a subagent's tool calls fire the same `PostToolUse` hooks as the main conversation, with an added `agent_id`. Its examples show the parent's `session_id`, but it does not state this in words. Buddy ignores `agent_id`, so this activity counts as work of the parent session.
+
+- `SubagentStop` is not mapped. A subagent that finishes leaves no bottle.
+- While one subagent waits for permission, a tool call finished by another clears the waving too early. Parallel tool calls in the main conversation can do the same.
+- A background subagent that calls a tool after `Stop` removes the finished bottle and marks the session as working. The reference says that its report starts a new turn in the parent session, which should then end with another `Stop`.
+
+## Codex hook
+
+Codex runs `buddy hook codex` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `codex · project · device`. Codex has no way to draw in its own interface, so nothing is shown there. The [strip](agent-integration.md#the-strip) shows the pet beside it.
+
+The events and fields follow the [Codex hooks page](https://learn.chatgpt.com/docs/hooks), read in December 2026, and the source of Codex 0.179.0. In the source of 0.180.0, nothing about hooks that Buddy relies on is different.
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `UserPromptSubmit` | `working` | |
+| `PostToolUse` | `working` | Under the same rule as for Claude Code. Shell commands that fail fire it too. |
+| `PermissionRequest` | `needs_you` | Fires right before Codex asks for approval |
+| `PreToolUse` | `needs_you` | Only for the tool `request_user_input`, with which Codex asks a question and waits. The name comes from the source, the page does not list it. |
+| `Stop` | `finished` | |
+| `Interrupt` | `ended` | The user stopped the turn. The session neither works nor waits, and there is nothing to read. The next prompt sets it to work again. |
+| `SessionEnd` | `ended` | |
+
+Everything else is ignored, also `SubagentStop`. The `notify` setting of Codex is not used, because it only reports the end of a turn.
+
+**Buddy never decides anything.** A hook on `PermissionRequest` or `PreToolUse` could approve or deny through its stdout, or deny with exit code 2. By the page, a hook that exits 0 without output succeeds and Codex continues, and a request that no hook decides goes to the normal approval prompt. The source of 0.179.0 treats empty output with exit 0 as no decision for all seven events.
+
+Of the payload, Buddy uses `hook_event_name`, `session_id`, `tool_name` and the last part of `cwd`. It only compares `tool_name` and does not store it.
+
+### Trust in Codex
+
+[`buddy connect codex`](agent-integration.md#add-the-codex-hooks) follows [the same rules for the file](#what-connect-changes). Codex runs a hook only after the user has trusted it:
+
+- By the source of 0.179.0, Codex stores a hash of each trusted hook under the path of its file, its event and its place in the list. The hash covers the command, so an entry that `connect` changes, for example to another path, has to be trusted again. The preview says so before the question.
+- `connect` adds its entries at the end of an event's list, so hooks of others keep their place and their trust.
+- `disconnect` closes the gap that its entries leave. If a hook of someone else comes after one of them, it moves up, and Codex may skip it until you trust it again. The preview names the events.
+- Trust for removed entries stays in `config.toml`. If the same entries come back to the same place, Codex still trusts them.
+
+#### Codex hooks by hand
+
+You can also merge this into the file yourself. `buddy connect codex` recognizes these entries later.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codex", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codex", "timeout": 5 }] }
+    ],
+    "PermissionRequest": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codex", "timeout": 5 }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^request_user_input$",
+        "hooks": [{ "type": "command", "command": "buddy hook codex", "timeout": 5 }]
+      }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codex", "timeout": 5 }] }
+    ],
+    "Interrupt": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codex", "timeout": 3 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codex", "timeout": 3 }] }
+    ]
+  }
+}
+```
+
+Then [trust them](agent-integration.md#add-the-codex-hooks) when Codex asks, or in `/hooks`. Codex skips them until then, and again after every change to an entry. `Interrupt` and `SessionEnd` allow three seconds at most. As with Claude Code, do not set `async`, and use the full path if Codex does not find `buddy`. To remove Buddy, delete these entries or run `buddy disconnect codex`.
+
+### How the pane of a Codex session is found
+
+[The guide](agent-integration.md#the-pane-of-a-codex-session) says what to expect. This is how it works.
+
+By default, interactive Codex sessions share a background server, which also runs their hooks. The server keeps the environment of the terminal that started it, so all [variables of the terminal](#the-jump), also `TERM_PROGRAM`, may belong to the pane of another session. Codex users have reported this in [48500](https://github.com/openai/codex/issues/48500) and [67297](https://github.com/openai/codex/issues/67297). A jump to the wrong session is worse than none.
+
+So the hook asks `ps` whether the process that started it has a terminal. If it has, Codex runs in a process of its own and the hook's variables count as they do for Claude Code. That is so for `codex exec` in a terminal and for `codex --no-daemon`, or for every session with `daemon_auto_start = false` under `[features]` in `config.toml`.
+
+The server has no terminal, and nothing in the payload leads to one. **Then the pane is that of the one Codex process in the session's folder.** Buddy looks at your own processes that are called `codex`, have a terminal and are not the server. If exactly one of them has the `cwd` of the payload as its working directory, its pane is recorded and marked as `inferred`. The strip and the jump use it like any other. `buddy open` then says `"inferred": true`.
+
+With none or several in the folder, or with anything in doubt, for example a Codex process whose folder cannot be resolved, no pane is recorded, and opening the bottle only shows the text.
+
+- On macOS it runs `ps` and `lsof`, on Linux `ps`, and it reads `/proc`. On other systems no pane is found.
+- Of the environment of the one process that was found, only the variables in [this table](#the-jump), `TERM_PROGRAM` and, for the strip, `CMUX_WORKSPACE_ID` are taken. Everything else is dropped at once. It is never stored, logged or shown.
+- `ps` on macOS writes the arguments and the environment into one line, joined by spaces. Buddy takes off the arguments, which it asks for separately. A variable counts only if its name starts exactly one word, and its value ends before the next word that looks like `NAME=`. If a name occurs twice, if another word with a `=` follows the value, or if the value holds a backslash, which `ps` uses for characters it cannot show, there is no pane.
+- **A text in another variable can pass for a pane on macOS.** `ps` does not show where a value ends. With `NOTE=use TMUX_PANE=%3 TMUX=/tmp/default,7,0`, Buddy takes the last two for variables. This needs three things at once: the Codex process has none of the real variables for that terminal, its `TERM_PROGRAM` is not set or names that terminal, and the value of some other variable contains such a text after a space. The jump and the strip then go to the pane that the text names.
+- For the same reason, a socket path that contains a space and then something like `b=` is cut short on macOS. The jump then fails.
+- The server is the process whose first argument is `app-server`, alone or followed by an option. If other words follow, it may be a prompt that begins with that word, since `ps` on macOS does not show where an argument ends. Then, and if the word stands anywhere else, that process is in doubt and no pane is recorded.
+- With more than eight Codex processes in terminals, none is looked at.
+- **The event is written first and never waits for this**, also if Codex has a terminal of its own. So if the session ends while the hook still looks, the end is the later event and the session stays ended. Before the event, an older pane of the session is removed. Finding the pane usually takes about 0.15 seconds. A view that opens the bottle in between shows only the text, never the older pane. The search is left out when the session ends.
+- **After one second, the hook goes on without a pane**, whatever the search is waiting for, for example a folder on a network drive that does not answer. The search runs on a thread that only reads, and ends with the hook.
+- **A later hook of the same session wins.** Each hook puts an ID on record before it asks `ps` anything, also if Codex has a terminal of its own. The pane it finds counts only if that ID is still there and the session has not ended. So a slow hook cannot bring back the pane of a session that has ended or moved meanwhile, and opens no strip for it. A search without a result removes its own ID and nothing else.
+
+## The jump
+
+[The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.
+
+With each event it records, the hook also notes the terminal pane it runs in. It reads these environment variables and no others for this:
+
+| Terminal | `TERM_PROGRAM` | Variables | Recorded |
+| --- | --- | --- | --- |
+| tmux | `tmux` | `TMUX_PANE`, `TMUX` | Pane ID and socket path |
+| Rex | `rex` | `REX_BLOCK`, `REX_SERVER` | Block ID and server address |
+| cmux | `ghostty` | `CMUX_SURFACE_ID`, `CMUX_SOCKET_PATH` | Surface ID and socket path, if there is one |
+
+**Only the innermost terminal counts.** A program started from a terminal inherits its variables, also if it is a terminal or an editor itself. cmux started from a Rex pane hands `REX_BLOCK` to all its tabs. But each terminal sets `TERM_PROGRAM` anew. So the variables of a terminal count only if `TERM_PROGRAM` has exactly the value in its row. With any other value, such as `vscode`, `zed`, `Apple_Terminal` or `iTerm.app`, no pane is recorded, whatever else is set. cmux says `ghostty` because it draws with Ghostty. A window of Ghostty itself has no `CMUX_SURFACE_ID` and records nothing.
+
+- tmux inside Rex or cmux says `tmux`, so the tmux pane is recorded. Without a valid `TMUX_PANE`, nothing is.
+- If `TERM_PROGRAM` is not set, the first terminal in the table whose first variable is set counts. Set to an empty value or to something that is not text, it names no terminal in the table, and no pane is recorded. tmux usually runs inside another terminal, and a Rex server started from a cmux terminal keeps the variables of cmux.
+- If the values of the terminal that counts do not have the expected shape, no other one is tried, because it would be the wrong pane.
+
+Elsewhere, or when a value does not have the expected shape, nothing is recorded and an older entry of the session is removed. A pane that cannot be recorded never costs the event. Codex sessions have [a condition of their own](#how-the-pane-of-a-codex-session-is-found).
+
+The record is `panes.json` in the [data directory](architecture.md#data-directory), outside `events/`, and **never syncs**. It keeps the 200 sessions with the latest events. A pane that was [found by the folder of a Codex session](agent-integration.md#the-pane-of-a-codex-session) has the field `inferred`. While a hook looks for the pane of a Codex session, the session's entry holds only an ID named `search`. It stays only if the hook was stopped, and never takes the place of a pane.
+
+Opening a bottle looks up its host and session ID there, but only if the bottle's device is this one. Files in `events/` may come from other devices, so nothing in them becomes a command, an argument or a path. They can only select a pane this device recorded itself. Its shape is checked again before use, and the commands run without a shell:
+
+```sh
+tmux -S SOCKET switch-client -t PANE
+
+rex -S SERVER --autostart=false focus -s BLOCK BLOCK
+rex -S SERVER --autostart=false session inspect BLOCK --json
+rex -S SERVER --autostart=false do session.select session_id=SESSION
+
+cmux --socket SOCKET focus-panel --panel SURFACE
+```
+
+`rex focus` moves the focus within the session that holds the block. The other two bring that session to the front of the app. `SESSION` is the ID that the second command returns.
+
+A surface is a tab in a pane of cmux, which `focus-panel` calls a panel. This one command also selects its workspace and brings the app to the front. By the source of cmux, that includes the right window. `SURFACE` is a UUID. By the documentation of cmux, it stays the same when the surface moves to another pane, workspace or window. It changes when cmux is quit and opened again. Short names like `surface:4` are never recorded. Without a recorded socket, `--socket` is left out and cmux looks for its default one.
+
+Their output is discarded and they are stopped after five seconds. If the program is missing or fails, only the text appears. In `buddy watch` they run in the background. Pressing Enter for another session, or when it shows that nothing is waiting, stops a jump that is still running, and so does leaving the view, also by a signal or by closing its pane. Enter that only dismisses the text of the last bottle leaves its jump alone, because the user asked for it. If the bottle cannot be opened, the error appears and no jump follows.
+
+The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manual. For cmux, its public documentation and source at that version were read too.
+
+- For Rex, Buddy runs `rex` from the `PATH`, else the one below your home directory that Rex keeps there: on macOS `~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`, elsewhere `~/.local/bin/rex`, where [its install script](https://www.superlogical.com/rex/docs/linux/installation) puts it with `--user`. On macOS, Rex puts its command on the `PATH` of its own terminals only. Buddy does not use `REX_BIN_DIR`, and no recorded pane decides which program runs. A file on the `PATH` counts only if you may start it, and the one below the home directory only if that directory is an absolute path.
+- For cmux, Buddy runs `cmux` from the `PATH`, else `/Applications/cmux.app/Contents/Resources/bin/cmux`. cmux puts its command on the `PATH` of its own terminals only.
+- If cmux is not running or the surface is gone, its command fails and only the text appears. Buddy never starts cmux.
+- `REX_SERVER` can name a server on another machine. For the strip, Buddy would have to be at the same path there.
+
+## Open from a program
+
+`buddy open` does once what Enter does in `buddy watch`. It waits for the jump, writes one JSON object to stdout and ends. The [mod](agent-integration.md#open-a-bottle) uses it.
+
+| Option | Meaning |
+| --- | --- |
+| `--from=ID` | The Claude Code session it is called from. Its own finished bottle is left out, as in [the stream](#the-stream), and one that waits opens without a jump. With every bottle opened, the sessions that wait after it come first. |
+| `--after=ID` | The `id` of the last answer. With every bottle opened, the next session that waits follows. While there are bottles, it changes nothing. |
+
+Both take a UUID and nothing else. They are only compared with what the logs hold.
+
+| Field | Meaning |
+| --- | --- |
+| `v` | Version of the answer, currently 1 |
+| `type` | `opened` for a bottle, `waiting` for a session that still waits after its bottle was opened, or `nothing` |
+| `lines` | The text from complete to shortest. Not with `nothing`. |
+| `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane. Not with `nothing`. |
+| `terminal` | `rex`, `tmux` or `cmux`, only after a jump that is `done` or `failed` |
+| `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
+| `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
+| `working` | Sessions that work, only with `nothing` |
+
+- `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
+- If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
+- If the bottle cannot be opened, nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
+- SIGINT, SIGTERM and SIGHUP stop a jump that is still running.
+- Two calls at the same moment may both open the same bottle. Both then show it and go to the same pane, and the second `opened` event changes nothing.
+
+## The commands of the strip
+
+[The guide](agent-integration.md#the-strip) says when a strip opens and closes. [Decision 009](decisions/009-strip-beside-sessions.md) explains the design.
+
+The hook only starts a process in the background and does not wait for it. That process runs the commands of the terminal, without a shell and for five seconds at most in total.
+
+In Rex, the strip repeats the first two to look at its window.
+
+```sh
+rex -S SERVER --autostart=false block inspect -s BLOCK BLOCK --json
+rex -S SERVER --autostart=false block ls -s BLOCK -w WINDOW --json
+rex -S SERVER --autostart=false block call -s BLOCK -b BLOCK size
+rex -S SERVER --autostart=false split -s BLOCK -b BLOCK --split=below --focus=false --shell=none --ratio=PERCENT "--label=buddy strip" --env BUDDY_HOME=DIR --env PATH --env SSH_AUTH_SOCK --json -- /path/to/buddy watch --strip
+```
+
+In cmux, the strip repeats the first one. `WORKSPACE` is `CMUX_WORKSPACE_ID`, which the process and the strip read from their own environment. The hook gives the process the variables of the recorded pane and removes those of other terminals. It has to be a UUID, like every ID below.
+
+```sh
+cmux --socket SOCKET --json --id-format uuids list-panes --workspace WORKSPACE
+cmux --socket SOCKET --json --id-format uuids new-split down --workspace WORKSPACE --surface SURFACE --command LINE --focus false
+```
+
+cmux types `LINE` into the login shell of the new pane:
+
+```sh
+exec /usr/bin/env BUDDY_HOME=DIR /path/to/buddy watch --strip
+```
+
+`exec` replaces the shell, so the pane closes when the strip ends, and Buddy needs no command to close it. zsh, bash and fish read the line alike. A path with other characters than letters, digits and a few signs is put in single quotes, as `buddy connect` does. No strip opens if a path holds a backslash or a control character, because fish reads the first differently and the second would be a key, or if the line is longer than 1000 bytes.
+
+In Rex, a strip is recognized by its label or by its block ID in `strips.json`, so you may rename it. In cmux, only the surface ID in `strips.json` tells. What the terminal answers is checked. A list of blocks or panes counts only if every ID in it has the expected shape and the one that was asked about is among them. In cmux, it also has to name the workspace. Otherwise nothing changes until the next event or look. Only an ID with the expected shape becomes an argument.
+
+### The height in cmux
+
+cmux always splits a pane in half. So the strip sets its height itself, after it has looked at its workspace:
+
+```sh
+cmux --socket SOCKET resize-pane --pane PANE_ABOVE --workspace WORKSPACE -D --amount POINTS
+```
+
+- The list of panes tells the height of the strip in points, and its own terminal tells the rows. That gives the height of a row. The strip keeps nine of them, because the padding takes part of the height, or 40 percent of both panes if that is less. The pane above gets the rest.
+- If there is less than one row to give, nothing happens. After it worked once, the strip never does it again, so a height you choose stays.
+- While the workspace is not on screen, all heights are 0. The strip then waits until it is.
+- If no pane of the same width lies right above, or the command fails, the strip tries again with its next look, three times in all. Then it keeps its height.
+
+### Access to cmux
+
+[By default](agent-integration.md#cmux-from-outside), cmux only accepts commands from processes started in its own terminals. The strip is one. The process that the hook starts was started by one, but has left its terminal. cmux 0.65.2 accepts it, because it inherits `CMUX_SOCKET_CAPABILITY` from the terminal. So the strip needs no setting in cmux. Should cmux refuse it, no strip opens, nothing is said, and the next event tries again.
+
+For a Codex session in the shared server, the workspace is the `CMUX_WORKSPACE_ID` of the Codex process that was found. Without one, the pane is recorded for the jump and no strip opens. Buddy does not take `CMUX_SOCKET_CAPABILITY` from that process, because it is a key. So in the default mode, cmux probably refuses the strip, unless the server was itself started in a terminal of cmux.
+
+## The mod
+
+### The stream
+
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `level` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+
+| Type | Field | Meaning |
+| --- | --- | --- |
+| `frame` | `width`, `height` | Size in pixels, currently 20 by 16 |
+| | `pixels` | Base64 of four bytes per pixel, red, green, blue and alpha, row by row from the top. Alpha is 255, or 0 where nothing is drawn. |
+| `picture` | `id` | Number of a picture to keep. Each is sent once, right before it is first shown. Only for a [pet of your own](agent-integration.md#your-own-pet). |
+| | `width`, `height` | At most 192 by 208. All pictures of a stream have the same size. |
+| | `pixels` | As in a frame, with any alpha |
+| `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
+| `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. |
+| `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
+| `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. No field tells of a [nap](domain-model.md#napping), only the pictures show it. |
+| | `working` | Sessions that work |
+| | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
+| | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
+| `level` | `level`, `xp` | The [level](progression.md) and the total XP |
+| | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
+| | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
+
+The first `level`, and before it `buddy` if there is one, come before the first `state`. Its number fields have the names that `buddy level --json` uses.
+
+Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest.
+
+**Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
+
+Without `--species` and a [pet of your own](agent-integration.md#your-own-pet), the frames show the species of the hatched Buddy. A hatch that arrives while the stream runs, as with a [sync](sync.md#syncing-by-itself), changes the name and the frames at the next look at the logs, within about 0.4 seconds. A rename changes the name in the same way, and with it the band and the title of an open pane. The mod checks the name again: it removes control characters and those that turn the direction of text, and keeps at most 32 characters.
+
+### What the mod reads
+
+The mod reads the stream, the answers of [`buddy open`](#open-from-a-program), the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
+
+The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer.
+
+### Lifecycle
+
+- Each Claude Code session that has a surface to draw on runs one child. `claude -p` runs none.
+- If part of the event logs cannot be read, the text beside the pet says `some logs unread`. Run `buddy status` to see which.
+- Without the binary on the `PATH`, the mod tries `~/.cargo/bin/buddy`.
+- If the child ends, cannot start, does not send a stream of version 1, or has not sent a picture and the state ten seconds after it started, a line of text says so. If there is no binary, the band says it for one minute and then shows nothing until Claude Code is started again, also after `/clear` or `/resume`, while `/pet` goes on saying why. The mod tries again after one second, then after twice as long each time, up to a minute.
+- The child [ends with its session](architecture.md#the-stream), also when Claude Code is killed.
+- When `/clear`, `/resume` or a branch puts another session in place of this one, the mod starts the child again with the new ID. The previous session is then one like any other, so its finished bottle appears.
+- With the picture hidden by `/pet-picture`, the child runs on, because the pane and the desktop app may need its pictures at any time. The band then gets no mosaic, no image and no repaint, and is redrawn only for news.
+- When repaints are refused because the drawing is off screen, the mod soon tries only one in eight. The same goes for finding out whether the terminal shows images.
+- `buddy open` runs only when asked, once at a time, with the program that sends the stream. The mod stops it after ten seconds.
+
+### Rows of a sprite sheet
+
+A [pet of your own](agent-integration.md#your-own-pet) shows the state of the sessions with these rows. [Decision 006](decisions/006-your-own-pet.md) explains the design.
+
+| Sessions | Row, counted from 0 | Pace |
+| --- | --- | --- |
+| One needs you | 6, waiting | 4 frames a second |
+| None does or works, and nothing has happened for 10 minutes | 0, idle, with "z"s | Holds the first frame. The second "z" comes and goes. |
+| None of these, and a finished bottle is unopened | 8, review | 2 frames a second |
+| None of these, and one works | 7, running | 4 frames a second |
+| None of these | 0, idle | Once at 4 frames a second, then 4 seconds of rest on the first frame |
+
+- What needs the user comes first, so a finished session hides that others work. The one-line form of the band still counts them. Beside the pet, the bottles take the lines, and the count of working sessions returns once they are opened.
+- A row without frames is replaced by the idle row. The other rows are not used. Buddy records no failures, so nothing selects the failed row.
+- Buddy knows no row for a [nap](domain-model.md#napping), so the pet holds still, with open eyes if it was drawn that way. Buddy adds a small "z" at its head and a larger one farther up and out, and changes nothing else about it. In `buddy watch` they are pixels of the beach. For the mod they are part of two more pictures, each sent once and only if it naps.
+- The head is the filled area in the upper third of the pet that is nearest to its middle. Thin parts such as feelers do not count, and a "z" may cover a bit of them. Where the picture or the pane ends close above the head, there is only the small "z", beside the head. If the pet fills its picture, that one covers a corner of it.
+- In `buddy watch`, the pet stands where a species does, drawn with the same half blocks. It gets up to 24 columns and 26 pixel rows, two to a row of text, and twice or more that where a species is also drawn larger. In a quiet pane it gets the full height, 16 pixel rows in a strip of 8 rows. It keeps its shape and the beach shows through its transparent parts. It is made smaller by averaging the pixels, so small details fade. It is made larger only by whole factors.
+
+### Pictures in the desktop app
+
+The mod enlarges small pictures before [the app](agent-integration.md#the-desktop-app) gets them, because the app smooths them. The types of the mod API (Claude Code 2.1.357) have no property that asks for sharp scaling.
+
+- It uses the largest whole factor that keeps the longer side within 240 pixels. Each pixel becomes a square with sharp edges. A species of 20 by 16 becomes 240 by 192. A pet of your own with a side of more than 120 pixels goes out as it is.
+- An image may have 2048 pixels a side, and all images of one drawing 2 MiB together.
+- The sizes in the band and the pane are constants in `claude-mod/hooks/cells.ts`.
+
+### Commands
+
+The mod registers `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`, and not `/buddy`. If another mod has taken one of these names, the pet is shown all the same.
+
+## Planned
+
+Nothing in this section is implemented.
+
+An MCP server gives typed access to status and learned [skills](skills.md) over stdio. Stdout is reserved for protocol messages.
+
+### MCP and workspace grants
+
+Start with no MCP access. During connection, the local user may approve individual worktree roots after seeing their canonical paths. Store each exact root and its permitted operations per connection in device-local settings outside repositories and outside `events/`. Only the local user can change grants. Neither agent requests nor repository files can grant access. Disconnect revokes the connection's grants.
+
+Require an absolute workspace root on each MCP call. Resolve it again and compare it with the current grant before inspecting the workspace. Reject missing, revoked, unresolvable or mismatched roots, including symlink escapes, neighboring directories and nested repositories. Bind inspection to the validated directory and fail closed if it changes or metadata points outside the grant. The first version may reject linked worktrees. Return `workspace_denied` without invoking the skill or awarding XP.
+
+Hooks cannot grant permissions or certify a successful skill execution.
+
+### Measuring delegation
+
+Compare direct agent execution with a Buddy call on identical fixture repositories using the same host, model, task and initial context. Include discovery, tool results and retries. Record answer correctness, input and output tokens, latency and any secondary inference separately. Report unavailable metrics as unknown. A shorter tool response alone does not establish total savings.

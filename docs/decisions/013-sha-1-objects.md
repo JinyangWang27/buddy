@@ -16,7 +16,7 @@ After the conversion, the update of the mod and `cargo install --git` worked.
 
 - Every commit has a new ID. Files and history are otherwise the same.
 - The old history and the pull requests #1 to #52 are in the archived repository `JinyangWang27/buddy-archive`. Numbers start again here, so a number in the message of a commit from before the conversion means a pull request there, also where GitHub links it to one here.
-- Copies of the old repository cannot be updated. Checkouts have to be cloned again, and the marketplace in Claude Code has to be [added again](../agent-integration.md#update-the-mod).
+- Copies of the old repository cannot be updated. Checkouts have to be cloned again, and the marketplace in Claude Code has to be [added again](../recovery.md#an-install-from-before-010).
 - CI fetches with git itself and would work with either format.
 
 The repository that a user [syncs](../sync.md) through is another one and not affected.

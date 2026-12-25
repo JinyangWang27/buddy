@@ -1,6 +1,6 @@
 # Sync
 
-**One transport exists: a git repository. Set it up once, then Buddy syncs by itself.** Tests cover two devices and one repository on the same disk. It has been tried with a private repository on GitHub and two Macs: an event of one arrived on the other within a minute, without a command on either.
+**One transport exists: a git repository. Set it up once, then Buddy syncs by itself.** Tests cover two devices and one repository on the same disk. Two real devices [have synced](tried-live.md#sync) as well.
 
 ## Use a git repository
 
@@ -24,7 +24,7 @@ Buddy runs your own `git`, version 2.31 or later, with your credential helper an
 
 Sync signs in as the device, the same from every session. A login in the environment of one terminal or agent session is therefore not passed on to git: `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`. The credential helper of `gh` prefers these, and a sync started from such a session would sign in as an account that may not see the repository, which GitHub reports as "not found". If such a variable is your only login, use an ssh address, or store a login with `gh auth login` or another credential helper.
 
-A failure of these commands is one line on stderr and exit code 1. A log that is refused is named on stderr by `buddy sync`, and the rest still syncs.
+A failure of these commands is one line on stderr and exit code 1. `buddy sync status` writes its answer to stdout also when it [ends with 1](#what-buddy-sync-status-shows). A log that is refused is named on stderr by `buddy sync`, and the rest still syncs.
 
 ## Syncing by itself
 
@@ -137,7 +137,7 @@ Each device has one branch, `device/<device-id>`. It holds one file, `events.jso
 ## Open questions
 
 - **Cost** Buddy [syncs by itself](#syncing-by-itself), every 30 seconds while a view runs. What does that cost in battery and in requests to the provider?
-- **Latency** How long does "needs you" take to reach another device? The sender starts at once, or three seconds after its last sync. A view on the receiving side looks every 30 seconds, and both syncs take their time. After failures it takes longer. This is still unmeasured between real devices. Is 30 seconds short enough?
+- **Latency** How long does "needs you" take to reach another device? The sender starts at once, or three seconds after its last sync. A view on the receiving side looks every 30 seconds, and both syncs take their time. After failures it takes longer. Between two real devices, one event took less than a minute. More has not been measured. Is 30 seconds short enough?
 - **Clock skew** Freshness compares the writer's time with the local clock. A device that runs ahead keeps its bottles too long, and one that runs behind loses them early. Sessions that work or wait on the device that runs ahead also count for too long, and while they count, the Buddy does not [nap](domain-model.md#napping). How much skew is common?
 - **Growth and compaction** Logs only grow, `buddy watch` reads them completely at start, and every changed log is sent as a whole. At 32 MiB, a device can no longer send. A device may only rewrite its own file, and other devices must accept the shorter one. IDs of opened bottles must survive as long as the bottles. The counts behind the [level](progression.md#what-follows-from-this) must be carried forward.
 - **Growth of the local repository** Every replaced commit leaves its objects in `sync/git` until git cleans up by itself. Running `buddy sync git <URL>` again starts it afresh. Is that enough now that every event can cause a sync? The remote keeps replaced commits for as long as its provider decides, so old events do not vanish at once.
