@@ -35,7 +35,7 @@ Hooks go on recording while the log is rebuilt. A hook must not hang, and no eve
 
 So whichever of the two comes last finds the event. If both do, it is in the log twice. The hook looks for the ID of the event and not for a replaced file, because Windows has no reliable sign of one.
 
-**An event that is there twice counts once**, where it came first. All folds read the logs through `in_order`, which sees to that, and so does the search for the last state of a session. The comparison before a send goes line by line, so a repeated line is a line like any other. The way back keeps the lines of the copy as they are, and adds no event the copy has.
+**An event that is there twice counts once**, where it came first. All folds read the logs through `in_order`, which sees to that, and so does the search for the last state of a session. The comparison before a send goes line by line, so a repeated line is a line like any other. That can hold back a log that lacks nothing, after somebody edited it by hand, and then [Buddy says so](../sync.md#lines-that-only-repeat-an-event). The way back keeps the lines of the copy as they are, and adds no event the copy has.
 
 ## Still one replaced commit
 

@@ -41,7 +41,8 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
         return say(&format!("{text} Nothing was changed."));
     }
     // An older hatch would win once it is back, and this one would count for nothing.
-    if let Some(why) = sync::held_back(&store) {
+    // Lines that only repeat an event hide none.
+    if let Some(why) = sync::held_back(&store).filter(|why| !why.is_only_repeats) {
         return Err(io::Error::other(maybe_there(
             why,
             store.known_device().as_deref(),
@@ -180,10 +181,12 @@ fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Ch
 
 fn find<'a>(store: &Store, logs: &'a Logs) -> io::Result<Buddy<'a>> {
     Buddy::find(logs).ok_or_else(|| {
-        io::Error::other(match sync::held_back(store) {
-            Some(why) => maybe_there(why, store.known_device().as_deref()),
-            None => "there is no Buddy yet, hatch one with `buddy hatch [NAME]`".into(),
-        })
+        io::Error::other(
+            match sync::held_back(store).filter(|why| !why.is_only_repeats) {
+                Some(why) => maybe_there(why, store.known_device().as_deref()),
+                None => "there is no Buddy yet, hatch one with `buddy hatch [NAME]`".into(),
+            },
+        )
     })
 }
 
@@ -267,7 +270,11 @@ struct Difference {
 impl From<HeldBack> for Difference {
     fn from(why: HeldBack) -> Self {
         Self {
-            kind: if why.differs() { "differs" } else { "lacks" },
+            kind: match why {
+                why if why.is_only_repeats => "repeats",
+                why if why.differs() => "differs",
+                _ => "lacks",
+            },
             is_copy_own: why.is_copy_own,
             counts: why.difference,
         }
@@ -374,7 +381,7 @@ fn describe(
             hatched(buddy.hatched, own, now),
             buddy.id
         ),
-        None if is_complete => match held_back {
+        None if is_complete => match held_back.filter(|why| !why.is_only_repeats) {
             Some(why) => format!("No Buddy here, but {}.\n{level}", maybe_there(why, own_id)),
             None => format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}"),
         },
@@ -382,8 +389,8 @@ fn describe(
     };
     // A loss is told where it matters, by the commands of sync and without a Buddy. Anything else may be the work
     // of somebody who has no business there.
-    let is_told = buddy.is_none() && is_complete;
-    let held_back = held_back.filter(|why| !why.is_loss() && !is_told);
+    let is_told = |why: &HeldBack| buddy.is_none() && is_complete && !why.is_only_repeats;
+    let held_back = held_back.filter(|why| !why.is_loss() && !is_told(why));
     let held_back =
         held_back.map(|why| format!("\nThis device's log was not sent: {}.", why.text(own_id)));
     text + &drawn + &held_back.unwrap_or_default()

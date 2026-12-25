@@ -60,12 +60,15 @@ pub struct HeldBack {
     /// Whether the copy is still the one that this device had its log compared with or sent last. `None` if
     /// nothing tells, for example because the last sync was that of an earlier version.
     pub is_copy_own: Option<bool>,
+    /// Whether the log here has every event of the copy as it is there, and the two only differ in lines that
+    /// repeat an event. No reader counts those, so nothing is lost on either side.
+    pub is_only_repeats: bool,
 }
 
 impl HeldBack {
     /// Whether events are missing here and nothing speaks for another reason than a loss on this device.
     pub fn is_loss(self) -> bool {
-        self.is_copy_own != Some(false) && !self.differs()
+        self.is_copy_own != Some(false) && !self.is_only_repeats && !self.differs()
     }
 
     /// Whether the two disagree about an event that both should know. A log that only lost some never does.
@@ -102,6 +105,13 @@ impl HeldBack {
                  `buddy sync restore`"
             );
         }
+        if self.is_only_repeats && self.is_copy_own != Some(false) {
+            return format!(
+                "the log here has every event of the repository's copy, but some are not there equally often. \
+                 Each counts once, so nothing is lost. `buddy sync restore` takes over the lines of the copy, and \
+                 then this log can be sent again. It keeps the log from before as {BACKUP}"
+            );
+        }
         let counts = self.counts();
         if self.is_copy_own == Some(true) {
             return format!(
@@ -127,6 +137,9 @@ impl HeldBack {
 
     /// For example `: 1 event with other content, 2 only there`.
     fn counts(self) -> String {
+        if self.is_only_repeats {
+            return ": the same events, but some not equally often".into();
+        }
         let Rewrite {
             gone,
             changed,
@@ -210,9 +223,11 @@ fn exchange(
         if !extends(&log, &copy, &own) {
             // Whatever else somebody put there is no event, and no reason to doubt the comparison.
             let copy = incoming_copy(&copy, &own);
+            let difference = rewritten(&log, &copy, &own);
             return Ok(Outgoing::HeldBack(HeldBack {
-                difference: rewritten(&log, &copy, &own).unwrap_or_default(),
+                difference: difference.unwrap_or_default(),
                 is_copy_own: status.knows(mark.as_ref()),
+                is_only_repeats: difference.is_none(),
             }));
         }
         // Whoever wrote it, this log has all of it.
@@ -221,7 +236,7 @@ fn exchange(
     // Either that was the one on its way, or it never arrived.
     status.sending = None;
     if log.is_empty() {
-        status.sent = 0;
+        status.saw(&log, &own);
         return Ok(Outgoing::Empty);
     }
     if log.len() as u64 > LARGEST_LOG {
@@ -234,7 +249,7 @@ fn exchange(
         status.sending = Some(mark);
         status.save(store)
     })?;
-    status.sent = count_of(&log, &own);
+    status.saw(&log, &own);
     if is_new {
         status.mark = status.sending.take();
         return Ok(Outgoing::Sent);
@@ -293,9 +308,15 @@ fn extends(log: &[u8], copy: &[u8], own: &str) -> bool {
     lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(fields)))
 }
 
-/// How many events of this device a log or a copy holds. Damaged lines and those of others are none.
-fn count_of(log: &[u8], own: &str) -> u64 {
-    lines_of(log, own).count() as u64
+/// How many events of this device a log or a copy holds, and in how many lines. Damaged lines and those of
+/// others are none.
+fn count_of(log: &[u8], own: &str) -> (u64, u64) {
+    let (mut events, mut lines) = (HashSet::new(), 0);
+    for (_, fields) in lines_of(log, own) {
+        lines += 1;
+        events.insert(key(&fields));
+    }
+    (events.len() as u64, lines)
 }
 
 /// A value in JSON. A text is what it says, however it is spelled, because readers take it that way too.
@@ -638,7 +659,8 @@ pub fn restore(store: &Store) -> io::Result<()> {
         let mut status = Status::load(store);
         status.belong_to(&own);
         status.hold(None);
-        (status.sent, status.mark) = (count_of(&copy, &own), mark.clone());
+        status.saw(&copy, &own);
+        status.mark = mark.clone();
         // One that never arrived, or the restore would not have found another.
         status.sending = None;
         status.save(store)
@@ -677,19 +699,31 @@ pub fn held_back(store: &Store) -> Option<HeldBack> {
     let status = Status::load(store);
     // No sync has looked at the copy since. How many events are missing only a comparison can tell, because new
     // ones may have come.
-    let is_shorter = || own_events(store).is_some_and(|count| count < status.sent);
-    status.held_back().or_else(|| {
-        is_shorter().then_some(HeldBack {
-            difference: Rewrite::default(),
-            is_copy_own: None,
+    let is_shorter = || {
+        own_events(store).is_some_and(|(events, lines)| match status.sent_events {
+            Some(sent) => events < sent,
+            None => lines < status.sent,
         })
-    })
+    };
+    let noticed = status.held_back();
+    // Repeated lines hide no loss that came after them, nor that the log cannot be found without its ID.
+    if let Some(why) = noticed.filter(|why| !why.is_only_repeats) {
+        return Some(why);
+    }
+    let is_lost = noticed.is_some() && store.known_device().is_none();
+    let lost = HeldBack {
+        difference: Rewrite::default(),
+        is_copy_own: None,
+        is_only_repeats: false,
+    };
+    (is_lost || is_shorter()).then_some(lost).or(noticed)
 }
 
-/// How many events this device's log holds now. `None` if it cannot be read, which is told elsewhere.
-fn own_events(store: &Store) -> Option<u64> {
+/// How many events this device's log holds now, and in how many lines. `None` if it cannot be read, which is
+/// told elsewhere.
+fn own_events(store: &Store) -> Option<(u64, u64)> {
     let Some(own) = store.known_device() else {
-        return Some(0);
+        return Some((0, 0));
     };
     Some(count_of(&store.read_log(&own).ok()?, &own))
 }
@@ -839,12 +873,16 @@ struct Status {
     /// neither, and what it held back counts as a loss.
     difference: Rewrite,
     is_copy_own: Option<bool>,
-    /// How many events of this device the other side was last seen to hold, all of which its log had too. That
+    is_only_repeats: bool,
+    /// How many lines with events of this device the other side was last seen to hold, all of which its log had too. That
     /// is known after a send, after finding the same there, or after comparing for a restore. A failure tells
     /// nothing new, for example a push that was refused because the copy had changed. No event ever leaves the
     /// log, so one with fewer has lost some, also if no sync has noticed yet. Bytes would not tell that,
     /// because the user may delete a damaged line. Another setup starts without a record.
     sent: u64,
+    /// The same without lines that repeat an event, because deleting one of those is no loss. Missing in the
+    /// record of an earlier version, and then `sent` has to do.
+    sent_events: Option<u64>,
     /// The mark of that copy, if the transport has marks. It changes together with `sent`, but only this one
     /// also changes when a copy was found that the log goes on from.
     mark: Option<String>,
@@ -882,7 +920,8 @@ impl Status {
     fn belong_to(&mut self, own: &str) {
         if self.device.as_deref().is_some_and(|device| device != own) {
             self.hold(None);
-            (self.sent, self.mark, self.sending) = (0, None, None);
+            (self.sent, self.sent_events) = (0, None);
+            (self.mark, self.sending) = (None, None);
         }
         self.device = Some(own.into());
     }
@@ -903,6 +942,7 @@ impl Status {
         self.is_held_back.then_some(HeldBack {
             difference: self.difference,
             is_copy_own: self.is_copy_own,
+            is_only_repeats: self.is_only_repeats,
         })
     }
 
@@ -910,6 +950,13 @@ impl Status {
         self.is_held_back = why.is_some();
         self.difference = why.map(|why| why.difference).unwrap_or_default();
         self.is_copy_own = why.and_then(|why| why.is_copy_own);
+        self.is_only_repeats = why.is_some_and(|why| why.is_only_repeats);
+    }
+
+    /// Remembers how much the other side holds.
+    fn saw(&mut self, copy: &[u8], own: &str) {
+        let (events, lines) = count_of(copy, own);
+        (self.sent, self.sent_events) = (lines, Some(events));
     }
 
     /// Remembers what a fault on this device kept out. What was known of a device stays only until its next
@@ -1191,6 +1238,7 @@ mod tests {
         Outgoing::HeldBack(HeldBack {
             difference,
             is_copy_own,
+            is_only_repeats: false,
         })
     }
 

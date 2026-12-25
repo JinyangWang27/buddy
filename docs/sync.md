@@ -131,18 +131,19 @@ If the message is longer and names possible causes, it is [another case](#a-copy
 - `buddy sync` ends with exit code 1, and `buddy sync status` says the same after a sync in the background. A hook says nothing and does not wait, as always.
 - The logs of other devices still arrive, as often as before.
 - What this device records stays in its own log until then.
-- `buddy status` and `buddy hatch` ask nobody else. They take events for lost if the last sync that worked held the log back, or if it holds fewer events now than the repository was last seen to hold. Damaged lines do not count, so deleting one is no loss. A send tells that, a look that finds the same there, and a restore. A sync that fails tells nothing new, and [setting up sync](#use-a-git-repository) starts without knowing anything. Without a Buddy, both then name the way out, and nothing hatches. The logs of other devices tell nothing about it, because each holds only the events of its own device.
+- `buddy status` and `buddy hatch` ask nobody else. They take events for lost if the last sync that worked held the log back, or if it holds fewer events now than the repository was last seen to hold. Damaged lines and those that repeat an event do not count, so deleting one is no loss. A send tells that, a look that finds the same there, and a restore. A sync that fails tells nothing new, and [setting up sync](#use-a-git-repository) starts without knowing anything. Without a Buddy, both then name the way out, and nothing hatches. The logs of other devices tell nothing about it, because each holds only the events of its own device.
 
 `buddy sync restore` puts the log together again: first every event of the copy, as it is there, then those that only this device has, in their order. An event that both have but that differs counts as in the copy. Like any sync, it refuses a repository with too many devices and a copy that is too large or cannot be read, and then the log stays as it was. The log from before is kept as `log-before-restore.jsonl` in the data directory, until the next time. Agents can go on working meanwhile, and [no event they record gets lost](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). Then it syncs, and the whole log is sent. If you stop it, for example with Ctrl-C, the log is as it was or fully restored, and it says which. [Decision 014](decisions/014-a-sent-log-only-grows.md) gives the reasons.
 
 ### A copy that is not what this device sent
 
-Buddy remembers which copy of its log it sent last, or found and could go on from. For git that is the ID of the commit. It stays in `sync-status.json` on this device, and is only ever compared. Together with what differs, it tells three cases apart. In all of them nothing is sent, and the log here stays as it is.
+Buddy remembers which copy of its log it sent last, or found and could go on from. For git that is the ID of the commit. It stays in `sync-status.json` on this device, and is only ever compared. Together with what differs, it tells four cases apart. In all of them nothing is sent, and the log here stays as it is.
 
 | The copy in the repository | What differs | What Buddy says |
 | --- | --- | --- |
 | Is the one from this device, or that is not known | Events are only there | [The log here lost them](#a-log-that-lost-something). Restore. |
 | Is the one from this device | Events have other content or another order, or some are only here among the others | The log here was changed since it was sent. A restore puts back what was sent. |
+| Is the one from this device, or that is not known | The events are the same, but some are not there equally often | [Nothing is lost](#lines-that-only-repeat-an-event). Restore. |
 | Is another one, or that is not known and more differs than events that are only there | Any of these | See below |
 
 ```text
@@ -157,6 +158,18 @@ buddy sync: the repository's copy of this device's log is not the one that was s
 - **The log here was edited**, if Buddy does not know whose copy it is. A restore takes the repository's version, and deleting the branch [keeps the one here](recovery.md#keep-the-log-as-it-is-here).
 
 A repository that went back to an older state is no cause on its own. The log here goes on from what it holds, so it is sent again without a message.
+
+#### Lines that only repeat an event
+
+An event that is in a log twice [counts once](#why-copying-files-is-safe). If somebody repeated a line in the log here, or took a repeated one out, no reader sees a difference. The [comparison](decisions/014-a-sent-log-only-grows.md) goes line by line all the same, so the log is held back:
+
+```text
+buddy sync: the log here has every event of the repository's copy, but some are not there equally often. Each counts once, so nothing is lost. `buddy sync restore` takes over the lines of the copy, and then this log can be sent again. It keeps the log from before as log-before-restore.jsonl
+```
+
+Buddy causes this in no known way: a line that a hook and a restore both saved comes after everything that was sent. Until the restore, new events stay on this device. It changes neither bottles nor XP. `buddy hatch` works meanwhile, because no Buddy can be missing.
+
+#### If it does not know whose copy it is
 
 **It does not always know.** Nothing is remembered before the first sync, after `buddy sync off` or `buddy sync git` with another address, before the first sync that worked after an update from a version without this, and if this device [has another ID](recovery.md#the-id-of-this-device-is-gone) than before. Then Buddy suspects nobody: events that are only in the repository count as a loss, also if somebody added them there. If another device [says that this log was rewritten](#a-log-that-was-rewritten), look before you restore.
 

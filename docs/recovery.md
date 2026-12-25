@@ -134,6 +134,7 @@ If you do want the shorter log, or changed it on purpose, there is no command fo
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
 | `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read), unless another device says that [this log was rewritten](sync.md#a-log-that-was-rewritten) |
+| `but some are not there equally often` | `buddy sync restore`. [Nothing is lost](sync.md#lines-that-only-repeat-an-event). |
 | `the ID of this device is gone` | [Write it back](#the-id-of-this-device-is-gone) |
 | `the log here was changed since this device sent it` | `buddy sync restore`, if you want back what was sent. Otherwise [keep the log as it is here](#keep-the-log-as-it-is-here). |
 | `the repository's copy of this device's log` … `Possible causes` | [Look for the cause first](sync.md#a-copy-that-is-not-what-this-device-sent). A restore takes the repository's version. |

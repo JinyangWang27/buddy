@@ -3349,6 +3349,105 @@ fn what_happened_to_the_log_here_is_told_as_that() {
     a.ok(&["sync", "status"]);
 }
 
+/// Readers count an event once, so a line that repeats one is neither a loss nor a change.
+#[test]
+fn lines_that_only_repeat_an_event_are_not_taken_for_a_loss() {
+    const REPEATS: &str =
+        "the log here has every event of the repository's copy, but some are not there equally";
+    for is_repeated_here in [true, false] {
+        let world = World::new();
+        let (a, b) = (world.device("a"), world.device("b"));
+        a.ask("one");
+        a.ask("two");
+        let path = a.log_path(&a.id());
+        let once = a.log(&a.id()).unwrap();
+        let first = once.split_inclusive('\n').next().unwrap();
+        // The second line with that ID says something else, and nobody counts that either.
+        let twice = first.to_string() + &first.replace("needs_you", "working") + &once;
+        let (here, there) = match is_repeated_here {
+            true => (&twice, &once),
+            false => (&once, &twice),
+        };
+        fs::write(&path, there).unwrap();
+        a.set_up();
+        b.set_up();
+        let seen = |device: &Device| (device.bottles(), device.ok(&["level"]));
+        let before = (seen(&a), seen(&b));
+
+        fs::write(&path, here).unwrap();
+        // Not before a sync noticed either.
+        assert_eq!(a.difference(), Value::Null);
+        a.ask("late");
+        let tip = world.tip(&a);
+        let why = a.why();
+        assert!(why.starts_with(REPEATS), "{why}");
+        assert_eq!(world.tip(&a), tip);
+        assert_eq!(a.difference(), json!(["repeats", true, 0, 0, 0, 0]));
+        let status = a.ok(&["status"]);
+        assert!(status.starts_with("No Buddy yet."), "{status}");
+        assert!(status.contains(&why), "{status}");
+
+        // A loss after that is one at once, and also for the next sync.
+        let whole = a.log(&a.id()).unwrap();
+        fs::write(&path, format!("{first}{first}{first}")).unwrap();
+        assert_eq!(a.difference(), json!(["lacks", null, 0, 0, 0, 0]));
+        let refused = a.run(&["hatch", "Momo"]);
+        assert_eq!(refused.status.code(), Some(1));
+        assert!(
+            String::from_utf8(refused.stderr)
+                .unwrap()
+                .contains("log lacks events")
+        );
+        assert!(a.why().contains("holds 1 event of this device"));
+        assert_eq!(a.difference(), json!(["lacks", true, 1, 0, 0, 0]));
+        fs::write(&path, &whole).unwrap();
+        assert!(a.why().starts_with(REPEATS));
+
+        // Without the ID, nothing tells that all events are here, also if none was ever sent.
+        let id = a.id();
+        let mut record = a.record();
+        (record["sent"], record["sent_events"]) = (json!(0), json!(0));
+        fs::write(a.home.join("sync-status.json"), record.to_string()).unwrap();
+        fs::remove_file(a.home.join("device-id")).unwrap();
+        assert_eq!(a.difference()[0], "lacks");
+        assert!(a.ok(&["status"]).contains("the ID of this device is gone"));
+        fs::write(a.home.join("device-id"), id).unwrap();
+
+        // The way out takes the lines of the copy, keeps what is new, and the next events leave again.
+        let late = whole.split_inclusive('\n').next_back().unwrap();
+        let counted = seen(&a);
+        a.ok(&["sync", "restore"]);
+        assert_eq!(
+            a.log(&a.id()).unwrap().lines().count(),
+            there.lines().count() + 1
+        );
+        assert!(a.log(&a.id()).unwrap().ends_with(late));
+        assert_eq!(seen(&a), counted);
+        assert_eq!(a.difference(), Value::Null);
+        assert_eq!(seen(&b), before.1);
+        a.ask("later");
+        assert!(a.ok(&["sync"]).contains("log was sent"));
+        b.ok(&["sync"]);
+        assert_eq!(b.rewritten(), [] as [Value; 0]);
+        assert_eq!(b.events(&a.id()).len(), a.events(&a.id()).len());
+
+        // No Buddy can be missing, so one may hatch.
+        let log = a.log(&a.id()).unwrap();
+        fs::write(&path, first.to_string() + &log).unwrap();
+        assert!(a.why().starts_with(REPEATS));
+        a.ok(&["hatch", "Momo"]);
+        a.settle();
+
+        // Somebody else repeated a line there. That is still not the copy from here.
+        a.ok(&["sync", "restore"]);
+        a.forge(&(first.to_string() + &a.log(&a.id()).unwrap()));
+        let why = a.why();
+        let counts = "the same events, but some not equally often. Possible causes: ";
+        assert!(why.starts_with(&format!("{NOT_OURS}{counts}")), "{why}");
+        assert_eq!(a.difference(), json!(["repeats", false, 0, 0, 0, 0]));
+    }
+}
+
 /// The first sync after an update knows no mark, and must not suspect anybody.
 #[test]
 fn after_an_update_a_loss_is_a_loss() {
