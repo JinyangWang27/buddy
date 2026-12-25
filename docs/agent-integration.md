@@ -211,7 +211,7 @@ The single quotes matter. With double quotes, the line is worked out once and ne
 
 ### In the status line of Claude Code
 
-Not tried yet. In `settings.json` of Claude Code:
+[Tried](tried-live.md#one-line) in Claude Code 2.1.358 on macOS. In `settings.json` of Claude Code:
 
 ```json
 {
