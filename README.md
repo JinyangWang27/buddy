@@ -1,5 +1,9 @@
 # Buddy
 
+[![crates.io](https://img.shields.io/crates/v/buddy-cli.svg)](https://crates.io/crates/buddy-cli)
+[![CI](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Buddy is a triage tool for people who run several coding agents at once, and it happens to be a pet. It lives inside Claude Code, or in a pane of its own, and shows you which Claude Code or Codex session is waiting for you.
 
 ![A green pixel-art sprout with closed eyes on a beach. Two sailing boats are out at sea and two bottles lie at the water's edge. Shells, a starfish and a small sandcastle are in the sand.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/beach.png)
