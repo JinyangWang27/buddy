@@ -218,3 +218,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [010 — XP from the event logs](decisions/010-xp-from-the-event-logs.md)
 - [011 — Identity from the event logs](decisions/011-identity-from-the-event-logs.md)
 - [012 — Local time from the time zone files](decisions/012-local-time.md)
+- [013 — SHA-1 objects in this repository](decisions/013-sha-1-objects.md)

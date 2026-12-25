@@ -27,7 +27,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      # git itself, as actions/checkout@v4 cannot fetch a repository with SHA-256 objects. The first fetch
+      # git itself, so that the workflow needs no action of others for it. The first fetch
       # is that of a clone, which takes the object format of the repository, whichever it has.
       - name: Check out
         shell: bash
