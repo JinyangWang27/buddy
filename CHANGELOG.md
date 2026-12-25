@@ -8,7 +8,7 @@ The first version.
 
 - `buddy watch` shows your Buddy on a beach. It waves while a Claude Code or Codex session needs you. Each session that waits or has finished sends a message in a bottle, and each one that works is a boat at sea.
 - Enter opens the most urgent bottle. In Rex, tmux and cmux, it also goes to the pane of that session, also if many sessions reported at the same moment.
-- `buddy connect claude` and `buddy connect codex` add the hooks this needs. They show every change and ask first. `buddy disconnect` removes them.
+- `buddy connect claude` and `buddy connect codex` add the hooks this needs. They show every change and ask first, and leave every other setting as it was written. `buddy disconnect` removes them.
 
 ### Where you work
 
