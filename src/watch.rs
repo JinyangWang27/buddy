@@ -27,7 +27,7 @@ use crate::pane::Jumper;
 use crate::progression::{Progress, Rises};
 use crate::species::Species;
 use crate::sprite::Sprite;
-use crate::store::{self, Reader, Store};
+use crate::store::{self, Gap, Reader, Store, tell_gaps};
 use crate::strip::Tending;
 use crate::sync::Receiving;
 
@@ -55,7 +55,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
         if !is_strip {
             explain(choose(Store::from_env().as_ref(), pet, species).why);
         }
-        return match write!(io::stdout(), "{}", report()) {
+        return match write!(io::stdout(), "{}", report(is_strip)) {
             // The reader left early, which is fine.
             Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
             result => result,
@@ -143,6 +143,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
     // On the view itself it would leave a mess. Nobody reads what a strip leaves behind.
     if !is_strip {
         explain(choice.why);
+        tell_gaps("watch", watch.gaps());
     }
     result
 }
@@ -228,12 +229,15 @@ fn is_quit(key: KeyEvent) -> bool {
 }
 
 /// Plain text for scripts and terminals without a live view. It opens nothing.
-fn report() -> String {
+fn report(is_strip: bool) -> String {
     let (mut state, mut own) = (State::default(), None);
     let mut name = DEFAULT_NAME.to_string();
     if let Some(store) = Store::from_env() {
         let mut reader = store.reader();
         reader.poll();
+        if !is_strip {
+            tell_gaps("watch", reader.gaps());
+        }
         state = State::fold(reader.logs());
         own = store.own_device();
         if let Some(buddy) = Buddy::find(reader.logs()) {
@@ -337,6 +341,10 @@ impl Watch {
             .update(&self.state.bottles(store::now()), arrival);
     }
 
+    fn gaps(&self) -> &[Gap] {
+        self.reader.as_ref().map_or(&[], Reader::gaps)
+    }
+
     /// Gives every session that works its boat, as far as there is `room`.
     fn moor(&mut self, room: usize) {
         self.moorings.update(self.state.at_work(store::now()), room);
@@ -359,6 +367,7 @@ impl Watch {
                     .risen
                     .is_some_and(|(level, until)| level == self.progress.level && t < until),
             }),
+            is_incomplete: !self.gaps().is_empty(),
             boats: self.moorings.boats(),
             journal: self.journal,
         }
@@ -379,6 +388,12 @@ impl Watch {
             Ok(Some(opened)) => opened.lines.clone(),
             Err(e) => vec![format!("could not open the bottle: {e}")],
             Ok(None) if reading => return,
+            // The bottle may be in what is missing.
+            Ok(None) if !self.gaps().is_empty() => vec![
+                "nothing waiting, but some logs cannot be read, see `buddy status`".into(),
+                "nothing waiting, but some logs unread".into(),
+                "some logs unread".into(),
+            ],
             Ok(None) => {
                 let calm = "nothing waiting".to_string();
                 match self.state.working(now) {

@@ -176,6 +176,7 @@ fn answer(from: Option<&str>, after: Option<&str>) -> io::Result<Answer> {
     };
     let mut reader = store.reader();
     reader.poll();
+    store::tell_gaps("open", reader.gaps());
     let mut state = State::fold(reader.logs());
     // Its user has just read that reply. It would often be the latest news, and lead nowhere.
     if let Some(session) = from

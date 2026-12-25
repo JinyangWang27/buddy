@@ -1438,6 +1438,62 @@ fn the_way_out_takes_nothing_from_a_repository_that_a_sync_refuses() {
     assert_eq!(a.sessions(), ["web", "late"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_log_that_cannot_be_read_is_neither_sent_nor_restored() {
+    use std::os::unix::fs::PermissionsExt;
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    a.ask("web");
+    a.set_up();
+    a.ask("api");
+    b.ask("other");
+    b.set_up();
+    let (path, log, tip) = (a.log_path(&a.id()), a.log(&a.id()), world.tip(&a));
+    let allow = |mode| fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o000);
+    for args in [&["sync"][..], &["sync", "restore"]] {
+        let errors = a.fails(args);
+        assert!(errors.contains("cannot read the event log"), "{errors}");
+    }
+    assert!(!a.run(&["sync", "status"]).status.success());
+    assert_eq!(world.tip(&a), tip);
+    // The logs of others still arrive.
+    assert!(a.log(&b.id()).is_some());
+    allow(0o644);
+    assert_eq!(a.log(&a.id()), log);
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+}
+
+#[test]
+fn a_damaged_line_stays_here_and_costs_no_event() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    let log = a.log(&a.id()).unwrap() + "{\"v\":1,\"id\":\"to\n";
+    fs::write(a.log_path(&a.id()), &log).unwrap();
+    a.ask("api");
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    assert_eq!(
+        world
+            .on_remote(&["show", &format!("{}:events.jsonl", a.branch())], b"")
+            .lines()
+            .count(),
+        2
+    );
+    // Taking the line out changes nothing for the others.
+    let clean = a
+        .log(&a.id())
+        .unwrap()
+        .replace("{\"v\":1,\"id\":\"to\n", "");
+    fs::write(a.log_path(&a.id()), clean).unwrap();
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+}
+
 #[test]
 fn the_way_out_needs_a_repository_that_holds_a_copy() {
     let world = World::new();

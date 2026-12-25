@@ -5,11 +5,11 @@ use std::io::{self, ErrorKind, Write};
 use serde::Serialize;
 
 use crate::progression::{Progress, RULES};
-use crate::store::Store;
+use crate::store::{Gap, Store, tell_gaps};
 
 /// The answer with `--json`.
 #[derive(Serialize)]
-struct Answer {
+struct Answer<'a> {
     /// Number of the rule set that gave these totals.
     rules: u32,
     level: u64,
@@ -19,9 +19,12 @@ struct Answer {
     finished: u64,
     answered: u64,
     opened: u64,
+    /// What could not be read. Left out if that is nothing.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    gaps: &'a [Gap],
 }
 
-impl From<Progress> for Answer {
+impl From<Progress> for Answer<'_> {
     fn from(progress: Progress) -> Self {
         Self {
             rules: RULES,
@@ -32,6 +35,7 @@ impl From<Progress> for Answer {
             finished: progress.counts.finished,
             answered: progress.counts.answered,
             opened: progress.counts.opened,
+            gaps: &[],
         }
     }
 }
@@ -41,9 +45,14 @@ pub fn run(json: bool) -> io::Result<()> {
     let store = Store::from_env().ok_or_else(|| io::Error::other("no home directory"))?;
     let mut reader = store.reader();
     reader.poll();
+    if !json {
+        tell_gaps("level", reader.gaps());
+    }
     let progress = Progress::fold(reader.logs());
     let mut text = if json {
-        serde_json::to_string(&Answer::from(progress))?
+        let gaps = reader.gaps();
+        let answer = Answer::from(progress);
+        serde_json::to_string(&Answer { gaps, ..answer })?
     } else {
         describe(&progress)
     };

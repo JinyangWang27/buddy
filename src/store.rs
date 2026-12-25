@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::ffi::OsString;
+use std::fmt::{self, Display, Formatter};
 use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::ops::Not;
@@ -275,27 +276,23 @@ impl Store {
     fn open_log(&self, device: &str) -> io::Result<File> {
         let mut options = OpenOptions::new();
         options.read(true).append(true).create(true);
-        let path = self.log(device);
-        // While another file takes its place, macOS may say that there is none, although it could create it.
-        for _ in 0..20 {
-            match options.open(&path) {
-                Err(e) if e.kind() == ErrorKind::NotFound => thread::yield_now(),
-                result => return result,
-            }
-        }
-        options.open(&path)
+        open_present(&options, &self.log(device))
     }
 
     /// A device's log as it is, empty if there is none.
     pub fn read_log(&self, device: &str) -> io::Result<Vec<u8>> {
-        Ok(read_if_any(&self.log(device))?.unwrap_or_default())
+        let log = read_if_any(&self.log(device)).map_err(|e| {
+            let text = format!("cannot read the event log \"{device}.jsonl\": {e}");
+            io::Error::new(e.kind(), text)
+        })?;
+        Ok(log.unwrap_or_default())
     }
 
     /// Replaces the log of another device with a copy that arrived. Returns whether it differed. The
     /// caller checks the ID with `is_canonical_id` and holds the lock from `lock_sync`.
     pub fn replace_log(&self, device: &str, log: &[u8]) -> io::Result<bool> {
         let path = self.log(device);
-        if read_if_any(&path)?.is_some_and(|old| old == log) {
+        if self.read_log(device)? == log {
             return Ok(false);
         }
         fs::create_dir_all(self.events())?;
@@ -740,6 +737,7 @@ impl Store {
             dir: self.events(),
             files: BTreeMap::new(),
             logs: Logs::new(),
+            gaps: Vec::new(),
         }
     }
 }
@@ -838,12 +836,56 @@ pub struct Reader {
     dir: PathBuf,
     files: BTreeMap<String, Position>,
     logs: Logs,
+    gaps: Vec<Gap>,
+}
+
+/// A part of the history that is there but could not be read. Everything that shows what the logs hold says
+/// so, because it may show too little.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Gap {
+    /// The name of the file, or `None` for all of them.
+    log: Option<String>,
+    /// Only if the file could be read, but not all of its lines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    damaged_lines: Option<u64>,
+    reason: String,
+}
+
+impl Display for Gap {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        let all = if self.damaged_lines.is_some() {
+            "all of "
+        } else {
+            ""
+        };
+        match &self.log {
+            // Escaped, because a sync tool may have chosen the name.
+            Some(log) => write!(f, "cannot read {all}the event log {log:?}: {}", self.reason),
+            None => write!(f, "cannot read the event logs: {}", self.reason),
+        }
+    }
+}
+
+/// Says on stderr that an answer may lack something, for commands that do not tell what.
+pub fn tell_gaps(command: &str, gaps: &[Gap]) {
+    if !gaps.is_empty() {
+        // Nothing helps if stderr is closed.
+        let _ = writeln!(
+            io::stderr(),
+            "buddy {command}: part of the event logs cannot be read, so this may be incomplete. \
+             `buddy status` says more"
+        );
+    }
 }
 
 #[derive(Default)]
 struct Position {
     file: Option<(u64, u64)>,
     offset: u64,
+    /// Complete lines before `offset`.
+    lines: u64,
+    /// How many of them are damaged, and the number of the first one.
+    damaged: Option<(u64, u64)>,
 }
 
 impl Reader {
@@ -851,27 +893,43 @@ impl Reader {
         &self.logs
     }
 
-    /// Catches up with the directory. Returns whether anything changed. What cannot be read now is tried
-    /// again on the next poll.
-    pub fn poll(&mut self) -> bool {
-        self.catch_up_all().0
+    /// What the last `poll` could not read.
+    pub fn gaps(&self) -> &[Gap] {
+        &self.gaps
     }
 
     /// Catches up like `poll`, and fails if anything that is there could not be read. The rest is known
     /// then all the same.
     pub fn read(&mut self) -> io::Result<()> {
-        self.catch_up_all().1
+        self.poll();
+        match &self.gaps[..] {
+            [] => Ok(()),
+            [gap] => Err(io::Error::other(gap.to_string())),
+            [gap, rest @ ..] => {
+                let more = rest.len();
+                let text = format!("{gap} (and {more} more, see `buddy status`)");
+                Err(io::Error::other(text))
+            }
+        }
     }
 
-    fn catch_up_all(&mut self) -> (bool, io::Result<()>) {
-        let explain =
-            |what: &str, e: io::Error| io::Error::new(e.kind(), format!("cannot read {what}: {e}"));
+    /// Catches up with the directory. Returns whether the events changed. What cannot be read now is tried
+    /// again on the next poll, and until then what was known of it stays.
+    pub fn poll(&mut self) -> bool {
+        self.gaps.clear();
         let entries = fs::read_dir(&self.dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
         let paths = match entries {
             Ok(entries) => entries.into_iter().map(|e| e.path()).collect(),
             Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
             // Keep what is known until the directory can be read again.
-            Err(e) => return (false, Err(explain("the event logs", e))),
+            Err(e) => {
+                self.gaps.push(Gap {
+                    log: None,
+                    damaged_lines: None,
+                    reason: e.to_string(),
+                });
+                return false;
+            }
         };
         let mut found = BTreeMap::new();
         for path in paths {
@@ -883,34 +941,58 @@ impl Reader {
         self.logs.retain(|name, _| found.contains_key(name));
         self.files.retain(|name, _| found.contains_key(name));
         let mut changed = self.logs.len() != before;
-        let mut result = Ok(());
         for (name, path) in found {
-            // Escaped, because a sync tool may have chosen the name.
-            let file = format!("the event log {:?}", format!("{name}.jsonl"));
-            match self.catch_up(name, &path) {
-                Ok(is_new) => changed |= is_new,
-                Err(e) => result = result.and(Err(explain(&file, e))),
-            }
+            let result = self.catch_up(&name, &path);
+            let (damaged_lines, reason) = match result {
+                Ok(Caught { is_new, damaged }) => {
+                    changed |= is_new;
+                    let Some((count, first)) = damaged else {
+                        continue;
+                    };
+                    let reason = match count {
+                        1 => format!("line {first} is damaged"),
+                        _ => format!("{count} lines are damaged, the first is line {first}"),
+                    };
+                    (Some(count), reason)
+                }
+                // Removed since the directory was listed.
+                Err(e) if e.kind() == ErrorKind::NotFound && is_gone(&path) => {
+                    changed |= self.logs.remove(&name).is_some();
+                    self.files.remove(&name);
+                    continue;
+                }
+                Err(e) => (None, e.to_string()),
+            };
+            self.gaps.push(Gap {
+                log: Some(format!("{name}.jsonl")),
+                damaged_lines,
+                reason,
+            });
         }
-        (changed, result)
+        changed
     }
 
-    fn catch_up(&mut self, name: String, path: &Path) -> io::Result<bool> {
-        let mut file = File::open(path)?;
+    fn catch_up(&mut self, name: &str, path: &Path) -> io::Result<Caught> {
+        let mut file = open_present(OpenOptions::new().read(true), path)?;
         let meta = file.metadata()?;
-        let events = self.logs.entry(name.clone()).or_default();
-        let position = self.files.entry(name).or_default();
+        let events = self.logs.entry(name.into()).or_default();
+        let position = self.files.entry(name.into()).or_default();
         let mut changed = false;
-        if meta.len() < position.offset || position.file != identity(&meta) {
+        // A log with damage may have been repaired in place, so what follows need not be all that is new.
+        let is_repaired = position.damaged.is_some() && meta.len() != position.offset;
+        if meta.len() < position.offset || position.file != identity(&meta) || is_repaired {
             changed = !events.is_empty();
             events.clear();
             *position = Position {
                 file: identity(&meta),
-                offset: 0,
+                ..Position::default()
             };
         }
         if meta.len() == position.offset {
-            return Ok(changed);
+            return Ok(Caught {
+                is_new: changed,
+                damaged: position.damaged,
+            });
         }
         file.seek(SeekFrom::Start(position.offset))?;
         let mut added = Vec::new();
@@ -919,13 +1001,54 @@ impl Reader {
         let complete = complete(&added);
         position.offset += complete as u64;
         let known = events.len();
-        events.extend(
-            added[..complete]
-                .split(|&b| b == b'\n')
-                .filter_map(Event::parse),
-        );
-        Ok(changed || events.len() != known)
+        for line in added[..complete].split_inclusive(|&b| b == b'\n') {
+            position.lines += 1;
+            if let Some(event) = Event::parse(line) {
+                events.push(event);
+            } else if Event::is_damaged(line) {
+                note_damage(&mut position.damaged, position.lines);
+            }
+        }
+        let mut damaged = position.damaged;
+        // Whatever else follows, this will never be an event. The next look reads it again.
+        let start = added[complete..].trim_ascii_start().first();
+        if start.is_some_and(|&start| start != b'{') {
+            note_damage(&mut damaged, position.lines + 1);
+        }
+        Ok(Caught {
+            is_new: changed || events.len() != known,
+            damaged,
+        })
     }
+}
+
+/// What a look at one log found.
+struct Caught {
+    is_new: bool,
+    /// As in `Position`, with the last line if that is damaged already.
+    damaged: Option<(u64, u64)>,
+}
+
+fn note_damage(damaged: &mut Option<(u64, u64)>, line: u64) {
+    let (count, first) = damaged.unwrap_or((0, line));
+    *damaged = Some((count + 1, first));
+}
+
+/// Opens a file that should be there or be created. While another file takes its place, macOS may say that
+/// there is none.
+fn open_present(options: &OpenOptions, path: &Path) -> io::Result<File> {
+    for _ in 0..20 {
+        match options.open(path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => thread::yield_now(),
+            result => return result,
+        }
+    }
+    options.open(path)
+}
+
+/// Whether nothing is there, not even a link that leads nowhere.
+fn is_gone(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::NotFound)
 }
 
 /// How much of a log is whole lines.

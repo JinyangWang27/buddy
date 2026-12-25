@@ -34,11 +34,11 @@ An opened event carries the host, session and project of its bottle. Its device 
 
 ### The Buddy
 
-`buddy hatch [NAME] [--species S]` hatches one, by default Levey the sprout. If the views draw [a pet of the user's own](agent-integration.md#your-own-pet), the answers of `buddy hatch` and `buddy status` leave the species out of the name: `Levey has hatched. It is drawn as your own pet dragon.` The species then only stands in for that pet, for example on a device without it. `buddy status` says so in its last line, `Drawn as your own pet dragon, and as the sprout where that cannot be drawn`, and `buddy hatch` if `--species` was given. If the logs hold a Buddy already, it writes nothing. If a log cannot be read, it fails and writes nothing, because that log may hold one. After hatching it reads the logs again, and says so if an older hatch counts instead.
+`buddy hatch [NAME] [--species S]` hatches one, by default Levey the sprout. If the views draw [a pet of the user's own](agent-integration.md#your-own-pet), the answers of `buddy hatch` and `buddy status` leave the species out of the name: `Levey has hatched. It is drawn as your own pet dragon.` The species then only stands in for that pet, for example on a device without it. `buddy status` says so in its last line, `Drawn as your own pet dragon, and as the sprout where that cannot be drawn`, and `buddy hatch` if `--species` was given. If the logs hold a Buddy already, it writes nothing. If [part of the logs cannot be read](#what-cannot-be-read), it fails and writes nothing, because that part may hold one. After hatching it reads the logs again, and says so if an older hatch counts instead.
 
-`buddy rename NAME` gives it another name, on every device that holds the event. The [latest rename](decisions/011-identity-from-the-event-logs.md#later-changes) counts. The species, the ID and the level stay. If it has that name already, or there is no Buddy or a log cannot be read, nothing is written, and in the last two cases the command fails. Afterwards it reads the logs again, and says so if another name counts instead. A `buddy frames` that runs sends the new name after its next look at the logs. The live view of `buddy watch` shows no name.
+`buddy rename NAME` gives it another name, on every device that holds the event. The [latest rename](decisions/011-identity-from-the-event-logs.md#later-changes) counts. The species, the ID and the level stay. If it has that name already, or there is no Buddy or part of the logs cannot be read, nothing is written, and in the last two cases the command fails. Afterwards it reads the logs again, and says so if another name counts instead. A `buddy frames` that runs sends the new name after its next look at the logs. The live view of `buddy watch` shows no name.
 
-`buddy status` prints who it is and writes nothing either. A log it cannot read is named on stderr, only the first if there are several, and the answer comes from the others. `buddy status --json` writes one JSON object to stdout:
+`buddy status` prints who it is and writes nothing either. It names every log it [cannot read](#what-cannot-be-read), answers from the rest, and then ends with exit code 1. `buddy status --json` writes one JSON object to stdout:
 
 | Field | Meaning |
 | --- | --- |
@@ -46,8 +46,36 @@ An opened event carries the host, session and project of its bottle. Its device 
 | `buddy` | `null` without a Buddy. Otherwise its `id`, `name`, `species`, `hatched_at` in milliseconds since the Unix epoch, and `hatched_on`, the name of the device. |
 | `level`, `xp` | Those of [`buddy level`](progression.md#the-command) |
 | `own_pet` | Only if `pets/` in the data directory holds a folder. `drawn` is the ID of [your own pet](agent-integration.md#your-own-pet) that views draw if nothing is chosen, or `null` for a species. `why_not` then says why, else it is `null`. |
+| `gaps` | Only if part of the logs cannot be read, and then the exit code is 1. One entry per log: `log` is the name of the file, or `null` for the whole folder, and `reason` says why. `damaged_lines` is their number, if the rest of the file could be read. |
 
 `buddy watch` and `buddy frames` draw its species unless `--species` names another or [a pet of the user's own](agent-integration.md#your-own-pet) takes its place. [The mod](agent-integration.md#inside-claude-code) follows them.
+
+### What cannot be read
+
+Every command that shows what the logs hold says so if it could not read all of them. There is one notion for all, a gap:
+
+- The folder `events/` or a log in it cannot be opened or read, for example for lack of permission.
+- A line is damaged: it is no JSON object in UTF-8. That includes a file that holds something else altogether. A last line without its line break counts only if it does not start like an object.
+
+These are no gaps, and nothing is said:
+
+- An object of an unknown kind or schema version, which a newer Buddy wrote
+- An event that breaks a rule, such as a hatch with an unknown species or a missing field. It counts for nothing on every device.
+- An unfinished last line, which may still be arriving, and empty lines
+- A log that is not there
+
+| Command | With a gap |
+| --- | --- |
+| `buddy status` | Names every log on stderr, with `--json` in `gaps` instead. Exit code 1. |
+| `buddy level` | One line on stderr, with `--json` `gaps` instead. Exit code 0. |
+| `buddy open`, and `buddy watch` without a terminal | One line on stderr. Stdout and the exit code stay as they are. |
+| `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
+| `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
+| `buddy hatch`, `buddy rename` | Fail and write nothing |
+| `buddy sync`, `buddy sync restore` | Fail if this device's own log cannot be opened. Nothing is sent or replaced then. Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
+| `buddy hook` | Never fails and never writes to stdout, as always |
+
+A log that could be read before stays as it was known until it can be read again. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
 
 ### State
 

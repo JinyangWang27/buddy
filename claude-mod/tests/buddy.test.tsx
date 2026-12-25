@@ -293,6 +293,25 @@ describe('the band', () => {
     await ui.unmount()
   })
 
+  test('says when part of the event logs cannot be read', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...CALM)
+    await clock.settle()
+    const ui = await $.ui.mount(BAND)
+    latest().write(stateLine({ waiting: 0, working: 0, bottles: [], incomplete: true }))
+    await clock.settle()
+    expect(await wordsOf(ui)).toEqual(['nothing waiting · some logs unread'])
+    // Beside bottles it takes a line of its own.
+    latest().write(stateLine({ waiting: 1, working: 0, bottles: [bottle(0, true)], incomplete: true }))
+    await clock.settle()
+    expect(await wordsOf(ui)).toEqual(['long line of bottle 0', '`buddy status` says more: some logs unread'])
+    latest().write(stateLine({ waiting: 0, working: 0, bottles: [] }))
+    await clock.settle()
+    expect(await wordsOf(ui)).toEqual(['nothing waiting'])
+    await ui.unmount()
+  })
+
   test('is toggled by /pet-band', SLOW, async ($, on) => {
     const { clock, latest, saved } = engine(on)
     await $.session.start(START)

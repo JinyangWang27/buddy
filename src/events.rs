@@ -5,6 +5,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 pub const SCHEMA: u32 = 1;
@@ -85,6 +86,17 @@ impl Event {
         serde_json::from_slice(line)
             .ok()
             .filter(|event: &Self| event.schema == SCHEMA)
+    }
+
+    /// Whether a complete line cannot be an event of any version, because it is no JSON object. One that is
+    /// but that `parse` does not understand is no reason to worry: a newer Buddy wrote it, here or on another
+    /// device, or it breaks a rule and counts for nothing on every device.
+    pub fn is_damaged(line: &[u8]) -> bool {
+        !line.trim_ascii().is_empty()
+            // What is ignored is not checked for UTF-8.
+            && str::from_utf8(line).map_or(true, |line| {
+                serde_json::from_str::<BTreeMap<String, IgnoredAny>>(line).is_err()
+            })
     }
 
     /// A clock that runs ahead makes an event look new, never negative.
@@ -531,6 +543,18 @@ mod tests {
             event("a", "s", "2", NOW - 5000, Kind::Working),
         ]);
         assert!(!state.needs_you(NOW));
+    }
+
+    #[test]
+    fn only_a_line_that_no_version_can_have_written_is_damaged() {
+        for harmless in ["", " \r", "{}", r#"{"v":2}"#, r#"{"v":1,"kind":"danced"}"#] {
+            assert!(!Event::is_damaged(harmless.as_bytes()), "{harmless}");
+            assert_eq!(Event::parse(harmless.as_bytes()), None);
+        }
+        for damaged in ["x", "[]", "1", r#"{"v":1,"kind":"wor"#, r#"{"v":1}{"v":1}"#] {
+            assert!(Event::is_damaged(damaged.as_bytes()), "{damaged}");
+        }
+        assert!(Event::is_damaged(b"{\"v\":1,\"kind\":\"\xff\"}"));
     }
 
     #[test]

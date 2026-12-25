@@ -10,7 +10,7 @@ use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, ago};
 use crate::identity::Buddy;
 use crate::progression::Progress;
 use crate::species::Species;
-use crate::store::{self, Store};
+use crate::store::{self, Gap, Store};
 use crate::sync;
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
@@ -180,6 +180,9 @@ struct Answer<'a> {
     /// Left out if the data directory holds no pet of the user's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_pet: Option<OwnPet<'a>>,
+    /// What could not be read. The rest is then worked out without it. Left out if that is nothing.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    gaps: &'a [Gap],
 }
 
 /// What the views draw if they are not asked for anything else.
@@ -201,26 +204,30 @@ struct Identity<'a> {
     hatched_on: String,
 }
 
-/// Reads the logs once and writes nothing but the answer. What cannot be read is told on stderr, because
-/// the answer may be another one without it.
-pub fn status(json: bool) -> io::Result<()> {
+/// Reads the logs once and writes nothing but the answer. Returns whether all of them could be read. What
+/// could not is told on stderr or in the JSON object, because the answer may be another one without it.
+pub fn status(json: bool) -> io::Result<bool> {
     let store = open_store()?;
     let mut reader = store.reader();
-    if let Err(e) = reader.read() {
-        let _ = writeln!(io::stderr(), "buddy status: incomplete, {e}");
-    }
+    reader.poll();
+    let gaps = reader.gaps();
     let buddy = Buddy::find(reader.logs());
     let progress = Progress::fold(reader.logs());
     let own = store.own_device();
     let choice = choose(Some(&store), None, None);
     if !json {
-        return say(&describe(
+        for gap in gaps {
+            let _ = writeln!(io::stderr(), "buddy status: incomplete, {gap}");
+        }
+        say(&describe(
             buddy.as_ref(),
             &progress,
             &choice,
             own.as_ref(),
+            gaps.is_empty(),
             store::now(),
-        ));
+        ))?;
+        return Ok(gaps.is_empty());
     }
     let own_pet = OwnPet {
         drawn: choice.own.as_ref().map(|(id, _)| id.as_str()),
@@ -239,7 +246,9 @@ pub fn status(json: bool) -> io::Result<()> {
         level: progress.level,
         xp: progress.xp,
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
-    })?)
+        gaps,
+    })?)?;
+    Ok(gaps.is_empty())
 }
 
 fn describe(
@@ -247,6 +256,7 @@ fn describe(
     progress: &Progress,
     choice: &Choice,
     own: Option<&OwnDevice>,
+    is_complete: bool,
     now: u64,
 ) -> String {
     let level = format!("Level {}, {} XP", progress.level, progress.xp);
@@ -265,7 +275,10 @@ fn describe(
             hatched(buddy.hatched, own, now),
             buddy.id
         ),
-        None => format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}"),
+        None if is_complete => {
+            format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}")
+        }
+        None => format!("No Buddy in what could be read of the event logs.\n{level}"),
     };
     text + &drawn
 }

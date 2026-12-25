@@ -19,6 +19,7 @@ The first version.
 
 - `buddy hatch` gives it a name and one of five species, `buddy rename` another name.
 - It earns XP and levels when agents finish, when you answer them and when you open bottles.
+- If part of the event logs cannot be read, every view says so, and `buddy status` names the file.
 - The beach follows the time of day. A sandcastle grows with the turns that finish today, and shells stand for the seven days before.
 - It naps when nothing has happened for ten minutes.
 - You can use a pet you already have in the sprite sheet layout of Codex and ChatGPT pets.

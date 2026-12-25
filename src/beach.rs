@@ -33,6 +33,8 @@ const BERTHS: usize = 5;
 
 /// The smallest pane with room for the level: the whole quiet strip, and the sky right of the Buddy.
 const LEVEL_ROOM: (u16, u16) = (40, STRIP);
+/// Fits into `LEVEL_COLUMNS` above the level.
+const INCOMPLETE: &str = "some logs unread";
 /// Steps of the bar beside the level.
 pub const LEVEL_STEPS: u64 = 8;
 
@@ -152,6 +154,8 @@ pub struct Scene {
     pub message: Vec<String>,
     /// Left out where there is no room.
     pub level: Option<Level>,
+    /// Whether part of the event logs cannot be read, so that anything else here may be too little.
+    pub is_incomplete: bool,
     pub boats: Boats,
     /// Left out in quiet panes.
     pub journal: Journal,
@@ -414,6 +418,10 @@ pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) {
     if let Some(level) = &scene.level {
         write_level(area, buf, level, view);
     }
+    // The message takes the same row, and what the user asked for comes first.
+    if scene.is_incomplete && scene.message.is_empty() && has_sky(area) {
+        write_in_sky(area, buf, 0, INCOMPLETE, view);
+    }
     write_more(area, buf, scene.boats.more, view);
     write_message(area, buf, &scene.message);
 }
@@ -421,34 +429,45 @@ pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) {
 /// Writes the level into the right end of the sky, below the row of the message. Neither the Buddy nor a
 /// bottle ever gets there.
 fn write_level(area: Rect, buf: &mut Buffer, level: &Level, view: View) {
-    if area.width < LEVEL_ROOM.0 || area.height < LEVEL_ROOM.1 {
+    if !has_sky(area) {
         return;
     }
-    let (text, style) = if level.is_new {
+    if level.is_new {
         let style = Style::new()
             .fg(color(PALE))
             .bg(color([176.0, 38.0, 120.0]))
             .bold();
-        (format!(" Level {}! ", level.number), style)
-    } else {
-        let steps: String = (0..LEVEL_STEPS)
-            .map(|step| if step < level.steps { '▰' } else { '▱' })
-            .collect();
-        (format!("Lv {} {steps}", level.number), Style::new())
-    };
-    let room = usize::from(area.width) - 1;
-    let left = room.saturating_sub(Span::raw(&text).width());
-    let (left, y) = (area.x + left as u16, area.y + 1);
-    buf.set_stringn(left, y, text, room, style);
-    if level.is_new {
+        let text = format!(" Level {}! ", level.number);
+        write_right(area, buf, 1, &text, style);
         return;
     }
-    // The sky shows behind it. Where the sun, the moon, a star or a cloud there hides the text, the sky is
-    // drawn without them.
-    let clear = open_sky(3.0, view);
+    let steps: String = (0..LEVEL_STEPS)
+        .map(|step| if step < level.steps { '▰' } else { '▱' })
+        .collect();
+    write_in_sky(area, buf, 1, &format!("Lv {} {steps}", level.number), view);
+}
+
+/// Whether there is room for text in the right end of the sky.
+fn has_sky(area: Rect) -> bool {
+    area.width >= LEVEL_ROOM.0 && area.height >= LEVEL_ROOM.1
+}
+
+/// Writes a text that ends one column before the right end. Returns where it starts.
+fn write_right(area: Rect, buf: &mut Buffer, row: u16, text: &str, style: Style) -> u16 {
+    let room = usize::from(area.width) - 1;
+    let left = area.x + room.saturating_sub(Span::raw(text).width()) as u16;
+    buf.set_stringn(left, area.y + row, text, room, style);
+    left
+}
+
+/// Writes a text without a background of its own. The sky shows behind it. Where the sun, the moon, a star or
+/// a cloud there hides the text, the sky is drawn without them.
+fn write_in_sky(area: Rect, buf: &mut Buffer, row: u16, text: &str, view: View) {
+    let left = write_right(area, buf, row, text, Style::new());
+    let clear = open_sky(f32::from(row) * 2.0 + 1.0, view);
     let ink = better_ink([clear]);
     for x in left..area.right() - 1 {
-        let cell = &mut buf[(x, y)];
+        let cell = &mut buf[(x, area.y + row)];
         let behind = match cell.bg {
             Color::Rgb(r, g, b) => [r, g, b].map(f32::from),
             _ => clear,
@@ -1888,6 +1907,40 @@ mod tests {
                 assert_eq!(buf, frame(w, h, 0.0), "{w}x{h}");
             }
         }
+    }
+
+    #[test]
+    fn what_could_not_be_read_is_told_above_the_level_until_there_is_a_message() {
+        for (w, h) in [(80, 24), (40, 10), (200, 10)] {
+            let scene = |is_incomplete| Scene {
+                is_incomplete,
+                ..with_level(false)
+            };
+            let bare = frame_with(Species::Sprout, w, h, 0.0, &scene(false));
+            let buf = frame_with(Species::Sprout, w, h, 0.0, &scene(true));
+            assert!(
+                row(&buf, 0).ends_with(&format!("▀{INCOMPLETE}▀")),
+                "{w}x{h}"
+            );
+            for y in 0..h {
+                // As far from the Buddy as the level.
+                let left = if y == 0 { w - LEVEL_COLUMNS as u16 } else { w };
+                assert!((0..left).all(|x| buf[(x, y)] == bare[(x, y)]), "{w}x{h}");
+            }
+            let mut told = scene(true);
+            told.message = vec!["m".repeat(9)];
+            let buf = frame_with(Species::Sprout, w, h, 0.0, &told);
+            assert!(!row(&buf, 0).contains(INCOMPLETE));
+        }
+        // Too small, like for the level.
+        let scene = Scene {
+            is_incomplete: true,
+            ..Scene::default()
+        };
+        assert_eq!(
+            frame_with(Species::Sprout, 39, 10, 0.0, &scene),
+            frame(39, 10, 0.0)
+        );
     }
 
     #[test]

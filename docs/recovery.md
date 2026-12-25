@@ -7,7 +7,7 @@ What to do when something is wrong, and how to update or remove Buddy. Buddy has
 | Command | What it tells |
 | --- | --- |
 | `buddy --version` | The version of the program that your shell finds. Builds from different commits can have the same one. |
-| `buddy status` | Your Buddy, its level and which pet is drawn. It says `incomplete` if an event log cannot be read. |
+| `buddy status` | Your Buddy, its level and which pet is drawn. It says `incomplete`, names the file and ends with exit code 1 if [an event log cannot be read](#a-log-cannot-be-read). |
 | `buddy watch \| cat` | One line per unopened bottle, without the live view |
 | `buddy connect claude`, `buddy connect codex` | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
 | `buddy sync status` | Whether sync is set up, when it last worked and why it failed |
@@ -65,15 +65,26 @@ Go through this in order:
 
 ## A log cannot be read
 
-`buddy status` names the file:
+Then every view shows less than there is, and says so. `buddy level`, `buddy open` and `buddy watch` write one line:
+
+```text
+buddy level: part of the event logs cannot be read, so this may be incomplete. `buddy status` says more
+```
+
+In its view, `buddy watch` shows `some logs unread` above the level, and so does the text beside the pet inside Claude Code. `buddy status` names every file and ends with exit code 1:
 
 ```text
 buddy status: incomplete, cannot read the event log "….jsonl": Permission denied (os error 13)
+buddy status: incomplete, cannot read all of the event log "….jsonl": line 7 is damaged
 ```
 
-The rest of its answer is then worked out without that file. It may even say that there is no Buddy yet. Give yourself access to the file again, and everything is back. `buddy watch`, `buddy level`, `buddy open` and the pet inside Claude Code leave the file out too, but say nothing about it.
+Its other lines come from what could be read. Do not worry if they name no Buddy. `buddy hatch` and `buddy rename` refuse to do anything until all logs can be read.
 
-**Damaged lines** do no harm. Every line stands for itself, and one that Buddy does not understand is skipped, without a message. None of them needs a repair. If a line that was already sent is damaged, the next sync notices, see below.
+**A file that cannot be opened** needs your permission to read it. Give yourself access again, and everything is back.
+
+**A damaged line** is no event any more, for example after a power cut. Every line stands for itself, so all others still count. Close your agent sessions, make a copy of the file, and delete the line in a text editor that keeps the others as they are. Then Buddy is quiet again. If that line had already been sent, `buddy sync` notices that it is missing, and `buddy sync restore` brings it back, see below. That also takes out the damaged lines.
+
+**If the whole file holds something else**, put a backup in its place, or move the file away. If it is the log of another device, the next sync brings it back. If it is this device's own, whose name is in the file `device-id`, read on.
 
 **This device's own log is gone, cut off or from an old backup.** If you sync, the repository still has every event that was sent, and Buddy refuses to replace that with less:
 
@@ -103,6 +114,7 @@ If you do want the shorter log, there is no command for it. Delete this device's
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
 | `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read) |
 | `the copy of this device's log cannot be read` | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
+| `cannot read the event log` | [Get access to the file](#a-log-cannot-be-read) |
 | `skipped the log of …`, only from `buddy sync` | The log of that device was refused, with the reason. All others were synced. |
 
 Nothing is lost while sync fails. Events stay on the device, and the [next sync that works](sync.md#syncing-by-itself) sends them.

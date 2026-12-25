@@ -312,12 +312,20 @@ fn what_cannot_be_read_stops_a_hatch_and_is_told_by_the_status() {
         allow(0o000);
         let output = run(home, &["status", "--json"]);
         allow(mode);
-        assert!(output.status.success());
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stderr.is_empty());
+        let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(answer["buddy"]["name"], seen);
+        assert_eq!(answer["gaps"].as_array().unwrap().len(), 1);
+        allow(0o000);
+        let output = run(home, &["status"]);
+        allow(mode);
+        assert_eq!(output.status.code(), Some(1));
         let errors = String::from_utf8(output.stderr).unwrap();
         let start = format!("buddy status: incomplete, cannot read {what}");
         assert!(errors.starts_with(&start), "{errors}");
-        let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(answer["buddy"]["name"], seen);
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(!said.contains("Hatch one"), "{said}");
     }
     assert_eq!(name(home), "Momo");
 }
