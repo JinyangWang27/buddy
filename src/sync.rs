@@ -166,6 +166,8 @@ fn exchange(
     status: &mut Status,
 ) -> io::Result<Outgoing> {
     let own = store.device()?;
+    // It may have got its ID only now.
+    status.belong_to(&own);
     // This device's log is never taken from a transport here, only by `restore`.
     let (others, has_copy) = devices(transport, &own)?;
     let pending = incoming.pending.insert(others.clone());
@@ -572,8 +574,14 @@ pub fn use_git(store: &Store, url: &str) -> io::Result<()> {
     // known then, and forgetting it could turn a warning into the advice to restore.
     let known = match Setup::load(store) {
         Ok(Setup::Git { url: before }) if before == url => {
-            let Status { mark, sending, .. } = Status::load(store);
+            let Status {
+                device,
+                mark,
+                sending,
+                ..
+            } = Status::load(store);
             Some(Status {
+                device,
                 mark,
                 sending,
                 ..Status::default()
@@ -628,6 +636,7 @@ pub fn restore(store: &Store) -> io::Result<()> {
     // The log is as a sync would want it from here on, also if the one that follows fails.
     let record = || {
         let mut status = Status::load(store);
+        status.belong_to(&own);
         status.hold(None);
         (status.sent, status.mark) = (count_of(&copy, &own), mark.clone());
         // One that never arrived, or the restore would not have found another.
@@ -821,6 +830,9 @@ struct Status {
     failed: Option<u64>,
     /// Why it did, in one line.
     error: Option<String>,
+    /// The ID of the device that everything below down to `sending` is about. Missing in the record of an
+    /// earlier version, which is taken for one of the device that reads it, as that version did.
+    device: Option<String>,
     /// The last one that worked did not send this device's log, because it does not begin with the copy.
     is_held_back: bool,
     /// How they differ and whether the copy was this device's own, as in `HeldBack`. An earlier version keeps
@@ -852,11 +864,27 @@ enum Step {
 }
 
 impl Status {
-    /// A damaged record counts as none, and the next attempt replaces it.
+    /// A damaged record counts as none, and the next attempt replaces it. What it says about the log of another
+    /// ID than this device has now is left out. Without any ID it stays, because then that is what to tell.
     fn load(store: &Store) -> Self {
         let text = store.sync_status().ok().flatten();
-        text.and_then(|text| serde_json::from_slice(&text).ok())
-            .unwrap_or_default()
+        let mut status: Self = text
+            .and_then(|text| serde_json::from_slice(&text).ok())
+            .unwrap_or_default();
+        if let Some(own) = store.known_device() {
+            status.belong_to(&own);
+        }
+        status
+    }
+
+    /// Forgets the log and the copy of another device. An ID can be written anew or come from a backup, and
+    /// advice about one log must never be followed with another.
+    fn belong_to(&mut self, own: &str) {
+        if self.device.as_deref().is_some_and(|device| device != own) {
+            self.hold(None);
+            (self.sent, self.mark, self.sending) = (0, None, None);
+        }
+        self.device = Some(own.into());
     }
 
     fn save(&self, store: &Store) -> io::Result<()> {

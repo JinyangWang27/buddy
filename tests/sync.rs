@@ -2614,6 +2614,80 @@ fn without_its_id_a_device_is_told_that_and_gets_no_new_one_by_asking() {
     }
 }
 
+/// What the record says about one log is never told about another.
+#[test]
+fn what_is_known_of_a_copy_goes_with_the_id_of_the_device() {
+    let world = World::new();
+    let quiet = |device: &Device| {
+        assert_eq!(device.difference(), Value::Null);
+        assert!(device.ok(&["status"]).starts_with("No Buddy yet."));
+        assert!(!device.ok(&["sync", "status"]).contains("not sent"));
+    };
+    // The ID is gone while the log is held back, and this goes on as a new device or gets its ID again.
+    for is_written_back in [true, false] {
+        let name = is_written_back.to_string();
+        let a = world.device(&name);
+        a.ask("one");
+        a.ask("two");
+        a.set_up();
+        let id = a.id();
+        a.forge(&(a.log(&id).unwrap() + &line(&id, "forged")));
+        let why = a.why();
+        assert!(why.starts_with(NOT_OURS));
+        let id_file = a.home.join("device-id");
+        fs::remove_file(&id_file).unwrap();
+        if is_written_back {
+            fs::write(&id_file, &id).unwrap();
+            assert!(a.why().starts_with(NOT_OURS));
+            a.delete_branch();
+        } else {
+            // As the next hook does.
+            a.ask("new");
+            assert_ne!(a.id(), id);
+            quiet(&a);
+        }
+        a.ok(&["sync"]);
+        quiet(&a);
+        assert_eq!(a.record()["device"], json!(a.id()));
+        // A loss of the log it has now.
+        fs::write(a.log_path(&a.id()), "").unwrap();
+        assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+        assert!(a.why().contains(LACKS));
+        assert_eq!(a.difference()[1], true);
+        a.ok(&["sync", "restore"]);
+        quiet(&a);
+    }
+
+    // Another ID that has a branch already. The marks of the first one say nothing about it.
+    let a = world.device("other-id");
+    a.ask("one");
+    a.set_up();
+    let first = a.id();
+    world.plant(
+        &format!("device/{OTHER}"),
+        "events.jsonl",
+        line(OTHER, "1").as_bytes(),
+    );
+    fs::write(a.home.join("device-id"), OTHER).unwrap();
+    quiet(&a);
+    // The address again keeps what is known only for the same device.
+    a.set_up_again();
+    assert_eq!(a.difference(), json!(["lacks", null, 1, 0, 0, 0]));
+    a.ok(&["sync", "restore"]);
+    // Back at the first, nothing of the second is left.
+    fs::write(a.home.join("device-id"), &first).unwrap();
+    quiet(&a);
+
+    // A record from before the ID was in it counts for the device that reads it.
+    a.ok(&["sync"]);
+    let mut record = a.record();
+    record.as_object_mut().unwrap().remove("device");
+    fs::write(a.home.join("sync-status.json"), record.to_string()).unwrap();
+    fs::remove_file(a.log_path(&first)).unwrap();
+    assert!(a.why().contains(LACKS));
+    assert_eq!(a.record()["device"], json!(first));
+}
+
 /// `docs/recovery.md`: what a copied data directory recorded goes to the repository before it starts over.
 #[test]
 fn a_copied_data_directory_starts_over_without_losing_an_event() {

@@ -158,7 +158,7 @@ buddy sync: the repository's copy of this device's log is not the one that was s
 
 A repository that went back to an older state is no cause on its own. The log here goes on from what it holds, so it is sent again without a message.
 
-**It does not always know.** Nothing is remembered before the first sync, after `buddy sync off` or `buddy sync git` with another address, and before the first sync that worked after an update from a version without this. Then Buddy suspects nobody: events that are only in the repository count as a loss, also if somebody added them there. If another device [says that this log was rewritten](#a-log-that-was-rewritten), look before you restore.
+**It does not always know.** Nothing is remembered before the first sync, after `buddy sync off` or `buddy sync git` with another address, before the first sync that worked after an update from a version without this, and if this device [has another ID](recovery.md#the-id-of-this-device-is-gone) than before. Then Buddy suspects nobody: events that are only in the repository count as a loss, also if somebody added them there. If another device [says that this log was rewritten](#a-log-that-was-rewritten), look before you restore.
 
 ### A log that was rewritten
 
