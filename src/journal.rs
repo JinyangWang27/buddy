@@ -52,8 +52,8 @@ pub enum Shell {
 pub struct Journal([u64; PAST + 1]);
 
 impl Journal {
-    /// Counts every finished turn, also one that earns no XP. A turn belongs to the day on which it first said so, by the
-    /// clock of its device. One from tomorrow or later waits until then.
+    /// Counts every finished turn, also one that earns no XP. A turn belongs to the day on which it first said
+    /// so, by the clock of its device. One from tomorrow or later waits until then.
     pub fn fold(logs: &Logs, days: &Days) -> Self {
         let mut journal = Self::default();
         for event in finishes(logs) {

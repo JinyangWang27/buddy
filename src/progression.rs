@@ -420,6 +420,15 @@ mod tests {
             (not.turns_without_start, not.turns_over_session_limit),
             (1, 0)
         );
+        // One that is too short is told as that, also when the limit is reached.
+        let mut events = day(0, "s", 100, 20);
+        events.extend(turns("s", 1, start + 3_000 * SECOND, 2));
+        let (counts, not) = fold(events);
+        let expected = NotCounted {
+            turns_too_short: 1,
+            ..NotCounted::default()
+        };
+        assert_eq!((counts.finished, not), (100, expected));
         // Another session and another day start again, also if the clock then goes back.
         let mut events = day(0, "s", 60, 20);
         events.extend(day(0, "t", 100, 20));

@@ -40,6 +40,7 @@ These checks make XP harder to farm. [Decision 016](decisions/016-honest-xp.md) 
 | Only so many turns and answers of a device count in a day | 300 turns and 100 answers | Many sessions in a loop |
 | A bottle counts only if the turn or the answer it stands for counted, and at most one bottle for each of them | — | A script that opens everything |
 
+- **A turn begins** with the first `working` or `needs_you` of its session since that last finished or ended. Its length goes from there to its `finished`. So a request can begin a turn: `needs_you` and then `finished` are one turn and one answer.
 - **The checks go in this order:** the beginning, the length, the limit of the session, the limit of the device. The first one that a turn fails is the reason that is shown.
 - **Only what counts uses up a limit.** A turn that is too short takes nothing from the 100 of its session, and one over the limit of its session takes nothing from the 300 of the device.
 - The values were checked against a log of real use. They may change, with a new [rule set number](#what-follows-from-this).
@@ -173,7 +174,7 @@ It guards against two things: XP that is farmed without real work, and logs that
 
 | Question | Answer from the logs |
 | --- | --- |
-| How long did a turn take? | Roughly known, by the clock of its device: from the first event of the session since it last finished or ended, to `finished`. Interrupting Claude Code records nothing, so the next turn seems to begin with the abandoned one and can look hours long. A tool call of a background subagent after the end begins a "turn" that nobody asked for. |
+| How long did a turn take? | Roughly known, by the clock of its device, from [its beginning](#rule-set-2) to `finished`. Interrupting Claude Code records nothing, so the next turn seems to begin with the abandoned one and can look hours long. A tool call of a background subagent after the end begins a "turn" that nobody asked for. |
 | Did the agent do anything in it? | Not known. A prompt and a tool call are both `working`, and a tool call in the first minute after another `working` [leaves no event](domain-model.md#state). |
 | Was it a headless run, such as `claude -p` or `codex exec`? | Not known. Its events look the same. |
 | Was the user there? | Not known. Even an answered request can be one that [Codex reviewed itself](agent-integration.md#known-limits-of-codex). |

@@ -205,7 +205,7 @@ If you installed with `--git` or `--path`, update the same way again. The last t
 
 ## The level fell after an update
 
-**Nothing was lost.** Since [rule set 2](progression.md#rule-set-2), some things no longer earn XP: turns under 5 seconds, and what goes beyond the limits of one day. The rules hold for old events too, so a level can fall once with the update. All events are still in the logs. `buddy level` says what was not counted and why.
+**Nothing was lost.** Since [rule set 2](progression.md#rule-set-2), some things no longer earn XP: turns under 5 seconds, turns whose beginning is not in the log, what goes beyond the limits of one day, and bottles whose turn or answer does not count or had another bottle that did. The rules hold for old events too, so a level can fall once with the update. All events are still in the logs. `buddy level` says what was not counted and why.
 
 Until all your devices have the same version, they can show different levels. If `buddy level` does not explain it, see whether [a log cannot be read](#a-log-cannot-be-read).
 
