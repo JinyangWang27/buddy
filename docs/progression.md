@@ -235,7 +235,7 @@ A device that receives the log of another one still has the copy from before. It
 - Events that were added at the end, by hand or by a script. That is what a hook does too. The limits of rule set 2 hold for them, but [not for made-up days and devices](#rule-set-2).
 - An edit that was made before another device had its first copy, or while that copy was gone
 - Which side changed. If somebody edits the copy in `events/` of the device that receives, the next log that arrives differs from it and is reported too.
-- Lines cut off at the end of the log, or a deleted log, on the device itself. The sender does not send such a log, so the witness never sees it. With sync, that shows elsewhere: `buddy sync status` says so after a sync that [held the log back](sync.md#a-log-that-lost-something), and `buddy status --json` has [`lost_events`](domain-model.md#the-buddy). The text of `buddy status` mentions it only if no Buddy is found.
+- Lines cut off at the end of the log, or a deleted log, on the device itself. The sender does not send such a log, so the witness never sees it. With sync, that shows elsewhere: `buddy sync status` says so after a sync that [held the log back](sync.md#a-log-that-lost-something), and `buddy status --json` has [`lost_events` and `held_back`](domain-model.md#the-buddy). The text of `buddy status` mentions a mere loss only if no Buddy is found, and [any other difference](sync.md#a-copy-that-is-not-what-this-device-sent) always.
 
 ### What is stored in addition
 
