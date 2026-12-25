@@ -14,11 +14,26 @@ pub enum Access<'a> {
     Like(&'a Permissions),
 }
 
-/// What was not there is `None`.
+/// The error for a path that is not there because a link on the way leads nowhere, for example to a disk that is
+/// not connected. Then what the path should hold may well exist, and it is not simply missing.
+pub fn dead_link(path: &Path) -> Option<io::Error> {
+    // The first one that is there decides. All below it are missing with it.
+    let is_missing = |e: &io::Error| e.kind() == ErrorKind::NotFound;
+    let nearest = path
+        .ancestors()
+        .find(|path| !fs::symlink_metadata(path).is_err_and(|e| is_missing(&e)))?;
+    let is_link = fs::symlink_metadata(nearest).is_ok_and(|metadata| metadata.is_symlink());
+    (is_link && fs::metadata(nearest).is_err_and(|e| is_missing(&e))).then(|| {
+        let text = "leads to something that is not there, such as a disk that is not connected";
+        io::Error::other(format!("the link {nearest:?} {text}"))
+    })
+}
+
+/// What was not there is `None`. Behind a dead link, nobody knows whether it is there.
 pub fn read_if_any(path: &Path) -> io::Result<Option<Vec<u8>>> {
     match fs::read(path) {
         Ok(content) => Ok(Some(content)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) if e.kind() == ErrorKind::NotFound => dead_link(path).map_or(Ok(None), Err),
         Err(e) => Err(e),
     }
 }
@@ -48,11 +63,14 @@ pub fn create_private(path: &Path) -> io::Result<File> {
 }
 
 /// Creates a folder for the user only, with those above it that are missing. One that is there stays as it is.
+/// Never creates what a dead link leads to: once the disk is back, that would be hidden below it.
 pub fn create_private_dir(path: &Path) -> io::Result<()> {
     let mut builder = DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.recursive(true).create(path)
+    let created = builder.recursive(true).create(path);
+    // The system only says that the file exists.
+    created.map_err(|e| dead_link(path).unwrap_or(e))
 }
 
 /// Takes the permissions of everyone but the user from a file or folder that an earlier version created. Never
@@ -150,6 +168,43 @@ mod tests {
             fs::remove_dir_all(&path).unwrap();
         }
         assert!(read_if_any(&path).unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_link_that_leads_nowhere_is_dead() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        fs::create_dir(path("there")).unwrap();
+        symlink(path("there"), path("good")).unwrap();
+        symlink(path("missing"), path("dead")).unwrap();
+        symlink(path("dead"), path("chain")).unwrap();
+        for name in [
+            "there",
+            "good",
+            "missing",
+            "missing/a",
+            "there/a",
+            "good/a/b",
+        ] {
+            assert!(dead_link(&path(name)).is_none(), "{name}");
+            if name != "there" && name != "good" {
+                assert!(read_if_any(&path(name)).unwrap().is_none());
+            }
+        }
+        for (name, link) in [("dead", "dead"), ("dead/a/b", "dead"), ("chain/a", "chain")] {
+            let text = format!("the link {:?} leads to", path(link));
+            for error in [
+                dead_link(&path(name)).unwrap(),
+                read_if_any(&path(name)).unwrap_err(),
+                private_dir(&path(name)).unwrap_err(),
+            ] {
+                assert!(error.to_string().starts_with(&text), "{error}");
+            }
+        }
+        assert!(!path("missing").exists());
     }
 
     #[cfg(unix)]

@@ -82,6 +82,8 @@ Introduce a trait where substitution or testing needs one. There are two, `Trans
 
 `BUDDY_HOME` if set. Otherwise `~/Library/Application Support/buddy` on macOS, `%LOCALAPPDATA%\buddy` on Windows, and `$XDG_DATA_HOME/buddy` or `~/.local/share/buddy` elsewhere.
 
+It may be a link, and so may `events/`. If such a link leads nowhere, for example to a disk that is not connected, that is [a gap](domain-model.md#what-cannot-be-read) and not an empty history, and nothing is created in the place it leads to.
+
 | Path | Content | Leaves the device |
 | --- | --- | --- |
 | `device-id` | Random ID, created when it is first needed | Never |

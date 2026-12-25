@@ -1731,6 +1731,41 @@ fn the_way_out_takes_nothing_from_a_repository_that_a_sync_refuses() {
 
 #[cfg(unix)]
 #[test]
+fn logs_behind_a_link_that_leads_nowhere_are_not_taken_for_lost() {
+    let world = World::new();
+    let device = world.device("a");
+    device.hook("one");
+    device.set_up();
+    let (events, disk, away) = (
+        device.home.join("events"),
+        world.dir.path().join("disk"),
+        world.dir.path().join("away"),
+    );
+    fs::rename(&events, &away).unwrap();
+    std::os::unix::fs::symlink(&disk, &events).unwrap();
+    let reason = format!("the link {events:?} leads to something that is not there");
+    // The way out of a loss would be wrong here.
+    for args in [&["sync"][..], &["sync", "restore"]] {
+        let error = device.fails(args);
+        assert!(error.contains(&reason) && !error.contains("`buddy sync restore`"));
+    }
+    let answer = device.run(&["status", "--json"]);
+    let answer: Value = serde_json::from_slice(&answer.stdout).unwrap();
+    assert_eq!(answer.get("lost_events"), None);
+    let status = String::from_utf8(device.run(&["sync", "status"]).stdout).unwrap();
+    assert!(status.contains(&reason), "{status}");
+    // Nothing took its place, and with the disk everything is back.
+    fs::rename(&away, &disk).unwrap();
+    assert!(
+        device
+            .ok(&["sync"])
+            .contains("This device's log was unchanged.")
+    );
+    assert!(device.bottles().contains("one"));
+}
+
+#[cfg(unix)]
+#[test]
 fn a_log_that_cannot_be_read_is_neither_sent_nor_restored() {
     use std::os::unix::fs::PermissionsExt;
     if rustix::process::geteuid().is_root() {

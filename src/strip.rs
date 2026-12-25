@@ -440,7 +440,7 @@ pub fn off(store: &Store) -> io::Result<()> {
 }
 
 pub fn status(store: &Store) -> io::Result<()> {
-    say(if store.is_strip_on() {
+    say(if store.strip_choice()? {
         "The strip is on. Turn it off with `buddy strip off`."
     } else {
         "The strip is off. Turn it on with `buddy strip on`."

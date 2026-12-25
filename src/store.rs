@@ -18,8 +18,8 @@ use uuid::Uuid;
 use crate::clock::TimeOfDay;
 use crate::events::{Event, Logs, OwnDevice};
 use crate::files::{
-    Access, close_to_others, create_private, create_private_dir, for_user_only, private_dir,
-    read_if_any, remove_if_any, replace_file,
+    Access, close_to_others, create_private, create_private_dir, dead_link, for_user_only,
+    private_dir, read_if_any, remove_if_any, replace_file,
 };
 use crate::journal::{Days, PAST};
 use crate::names::parse_name;
@@ -152,6 +152,8 @@ impl Store {
         } else {
             env::home_dir()?.join(".local/share/buddy")
         };
+        // Without a slash at the end: with one, macOS creates what a dead link leads to.
+        let home = home.components().collect();
         Some(Self { home, is_named })
     }
 
@@ -593,7 +595,20 @@ impl Store {
         self.home.join("strip-on")
     }
 
-    /// Whether the user wants strips on this device. Costs a hook one look at the disk.
+    /// Whether the user wants strips on this device, for a command that tells it. Fails if nobody can know.
+    pub fn strip_choice(&self) -> io::Result<bool> {
+        // Only whether it is there counts, as for hooks. So nothing is read from it.
+        let switch = self.strip_switch();
+        match fs::metadata(&switch) {
+            Ok(_) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                dead_link(&switch).map_or(Ok(false), Err)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The same for hooks and views, which take what they cannot read for off. Costs one look at the disk.
     pub fn is_strip_on(&self) -> bool {
         self.strip_switch().exists()
     }
@@ -603,7 +618,10 @@ impl Store {
     }
 
     pub fn turn_strip_off(&self) -> io::Result<()> {
-        remove_if_any(fs::remove_file(self.strip_switch()))
+        let switch = self.strip_switch();
+        remove_if_any(fs::remove_file(&switch))?;
+        // Behind a dead link, it may still be there.
+        dead_link(&switch).map_or(Ok(()), Err)
     }
 
     fn strips_file(&self) -> PathBuf {
@@ -1002,7 +1020,13 @@ impl Reader {
     /// again on the next poll, and until then what was known of it stays.
     pub fn poll(&mut self) -> bool {
         self.gaps.clear();
-        let entries = fs::read_dir(&self.dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+        let list = || fs::read_dir(&self.dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+        let entries = list().or_else(|e| match e.kind() {
+            // Not there yet, unless it is behind a link that leads nowhere. Without one, a disk may just have
+            // come back.
+            ErrorKind::NotFound => dead_link(&self.dir).map_or_else(list, Err),
+            _ => Err(e),
+        });
         let paths = match entries {
             Ok(entries) => entries.into_iter().map(|e| e.path()).collect(),
             Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
@@ -1153,9 +1177,10 @@ fn open_present(options: &OpenOptions, path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-/// Whether nothing is there, not even a link that leads nowhere.
+/// Whether nothing is there, not even a link that leads nowhere, and no such link is on the way.
 fn is_gone(path: &Path) -> bool {
     fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        && dead_link(path).is_none()
 }
 
 /// How much of a log is whole lines.
@@ -1447,6 +1472,32 @@ mod tests {
             assert!(!reader.poll());
             assert_eq!((bottles(&reader).len(), reader.gaps().len()), (2, 0));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reader_keeps_what_it_knows_while_a_disk_is_away() {
+        let (dir, store) = store();
+        let (disk, away) = (dir.path().join("disk"), dir.path().join("away"));
+        fs::create_dir(&disk).unwrap();
+        fs::create_dir_all(&store.home).unwrap();
+        std::os::unix::fs::symlink(&disk, store.events()).unwrap();
+        fs::write(store.log("a"), line(&event("a", "1", Kind::Working))).unwrap();
+        let mut reader = store.reader();
+        assert!(reader.poll() && reader.gaps().is_empty());
+        fs::rename(&disk, &away).unwrap();
+        assert!(!reader.poll());
+        assert_eq!((reader.logs()["a"].len(), reader.gaps().len()), (1, 1));
+        assert!(reader.gaps()[0].is_of_all_logs());
+        // As when the disk goes right after the folder was listed.
+        assert!(!is_gone(&store.log("a")));
+        fs::rename(&away, &disk).unwrap();
+        assert!(!reader.poll() && reader.gaps().is_empty());
+        // Without the link, there is nothing.
+        fs::remove_file(store.events()).unwrap();
+        assert!(is_gone(&store.log("a")));
+        assert!(reader.poll() && reader.gaps().is_empty());
+        assert!(reader.logs().is_empty());
     }
 
     #[test]

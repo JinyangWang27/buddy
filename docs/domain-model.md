@@ -58,6 +58,7 @@ An opened event carries the host, session and project of its bottle. Its device 
 Every command that shows what the logs hold says so if it could not read all of them. There is one notion for all, a gap:
 
 - The folder `events/` or a log in it cannot be opened or read, for example for lack of permission.
+- The folder `events/`, the data directory or a folder above it is **a link that leads nowhere**, for example to a disk that is not connected. The logs may well be there, so this is not the same as having none.
 - A line is damaged: it is no JSON object in UTF-8. That includes a file that holds something else altogether.
 
 These are no gaps, and nothing is said:
@@ -65,7 +66,7 @@ These are no gaps, and nothing is said:
 - An object of an unknown kind or schema version, which a newer Buddy wrote
 - An event that breaks a rule, such as a hatch with an unknown species or a missing field. It counts for nothing on every device.
 - A line that starts like an object and stops before its end, and empty lines. As the last line, it may still be arriving. Anywhere else, [a write was interrupted](#interrupted-writes).
-- A log that is not there
+- A log that is not there. The same goes for the folder `events/` and the data directory, as before the first event.
 
 | Command | With a gap |
 | --- | --- |
@@ -76,8 +77,10 @@ These are no gaps, and nothing is said:
 | `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
 | `buddy hatch`, `buddy rename` | Fail and write nothing |
-| `buddy sync`, `buddy sync restore` | Fail if this device's own log cannot be opened. Nothing is sent, and this device's log is not replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
-| `buddy hook` | Never fails and never writes to stdout, as always |
+| `buddy sync`, `buddy sync restore` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and this device's log is not replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
+| `buddy hook` | Never fails and never writes to stdout, as always. Behind a link that leads nowhere, its event is lost, and it says so on stderr. |
+
+**Nothing is ever created in the place that such a link leads to.** Once the disk is back, that would be hidden below it, or be taken for the logs. So every command that has to write there fails and names the link.
 
 A log that could be read before stays as it was known until it can be read again. A running view also notices damage to what it has read already, as long as the log keeps its length and gets a new modification time. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
 

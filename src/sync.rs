@@ -723,7 +723,7 @@ fn work(store: &Store, cancelled: &Arc<AtomicBool>) -> io::Result<()> {
 /// Prints how sync is doing. Returns whether it is set up and the last attempt, if any, worked without a
 /// fault on this device.
 pub fn status(store: &Store) -> io::Result<bool> {
-    if !store.has_sync_setup() {
+    if store.sync_setup()?.is_none() {
         say(&format!("Sync is not set up, {HINT}."))?;
         return Ok(false);
     }
