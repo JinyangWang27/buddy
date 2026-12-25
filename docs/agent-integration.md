@@ -1,6 +1,6 @@
 # Coding agent integration
 
-`buddy hook claude`, `buddy hook codex`, [`buddy connect`](#set-it-up), `buddy open`, the [jump to a session's pane](#jump-to-the-pane), the [strip](#the-strip) in Rex and cmux and the [pet inside Claude Code](#inside-claude-code) are implemented. Everything under [Planned](#planned) is not.
+`buddy hook claude`, `buddy hook codex`, [`buddy connect`](#set-it-up), `buddy open`, the [jump to a session's pane](#jump-to-the-pane), the [strip](#the-strip) in Rex and cmux and the [pet inside Claude Code](#inside-claude-code) are implemented. Everything under [Planned](#planned) is not. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 ## Claude Code hook
 
@@ -23,7 +23,7 @@ If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in t
 
 ### Set it up
 
-[Install the binary](../README.md#try-it), then run:
+[Install the binary](../README.md#install), then run:
 
 ```sh
 buddy connect claude
@@ -161,7 +161,7 @@ A surface is a tab in a pane of cmux, which `focus-panel` calls a panel. This on
 
 Their output is discarded and they are stopped after five seconds. If the program is missing or fails, only the text appears. In `buddy watch` they run in the background. Pressing Enter for another session, or when it shows that nothing is waiting, stops a jump that is still running, and so does leaving the view, also by a signal or by closing its pane. Enter that only dismisses the text of the last bottle leaves its jump alone, because the user asked for it. If the bottle cannot be opened, the error appears and no jump follows.
 
-The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manual. For cmux, its public documentation and source at that version were read too. Tests run the commands against stubs. Those of Rex and tmux have not been tried with a real terminal yet.
+The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manual. For cmux, its public documentation and source at that version were read too. Tests run the commands against stubs. Those of tmux have not been tried with a real terminal yet. In a live Rex, they [selected the right tab](#codex-hook), but Remote Control was off, so the last one was refused.
 
 Tried by hand in a live cmux 0.65.2:
 

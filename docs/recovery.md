@@ -1,0 +1,176 @@
+# Recovery
+
+What to do when something is wrong, and how to update or remove Buddy. Buddy has no command that repairs or diagnoses by itself. This page says what to look at, and also what is not possible yet.
+
+## See what Buddy knows
+
+| Command | What it tells |
+| --- | --- |
+| `buddy --version` | The version of the program that your shell finds. Builds from different commits can have the same one. |
+| `buddy status` | Your Buddy, its level and which pet is drawn. It says `incomplete` if an event log cannot be read. |
+| `buddy watch \| cat` | One line per unopened bottle, without the live view |
+| `buddy connect claude`, `buddy connect codex` | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
+| `buddy sync status` | Whether sync is set up, when it last worked and why it failed |
+| `buddy strip status` | Whether strips are on, but not why one did not open |
+
+Everything Buddy knows is in its data directory:
+
+| System | Data directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/buddy` |
+| Linux | `$XDG_DATA_HOME/buddy`, or `~/.local/share/buddy` if that is not set |
+| Windows, [not supported yet](architecture.md#windows) | `%LOCALAPPDATA%\buddy` |
+
+**If `BUDDY_HOME` is set, it is used instead.** Hooks inherit it from their agent. If your Buddy seems to be gone in one terminal, look at `echo "$BUDDY_HOME"` there first.
+
+## An old install
+
+**cargo refuses because `buddy` already exists.** The package was called `buddy` before it became `buddy-cli`. Remove the old one, then [install](../README.md#install) again. Your data stays.
+
+```sh
+cargo uninstall buddy
+```
+
+**A new feature is missing.** Your shell or the hooks may start another `buddy` than you think.
+
+1. `which -a buddy` lists every one on your `PATH`. The first counts. `cargo install --list` tells where the one from cargo came from.
+2. `buddy connect claude` and `buddy connect codex` show if the hooks run one at another path, and offer to change that. Codex then wants its hooks trusted again.
+3. Programs that already run stay old. Close `buddy watch` and open it again, and restart Claude Code sessions with the mod.
+
+## No bottles appear
+
+Go through this in order:
+
+1. **Are the hooks there?** Run `buddy connect claude` or `buddy connect codex`. It should say "Buddy is already connected". Every Claude Code config directory needs its own entries, see [`CLAUDE_CONFIG_DIR`](agent-integration.md#set-it-up).
+2. **Does Codex trust them?** Open `/hooks` in Codex. Buddy [cannot see this](agent-integration.md#add-the-codex-hooks), and Codex skips hooks without a word until you trust them.
+3. **Was the session open before?** Restart it.
+4. **Does Buddy itself work?** Send it a payload by hand:
+
+   ```sh
+   echo '{"hook_event_name":"Stop","session_id":"test","cwd":"/tmp/test"}' | buddy hook claude
+   buddy watch | cat
+   ```
+
+   A line with `test` should appear. If the hook writes an error instead, that is the reason. The entries that `buddy connect` writes hide such errors, so that they never disturb a session, and Buddy keeps no record of them. The test counts as a finished turn, and there is no command to take it back. To leave your data alone, try it in a directory of its own:
+
+   ```sh
+   (export BUDDY_HOME="$(mktemp -d)"
+   echo '{"hook_event_name":"Stop","session_id":"test","cwd":"/tmp/test"}' | buddy hook claude
+   buddy watch | cat)
+   ```
+
+**The Buddy waves although nothing waits.** After an interrupted turn, Claude Code tells no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits) and [Codex](agent-integration.md#known-limits-of-codex).
+
+**A bottle opens, but the pane does not come.** The [notes about the jump](agent-integration.md#jump-to-the-pane) say what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux.
+
+## A log cannot be read
+
+`buddy status` names the file:
+
+```text
+buddy status: incomplete, cannot read the event log "….jsonl": Permission denied (os error 13)
+```
+
+The rest of its answer is then worked out without that file. It may even say that there is no Buddy yet. Give yourself access to the file again, and everything is back. `buddy watch`, `buddy level`, `buddy open` and the pet inside Claude Code leave the file out too, but say nothing about it.
+
+**Damaged lines** do no harm. Every line stands for itself, and one that Buddy does not understand is skipped, without a message. There is no command that repairs a log, and none is needed for that.
+
+**Never delete only this device's own log** while sync is on. Its name is the ID in the file `device-id`. The next event would then replace the copy in the sync repository with the new, short log, and what was there before is lost. Buddy cannot fetch its own log back. To start over, delete [the whole directory](#start-over).
+
+## Sync fails
+
+`buddy sync status` gives the reason in its last line, and `buddy sync` tries at once.
+
+| It says | What helps |
+| --- | --- |
+| `Sync is not set up` | `buddy sync git <URL>` |
+| `sync.json is damaged` | The same command. It sets everything up again, and your logs stay. |
+| `git was not found` | Install git 2.31 or later |
+| `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
+| `skipped the log of …`, only from `buddy sync` | The log of that device was refused, with the reason. All others were synced. |
+
+Nothing is lost while sync fails. Events stay on the device, and the [next sync that works](sync.md#syncing-by-itself) sends them.
+
+**Stop syncing on one device** with `buddy sync off`, on that device. Logs that arrived stay there, and its own stays in the repository and on the other devices.
+
+**Make the others forget a device.** There is no command for this. Once that device has stopped syncing, you can delete its branch `device/<ID>` in the repository, but devices that have its log keep it. Delete the file `events/<ID>.jsonl` there too. Its XP goes with it, and also the Buddy if it hatched there.
+
+**Two devices with the same data directory**, for example after copying one to a new computer, overwrite each other's log in the repository. On the new one, [start over](#start-over) and sync instead of copying.
+
+## The strip
+
+**It does not open.** The reason is never shown, so check these:
+
+- `buddy strip status` says that it is on.
+- The session runs directly in Rex or cmux, not in tmux.
+- Its [hooks work](#no-bottles-appear). The strip opens with the next event, for example a prompt.
+- You did not close it in this window before. After that, it stays away until you run `buddy strip on` again.
+- For Codex, only [one session runs in the folder](agent-integration.md#the-pane-of-a-codex-session).
+
+**It does not go away.** `buddy strip off` closes all of them within seconds. You can also press `q` in it. If an agent was killed, its strip stays until the pane of the agent closes, or for 12 hours.
+
+More is in the [limits of the strip](agent-integration.md#known-limits-of-the-strip).
+
+## The pet inside Claude Code is only a line of text
+
+| Line | What it means |
+| --- | --- |
+| `buddy not found, install it or set its path in /config` | The mod found no program on the `PATH` or at `~/.cargo/bin/buddy`. Install it, or set the full path in `/config`. The mod tries again at least once a minute. The band says this only for the first minute and is then empty, while `/pet` still says it. |
+| `` `buddy frames` stopped, trying again (is buddy up to date?) `` | The program ran, but did not work with the mod. [Update](#update) both. To see its error, run `buddy frames \| head -1` in a terminal. |
+| How many sessions wait or work | All is well. There is too little room, or `/pet-picture` has hidden the picture. |
+| Nothing at all | `/pet-band` may have hidden the band, use it again. Or the program is missing, see the first line. |
+
+VS Code and mobile apps always show one line.
+
+## Update
+
+```sh
+cargo install --git https://github.com/JinyangWang27/buddy
+claude plugin marketplace update buddy
+claude plugin update buddy@buddy
+```
+
+The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again.
+
+## Start over
+
+A Buddy hatches once. There is no command to change its species, to let it go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.
+
+1. If other devices or a sync repository have copies, they bring the history and the Buddy back with the next `buddy sync git <URL>`. This device then counts as a new one. That is also how you get your Buddy back after losing the directory.
+2. To be rid of it everywhere, run `buddy sync off` on every device, delete the repository, and then delete the data directory on every device.
+
+Close `buddy watch`, strips and agent sessions first, because every event writes the directory again.
+
+## Remove everything
+
+1. Remove the hook entries, for every config directory you connected:
+
+   ```sh
+   buddy disconnect claude
+   buddy disconnect codex
+   ```
+
+2. Close the strips and stop syncing:
+
+   ```sh
+   buddy strip off
+   buddy sync off
+   ```
+
+3. Remove the mod:
+
+   ```sh
+   claude plugin marketplace remove buddy
+   ```
+
+4. Close `buddy watch` and restart your agent sessions. Open ones may still use the old hooks.
+5. Delete the [data directory](#see-what-buddy-knows). This deletes the history, the level and the Buddy on this device, and your own pets in it. Copies in the sync repository and on other devices stay. Delete the repository yourself if you do not need it.
+6. Remove the program:
+
+   ```sh
+   cargo uninstall buddy-cli
+   ```
+
+Do the first step before the last. Without the program, delete the entries by hand: those whose command ends in `buddy hook claude` or `buddy hook codex`, with or without `2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
+
+What stays: the backups `settings.json.buddy-backup` and `hooks.json.buddy-backup` beside the settings, and in Codex's `config.toml` the record that you trusted the entries.
