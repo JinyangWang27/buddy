@@ -2,6 +2,8 @@
 
 Choose a small outcome from the [roadmap](docs/roadmap.md). Describe how a user can verify it, which interfaces change and how failures behave.
 
+Give the pull request a title that follows [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: keep the pane of a session that moved`. It becomes the subject of the commit on `main`, and [the next version and the changelog are made from these subjects](docs/decisions/015-release-please.md): `fix:` for a fault that is mended, `feat:` for something new, and `docs:`, `test:`, `ci:`, `refactor:` or `chore:` for what a user does not notice. Add `!` before the colon if something a user relied on changes. Do not raise the version or add to the changelog yourself.
+
 For documentation changes, check relative links, command spelling and consistency across the specs. Clearly distinguish planned behavior from released features.
 
 Run the following for Rust changes.
