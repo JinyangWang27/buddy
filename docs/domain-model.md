@@ -30,6 +30,8 @@
 | `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed`, the ID of the Buddy that gets the name. The name has 1 to 32 characters without control characters. |
 | `species` | Only for `hatched`, one of the five species. A reader ignores a hatch or a rename that breaks these rules. |
 
+Host, project, device names and the Buddy's name may come from another device. Where Buddy shows them, also in its JSON output, a `?` stands for each control character and for each character that sets the direction of the text: U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. Other invisible characters stay, such as the U+200D that joins the parts of an emoji. The event keeps the text as it was written, and a Buddy whose name holds direction characters counts, so that all versions agree on who it is.
+
 An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched or renamed event belongs to no session, so its host, session and project are empty.
 
 ### The Buddy

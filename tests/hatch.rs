@@ -425,6 +425,27 @@ fn an_invalid_hatch_is_skipped_and_never_shown() {
 }
 
 #[test]
+fn a_name_with_direction_characters_counts_and_is_shown_without_them() {
+    let raw = "a\u{202e}b\u{2066}c";
+    let home = home(&[(A, &[hatched(A, "1", AT, raw)])]);
+    let home = home.path();
+    assert_eq!(name(home), "a?b?c");
+    for args in [&["status"][..], &["hatch"], &["watch"]] {
+        let text = ok(home, args);
+        assert!(text.contains("a?b?c"), "{text}");
+        assert!(!text.contains(['\u{202e}', '\u{2066}']), "{text}");
+    }
+    // It is compared as it is in the log.
+    let same = ok(home, &["rename", raw]);
+    assert_eq!(
+        same,
+        "Your Buddy is already called a?b?c. Nothing was changed.\n"
+    );
+    let renamed = ok(home, &["rename", "x\u{200f}y"]);
+    assert_eq!(renamed, "a?b?c the ember is now called x?y.\n");
+}
+
+#[test]
 fn the_name_of_another_device_cannot_control_the_terminal() {
     let mut line = hatched(A, "1", AT, "Momo");
     line["device_label"] = "a\u{1b}[2J\nb".into();

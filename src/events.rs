@@ -145,9 +145,28 @@ impl Event {
     }
 }
 
-/// Text from a log may come from another device. Nothing in it may control the terminal.
-fn clean(text: &str) -> String {
-    text.replace(char::is_control, "?")
+/// Text from a log may come from another device. Nothing in it may control the terminal or change the order
+/// in which the rest of the line is shown. Every text from a log goes through here before it is shown.
+///
+/// `store::parse_name` still accepts the direction characters: if this version refused a hatch or a rename
+/// that an older one counts, two devices could name different Buddies.
+pub fn clean(text: &str) -> String {
+    text.replace(|c: char| c.is_control() || is_direction(c), "?")
+}
+
+/// The characters with the Unicode property `Bidi_Control`. They are invisible and set the direction of the
+/// text around them. The other invisible ones (category Cf) stay, because names need them: U+200D joins the
+/// parts of an emoji, and U+200C keeps letters apart, for example in Persian.
+fn is_direction(c: char) -> bool {
+    matches!(
+        c,
+        // The marks.
+        '\u{61c}' | '\u{200e}' | '\u{200f}'
+        // The embeddings and overrides, and the end of either.
+        | '\u{202a}'..='\u{202e}'
+        // The isolates and their end.
+        | '\u{2066}'..='\u{2069}'
+    )
 }
 
 /// How long ago something was, from milliseconds.
@@ -675,6 +694,29 @@ mod tests {
         assert_eq!(ask.lines(NOW, None)[0], text);
         ask.project = "a\x1b[2J\nb".into();
         assert!(!ask.lines(NOW, None).concat().contains(char::is_control));
+    }
+
+    #[test]
+    fn bottle_text_drops_what_changes_the_direction_and_keeps_joined_characters() {
+        let directions = "\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}";
+        for c in directions.chars() {
+            let mut done = event("a", "s", "1", NOW, Kind::Finished);
+            done.host = format!("h{c}");
+            done.project = format!("a{c}gnp");
+            done.device_label = format!("d{c}");
+            let text = "h? · a?gnp · d? — finished · just now";
+            assert_eq!(done.lines(NOW, None)[0], text, "{}", c.escape_unicode());
+            assert!(!done.lines(NOW, None).concat().contains(c));
+            let own = OwnDevice {
+                id: "a".into(),
+                name: format!("own{c}"),
+            };
+            assert_eq!(done.device_name(Some(&own)), "own?");
+        }
+        // A family, a Persian word, and Hebrew letters, which have a direction of their own.
+        for name in ["👨\u{200d}👩\u{200d}👧", "می\u{200c}خواهم", "שלום"] {
+            assert_eq!(clean(name), name);
+        }
     }
 
     #[test]

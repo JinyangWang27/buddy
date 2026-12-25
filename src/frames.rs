@@ -212,7 +212,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             state = State::fold(reader.logs());
             progress = Progress::fold(reader.logs());
             let buddy = Buddy::find(reader.logs());
-            name = buddy.as_ref().map(|buddy| buddy.name.to_string());
+            name = buddy.as_ref().map(Buddy::shown_name);
             if let Figure::Species { look, .. } = &mut figure {
                 let hatched = buddy.map(|buddy| buddy.species);
                 *look = species.or(hatched).unwrap_or_default().look();

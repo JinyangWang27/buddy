@@ -241,7 +241,7 @@ fn report(is_strip: bool) -> String {
         state = State::fold(reader.logs());
         own = store.own_device();
         if let Some(buddy) = Buddy::find(reader.logs()) {
-            name = buddy.name.into();
+            name = buddy.shown_name();
         }
     }
     let now = store::now();
