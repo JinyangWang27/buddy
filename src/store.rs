@@ -32,6 +32,10 @@ const LONGEST_NAME_FILE: u64 = 256;
 
 /// How long a hook waits for the pane record. It must not hang because another one does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
+/// How long an event waits while this device's log is replaced, which takes a moment.
+const APPEND_PATIENCE: Duration = Duration::from_secs(2);
+/// How long that waits for events that are being written.
+const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
 /// How long a sync waits for another one, which may have started by itself.
 const SYNC_PATIENCE: Duration = Duration::from_secs(5);
 /// How long `buddy hatch` and `buddy rename` wait for another one, which only has to read the logs and add a line.
@@ -236,6 +240,8 @@ impl Store {
     /// Adds one line to the log of the device that wrote the event.
     pub fn append(&self, event: &Event) -> io::Result<()> {
         fs::create_dir_all(self.events())?;
+        // Shared with other events. If it cannot be had, the event is still worth more than the wait.
+        let _lock = self.lock_with("log.lock", APPEND_PATIENCE, File::try_lock_shared);
         let mut file = OpenOptions::new()
             .read(true)
             .append(true)
@@ -266,7 +272,8 @@ impl Store {
     }
 
     /// Replaces the log of another device with a copy that arrived. Returns whether it differed. The
-    /// caller checks the ID with `is_canonical_id` and holds the lock from `lock_sync`.
+    /// caller checks the ID with `is_canonical_id` and holds the lock from `lock_sync`. For this device,
+    /// `rebuild_log` calls it.
     pub fn replace_log(&self, device: &str, log: &[u8]) -> io::Result<bool> {
         let path = self.log(device);
         if read_if_any(&path)?.is_some_and(|old| old == log) {
@@ -280,6 +287,25 @@ impl Store {
             let _ = fs::remove_file(&draft);
         }
         result.map(|()| true)
+    }
+
+    /// Replaces this device's own log with what `merge` makes of it. No event gets lost meanwhile, because
+    /// `append` waits. The log from before is kept, and its path is returned if there was one. The caller
+    /// holds the lock from `lock_sync`.
+    pub fn rebuild_log(
+        &self,
+        device: &str,
+        merge: impl FnOnce(&[u8]) -> Vec<u8>,
+    ) -> io::Result<Option<PathBuf>> {
+        let _lock = self.lock("log.lock", REPLACE_PATIENCE)?;
+        let old = self.read_log(device)?;
+        // Outside `events/`, where it would count as a log.
+        let backup = self.home.join("log-before-restore.jsonl");
+        if !old.is_empty() {
+            fs::write(&backup, &old)?;
+        }
+        self.replace_log(device, &merge(&old))?;
+        Ok((!old.is_empty()).then_some(backup))
     }
 
     fn sync_file(&self) -> PathBuf {
@@ -556,10 +582,19 @@ impl Store {
     }
 
     fn lock(&self, name: &str, patience: Duration) -> io::Result<File> {
+        self.lock_with(name, patience, File::try_lock)
+    }
+
+    fn lock_with(
+        &self,
+        name: &str,
+        patience: Duration,
+        try_lock: impl Fn(&File) -> Result<(), TryLockError>,
+    ) -> io::Result<File> {
         let file = File::create(self.home.join(name))?;
         let deadline = Instant::now() + patience;
         loop {
-            match file.try_lock() {
+            match try_lock(&file) {
                 Ok(()) => return Ok(file),
                 Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                     thread::sleep(Duration::from_millis(2));
@@ -1204,6 +1239,33 @@ mod tests {
     }
 
     #[test]
+    fn an_event_that_comes_while_the_log_is_replaced_is_not_lost() {
+        let (_dir, store) = store();
+        let device = store.device().unwrap();
+        store.append(&event(&device, "1", Kind::Working)).unwrap();
+        let old = store.read_log(&device).unwrap();
+        thread::scope(|scope| {
+            let backup = store.rebuild_log(&device, |log| {
+                let (starting, started) = std::sync::mpsc::channel();
+                let (store, device) = (&store, &device);
+                scope.spawn(move || {
+                    starting.send(()).unwrap();
+                    store.append(&event(device, "2", Kind::Working)).unwrap();
+                });
+                started.recv().unwrap();
+                // Long enough to write it if nothing held it up. Then it would be lost below.
+                thread::sleep(Duration::from_millis(50));
+                [b"{}\n", log].concat()
+            });
+            assert_eq!(fs::read(backup.unwrap().unwrap()).unwrap(), old);
+        });
+        let log = String::from_utf8(store.read_log(&device).unwrap()).unwrap();
+        let lines: Vec<&str> = log.lines().collect();
+        assert_eq!((lines.len(), lines[0]), (3, "{}"));
+        assert!(lines[2].contains(r#""id":"2""#), "{log}");
+    }
+
+    #[test]
     fn concurrent_hooks_keep_each_others_panes() {
         let (_dir, store) = store();
         fs::create_dir_all(&store.home).unwrap();
@@ -1253,6 +1315,7 @@ mod tests {
         let mut reader = store.reader();
         reader.poll();
         assert_eq!(reader.logs()[&ids[0]].len(), 200);
-        assert_eq!(fs::read_dir(&store.home).unwrap().count(), 2);
+        // The ID, the logs and their lock.
+        assert_eq!(fs::read_dir(&store.home).unwrap().count(), 3);
     }
 }

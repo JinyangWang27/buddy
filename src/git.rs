@@ -235,14 +235,18 @@ impl Transport for Git {
         // What the remote held when `devices` looked.
         let fetched = format!("{FETCHED}{device}");
         let current = ["for-each-ref", "--format=%(objectname)", &fetched];
-        if self.local(&current, b"")? == commit {
+        let current = self.local(&current, b"")?;
+        if current == commit {
             return Ok(false);
         }
         let branch = format!("{commit}:{BRANCHES}{device}");
+        // The commit has no parent, so it takes the place of the one before. The caller has compared the log
+        // with that one. If the remote holds another by now, or one where there was none, the push fails.
+        let lease = format!("--force-with-lease={BRANCHES}{device}:{current}");
         let push = [
             "push",
             "--quiet",
-            "--force",
+            &lease,
             "--no-follow-tags",
             // A signature would carry the user's identity.
             "--no-signed",

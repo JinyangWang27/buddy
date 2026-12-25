@@ -82,6 +82,8 @@ Introduce a trait where substitution or testing needs one. There are two, `Trans
 | `device-name` | The name set with `buddy device-name`. If it is missing or invalid, the name is `device-` and the first four characters of the device ID. | Only the name, as the [label](sync.md#labels) of events |
 | `events/<device-id>.jsonl` | One [event](domain-model.md#events) per line. This device appends only to its own. The others are [copies that arrived](sync.md#the-contract-of-a-transport), replaced as a whole. | A copy of its own, if sync is set up |
 | `hatch.lock` | Empty, held while a Buddy hatches or is renamed | Never |
+| `log.lock` | Empty, held while an event is added to this device's log, and while `buddy sync restore` rebuilds it | Never |
+| `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
 | `strip-on` | Empty, there while [strips](agent-integration.md#the-strip) are on | Never |
@@ -219,3 +221,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [011 — Identity from the event logs](decisions/011-identity-from-the-event-logs.md)
 - [012 — Local time from the time zone files](decisions/012-local-time.md)
 - [013 — SHA-1 objects in this repository](decisions/013-sha-1-objects.md)
+- [014 — A sent log only grows](decisions/014-a-sent-log-only-grows.md)

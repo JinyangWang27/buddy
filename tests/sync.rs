@@ -520,7 +520,7 @@ fn received_logs_are_checked_and_never_replace_the_own_one() {
     world.plant("device/not-an-id", "events.jsonl", good.as_bytes());
     world.plant("main", "events.jsonl", good.as_bytes());
     assert!(
-        a.ok(&["sync"])
+        a.held_back()
             .starts_with("Received the log of 1 other device, 1 changed.")
     );
     assert_eq!(a.log(&id), own);
@@ -528,10 +528,9 @@ fn received_logs_are_checked_and_never_replace_the_own_one() {
     assert_eq!(files(&a.home.join("events")).len(), 2);
 
     // The device is gone from the remote, its log stays.
-    world.on_remote(
-        &["update-ref", "-d", &format!("refs/heads/device/{OTHER}")],
-        b"",
-    );
+    for branch in [&format!("device/{OTHER}"), &a.branch()] {
+        world.on_remote(&["update-ref", "-d", &format!("refs/heads/{branch}")], b"");
+    }
     assert!(
         a.ok(&["sync"])
             .starts_with("Received the logs of 0 other devices")
@@ -978,6 +977,7 @@ impl Git {
              case \" $* \" in *' fetch '*)\n\
              echo x >> \"$dir/fetches\"\n\
              while [ -e \"$dir/hold\" ]; do /bin/sleep 0.02; done;;\n\
+             *' push '*) [ ! -e \"$dir/before-push\" ] || /bin/sh \"$dir/before-push\";;\n\
              esac\n\
              '{}' \"$@\"\nstatus=$?\n/bin/rmdir \"$dir/busy\"\nexit $status",
             dir.display(),
@@ -1108,6 +1108,197 @@ fn a_hook_ends_at_once_while_a_remote_says_nothing() {
         connection.is_some()
     });
     assert!(is_syncing(&a.home));
+}
+
+impl World {
+    /// What the remote holds of a device. The ID of the commit stands for every byte of it.
+    fn tip(&self, device: &Device) -> String {
+        self.on_remote(&["rev-parse", &device.branch()], b"")
+    }
+}
+
+impl Device<'_> {
+    /// Syncs while the remote holds something that this device's log lacks. Returns what arrived.
+    fn held_back(&self) -> String {
+        let before = self.world.tip(self);
+        let output = self.run(&["sync"]);
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        assert_eq!(errors.lines().count(), 1, "{errors}");
+        assert!(errors.contains("`buddy sync restore`"), "{errors}");
+        assert_eq!(self.world.tip(self), before);
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(said.contains("log was not sent"), "{said}");
+        said
+    }
+
+    fn sessions(&self) -> Vec<Value> {
+        let events = self.events(&self.id()).into_iter();
+        events.map(|mut event| event["session"].take()).collect()
+    }
+}
+
+#[test]
+fn a_log_that_lost_something_never_replaces_the_copy_and_gets_it_back() {
+    let world = World::new();
+    type Damage = fn(&Path, &str, &str);
+    let damages: [(&str, Damage); 6] = [
+        ("deleted", |path, _, _| fs::remove_file(path).unwrap()),
+        ("emptied", |path, _, _| fs::write(path, "").unwrap()),
+        ("cut", |path, whole, _| {
+            fs::write(path, &whole[..whole.len() - 9]).unwrap()
+        }),
+        ("older", |path, _, older| fs::write(path, older).unwrap()),
+        ("edited", |path, whole, _| {
+            fs::write(path, whole.replace("one", "eins")).unwrap()
+        }),
+        ("swapped", |path, whole, older| {
+            fs::write(path, format!("{}{older}", &whole[older.len()..])).unwrap()
+        }),
+    ];
+    let b = world.device("b");
+    b.set_up();
+    for (name, damage) in damages {
+        let a = world.device(name);
+        a.ask("one");
+        let older = a.log(&a.id()).unwrap();
+        a.ask("two");
+        let whole = a.log(&a.id()).unwrap();
+        a.set_up();
+        damage(&a.log_path(&a.id()), &whole, &older);
+        // With nothing new on this device, and then with something.
+        a.held_back();
+        a.ask("late");
+        b.ask(name);
+        b.ok(&["sync"]);
+        let said = a.held_back();
+        assert!(said.contains("1 changed"), "{name}: {said}");
+        assert!(a.log(&b.id()).unwrap().contains(name));
+        let status = a.run(&["sync", "status"]);
+        assert_eq!(status.status.code(), Some(1));
+        let status = String::from_utf8(status.stdout).unwrap();
+        assert!(
+            status.contains("was not sent: ") && status.contains("sync restore"),
+            "{status}"
+        );
+
+        let old = a.log(&a.id());
+        let said = a.ok(&["sync", "restore"]);
+        assert!(
+            said.contains("This device's log was sent."),
+            "{name}: {said}"
+        );
+        assert_eq!(a.sessions(), ["one", "two", "late"], "{name}");
+        let backup = fs::read_to_string(a.home.join("log-before-restore.jsonl")).ok();
+        assert_eq!(backup, old, "{name}");
+        assert!(a.ok(&["sync"]).contains("log was unchanged"));
+        a.ok(&["sync", "status"]);
+        let said = a.ok(&["sync", "restore"]);
+        assert!(
+            said.starts_with("This device's log lacks nothing"),
+            "{said}"
+        );
+        // The other device gets the whole log, and only its own order counts.
+        b.ok(&["sync"]);
+        assert_eq!(b.events(&a.id()), a.events(&a.id()), "{name}");
+    }
+}
+
+#[test]
+fn a_hook_leaves_the_copy_alone_after_a_loss_and_sends_again_after_the_way_out() {
+    let world = World::new();
+    let a = world.device("a");
+    a.set_up();
+    a.hook("web");
+    wait_until("the event", || world.holds(&a, "web"));
+    a.settle();
+    let before = world.tip(&a);
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.hook("api");
+    a.settle();
+    assert_eq!(world.tip(&a), before);
+    let record = a.record();
+    assert_eq!(
+        (&record["is_held_back"], &record["failures"]),
+        (&json!(true), &json!(0))
+    );
+    a.ok(&["sync", "restore"]);
+    a.hook("docs");
+    wait_until("the next event", || world.holds(&a, "docs"));
+    assert_eq!(a.sessions(), ["web", "api", "docs"]);
+    a.settle();
+}
+
+#[test]
+fn two_computers_with_one_device_id_do_not_overwrite_each_other() {
+    let world = World::new();
+    let (a, copy) = (world.device("a"), world.device("copy"));
+    a.ask("web");
+    a.set_up();
+    fs::create_dir_all(copy.home.join("events")).unwrap();
+    for file in ["device-id", &format!("events/{}.jsonl", a.id())] {
+        fs::copy(a.home.join(file), copy.home.join(file)).unwrap();
+    }
+    copy.ask("there");
+    copy.set_up();
+    a.ask("here");
+    a.held_back();
+    a.ok(&["sync", "restore"]);
+    assert_eq!(a.sessions(), ["web", "there", "here"]);
+    copy.held_back();
+}
+
+#[test]
+fn the_way_out_needs_a_repository_that_holds_a_copy() {
+    let world = World::new();
+    let a = world.device("a");
+    assert!(a.fails(&["sync", "restore"]).contains("not set up"));
+    a.set_up();
+    assert!(
+        a.fails(&["sync", "restore"])
+            .contains("no copy of this device's log")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copy_that_changes_right_before_the_push_is_not_replaced() {
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("web");
+    a.set_up();
+    let first = world.tip(&a);
+    // Another computer sends under the same ID after this one has compared.
+    let newer = format!("{}{}", a.log(&a.id()).unwrap(), line(&a.id(), "there"));
+    world.plant(&a.branch(), "events.jsonl", newer.as_bytes());
+    let planted = world.tip(&a);
+    world.on_remote(
+        &["update-ref", &format!("refs/heads/{}", a.branch()), &first],
+        b"",
+    );
+    let script = world.dir.path().join("before-push");
+    // The first directory on the path has the git above, which would find itself busy.
+    let text = format!(
+        "PATH=${{PATH#*:}} git --git-dir '{}' update-ref refs/heads/{} {planted}\n",
+        world.remote().display(),
+        a.branch()
+    );
+    fs::write(&script, text).unwrap();
+    a.ask("here");
+    let errors = a.fails(&["sync"]);
+    assert!(errors.contains("git push failed"), "{errors}");
+    assert_eq!(world.tip(&a), planted);
+
+    // The same where there was no copy.
+    world.on_remote(
+        &["update-ref", "-d", &format!("refs/heads/{}", a.branch())],
+        b"",
+    );
+    assert!(a.fails(&["sync"]).contains("git push failed"));
+    assert_eq!(world.tip(&a), planted);
+    fs::remove_file(&script).unwrap();
+    a.held_back();
 }
 
 #[cfg(unix)]
@@ -1256,7 +1447,7 @@ fn without_a_setup_nothing_starts_and_nothing_is_written() {
     a.ok(&["open"]);
     stream.wait_for("an empty beach", |state| !state.contains("· web ·"));
     a.ok(&["sync", "background"]);
-    assert_eq!(files(&a.home), ["device-id", "events"]);
+    assert_eq!(files(&a.home), ["device-id", "events", "log.lock"]);
     assert!(!git.dir.join("fetches").exists());
 }
 
@@ -1336,7 +1527,10 @@ fn the_status_never_shows_or_keeps_a_login() {
     let record = a.record().to_string();
     assert!(!said.contains("t0ken") && !record.contains("t0ken"));
     a.ok(&["sync", "off"]);
-    assert_eq!(files(&a.home), ["device-id", "events", "sync.lock"]);
+    assert_eq!(
+        files(&a.home),
+        ["device-id", "events", "log.lock", "sync.lock"]
+    );
 }
 
 #[cfg(unix)]
