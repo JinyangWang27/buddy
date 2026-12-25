@@ -355,7 +355,8 @@ impl Store {
         let mut new = File::create(draft)?;
         new.write_all(head)?;
         new.write_all(&keep(&old[..start]))?;
-        // To the disk before the lock, so that the flush under it has little left to do.
+        // A power cut after the rename must not leave a log that is only partly on the disk. What is added under
+        // the lock is not flushed, like any event a hook adds: that can take long, and hooks would wait.
         new.sync_all()?;
 
         let _lock = self.lock("log.lock", REPLACE_PATIENCE)?;
@@ -370,8 +371,6 @@ impl Store {
         }
         let end = complete(&log);
         new.write_all(&keep(&log[start..end]))?;
-        // A power cut after the rename must not leave a log that is only partly on the disk.
-        new.sync_all()?;
         drop(new);
         replace()?;
 

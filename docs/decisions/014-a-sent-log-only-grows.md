@@ -28,8 +28,8 @@ There is no command that gives up what the repository holds. Who wants that dele
 
 Hooks go on recording while the log is rebuilt. A hook must not hang, and no event may get lost.
 
-- **Without a lock**, the copy is fetched, the new log is worked out and written to a draft, and the old one is kept aside.
-- **Under `log.lock`**, the old log is read again, what was added since goes into the draft, and the draft takes its place. This does not depend on the network, and hardly on the size: 3 ms for 100,000 events (23 MB) on a Mac mini. If the log was edited or cut off meanwhile, it is not replaced, and the command fails.
+- **Without a lock**, the copy is fetched, the new log is worked out, written to a draft and flushed to the disk, and the old one is kept aside.
+- **Under `log.lock`**, the old log is read again, what was added since goes into the draft, and the draft takes its place. This does not depend on the network, and hardly on the size: 3 ms for 100,000 events (23 MB) on a Mac mini. If the log was edited or cut off meanwhile, it is not replaced, and the command fails. Nothing is flushed here, because that can take long on a busy disk. What was added in this moment is as safe from a power cut as any event a hook has just written.
 - An event takes the same lock, shared with other events, and waits up to 200 ms for it. **If it does not get it, for whatever reason, it is written all the same.** Then the hook reads the log again and writes the event once more if it is not there. While the draft takes the place of the log, macOS can say for a moment that there is no log, so opening it is tried again.
 - The restore for its part looks into the old log once more after it was replaced, and carries over what it finds.
 
@@ -55,4 +55,6 @@ What it would add is a way to find old states in the repository after a fault in
 - A Buddy from before this decision still replaces the copy, on the device where it runs.
 - Events that were never sent exist only on the device. Nothing brings them back.
 - If a restore is killed in the moment between replacing the log and its last look into the old one, an event that was written without the lock right before that is lost. One that had the lock is not.
+- Two events can change places in the log if a restore holds the lock for more than the 200 ms that a hook waits, for example on a very slow disk. One hook then writes to the old log after its last reading, another one to the new log, and only then the restore carries over the first event. If both belong to one session, it can look busy or waiting although it has ended. Its next event corrects that. Without one, it stops counting as busy after 10 minutes and as waiting after 12 hours. Nothing is lost, but the order stays, and XP can differ by that one turn or answer. Closing this gap would take another agreement between hooks and the restore, with gaps of its own.
+- If the restored log is above 32 MiB, it stays on the device whole, but [can no longer be sent](../sync.md#the-contract-of-a-transport).
 - Whoever can write to the repository can still delete or change what is there.

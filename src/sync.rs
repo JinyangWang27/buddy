@@ -67,21 +67,12 @@ const HELD_BACK: &str = "the repository holds events of this device that its log
 /// one the other side holds.
 fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<Outcome> {
     let own = store.device()?;
-    let mut others = transport.devices()?;
-    let has_copy = others.contains(&own);
     // This device's log is never taken from a transport here, only by `restore`.
-    others.retain(|device| is_canonical_id(device) && *device != own);
-    if others.len() > MOST_DEVICES {
-        let text = format!("the other side holds logs of more than {MOST_DEVICES} devices");
-        return Err(io::Error::new(ErrorKind::InvalidData, text));
-    }
+    let (others, has_copy) = devices(transport, &own)?;
     let (mut received, mut changed, mut refused) = (0, 0, Vec::new());
     // One at a time, so that only one log is in memory.
     for device in others {
-        let usable = transport.receive(&device).and_then(|log| {
-            if log.len() as u64 > LARGEST_LOG {
-                return Err("it is too large".into());
-            }
+        let usable = receive(transport, &device).and_then(|log| {
             let log = incoming_copy(&log, &device);
             // Nothing usable must not replace what arrived earlier.
             if log.is_empty() {
@@ -123,9 +114,31 @@ fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<Outcome>
     })
 }
 
+/// The other devices whose logs the other side holds, and whether it holds one of this device. Fails before
+/// any log is read if there are too many.
+fn devices(transport: &mut dyn Transport, own: &str) -> io::Result<(Vec<String>, bool)> {
+    let mut others = transport.devices()?;
+    let has_copy = others.iter().any(|device| device == own);
+    others.retain(|device| is_canonical_id(device) && device != own);
+    if others.len() > MOST_DEVICES {
+        let text = format!("the other side holds logs of more than {MOST_DEVICES} devices");
+        return Err(io::Error::new(ErrorKind::InvalidData, text));
+    }
+    Ok((others, has_copy))
+}
+
+/// The log of one of them, or why it cannot be taken.
+fn receive(transport: &mut dyn Transport, device: &str) -> Result<Vec<u8>, String> {
+    let log = transport.receive(device)?;
+    if log.len() as u64 > LARGEST_LOG {
+        return Err("it is too large".into());
+    }
+    Ok(log)
+}
+
 /// The copy of this device's log on the other side. One that cannot be read must not be replaced.
 fn own_copy(transport: &mut dyn Transport, own: &str) -> io::Result<Vec<u8>> {
-    let mut copy = transport.receive(own).map_err(|reason| {
+    let mut copy = receive(transport, own).map_err(|reason| {
         io::Error::other(format!(
             "the copy of this device's log cannot be read: {reason}"
         ))
@@ -339,7 +352,8 @@ pub fn restore(store: &Store) -> io::Result<()> {
     let copy = setup
         .open(store, Arc::clone(&cancelled))
         .and_then(|mut transport| {
-            if !transport.devices()?.contains(&own) {
+            let (_, has_copy) = devices(transport.as_mut(), &own)?;
+            if !has_copy {
                 let text = "the repository holds no copy of this device's log";
                 return Err(io::Error::other(text));
             }

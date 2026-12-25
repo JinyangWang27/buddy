@@ -1399,6 +1399,46 @@ fn an_interrupted_way_out_does_nothing_by_halves_and_exchanges_nothing_more() {
 }
 
 #[test]
+fn the_way_out_takes_nothing_from_a_repository_that_a_sync_refuses() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    fs::remove_file(a.log_path(&a.id())).unwrap();
+    a.ask("late");
+    let log = a.log(&a.id());
+    let tip = world.tip(&a);
+    let refused = |complaint: &str| {
+        for args in [&["sync"][..], &["sync", "restore"]] {
+            let errors = a.fails(args);
+            assert!(errors.contains(complaint), "{args:?}: {errors}");
+            assert_eq!(a.log(&a.id()), log);
+            assert!(!a.home.join("log-before-restore.jsonl").exists());
+        }
+    };
+    let other = |n: usize| format!("refs/heads/device/00000000-0000-4000-8000-{n:012}");
+    for n in 0..65 {
+        world.on_remote(&["update-ref", &other(n), &tip], b"");
+    }
+    refused("more than 64 devices");
+    for n in 0..65 {
+        world.on_remote(&["update-ref", "-d", &other(n)], b"");
+    }
+    world.plant(
+        &a.branch(),
+        "events.jsonl",
+        &vec![b'\n'; 32 * 1024 * 1024 + 1],
+    );
+    refused("it is too large");
+    world.plant(&a.branch(), "other.jsonl", b"");
+    refused("its branch has no events.jsonl");
+    let own = format!("refs/heads/{}", a.branch());
+    world.on_remote(&["update-ref", &own, &tip], b"");
+    a.ok(&["sync", "restore"]);
+    assert_eq!(a.sessions(), ["web", "late"]);
+}
+
+#[test]
 fn the_way_out_needs_a_repository_that_holds_a_copy() {
     let world = World::new();
     let a = world.device("a");
