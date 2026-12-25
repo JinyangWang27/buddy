@@ -1,0 +1,11 @@
+0 passed, 1 failed, 0 ignored, 9 filtered out in 1 test binary
+In unittests src/lib.rs (shop), rerun with --lib:
+FAILED tests::two_apples at src/lib.rs:31:9
+    assertion `left == right` failed: with tax
+      left: 6
+     right: 7
+  output:
+    weighing two apples
+    the scale is old
+  left out: 17 lines
+Cargo stopped at the first binary that failed, so others may not have run

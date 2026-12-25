@@ -2,7 +2,7 @@
 
 **Status** Accepted
 
-> Nothing of this is implemented yet. It extends [decision 003](003-deterministic-runtime.md).
+> The first skill is implemented, and the rest is not. It extends [decision 003](003-deterministic-runtime.md).
 
 A Buddy should do work for the main agent and save tokens. The user and the agent can both call a skill. Skills can be bundled, the user's own or a project's, but Buddy must not pick them up because they are there.
 

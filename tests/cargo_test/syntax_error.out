@@ -1,0 +1,4 @@
+Did not compile: odd (lib), odd (lib test)
+1 error, without their code and help
+ERROR at src/lib.rs:2:14
+    expected `;`, found keyword `let`

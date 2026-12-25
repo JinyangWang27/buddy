@@ -1,0 +1,8 @@
+Did not compile: broken (lib), broken (lib test)
+3 errors, without their code and help
+ERROR E0277 at src/lib.rs:3:12
+    cannot multiply `u32` by `&str`
+ERROR E0425 at src/lib.rs:7:5
+    cannot find function `label` in this scope
+ERROR E0308 at src/lib.rs:11:5
+    mismatched types

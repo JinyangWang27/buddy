@@ -1,0 +1,41 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/build/shop/69f47ab5f7730117/out/shop-69f47ab5f7730117)
+
+running 1 test
+test tests::two_apples ... FAILED
+
+failures:
+
+---- tests::two_apples stdout ----
+weighing two apples
+the scale is old
+
+thread 'tests::two_apples' (25655562) panicked at src/lib.rs:31:9:
+assertion `left == right` failed: with tax
+  left: 6
+ right: 7
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+   3: core::panicking::assert_failed::<u32, u32>
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/panicking.rs:407:5
+   4: shop::tests::two_apples
+             at ./src/lib.rs:31:9
+   5: shop::tests::two_apples::{closure#0}
+             at ./src/lib.rs:28:20
+   6: <shop::tests::two_apples::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    tests::two_apples
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

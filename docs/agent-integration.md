@@ -236,6 +236,23 @@ set -g status-right '#(/full/path/to/buddy line)'
 
 By [its manual](https://man.openbsd.org/tmux.1), tmux shows 40 columns there unless told otherwise, and the longest lines need more. It is drawn anew every 15 seconds. The command runs with `/bin/sh` and the global environment of tmux, so give the full path if `buddy` is not in that `PATH`. This replaces whatever `status-right` shows now.
 
+## Only the tests that failed
+
+`buddy run test-failures` reads the output of `cargo test` and prints the counts and each failure, with its place and message. It is for an agent that should not have to read hundreds of lines, and for anybody else who does not want to:
+
+```sh
+cargo test 2>&1 | buddy run test-failures
+```
+
+- Keep `2>&1`. Cargo writes compiler errors and the names of the test binaries to stderr.
+- `cargo test --no-fail-fast` shows the failures of all binaries, and not only of the first one that has any.
+- The exit code is 0 if nothing failed, 1 if something failed or did not compile, and 2 if there is no answer, for example because the output was cut off.
+- `--json` gives the same for a program.
+- **What is left out is gone**, because Buddy keeps nothing. Run the test again without the pipe to see all it printed.
+- It works without hooks, without a Buddy and in any directory. No agent is told about it. If yours should use it, say so in its instructions.
+
+[Skills](skills.md#first-skill--test-failures) has the format, the limits and what it does not understand. Tried on macOS with zsh 5.9 and bash 3.2, and not yet by an agent.
+
 ## Inside Claude Code
 
 A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [Claude Code](integration-reference.md#claude-code-hook) and [Codex](integration-reference.md#codex-hook) recorded, so without the hook entries the pet never waves.

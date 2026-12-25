@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running tests/a.rs (target/debug/build/crash/a7a6f87d1d4c58ee/out/a-a7a6f87d1d4c58ee)
+
+running 2 tests
+test fine ... ok
+test overflows ... error: test failed, to rerun pass `--test a`
+
+Caused by:
+  process didn't exit successfully: `/work/crash/target/debug/build/crash/a7a6f87d1d4c58ee/out/a-a7a6f87d1d4c58ee --test-threads=1` (signal: 6, SIGABRT: process abort signal)

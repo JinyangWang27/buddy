@@ -2,7 +2,7 @@
 
 **Status** Accepted, extended by [017](017-skills-taught-one-by-one.md)
 
-> Accepted on the owner's behalf on 2026-12-25, and the owner may overrule it. No skill exists yet. The first one is [test-failure extraction](../skills.md#first-skill) and not the Git summary named below. MCP follows only if a host needs it. Skills of the user and of a project go beyond bundled operations: they run a command the user approved.
+> Accepted on the owner's behalf on 2026-12-25, and the owner may overrule it. The first skill is [test-failure extraction](../skills.md#first-skill--test-failures) and not the Git summary named below. MCP follows only if a host needs it. Skills of the user and of a project go beyond bundled operations: they run a command the user approved.
 
 The first useful workflow should run without an inference subscription and give equivalent results through the CLI and MCP.
 

@@ -1,0 +1,28 @@
+1 passed, 8 failed, 1 ignored in 1 test binary
+In unittests src/lib.rs (shop), rerun with --lib:
+FAILED tests::explodes at src/lib.rs:46:9
+    no more apples
+    please wait
+FAILED tests::in_a_thread at src/lib.rs:72:23
+    called `Result::unwrap()` on an `Err` value: Any { .. }
+FAILED tests::is_cheap at src/lib.rs:41:9
+    assertion failed: price(100) < 100
+FAILED tests::many_lines at src/lib.rs:36:9
+    assertion `left == right` failed
+      left: "one\ntwo\n"
+     right: "one\nthree\n"
+    ok
+FAILED tests::reads_a_number
+FAILED tests::refuses_many at src/lib.rs:58:9
+    too few
+  output:
+    note: panic did not contain expected string
+          panic message: "too few"
+     expected substring: "too many"
+FAILED tests::refuses_none at src/lib.rs:51:8
+    test did not panic as expected
+FAILED tests::two_apples at src/lib.rs:31:9
+    assertion `left == right` failed: with tax
+      left: 6
+     right: 7
+Cargo stopped at the first binary that failed, so others may not have run

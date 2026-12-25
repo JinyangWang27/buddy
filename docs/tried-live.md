@@ -62,6 +62,15 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 | Status line of Claude Code 2.1.358, in Rex | With `refreshInterval` 5 and made-up events in a temporary data directory: the line stood below the prompt. While the session was idle, it followed a session that began to wait and one that worked within seconds, and showed `some logs unread` after a damaged line. Not tried: without `refreshInterval`, the desktop app and VS Code. |
 | tmux | Not tried |
 
+## The skill for test output
+
+`buddy run test-failures` came after 0.1.0.
+
+| Where | State |
+| --- | --- |
+| A pipe from `cargo test` 1.100.1, in zsh 5.9 and bash 3.2 | Works for small made-up crates with and without failures. Buddy's own suite was read from a file. |
+| Called by an agent | Not tried |
+
 ## Sync
 
 Two Macs synced by themselves through a private repository on GitHub. An event of one arrived on the other within a minute, without a command on either. How long it takes in general has not been measured.
