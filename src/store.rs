@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::fmt::{self, Display, Formatter};
 use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
+use std::mem;
 use std::ops::Not;
 use std::path::{self, Path, PathBuf};
 use std::thread;
@@ -886,6 +887,15 @@ struct Position {
     lines: u64,
     /// How many of them are damaged, and the number of the first one.
     damaged: Option<(u64, u64)>,
+    damage: Option<Damage>,
+}
+
+/// What was wrong with a log, for as long as it stays the same.
+struct Damage {
+    /// As `damaged` in `Position`, with the last line if that is damaged already.
+    lines: (u64, u64),
+    /// The length and the time of the last change when it was read.
+    stamp: (u64, Option<SystemTime>),
 }
 
 impl Reader {
@@ -977,21 +987,33 @@ impl Reader {
         let meta = file.metadata()?;
         let events = self.logs.entry(name.into()).or_default();
         let position = self.files.entry(name.into()).or_default();
-        let mut changed = false;
-        // A log with damage may have been repaired in place, so what follows need not be all that is new.
-        let is_repaired = position.damaged.is_some() && meta.len() != position.offset;
+        let stamp = (meta.len(), meta.modified().ok());
+        // Damage is only looked at again when the file has changed. Anything in it may have been repaired in
+        // place then, not only what follows, so all of it is read. A change that keeps the length is missed if
+        // the modification time stays too, as with two within two seconds on a FAT disk.
+        let is_repaired = match &position.damage {
+            Some(damage) if damage.stamp == stamp && position.file == identity(&meta) => {
+                return Ok(Caught {
+                    is_new: false,
+                    damaged: Some(damage.lines),
+                });
+            }
+            Some(_) => position.damaged.is_some(),
+            None => false,
+        };
+        let mut before = None;
         if meta.len() < position.offset || position.file != identity(&meta) || is_repaired {
-            changed = !events.is_empty();
-            events.clear();
+            before = Some(mem::take(events));
             *position = Position {
                 file: identity(&meta),
                 ..Position::default()
             };
         }
         if meta.len() == position.offset {
+            position.damage = None;
             return Ok(Caught {
-                is_new: changed,
-                damaged: position.damaged,
+                is_new: before.is_some_and(|before| !before.is_empty()),
+                damaged: None,
             });
         }
         file.seek(SeekFrom::Start(position.offset))?;
@@ -1015,8 +1037,10 @@ impl Reader {
         if start.is_some_and(|&start| start != b'{') {
             note_damage(&mut damaged, position.lines + 1);
         }
+        position.damage = damaged.map(|lines| Damage { lines, stamp });
         Ok(Caught {
-            is_new: changed || events.len() != known,
+            // The same again after a second reading is no news.
+            is_new: before.map_or(events.len() != known, |before| before != *events),
             damaged,
         })
     }
@@ -1025,7 +1049,7 @@ impl Reader {
 /// What a look at one log found.
 struct Caught {
     is_new: bool,
-    /// As in `Position`, with the last line if that is damaged already.
+    /// As `lines` in `Damage`.
     damaged: Option<(u64, u64)>,
 }
 
@@ -1231,6 +1255,57 @@ mod tests {
         file.write_all(end.as_bytes()).unwrap();
         assert!(reader.poll());
         assert_eq!(bottles(&reader), ["1"]);
+    }
+
+    #[test]
+    fn a_damaged_log_is_read_again_only_when_it_has_changed() {
+        let good = line(&event("a", "1", Kind::NeedsYou));
+        let other = line(&event("a", "2", Kind::Finished));
+        // Damaged with a complete line, with an unfinished one after it, and with only a last line.
+        for tail in ["\n", "\n{\"v\":1,", "\n[", ""] {
+            let (_dir, store) = store();
+            fs::create_dir_all(store.events()).unwrap();
+            let path = store.log("a");
+            let write = |text: &str, seconds| {
+                fs::write(&path, text).unwrap();
+                let file = OpenOptions::new().append(true).open(&path).unwrap();
+                file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+                    .unwrap();
+            };
+            let ids = |reader: &Reader| -> Vec<String> {
+                let events = reader.logs()["a"].iter();
+                events.map(|event| event.id.clone()).collect()
+            };
+            let torn = other.trim_end().replacen('{', "x", 1);
+            write(&format!("{good}{torn}{tail}"), 1);
+            let mut reader = store.reader();
+            assert!(reader.poll());
+            let gaps = reader.gaps().to_vec();
+            assert_eq!(gaps.len(), 1, "{tail:?}");
+            // What is written behind the back of the reader shows whether it reads. It must not.
+            let repaired = format!("{good}{}{tail}", other.trim_end());
+            write(&repaired, 1);
+            for _ in 0..3 {
+                assert!(!reader.poll(), "{tail:?}");
+                assert_eq!((reader.gaps(), ids(&reader)), (&gaps[..], vec!["1".into()]));
+            }
+            // The same length, but another time.
+            write(&repaired, 2);
+            let is_whole = !tail.is_empty();
+            assert_eq!(reader.poll(), is_whole, "{tail:?}");
+            assert_eq!(ids(&reader).len(), if is_whole { 2 } else { 1 });
+            assert_eq!(reader.gaps().len(), usize::from(tail == "\n["));
+            // Read again, but nothing new.
+            write(&format!("{good}x\n"), 3);
+            reader.poll();
+            write(&format!("{good}x\n"), 4);
+            assert!(!reader.poll());
+            assert_eq!((reader.gaps().len(), ids(&reader).len()), (1, 1));
+            // An event that follows counts, and the damage stays.
+            write(&format!("{good}x\n{other}"), 5);
+            assert!(reader.poll());
+            assert_eq!((reader.gaps().len(), ids(&reader).len()), (1, 2));
+        }
     }
 
     #[test]

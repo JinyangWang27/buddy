@@ -248,7 +248,7 @@ fn what_a_newer_buddy_wrote_and_an_unfinished_line_are_no_gaps() {
 #[cfg(unix)]
 #[test]
 fn a_stream_says_that_something_is_missing_for_as_long_as_it_is() {
-    let home = home(b"", b"garbage\n");
+    let home = home(b"", hatched().replacen('{', "x", 1).as_bytes());
     let mut child = command(home.path(), &["frames"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -270,6 +270,7 @@ fn a_stream_says_that_something_is_missing_for_as_long_as_it_is() {
         states.recv_timeout(limit).expect("a new state")
     };
     assert_eq!(state()["incomplete"], true);
+    // Repaired in place, and as long as before.
     fs::write(home.path().join(format!("events/{OTHER}.jsonl")), hatched()).unwrap();
     assert_eq!(state().get("incomplete"), None);
     child.kill().unwrap();
