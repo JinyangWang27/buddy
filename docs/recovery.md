@@ -75,7 +75,7 @@ The rest of its answer is then worked out without that file. It may even say tha
 
 **Damaged lines** do no harm. Every line stands for itself, and one that Buddy does not understand is skipped, without a message. There is no command that repairs a log, and none is needed for that.
 
-**Never delete only this device's own log** while sync is on. Its name is the ID in the file `device-id`. The next event would then replace the copy in the sync repository with the new, short log, and what was there before is lost. Buddy cannot fetch its own log back. To start over, delete [the whole directory](#start-over).
+**Never delete only this device's own log** while sync is on. Its name is the ID in the file `device-id`. The next event would then replace the copy in the sync repository with the new, short log, and what was there before is lost. Buddy never fetches its own log back. If that log is already gone, run `buddy sync off` before the next event, and [start over](#start-over): under a new ID, the old log comes back from the repository.
 
 ## Sync fails
 
@@ -136,8 +136,15 @@ The last two are for [the mod](agent-integration.md#update-the-mod). Then restar
 
 A Buddy hatches once. There is no command to change its species, to let it go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.
 
-1. If other devices or a sync repository have copies, they bring the history and the Buddy back with the next `buddy sync git <URL>`. This device then counts as a new one. That is also how you get your Buddy back after losing the directory.
-2. To be rid of it everywhere, run `buddy sync off` on every device, delete the repository, and then delete the data directory on every device.
+**Before you delete anything**, copy the folders `events/` and `pets/` to a place outside the data directory, unless you are sure that you want to lose them.
+
+**What comes back by itself** is only what the sync repository still holds. `buddy sync git <URL>` fetches the log of every device that has a branch `device/<ID>` there, also the one this device had before. With them come the history, the level and the Buddy. This device then counts as a new one. `pets/` and the settings of the device are never in the repository.
+
+**What does not** is a log whose branch is gone, or all of them if the repository is lost. Each device sends only its own log, never one it received. So a copy on another device does not reach you through a sync, not even with a new repository.
+
+**By hand**, such a copy still helps. Copy the missing `<ID>.jsonl` files from `events/` of your backup or of another device into `events/` in the new data directory. Leave out the file `device-id`, and never replace a file that is already there. Buddy reads them at once, but does not send them, so do this on every device that lacks them.
+
+**To be rid of it everywhere**, run `buddy sync off` on every device, delete the repository, and then delete the data directory on every device.
 
 Close `buddy watch`, strips and agent sessions first, because every event writes the directory again.
 
@@ -164,13 +171,13 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
    ```
 
 4. Close `buddy watch` and restart your agent sessions. Open ones may still use the old hooks.
-5. Delete the [data directory](#see-what-buddy-knows). This deletes the history, the level and the Buddy on this device, and your own pets in it. Copies in the sync repository and on other devices stay. Delete the repository yourself if you do not need it.
+5. Delete the [data directory](#see-what-buddy-knows). This deletes the history, the level and the Buddy on this device, and your own pets in it. Copies in the sync repository and on other devices stay, but [only those in the repository come back by themselves](#start-over). Delete the repository yourself if you do not need it.
 6. Remove the program:
 
    ```sh
    cargo uninstall buddy-cli
    ```
 
-Do the first step before the last. Without the program, delete the entries by hand: those whose command ends in `buddy hook claude` or `buddy hook codex`, with or without `2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
+Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude` or `hook codex`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
 
 What stays: the backups `settings.json.buddy-backup` and `hooks.json.buddy-backup` beside the settings, and in Codex's `config.toml` the record that you trusted the entries.
