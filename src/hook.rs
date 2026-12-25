@@ -174,19 +174,10 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if let Some(id) = search {
-        let (name, session) = (host.name(), event.session.as_str());
         let cwd = payload.cwd.as_deref().map(Path::new);
         found = codex::find(found, cwd);
-        // A later hook, such as one that ended the session, may still wait for the record, or have given up.
-        if !store.is_latest(&written).unwrap_or(false) {
-            found = None;
-        }
-        let is_recorded = match &found {
-            Some(found) => store.end_search(name, session, &id, found.known.clone(), PATIENCE)?,
-            None => store
-                .cancel_search(name, session, &id, PATIENCE)
-                .map(|()| false)?,
-        };
+        let known = found.as_ref().map(|found| found.known.clone());
+        let is_recorded = store.end_search(&written, &id, known, PATIENCE)?;
         if !is_recorded {
             return Ok(());
         }

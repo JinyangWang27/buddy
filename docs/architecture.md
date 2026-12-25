@@ -105,8 +105,8 @@ A hook writes its event first and then the pane, so nothing about the pane delay
 
 - `panes.lock` covers reading `panes.json`, a look at what this device's log has gained since the hook wrote its event, and replacing the file if the pane is another one. That takes a few milliseconds, and some ten on a slow machine. A hook whose pane is on record already takes the lock too, because an older hook may be about to replace the file. Hooks that run at once queue up for it.
 - **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. So waiting ends after 1.2 seconds for Claude Code and 3.2 for Codex, below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
-- A hook that gives up says so on stderr. The session then has no new pane and no strip until its next event.
-- **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane and the strip to the hook that wrote that. So a hook that had to wait cannot bring back an older pane. If it cannot tell, for example because the log cannot be read, it leaves the record as it is and says so on stderr.
+- A hook that gives up says so on stderr. The session then keeps the pane it had on record, if any, and gets no strip until its next event.
+- **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane and the strip to the hook that wrote that. So a hook that had to wait cannot bring back an older pane. If it cannot tell, for example because the log cannot be read, it records no pane and says so on stderr.
 
 ## Windows
 

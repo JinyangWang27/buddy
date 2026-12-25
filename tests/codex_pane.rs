@@ -123,9 +123,13 @@ esac"#,
         command
     }
 
-    /// Runs a hook in the folder `here` and checks what must hold for each. The variables are those of
-    /// the host.
     fn hook(&self, host: &str, event: &str, variables: &[(&str, &str)]) {
+        assert_eq!(self.errors_of_hook(host, event, variables), "");
+    }
+
+    /// Runs a hook in the folder `here` and checks what must hold for each. The variables are those of
+    /// the host. Returns its stderr.
+    fn errors_of_hook(&self, host: &str, event: &str, variables: &[(&str, &str)]) -> String {
         // The host at 4242 has no terminal.
         let mut table = String::from("4242 1 ?? 0 codex\nunreadable\n");
         let mut folders = String::new();
@@ -164,8 +168,10 @@ esac"#,
         drop(stdin);
         let output = child.wait_with_output().unwrap();
         assert!(output.status.success());
-        assert_eq!(text(&output), (String::new(), String::new()));
         assert_no_secret(&self.path("home"));
+        let (said, errors) = text(&output);
+        assert_eq!(said, "");
+        errors
     }
 
     fn stop(&self) {
@@ -501,6 +507,18 @@ fn an_ended_session_gets_no_pane_even_if_its_search_is_on_record() {
     device.script("lsof", &script);
     device.stop();
     assert_eq!(device.events(), 2);
+    assert_eq!(device.panes(), json!([]));
+}
+
+#[test]
+fn a_log_that_is_gone_after_the_search_is_told_and_leaves_no_pane() {
+    let mut device = Device::new();
+    device.codex(1, "here");
+    device.script("lsof", "/bin/mv home/events gone; exec /bin/cat folders");
+    let errors = device.errors_of_hook("codex", "Stop", &[]);
+    let begin = "buddy hook: cannot read the event log ";
+    assert!(errors.starts_with(begin), "{errors}");
+    assert_eq!(errors.lines().count(), 1);
     assert_eq!(device.panes(), json!([]));
 }
 
