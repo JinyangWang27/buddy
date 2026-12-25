@@ -66,10 +66,15 @@ class Child {
 }
 
 type Blit = { requestId: string; key: string; cells?: string; rgba?: string }
-type World = { installed?: (binary: string) => boolean; stored?: Record<string, unknown> }
+type World = {
+  installed?: (binary: string) => boolean
+  stored?: Record<string, unknown>
+  /** Names of commands that the engine refuses. */
+  refused?: string[]
+}
 
 /** Stands for the engine beneath the mod and for the programs it can start. */
-function engine(on: On, { installed = () => true, stored = {} }: World = {}) {
+function engine(on: On, { installed = () => true, stored = {}, refused = [] }: World = {}) {
   const clock = mock.clock(on)
   const saved = { ...stored }
   const disk = { isLocked: false, reads: 0, delay: Promise.resolve() }
@@ -88,7 +93,12 @@ function engine(on: On, { installed = () => true, stored = {} }: World = {}) {
   mock.env(on, { HOME: '/home/me' })
   const [children, blits, tried]: [Child[], Blit[], string[]] = [[], [], []]
   const screen = { deny: undefined as string | undefined, showsImages: false }
-  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  const commands: string[] = []
+  on('command.register', (_, e) => {
+    if (refused.includes(e.name)) return { deny: 'the name of a built-in command' }
+    commands.push(e.name)
+    return { value: { command: e.name } }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
   on('process.spawn', async function* (_, e, next) {
@@ -115,7 +125,7 @@ function engine(on: On, { installed = () => true, stored = {} }: World = {}) {
     if (child === undefined) throw new Error('nothing was started')
     return child
   }
-  return { clock, children, blits, tried, screen, saved, disk, latest }
+  return { commands, clock, children, blits, tried, screen, saved, disk, latest }
 }
 
 type Pixel = number | null
@@ -1542,13 +1552,18 @@ describe('opening', () => {
   })
 
   test('says where it went, or why not', () => {
-    const where = (jump: string, terminal?: string) => {
-      const answer = parse(JSON.stringify({ ...JSON.parse(OPENED), jump, terminal }))
+    const where = (jump: string, terminal?: string, inferred?: unknown) => {
+      const answer = parse(JSON.stringify({ ...JSON.parse(OPENED), jump, terminal, inferred }))
       return 'where' in answer ? answer.where : ''
     }
     expect(where('done', 'rex')).toBe('Went to its pane.')
     expect(where('failed', 'rex')).toMatch(/^Rex did not .* Remote Control/)
     expect(where('failed', 'tmux')).toMatch(/^Its terminal did not/)
+    // The pane of the one Codex process in the folder may belong to another session.
+    expect(where('done', 'rex', true)).toBe('Went to a guessed pane, which can be the wrong one.')
+    expect(where('failed', 'rex', true)).toMatch(/^Rex did not bring the guessed pane .* Remote Control/)
+    expect(where('failed', 'tmux', true)).toBe('Its terminal did not bring the guessed pane to the front.')
+    expect(where('done', 'rex', 'yes')).toBe('Went to its pane.')
     expect(where('here')).toBe('That is this session.')
     expect(where('unknown')).toBe('Its pane is not known.')
     for (const wrong of [{ lines: [] }, { lines: [1] }, { type: 'song' }, { type: 'nothing', working: '2' }]) {
@@ -2047,5 +2062,38 @@ describe('the program', () => {
     await $.session.attach({ surface: 'mobile', clientId: 'phone' })
     await clock.advance(100_000)
     expect(children).toHaveLength(1)
+  })
+})
+
+describe('the commands', () => {
+  const ALL = ['pet', 'pet-band', 'pet-picture', 'pet-open']
+
+  for (const refused of [[], ['pet'], ['pet-band', 'pet-open'], ALL]) {
+    test(`stand alone when these are refused: ${refused.join(', ') || 'none'}`, SLOW, async ($, on) => {
+      const { commands, children } = engine(on, { refused })
+      const toasts: (string | undefined)[] = []
+      on('ui.toast', (_, e) => {
+        toasts.push(e.text)
+        return { value: undefined }
+      })
+      // The answer comes from beneath the mod, so it has passed the call on.
+      expect(await $.session.start(START)).toMatchObject({ cwd: START.cwd })
+      expect(commands).toEqual(ALL.filter(name => !refused.includes(name)))
+      const names = refused.map(name => `/${name}`).join(', ')
+      expect(toasts).toEqual(names === '' ? [] : [`Claude Code refused these commands of Buddy: ${names}`])
+      expect(children).toHaveLength(1)
+    })
+  }
+
+  test('that are refused where nobody looks are not told', SLOW, async ($, on) => {
+    const { commands } = engine(on, { refused: ['pet'] })
+    const toasts: (string | undefined)[] = []
+    on('ui.toast', (_, e) => {
+      toasts.push(e.text)
+      return { value: undefined }
+    })
+    await $.session.start({ ...START, surface: null, isInteractive: false })
+    expect(commands).toEqual(ALL.slice(1))
+    expect(toasts).toEqual([])
   })
 })

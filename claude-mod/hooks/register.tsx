@@ -41,6 +41,32 @@ const DOUBLE_CLICK = 500
 /** Milliseconds an opened bottle's text stays, as in `buddy watch`. */
 const READING = 8000
 
+const COMMANDS = [
+  { name: 'pet', description: 'Open your Buddy in a side pane' },
+  { name: 'pet-band', description: 'Show or hide your Buddy above the prompt' },
+  {
+    name: 'pet-picture',
+    description: "Show or hide your Buddy's picture above the prompt in terminals. The line of text stays.",
+  },
+  { name: 'pet-open', description: 'Open the most urgent bottle and go to its session' },
+]
+
+/**
+ * Registers each command by itself and returns those that were refused, as one types them. Claude Code refuses the
+ * name of a command of its own. Any other name that is registered again is replaced.
+ */
+async function registerCommands($: EngineInterface): Promise<string[]> {
+  const refused: string[] = []
+  for (const command of COMMANDS) {
+    try {
+      await $.command.register(command)
+    } catch {
+      refused.push(`/${command.name}`)
+    }
+  }
+  return refused
+}
+
 export const register: Register = (on, options) => {
   const stage: Stage = {
     binary: String(options.binary),
@@ -80,14 +106,11 @@ export const register: Register = (on, options) => {
       void follow($, stage)
       watchChoices($, stage)
     }
-    // Last, so that a name another mod has taken does not cost the pet.
-    await $.command.register({ name: 'pet', description: 'Open your Buddy in a side pane' })
-    await $.command.register({ name: 'pet-band', description: 'Show or hide your Buddy above the prompt' })
-    await $.command.register({
-      name: 'pet-picture',
-      description: "Show or hide your Buddy's picture above the prompt in terminals. The line of text stays.",
-    })
-    await $.command.register({ name: 'pet-open', description: 'Open the most urgent bottle and go to its session' })
+    // Last, so that a refusal does not cost the pet.
+    const refused = await registerCommands($)
+    if (refused.length > 0 && e.surface !== null) {
+      $.ui.toast(`Claude Code refused these commands of Buddy: ${refused.join(', ')}`, { timeoutMs: READING })
+    }
     return next(e)
   })
 
