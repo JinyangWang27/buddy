@@ -122,7 +122,7 @@ If you do want the shorter log, there is no command for it. Delete this device's
 | `sync.json is damaged` | The same command. It sets everything up again, and your logs stay. |
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
-| `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read) |
+| `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read), unless [somebody changed the branch by hand](sync.md#a-log-that-was-rewritten) |
 | `The local repository seems damaged` | `buddy sync git <URL>` with the same address builds it again. Your logs stay. Until then, the log it names does not arrive, or nothing is sent if it is this device's own. |
 | `the copy of this device's log cannot be read`, without that | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
 | `cannot read the event log` | If it is this device's own, [get access to the file](#a-log-cannot-be-read). If it is the log of another device, something else is in its place, such as a folder. Move that away, and the next sync brings the log back. |

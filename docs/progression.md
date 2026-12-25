@@ -199,7 +199,7 @@ A device that receives the log of another one still has the copy from before. It
 - If the log does not begin with them, the device takes it in all the same, as today. Otherwise the devices would disagree for good. It notes whose log changed its past, and when, in [a file outside `events/`](#what-is-stored-in-addition) that never leaves the device.
 - `buddy status` names it, with the day and what is different: `The log of laptop no longer begins with the events this device had seen, noticed 3 days ago: 2 events gone, 1 changed`. After 30 days it stays only in `--json`, so that something settled does not come up for good. The exit code stays.
 - It sees only what had arrived. An edit of events that were never sent, or before the first sync, is not noticed. Neither is one if the old copy is gone.
-- The sender already refuses to send a log that lost or changed sent events. So this is for a log that got around that: a branch that was deleted or written by hand, a remote that went back, or an old version of Buddy. Some of these are [the user's own choice](recovery.md), so the message says what happened and not why.
+- The sender already refuses to send a log that lost or changed sent events. So this is for a log that got around that: a branch that was deleted or written by hand, a remote that went back, an older repository that was set up again, or a build from before 0.1.0. Some of these are [the user's own choice](recovery.md), so the message says what happened, and only names the likely causes.
 - It costs one more comparison for each log that changed. The sync reads the old copy anyway. If the new log begins with the same bytes, nothing is parsed for this.
 
 [Sync](sync.md#a-log-that-was-rewritten) says what to do about a finding.
@@ -210,9 +210,9 @@ A device that receives the log of another one still has the copy from before. It
 - **Lines that are there more or less often than before are no finding on their own**, although the comparison before a send minds them. Readers count the first of them, so nothing changed for anybody.
 - **A copy that was damaged on this device** is still compared, but new events among the old ones are not counted then. One of them may be the one that the damaged line held. A copy that was cut off here is only shorter, and one that cannot be read or is gone gives nothing to compare.
 - **One rewrite is one finding.** The rewritten log takes the place of the copy, so the next sync compares with that. A second rewrite is another finding, also if it only takes the first one back.
-- **The text has one line for each device**, with the latest finding. If there were several in 30 days, it says how many. One line below them all says what to do.
-- **The log counts more than the finding.** It is taken in first, and only then the finding is noted. If there is no place for the record, or Buddy is killed in between, the finding is lost. The other way round, a log that cannot be replaced would be found again with every sync.
-- **`buddy sync` and `buddy sync status` do not mention it.** They tell whether sync works, and it does.
+- **The text has one line for each device**, with the latest finding. If there were several in 30 days, it says how many, and that `--json` has them all. Below them come the likely causes and a warning: `buddy sync restore` on the device whose log it is would [make a forgery its own](sync.md#a-log-that-was-rewritten).
+- **The log counts more than the finding.** It is taken in first, and only then the finding is noted. If the record cannot be read or written, or Buddy is killed in between, the finding is lost. The other way round, a log that cannot be replaced would be found again with every sync.
+- **`buddy sync status` points to `buddy status`** with one line while that names a finding, and its exit code stays. Findings come from syncing, and somebody who only uses the pet and `buddy sync` would never see one otherwise. This was decided on the owner's behalf on 2026-12-26. `buddy sync` and the views do not mention it.
 - **There is no command to clear a finding**, because it leaves the text by itself.
 - The 30 days go by the clock of the device that shows the finding, as does the time when it was noticed. If that clock was set back since, the finding counts as new.
 
@@ -238,7 +238,9 @@ A device that receives the log of another one still has the copy from before. It
 
 ### What is stored in addition
 
-Nothing in the event log. Only on the device: `rewritten-logs.json` in the [data directory](architecture.md#data-directory). For each finding, it holds the ID of the device, the name it had in the new log, the time and the four counts, and nothing of any event. It keeps the latest 20 findings of one device and 200 in all. A name is cut to 32 characters. `buddy sync off` and another repository leave the file alone. A damaged file counts as empty, and the next finding replaces it.
+Nothing in the event log. Only on the device: `rewritten-logs.json` in the [data directory](architecture.md#data-directory). For each finding, it holds the ID of the device, the name it had in the new log, the time and the four counts, and nothing of any event. It keeps the latest 20 findings of one device and 200 in all. If there are more, the oldest of the device with the most goes first, so no device loses its last finding to the noise of others, unless more than 200 devices have one. A name is cut to 32 characters. `buddy sync off` and another repository leave the file alone.
+
+An entry that is damaged, names no device or says nothing about a change does not count, and is gone after the next finding. The others stay. A file that is no list at all counts as empty and is replaced. **A file that cannot be read**, for example for lack of permission, is never replaced. Until it can be read again, `buddy status` shows no findings and says nothing about that, and new ones are lost. Syncs go on.
 
 ### Considered: a chain in each log
 

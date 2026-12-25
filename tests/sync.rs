@@ -2541,8 +2541,12 @@ fn a_rewritten_log_is_taken_in_and_reported_once_where_it_arrives() {
     assert_eq!(b.ok(&["sync"]), said);
     assert_eq!(b.events(&a.id()), a.events(&a.id()));
     let finding = "\nThe log of laptop no longer begins with the events this device had seen, noticed just now: \
-                   1 event changed, 1 inserted\nIf you did not do that yourself, update Buddy on that device and \
-                   check who can write to the sync repository.\n";
+                   1 event changed, 1 inserted\n\
+                   Likely causes: you deleted the branch of that device, the repository went back or you set up \
+                   an older one, or somebody wrote the branch by hand.\n\
+                   If you did not want this, do not run `buddy sync restore` on that device, even if Buddy \
+                   suggests it there: its own log would take over the changes. If its own log is right, delete \
+                   its branch in the sync repository, and its next sync sends that log again.\n";
     let (there, here) = (a.ok(&["status"]), b.ok(&["status"]));
     // The events count as on the device that wrote them, which has nothing to report.
     assert_eq!(here.strip_suffix(finding), there.strip_suffix('\n'));
@@ -2559,8 +2563,10 @@ fn a_rewritten_log_is_taken_in_and_reported_once_where_it_arrives() {
     assert_ne!(level["xp"], 0);
     assert_eq!(a.rewritten(), [] as [Value; 0]);
     assert!(!a.home.join(REWRITTEN).exists());
-    // This is about another device, so sync has nothing to say.
-    assert!(!b.ok(&["sync", "status"]).contains("laptop"));
+    // Sync only points to it, and that is no fault.
+    let hint = "\nThe log of at least one other device was rewritten, see `buddy status`.\n";
+    assert!(b.ok(&["sync", "status"]).ends_with(hint));
+    assert!(!a.ok(&["sync", "status"]).contains("rewritten"));
 
     // The same log again is nothing new, nor is one that goes on from there.
     b.ok(&["sync"]);
@@ -2591,7 +2597,9 @@ fn a_rewritten_log_is_taken_in_and_reported_once_where_it_arrives() {
     assert_eq!(b.rewritten().len(), 2);
     let status = b.ok(&["status"]);
     assert!(
-        status.contains("noticed 2 times, last just now: 3 events gone\n"),
+        status.contains(
+            "noticed 2 times, last just now: 3 events gone (all are in `buddy status --json`)\n"
+        ),
         "{status}"
     );
 }
@@ -2769,6 +2777,21 @@ fn a_finding_stays_in_json_after_30_days_and_a_damaged_record_stops_nothing() {
     b.ok(&["sync"]);
     assert_eq!(b.rewritten().len(), 1);
 
+    // One that cannot be read is not replaced, and the log arrives all the same.
+    #[cfg(unix)]
+    if !rustix::process::geteuid().is_root() {
+        use std::os::unix::fs::PermissionsExt;
+        let set = |mode| fs::set_permissions(&record, fs::Permissions::from_mode(mode)).unwrap();
+        let before = fs::read(&record).unwrap();
+        set(0o000);
+        a.rewrite(&line(&a.id(), "unnoted"));
+        assert!(b.ok(&["sync"]).contains(", 1 changed."));
+        assert_eq!(b.rewritten(), [] as [Value; 0]);
+        b.ok(&["sync", "status"]);
+        set(0o600);
+        assert_eq!(fs::read(&record).unwrap(), before);
+    }
+
     // Without a place for the record, the log arrives all the same.
     fs::remove_file(&record).unwrap();
     fs::create_dir(&record).unwrap();
@@ -2776,4 +2799,64 @@ fn a_finding_stays_in_json_after_30_days_and_a_damaged_record_stops_nothing() {
     assert!(b.ok(&["sync"]).contains(", 1 changed."));
     assert_eq!(b.events(&a.id())[0]["id"], "3");
     assert_eq!(b.rewritten(), [] as [Value; 0]);
+}
+
+/// What the docs say about a branch that somebody wrote by hand. The device it belongs to suggests a restore,
+/// and that would make the forgery its own.
+#[test]
+fn a_forged_branch_is_undone_by_deleting_it_also_after_a_restore() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    b.set_up();
+    let (genuine, own) = (a.log(&a.id()).unwrap(), a.log_path(&a.id()));
+    let forge = || {
+        let forged = genuine.replacen("needs_you", "working", 1);
+        world.plant(&a.branch(), "events.jsonl", forged.as_bytes());
+    };
+    let delete = || {
+        let remote = world.remote();
+        let remote = remote.to_str().unwrap();
+        world.git(
+            &[
+                "-C",
+                remote,
+                "push",
+                "--quiet",
+                remote,
+                "--delete",
+                &a.branch(),
+            ],
+            b"",
+        );
+    };
+    let is_forged = |device: &Device| device.log(&a.id()).unwrap().contains("working");
+
+    forge();
+    b.ok(&["sync"]);
+    assert_eq!(b.rewritten()[0]["changed"], 1);
+    a.held_back();
+    delete();
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    a.ok(&["sync", "status"]);
+    b.ok(&["sync"]);
+    assert!(!is_forged(&a) && !is_forged(&b));
+    assert_eq!(b.events(&a.id()), a.events(&a.id()));
+    assert_eq!(b.rewritten().len(), 2);
+
+    // Who followed the suggestion has the log from before.
+    forge();
+    b.ok(&["sync"]);
+    a.held_back();
+    a.ok(&["sync", "restore"]);
+    assert!(is_forged(&a));
+    fs::copy(a.home.join("log-before-restore.jsonl"), &own).unwrap();
+    a.held_back();
+    delete();
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    b.ok(&["sync"]);
+    assert_eq!(a.log(&a.id()).unwrap(), genuine);
+    assert_eq!(b.events(&a.id()), a.events(&a.id()));
 }

@@ -801,7 +801,13 @@ pub fn status(store: &Store) -> io::Result<bool> {
     }
     let Setup::Git { url } = Setup::load(store)?;
     let status = Status::load(store);
-    say(&status.text(&git::without_login(&url), store::now()))?;
+    let now = store::now();
+    let mut text = status.text(&git::without_login(&url), now);
+    // This is no fault of the sync, so it does not count for the answer.
+    if let Some(hint) = witness::hint(&witness::findings(store), now) {
+        text += &format!("\n{hint}");
+    }
+    say(&text)?;
     Ok(status.failures == 0 && !status.is_held_back && status.kept_out.is_empty())
 }
 
@@ -1151,6 +1157,8 @@ mod tests {
             (&[a, b], &[a, new, b], (0, 0, 0, 1)),
             (&[a, b], &[new, a, b], (0, 0, 0, 1)),
             (&[a, b, c, d], &[edited, a, new, d], (1, 1, 1, 1)),
+            // A new name in every line is no change, also if something else is.
+            (&[a, b, c], &[&renamed(a), &renamed(c)], (1, 0, 0, 0)),
             // Readers count the first of two with the same ID.
             (&[a, b], &[a, edited, b], (0, 1, 0, 0)),
             // Without an ID, an event is what it says.
@@ -1160,6 +1168,14 @@ mod tests {
         ] {
             assert_eq!(found(old, new), Some(expected), "{old:?} {new:?}");
         }
+    }
+
+    #[test]
+    fn the_name_of_a_device_is_the_one_in_its_last_event() {
+        let [one, two] = ["1", "2"].map(|id| line(OTHER, id));
+        let log = one + &two.replace("old-host.local", "desk");
+        assert_eq!(last_name(log.as_bytes(), OTHER), "desk");
+        assert_eq!(last_name(b"nonsense\n", OTHER), "");
     }
 
     #[test]

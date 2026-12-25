@@ -95,7 +95,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
-| `rewritten-logs.json` | Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): for each finding the ID and name of the device, the time and four counts. At most 20 of one device and 200 in all. | Never |
+| `rewritten-logs.json` | Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): for each finding the ID and name of the device, the time and four counts. At most 20 of one device and 200 in all. If it [cannot be read](progression.md#what-is-stored-in-addition), it is not replaced. | Never |
 | `strip-on` | Empty, there while [strips](agent-integration.md#the-strip) are on | Never |
 | `strips.json` | For each of the 200 windows of Rex and workspaces of cmux whose strip changed last, its ID, the block or surface ID of the strip, and whether it is open, leaving or dismissed. | Never |
 | `strips.lock` | Empty, held while a strip opens or `strips.json` is replaced | Never |
@@ -120,7 +120,7 @@ Hooks, views, the mod, strips and the sync all run `buddy` as the same user, so 
 
 An append is a single write to a file opened in append mode, so lines from concurrent hooks stay whole. If an earlier write was cut off, the next one starts on a new line. [Decision 004](decisions/004-event-logs.md) records the merge rules.
 
-`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `strips.json` and `rewritten-logs.json`, which hooks never touch themselves.
+`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `strips.json`, which hooks never touch themselves. Nor do they touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
 
 A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it.
 

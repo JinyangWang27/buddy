@@ -56,7 +56,7 @@ It last worked 12m ago.
 The latest attempt failed 1m ago: git fetch failed: Could not resolve host: github.com
 ```
 
-The last line appears only if the latest attempt failed. The address is shown without its login. One more line appears if this device's log [was not sent because it lost something](#a-log-that-lost-something), and one for each log that was [skipped because of a fault on this device](#a-log-that-is-skipped). The exit code is 0 if sync is set up, the latest attempt worked or none was made yet, and none of these lines appears. Otherwise it is 1. Logs that were refused for what the repository holds are not mentioned here, only by `buddy sync`.
+The last line appears only if the latest attempt failed. The address is shown without its login. One more line appears if this device's log [was not sent because it lost something](#a-log-that-lost-something), and one for each log that was [skipped because of a fault on this device](#a-log-that-is-skipped). The exit code is 0 if sync is set up, the latest attempt worked or none was made yet, and none of these lines appears. Otherwise it is 1. If `buddy status` names a [log that was rewritten](#a-log-that-was-rewritten), a last line points there. That is no fault and leaves the exit code alone. Logs that were refused for what the repository holds are not mentioned here, only by `buddy sync`.
 
 ## What syncs
 
@@ -133,13 +133,16 @@ buddy sync: the repository holds events of this device that its log here lacks. 
 
 `buddy sync restore` puts the log together again: first every event of the copy, as it is there, then those that only this device has, in their order. An event that both have but that differs counts as in the copy. Like any sync, it refuses a repository with too many devices and a copy that is too large or cannot be read, and then the log stays as it was. The log from before is kept as `log-before-restore.jsonl` in the data directory, until the next time. Agents can go on working meanwhile, and [no event they record gets lost](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). Then it syncs, and the whole log is sent. If you stop it, for example with Ctrl-C, the log is as it was or fully restored, and it says which. [Decision 014](decisions/014-a-sent-log-only-grows.md) gives the reasons.
 
+**Do not restore if somebody changed the branch by hand.** Buddy cannot tell that from a loss here. Another device may [say that this log was rewritten](#a-log-that-was-rewritten).
+
 ### A log that was rewritten
 
 When the log of another device arrives, Buddy checks that it begins with every event of the copy from before. The [comparison](decisions/014-a-sent-log-only-grows.md) is the one that is made before a log is sent. If it does not, `buddy status` says so for 30 days:
 
 ```text
 The log of laptop no longer begins with the events this device had seen, noticed 3 days ago: 2 events gone, 1 changed
-If you did not do that yourself, update Buddy on that device and check who can write to the sync repository.
+Likely causes: you deleted the branch of that device, the repository went back or you set up an older one, or somebody wrote the branch by hand.
+If you did not want this, do not run `buddy sync restore` on that device, even if Buddy suggests it there: its own log would take over the changes. If its own log is right, delete its branch in the sync repository, and its next sync sends that log again.
 ```
 
 **Nothing is held back.** The new log is taken in, its events count, and the exit codes stay. The older version is not kept. Buddy cannot know which one is true.
@@ -151,13 +154,21 @@ If you did not do that yourself, update Buddy on that device and check who can w
 | `moved` | There, but in another order |
 | `inserted` | New, and among the old ones instead of after them |
 
-A current Buddy never sends such a log. So something got around it:
+Buddy never sends such a log by itself. So something got around it:
 
-- **You did it**, for example to [keep a shorter log](recovery.md#a-log-cannot-be-read): the branch of that device was deleted, and then it sent a log that lacks something. Then there is nothing to do.
-- **An old Buddy runs on that device**, from before it compared logs. It replaces the copy also after a loss. [Update it](recovery.md#update).
-- **The repository went back** to an older state. The next sync of that device brings its events back, and that is not reported again.
-- **Somebody wrote the branch by hand.** Check who may write to the repository. If the log on that device is still right, delete its branch `device/<ID>` in the repository. The next sync there sends the whole log again. That is reported once more, because it differs from the rewritten one.
+- **You deleted the branch of that device**, for example to [keep a shorter log](recovery.md#a-log-cannot-be-read), and then it sent a log that lacks something. Then there is nothing to do.
+- **The repository went back** to an older state, or you set up an older repository again. The next sync of that device brings its events back, and that is not reported again.
+- **Somebody wrote the branch by hand.** See below.
 - **The copy on this device was edited**, in `events/`. The log that arrived has already replaced it.
+- **A build from before 0.1.0 runs on that device.** It replaces the copy also after a loss. [Update it](recovery.md#update).
+
+**If somebody wrote the branch by hand, do not run `buddy sync restore` on the device it belongs to**, although `buddy sync` and `buddy status` may suggest it there. To that device, a changed branch looks like a [loss of its own](#a-log-that-lost-something). A restore takes the version of the repository, so the changed events would be in its own log, and it would send them as its own. Instead:
+
+1. Check who may write to the repository.
+2. Make sure that the log on that device is right. Then delete its branch, with the ID from its file `device-id`: `git push <URL> --delete device/<ID>`.
+3. Run `buddy sync` there. It sends its own log again. The other devices take that in and report it once more, because it differs from the changed one.
+
+**If you ran the restore already**, the log from before it is still there as `log-before-restore.jsonl`, until the next restore. Close your agent sessions on that device. Look into the current log for events that were recorded since, and add their lines to the end of the kept one. Put that in the place of `events/<ID>.jsonl`, and go on with step 2.
 
 `buddy status --json` has the ID of the device, for example if two have the same name, and keeps the findings [after the 30 days](domain-model.md#the-buddy). A new device name, a restore, a damaged line and the like [are not reported](progression.md#another-device-as-a-witness). The device that the log belongs to does not learn of it, only those that receive it.
 
