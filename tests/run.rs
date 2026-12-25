@@ -98,7 +98,7 @@ fn failing(tests: &[(&str, &str)]) -> String {
     )
 }
 
-const CASES: [(&str, i32); 33] = [
+const CASES: [(&str, i32); 34] = [
     ("pass", 0),
     ("slow", 0),
     ("nothing_ran", 0),
@@ -108,6 +108,7 @@ const CASES: [(&str, i32); 33] = [
     ("quiet", 1),
     ("verbose", 1),
     ("nocapture", 1),
+    ("nocapture_backtrace", 1),
     ("show_output", 1),
     ("color", 1),
     ("backtrace", 1),
@@ -501,6 +502,15 @@ fn a_target_that_cargo_calls_failed_is_never_good_news() {
     for (ending, expected) in endings {
         for start in [header, ""] {
             let (code, said, errors) = text(format!("{start}{good}{ending}").as_bytes());
+            // These options belong to no library, so another binary is missing.
+            let is_other = ["`--doc`\n", "`--bench b`\n"]
+                .iter()
+                .any(|options| ending.ends_with(options) && ending.contains("to rerun pass"));
+            let expected = if is_other && start == header {
+                2
+            } else {
+                expected
+            };
             assert_eq!(code, expected, "{start}{ending}: {said}{errors}");
         }
     }
@@ -550,6 +560,54 @@ fn a_failed_run_with_a_line_missing_is_no_good_news() {
             let (code, said, _) = text(part.as_bytes());
             assert_ne!(code, 0, "{name} without {:?}: {said}", lines[missing]);
         }
+    }
+}
+
+/// A panic is the same with and without `--nocapture`, and what is left out is counted in the same way.
+#[test]
+fn a_long_panic_is_cut_in_the_same_way_wherever_it_stands() {
+    let lines: String = (0..40).map(|n| format!("line {n}\n")).collect();
+    let panic = format!(
+        "thread 'a' (1) panicked at src/lib.rs:1:1:\n{lines}\nafter an empty line\nstack backtrace:\n   \
+         0: std::panicking\n             at /rustc/library/std/src/panicking.rs:1:1\n   1: x::a\n\
+         note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.\n"
+    );
+    let captured = failing(&[("a", panic.trim_end())]);
+    let inline = failing(&[("a", "")])
+        .replacen("test a ...", &format!("{panic}test a ..."), 1)
+        .replace("---- a stdout ----\n\n\n", "");
+    let (_, captured) = json(captured.as_bytes());
+    let (_, inline) = json(inline.as_bytes());
+    assert_eq!(captured["failures"], inline["failures"]);
+    let failure = &inline["failures"][0];
+    let message = failure["causes"][0]["message"].as_str().unwrap();
+    assert!(
+        message.contains("\n… 23 lines left out here\n"),
+        "{message}"
+    );
+    assert!(
+        message.ends_with("line 39\n\nafter an empty line"),
+        "{message}"
+    );
+    assert_eq!(failure["lines_cut"], 23 + 5);
+}
+
+/// The header of a later binary is missing.
+#[test]
+fn a_binary_without_its_header_is_not_the_one_before() {
+    let header = "     Running tests/one.rs (target/debug/deps/one-0123456789abcdef)\n";
+    let good = "\nrunning 1 test\ntest b ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
+    let bad = failing(&[("a", "")]);
+    for options in ["--test one", "--test two"] {
+        let failed = format!("error: test failed, to rerun pass `{options}`\n");
+        let errors = refused(format!("{header}{good}{bad}{failed}").as_bytes());
+        assert!(
+            errors.contains("without the name of their binary"),
+            "{errors}"
+        );
+        // It wrote nothing, so only the options of cargo tell.
+        let (code, ..) = text(format!("{header}{good}{failed}").as_bytes());
+        assert_eq!(code, if options == "--test one" { 1 } else { 2 });
     }
 }
 
@@ -692,13 +750,14 @@ fn everything_from_the_input_is_cleaned() {
     let evil = "\u{7}\u{9b}\u{202e}";
     let run = "\nrunning 2 tests\n";
     let failed = "error: test failed, to rerun pass `--lib`\n";
+    let doc_failed = "error: doctest failed, to rerun pass `--doc`\n";
     let compiled = "error: could not compile `x` (lib) due to 1 previous error\n";
     let long = |what: &str| format!("test {what} has been running for over 60 seconds\n");
     let told = [
-        ("a header", format!("     Running tests/a@.rs (target/a-0)\n{run}{failed}")),
-        ("a binary", format!("     Running tests/a.rs (target/a@-0)\n{run}{failed}")),
+        ("a header", format!("     Running unittests a@.rs (target/a-0)\n{run}{failed}")),
+        ("a binary", format!("     Running unittests a.rs (target/a@-0)\n{run}{failed}")),
         ("a command", format!("    Finished x\n     Running `target/a@-0`\n{run}{failed}")),
-        ("doctests", format!("   Doc-tests a@\n{run}{failed}")),
+        ("doctests", format!("   Doc-tests a@\n{run}{doc_failed}")),
         ("a reason", format!("{run}{failed}\nCaused by:\n  process didn't exit successfully: `x` (a@)\n")),
         ("the test that ran", format!("{run}test a@ ... {failed}")),
         ("a full stack", format!("{run}thread 'a@' (1) has overflowed its stack\n{failed}")),
@@ -862,7 +921,7 @@ fn the_worst_inputs_take_time_in_proportion_to_their_size() {
     let numbered = |n: usize, line: &dyn Fn(usize) -> String| (0..n).map(line).collect::<String>();
     let failed = "error: test failed, to rerun pass `--lib`\n";
     let compiled = "error: could not compile `x`\n";
-    let header = "     Running tests/a.rs (target/debug/deps/a-0123456789abcdef)\n";
+    let header = "     Running unittests src/lib.rs (target/debug/deps/a-0123456789abcdef)\n";
     let one = format!("{header}\nrunning 1 test\n");
     let bad = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
     let good = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
@@ -914,7 +973,7 @@ fn the_worst_inputs_take_time_in_proportion_to_their_size() {
             fill(
                 "   Doc-tests x\n",
                 &format!("running 0 tests\n{good}"),
-                failed,
+                "error: doctest failed, to rerun pass `--doc`\n",
             ),
             1,
         ),

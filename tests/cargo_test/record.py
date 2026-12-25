@@ -34,6 +34,12 @@ CASES: list[tuple[str, str, str, dict[str, str]]] = [
     ("quiet", "shop", "-q --no-fail-fast", {}),
     ("verbose", "shop", "-v --no-fail-fast", {}),
     ("nocapture", "shop", "--lib -- --nocapture", {}),
+    (
+        "nocapture_backtrace",
+        "shop",
+        "--lib -- --nocapture --test-threads=1",
+        {"RUST_BACKTRACE": "1"},
+    ),
     ("show_output", "shop", "--lib -- --show-output", {}),
     ("show_output_pass", "chatty", "-- --show-output --test-threads=1", {}),
     ("backtrace", "shop", "--lib two_apples", {"RUST_BACKTRACE": "1"}),

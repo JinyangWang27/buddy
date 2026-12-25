@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 
-use super::read;
+use super::{Report, read};
 
 /// What cargo, libtest and Rust write when something failed.
 const MARKERS: [&str; 19] = [
@@ -35,10 +35,16 @@ fn is_good(input: &[u8]) -> bool {
     read(input).is_ok_and(|report| report.is_good())
 }
 
-/// The recorded outputs. Cargo ended well for those that begin so.
+/// The recorded outputs of runs that cargo ended well, or of the others. They are not in the published package,
+/// and then there are none.
 fn fixtures(is_passed: bool) -> Vec<(String, String)> {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/cargo_test");
+    let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests");
     let mut all = Vec::new();
+    if !tests.exists() {
+        println!("skipped: the published package has no recorded outputs in `tests/cargo_test`");
+        return all;
+    }
+    let folder = tests.join("cargo_test");
     for entry in fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|kind| kind != "txt") {
@@ -66,8 +72,8 @@ fn fixtures(is_passed: bool) -> Vec<(String, String)> {
     all
 }
 
-/// Runs the check for each fixture at the same time. It returns how many inputs it tried and which were told as
-/// passed.
+/// Runs the check for each fixture at the same time. It returns how many inputs it tried and which of them
+/// got a wrong answer.
 fn try_all(
     what: &str,
     fixtures: &[(String, String)],
@@ -92,7 +98,7 @@ fn try_all(
         }
     }
     let count: usize = found.values().map(|(count, _)| count).sum();
-    println!("{what}: tried {tried}, told as passed {count}");
+    println!("{what}: tried {tried}, wrong {count}");
     assert_eq!(
         count, 0,
         "{what}: of {tried}, by fixture with the first one: {found:#?}"
@@ -218,6 +224,77 @@ fn no_run_with_a_word_of_failure_is_told_as_passed() {
                     check(input, &|| {
                         format!("{before}{} at the end", &marker[..length])
                     });
+                }
+            }
+        }
+        (tried, wrong)
+    });
+}
+
+/// The tests that failed and the binaries that crashed, each with its binary and the options for it.
+type Told = Vec<(Option<String>, Option<String>, Option<String>)>;
+
+fn told(report: &Report) -> Told {
+    let names = report.failures.iter().map(|failure| &failure.name);
+    let names = names.chain(&report.more_failures);
+    let failures = names.map(|name| {
+        (
+            Some(name.name.clone()),
+            name.binary.clone(),
+            name.rerun.clone(),
+        )
+    });
+    let crashes = report.crashed.iter();
+    let crashes = crashes.map(|crash| (None, crash.binary.clone(), crash.rerun.clone()));
+    failures.chain(crashes).collect()
+}
+
+/// The answer may name no binary, or be a refusal. It may not name a wrong one, or leave out a failure.
+#[test]
+fn a_failure_is_never_told_of_another_binary() {
+    const BLOCK: usize = 5;
+    try_all("wrong binaries", &fixtures(false), |name, text| {
+        let whole = if name == "hostile" {
+            // As a whole, it is refused.
+            let own = |test: &str| {
+                let binary = "unittests src/lib.rs (hostile)";
+                (Some(test.into()), Some(binary.into()), Some("--lib".into()))
+            };
+            ["a_fake_summary", "b_long", "z_last"].map(own).into()
+        } else {
+            read(text.as_bytes()).map_or_else(|_| Vec::new(), |report| told(&report))
+        };
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
+        let (mut tried, mut wrong) = (0, Vec::new());
+        for from in 0..lines.len() {
+            for to in from + 1..=lines.len().min(from + BLOCK) {
+                let rest = [&lines[..from], &lines[to..]].concat().concat();
+                tried += 1;
+                let Ok(report) = read(rest.as_bytes()) else {
+                    continue;
+                };
+                if report.is_good() {
+                    // Another test looks at these.
+                    continue;
+                }
+                let part = told(&report);
+                let is_same = |a: &Option<String>, b: &Option<String>| a.is_none() || a == b;
+                let is_right = part.iter().all(|(test, binary, rerun)| {
+                    whole.iter().any(|(own_test, own_binary, own_rerun)| {
+                        (test == own_test || test.is_none())
+                            && is_same(binary, own_binary)
+                            && is_same(rerun, own_rerun)
+                    })
+                });
+                let is_complete = whole.iter().all(|(test, own, _)| {
+                    let Some(name) = test else { return true };
+                    !rest.contains(&format!("{name} ... FAILED"))
+                        || part.iter().any(|(test, binary, _)| {
+                            test.as_ref() == Some(name) && is_same(binary, own)
+                        })
+                });
+                if !is_right || !is_complete {
+                    wrong.push(format!("without {:?}: {part:?}", &lines[from..to]));
                 }
             }
         }

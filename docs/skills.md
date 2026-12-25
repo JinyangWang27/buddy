@@ -34,7 +34,7 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 - These also work: `--no-fail-fast`, `-v`, `--test-threads=1`, a backtrace, the notice that a test has been running for over 60 seconds, and a run that did not compile.
 - **With `-q` or without `2>&1`**, failures are found, but a run without any is refused. Cargo then does not name the binaries, and nothing shows whether it said that something failed. A run that did not compile is empty input without `2>&1`.
 - **With `--show-output`**, failures are found, but a run without any is refused. Text of a test could be anything.
-- **With `--nocapture`**, tests and results write into each other. All failures are still named, but a panic of another thread or a returned error may be missing. A run without failures is refused as soon as a test printed something.
+- **With `--nocapture`**, tests and results write into each other. All failures are still named, but a panic of another thread or a returned error may be missing. The message of a panic holds everything up to the next line of libtest, because nothing tells where it ends. A run without failures is refused as soon as a test printed something.
 - **A binary with a harness of its own** (`harness = false`) is told as crashed if cargo says that it failed. If it does not fail, the output is refused, unless it writes as libtest does.
 - **`cargo test -- --list` and `--no-run`** are refused, because no test ran.
 - **`cargo nextest`** was not tried. Its output can hold whole blocks of libtest. It is refused if one of its first lines is there, `Nextest run ID …` or `Starting 3 tests across 2 binaries`. These are written from memory. Without them, it may be misread.
@@ -64,7 +64,7 @@ So some good runs get no answer, and stderr shows the line that is in the way:
 
 If no failed test explains such a line, the target is told as crashed. That happens when a binary ends with an error after a good summary, or has a harness of its own. Cargo gives no reason if the exit code was 101.
 
-libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names, none of them twice, and every test that was seen to fail. A summary that is left over means no answer. So does a header, `running 3 tests` or one of the lines above within that text. Either a test printed it, or the binary ended there and the rest is that of another one. A failure is never given to a binary or a target by guess.
+libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names, none of them twice, and every test that was seen to fail. A summary that is left over means no answer. So does a header, `running 3 tests` or one of the lines above within that text. Either a test printed it, or the binary ended there and the rest is that of another one. A failure is never given to a binary or a target by guess. If a header is missing, so that tests follow without the name of their binary, or if cargo names another target than the last header does, there is no answer.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -84,7 +84,7 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 
 `pipefail` helps with the first two, if cargo itself ends with an error, and not with the last.
 
-The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run. Only the first two ways above may then be told as passed.
+The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run. Only the first two ways above may then be told as passed, and no failure may be told of another binary.
 
 ### The answer as text
 
@@ -233,6 +233,7 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `quiet` | The same with `-q` | 3873 | 1786 | 3519 | 968 → 446 |
 | `fail_fast` | The first binary of it, where cargo stopped | 2314 | 1144 | 2646 | 578 → 286 |
 | `nocapture` | `--nocapture` | 2097 | 1114 | 2570 | 524 → 278 |
+| `nocapture_backtrace` | The same with `--test-threads=1` and `RUST_BACKTRACE=1` | 9096 | 1110 | 2452 | 2274 → 278 |
 | `show_output` | `--show-output` | 2365 | 1144 | 2646 | 591 → 286 |
 | `stdout_only` | Without `2>&1` | 2058 | 1057 | 2423 | 514 → 264 |
 | `backtrace` | One failure with `RUST_BACKTRACE=1` | 1826 | 382 | 675 | 456 → 96 |

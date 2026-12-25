@@ -428,6 +428,35 @@ struct Binary {
     has_run: bool,
 }
 
+impl Binary {
+    /// Whether these options of cargo can mean this binary. Only what surely does not fit is refused, because
+    /// a library can have another name than its package.
+    fn may_be(&self, options: &str) -> bool {
+        let mut words = options.split(' ').skip_while(|word| {
+            !matches!(
+                *word,
+                "--lib" | "--doc" | "--bin" | "--test" | "--example" | "--bench"
+            )
+        });
+        let kind = words.next();
+        // With `-v`, only the name of the file is known.
+        let file = self.label.split_once(" (").map(|(file, _)| file);
+        let is_unit = file.is_none_or(|file| file.starts_with("unittests "));
+        match (kind, words.next()) {
+            (None, _) => true,
+            (Some("--doc"), _) => self.is_doc,
+            (Some("--lib"), _) => !self.is_doc && is_unit,
+            (_, None) => !self.is_doc,
+            (_, Some(name)) => {
+                let label = file.map_or(&*self.label, |file| {
+                    self.label[file.len() + 2..].trim_end_matches(')')
+                });
+                !self.is_doc && label.replace('-', "_") == name.replace('-', "_")
+            }
+        }
+    }
+}
+
 /// One `running N tests` with all that follows from it.
 ///
 /// There can be many of these, so what they share is not copied. Only what is told in full is put together.
@@ -550,7 +579,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if let Some((before, options)) = target_failed(line) {
-                self.target_failed(before, options);
+                self.target_failed(before, options)?;
                 self.end = self.at;
                 continue;
             }
@@ -632,8 +661,18 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Counts the binary of what comes now.
-    fn begin(&mut self) -> Option<Binary> {
+    /// Counts the binary of what comes now. Only doctests can have several runs below one header.
+    fn begin(&mut self) -> Result<Option<Binary>, Problem> {
+        if let Some(binary) = &self.header
+            && binary.has_run
+            && !binary.is_doc
+        {
+            let reason = format!(
+                "after the tests of {} come others without the name of their binary, so something is missing",
+                binary.label
+            );
+            return Err(self.problem(reason, &[]));
+        }
         let is_new = self.header.as_ref().is_none_or(|binary| !binary.has_run);
         if let Some(binary) = &mut self.header {
             binary.has_run = true;
@@ -645,7 +684,7 @@ impl<'a> Parser<'a> {
                 self.binaries += 1;
             }
         }
-        self.header.clone()
+        Ok(self.header.clone())
     }
 
     /// Why the process of a binary ended, in the lines of cargo after the one at `at`. Cargo leaves that out
@@ -675,7 +714,7 @@ impl<'a> Parser<'a> {
 
     /// Cargo says at the current line, outside of any run, that a target failed. If no failed test explains
     /// that, something else went wrong, and it must not get lost.
-    fn target_failed(&mut self, before: &'a str, options: &'a str) {
+    fn target_failed(&mut self, before: &'a str, options: &'a str) -> Result<(), Problem> {
         let output = self.lines[self.end.min(self.at)..self.at].iter().copied();
         let (output, lines_cut) = last_lines(output.chain([before]));
         let how;
@@ -696,7 +735,7 @@ impl<'a> Parser<'a> {
         // Without headers, a crash can only belong to the run above if that is the only one.
         let is_known = last.is_some() || new.len() == 1;
         if self.header.as_ref().is_some_and(|binary| !binary.has_run) {
-            let binary = self.begin();
+            let binary = self.begin()?;
             self.push_crash(binary, crash(how, "it failed without a result", None));
         } else if is_explained {
             // It can crash after its summary too.
@@ -714,7 +753,7 @@ impl<'a> Parser<'a> {
             let otherwise = "it failed after its tests or without a result";
             self.push_crash(None, crash(how, otherwise, None));
         }
-        self.judge(options);
+        self.judge(options)
     }
 
     fn push_crash(&mut self, binary: Option<Binary>, crash: Crash) {
@@ -729,7 +768,18 @@ impl<'a> Parser<'a> {
     }
 
     /// Gives the options that cargo named to the runs they belong to.
-    fn judge(&mut self, options: &'a str) {
+    fn judge(&mut self, options: &'a str) -> Result<(), Problem> {
+        if let Some(run) = self.runs.last()
+            && let Some(binary) = &run.binary
+            && !binary.may_be(options)
+        {
+            let reason = format!(
+                "cargo says `{}` failed, and the last binary in the output is {}, so something is missing",
+                shown(options),
+                binary.label
+            );
+            return Err(self.problem(reason, &[]));
+        }
         self.stopped_early = true;
         self.targets_failed.push(options);
         let rerun = is_target(options).then_some(options);
@@ -743,6 +793,7 @@ impl<'a> Parser<'a> {
             }
         }
         self.judged = self.runs.len();
+        Ok(())
     }
 
     /// Cargo's list of all targets that failed. Each of them should have been told before.
@@ -805,6 +856,11 @@ impl<'a> Parser<'a> {
                 "this looks like the output of `cargo nextest`, which it does not read".into(),
             );
         }
+        if let Some((name, result)) = result_of(line) {
+            let failed = if result == "FAILED" { &[name][..] } else { &[] };
+            let reason = "the result of a test stands outside of any run, so something is missing";
+            return Err(self.problem(reason.into(), failed));
+        }
         if let Some(count) = targets_failed(line) {
             self.check_list(count);
             return Ok(());
@@ -857,7 +913,7 @@ impl<'a> Parser<'a> {
     /// Reads one run, from `running N tests` to its summary or to where cargo says that it crashed.
     fn run(&mut self, tests: u64) -> Result<(), Problem> {
         let start = self.at + 1;
-        let binary = self.begin();
+        let binary = self.begin()?;
         let mut failed: Vec<&'a str> = Vec::new();
         let mut slow = BTreeSet::new();
         let (mut passed, mut ignored) = (0, 0);
@@ -967,7 +1023,7 @@ impl<'a> Parser<'a> {
                     failures,
                     crash: Some(crash),
                 });
-                self.judge(options);
+                self.judge(options)?;
                 self.at = next;
                 return Ok(());
             } else if let Some((name, result)) = result_of(line) {
@@ -1115,7 +1171,7 @@ impl<'a> Parser<'a> {
             starts[test] = Some(accepted.len());
             accepted.push(at);
         }
-        let mut inline: Option<HashMap<&str, Vec<Block>>> = None;
+        let mut inline: Option<HashMap<&str, Vec<&str>>> = None;
         let mut failures = Vec::new();
         for name in names.iter().take(self.room) {
             let section = starts[place[name]].map(|n| {
@@ -1127,7 +1183,9 @@ impl<'a> Parser<'a> {
                 // With `--nocapture`, a panic stands where it happened.
                 let inline =
                     inline.get_or_insert_with(|| panics_among(&self.lines[before.clone()]));
-                parts.causes = inline.remove(name).unwrap_or_default();
+                let inline = Parts::of(&inline.remove(name).unwrap_or_default(), name);
+                parts.causes = inline.causes;
+                parts.skipped += inline.skipped;
             }
             failures.push(parts.within_limits(name));
         }
@@ -1345,24 +1403,19 @@ struct Block<'a> {
     message: Vec<&'a str>,
 }
 
-/// The panics among the results of a run, by the name of their thread. That is the name of the test.
-fn panics_among<'a>(lines: &[&'a str]) -> HashMap<&'a str, Vec<Block<'a>>> {
+/// The lines of the panics among the results of a run, by the name of their thread. That is the name of the
+/// test. Nothing tells where a message ends, so all that comes before the next line of libtest is part of it.
+fn panics_among<'a>(lines: &[&'a str]) -> HashMap<&'a str, Vec<&'a str>> {
     let mut panics: HashMap<_, Vec<_>> = HashMap::new();
-    for (at, line) in lines.iter().enumerate() {
-        if let Some((thread, place)) = panic_of(line) {
-            let message = lines[at + 1..].iter().copied();
-            let message = message.take_while(|line| {
-                !line.is_empty()
-                    && !is_advice(line)
-                    && !line.starts_with("test ")
-                    && panic_of(line).is_none()
-            });
-            let block = Block {
-                place: Some(place),
-                thread: None,
-                message: message.take(MESSAGE_LINES).collect(),
-            };
-            panics.entry(thread).or_default().push(block);
+    let mut thread = None;
+    for line in lines.iter().copied() {
+        if let Some((name, _)) = panic_of(line) {
+            thread = Some(name);
+        } else if is_advice(line) || line.starts_with("test ") || matches!(line, "ok" | "FAILED") {
+            thread = None;
+        }
+        if let Some(thread) = thread {
+            panics.entry(thread).or_default().push(line);
         }
     }
     panics
