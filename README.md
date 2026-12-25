@@ -30,6 +30,12 @@ cargo install --git https://github.com/JinyangWang27/buddy
 
 From a checkout, `cargo install --path .` does the same. The package is called `buddy-cli`, the command is `buddy`. `buddy --version` prints the version you have.
 
+If you installed Buddy before the package was renamed, cargo refuses to replace the old `buddy`. Remove it once, then install again:
+
+```sh
+cargo uninstall buddy
+```
+
 ```sh
 buddy connect claude
 buddy watch
