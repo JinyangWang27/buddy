@@ -1,6 +1,6 @@
 # Architecture
 
-Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `buddy frames`, `buddy open`, `buddy level` and `buddy status` read them, and no service runs in between. If [sync](sync.md) is set up, hooks and views start short background runs of `buddy sync`, which exchange copies of the logs with other devices. If the [strip](agent-integration.md#the-strip) is on, hooks also start short runs that open `buddy watch` beside a session. A [mod](agent-integration.md#inside-claude-code), a plugin that draws inside Claude Code, shows what `buddy frames` sends and calls `buddy open`. [`buddy connect`](agent-integration.md#set-it-up) adds the hooks to the settings of a host, and takes no part after that.
+Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `buddy frames`, `buddy open`, `buddy line`, `buddy level` and `buddy status` read them, and no service runs in between. If [sync](sync.md) is set up, hooks and views start short background runs of `buddy sync`, which exchange copies of the logs with other devices. If the [strip](agent-integration.md#the-strip) is on, hooks also start short runs that open `buddy watch` beside a session. A [mod](agent-integration.md#inside-claude-code), a plugin that draws inside Claude Code, shows what `buddy frames` sends and calls `buddy open`. [`buddy connect`](agent-integration.md#set-it-up) adds the hooks to the settings of a host, and takes no part after that.
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
     Watch -->|focus| Terminal[Rex, tmux or cmux]
     Mod -->|button or command| Open[buddy open]
     Fold --> Open
-    Fold --> Level[buddy level and status]
+    Fold --> Level[buddy level, status and line]
     Hatch[buddy hatch] -->|hatched| Own
     Rename[buddy rename] -->|renamed| Own
     Hatch -.->|starts| Sync
@@ -61,6 +61,7 @@ flowchart LR
 | application | `sync` | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Hooks and views ask for a sync here. |
 | application | `open` | Open the next bottle and find its pane, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
+| application | `line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
 | application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, and what a pet of your own does in a state. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy status`, the last as text or as one JSON object. |
 | application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |

@@ -58,7 +58,7 @@ Then every view shows less than there is, and says so. `buddy level`, `buddy ope
 buddy level: part of the event logs cannot be read, so this may be incomplete. `buddy status` says more
 ```
 
-In its view, `buddy watch` shows `some logs unread` above the level, and so does the text beside the pet inside Claude Code. `buddy status` names every file and ends with exit code 1:
+The line of `buddy line` ends in `some logs unread`. In its view, `buddy watch` shows the same above the level, and so does the text beside the pet inside Claude Code. `buddy status` names every file and ends with exit code 1:
 
 ```text
 buddy status: incomplete, cannot read the event log "….jsonl": Permission denied (os error 13)

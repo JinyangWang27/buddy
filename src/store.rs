@@ -925,6 +925,13 @@ pub struct Gap {
     reason: String,
 }
 
+impl Gap {
+    /// Whether the folder of the logs could not be read, so that nothing is known.
+    pub fn is_of_all_logs(&self) -> bool {
+        self.log.is_none()
+    }
+}
+
 impl Display for Gap {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         let all = if self.damaged_lines.is_some() {

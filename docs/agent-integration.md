@@ -175,6 +175,67 @@ In cmux, it needs [no setting](integration-reference.md#access-to-cmux). The ref
 - For about three seconds after `buddy strip on`, closing a strip that was already open may not count, and the next event opens it again. Close it once more.
 - If Rex restarts and brings back a window under its old ID but without the strip, that counts as closed by you.
 
+## One line for a status line
+
+`buddy line` prints how many sessions wait for you, have finished and work, for places where no pet can be drawn:
+
+```text
+2 waiting · 1 finished · 3 working
+```
+
+- A count of zero is left out. If all are zero, it says `nothing waiting`.
+- The counts follow the rules of the views. A session waits until it goes on, also after its bottle was opened. A finished one counts until its bottle is opened. Both [expire](domain-model.md#state) after 12 hours, and work after 10 minutes without an event.
+- **It counts all sessions**, on all devices that sync. It does not know which session it is shown in. So inside Claude Code, it also counts the finished bottle of that session, which [the mod](#open-a-bottle) leaves out. The mod also gets at most 200 bottles, so with more than that, `buddy line` can count more finished ones.
+- **If part of the logs cannot be read**, the line ends in `some logs unread`, as in `nothing waiting · some logs unread`. Nothing goes to stderr, because a shell prompt would show that every time. `buddy status` [says more](recovery.md#a-log-cannot-be-read).
+- **An empty place always means a fault.** If the data directory cannot be worked out or read, there is an error on stderr, no line, and exit code 1. One that is not there yet is no fault.
+- It prints no names from the logs, no color and no JSON. For programs, there are [`buddy frames`](integration-reference.md#the-stream) and [`buddy status --json`](domain-model.md#the-buddy).
+- It writes no files and starts no sync. Events of other devices arrive only while something else [syncs](sync.md#syncing-by-itself), such as an open view.
+- It reads all logs each time. That took 2 ms with a few events and 88 ms with 100,000, on a Mac mini.
+
+### In a shell prompt
+
+Tried on macOS with zsh 5.9 and bash 3.2, typed into shells without any other settings. For zsh, in `~/.zshrc`:
+
+```sh
+setopt prompt_subst
+PROMPT='$(buddy line) %# '
+```
+
+For bash, in `~/.bashrc`:
+
+```sh
+PS1='$(buddy line) \$ '
+```
+
+The single quotes matter. With double quotes, the line is worked out once and never changes. Each prompt waits for the command, and a prompt that is already there does not change.
+
+### In the status line of Claude Code
+
+Not tried yet. In `settings.json` of Claude Code:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "buddy line",
+    "refreshInterval": 5
+  }
+}
+```
+
+By [its documentation](https://code.claude.com/docs/en/statusline), Claude Code runs the command at events of its own session, and these can stop while that session is idle, which is just when others may wait. So the entry needs `refreshInterval`, in seconds and at least 1. The line stays blank in a folder that is not trusted, after an exit code other than 0 and without output. If you have a status line already, this entry takes its place.
+
+### In tmux
+
+Not tried yet. In `~/.tmux.conf`:
+
+```text
+set -g status-right-length 80
+set -g status-right '#(/full/path/to/buddy line)'
+```
+
+By [its manual](https://man.openbsd.org/tmux.1), tmux shows 40 columns there unless told otherwise, and the longest lines need more. It is drawn anew every 15 seconds. The command runs with `/bin/sh` and the global environment of tmux, so give the full path if `buddy` is not in that `PATH`. This replaces whatever `status-right` shows now.
+
 ## Inside Claude Code
 
 A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [Claude Code](integration-reference.md#claude-code-hook) and [Codex](integration-reference.md#codex-hook) recorded, so without the hook entries the pet never waves.

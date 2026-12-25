@@ -71,6 +71,7 @@ These are no gaps, and nothing is said:
 | --- | --- |
 | `buddy status` | Names every log on stderr, with `--json` in `gaps` instead. Exit code 1. |
 | `buddy level` | One line on stderr, with `--json` `gaps` instead. Exit code 0. |
+| `buddy line` | The line ends in `some logs unread`. Nothing on stderr, exit code 0. If the folder `events/` as a whole cannot be read, an error on stderr, no line and exit code 1. |
 | `buddy open`, and `buddy watch` without a terminal | One line on stderr. Stdout and the exit code stay as they are. |
 | `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
