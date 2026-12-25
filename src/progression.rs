@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::events::{Kind, Logs, finishes, in_order};
+use crate::events::{Kind, Logs, ends_turn, in_order};
 
 // Rule set 1. All numbers of the rules are here. A change gives everyone another total, so it needs
 // another number.
@@ -28,10 +28,7 @@ pub struct Counts {
 
 impl Counts {
     fn fold(logs: &Logs) -> Self {
-        let mut counts = Self {
-            finished: finishes(logs).count() as u64,
-            ..Self::default()
-        };
+        let mut counts = Self::default();
         let mut last = BTreeMap::new();
         let mut bottles = HashSet::new();
         let mut opened = HashSet::new();
@@ -44,6 +41,7 @@ impl Counts {
                 continue;
             }
             let previous = last.insert((&event.device, &event.host, &event.session), &event.kind);
+            counts.finished += u64::from(ends_turn(previous, &event.kind));
             if matches!(event.kind, Kind::Working | Kind::Finished)
                 && previous == Some(&Kind::NeedsYou)
             {
@@ -139,7 +137,7 @@ impl Rises {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::{Event, SCHEMA};
+    use crate::events::{Event, SCHEMA, finishes};
 
     fn event(device: &str, id: &str, kind: Kind) -> Event {
         Event {
@@ -225,6 +223,39 @@ mod tests {
                 progress([events.clone(), vec![event.clone()]].concat()),
                 once
             );
+        }
+    }
+
+    /// Turns are counted along with the rest, and have to be those that the journal counts.
+    #[test]
+    fn the_finished_turns_are_those_of_every_other_count() {
+        use Kind::{Ended, Finished, NeedsYou, Working};
+        let mut random = 1_u64;
+        // Always the same numbers, by a linear congruential generator.
+        let mut below = |n: u64| {
+            random = random.wrapping_mul(6_364_136_223_846_793_005);
+            random = random.wrapping_add(1_442_695_040_888_963_407);
+            (random >> 33) % n
+        };
+        for _ in 0..200 {
+            let mut logs = Logs::new();
+            for _ in 0..below(80) {
+                let kind = match below(6) {
+                    0 => Working,
+                    1 => NeedsYou,
+                    2 | 3 => Finished,
+                    4 => Ended,
+                    _ => opened(&below(60).to_string()),
+                };
+                // Some IDs come twice, and some events lie in a copy of another log.
+                let device = ["a", "b"][below(2) as usize];
+                let mut event = event(device, &below(60).to_string(), kind);
+                event.session = below(3).to_string();
+                let log = ["a", "b", "b copy"][below(3) as usize];
+                logs.entry(log.into()).or_default().push(event);
+            }
+            let finished = finishes(&logs).count() as u64;
+            assert_eq!(Counts::fold(&logs).finished, finished);
         }
     }
 

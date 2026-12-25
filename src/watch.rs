@@ -1,7 +1,7 @@
 //! The live view: follows the event logs, draws the beach and opens bottles.
 
 use std::collections::BTreeMap;
-use std::io::{self, ErrorKind, IsTerminal, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
@@ -12,12 +12,11 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{self, Event as Input, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::crossterm::execute;
-use signal_hook::consts::{SIGINT, SIGTERM};
-use signal_hook::flag;
 
+use crate::background::cancelled_by_signals;
 use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene};
 use crate::choice::{self, choose};
-use crate::daylight::TimeOfDay;
+use crate::clock::TimeOfDay;
 use crate::events::{Event, State};
 use crate::hatch::DEFAULT_NAME;
 use crate::identity::Buddy;
@@ -27,6 +26,7 @@ use crate::pane::Jumper;
 use crate::progression::{Progress, Rises};
 use crate::species::Species;
 use crate::sprite::Sprite;
+use crate::stdio::{hung_up, print};
 use crate::store::{self, Gap, Reader, Store, tell_gaps};
 use crate::strip::Tending;
 use crate::sync::Receiving;
@@ -47,7 +47,8 @@ const GRACE: Duration = Duration::from_millis(400);
 /// How long the guard may take to restore a terminal that might be frozen.
 const RESTORE: Duration = Duration::from_millis(100);
 
-/// `species` and `pet` are what the user asked for, see `choose`. `is_strip` tells that Buddy opened this view beside agent sessions, so it leaves with them.
+/// `species` and `pet` are what the user asked for, see `choose`. `is_strip` tells that Buddy opened this view
+/// beside agent sessions, so it leaves with them.
 pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret. A strip has
@@ -55,22 +56,10 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
         if !is_strip {
             explain(choose(Store::from_env().as_ref(), pet, species).why);
         }
-        return match write!(io::stdout(), "{}", report(is_strip)) {
-            // The reader left early, which is fine.
-            Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
-            result => result,
-        };
+        return print(&report(is_strip));
     }
     // Leave through the loop when killed, so the terminal is restored.
-    let stop = Arc::new(AtomicBool::new(false));
-    for signal in [
-        SIGINT,
-        SIGTERM,
-        #[cfg(unix)]
-        signal_hook::consts::SIGHUP,
-    ] {
-        flag::register(signal, Arc::clone(&stop))?;
-    }
+    let stop = cancelled_by_signals()?;
 
     let start = Instant::now();
     let mut watch = Watch::new(Store::from_env());
@@ -184,20 +173,6 @@ fn guard(stop: &AtomicBool, helpers: &Mutex<Helpers>) {
         let _ = restored.recv_timeout(RESTORE);
     }
     process::exit(0);
-}
-
-/// Whether the other end of a terminal or pipe is closed.
-#[cfg(unix)]
-pub fn hung_up(end: &impl std::os::fd::AsFd) -> bool {
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
-
-    let mut fds = [PollFd::new(end, PollFlags::HUP)];
-    poll(&mut fds, Some(&Timespec::default())).is_ok() && fds[0].revents().contains(PollFlags::HUP)
-}
-
-#[cfg(not(unix))]
-pub fn hung_up<T>(_: &T) -> bool {
-    false
 }
 
 /// What runs commands of the terminal beside the loop.

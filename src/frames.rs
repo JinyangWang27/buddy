@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
-use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::flag;
 
+use crate::background::STOPPING;
 use crate::beach;
 use crate::choice::{self, choose};
 use crate::events::{OwnDevice, State};
@@ -23,9 +23,9 @@ use crate::identity::Buddy;
 use crate::pet::{Mood, Pet, Play};
 use crate::progression::{Progress, Rises};
 use crate::species::{Look, Species};
+use crate::stdio::hung_up;
 use crate::store::{self, Store};
 use crate::sync::Receiving;
-use crate::watch::hung_up;
 
 /// Version of the messages. A reader refuses one it does not know.
 const VERSION: u32 = 1;
@@ -154,17 +154,13 @@ impl Player {
     }
 }
 
-/// `species` and `pet` are what the user asked for, see `choose`. `from` is the Claude Code session that shows the stream. Its own finished bottle is left out.
+/// `species` and `pet` are what the user asked for, see `choose`. `from` is the Claude Code session that shows
+/// the stream. Its own finished bottle is left out.
 pub fn run(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io::Result<()> {
     // Nothing needs cleaning up, so end right in the handler. That also works while a write
     // blocks because the reader has stopped reading.
     let always = Arc::new(AtomicBool::new(true));
-    for signal in [
-        SIGINT,
-        SIGTERM,
-        #[cfg(unix)]
-        signal_hook::consts::SIGHUP,
-    ] {
+    for &signal in STOPPING {
         flag::register_conditional_shutdown(signal, 0, Arc::clone(&always))?;
     }
     match stream(species, pet, from) {

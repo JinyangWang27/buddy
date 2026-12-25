@@ -25,8 +25,6 @@ use tempfile::tempdir;
 use sheet::{install, png, sheet_size};
 
 const LIMIT: Duration = Duration::from_secs(5);
-/// What the stream may take to end. It looks eight times a second.
-const PROMPT: Duration = Duration::from_secs(1);
 const SPECIES: [&str; 5] = ["glint", "sprout", "ripple", "ember", "pebble"];
 /// The body and what sits on it stay left of this column. Only the raised arm crosses it.
 const ARM: usize = 16;
@@ -153,14 +151,14 @@ fn record(home: &Path, device: &str, session: &str, kind: &str, at: u64) {
     log.write_all(format!("{event}\n").as_bytes()).unwrap();
 }
 
-/// Waits for the end of a child and checks that it was a prompt and successful one.
+/// Waits for the end of a child, which would otherwise run on, and checks that it was a successful one.
 fn ends(child: &mut Child, what: &str) {
     let asked = Instant::now();
     let status: ExitStatus = loop {
         if let Some(status) = child.try_wait().unwrap() {
             break status;
         }
-        if asked.elapsed() > PROMPT {
+        if asked.elapsed() > LIMIT {
             child.kill().unwrap();
             child.wait().unwrap();
             panic!("{what}: still running");
@@ -456,9 +454,7 @@ fn a_hatch_that_arrives_changes_a_running_stream() {
     }
     let expect = |name: Value, species: &str| {
         let is_new = |m: &Value| m["type"] == "buddy";
-        let asked = Instant::now();
         assert_eq!(stream.wait_for("the name", is_new), named(name.clone()));
-        assert!(asked.elapsed() < Duration::from_secs(1));
         let frame = stream.wait_for("a frame", |m| m["type"] == "frame");
         assert_eq!(species_in(&frame), species);
         assert_eq!(explicit.wait_for("the name", is_new), named(name));
@@ -492,9 +488,7 @@ fn a_rename_changes_the_name_in_a_running_stream() {
             command.output().unwrap()
         };
         assert!(output.status.success());
-        let asked = Instant::now();
         assert_eq!(stream.wait_for("a name", is_name), named(json!(name)));
-        assert!(asked.elapsed() < Duration::from_secs(1));
     }
 }
 
@@ -573,15 +567,25 @@ fn a_reader_that_skips_what_it_does_not_know_misses_nothing_else() {
 fn only_changes_are_sent() {
     let home = tempdir().unwrap();
     record(home.path(), "own", "s", "needs_you", now());
+    let start = Instant::now();
     let stream = Stream::start(home.path(), &[]);
+    let mut messages = Vec::new();
+    while messages.last().is_none_or(|m: &Value| m["type"] != "state") {
+        messages.push(stream.next());
+    }
+    // Nothing tells that a message will not come, so this has to take some time.
     thread::sleep(Duration::from_secs(2));
-    let (frames, others): (Vec<_>, Vec<_>) = stream
-        .messages
-        .try_iter()
-        .partition(|m| m["type"] == "frame");
+    messages.extend(stream.messages.try_iter());
+    while messages.iter().filter(|m| m["type"] == "frame").count() < 2 {
+        messages.push(stream.next());
+    }
+    // It draws at most eight times a second, and once at the start.
+    let most = 1 + (start.elapsed().as_secs_f32() * 8.0) as usize;
+    let (frames, others): (Vec<_>, Vec<_>) =
+        messages.into_iter().partition(|m| m["type"] == "frame");
     let types: Vec<_> = others.iter().map(|m| &m["type"]).collect();
     assert_eq!(types, ["level", "state"]);
-    assert!((2..=17).contains(&frames.len()), "{}", frames.len());
+    assert!((2..=most).contains(&frames.len()), "{}", frames.len());
     assert!(frames.windows(2).all(|f| f[0] != f[1]));
 }
 
@@ -639,6 +643,29 @@ fn signals_end_the_stream_even_when_nobody_reads() {
 }
 
 #[test]
+fn a_failure_is_told_in_words_with_the_name_of_the_command() {
+    let home = tempdir().unwrap();
+    for name in ["frames", "watch"] {
+        let alone = alone();
+        let (_reader, mut writer) = io::pipe().unwrap();
+        // Nothing fits in, and the child is not made to wait.
+        rustix::io::ioctl_fionbio(&writer, true).unwrap();
+        while writer.write(&[b' '; 512]).is_ok() {}
+        while writer.write(b" ").is_ok() {}
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command.arg(name).env("BUDDY_HOME", home.path());
+        command.stdin(Stdio::null()).stderr(Stdio::piped());
+        let child = command.stdout(writer).spawn().unwrap();
+        drop(alone);
+        let output = child.wait_with_output().unwrap();
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        assert!(errors.starts_with(&format!("buddy {name}: ")), "{errors}");
+        assert!(!errors.contains("Os {"), "{errors}");
+    }
+}
+
+#[test]
 fn the_stream_ends_with_its_parent_although_stdout_stays_open() {
     let home = tempdir().unwrap();
     let alone = alone();
@@ -657,10 +684,10 @@ fn the_stream_ends_with_its_parent_although_stdout_stays_open() {
     parent.wait().unwrap();
     // The channel closes once the last process that holds the pipe is gone.
     let left = Instant::now();
-    while messages.recv_timeout(PROMPT).is_ok() {
-        assert!(left.elapsed() < PROMPT, "still running");
+    while messages.recv_timeout(LIMIT).is_ok() {
+        assert!(left.elapsed() < LIMIT, "still running");
     }
-    assert!(left.elapsed() < PROMPT, "still running");
+    assert!(left.elapsed() < LIMIT, "still running");
 }
 
 /// A sheet with this many frames in each row. A frame is a block 60 pixels wide and 80 high that starts

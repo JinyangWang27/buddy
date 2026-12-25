@@ -70,15 +70,18 @@ pub fn leave_terminal() -> bool {
     true
 }
 
+/// The signals that ask a process to end.
+pub const STOPPING: &[i32] = &[
+    SIGINT,
+    SIGTERM,
+    #[cfg(unix)]
+    signal_hook::consts::SIGHUP,
+];
+
 /// A signal ends the command this process runs first, so that it never outlives this one.
 pub fn cancelled_by_signals() -> io::Result<Arc<AtomicBool>> {
     let cancelled = Arc::new(AtomicBool::new(false));
-    for signal in [
-        SIGINT,
-        SIGTERM,
-        #[cfg(unix)]
-        signal_hook::consts::SIGHUP,
-    ] {
+    for &signal in STOPPING {
         flag::register(signal, Arc::clone(&cancelled))?;
     }
     Ok(cancelled)

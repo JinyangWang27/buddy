@@ -1,10 +1,11 @@
 //! The command `buddy level`: XP and level for a person or a program.
 
-use std::io::{self, ErrorKind, Write};
+use std::io;
 
 use serde::Serialize;
 
 use crate::progression::{Progress, RULES};
+use crate::stdio::say;
 use crate::store::{Gap, Store, tell_gaps};
 
 /// The answer with `--json`.
@@ -42,26 +43,21 @@ impl From<Progress> for Answer<'_> {
 
 /// Reads the logs once and writes nothing but the answer.
 pub fn run(json: bool) -> io::Result<()> {
-    let store = Store::from_env().ok_or_else(|| io::Error::other("no home directory"))?;
+    let store = Store::open()?;
     let mut reader = store.reader();
     reader.poll();
     if !json {
         tell_gaps("level", reader.gaps());
     }
     let progress = Progress::fold(reader.logs());
-    let mut text = if json {
+    let text = if json {
         let gaps = reader.gaps();
         let answer = Answer::from(progress);
         serde_json::to_string(&Answer { gaps, ..answer })?
     } else {
         describe(&progress)
     };
-    text.push('\n');
-    match io::stdout().write_all(text.as_bytes()) {
-        // The reader left early, which is fine.
-        Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
-        result => result,
-    }
+    say(&text)
 }
 
 fn describe(progress: &Progress) -> String {

@@ -15,9 +15,11 @@ use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::daylight::TimeOfDay;
+use crate::clock::TimeOfDay;
 use crate::events::{Event, Logs, OwnDevice};
+use crate::files::{Access, read_if_any, remove_if_any, replace_file};
 use crate::journal::{Days, PAST};
+use crate::names::parse_name;
 use crate::pane::Pane;
 
 /// How much of the log's end to search for a session's last state, so hooks stay fast.
@@ -26,8 +28,6 @@ const TAIL: u64 = 64 * 1024;
 const PANES: usize = 200;
 /// Longest session ID a pane is remembered for.
 const LONGEST_SESSION: usize = 256;
-/// Longest name of a device or a Buddy in characters.
-const LONGEST_NAME: usize = 32;
 /// Longest file a device name is read from. Room for 32 characters of four bytes and some space.
 const LONGEST_NAME_FILE: u64 = 256;
 
@@ -148,6 +148,11 @@ impl Store {
         Some(Self { home })
     }
 
+    /// For commands that can do nothing without a data directory.
+    pub fn open() -> io::Result<Self> {
+        Self::from_env().ok_or_else(|| io::Error::other("no home directory"))
+    }
+
     #[cfg(test)]
     pub fn at(home: PathBuf) -> Self {
         Self { home }
@@ -229,11 +234,8 @@ impl Store {
         fs::create_dir_all(&self.home)?;
         // Hooks see the old name or the new one, never a part.
         let draft = self.home.join(format!("device-name.{}", Uuid::new_v4()));
-        let result = fs::write(&draft, name).and_then(|()| fs::rename(&draft, self.name_file()));
-        if result.is_err() {
-            let _ = fs::remove_file(&draft);
-        }
-        result
+        let name = name.as_bytes();
+        replace_file(&self.name_file(), &draft, name, &Access::Usual, false)
     }
 
     /// The last state this device recorded for a session, if it is recent enough to matter.
@@ -356,12 +358,10 @@ impl Store {
         // Readers skip hidden files, and see the old log or the new one, never a part.
         let draft = self.events().join(format!(".{device}.new"));
         let result = fs::create_dir_all(self.events())
-            .and_then(|()| fs::write(&draft, log))
-            .and_then(|()| fs::rename(&draft, self.log(device)));
+            .and_then(|()| replace_file(&self.log(device), &draft, log, &Access::Usual, false));
         let Err(e) = result else {
             return Ok(true);
         };
-        let _ = fs::remove_file(&draft);
         // What is in the way says more than that it stayed there, and `buddy status` says the same.
         old?;
         let text = format!("cannot replace the event log \"{device}.jsonl\": {e}");
@@ -475,20 +475,7 @@ impl Store {
     /// Replaces a file that only the user may read. The caller holds the lock that belongs to it.
     fn replace_private(&self, path: &Path, content: &[u8]) -> io::Result<()> {
         let draft = path.with_extension("json.new");
-        // One left by a run that was cut short might have other permissions.
-        remove_if_any(fs::remove_file(&draft))?;
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let result = options
-            .open(&draft)
-            .and_then(|mut file| file.write_all(content))
-            .and_then(|()| fs::rename(&draft, path));
-        if result.is_err() {
-            let _ = fs::remove_file(&draft);
-        }
-        result
+        replace_file(path, &draft, content, &Access::Private, false)
     }
 
     pub fn forget_sync_setup(&self) -> io::Result<()> {
@@ -750,10 +737,9 @@ impl Store {
         places.retain(|p| !p.is_of(event));
         places.extend(place);
         drop_oldest(&mut places);
-        // Readers see the old file or the new one, never a part.
-        let draft = self.home.join("panes.json.new");
-        fs::write(&draft, serde_json::to_vec(&places)?)?;
-        fs::rename(&draft, self.panes())
+        let (path, draft) = (self.panes(), self.home.join("panes.json.new"));
+        let places = serde_json::to_vec(&places)?;
+        replace_file(&path, &draft, &places, &Access::Usual, false)
     }
 
     fn lock(&self, name: &str, patience: Duration) -> io::Result<File> {
@@ -837,45 +823,6 @@ impl Store {
 
 pub fn new_id() -> String {
     Uuid::new_v4().to_string()
-}
-
-/// Whether a text has the shape of the IDs Buddy makes.
-pub fn is_id(text: &str) -> bool {
-    text.len() == 36 && Uuid::parse_str(text).is_ok()
-}
-
-/// Whether a text is an ID exactly as Buddy writes it. In capitals, a device ID would be another one with
-/// the same file on many disks.
-pub fn is_canonical_id(text: &str) -> bool {
-    is_id(text) && !text.contains(|c: char| c.is_ascii_uppercase())
-}
-
-pub fn read_if_any(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(content) => Ok(Some(content)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-/// What was gone already is no failure.
-fn remove_if_any(removed: io::Result<()>) -> io::Result<()> {
-    removed.or_else(|e| match e.kind() {
-        ErrorKind::NotFound => Ok(()),
-        _ => Err(e),
-    })
-}
-
-/// The name of a device or a Buddy without the space around it, or what is wrong with it.
-pub fn parse_name(text: &str) -> Result<String, &'static str> {
-    let name = text.trim();
-    if name.is_empty() || name.chars().count() > LONGEST_NAME {
-        return Err("expected 1 to 32 characters");
-    }
-    if name.contains(char::is_control) {
-        return Err("control characters are not allowed");
-    }
-    Ok(name.into())
 }
 
 /// Milliseconds since the Unix epoch.

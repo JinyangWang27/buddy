@@ -1518,8 +1518,10 @@ fn two_computers_with_one_device_id_do_not_overwrite_each_other() {
     copy.held_back();
 }
 
+#[cfg(unix)]
 #[test]
 fn the_way_out_follows_a_setup_that_changes_while_it_waits() {
+    use std::os::unix::fs::OpenOptionsExt;
     let world = World::new();
     let second = world.repository("second.git");
     let a = world.device("a");
@@ -1539,16 +1541,35 @@ fn the_way_out_follows_a_setup_that_changes_while_it_waits() {
         // What `buddy sync git` and `buddy sync off` do while they hold the lock.
         let lock = fs::File::create(a.home.join("sync.lock")).unwrap();
         lock.lock().unwrap();
+        // A pipe with a name in place of the setup shows when it is read, and holds up who reads it.
+        fs::remove_file(&setup).unwrap();
+        assert!(
+            Command::new("mkfifo")
+                .arg(&setup)
+                .status()
+                .unwrap()
+                .success()
+        );
         let mut command = a.command(&["sync", "restore"]);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let child = command.spawn().unwrap();
-        // Time to get to the lock. If that is too short, this shows nothing, but does not fail.
-        thread::sleep(Duration::from_millis(500));
+        let child = spawn(&mut command);
+        let mut pipe = None;
+        wait_until("a look at the first setup", || {
+            // Without a reader, this fails at once instead of waiting for one.
+            let mut options = fs::OpenOptions::new();
+            options
+                .write(true)
+                .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32);
+            pipe = options.open(&setup).ok();
+            pipe.is_some()
+        });
+        fs::remove_file(&setup).unwrap();
         fs::remove_dir_all(a.home.join("sync")).unwrap();
-        match new {
-            Some(new) => drop(fs::copy(new, &setup).unwrap()),
-            None => fs::remove_file(&setup).unwrap(),
+        if let Some(new) = new {
+            fs::copy(new, &setup).unwrap();
         }
+        // Only now does it get the first setup, and the next look finds the second.
+        pipe.unwrap().write_all(&first).unwrap();
         drop(lock);
         let output = child.wait_with_output().unwrap();
         let errors = String::from_utf8(output.stderr).unwrap();
@@ -1867,7 +1888,8 @@ fn a_hook_waits_neither_for_git_nor_with_its_pipes() {
     let start = Instant::now();
     a.hook("api");
     let took = took.max(start.elapsed());
-    assert!(took < Duration::from_secs(3), "{took:?}");
+    // Git is still held, so one that waited would not have come back at all.
+    assert!(took < LIMIT, "{took:?}");
     assert!(is_syncing(&a.home));
     git.let_go();
     wait_until("both events", || world.holds(&a, "api"));

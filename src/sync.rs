@@ -1,7 +1,8 @@
 //! Exchanges event logs with the user's other devices.
 //!
 //! A transport only moves copies. What leaves this device and what is taken in is decided here, once
-//! for every transport. So is when it happens by itself: hooks and opened bottles send, views receive.
+//! for every transport. So is when it happens by itself: hooks, opened bottles, a hatch and a rename send,
+//! views receive.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
@@ -18,47 +19,13 @@ use serde_json::value::{RawValue, to_raw_value};
 use crate::background::{self, cancelled_by_signals, leave_terminal};
 use crate::events::ago;
 use crate::git::{self, Git};
-use crate::store::{self, Store, is_canonical_id};
+use crate::names::is_canonical_id;
+use crate::stdio::say;
+use crate::store::{self, Store};
+use crate::transport::{LARGEST_LOG, Refusal, Transport};
 
-/// Largest log that is sent or taken in. GitHub refuses files above 100 MB.
-pub const LARGEST_LOG: u64 = 32 * 1024 * 1024;
 /// Most other devices whose logs are taken in.
 const MOST_DEVICES: usize = 64;
-
-/// Moves copies of logs between devices. `exchange` calls these in the order they have here. Nothing a
-/// transport returns is trusted.
-pub trait Transport {
-    /// The devices whose logs the other side holds now, also this one.
-    fn devices(&mut self) -> io::Result<Vec<String>>;
-
-    /// The log of one of these devices, or why it cannot be taken. The ID was checked.
-    fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal>;
-
-    /// Replaces the copy of this device's log, and fails if that is no longer the one that `devices` found.
-    /// Returns `false` if the other side already had it.
-    fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool>;
-}
-
-/// Why a log is not taken in.
-#[derive(Debug, PartialEq)]
-pub struct Refusal {
-    reason: String,
-    /// Whether the fault is on this device, where its user can mend it. Otherwise it is in what the other
-    /// side holds.
-    is_here: bool,
-}
-
-impl Refusal {
-    pub fn there(reason: impl Into<String>) -> Self {
-        let (reason, is_here) = (reason.into(), false);
-        Self { reason, is_here }
-    }
-
-    pub fn here(reason: impl Into<String>) -> Self {
-        let (reason, is_here) = (reason.into(), true);
-        Self { reason, is_here }
-    }
-}
 
 #[derive(Debug, PartialEq)]
 enum Outgoing {
@@ -767,14 +734,6 @@ impl Status {
             text += &format!("\nThe log of {device} was skipped: {reason}");
         }
         text
-    }
-}
-
-pub fn say(text: &str) -> io::Result<()> {
-    match writeln!(io::stdout(), "{text}") {
-        // The reader left early, which is fine.
-        Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
-        result => result,
     }
 }
 

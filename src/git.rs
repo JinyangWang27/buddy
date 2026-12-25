@@ -14,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::store::new_id;
-use crate::sync::{LARGEST_LOG, Refusal, Transport};
+use crate::transport::{LARGEST_LOG, Refusal, Transport};
 
 /// How long a command may take that only touches this device's disk.
 const LOCAL: Duration = Duration::from_secs(30);

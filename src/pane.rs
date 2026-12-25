@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::cmux::Cmux;
+use crate::names::is_id;
 use crate::rex::Rex;
-use crate::store::is_id;
 
 /// How long a terminal's commands may take together before they are given up.
 pub const PATIENCE: Duration = Duration::from_secs(5);

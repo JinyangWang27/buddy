@@ -847,8 +847,11 @@ fn a_strip_leaves_some_time_after_the_last_session_and_may_come_back(kind: Kind)
     desk.place(102, ONE, "buddy strip");
     desk.hook(ONE, "s1", "UserPromptSubmit");
     desk.hook(ONE, "s1", "SessionEnd");
+    // From before it can start to count, so a slow machine only makes this longer.
+    let start = Instant::now();
     let mut strip = desk.show(102);
-    let took = strip.leaves();
+    strip.leaves();
+    let took = start.elapsed();
     assert!(took > Duration::from_secs(9), "{took:?}");
     // Looking is all it did, but for its height in cmux.
     assert!(desk.looks(102) >= 2);
@@ -1044,8 +1047,11 @@ fn a_strip_in_cmux_stays_while_cmux_refuses_it() {
     let mut strip = desk.show(101);
     thread::sleep(LONELY);
     assert!(strip.is_running());
+    // From before it can start to count, so a slow machine only makes this longer.
+    let start = Instant::now();
     fs::remove_file(desk.path("fail")).unwrap();
-    let took = strip.leaves();
+    strip.leaves();
+    let took = start.elapsed();
     assert!(took > Duration::from_secs(9), "{took:?}");
     // The refusals did not use up its attempts.
     assert_eq!(desk.calls("|resize-pane|").len(), 1);

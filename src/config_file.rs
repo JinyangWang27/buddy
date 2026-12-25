@@ -1,13 +1,13 @@
 //! A settings file that belongs to another program. It is read once and replaced as a whole.
 
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions, Permissions};
-use std::io::{self, ErrorKind, Write};
+use std::fs::{self, Permissions};
+use std::io::{self, ErrorKind};
 use std::path::{self, Path, PathBuf};
 
 use uuid::Uuid;
 
-use crate::store::read_if_any;
+use crate::files::{Access, read_if_any, replace_file};
 
 pub struct ConfigFile {
     named: PathBuf,
@@ -51,9 +51,8 @@ impl ConfigFile {
         path.into()
     }
 
-    /// Writes new content, after a backup of the old one. Refuses if the file changed since `open`,
-    /// or if its
-    /// path now leads elsewhere, because the user may have thought about it for a while.
+    /// Writes new content, after a backup of the old one. Refuses if the file changed since `open`, or if
+    /// its path now leads elsewhere, because the user may have thought about it for a while.
     pub fn replace(&self, content: &[u8]) -> io::Result<()> {
         if resolve(&self.named)? != self.real {
             return Err(io::Error::other(
@@ -91,28 +90,8 @@ fn resolve(named: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// Readers see the old content or the new one, never a part.
 fn write_whole(path: &Path, content: &[u8], permissions: Option<&Permissions>) -> io::Result<()> {
     let draft = path.with_file_name(format!(".buddy-draft.{}", Uuid::new_v4()));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    if permissions.is_some() {
-        // The old file may be private, so the draft is from the start.
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    }
-    let write = || {
-        let mut file = options.open(&draft)?;
-        file.write_all(content)?;
-        if let Some(permissions) = permissions {
-            file.set_permissions(permissions.clone())?;
-        }
-        file.sync_all()?;
-        fs::rename(&draft, path)
-    };
-    let result = write();
-    if result.is_err() {
-        let _ = fs::remove_file(&draft);
-    }
-    result
+    let access = permissions.map_or(Access::Usual, Access::Like);
+    replace_file(path, &draft, content, &access, true)
 }
