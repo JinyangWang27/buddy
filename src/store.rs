@@ -245,46 +245,40 @@ impl Store {
         file.read_to_end(&mut tail).ok()?;
         // What follows the last line break is unfinished, and readers ignore it too.
         tail.truncate(complete(&tail));
-        let mut seen = HashSet::new();
-        // An event that is there twice stands where it came first, as in `in_order`.
-        tail.split(|&b| b == b'\n')
-            .filter_map(Event::parse)
-            .filter(|e| seen.insert(e.id.clone()))
-            .filter(|e| e.host == host && e.session == session && e.kind.is_of_session())
-            .last()
+        states_of(&tail, host, session).last()
     }
 
     /// Whether the session of this event has no later one that says how it is. An error means that nobody
     /// knows, and then the event must not count as the latest.
     pub fn is_latest(&self, written: &Written) -> io::Result<bool> {
         let own = written.event;
-        // From the start if the log was replaced by a shorter one.
-        for start in [written.start, 0] {
+        let read_from = |start| {
             let options = OpenOptions::new().read(true).clone();
-            let mut added = Vec::new();
+            let mut log = Vec::new();
             open_present(&options, &self.log(&own.device))
-                .and_then(|mut log| {
-                    log.seek(SeekFrom::Start(start))?;
-                    log.read_to_end(&mut added)
+                .and_then(|mut file| {
+                    file.seek(SeekFrom::Start(start))?;
+                    file.read_to_end(&mut log)
                 })
                 .map_err(|e| unreadable(&own.device, &e))?;
             // A line that is still being written belongs to a hook that comes to the record of panes later.
-            added.truncate(complete(&added));
-            let mut events = added
-                .split(|&b| b == b'\n')
-                .filter_map(Event::parse)
-                .skip_while(|event| event.id != own.id);
-            if events.next().is_some() {
-                let is_later = |event: Event| {
-                    event.id != own.id
-                        && event.host == own.host
-                        && event.session == own.session
-                        && event.kind.is_of_session()
-                };
-                return Ok(!events.any(is_later));
-            }
+            log.truncate(complete(&log));
+            Ok::<_, io::Error>(log)
+        };
+        // Nearly always nothing of the session follows, and what was added since tells that.
+        let added = read_from(written.start)?;
+        let mut since = states_of(&added, &own.host, &own.session).skip_while(|e| e.id != own.id);
+        if since.next().is_some() && since.next().is_none() {
+            return Ok(true);
         }
-        Err(io::Error::other("the log lost the event again"))
+        // What follows may be there for the second time, and then it counts where it came first. Or the log was
+        // replaced by a shorter one. Only all of it can tell.
+        let log = read_from(0)?;
+        let mut since = states_of(&log, &own.host, &own.session).skip_while(|e| e.id != own.id);
+        match since.next() {
+            Some(_) => Ok(since.next().is_none()),
+            None => Err(io::Error::other("the log lost the event again")),
+        }
     }
 
     /// Adds one line to the log of the device that wrote the event.
@@ -1175,6 +1169,16 @@ fn complete(log: &[u8]) -> usize {
     log.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1)
 }
 
+/// The events that say how a session is, in the order of the log. One that is there twice stands where it came
+/// first, as in `in_order`.
+fn states_of(log: &[u8], host: &str, session: &str) -> impl Iterator<Item = Event> {
+    let mut seen = HashSet::new();
+    log.split(|&b| b == b'\n')
+        .filter_map(Event::parse)
+        .filter(move |e| e.host == host && e.session == session && e.kind.is_of_session())
+        .filter(move |e| seen.insert(e.id.clone()))
+}
+
 fn unreadable(device: &str, e: &io::Error) -> io::Error {
     let text = format!("cannot read the event log \"{device}.jsonl\": {e}");
     io::Error::new(e.kind(), text)
@@ -2037,6 +2041,33 @@ mod tests {
         fs::create_dir(store.log("a")).unwrap();
         assert!(store.record_pane(&first, tmux(3), PATIENCE).is_err());
         assert_eq!(fs::read_to_string(store.panes()).unwrap(), "[]");
+    }
+
+    /// Such a line comes from a hook that could not tell whether its event survived a restore.
+    #[test]
+    fn an_event_that_is_there_twice_is_no_later_one() {
+        let (_dir, store) = store();
+        let first = Hook::new(&store, "codex", "s");
+        // More than the end of the log that other questions look at.
+        let other = line(&event("a", "other", Kind::Working));
+        let many = other.repeat(2 * TAIL as usize / other.len());
+        add_lines(&mut store.open_log("a").unwrap(), many.as_bytes()).unwrap();
+        let second = Hook::searching(&store, "s");
+        store.append(&first.event).unwrap();
+        assert!(store.is_latest(&second.written()).unwrap());
+        assert!(!store.is_latest(&first.written()).unwrap());
+        assert!(second.finds(2));
+        assert!(!first.record(tmux(1)));
+        assert_eq!(pane_of(&store, "codex", "s"), tmux(2));
+
+        // The own line twice, and then really a later event.
+        store.append(&second.event).unwrap();
+        assert!(second.record(tmux(3)));
+        let third = Hook::new(&store, "codex", "s");
+        store.append(&first.event).unwrap();
+        assert!(!second.record(tmux(2)));
+        assert!(third.record(tmux(4)));
+        assert_eq!(pane_of(&store, "codex", "s"), tmux(4));
     }
 
     /// An older hook that has the lock may be about to replace the file, which does not show in it yet.
