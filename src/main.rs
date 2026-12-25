@@ -37,6 +37,7 @@ mod sync;
 mod test_failures;
 mod transport;
 mod watch;
+mod witness;
 
 use std::io::{self, Write};
 use std::process;

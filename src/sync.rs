@@ -4,6 +4,7 @@
 //! for every transport. So is when it happens by itself: hooks, opened bottles, a hatch and a rename send,
 //! views receive.
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
@@ -17,12 +18,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
 
 use crate::background::{self, cancelled_by_signals, leave_terminal};
-use crate::events::ago;
+use crate::events::{Event, ago};
 use crate::git::{self, Git};
 use crate::names::is_canonical_id;
 use crate::stdio::say;
 use crate::store::{self, Store};
 use crate::transport::{LARGEST_LOG, Refusal, Transport};
+use crate::witness::{self, Finding, Rewrite};
 
 /// Most other devices whose logs are taken in.
 const MOST_DEVICES: usize = 64;
@@ -76,8 +78,17 @@ fn exchange(
             if log.is_empty() {
                 return Err(Refusal::there("it holds no events of that device"));
             }
-            let replaced = store.replace_log(&device, &log);
-            replaced.map_err(|e| Refusal::here(e.to_string()))
+            let mut rewrite = None;
+            let is_new = store
+                .replace_log(&device, &log, |old| rewrite = rewritten(&log, old, &device))
+                .map_err(|e| Refusal::here(e.to_string()))?;
+            // Only now, or a log that cannot be replaced would be found again with every sync. If there is no
+            // place for the record, the log counts more than the finding.
+            if let Some(rewrite) = rewrite {
+                let name = last_name(&log, &device);
+                let _ = witness::note(store, Finding::new(&device, &name, rewrite, store::now()));
+            }
+            Ok(is_new)
         });
         // Whatever is wrong with the log of one device stops neither the others nor this one's own.
         match taken {
@@ -256,6 +267,114 @@ impl<'a> Merge<'a> {
         }
         text
     }
+}
+
+/// What happened to the events of another device's `old` log in the `new` one that arrived. `None` if that
+/// begins with all of them, or if it only repeats IDs in lines that no reader counts. Whoever can write to the other
+/// side chooses both logs. So each line is parsed only a few times, whatever the others hold, and beyond that
+/// nothing takes longer than sorting them.
+fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite> {
+    let mut lines = lines_of(new, device);
+    if new.starts_with(old)
+        || lines_of(old, device).all(|line| lines.next().is_some_and(|now| is_same(line, now)))
+    {
+        return None;
+    }
+    let ((new, _), (old, is_whole)) = (counted(new, device), counted(old, device));
+    let mut in_order: Vec<_> = old.iter().collect();
+    in_order.sort_unstable_by_key(|(_, counted)| counted.place);
+    let parsed = |line| lines_of(line, device).next();
+    let (mut rewrite, mut known) = (Rewrite::default(), 0);
+    // The places of the old events in the new log. `run[n]` is the first place at which n + 1 of them can end
+    // that are in their old order. So its length is how many can stay where they are.
+    let mut run: Vec<usize> = Vec::new();
+    for (key, before) in in_order {
+        let Some(now) = new.get(key) else {
+            rewrite.gone += 1;
+            continue;
+        };
+        known += 1;
+        let both = parsed(before.line).zip(parsed(now.line));
+        rewrite.changed += usize::from(!both.is_some_and(|(before, now)| is_same(before, now)));
+        let place = now.place;
+        let at = run.partition_point(|&end| end < place);
+        match run.get_mut(at) {
+            Some(end) => *end = place,
+            None => run.push(place),
+        }
+    }
+    rewrite.moved = known - run.len();
+    // Only events of that device ever arrive. If the old log holds anything else, it was damaged here, and what
+    // seems to be new may have been in that place.
+    if is_whole {
+        let end = run.last().copied().unwrap_or(0);
+        let is_inserted =
+            |(key, now): &(&Content, &Counted)| now.place < end && !old.contains_key(*key);
+        rewrite.inserted = new.iter().filter(is_inserted).count();
+    }
+    (rewrite != Rewrite::default()).then_some(rewrite)
+}
+
+/// Whether two lines are the same to every reader, apart from the name of the device. `extends` need not ask
+/// whether they are understood: all that this device sends has one name in each line and no field twice.
+fn is_same((old, before): (&[u8], Fields), (new, now): (&[u8], Fields)) -> bool {
+    old == new || content(before) == content(now) && is_understood(old) == is_understood(new)
+}
+
+/// Whether readers of this version count a line. Without a name of the device or with a field that is there
+/// twice, they do not, although `content` is the same.
+fn is_understood(line: &[u8]) -> bool {
+    Event::parse(line).is_some()
+}
+
+/// The line that counts for an event.
+struct Counted<'a> {
+    place: usize,
+    line: &'a [u8],
+    /// Whether it is understood, once that had to be known. A long line must not be parsed again for each one
+    /// that has the same ID.
+    is_understood: Option<bool>,
+}
+
+/// The line that counts for each event of a log, and whether the log holds nothing else than lines of that
+/// device. Of several with the same ID, readers count the first that they understand. If they understand none,
+/// it is the first, because a newer Buddy may.
+fn counted<'a>(log: &'a [u8], device: &'a str) -> (HashMap<Content, Counted<'a>>, bool) {
+    let (mut events, mut read) = (HashMap::new(), 0);
+    for (place, (line, fields)) in lines_of(log, device).enumerate() {
+        read += line.len();
+        let this = |is_understood| Counted {
+            place,
+            line,
+            is_understood,
+        };
+        match events.entry(key(&fields)) {
+            Entry::Vacant(entry) => {
+                entry.insert(this(None));
+            }
+            Entry::Occupied(mut entry) => {
+                let first: &mut Counted = entry.get_mut();
+                let text = first.line;
+                let is_settled = *first
+                    .is_understood
+                    .get_or_insert_with(|| is_understood(text));
+                if !is_settled && is_understood(line) {
+                    entry.insert(this(Some(true)));
+                }
+            }
+        }
+    }
+    (events, read == log.len())
+}
+
+/// What the device calls itself in the last event of its log. Empty if that does not tell.
+fn last_name(log: &[u8], device: &str) -> String {
+    let line = log.split_inclusive(|&b| b == b'\n').next_back();
+    let fields = line.and_then(|line| lines_of(line, device).next());
+    let label = fields.and_then(|(_, mut fields)| fields.remove("device_label"));
+    label
+        .and_then(|label| value(&label).ok())
+        .unwrap_or_default()
 }
 
 /// The fields of a line in a fixed order, each value as it was written. Of a repeated field, the last
@@ -729,7 +848,13 @@ pub fn status(store: &Store) -> io::Result<bool> {
     }
     let Setup::Git { url } = Setup::load(store)?;
     let status = Status::load(store);
-    say(&status.text(&git::without_login(&url), store::now()))?;
+    let now = store::now();
+    let mut text = status.text(&git::without_login(&url), now);
+    // This is no fault of the sync, so it does not count for the answer.
+    if let Some(hint) = witness::hint(&witness::findings(store), now) {
+        text += &format!("\n{hint}");
+    }
+    say(&text)?;
     Ok(status.failures == 0 && !status.is_held_back && status.kept_out.is_empty())
 }
 
@@ -891,7 +1016,9 @@ mod tests {
     fn an_exchange_takes_in_only_what_belongs_to_each_other_device() {
         let (dir, store) = store();
         let own = store.device().unwrap();
-        store.replace_log(&own, line(&own, "1").as_bytes()).unwrap();
+        store
+            .replace_log(&own, line(&own, "1").as_bytes(), |_| {})
+            .unwrap();
         let good = line(OTHER, "2");
         // On many disks, a name in capitals would lead to this device's own log.
         let capitals = own.to_uppercase();
@@ -1033,6 +1160,273 @@ mod tests {
     }
 
     #[test]
+    fn only_a_log_that_changed_its_past_counts_as_rewritten() {
+        let lines = ["a", "b", "c", "d", "new"].map(|id| line(OTHER, id));
+        let [a, b, c, d, new] = lines.each_ref().map(String::as_str);
+        let edited = b.replace("}", ",\"at\":7}");
+        let no_id =
+            |text: &str| line(OTHER, "x").replace("\"id\":\"x\"", &format!("\"at\":{text}"));
+        let (one, two) = (no_id("1"), no_id("2"));
+        let found = |old: &[&str], new: &[&str]| {
+            let [old, new] = [old, new].map(<[_]>::concat);
+            rewritten(new.as_bytes(), old.as_bytes(), OTHER)
+                .map(|r| (r.gone, r.changed, r.moved, r.inserted))
+        };
+        let (edited, one, two) = (edited.as_str(), one.as_str(), two.as_str());
+        let renamed = |text: &str| text.replace("old-host.local", "desk");
+        for (old, new) in [
+            (&[][..], &[a][..]),
+            (&[a, b], &[a, b]),
+            (&[a, b], &[a, b, new]),
+            (&[a, b], &[&renamed(a), &renamed(b), new]),
+            // Lines that are there twice, once more or once less.
+            (&[a, b, a], &[a, b, a, new]),
+            (&[a, a, b], &[a, b, new]),
+            (&[a, b], &[a, a, b]),
+            // The old copy was damaged or cut off here.
+            (&[a, "garbage\n", c], &[a, b, c, new]),
+            (&[a, &b[..9], "\n", c], &[a, b, c]),
+            (&[a, &b[..9]], &[a, b, c]),
+            (&["garbage"], &[a]),
+        ] {
+            assert_eq!(found(old, new), None, "{old:?} {new:?}");
+        }
+        for (old, new, expected) in [
+            (&[a, b, c][..], &[a, c][..], (1, 0, 0, 0)),
+            (&[a, b], &[a], (1, 0, 0, 0)),
+            // What comes after the rest is no part of the past.
+            (&[a, b], &[a, new], (1, 0, 0, 0)),
+            (&[a, b], &[new], (2, 0, 0, 0)),
+            (&[a, b], &[a, edited, new], (0, 1, 0, 0)),
+            (&[a, b, c, d], &[d, a, b, c, new], (0, 0, 1, 0)),
+            (&[a, b, c, d], &[b, c, d, new, a], (0, 0, 1, 0)),
+            (&[a, b, c], &[c, b, a], (0, 0, 2, 0)),
+            (&[a, b], &[a, new, b], (0, 0, 0, 1)),
+            (&[a, b], &[new, a, b], (0, 0, 0, 1)),
+            (&[a, b, c, d], &[edited, a, new, d], (1, 1, 1, 1)),
+            // A new name in every line is no change, also if something else is.
+            (&[a, b, c], &[&renamed(a), &renamed(c)], (1, 0, 0, 0)),
+            // Readers count the first of two with the same ID.
+            (&[a, b], &[a, edited, b], (0, 1, 0, 0)),
+            // Without an ID, an event is what it says.
+            (&[one, two], &[one, a], (1, 0, 0, 0)),
+            // Damage here hides only what may have been in its place.
+            (&[a, "garbage\n", c], &[edited, c], (1, 0, 0, 0)),
+        ] {
+            assert_eq!(found(old, new), Some(expected), "{old:?} {new:?}");
+        }
+    }
+
+    #[test]
+    fn of_events_with_the_same_id_the_first_that_readers_understand_is_compared() {
+        let event = |id: &str, v: u32, project: &str| {
+            json!({
+                "v": v, "id": id, "device": OTHER, "device_label": "desk", "at": 1, "host": "claude",
+                "session": "s", "project": project, "kind": "working",
+            })
+            .to_string()
+                + "\n"
+        };
+        let (valid, edited) = (event("1", 1, "web"), event("1", 1, "api"));
+        let (newer, newer_edited) = (event("1", 9, "web"), event("1", 9, "api"));
+        let next = event("2", 1, "web");
+        for line in [&valid, &edited, &next] {
+            assert!(Event::parse(line.as_bytes()).is_some());
+        }
+        assert!(Event::parse(newer.as_bytes()).is_none());
+        let found = |old: &[&str], new: &[&str]| {
+            let [old, new] = [old, new].map(<[_]>::concat);
+            // The comparison before a send minds every line, so no such log gets past it.
+            assert!(!extends(new.as_bytes(), old.as_bytes(), OTHER));
+            rewritten(new.as_bytes(), old.as_bytes(), OTHER)
+                .map(|r| (r.gone, r.changed, r.moved, r.inserted))
+        };
+        let [valid, edited, newer, newer_edited, next] =
+            [&valid, &edited, &newer, &newer_edited, &next].map(String::as_str);
+        for (old, new, expected) in [
+            // Without the valid one, or with another, readers see something else.
+            (
+                &[newer, valid, next][..],
+                &[newer, next][..],
+                Some((0, 1, 0, 0)),
+            ),
+            (
+                &[newer, valid, next],
+                &[newer, edited, next],
+                Some((0, 1, 0, 0)),
+            ),
+            (
+                &[newer, valid, next],
+                &[newer, next, valid],
+                Some((0, 0, 1, 0)),
+            ),
+            (&[valid, newer, next], &[newer, next], Some((0, 1, 0, 0))),
+            (
+                &[valid, newer, next],
+                &[edited, newer, next],
+                Some((0, 1, 0, 0)),
+            ),
+            // They never saw the other one.
+            (&[newer, valid, next], &[valid, next], None),
+            (&[valid, newer, next], &[valid, next], None),
+            (&[valid, newer, next], &[valid, newer_edited, next], None),
+            // A newer Buddy may understand what stands alone.
+            (&[newer, next], &[newer_edited, next], Some((0, 1, 0, 0))),
+            (&[newer, next], &[next], Some((1, 0, 0, 0))),
+        ] {
+            assert_eq!(found(old, new), expected, "{old:?} {new:?}");
+        }
+    }
+
+    /// An event that readers count.
+    fn event(id: &str) -> String {
+        let event = json!({
+            "v": 1, "id": id, "device": OTHER, "device_label": "desk", "at": 1, "host": "claude",
+            "session": "s", "project": "web", "kind": "working",
+        });
+        format!("{event}\n")
+    }
+
+    #[test]
+    fn a_line_that_readers_stop_or_begin_to_understand_has_changed() {
+        let (whole, next) = (event("1"), event("2"));
+        let label = r#""device_label":"desk""#;
+        let kind = r#""kind":"working""#;
+        let renamed = whole.replace("desk", "laptop");
+        let found = rewritten(renamed.as_bytes(), whole.as_bytes(), OTHER);
+        assert_eq!(found, None);
+        for hidden in [
+            whole.replace(&format!("{label},"), ""),
+            whole.replace(label, r#""device_label":7"#),
+            whole.replace(label, &format!("{label},{label}")),
+            whole.replace(r#""at":1"#, r#""at":1,"at":1"#),
+            whole.replace(kind, &format!(r#""kind":"ended",{kind}"#)),
+        ] {
+            assert!(is_understood(whole.as_bytes()) && !is_understood(hidden.as_bytes()));
+            let [whole, hidden] = [&whole, &hidden].map(|line| format!("{line}{next}"));
+            let changed = Rewrite {
+                changed: 1,
+                ..Rewrite::default()
+            };
+            for (old, new) in [(&whole, &hidden), (&hidden, &whole)] {
+                let found = rewritten(new.as_bytes(), old.as_bytes(), OTHER);
+                assert_eq!(found, Some(changed), "{old}{new}");
+            }
+        }
+    }
+
+    /// The reason why `extends` may leave out the name.
+    #[test]
+    fn what_is_sent_can_be_understood_and_replaces_a_copy_that_cannot() {
+        let (dir, store) = store();
+        fs::create_dir_all(dir.path().join("home")).unwrap();
+        fs::write(dir.path().join("home/device-id"), OTHER).unwrap();
+        let whole = event("1");
+        let hidden = [
+            whole.replace(r#""device_label":"desk","#, ""),
+            whole.replace(r#""at":1"#, r#""at":1,"at":1"#),
+        ];
+        for hidden in &hidden {
+            for (log, copy) in [(&whole, hidden), (hidden, &whole), (hidden, hidden)] {
+                store.replace_log(OTHER, log.as_bytes(), |_| {}).unwrap();
+                let mut fake = Fake::default();
+                fake.copies.insert(OTHER.into(), copy.as_bytes().into());
+                let (_, outgoing) = exchange(&store, &mut fake).unwrap();
+                assert_ne!(outgoing, Outgoing::HeldBack);
+                assert!(is_understood(&fake.copies[OTHER]), "{log}{copy}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_log_makes_the_comparison_take_long() {
+        const SIZE: usize = 1024 * 1024;
+        let fill = |line: &dyn Fn(usize) -> String| {
+            let mut log = String::new();
+            for n in 0.. {
+                if log.len() >= SIZE {
+                    break;
+                }
+                log += &line(n);
+            }
+            log
+        };
+        let with = |id: &str, more: &str| format!("{{\"device\":\"{OTHER}\",\"id\":{id}{more}}}\n");
+        let without = |more: &str| format!("{{\"device\":\"{OTHER}\"{more}}}\n");
+        let numbers = "1,".repeat(SIZE / 2);
+        // Only at its end does it turn out that no reader understands the large one.
+        let small = fill(&|_| with("\"1\"", ""));
+        let newer = event("1").replace("\"v\":1", &format!("\"v\":9,\"x\":[{numbers}1]"));
+        assert!(newer.len() > SIZE && !is_understood(newer.as_bytes()));
+        let fields = fill(&|n| format!(",\"{n}\":1"));
+        let (open, close) = ("[".repeat(SIZE / 2), "]".repeat(SIZE / 2));
+        let logs = [
+            format!("{newer}{small}"),
+            format!("{small}{newer}"),
+            format!("{newer}{}", fill(&|_| event("1"))),
+            fill(&|n| event(&n.to_string())),
+            fill(&|n| event(&(usize::MAX - n).to_string())),
+            // Without an ID, each is known by all it says.
+            fill(&|n| without(&format!(",\"x\":{n}"))),
+            with("1", &fields),
+            without(&fields),
+            with("1", &format!(",\"x\":[{numbers}1]")),
+            with("1", &format!(",\"x\":{open}{close}")),
+            with(&format!("\"{}\"", "\\n".repeat(SIZE / 2)), ""),
+            "\n".repeat(SIZE),
+        ];
+        let first = event("first");
+        for (n, log) in logs.into_iter().enumerate() {
+            let (done, is_done) = std::sync::mpsc::channel();
+            let first = first.clone();
+            // One that takes hours must fail and not hang.
+            thread::spawn(move || {
+                for (old, new) in [
+                    (format!("{first}{log}"), &log),
+                    (format!("{log}{first}"), &log),
+                ] {
+                    let start = Instant::now();
+                    let found = rewritten(new.as_bytes(), old.as_bytes(), OTHER);
+                    let _ = done.send((found, start.elapsed()));
+                }
+            });
+            for _ in 0..2 {
+                let (found, time) = is_done
+                    .recv_timeout(Duration::from_secs(60))
+                    .unwrap_or_else(|_| panic!("log {n} takes too long"));
+                assert_eq!(found.map(|rewrite| rewrite.gone), Some(1), "log {n}");
+                println!("TIMING {n} {time:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_device_is_the_one_in_its_last_event() {
+        let [one, two] = ["1", "2"].map(|id| line(OTHER, id));
+        let log = one + &two.replace("old-host.local", "desk");
+        assert_eq!(last_name(log.as_bytes(), OTHER), "desk");
+        assert_eq!(last_name(b"nonsense\n", OTHER), "");
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_replaced_is_not_reported() {
+        let (dir, store) = store();
+        let mut fake = Fake::default();
+        fake.copies.insert(OTHER.into(), line(OTHER, "1").into());
+        exchange(&store, &mut fake).unwrap();
+        fake.copies.insert(OTHER.into(), line(OTHER, "2").into());
+        // The draft has no place.
+        let draft = dir.path().join(format!("home/events/.{OTHER}.new"));
+        fs::create_dir(&draft).unwrap();
+        let (incoming, _) = exchange(&store, &mut fake).unwrap();
+        assert_eq!(incoming.refused.len(), 1);
+        assert_eq!(witness::findings(&store), []);
+        fs::remove_dir(&draft).unwrap();
+        exchange(&store, &mut fake).unwrap();
+        assert_eq!(witness::findings(&store).len(), 1);
+    }
+
+    #[test]
     fn a_copy_that_cannot_be_read_is_not_replaced() {
         struct Broken;
         impl Transport for Broken {
@@ -1050,7 +1444,7 @@ mod tests {
         fs::create_dir_all(dir.path().join("home")).unwrap();
         fs::write(dir.path().join("home/device-id"), OTHER).unwrap();
         store
-            .replace_log(OTHER, line(OTHER, "1").as_bytes())
+            .replace_log(OTHER, line(OTHER, "1").as_bytes(), |_| {})
             .unwrap();
         let error = exchange(&store, &mut Broken).unwrap_err().to_string();
         assert!(error.ends_with("cannot be read: it is torn"), "{error}");
@@ -1113,7 +1507,7 @@ mod tests {
                 let own = self.0.device()?;
                 let mut log = self.0.read_log(&own)?;
                 log.extend(self.2.drain(..).flat_map(String::into_bytes));
-                self.0.replace_log(&own, &log)?;
+                self.0.replace_log(&own, &log, |_| {})?;
                 self.1.devices()
             }
             fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
@@ -1174,7 +1568,7 @@ mod tests {
         let own = store.device().unwrap();
         let padding = "x".repeat(LARGEST_LOG as usize);
         let large = json!({"device": own, "padding": padding}).to_string() + "\n";
-        store.replace_log(&own, large.as_bytes()).unwrap();
+        store.replace_log(&own, large.as_bytes(), |_| {}).unwrap();
         let mut fake = Fake::default();
         fake.copies.insert(OTHER.into(), line(OTHER, "1").into());
         assert!(exchange(&store, &mut fake).is_err());

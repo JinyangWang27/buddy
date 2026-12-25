@@ -148,7 +148,7 @@ Keep the repository private. A copy of the event log goes there: what each sessi
 
 ## What comes next
 
-Planned are a check that notices edited logs, more skills that your Buddy learns one by one, and mastery of them. None of this exists yet, see the [roadmap](docs/roadmap.md).
+Planned are more skills that your Buddy learns one by one, and mastery of them. None of this exists yet, see the [roadmap](docs/roadmap.md).
 
 ## Documentation
 

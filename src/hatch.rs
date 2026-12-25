@@ -7,21 +7,20 @@ use std::ops::Not;
 use serde::Serialize;
 
 use crate::choice::{Choice, choose};
-use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, ago, clean};
+use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
 use crate::identity::Buddy;
 use crate::progression::Progress;
 use crate::species::Species;
 use crate::stdio::say;
 use crate::store::{self, Gap, Reader, Store};
 use crate::sync;
+use crate::witness::{self, Finding};
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
 const VERSION: u32 = 1;
 
 /// The name of a Buddy that was given none.
 pub const DEFAULT_NAME: &str = "Levey";
-
-const DAY: u64 = 24 * 60 * 60_000;
 
 /// What to say instead of asking for a hatch if a Buddy may be among the events that this device has lost.
 const LOST: &str = "this device's log lacks events that the sync repository holds, and your Buddy may be among \
@@ -235,6 +234,9 @@ struct Answer<'a> {
     /// Whether this device's log lacks events that the sync repository holds. Left out if not.
     #[serde(skip_serializing_if = "Not::not")]
     lost_events: bool,
+    /// Logs of other devices that changed their past, whenever that was. Left out if there are none.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    rewritten_logs: &'a [Finding],
     /// What could not be read. The rest is then worked out without it. Left out if that is nothing.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     gaps: &'a [Gap],
@@ -271,19 +273,22 @@ pub fn status(json: bool) -> io::Result<bool> {
     let own = store.own_device();
     let choice = choose(Some(&store), None, None);
     let lost_events = sync::has_lost_events(&store);
+    let rewritten = witness::findings(&store);
     if !json {
         for gap in gaps {
             let _ = writeln!(io::stderr(), "buddy status: incomplete, {gap}");
         }
-        say(&describe(
+        let now = store::now();
+        let text = describe(
             buddy.as_ref(),
             &progress,
             &choice,
             own.as_ref(),
             gaps.is_empty(),
             lost_events,
-            store::now(),
-        ))?;
+            now,
+        );
+        say(&(text + &witness::text(&rewritten, now)))?;
         return Ok(gaps.is_empty());
     }
     let own_pet = OwnPet {
@@ -304,6 +309,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events,
+        rewritten_logs: &rewritten,
         gaps,
     })?)?;
     Ok(gaps.is_empty())
@@ -343,14 +349,9 @@ fn describe(
     text + &drawn
 }
 
-/// When and where it hatched. Other times are hours old at most, this one can be years.
+/// When and where it hatched.
 fn hatched(event: &Event, own: Option<&OwnDevice>, now: u64) -> String {
-    let age = now.saturating_sub(event.at);
-    let when = match age / DAY {
-        0 => ago(age),
-        1 => "1 day ago".into(),
-        days => format!("{days} days ago"),
-    };
+    let when = days_ago(now.saturating_sub(event.at));
     format!("hatched {when} on {}", event.device_name(own))
 }
 

@@ -2,7 +2,7 @@
 
 **Status** Accepted
 
-> Rule set 2 is implemented. The witness is not. It extends [decision 004](004-event-logs.md#merge-rules).
+> Rule set 2 and the witness are implemented. It extends [decision 004](004-event-logs.md#merge-rules).
 
 XP should be harder to farm, and an edited log should be noticed. It is not meant to make XP comparable between people, because that would take a server.
 
@@ -20,7 +20,7 @@ XP should be harder to farm, and an edited log should be noticed. It is not mean
 - **No chain of hashes** through each log. The witness covers what is changed after a sync. What a chain would add is a single device and the time before the first sync, where the owner of the device can rebuild it anyway. The [specification](../progression.md#considered-a-chain-in-each-log) has the costs.
 - **Rule set 2 comes early and the witness later.** Both have to be there before mastery, which adds something worth farming.
 
-The [specification](../progression.md#planned--honest-xp) has the rules and their limits.
+The [specification](../progression.md#honest-xp) has the rules and their limits.
 
 ## What it changes
 
