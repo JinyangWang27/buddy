@@ -203,6 +203,12 @@ claude plugin update buddy@buddy
 
 If you installed with `--git` or `--path`, update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again.
 
+## The level fell after an update
+
+**Nothing was lost.** Since [rule set 2](progression.md#rule-set-2), some things no longer earn XP: turns under 5 seconds, turns whose beginning is not in the log, what goes beyond the limits of one day, and bottles whose turn or answer does not count or had another bottle that did. The rules hold for old events too, so a level can fall once with the update. All events are still in the logs. `buddy level` says what was not counted and why.
+
+Until all your devices have the same version, they can show different levels. If `buddy level` does not explain it, see whether [a log cannot be read](#a-log-cannot-be-read).
+
 ## Start over
 
 A Buddy hatches once. There is no command to change its species, to let it go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.

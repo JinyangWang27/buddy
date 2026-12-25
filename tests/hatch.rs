@@ -458,11 +458,17 @@ fn the_name_of_another_device_cannot_control_the_terminal() {
 
 #[test]
 fn logs_without_a_hatch_have_a_level_but_no_buddy() {
-    let done = json!({
-        "v": 1, "id": "1", "device": A, "device_label": "desk", "at": AT,
-        "host": "claude", "session": "s", "project": "web", "kind": "finished",
-    });
-    let old = home(&[(A, &[done])]);
+    let event = |id: &str, at: u64, kind: &str| {
+        json!({
+            "v": 1, "id": id, "device": A, "device_label": "desk", "at": at,
+            "host": "claude", "session": "s", "project": "web", "kind": kind,
+        })
+    };
+    let turn = [
+        event("0", AT - 20_000, "working"),
+        event("1", AT, "finished"),
+    ];
+    let old = home(&[(A, &turn)]);
     let missing = old.path().join("missing");
     for (home, xp) in [(old.path(), 10), (&missing, 0)] {
         let before = files(old.path());

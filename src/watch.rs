@@ -653,18 +653,25 @@ mod tests {
         assert_eq!(next.shells()[6], Some(Shell::Scallop));
     }
 
+    /// A turn that was long enough to earn something.
+    fn turn(watch: &Watch, session: usize) {
+        let now = store::now();
+        record_at(watch, session, Kind::Working, now - 20_000);
+        record_at(watch, session, Kind::Finished, now);
+    }
+
     #[test]
     fn a_new_level_is_announced_for_a_moment_beside_a_session_that_waits() {
         let dir = tempdir().unwrap();
         let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
         for session in 0..10 {
-            record(&watch, session, Kind::Finished);
+            turn(&watch, session);
         }
         // What was there before the view is no news.
         assert_eq!(level(&look(&mut watch, 0.0)), (2, 0, false));
         // Many at once, as from another device, are one moment.
         for session in 10..60 {
-            record(&watch, session, Kind::Finished);
+            turn(&watch, session);
         }
         assert_eq!(level(&look(&mut watch, 1.0)), (4, 0, true));
         record(&watch, 99, Kind::NeedsYou);
@@ -675,7 +682,7 @@ mod tests {
         assert_eq!(scene.bottles[0].arrival, Some(2.0));
         // More XP in the same level neither ends the moment nor makes it longer.
         for session in 60..65 {
-            record(&watch, session, Kind::Finished);
+            turn(&watch, session);
         }
         assert_eq!(level(&look(&mut watch, 10.9)), (4, 1, true));
         assert_eq!(level(&look(&mut watch, 11.0)), (4, 1, false));

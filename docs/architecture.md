@@ -39,7 +39,7 @@ flowchart LR
 | Layer | Module | Responsibility |
 | --- | --- | --- |
 | domain | `events` | Event types, the order in which every fold reads the logs, the fold of the state, what to open next and every time limit. Time and IDs come from outside. |
-| domain | `progression` | Count what earns [XP](progression.md) in the logs, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
+| domain | `progression` | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
 | domain | `journal` | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
 | domain | `identity` | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. |
 | domain | `names` | What a name of a device or a Buddy may be, and what an ID looks like. |

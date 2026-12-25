@@ -226,7 +226,8 @@ fn one_damaged_line_is_named_and_costs_only_itself() {
     assert_eq!(status["buddy"]["name"], "Momo");
     assert_eq!(status["gaps"][0]["damaged_lines"], 1);
     let (_, level) = json_of(home, &["level", "--json"]);
-    assert_eq!(level["finished"], 2);
+    // Both were read. They earn nothing, because the log has no beginning of their turns.
+    assert_eq!(level["not_counted"]["turns_without_start"], 2);
     // Taking the line out is enough.
     let path = home.join("events").join(name);
     fs::write(path, log.replace("{\"v\":1,\"id\":to}\n", "")).unwrap();
@@ -288,7 +289,8 @@ fn a_write_that_was_interrupted_stays_silent_when_others_follow() {
             // Only the event that was whole counts, once its line is closed.
             let turns = if first == 2 { 1 } else { 2 } + u64::from(fragment == whole);
             let (_, level) = json_of(home, &["level", "--json"]);
-            assert_eq!(level["finished"], turns, "{fragment} {first}");
+            let ends = &level["not_counted"]["turns_without_start"];
+            assert_eq!(ends, turns, "{fragment} {first}");
         }
     }
 }

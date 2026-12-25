@@ -23,14 +23,25 @@ fn level(home: &Path, args: &[&str]) -> String {
 
 /// The three counts.
 fn counts(home: &TempDir) -> [u64; 3] {
-    let answer: Value = serde_json::from_str(&level(home.path(), &["--json"])).unwrap();
+    let answer = answer(home);
     ["finished", "answered", "opened"].map(|name| answer[name].as_u64().unwrap())
 }
 
-/// One line of a log. `kind` is the name of a kind, or `opened:` and the ID of a bottle.
+/// Midnight in UTC.
+const MIDNIGHT: u64 = 1_800_000_000_000 / DAY * DAY;
+const DAY: u64 = 86_400_000;
+const SECOND: u64 = 1_000;
+
+/// One line of a log, 20 seconds after midnight for every one that its ID counts. `kind` is the name of a
+/// kind, or `opened:` and the ID of a bottle.
 fn line(device: &str, session: &str, id: &str, kind: &str) -> String {
+    let n: u64 = id.parse().unwrap();
+    line_at(device, session, id, kind, MIDNIGHT + n * 20 * SECOND)
+}
+
+fn line_at(device: &str, session: &str, id: &str, kind: &str, at: u64) -> String {
     let mut event = json!({
-        "v": 1, "id": id, "device": device, "device_label": "laptop", "at": 1_800_000_000_000_u64,
+        "v": 1, "id": id, "device": device, "device_label": "laptop", "at": at,
         "host": "claude", "session": session, "project": "buddy", "kind": kind,
     });
     if let Some(bottle) = kind.strip_prefix("opened:") {
@@ -49,6 +60,33 @@ fn home(logs: &[(&str, String)]) -> TempDir {
         fs::write(events.join(format!("{name}.jsonl")), log).unwrap();
     }
     home
+}
+
+/// `count` turns of a session of device `a` that take this many seconds, one right after the other.
+fn turns(session: &str, count: u64, start: u64, seconds: u64) -> String {
+    let turn = |n| {
+        let (id, at) = (
+            format!("{session}-{start}-{n}"),
+            start + n * seconds * SECOND,
+        );
+        let ends = at + seconds * SECOND;
+        line_at("a", session, &format!("{id}-begins"), "working", at)
+            + &line_at("a", session, &id, "finished", ends)
+    };
+    (0..count).map(turn).collect()
+}
+
+/// The names and numbers of what was not counted, without those that are 0.
+fn not_counted(answer: &Value) -> Vec<(&str, u64)> {
+    let all = answer["not_counted"].as_object().unwrap();
+    let all = all
+        .iter()
+        .map(|(key, n)| (key.as_str(), n.as_u64().unwrap()));
+    all.filter(|(_, n)| *n > 0).collect()
+}
+
+fn answer(home: &TempDir) -> Value {
+    serde_json::from_str(&level(home.path(), &["--json"])).unwrap()
 }
 
 /// The log of device `a` with one session. The IDs count from 0.
@@ -83,8 +121,11 @@ fn without_logs_it_is_level_one_and_nothing_is_written() {
         let answer = level(home, &["--json"]);
         assert_eq!(
             answer,
-            "{\"rules\":1,\"level\":1,\"xp\":0,\"level_xp\":0,\"next_level_xp\":100,\
-             \"finished\":0,\"answered\":0,\"opened\":0}\n"
+            "{\"rules\":2,\"level\":1,\"xp\":0,\"level_xp\":0,\"next_level_xp\":100,\
+             \"finished\":0,\"answered\":0,\"opened\":0,\
+             \"not_counted\":{\"turns_without_start\":0,\"turns_too_short\":0,\
+             \"turns_over_session_limit\":0,\"turns_over_device_limit\":0,\
+             \"answers_over_device_limit\":0,\"bottles\":0}}\n"
         );
     }
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
@@ -98,39 +139,157 @@ fn each_rule_counts_alone() {
         (&["working", "finished", "finished"], [1, 0, 0]),
         (&["needs_you", "working"], [0, 1, 0]),
         (&["needs_you", "ended"], [0, 0, 0]),
-        (&["needs_you", "opened:0"], [0, 0, 1]),
-        (&["needs_you", "opened:0", "opened:0"], [0, 0, 1]),
+        (&["finished"], [0, 0, 0]),
+        (&["needs_you", "opened:0"], [0, 0, 0]),
+        (&["needs_you", "opened:0", "opened:0", "working"], [0, 1, 1]),
         (&["working", "opened:0", "opened:1", "opened:x"], [0, 0, 0]),
     ] {
         assert_eq!(counts(&session(kinds)), expected, "{kinds:?}");
     }
 }
 
+/// The table of examples in docs/progression.md, row by row.
+#[test]
+fn the_examples_of_the_specification() {
+    let at = |seconds: u64| MIDNIGHT + seconds * SECOND;
+    let one = |events: &[(&str, u64)]| -> String {
+        let lines = events.iter().enumerate();
+        let lines = lines.map(|(i, (kind, time))| line_at("a", "s", &i.to_string(), kind, *time));
+        lines.collect()
+    };
+    let asks: String = (0..101)
+        .map(|n| {
+            line("a", "s", &format!("{}", 2 * n), "needs_you")
+                + &line("a", "s", &format!("{}", 2 * n + 1), "working")
+        })
+        .collect();
+    let four: String = (0..4)
+        .map(|s| turns(&format!("s{s}"), 76, MIDNIGHT, 20))
+        .collect();
+    let late = one(&[("working", at(0) - 60_000), ("finished", at(60))]);
+    // To see on which day it counted, that day is full already.
+    let full = |day| -> String {
+        (0..3)
+            .map(|s| turns(&format!("f{s}"), 100, day, 20))
+            .collect()
+    };
+    let back = one(&[("working", at(60)), ("finished", at(0) - 60_000)]);
+    let over = "turns_over_device_limit";
+    for (log, counted, left_out) in [
+        (
+            one(&[("working", at(0)), ("finished", at(20))]),
+            [1, 0, 0],
+            vec![],
+        ),
+        (
+            one(&[("finished", at(0))]),
+            [0; 3],
+            vec![("turns_without_start", 1)],
+        ),
+        (
+            one(&[("working", at(0)), ("finished", at(2)), ("opened:1", at(9))]),
+            [0; 3],
+            vec![("turns_too_short", 1), ("bottles", 1)],
+        ),
+        (
+            turns("s", 101, MIDNIGHT, 20),
+            [100, 0, 0],
+            vec![("turns_over_session_limit", 1)],
+        ),
+        (four, [300, 0, 0], vec![(over, 4)]),
+        (asks, [0, 100, 0], vec![("answers_over_device_limit", 1)]),
+        (
+            one(&[
+                ("working", at(0)),
+                ("needs_you", at(1)),
+                ("needs_you", at(2)),
+                ("working", at(3)),
+                ("opened:1", at(4)),
+                ("opened:2", at(5)),
+            ]),
+            [0, 1, 1],
+            vec![("bottles", 1)],
+        ),
+        (late.clone(), [1, 0, 0], vec![]),
+        (full(MIDNIGHT - DAY) + &late, [301, 0, 0], vec![]),
+        (full(MIDNIGHT) + &late, [300, 0, 0], vec![(over, 1)]),
+        (back.clone(), [1, 0, 0], vec![]),
+        (full(MIDNIGHT - DAY) + &back, [300, 0, 0], vec![(over, 1)]),
+        (full(MIDNIGHT) + &back, [301, 0, 0], vec![]),
+    ] {
+        let home = home(&[("a", log)]);
+        assert_eq!(counts(&home), counted, "{left_out:?}");
+        assert_eq!(not_counted(&answer(&home)), left_out);
+    }
+}
+
 #[test]
 fn it_tells_a_person_and_a_program_the_same() {
-    let mut log = line("a", "s", "ask", "needs_you");
-    for n in 0..155 {
-        log += &line("a", "s", &format!("work-{n}"), "working");
-        log += &line("a", "s", &format!("done-{n}"), "finished");
-    }
-    log += &line("a", "s", "open", "opened:ask");
+    // A request that is answered on the day of the first turns, and as many turns as fit into two days.
+    let log = line_at("a", "s", "ask", "needs_you", MIDNIGHT)
+        + &turns("s", 100, MIDNIGHT + SECOND, 20)
+        + &turns("s", 55, MIDNIGHT + DAY, 20)
+        + &line_at("a", "s", "open", "opened:ask", MIDNIGHT);
     let home = home(&[("a", log)]);
     assert_eq!(
         level(home.path(), &[]),
         "Level 6\n1570 XP, 530 more for level 7\n\
          155 turns finished, 1 request answered, 1 bottle opened\n"
     );
-    let answer: Value = serde_json::from_str(&level(home.path(), &["--json"])).unwrap();
     let expected = json!({
-        "rules": 1, "level": 6, "xp": 1570, "level_xp": 1500, "next_level_xp": 2100,
+        "rules": 2, "level": 6, "xp": 1570, "level_xp": 1500, "next_level_xp": 2100,
         "finished": 155, "answered": 1, "opened": 1,
+        "not_counted": {
+            "turns_without_start": 0, "turns_too_short": 0, "turns_over_session_limit": 0,
+            "turns_over_device_limit": 0, "answers_over_device_limit": 0, "bottles": 0,
+        },
     });
-    assert_eq!(answer, expected);
+    assert_eq!(answer(&home), expected);
+}
+
+#[test]
+fn what_was_not_counted_is_told_with_its_reason() {
+    let last_line = |log: String| {
+        let text = level(home(&[("a", log)]).path(), &[]);
+        assert_eq!(text.lines().count(), 4, "{text}");
+        text.lines().last().unwrap().to_owned()
+    };
+    // The example of the specification.
+    let mut log = turns("short", 12, MIDNIGHT, 2) + &turns("s", 140, MIDNIGHT, 20);
+    for n in 0..9 {
+        log += &line(
+            "a",
+            "short",
+            &n.to_string(),
+            &format!("opened:short-{MIDNIGHT}-{n}"),
+        );
+    }
+    assert_eq!(
+        last_line(log),
+        "Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day, \
+         9 bottles opened"
+    );
+    // The others, in the singular.
+    let mut log: String = (0..3)
+        .map(|s| turns(&format!("s{s}"), 100, MIDNIGHT, 20))
+        .collect();
+    log += &turns("more", 1, MIDNIGHT, 20);
+    log += &line("a", "end", "0", "finished");
+    for n in 0..101 {
+        log += &line("a", "ask", &format!("{}", 1000 + 2 * n), "needs_you");
+        log += &line("a", "ask", &format!("{}", 1001 + 2 * n), "working");
+    }
+    log += &line("a", "end", "1", "opened:0");
+    assert_eq!(
+        last_line(log),
+        "Not counted: 1 turn without a beginning, 1 turn over the limit of a device for one day, \
+         1 answer over the limit of a device for one day, 1 bottle opened"
+    );
 }
 
 #[test]
 fn one_and_many_are_worded_apart() {
-    let one = session(&["finished"]);
+    let one = session(&["working", "finished"]);
     let text = level(one.path(), &[]);
     let counts = "1 turn finished, 0 requests answered, 0 bottles opened\n";
     assert!(text.ends_with(counts), "{text}");
@@ -158,10 +317,71 @@ fn two_devices_give_the_same_answer_in_either_order() {
         // The same session ID on another device is another session.
         let second = line(other, "s", "5", "opened:1")
             + &line(other, "s", "6", "opened:3")
-            + &line(other, "s", "7", "finished");
+            + &line(other, "s", "7", "working")
+            + &line(other, "s", "8", "finished");
         let home = home(&[(one, first), (other, second)]);
         assert_eq!(counts(&home), [2, 1, 2]);
+        assert_eq!(not_counted(&answer(&home)), []);
     }
+}
+
+/// Each device has limits of its own, and which log is read first plays no part.
+#[test]
+fn limits_hold_for_each_device_in_either_order() {
+    let full: String = (0..4)
+        .map(|s| turns(&format!("s{s}"), 90, MIDNIGHT, 15))
+        .collect();
+    let few = turns("s0", 7, MIDNIGHT, 15) + &turns("s1", 2, MIDNIGHT, 1);
+    let of = |log: &str, device: &str| {
+        // Another device has other event IDs.
+        let log = log.replace("\"device\":\"a\"", &format!("\"device\":\"{device}\""));
+        log.replace("\"id\":\"", &format!("\"id\":\"{device}-"))
+    };
+    let mut answers = Vec::new();
+    for (one, other) in [("a", "b"), ("b", "a")] {
+        let logs = home(&[(one, of(&full, one)), (other, of(&few, other))]);
+        assert_eq!(counts(&logs), [307, 0, 0]);
+        answers.push(answer(&logs));
+    }
+    assert_eq!(answers[0], answers[1]);
+    let left_out = [("turns_too_short", 2), ("turns_over_device_limit", 60)];
+    assert_eq!(not_counted(&answers[0]), left_out);
+}
+
+#[test]
+fn the_time_zone_plays_no_part() {
+    // 60 turns on either side of midnight in UTC, which is one day in any zone far enough from it.
+    let log = turns("s", 60, MIDNIGHT - 2 * 60 * 60 * SECOND, 20) + &turns("s", 60, MIDNIGHT, 20);
+    let home = home(&[("a", log)]);
+    for zone in ["UTC", "Pacific/Kiritimati", "America/Los_Angeles"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
+            .args(["level", "--json"])
+            .env("BUDDY_HOME", home.path())
+            .env("TZ", zone)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            (&answer["finished"], not_counted(&answer)),
+            (&json!(120), vec![]),
+            "{zone}"
+        );
+    }
+}
+
+/// Nothing marks a log as older than the rules. What is in it counts by the same ones.
+#[test]
+fn an_old_log_counts_by_the_new_rules() {
+    let long_ago = MIDNIGHT - 300 * DAY;
+    // As it was before devices had names: the label is the name of the host.
+    let log = turns("s", 140, long_ago, 20) + &turns("t", 25, long_ago, 1);
+    let home = home(&[("a", log.replace("laptop", "laptop.local"))]);
+    // Before, these were 165 turns and level 6.
+    let answer = answer(&home);
+    assert_eq!((&answer["level"], &answer["xp"]), (&json!(5), &json!(1000)));
+    let left_out = [("turns_too_short", 25), ("turns_over_session_limit", 40)];
+    assert_eq!(not_counted(&answer), left_out);
 }
 
 #[test]

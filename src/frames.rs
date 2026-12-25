@@ -191,8 +191,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let mut receiving = Receiving::default();
     let mut state = State::default();
     let (mut name, mut last_name) = (None, None);
-    let (mut progress, mut rises, mut last_progress) =
-        (Progress::default(), Rises::default(), None);
+    let (mut progress, mut rises, mut last_xp) = (Progress::default(), Rises::default(), None);
     let (mut mood, mut last_news) = (Mood::Idle, None);
     for tick in 0_u32.. {
         let now = store::now();
@@ -242,9 +241,9 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             send(&Message::Buddy { name: name.clone() })?;
             last_name.clone_from(&name);
         }
-        if tick % POLL == 0 && last_progress != Some(progress) {
+        if tick % POLL == 0 && last_xp != Some(progress.xp) {
             send(&level(&progress, rises.see(progress.level)))?;
-            last_progress = Some(progress);
+            last_xp = Some(progress.xp);
         }
         if tick % POLL == 0 {
             // The user may rename the device at any time.

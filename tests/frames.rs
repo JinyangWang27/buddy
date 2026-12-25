@@ -151,6 +151,12 @@ fn record(home: &Path, device: &str, session: &str, kind: &str, at: u64) {
     log.write_all(format!("{event}\n").as_bytes()).unwrap();
 }
 
+/// Adds a turn that was long enough to earn something.
+fn turn(home: &Path, device: &str, session: &str) {
+    record(home, device, session, "working", now() - 20_000);
+    record(home, device, session, "finished", now());
+}
+
 /// Waits for the end of a child, which would otherwise run on, and checks that it was a successful one.
 fn ends(child: &mut Child, what: &str) {
     let asked = Instant::now();
@@ -332,7 +338,7 @@ fn the_level_is_sent_at_the_start_and_when_xp_changes_and_a_rise_once() {
     let home = tempdir().unwrap();
     let home = home.path();
     for session in 0..9 {
-        record(home, "own", &format!("s{session}"), "finished", now());
+        turn(home, "own", &format!("s{session}"));
     }
     let message = |level: u64, xp: u64, level_xp: u64, next_level_xp: u64, rose: bool| {
         json!({
@@ -342,10 +348,13 @@ fn the_level_is_sent_at_the_start_and_when_xp_changes_and_a_rise_once() {
     };
     let stream = Stream::start(home, &[]);
     assert_eq!(stream.level(), message(1, 90, 0, 100, false));
-    record(home, "own", "s9", "finished", now());
+    turn(home, "own", "s9");
     assert_eq!(stream.level(), message(2, 100, 100, 300, true));
 
-    // An event without XP changes the state alone, and a session that waits is told as ever.
+    // An event without XP changes the state alone, also a turn that `buddy level` lists as too short. A
+    // session that waits is told as ever.
+    record(home, "own", "quick", "working", now());
+    record(home, "own", "quick", "finished", now());
     record(home, "own", "ask", "needs_you", now());
     let next = stream.wait_for("news", |m| {
         m["type"] != "frame" && m["bottles"][0]["urgent"] != false
@@ -361,13 +370,7 @@ fn the_level_is_sent_at_the_start_and_when_xp_changes_and_a_rise_once() {
     let events = home.join("events");
     let elsewhere = tempdir().unwrap();
     for session in 0..50 {
-        record(
-            elsewhere.path(),
-            "other",
-            &format!("s{session}"),
-            "finished",
-            now(),
-        );
+        turn(elsewhere.path(), "other", &format!("s{session}"));
     }
     fs::copy(
         elsewhere.path().join("events/other.jsonl"),

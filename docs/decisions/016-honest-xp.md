@@ -2,7 +2,7 @@
 
 **Status** Accepted
 
-> Nothing of this is implemented yet. It extends [decision 004](004-event-logs.md#merge-rules).
+> Rule set 2 is implemented. The witness is not. It extends [decision 004](004-event-logs.md#merge-rules).
 
 XP should be harder to farm, and an edited log should be noticed. It is not meant to make XP comparable between people, because that would take a server.
 

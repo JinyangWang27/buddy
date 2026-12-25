@@ -4,7 +4,7 @@ use std::io;
 
 use serde::Serialize;
 
-use crate::progression::{Progress, RULES};
+use crate::progression::{NotCounted, Progress, RULES, SHORTEST_TURN_SECONDS};
 use crate::stdio::say;
 use crate::store::{Gap, Store, tell_gaps};
 
@@ -20,6 +20,7 @@ struct Answer<'a> {
     finished: u64,
     answered: u64,
     opened: u64,
+    not_counted: NotCounted,
     /// What could not be read. Left out if that is nothing.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     gaps: &'a [Gap],
@@ -36,6 +37,7 @@ impl From<Progress> for Answer<'_> {
             finished: progress.counts.finished,
             answered: progress.counts.answered,
             opened: progress.counts.opened,
+            not_counted: progress.not_counted,
             gaps: &[],
         }
     }
@@ -65,12 +67,40 @@ fn describe(progress: &Progress) -> String {
     let Progress {
         counts, xp, level, ..
     } = progress;
-    format!(
+    let text = format!(
         "Level {level}\n{xp} XP, {} more for level {}\n{} finished, {} answered, {} opened",
         progress.next_level_xp - xp,
         level + 1,
         count(counts.finished, "turn"),
         count(counts.answered, "request"),
         count(counts.opened, "bottle"),
-    )
+    );
+    let not = &progress.not_counted;
+    let limit = |thing| format!("over the limit of a {thing} for one day");
+    let left_out = [
+        (
+            not.turns_without_start,
+            "turn",
+            "without a beginning".into(),
+        ),
+        (
+            not.turns_too_short,
+            "turn",
+            format!("under {SHORTEST_TURN_SECONDS} seconds"),
+        ),
+        (not.turns_over_session_limit, "turn", limit("session")),
+        (not.turns_over_device_limit, "turn", limit("device")),
+        (not.answers_over_device_limit, "answer", limit("device")),
+        (not.bottles, "bottle", "opened".into()),
+    ];
+    let left_out: Vec<_> = left_out
+        .iter()
+        .filter(|(n, ..)| *n > 0)
+        .map(|(n, thing, why)| format!("{} {why}", count(*n, thing)))
+        .collect();
+    if left_out.is_empty() {
+        text
+    } else {
+        format!("{text}\nNot counted: {}", left_out.join(", "))
+    }
 }
