@@ -13,8 +13,8 @@ use crate::progression::Progress;
 use crate::species::Species;
 use crate::stdio::say;
 use crate::store::{self, Gap, Reader, Store};
-use crate::sync;
-use crate::witness::{self, Finding};
+use crate::sync::{self, HeldBack};
+use crate::witness::{self, Finding, Rewrite};
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
 const VERSION: u32 = 1;
@@ -22,9 +22,16 @@ const VERSION: u32 = 1;
 /// The name of a Buddy that was given none.
 pub const DEFAULT_NAME: &str = "Levey";
 
-/// What to say instead of asking for a hatch if a Buddy may be among the events that this device has lost.
-const LOST: &str = "this device's log lacks events that the sync repository holds, and your Buddy may be among \
-                    them. Take them back with `buddy sync restore`";
+/// What to say instead of asking for a hatch if a Buddy may be among the events that only the sync repository
+/// holds.
+fn maybe_there(why: HeldBack) -> String {
+    if why.is_loss() {
+        return "this device's log lacks events that the sync repository holds, and your Buddy may be among them. \
+                Take them back with `buddy sync restore`"
+            .into();
+    }
+    format!("the sync repository may hold your Buddy: {}", why.text())
+}
 
 /// Hatches a Buddy unless the logs hold one or may have lost it. Then it writes nothing. `asked` is the species the user chose.
 pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
@@ -34,8 +41,8 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
         return say(&format!("{text} Nothing was changed."));
     }
     // An older hatch would win once it is back, and this one would count for nothing.
-    if sync::has_lost_events(&store) {
-        return Err(io::Error::other(LOST));
+    if let Some(why) = sync::held_back(&store) {
+        return Err(io::Error::other(maybe_there(why)));
     }
     // Of two that hatch at once, the second one finds the Buddy of the first.
     let _lock = store.lock_hatch()?;
@@ -170,9 +177,9 @@ fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Ch
 
 fn find<'a>(store: &Store, logs: &'a Logs) -> io::Result<Buddy<'a>> {
     Buddy::find(logs).ok_or_else(|| {
-        io::Error::other(match sync::has_lost_events(store) {
-            true => LOST,
-            false => "there is no Buddy yet, hatch one with `buddy hatch [NAME]`",
+        io::Error::other(match sync::held_back(store) {
+            Some(why) => maybe_there(why),
+            None => "there is no Buddy yet, hatch one with `buddy hatch [NAME]`".into(),
         })
     })
 }
@@ -231,15 +238,37 @@ struct Answer<'a> {
     /// Left out if the data directory holds no pet of the user's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_pet: Option<OwnPet<'a>>,
-    /// Whether this device's log lacks events that the sync repository holds. Left out if not.
+    /// Whether this device's log would not be sent. Left out if not. `held_back` says more.
     #[serde(skip_serializing_if = "Not::not")]
     lost_events: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held_back: Option<Difference>,
     /// Logs of other devices that changed their past, whenever that was. Left out if there are none.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     rewritten_logs: &'a [Finding],
     /// What could not be read. The rest is then worked out without it. Left out if that is nothing.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     gaps: &'a [Gap],
+}
+
+/// How this device's log and the copy in the sync repository disagree.
+#[derive(Serialize)]
+struct Difference {
+    kind: &'static str,
+    /// Whether the copy is the one that this device sent last. `None` if that is not known.
+    is_copy_own: Option<bool>,
+    #[serde(flatten)]
+    counts: Rewrite,
+}
+
+impl From<HeldBack> for Difference {
+    fn from(why: HeldBack) -> Self {
+        Self {
+            kind: if why.differs() { "differs" } else { "lacks" },
+            is_copy_own: why.is_copy_own,
+            counts: why.difference,
+        }
+    }
 }
 
 /// What the views draw if they are not asked for anything else.
@@ -272,7 +301,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     let progress = Progress::fold(reader.logs());
     let own = store.own_device();
     let choice = choose(Some(&store), None, None);
-    let lost_events = sync::has_lost_events(&store);
+    let held_back = sync::held_back(&store);
     let rewritten = witness::findings(&store);
     if !json {
         for gap in gaps {
@@ -285,7 +314,7 @@ pub fn status(json: bool) -> io::Result<bool> {
             &choice,
             own.as_ref(),
             gaps.is_empty(),
-            lost_events,
+            held_back,
             now,
         );
         say(&(text + &witness::text(&rewritten, now)))?;
@@ -308,7 +337,8 @@ pub fn status(json: bool) -> io::Result<bool> {
         level: progress.level,
         xp: progress.xp,
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
-        lost_events,
+        lost_events: held_back.is_some(),
+        held_back: held_back.map(Into::into),
         rewritten_logs: &rewritten,
         gaps,
     })?)?;
@@ -321,7 +351,7 @@ fn describe(
     choice: &Choice,
     own: Option<&OwnDevice>,
     is_complete: bool,
-    lost_events: bool,
+    held_back: Option<HeldBack>,
     now: u64,
 ) -> String {
     let level = format!("Level {}, {} XP", progress.level, progress.xp);
@@ -340,13 +370,19 @@ fn describe(
             hatched(buddy.hatched, own, now),
             buddy.id
         ),
-        None if is_complete && lost_events => format!("No Buddy here, but {LOST}.\n{level}"),
-        None if is_complete => {
-            format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}")
-        }
+        None if is_complete => match held_back {
+            Some(why) => format!("No Buddy here, but {}.\n{level}", maybe_there(why)),
+            None => format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}"),
+        },
         None => format!("No Buddy in what could be read of the event logs.\n{level}"),
     };
-    text + &drawn
+    // A loss is told where it matters, by the commands of sync and without a Buddy. Anything else may be the work
+    // of somebody who has no business there.
+    let is_told = buddy.is_none() && is_complete;
+    let held_back = held_back.filter(|why| !why.is_loss() && !is_told);
+    let held_back =
+        held_back.map(|why| format!("\nThis device's log was not sent: {}.", why.text()));
+    text + &drawn + &held_back.unwrap_or_default()
 }
 
 /// When and where it hatched.

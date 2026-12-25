@@ -14,9 +14,20 @@ pub trait Transport {
     /// The log of one of these devices, or why it cannot be taken. The ID was checked.
     fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal>;
 
+    /// What tells the copy of a device's log that `devices` found from every other one, also from one that says
+    /// the same but was written by somebody else, if it can. `None` if there is no copy or no such mark. It is
+    /// only ever compared with others.
+    fn mark(&mut self, device: &str) -> io::Result<Option<String>>;
+
     /// Replaces the copy of this device's log, and fails if that is no longer the one that `devices` found.
-    /// Returns `false` if the other side already had it.
-    fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool>;
+    /// Returns `false` if the other side already had it. Otherwise `announce` gets the mark of the new copy
+    /// first, if there are marks, and nothing is sent if it fails.
+    fn send(
+        &mut self,
+        device: &str,
+        log: &[u8],
+        announce: &mut dyn FnMut(String) -> io::Result<()>,
+    ) -> io::Result<bool>;
 }
 
 /// Why a log is not taken in.

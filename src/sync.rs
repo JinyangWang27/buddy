@@ -35,8 +35,8 @@ enum Outgoing {
     Unchanged,
     /// This device has not recorded anything.
     Empty,
-    /// The other side holds something of this device's log that the log here lacks. It stays there.
-    HeldBack,
+    /// The log here does not begin with what the other side holds of it. That stays there.
+    HeldBack(HeldBack),
 }
 
 /// What came of the logs of the other devices.
@@ -51,21 +51,112 @@ struct Incoming {
     pending: Option<Vec<String>>,
 }
 
-/// Why this device's log was not sent, and the way out.
-const HELD_BACK: &str = "the repository holds events of this device that its log here lacks. Take them back \
-                         with `buddy sync restore`";
+/// Why this device's log is not sent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeldBack {
+    /// How the log here differs from the copy. All zero if that is not known, or if only lines that are there
+    /// twice make the difference.
+    pub difference: Rewrite,
+    /// Whether the copy is still the one that this device had its log compared with or sent last. `None` if
+    /// nothing tells, for example because the last sync was that of an earlier version.
+    pub is_copy_own: Option<bool>,
+}
+
+impl HeldBack {
+    /// Whether events are missing here and nothing speaks for another reason than a loss on this device.
+    pub fn is_loss(self) -> bool {
+        self.is_copy_own != Some(false) && !self.differs()
+    }
+
+    /// Whether the two disagree about an event that both should know. A log that only lost some never does.
+    pub fn differs(self) -> bool {
+        let gone = self.difference.gone;
+        let only_gone = Rewrite {
+            gone,
+            ..Rewrite::default()
+        };
+        self.difference != only_gone
+    }
+
+    /// What is wrong and what to do, in one line. Whoever may have changed the copy must not be helped by it.
+    pub fn text(self) -> String {
+        const BACKUP: &str = "log-before-restore.jsonl";
+        if self.is_loss() {
+            let events = match self.difference.gone {
+                0 => "events".into(),
+                1 => "1 event".into(),
+                count => format!("{count} events"),
+            };
+            let them = if self.difference.gone == 1 {
+                "it"
+            } else {
+                "them"
+            };
+            return format!(
+                "the repository holds {events} of this device that its log here lacks. Take {them} back with \
+                 `buddy sync restore`"
+            );
+        }
+        let counts = self.counts();
+        if self.is_copy_own == Some(true) {
+            return format!(
+                "the log here was changed since this device sent it{counts}. `buddy sync restore` puts back what \
+                 the repository holds, and keeps the log from before as {BACKUP}"
+            );
+        }
+        let what = match self.is_copy_own {
+            Some(_) => "is not the one that was sent from here last",
+            None => "differs from the log here",
+        };
+        format!(
+            "the repository's copy of this device's log {what}{counts}. Possible causes: somebody changed the \
+             branch, a second computer uses the same device ID, an older repository or backup is in use here, or \
+             the log here was edited. `buddy sync restore` would take the repository's version into the log here, \
+             and keep the log from before as {BACKUP}. To keep the log here instead and give up what only the \
+             repository holds, delete the branch of this device there and run `buddy sync`"
+        )
+    }
+
+    /// For example `: 1 event with other content, 2 only there`.
+    fn counts(self) -> String {
+        let Rewrite {
+            gone,
+            changed,
+            moved,
+            inserted,
+        } = self.difference;
+        let counts = [
+            (changed, "with other content"),
+            (moved, "in another place"),
+            (gone, "only there"),
+            (inserted, "only here among the others"),
+        ];
+        let counts = counts.into_iter().filter(|(count, _)| *count > 0);
+        let mut text = String::new();
+        for (i, (count, what)) in counts.enumerate() {
+            text += &match (i, count) {
+                (0, 1) => format!(": 1 event {what}"),
+                (0, _) => format!(": {count} events {what}"),
+                _ => format!(", {count} {what}"),
+            };
+        }
+        text
+    }
+}
+
 /// How a sync ends that worked, but not for all logs.
 const FAULT_HERE: &str = "a fault on this device kept out at least one log";
 
 /// Takes in the logs of the other devices, then sends a copy of this device's log if that only adds to the
 /// one the other side holds. What was taken in and what was not is in `incoming`, also if the rest fails.
-/// Returns how many events of this device's log the other side holds now, or `None` if it holds others.
+/// What the other side is known to hold of this device's log is in `status`.
 fn exchange(
     store: &Store,
     transport: &mut dyn Transport,
     cancelled: &AtomicBool,
     incoming: &mut Incoming,
-) -> io::Result<(Outgoing, Option<u64>)> {
+    status: &mut Status,
+) -> io::Result<Outgoing> {
     let own = store.device()?;
     // This device's log is never taken from a transport here, only by `restore`.
     let (others, has_copy) = devices(transport, &own)?;
@@ -103,25 +194,41 @@ fn exchange(
         pending.remove(0);
     }
     let log = outgoing_copy(&store.read_log(&own)?, &own, &store.device_name(&own))?;
-    let copy = if has_copy {
-        own_copy(transport, &own)?
-    } else {
-        Vec::new()
-    };
-    if !extends(&log, &copy, &own) {
-        return Ok((Outgoing::HeldBack, None));
+    if has_copy {
+        let copy = own_copy(transport, &own)?;
+        let mark = transport.mark(&own)?;
+        if !extends(&log, &copy, &own) {
+            // Whatever else somebody put there is no event, and no reason to doubt the comparison.
+            let copy = incoming_copy(&copy, &own);
+            return Ok(Outgoing::HeldBack(HeldBack {
+                difference: rewritten(&log, &copy, &own).unwrap_or_default(),
+                is_copy_own: status.knows(mark.as_ref()),
+            }));
+        }
+        // Whoever wrote it, this log has all of it.
+        status.mark = mark;
     }
-    let outgoing = if log.is_empty() {
-        return Ok((Outgoing::Empty, Some(0)));
-    } else if log.len() as u64 > LARGEST_LOG {
+    if log.is_empty() {
+        status.sent = 0;
+        return Ok(Outgoing::Empty);
+    }
+    if log.len() as u64 > LARGEST_LOG {
         let text = "this device's log is too large to send, other devices would refuse it";
         return Err(io::Error::new(ErrorKind::InvalidData, text));
-    } else if transport.send(&own, &log)? {
-        Outgoing::Sent
-    } else {
-        Outgoing::Unchanged
-    };
-    Ok((outgoing, Some(count_of(&log, &own))))
+    }
+    // A copy can arrive although the send seems to fail, or this process ends before it knows. So it is known
+    // before that what would be this device's own.
+    status.sending = None;
+    let is_new = transport.send(&own, &log, &mut |mark| {
+        status.sending = Some(mark);
+        status.save(store)
+    })?;
+    status.sent = count_of(&log, &own);
+    if is_new {
+        status.mark = status.sending.take();
+        return Ok(Outgoing::Sent);
+    }
+    Ok(Outgoing::Unchanged)
 }
 
 fn stopped() -> io::Error {
@@ -269,10 +376,11 @@ impl<'a> Merge<'a> {
     }
 }
 
-/// What happened to the events of another device's `old` log in the `new` one that arrived. `None` if that
-/// begins with all of them, or if it only repeats IDs in lines that no reader counts. Whoever can write to the other
-/// side chooses both logs. So each line is parsed only a few times, whatever the others hold, and beyond that
-/// nothing takes longer than sorting them.
+/// What happened to the events of an `old` log in a `new` one: another device's when it arrives, or this
+/// device's own beside the copy that the other side holds. `None` if the new one begins with all of them, or if
+/// it only repeats IDs in lines that no reader counts. Whoever can write to the other side chooses both logs. So
+/// each line is parsed only a few times, whatever the others hold, and beyond that nothing takes longer than
+/// sorting them.
 fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite> {
     let mut lines = lines_of(new, device);
     if new.starts_with(old)
@@ -485,15 +593,16 @@ pub fn restore(store: &Store) -> io::Result<()> {
                 let text = "the repository holds no copy of this device's log";
                 return Err(io::Error::other(text));
             }
-            own_copy(transport.as_mut(), &own)
+            Ok((own_copy(transport.as_mut(), &own)?, transport.mark(&own)?))
         });
     // Then whatever went wrong did so for this reason.
     unless_stopped(LEFT_ALONE)?;
-    let copy = copy?;
+    let (copy, mark) = copy?;
     // The log is as a sync would want it from here on, also if the one that follows fails.
     let record = || {
         let mut status = Status::load(store);
-        (status.is_held_back, status.sent) = (false, count_of(&copy, &own));
+        status.hold(None);
+        (status.sent, status.mark) = (count_of(&copy, &own), mark.clone());
         status.save(store)
     };
     let ending = if extends(&store.read_log(&own)?, &copy, &own) {
@@ -521,14 +630,27 @@ pub fn restore(store: &Store) -> io::Result<()> {
     result
 }
 
-/// Whether this device's log lacks events that the other side holds, as far as the record of the last syncs
-/// tells. Asks nobody else, so what happened there since does not count.
-pub fn has_lost_events(store: &Store) -> bool {
+/// Why this device's log would not be sent, as far as the record of the last syncs tells. Asks nobody else, so
+/// what happened there since does not count.
+pub fn held_back(store: &Store) -> Option<HeldBack> {
     if !store.has_sync_setup() {
-        return false;
+        return None;
     }
     let status = Status::load(store);
-    status.is_held_back || own_events(store).is_some_and(|count| count < status.sent)
+    let lost = || {
+        // No sync has looked at the copy since.
+        let gone = status.sent.checked_sub(own_events(store)?)?;
+        let gone = usize::try_from(gone).ok().filter(|gone| *gone > 0)?;
+        let difference = Rewrite {
+            gone,
+            ..Rewrite::default()
+        };
+        Some(HeldBack {
+            difference,
+            is_copy_own: None,
+        })
+    };
+    status.held_back().or_else(lost)
 }
 
 /// How many events this device's log holds now. `None` if it cannot be read, which is told elsewhere.
@@ -572,8 +694,8 @@ fn run_locked(
     }
     let outgoing = result?;
     say(&incoming.text(&outgoing))?;
-    if outgoing == Outgoing::HeldBack {
-        return Err(io::Error::other(HELD_BACK));
+    if let Outgoing::HeldBack(why) = outgoing {
+        return Err(io::Error::other(why.text()));
     }
     // What the other side holds is not for this device to mend, so that is no failure.
     if incoming.refused.iter().any(|(_, refusal)| refusal.is_here) {
@@ -606,12 +728,9 @@ fn attempt(
     let was_requested = store.take_sync_request()?;
     let result = Setup::load(store)
         .and_then(|setup| setup.open(store, Arc::clone(cancelled)))
-        .and_then(|mut transport| exchange(store, transport.as_mut(), cancelled, incoming));
-    // What the other side has shown to hold, it holds also if a signal came right after that.
-    if let Ok((_, Some(sent))) = result {
-        status.sent = sent;
-    }
-    let result = result.map(|(outgoing, _)| outgoing);
+        .and_then(|mut transport| {
+            exchange(store, transport.as_mut(), cancelled, incoming, &mut status)
+        });
     // Then whatever went wrong did so for this reason.
     let is_cancelled = cancelled.load(Ordering::Relaxed);
     let result = if is_cancelled { Err(stopped()) } else { result };
@@ -627,11 +746,15 @@ fn attempt(
             status = Status {
                 attempt: Some(now),
                 success: Some(now),
-                is_held_back: *outgoing == Outgoing::HeldBack,
-                sent: status.sent,
-                kept_out: status.kept_out,
-                ..Status::default()
-            }
+                failures: 0,
+                failed: None,
+                error: None,
+                ..status
+            };
+            status.hold(match outgoing {
+                Outgoing::HeldBack(why) => Some(*why),
+                _ => None,
+            });
         }
         // That says nothing about the transport.
         Err(_) if is_cancelled => {}
@@ -674,14 +797,23 @@ struct Status {
     failed: Option<u64>,
     /// Why it did, in one line.
     error: Option<String>,
-    /// The last one that worked did not send this device's log, because it lacks something.
+    /// The last one that worked did not send this device's log, because it does not begin with the copy.
     is_held_back: bool,
+    /// How they differ and whether the copy was this device's own, as in `HeldBack`. An earlier version keeps
+    /// neither, and what it held back counts as a loss.
+    difference: Rewrite,
+    is_copy_own: Option<bool>,
     /// How many events of this device the other side was last seen to hold, all of which its log had too. That
     /// is known after a send, after finding the same there, or after comparing for a restore. A failure tells
     /// nothing new, for example a push that was refused because the copy had changed. No event ever leaves the
     /// log, so one with fewer has lost some, also if no sync has noticed yet. Bytes would not tell that,
     /// because the user may delete a damaged line. Another setup starts without a record.
     sent: u64,
+    /// The mark of that copy, if the transport has marks. It changes together with `sent`, but only this one
+    /// also changes when a copy was found that the log goes on from.
+    mark: Option<String>,
+    /// The mark of a copy that was about to be sent when nobody could tell yet whether it arrived.
+    sending: Option<String>,
     /// The devices whose logs were not taken in when they last had their turn, because of a fault on this one,
     /// and what that is. This does not depend on whether the rest of that attempt worked.
     kept_out: Vec<(String, String)>,
@@ -705,6 +837,27 @@ impl Status {
 
     fn save(&self, store: &Store) -> io::Result<()> {
         store.set_sync_status(&serde_json::to_vec(self)?)
+    }
+
+    /// Whether a copy with this mark is one that this device compared or sent. `None` if one of them has none.
+    fn knows(&self, mark: Option<&String>) -> Option<bool> {
+        let (mark, known) = (mark?, [&self.mark, &self.sending]);
+        let mut known = known.into_iter().flatten().peekable();
+        known.peek()?;
+        Some(known.any(|known| known == mark))
+    }
+
+    fn held_back(&self) -> Option<HeldBack> {
+        self.is_held_back.then_some(HeldBack {
+            difference: self.difference,
+            is_copy_own: self.is_copy_own,
+        })
+    }
+
+    fn hold(&mut self, why: Option<HeldBack>) {
+        self.is_held_back = why.is_some();
+        self.difference = why.map(|why| why.difference).unwrap_or_default();
+        self.is_copy_own = why.and_then(|why| why.is_copy_own);
     }
 
     /// Remembers what a fault on this device kept out. What was known of a device stays only until its next
@@ -881,7 +1034,7 @@ impl Incoming {
             Outgoing::Sent => "This device's log was sent.",
             Outgoing::Unchanged => "This device's log was unchanged.",
             Outgoing::Empty => "This device has no events to send yet.",
-            Outgoing::HeldBack => "This device's log was not sent.",
+            Outgoing::HeldBack(_) => "This device's log was not sent.",
         };
         format!("Received {devices}, {} changed. {own}", self.changed)
     }
@@ -898,8 +1051,8 @@ impl Status {
         if let (Some(at), Some(error)) = (self.failed, &self.error) {
             text += &format!("\nThe latest attempt failed {}: {error}", since(at));
         }
-        if self.is_held_back {
-            text += &format!("\nThis device's log was not sent: {HELD_BACK}.");
+        if let Some(why) = self.held_back() {
+            text += &format!("\nThis device's log was not sent: {}.", why.text());
         }
         for (device, reason) in &self.kept_out {
             text += &format!("\nThe log of {device} was skipped: {reason}");
@@ -926,6 +1079,10 @@ mod tests {
         /// The devices whose logs were read.
         read: Vec<String>,
         sent: usize,
+        /// Whether it can tell copies apart. Its marks are the copies themselves.
+        has_marks: bool,
+        /// Whether a send fails in the middle.
+        is_cut_off: bool,
     }
 
     impl Transport for Fake {
@@ -938,7 +1095,23 @@ mod tests {
             Ok(self.copies[device].clone())
         }
 
-        fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool> {
+        fn mark(&mut self, device: &str) -> io::Result<Option<String>> {
+            let copy = self.copies.get(device).filter(|_| self.has_marks);
+            Ok(copy.map(|copy| String::from_utf8_lossy(copy).into()))
+        }
+
+        fn send(
+            &mut self,
+            device: &str,
+            log: &[u8],
+            announce: &mut dyn FnMut(String) -> io::Result<()>,
+        ) -> io::Result<bool> {
+            if self.has_marks && self.copies.get(device).is_none_or(|copy| copy != log) {
+                announce(String::from_utf8_lossy(log).into())?;
+            }
+            if self.is_cut_off {
+                return Err(io::Error::other("cut off"));
+            }
             let old = self.copies.insert(device.into(), log.into());
             let is_new = old.as_deref() != Some(log);
             self.sent += usize::from(is_new);
@@ -950,8 +1123,22 @@ mod tests {
     fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<(Incoming, Outgoing)> {
         let mut incoming = Incoming::default();
         let go_on = AtomicBool::new(false);
-        let (outgoing, _) = super::exchange(store, transport, &go_on, &mut incoming)?;
+        let mut status = Status::default();
+        let outgoing = super::exchange(store, transport, &go_on, &mut incoming, &mut status)?;
         Ok((incoming, outgoing))
+    }
+
+    fn held(gone: usize, changed: usize, inserted: usize, is_copy_own: Option<bool>) -> Outgoing {
+        let difference = Rewrite {
+            gone,
+            changed,
+            inserted,
+            ..Rewrite::default()
+        };
+        Outgoing::HeldBack(HeldBack {
+            difference,
+            is_copy_own,
+        })
     }
 
     fn store() -> (TempDir, Store) {
@@ -1041,7 +1228,7 @@ mod tests {
             refused: Vec::new(),
             pending: Some(Vec::new()),
         };
-        let expected = (incoming(1), Outgoing::HeldBack);
+        let expected = (incoming(1), held(1, 0, 0, None));
         assert_eq!(exchange(&store, &mut fake).unwrap(), expected);
         // No other log was even read. The own one was only compared, and is still there.
         assert_eq!(fake.read, [OTHER, &own]);
@@ -1332,7 +1519,7 @@ mod tests {
                 let mut fake = Fake::default();
                 fake.copies.insert(OTHER.into(), copy.as_bytes().into());
                 let (_, outgoing) = exchange(&store, &mut fake).unwrap();
-                assert_ne!(outgoing, Outgoing::HeldBack);
+                assert_eq!(outgoing, Outgoing::Sent);
                 assert!(is_understood(&fake.copies[OTHER]), "{log}{copy}");
             }
         }
@@ -1436,7 +1623,15 @@ mod tests {
             fn receive(&mut self, _: &str) -> Result<Vec<u8>, Refusal> {
                 Err(Refusal::there("it is torn"))
             }
-            fn send(&mut self, _: &str, _: &[u8]) -> io::Result<bool> {
+            fn mark(&mut self, _: &str) -> io::Result<Option<String>> {
+                Ok(None)
+            }
+            fn send(
+                &mut self,
+                _: &str,
+                _: &[u8],
+                _: &mut dyn FnMut(String) -> io::Result<()>,
+            ) -> io::Result<bool> {
                 panic!("sent")
             }
         }
@@ -1470,7 +1665,15 @@ mod tests {
                     _ => Err(Refusal::here("new")),
                 }
             }
-            fn send(&mut self, _: &str, _: &[u8]) -> io::Result<bool> {
+            fn mark(&mut self, _: &str) -> io::Result<Option<String>> {
+                Ok(None)
+            }
+            fn send(
+                &mut self,
+                _: &str,
+                _: &[u8],
+                _: &mut dyn FnMut(String) -> io::Result<()>,
+            ) -> io::Result<bool> {
                 panic!("sent")
             }
         }
@@ -1490,7 +1693,13 @@ mod tests {
         let (_dir, store) = store();
         let (cancelled, mut incoming) = (AtomicBool::new(false), Incoming::default());
         let mut transport = Stopped(&cancelled);
-        let result = super::exchange(&store, &mut transport, &cancelled, &mut incoming);
+        let result = super::exchange(
+            &store,
+            &mut transport,
+            &cancelled,
+            &mut incoming,
+            &mut Status::default(),
+        );
         assert_eq!(result.unwrap_err().kind(), ErrorKind::Interrupted);
         assert_eq!((incoming.received, incoming.refused.len()), (1, 1));
         status.keep_out(&incoming);
@@ -1513,26 +1722,156 @@ mod tests {
             fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
                 self.1.receive(device)
             }
-            fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool> {
-                self.1.send(device, log)
+            fn mark(&mut self, device: &str) -> io::Result<Option<String>> {
+                self.1.mark(device)
+            }
+            fn send(
+                &mut self,
+                device: &str,
+                log: &[u8],
+                announce: &mut dyn FnMut(String) -> io::Result<()>,
+            ) -> io::Result<bool> {
+                self.1.send(device, log, announce)
             }
         }
         let (dir, store) = store();
         let own = store.device().unwrap();
         let [one, two] = ["1", "2"].map(|id| line(&own, id));
         let mut slow = Slow(&store, Fake::default(), Vec::new());
+        let mut status = Status::default();
         let mut exchange = |late: &[&str]| {
             slow.2 = late.iter().map(|text| (*text).into()).collect();
             let go_on = AtomicBool::new(false);
-            super::exchange(&store, &mut slow, &go_on, &mut Incoming::default()).unwrap()
+            let mut incoming = Incoming::default();
+            let outgoing =
+                super::exchange(&store, &mut slow, &go_on, &mut incoming, &mut status).unwrap();
+            (outgoing, status.sent)
         };
-        assert_eq!(exchange(&[]), (Outgoing::Empty, Some(0)));
+        assert_eq!(exchange(&[]), (Outgoing::Empty, 0));
         // Neither a damaged line nor one that is still arriving is sent.
         let sent = exchange(&[&one, "damaged\n", &two, "damaged\n{\"device"]);
-        assert_eq!(sent, (Outgoing::Sent, Some(2)));
-        assert_eq!(exchange(&[]), (Outgoing::Unchanged, Some(2)));
+        assert_eq!(sent, (Outgoing::Sent, 2));
+        assert_eq!(exchange(&[]), (Outgoing::Unchanged, 2));
         fs::remove_file(dir.path().join(format!("home/events/{own}.jsonl"))).unwrap();
-        assert_eq!(exchange(&[&one]), (Outgoing::HeldBack, None));
+        assert_eq!(exchange(&[&one]), (held(1, 0, 0, None), 2));
+    }
+
+    #[test]
+    fn who_wrote_the_copy_is_known_from_its_mark_and_never_guessed() {
+        let (dir, store) = store();
+        fs::create_dir_all(dir.path().join("home")).unwrap();
+        fs::write(dir.path().join("home/device-id"), OTHER).unwrap();
+        let [one, two, three] = ["1", "2", "3"].map(|id| {
+            let label = store.device_name(OTHER);
+            line(OTHER, id).replace("old-host.local", &label)
+        });
+        let put = |log: &str| store.replace_log(OTHER, log.as_bytes(), |_| {}).unwrap();
+        let sync = |fake: &mut Fake, status: &mut Status| {
+            let go_on = AtomicBool::new(false);
+            super::exchange(&store, fake, &go_on, &mut Incoming::default(), status)
+        };
+        let (mut fake, mut status) = (Fake::default(), Status::default());
+        fake.has_marks = true;
+        let copy = |text: &str| -> Vec<u8> { outgoing_copy(text.as_bytes(), OTHER, "x").unwrap() };
+        put(&format!("{one}{two}"));
+        assert_eq!(sync(&mut fake, &mut status).unwrap(), Outgoing::Sent);
+        assert_eq!((status.sent, status.sending.is_none()), (2, true));
+        // A loss, and an edit here.
+        put(&two);
+        assert_eq!(
+            sync(&mut fake, &mut status).unwrap(),
+            held(1, 0, 0, Some(true))
+        );
+        put(&format!("{one}{three}{two}"));
+        assert_eq!(
+            sync(&mut fake, &mut status).unwrap(),
+            held(0, 0, 1, Some(true))
+        );
+        // Somebody added an event, took one out or changed one.
+        put(&format!("{one}{two}"));
+        for (forged, expected) in [
+            (format!("{one}{two}{three}"), held(1, 0, 0, Some(false))),
+            (two.clone(), held(0, 0, 1, Some(false))),
+            (two.replace("}", ",\"at\":7}"), held(0, 1, 1, Some(false))),
+        ] {
+            fake.copies.insert(OTHER.into(), copy(&forged));
+            assert_eq!(sync(&mut fake, &mut status).unwrap(), expected, "{forged}");
+        }
+        // What is no event there says nothing about the rest.
+        let damaged = format!("garbage\n{two}");
+        fake.copies.insert(OTHER.into(), damaged.into());
+        let found = sync(&mut fake, &mut status).unwrap();
+        assert_eq!(found, held(0, 0, 1, Some(false)));
+
+        // The send seems to fail, but the copy arrives.
+        fake.copies.insert(OTHER.into(), copy(&one));
+        fake.is_cut_off = true;
+        assert!(sync(&mut fake, &mut status).is_err());
+        assert_eq!(Status::load(&store).sending, status.sending);
+        fake.is_cut_off = false;
+        let arrived = status.sending.clone().unwrap();
+        fake.copies.insert(OTHER.into(), arrived.into());
+        put(&one);
+        assert_eq!(
+            sync(&mut fake, &mut status).unwrap(),
+            held(1, 0, 0, Some(true))
+        );
+
+        // Nothing is known after an update or another setup, nor from a transport without marks.
+        let mut fresh = Status::default();
+        assert_eq!(sync(&mut fake, &mut fresh).unwrap(), held(1, 0, 0, None));
+        fake.has_marks = false;
+        assert_eq!(sync(&mut fake, &mut status).unwrap(), held(1, 0, 0, None));
+        put(&format!("{one}{two}{three}"));
+        assert_eq!(sync(&mut fake, &mut status).unwrap(), Outgoing::Sent);
+        assert_eq!((status.sent, status.mark), (3, None));
+    }
+
+    #[test]
+    fn each_reason_has_its_text_and_only_a_loss_is_sent_to_the_restore_at_once() {
+        let text = |outgoing: Outgoing| match outgoing {
+            Outgoing::HeldBack(why) => why.text(),
+            _ => panic!("{outgoing:?}"),
+        };
+        for is_copy_own in [Some(true), None] {
+            let said = text(held(2, 0, 0, is_copy_own));
+            assert_eq!(
+                said,
+                "the repository holds 2 events of this device that its log here lacks. Take them back with \
+                 `buddy sync restore`"
+            );
+        }
+        assert!(
+            text(held(1, 0, 0, None))
+                .contains("holds 1 event of this device that its log here lacks. Take it")
+        );
+        let edited = text(held(0, 1, 0, Some(true)));
+        assert!(edited.starts_with(
+            "the log here was changed since this device sent it: 1 event with other content. "
+        ));
+        for (why, start) in [
+            (
+                held(2, 0, 0, Some(false)),
+                "the repository's copy of this device's log is not the one that was sent from here last: 2 events \
+                 only there. Possible causes: ",
+            ),
+            (
+                held(1, 2, 3, None),
+                "the repository's copy of this device's log differs from the log here: 2 events with other content, \
+                 1 only there, 3 only here among the others. Possible causes: ",
+            ),
+            (
+                held(0, 0, 0, Some(false)),
+                "the repository's copy of this device's log is not the one that was sent from here last. ",
+            ),
+        ] {
+            let said = text(why);
+            assert!(said.starts_with(start), "{said}");
+            assert!(
+                said.contains("log-before-restore.jsonl") && said.contains("delete the branch")
+            );
+            assert_eq!(said.lines().count(), 1);
+        }
     }
 
     #[test]

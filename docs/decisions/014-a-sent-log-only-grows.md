@@ -12,7 +12,7 @@ A device has one writer for its log, and the [git transport](007-sync-transports
 - The same content is no change, and nothing is sent.
 - A copy that is there but cannot be read is not replaced either.
 
-If the log lacks something, the copy stays, and `buddy sync` and `buddy sync status` say so. This is no failure of the transport, so the logs of other devices arrive as often as before.
+If the log lacks something, the copy stays, and `buddy sync` and `buddy sync status` say so. They also say if [the copy is not the one this device sent](../sync.md#a-copy-that-is-not-what-this-device-sent), because then the way back below may be the wrong one. This is no failure of the transport, so the logs of other devices arrive as often as before.
 
 ## The way back
 

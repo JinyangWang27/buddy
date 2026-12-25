@@ -104,7 +104,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `sync.lock` | Empty, held during a sync | Never |
 | `sync.wanted` | Empty, there while something recorded here waits to be sent | Never |
 | `sync-background.lock` | Empty, held by the one process that syncs in the background | Never |
-| `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, the last reason, and how many events of this device the other side was last seen to hold. Never the address. | Never |
+| `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, the last reason, and how many events of this device the other side was last seen to hold. Also a [mark of that copy](sync.md#a-copy-that-is-not-what-this-device-sent), for git the ID of the commit, and of one that may be on its way. If the log is held back, how many events differ and whose copy it is. Never the address. | Never |
 | `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Buddy only reads it. | Never |
 
 **Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.

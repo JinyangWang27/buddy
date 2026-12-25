@@ -91,7 +91,7 @@ Buddy can only tell this from a link. If `BUDDY_HOME` names a folder on the disk
 **This device's own log is gone, cut off or from an old backup.** If you sync, the repository still has every event that was sent, and Buddy refuses to replace that with less:
 
 ```text
-This device's log was not sent: the repository holds events of this device that its log here lacks. Take them back with `buddy sync restore`.
+This device's log was not sent: the repository holds 2 events of this device that its log here lacks. Take them back with `buddy sync restore`.
 ```
 
 ```sh
@@ -100,13 +100,15 @@ buddy sync restore
 
 This brings the events back and puts those recorded since then after them, so nothing of either is lost. The log from before is kept as `log-before-restore.jsonl` in the data directory. Then it syncs. Read more about [what counts as a loss](sync.md#a-log-that-lost-something).
 
+**If the whole data directory came from an older backup**, the message is another one: the copy `is not the one that was sent from here last`. That is right, because this directory does not know what was sent after the backup. `buddy sync restore` is the way here too. If no backup was involved, [look at the causes](sync.md#a-copy-that-is-not-what-this-device-sent) first.
+
 **Do not hatch another Buddy meanwhile.** If yours was in the lost log, `buddy status` says so, and `buddy hatch` and `buddy rename` refuse:
 
 ```text
 No Buddy here, but this device's log lacks events that the sync repository holds, and your Buddy may be among them. Take them back with `buddy sync restore`.
 ```
 
-They go by [what the last sync recorded](sync.md#a-log-that-lost-something) and do not ask the repository. If it is gone for good, `buddy sync off` lets you hatch again.
+They go by [what the last sync recorded](sync.md#a-log-that-lost-something) and do not ask the repository. If the copy is not the one this device sent, they say `the sync repository may hold your Buddy`, with the reason. If it is gone for good, `buddy sync off` lets you hatch again.
 
 Without sync, or for events that were never sent, only a backup of your own helps.
 
@@ -122,7 +124,9 @@ If you do want the shorter log, there is no command for it. Delete this device's
 | `sync.json is damaged` | The same command. It sets everything up again, and your logs stay. |
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
-| `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read), unless [somebody changed the branch by hand](sync.md#a-log-that-was-rewritten) |
+| `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read), unless another device says that [this log was rewritten](sync.md#a-log-that-was-rewritten) |
+| `the log here was changed since this device sent it` | `buddy sync restore`, if you want back what was sent |
+| `the repository's copy of this device's log` … `Possible causes` | [Look for the cause first](sync.md#a-copy-that-is-not-what-this-device-sent). A restore takes the repository's version. |
 | `The local repository seems damaged` | `buddy sync git <URL>` with the same address builds it again. Your logs stay. Until then, the log it names does not arrive, or nothing is sent if it is this device's own. |
 | `the copy of this device's log cannot be read`, without that | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
 | `cannot read the event log` | If it is this device's own, [get access to the file](#a-log-cannot-be-read). If it is the log of another device, something else is in its place, such as a folder. Move that away, and the next sync brings the log back. |
@@ -134,7 +138,7 @@ Nothing is lost while sync fails. Events stay on the device, and the [next sync 
 
 **Make the others forget a device.** There is no command for this. Once that device has stopped syncing, you can delete its branch `device/<ID>` in the repository, but devices that have its log keep it. Delete the file `events/<ID>.jsonl` there too. Its XP goes with it, and also the Buddy if it hatched there.
 
-**Two devices with the same data directory**, for example after copying one to a new computer, count as one device. The one that syncs later is told that its log lacks something, and after `buddy sync restore` there, the other one is. On the new one, [start over](#start-over) and sync instead of copying.
+**Two devices with the same data directory**, for example after copying one to a new computer, count as one device. The one that syncs later is told that [the copy is not the one it sent](sync.md#a-copy-that-is-not-what-this-device-sent), and after `buddy sync restore` there, the other one is. On the new one, [start over](#start-over) and sync instead of copying.
 
 ## Another command is running
 
