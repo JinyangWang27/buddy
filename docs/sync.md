@@ -24,7 +24,7 @@ Buddy runs your own `git`, version 2.31 or later, with your credential helper an
 
 Sync signs in as the device, the same from every session. A login in the environment of one terminal or agent session is therefore not passed on to git: `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`. The credential helper of `gh` prefers these, and a sync started from such a session would sign in as an account that may not see the repository, which GitHub reports as "not found". If such a variable is your only login, use an ssh address, or store a login with `gh auth login` or another credential helper.
 
-A failure of these commands is one line on stderr and exit code 1. `buddy sync status` writes its answer to stdout also when it [ends with 1](#what-buddy-sync-status-shows). A log of another device that is refused is named on stderr by `buddy sync` with the reason, and [the rest still syncs](#a-log-that-is-skipped).
+A failure of these commands is one line on stderr and exit code 1. Lines about logs that were skipped can come before it. `buddy sync status` writes its answer to stdout also when it [ends with 1](#what-buddy-sync-status-shows). A log of another device that is refused is named on stderr by `buddy sync` with the reason, and [the rest still syncs](#a-log-that-is-skipped).
 
 ## Syncing by itself
 
@@ -113,7 +113,7 @@ buddy sync: a fault on this device kept out at least one log
 | In what the repository holds | The log is too large, there is no `events.jsonl` on the branch, or it holds no event of that device | Names it, exit code 0 | Says nothing |
 | On this device, until you mend it | Something else is in the place of the file, `events/` may not be written, or the [local repository is damaged](#the-git-transport) | Names it, exit code 1 | Names it, exit code 1 |
 
-Neither counts as a failed attempt, so sync goes on as often as before.
+Neither counts as a failed attempt, so sync goes on as often as before. If something else then goes wrong, for example this device's log cannot be sent or a signal stops the sync, both commands still say what was skipped until then.
 
 **A file that is there but may not be read** is no fault. The log that arrived takes its place, as it would with one that can be read. It is only a copy, and that device sends its whole log, so nothing is lost. A folder in its place is left alone, because Buddy did not put it there.
 

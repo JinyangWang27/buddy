@@ -70,14 +70,16 @@ enum Outgoing {
     HeldBack,
 }
 
-#[derive(Debug, PartialEq)]
-struct Outcome {
+/// What came of the logs of the other devices.
+#[derive(Debug, Default, PartialEq)]
+struct Incoming {
     /// Devices whose logs arrived, and how many of these logs were new or different.
     received: usize,
     changed: usize,
-    outgoing: Outgoing,
     /// Devices whose logs were refused, and why.
     refused: Vec<(String, Refusal)>,
+    /// Whether every device had its turn.
+    is_complete: bool,
 }
 
 /// Why this device's log was not sent, and the way out.
@@ -87,12 +89,16 @@ const HELD_BACK: &str = "the repository holds events of this device that its log
 const FAULT_HERE: &str = "a fault on this device kept out at least one log";
 
 /// Takes in the logs of the other devices, then sends a copy of this device's log if that only adds to the
-/// one the other side holds.
-fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<Outcome> {
+/// one the other side holds. What was taken in and what was not is in `incoming`, also if the rest fails.
+fn exchange(
+    store: &Store,
+    transport: &mut dyn Transport,
+    cancelled: &AtomicBool,
+    incoming: &mut Incoming,
+) -> io::Result<Outgoing> {
     let own = store.device()?;
     // This device's log is never taken from a transport here, only by `restore`.
     let (others, has_copy) = devices(transport, &own)?;
-    let (mut received, mut changed, mut refused) = (0, 0, Vec::new());
     // One at a time, so that only one log is in memory.
     for device in others {
         let taken = receive(transport, &device).and_then(|log| {
@@ -107,19 +113,22 @@ fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<Outcome>
         // Whatever is wrong with the log of one device stops neither the others nor this one's own.
         match taken {
             Ok(is_new) => {
-                received += 1;
-                changed += usize::from(is_new);
+                incoming.received += 1;
+                incoming.changed += usize::from(is_new);
             }
-            Err(refusal) => refused.push((device, refusal)),
+            // The signal may be all that was wrong with it.
+            Err(_) if cancelled.load(Ordering::Relaxed) => return Err(stopped()),
+            Err(refusal) => incoming.refused.push((device, refusal)),
         }
     }
+    incoming.is_complete = true;
     let log = outgoing_copy(&store.read_log(&own)?, &own, &store.device_name(&own))?;
     let copy = if has_copy {
         own_copy(transport, &own)?
     } else {
         Vec::new()
     };
-    let outgoing = if !extends(&log, &copy, &own) {
+    Ok(if !extends(&log, &copy, &own) {
         Outgoing::HeldBack
     } else if log.is_empty() {
         Outgoing::Empty
@@ -130,13 +139,11 @@ fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<Outcome>
         Outgoing::Sent
     } else {
         Outgoing::Unchanged
-    };
-    Ok(Outcome {
-        received,
-        changed,
-        outgoing,
-        refused,
     })
+}
+
+fn stopped() -> io::Error {
+    io::Error::new(ErrorKind::Interrupted, "stopped by a signal")
 }
 
 /// The other devices whose logs the other side holds, and whether it holds one of this device. Fails before
@@ -427,7 +434,8 @@ fn run_locked(
     cancelled: &Arc<AtomicBool>,
     resumes: bool,
 ) -> io::Result<()> {
-    let result = attempt(store, Asker::User, cancelled).flatten();
+    let mut incoming = Incoming::default();
+    let result = attempt(store, Asker::User, cancelled, &mut incoming).flatten();
     drop(lock);
     // The background process that waited with a request may have ended when this run took it. If it
     // was put back, somebody has to see to it again.
@@ -435,19 +443,19 @@ fn run_locked(
     if result.is_err() && may_start && store.is_sync_requested() {
         start(store);
     }
-    let outcome = result?;
-    for (device, Refusal { reason, .. }) in &outcome.refused {
+    for (device, Refusal { reason, .. }) in &incoming.refused {
         let _ = writeln!(
             io::stderr(),
             "buddy sync: skipped the log of {device}: {reason}"
         );
     }
-    say(&outcome.text())?;
-    if outcome.outgoing == Outgoing::HeldBack {
+    let outgoing = result?;
+    say(&incoming.text(&outgoing))?;
+    if outgoing == Outgoing::HeldBack {
         return Err(io::Error::other(HELD_BACK));
     }
     // What the other side holds is not for this device to mend, so that is no failure.
-    if outcome.refused.iter().any(|(_, refusal)| refusal.is_here) {
+    if incoming.refused.iter().any(|(_, refusal)| refusal.is_here) {
         return Err(io::Error::other(FAULT_HERE));
     }
     Ok(())
@@ -461,12 +469,14 @@ enum Asker {
 }
 
 /// Exchanges logs once and keeps a record of it. The caller holds the lock from `lock_sync`. The outer
-/// error means that there may be no record, the inner one is why the exchange failed.
+/// error means that there may be no record, the inner one is why the exchange failed. `incoming` holds what
+/// came before either.
 fn attempt(
     store: &Store,
     asker: Asker,
     cancelled: &Arc<AtomicBool>,
-) -> io::Result<io::Result<Outcome>> {
+    incoming: &mut Incoming,
+) -> io::Result<io::Result<Outgoing>> {
     // Recorded before anything starts. If that is impossible, runs could follow each other endlessly.
     // How the last one ended stays until this one has ended too.
     let mut status = Status::load(store);
@@ -475,31 +485,24 @@ fn attempt(
     let was_requested = store.take_sync_request()?;
     let result = Setup::load(store)
         .and_then(|setup| setup.open(store, Arc::clone(cancelled)))
-        .and_then(|mut transport| exchange(store, transport.as_mut()));
-    // A log that could not be read for this reason was not refused.
+        .and_then(|mut transport| exchange(store, transport.as_mut(), cancelled, incoming));
+    // Then whatever went wrong did so for this reason.
     let is_cancelled = cancelled.load(Ordering::Relaxed);
-    let result = if is_cancelled {
-        let text = "stopped by a signal";
-        Err(io::Error::new(ErrorKind::Interrupted, text))
-    } else {
-        result
-    };
+    let result = if is_cancelled { Err(stopped()) } else { result };
     if result.is_err() && was_requested {
         store.request_sync()?;
     }
     let now = store::now();
     status.attempt = Some(now);
+    status.keep_out(incoming);
     match &result {
         // A log that was held back or kept out is no reason to receive less often, so this is no failure.
-        Ok(outcome) => {
-            let kept_out = outcome.refused.iter().filter(|(_, r)| r.is_here);
+        Ok(outgoing) => {
             status = Status {
                 attempt: Some(now),
                 success: Some(now),
-                is_held_back: outcome.outgoing == Outgoing::HeldBack,
-                kept_out: kept_out
-                    .map(|(device, refusal)| (device.clone(), refusal.reason.clone()))
-                    .collect(),
+                is_held_back: *outgoing == Outgoing::HeldBack,
+                kept_out: status.kept_out,
                 ..Status::default()
             }
         }
@@ -546,7 +549,8 @@ struct Status {
     error: Option<String>,
     /// The last one that worked did not send this device's log, because it lacks something.
     is_held_back: bool,
-    /// The devices whose logs it did not take in because of a fault on this one, and what that is.
+    /// The devices whose logs were not taken in when they last had their turn, because of a fault on this one,
+    /// and what that is. This does not depend on whether the rest of that attempt worked.
     kept_out: Vec<(String, String)>,
 }
 
@@ -568,6 +572,16 @@ impl Status {
 
     fn save(&self, store: &Store) -> io::Result<()> {
         store.set_sync_status(&serde_json::to_vec(self)?)
+    }
+
+    /// Remembers what a fault on this device kept out. Devices that had no turn stay as they were.
+    fn keep_out(&mut self, incoming: &Incoming) {
+        let is_refused = |device: &str| incoming.refused.iter().any(|(id, _)| id == device);
+        self.kept_out
+            .retain(|(device, _)| !incoming.is_complete && !is_refused(device));
+        let faults = incoming.refused.iter().filter(|(_, r)| r.is_here);
+        self.kept_out
+            .extend(faults.map(|(device, r)| (device.clone(), r.reason.clone())));
     }
 
     /// `is_requested` tells whether something recorded here waits to be sent.
@@ -677,7 +691,12 @@ fn work(store: &Store, cancelled: &Arc<AtomicBool>) -> io::Result<()> {
                 // The user may just have done it, or turned sync off.
                 if next_step(store) == Step::Run {
                     // The record holds why it failed.
-                    let _ = attempt(store, Asker::Background, cancelled)?;
+                    let _ = attempt(
+                        store,
+                        Asker::Background,
+                        cancelled,
+                        &mut Incoming::default(),
+                    )?;
                 }
             }
         }
@@ -710,13 +729,13 @@ pub fn off(store: &Store) -> io::Result<()> {
     say("Sync is off. Logs that arrived stay here, and the remote is unchanged.")
 }
 
-impl Outcome {
-    fn text(&self) -> String {
+impl Incoming {
+    fn text(&self, outgoing: &Outgoing) -> String {
         let devices = match self.received {
             1 => "the log of 1 other device".into(),
             count => format!("the logs of {count} other devices"),
         };
-        let own = match self.outgoing {
+        let own = match outgoing {
             Outgoing::Sent => "This device's log was sent.",
             Outgoing::Unchanged => "This device's log was unchanged.",
             Outgoing::Empty => "This device has no events to send yet.",
@@ -791,6 +810,14 @@ mod tests {
             self.sent += usize::from(is_new);
             Ok(is_new)
         }
+    }
+
+    /// An exchange that nothing stops.
+    fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<(Incoming, Outgoing)> {
+        let mut incoming = Incoming::default();
+        let go_on = AtomicBool::new(false);
+        let outgoing = super::exchange(store, transport, &go_on, &mut incoming)?;
+        Ok((incoming, outgoing))
     }
 
     fn store() -> (TempDir, Store) {
@@ -872,12 +899,13 @@ mod tests {
         ] {
             fake.copies.insert(device.into(), log.into());
         }
-        let mut expected = Outcome {
+        let incoming = |changed| Incoming {
             received: 1,
-            changed: 1,
-            outgoing: Outgoing::HeldBack,
+            changed,
             refused: Vec::new(),
+            is_complete: true,
         };
+        let expected = (incoming(1), Outgoing::HeldBack);
         assert_eq!(exchange(&store, &mut fake).unwrap(), expected);
         // No other log was even read. The own one was only compared, and is still there.
         assert_eq!(fake.read, [OTHER, &own]);
@@ -889,17 +917,16 @@ mod tests {
         assert_eq!(fs::read_dir(events).unwrap().count(), 2);
 
         fake.copies.remove(&own);
-        expected.changed = 0;
-        expected.outgoing = Outgoing::Sent;
+        let expected = (incoming(0), Outgoing::Sent);
         assert_eq!(exchange(&store, &mut fake).unwrap(), expected);
-        expected.outgoing = Outgoing::Unchanged;
+        let expected = (incoming(0), Outgoing::Unchanged);
         assert_eq!(exchange(&store, &mut fake).unwrap(), expected);
         assert_eq!(fake.sent, 1);
 
         // Neither a log that is gone nor one without events costs what arrived.
         fake.copies.insert(OTHER.into(), b"nonsense\n".into());
-        let outcome = exchange(&store, &mut fake).unwrap();
-        assert_eq!((outcome.received, outcome.refused.len()), (0, 1));
+        let (incoming, _) = exchange(&store, &mut fake).unwrap();
+        assert_eq!((incoming.received, incoming.refused.len()), (0, 1));
         fake.copies.remove(OTHER);
         exchange(&store, &mut fake).unwrap();
         assert_eq!(log(&dir, OTHER), Some(good));
@@ -1021,15 +1048,53 @@ mod tests {
     }
 
     #[test]
+    fn a_signal_refuses_no_log_and_forgets_no_fault() {
+        const LATER: &str = "00000000-0000-4000-8000-00000000000c";
+        /// The first log is refused for a reason, the second one because of a signal.
+        struct Stopped<'a>(&'a AtomicBool);
+        impl Transport for Stopped<'_> {
+            fn devices(&mut self) -> io::Result<Vec<String>> {
+                Ok(vec![OTHER.into(), LATER.into()])
+            }
+            fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
+                self.0.store(device == LATER, Ordering::Relaxed);
+                Err(Refusal::here("new"))
+            }
+            fn send(&mut self, _: &str, _: &[u8]) -> io::Result<bool> {
+                panic!("sent")
+            }
+        }
+        let (_dir, store) = store();
+        let (cancelled, mut incoming) = (AtomicBool::new(false), Incoming::default());
+        let mut transport = Stopped(&cancelled);
+        let result = super::exchange(&store, &mut transport, &cancelled, &mut incoming);
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::Interrupted);
+        let kept_out = |faults: &[(&str, &str)]| Status {
+            kept_out: faults
+                .iter()
+                .map(|(d, r)| ((*d).into(), (*r).into()))
+                .collect(),
+            ..Status::default()
+        };
+        let mut status = kept_out(&[(OTHER, "old"), (LATER, "old")]);
+        status.keep_out(&incoming);
+        assert_eq!(status, kept_out(&[(LATER, "old"), (OTHER, "new")]));
+        // Once all had their turn, only what is wrong now counts.
+        incoming.is_complete = true;
+        status.keep_out(&incoming);
+        assert_eq!(status, kept_out(&[(OTHER, "new")]));
+    }
+
+    #[test]
     fn logs_that_are_too_large_or_too_many_are_refused() {
         let (dir, store) = store();
         let mut fake = Fake::default();
         let mut large = line(OTHER, "1").into_bytes();
         large.resize(LARGEST_LOG as usize + 1, b'\n');
         fake.copies.insert(OTHER.into(), large);
-        let outcome = exchange(&store, &mut fake).unwrap();
-        assert_eq!(outcome.refused.len(), 1);
-        assert_eq!(outcome.outgoing, Outgoing::Empty);
+        let (incoming, outgoing) = exchange(&store, &mut fake).unwrap();
+        assert_eq!(incoming.refused.len(), 1);
+        assert_eq!(outgoing, Outgoing::Empty);
         assert_eq!(log(&dir, OTHER), None);
 
         fake.copies.clear();
@@ -1043,8 +1108,8 @@ mod tests {
         assert!(fake.read.is_empty());
         assert!(!dir.path().join("home/events").exists());
         fake.copies.pop_last();
-        let outcome = exchange(&store, &mut fake).unwrap();
-        assert_eq!(outcome.received, MOST_DEVICES);
+        let (incoming, _) = exchange(&store, &mut fake).unwrap();
+        assert_eq!(incoming.received, MOST_DEVICES);
     }
 
     #[test]

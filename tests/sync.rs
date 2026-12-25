@@ -650,6 +650,71 @@ fn what_is_in_the_way_of_another_log_stops_neither_the_rest_nor_the_own_one() {
     assert!(!a.ok(&["sync", "status"]).contains("skipped"));
 }
 
+/// Whatever ends a sync after the logs of others had their turn, both commands tell what was skipped.
+#[cfg(unix)]
+#[test]
+fn what_was_skipped_is_told_also_if_the_own_log_does_not_leave() {
+    use rustix::process::{Pid, Signal, kill_process};
+    let world = World::new();
+    let a = with_news(&world);
+    fs::remove_file(a.log_path(OTHER)).unwrap();
+    fs::create_dir(a.log_path(OTHER)).unwrap();
+    let gap = gap(&a);
+    let forget = || {
+        let mut record = a.record();
+        record["kept_out"] = json!([]);
+        fs::write(a.home.join("sync-status.json"), record.to_string()).unwrap();
+    };
+    let tells = |output: Output, end: &str| {
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{errors}");
+        let lines: Vec<&str> = errors.lines().collect();
+        let skipped = format!("buddy sync: skipped the log of {OTHER}: {gap}");
+        assert_eq!((lines.len(), lines[0]), (2, skipped.as_str()), "{errors}");
+        assert!(lines[1].contains(end), "{errors}");
+        let output = a.run(&["sync", "status"]);
+        assert_eq!(output.status.code(), Some(1));
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            said.contains(&format!("\nThe log of {OTHER} was skipped: {gap}\n")),
+            "{said}"
+        );
+        forget();
+        said
+    };
+
+    // The remote refuses the push.
+    let hooks = world.remote().join("hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    script(&hooks.join("pre-receive"), "exit 1");
+    let said = tells(a.run(&["sync"]), "git push failed");
+    assert!(said.contains("The latest attempt failed"), "{said}");
+
+    // A signal comes during the push.
+    let pushing = world.dir.path().join("pushing");
+    let wait = format!("echo x > '{}'\nexec /bin/sleep 20", pushing.display());
+    script(&hooks.join("pre-receive"), &wait);
+    let child = spawn(&mut a.command(&["sync"]));
+    wait_until("the push", || pushing.exists());
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    tells(child.wait_with_output().unwrap(), "stopped by a signal");
+    fs::remove_file(hooks.join("pre-receive")).unwrap();
+
+    // This device's log cannot be read.
+    let (own, kept) = (a.log_path(&a.id()), a.home.join("kept"));
+    fs::rename(&own, &kept).unwrap();
+    fs::create_dir(&own).unwrap();
+    tells(a.run(&["sync"]), "cannot read the event log");
+    fs::remove_dir(&own).unwrap();
+    fs::rename(&kept, &own).unwrap();
+
+    // It lacks something.
+    let away = line(&a.id(), "away");
+    world.plant(&a.branch(), "events.jsonl", away.as_bytes());
+    let said = tells(a.run(&["sync"]), "its log here lacks");
+    assert!(said.contains("This device's log was not sent"), "{said}");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_damaged_local_repository_is_told_from_a_branch_without_a_log() {
