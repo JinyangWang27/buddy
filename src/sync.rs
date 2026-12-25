@@ -4,6 +4,7 @@
 //! for every transport. So is when it happens by itself: hooks, opened bottles, a hatch and a rename send,
 //! views receive.
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
@@ -17,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
 
 use crate::background::{self, cancelled_by_signals, leave_terminal};
-use crate::events::ago;
+use crate::events::{Event, ago};
 use crate::git::{self, Git};
 use crate::names::is_canonical_id;
 use crate::stdio::say;
@@ -269,55 +270,65 @@ impl<'a> Merge<'a> {
 }
 
 /// What happened to the events of another device's `old` log in the `new` one that arrived. `None` if that
-/// begins with all of them, as `extends` sees it, or if it only repeats lines more or less often: readers count
-/// the first of them, and that has not changed.
+/// begins with all of them, as `extends` sees it, or if it only repeats IDs in lines that no reader counts.
 fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite> {
     if extends(new, old, device) {
         return None;
     }
-    let mut events = HashMap::new();
-    for (line, fields) in lines_of(new, device) {
-        let place = events.len();
-        events.entry(key(&fields)).or_insert((place, line));
-    }
-    let (mut seen, mut known, mut read) = (HashSet::new(), 0, 0);
-    let mut rewrite = Rewrite::default();
+    let ((new, _), (old, is_whole)) = (counted(new, device), counted(old, device));
+    let mut in_order: Vec<_> = old.iter().collect();
+    in_order.sort_unstable_by_key(|(_, (place, _))| *place);
+    let said = |line| lines_of(line, device).next().map(|(_, f)| content(f));
+    let (mut rewrite, mut known) = (Rewrite::default(), 0);
     // The places of the old events in the new log. `run[n]` is the first place at which n + 1 of them can end
     // that are in their old order. So its length is how many can stay where they are.
     let mut run: Vec<usize> = Vec::new();
-    for (line, fields) in lines_of(old, device) {
-        read += line.len();
-        let key = key(&fields);
-        if seen.contains(&key) {
-            continue;
-        }
-        if let Some(&(place, now)) = events.get(&key) {
-            known += 1;
-            let is_same = || {
-                let now = lines_of(now, device).next();
-                now.map(|(_, now)| content(now)) == Some(content(fields))
-            };
-            rewrite.changed += usize::from(line != now && !is_same());
-            let at = run.partition_point(|&end| end < place);
-            match run.get_mut(at) {
-                Some(end) => *end = place,
-                None => run.push(place),
-            }
-        } else {
+    for (key, (_, line)) in in_order {
+        let Some(&(place, now)) = new.get(key) else {
             rewrite.gone += 1;
+            continue;
+        };
+        known += 1;
+        rewrite.changed += usize::from(*line != now && said(line) != said(now));
+        let at = run.partition_point(|&end| end < place);
+        match run.get_mut(at) {
+            Some(end) => *end = place,
+            None => run.push(place),
         }
-        seen.insert(key);
     }
     rewrite.moved = known - run.len();
     // Only events of that device ever arrive. If the old log holds anything else, it was damaged here, and what
     // seems to be new may have been in that place.
-    if read == old.len() {
+    if is_whole {
         let end = run.last().copied().unwrap_or(0);
-        let is_inserted =
-            |(key, (place, _)): &(&Content, &(usize, &[u8]))| *place < end && !seen.contains(*key);
-        rewrite.inserted = events.iter().filter(is_inserted).count();
+        let is_inserted = |(key, (place, _)): &(&Content, &(usize, &[u8]))| {
+            *place < end && !old.contains_key(*key)
+        };
+        rewrite.inserted = new.iter().filter(is_inserted).count();
     }
     (rewrite != Rewrite::default()).then_some(rewrite)
+}
+
+/// The line that counts for each event of a log, with its place, and whether the log holds nothing else than
+/// lines of that device. Of several with the same ID, readers count the first that they understand. If they
+/// understand none, it is the first, because a newer Buddy may.
+fn counted<'a>(log: &'a [u8], device: &'a str) -> (HashMap<Content, (usize, &'a [u8])>, bool) {
+    let (mut events, mut read) = (HashMap::new(), 0);
+    let is_understood = |line| Event::parse(line).is_some();
+    for (place, (line, fields)) in lines_of(log, device).enumerate() {
+        read += line.len();
+        match events.entry(key(&fields)) {
+            Entry::Vacant(entry) => {
+                entry.insert((place, line));
+            }
+            Entry::Occupied(mut entry) => {
+                if !is_understood(entry.get().1) && is_understood(line) {
+                    entry.insert((place, line));
+                }
+            }
+        }
+    }
+    (events, read == log.len())
 }
 
 /// What the device calls itself in the last event of its log. Empty if that does not tell.
@@ -1167,6 +1178,67 @@ mod tests {
             (&[a, "garbage\n", c], &[edited, c], (1, 0, 0, 0)),
         ] {
             assert_eq!(found(old, new), Some(expected), "{old:?} {new:?}");
+        }
+    }
+
+    #[test]
+    fn of_events_with_the_same_id_the_first_that_readers_understand_is_compared() {
+        let event = |id: &str, v: u32, project: &str| {
+            json!({
+                "v": v, "id": id, "device": OTHER, "device_label": "desk", "at": 1, "host": "claude",
+                "session": "s", "project": project, "kind": "working",
+            })
+            .to_string()
+                + "\n"
+        };
+        let (valid, edited) = (event("1", 1, "web"), event("1", 1, "api"));
+        let (newer, newer_edited) = (event("1", 9, "web"), event("1", 9, "api"));
+        let next = event("2", 1, "web");
+        for line in [&valid, &edited, &next] {
+            assert!(Event::parse(line.as_bytes()).is_some());
+        }
+        assert!(Event::parse(newer.as_bytes()).is_none());
+        let found = |old: &[&str], new: &[&str]| {
+            let [old, new] = [old, new].map(<[_]>::concat);
+            // The comparison before a send minds every line, so no such log gets past it.
+            assert!(!extends(new.as_bytes(), old.as_bytes(), OTHER));
+            rewritten(new.as_bytes(), old.as_bytes(), OTHER)
+                .map(|r| (r.gone, r.changed, r.moved, r.inserted))
+        };
+        let [valid, edited, newer, newer_edited, next] =
+            [&valid, &edited, &newer, &newer_edited, &next].map(String::as_str);
+        for (old, new, expected) in [
+            // Without the valid one, or with another, readers see something else.
+            (
+                &[newer, valid, next][..],
+                &[newer, next][..],
+                Some((0, 1, 0, 0)),
+            ),
+            (
+                &[newer, valid, next],
+                &[newer, edited, next],
+                Some((0, 1, 0, 0)),
+            ),
+            (
+                &[newer, valid, next],
+                &[newer, next, valid],
+                Some((0, 0, 1, 0)),
+            ),
+            (&[valid, newer, next], &[newer, next], Some((0, 1, 0, 0))),
+            (
+                &[valid, newer, next],
+                &[edited, newer, next],
+                Some((0, 1, 0, 0)),
+            ),
+            // They never saw the other one.
+            (&[newer, valid, next], &[valid, next], None),
+            (&[valid, newer, next], &[valid, next], None),
+            (&[valid, newer, next], &[valid, newer_edited, next], None),
+            // A newer Buddy may understand what stands alone.
+            (&[newer, next], &[newer_edited, next], Some((0, 1, 0, 0))),
+            (&[newer, next], &[next], Some((1, 0, 0, 0))),
+        ] {
+            assert_eq!(found(old, new), expected, "{old:?} {new:?}");
         }
     }
 

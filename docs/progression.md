@@ -207,7 +207,7 @@ A device that receives the log of another one still has the copy from before. It
 **Decided when it was built**, on 2026-12-26 and on the owner's behalf like the rest:
 
 - **What is told apart.** Four counts: events that are gone, that say something else, that changed places, and new ones among the old ones. An event is the same if its ID is. Without an ID, it is what it says.
-- **Lines that are there more or less often than before are no finding on their own**, although the comparison before a send minds them. Readers count the first of them, so nothing changed for anybody.
+- **Lines that are there more or less often than before are no finding on their own**, although the comparison before a send minds them. Of several lines with the same ID, readers count the first that they understand, and that one is compared. If this version understands none of them, for example because a newer Buddy wrote them, the first is compared.
 - **A copy that was damaged on this device** is still compared, but new events among the old ones are not counted then. One of them may be the one that the damaged line held. A copy that was cut off here is only shorter, and one that cannot be read or is gone gives nothing to compare.
 - **One rewrite is one finding.** The rewritten log takes the place of the copy, so the next sync compares with that. A second rewrite is another finding, also if it only takes the first one back.
 - **The text has one line for each device**, with the latest finding. If there were several in 30 days, it says how many, and that `--json` has them all. Below them come the likely causes and a warning: `buddy sync restore` on the device whose log it is would [make a forgery its own](sync.md#a-log-that-was-rewritten).
