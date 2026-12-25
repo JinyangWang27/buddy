@@ -345,21 +345,27 @@ impl Store {
         Ok(log.unwrap_or_default())
     }
 
-    /// Replaces the log of another device with a copy that arrived. Returns whether it differed. The
-    /// caller checks the ID with `is_canonical_id` and holds the lock from `lock_sync`.
+    /// Replaces the log of another device with a copy that arrived. Returns whether it differed. One that
+    /// cannot be read is replaced too, because it is only an older copy. The caller checks the ID with
+    /// `is_canonical_id` and holds the lock from `lock_sync`.
     pub fn replace_log(&self, device: &str, log: &[u8]) -> io::Result<bool> {
-        let path = self.log(device);
-        if self.read_log(device)? == log {
+        let old = self.read_log(device);
+        if old.as_ref().is_ok_and(|old| old == log) {
             return Ok(false);
         }
-        fs::create_dir_all(self.events())?;
         // Readers skip hidden files, and see the old log or the new one, never a part.
         let draft = self.events().join(format!(".{device}.new"));
-        let result = fs::write(&draft, log).and_then(|()| fs::rename(&draft, path));
-        if result.is_err() {
-            let _ = fs::remove_file(&draft);
-        }
-        result.map(|()| true)
+        let result = fs::create_dir_all(self.events())
+            .and_then(|()| fs::write(&draft, log))
+            .and_then(|()| fs::rename(&draft, self.log(device)));
+        let Err(e) = result else {
+            return Ok(true);
+        };
+        let _ = fs::remove_file(&draft);
+        // What is in the way says more than that it stayed there, and `buddy status` says the same.
+        old?;
+        let text = format!("cannot replace the event log \"{device}.jsonl\": {e}");
+        Err(io::Error::new(e.kind(), text))
     }
 
     /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets

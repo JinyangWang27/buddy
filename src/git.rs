@@ -3,6 +3,7 @@
 //! Each device replaces only its own branch, so pushes never conflict and the history does not grow.
 //! Everything happens in a bare repository of Buddy's own. No work tree, no hooks and no shell.
 
+use std::env;
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{self, PathBuf};
@@ -13,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::store::new_id;
-use crate::sync::{LARGEST_LOG, Transport};
+use crate::sync::{LARGEST_LOG, Refusal, Transport};
 
 /// How long a command may take that only touches this device's disk.
 const LOCAL: Duration = Duration::from_secs(30);
@@ -61,6 +62,9 @@ const OF_A_SESSION: [&str; 4] = [
     "GH_ENTERPRISE_TOKEN",
     "GITHUB_ENTERPRISE_TOKEN",
 ];
+
+/// What helps if the local repository is damaged. All of it can be fetched again.
+const REBUILD: &str = "The local repository seems damaged. `buddy sync git <URL>` builds it again";
 
 /// The address of a repository as it can be remembered, or why it is refused.
 pub fn parse_url(text: &str) -> Result<String, &'static str> {
@@ -144,6 +148,12 @@ impl Git {
         for name in FOREIGN.iter().chain(&OF_A_SESSION) {
             command.env_remove(name);
         }
+        // `reason` looks for words of git's messages, so they must not be translated. `LC_ALL` would overrule
+        // that. What it says about characters stays, for programs that git starts and that ask something.
+        if let Some(all) = env::var_os("LC_ALL").filter(|all| !all.is_empty()) {
+            command.env("LC_CTYPE", all);
+        }
+        command.env_remove("LC_ALL").env("LC_MESSAGES", "C");
         command
             .current_dir(&self.folder)
             .arg("--git-dir=.")
@@ -191,6 +201,34 @@ impl Git {
         let answer = self.run(args, input, (LOCAL, ANSWER))?;
         Ok(String::from_utf8_lossy(&answer).trim_end().into())
     }
+
+    /// Why the file on a fetched branch cannot be read: it is not there, or this device cannot read what it
+    /// fetched. Asked only after a failure, so it costs nothing as long as all is well.
+    fn refusal(&self, branch: &str, failure: io::Error) -> Refusal {
+        let failure = match self.local(&["ls-tree", branch, "--", FILE], b"") {
+            // Mode, type, ID and name, or nothing.
+            Ok(entry) if entry.split(' ').nth(1) != Some("blob") => {
+                return Refusal::there(format!("its branch has no {FILE}"));
+            }
+            Ok(_) => failure,
+            Err(e) => e,
+        };
+        Refusal::here(match failure.kind() {
+            ErrorKind::Other => format!("{failure}. {REBUILD}"),
+            // It was given up, or git did not even start.
+            _ => failure.to_string(),
+        })
+    }
+
+    /// Adds what helps if a fetch failed because of the commits that are here already.
+    fn fetch_failure(&self, failure: io::Error) -> io::Error {
+        let look = ["for-each-ref", "--format=%(objecttype)", FETCHED];
+        let is_damage = |e: io::Error| e.kind() == ErrorKind::Other;
+        if failure.kind() == ErrorKind::Other && self.local(&look, b"").is_err_and(is_damage) {
+            return io::Error::other(format!("{failure}. {REBUILD}"));
+        }
+        failure
+    }
 }
 
 impl Transport for Git {
@@ -206,24 +244,26 @@ impl Transport for Git {
             &self.remote,
             &branches,
         ];
-        self.run(&fetch, b"", (NETWORK, ANSWER))?;
+        self.run(&fetch, b"", (NETWORK, ANSWER))
+            .map_err(|e| self.fetch_failure(e))?;
         let refs = self.local(&["for-each-ref", "--format=%(refname)", FETCHED], b"")?;
         let device = |name: &str| name.strip_prefix(FETCHED).map(Into::into);
         Ok(refs.lines().filter_map(device).collect())
     }
 
-    fn receive(&mut self, device: &str) -> Result<Vec<u8>, String> {
-        let file = format!("{FETCHED}{device}:{FILE}");
+    fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
+        let branch = format!("{FETCHED}{device}");
+        let file = format!("{branch}:{FILE}");
         // The size is known before anything is read.
         let size = self
             .local(&["cat-file", "-s", &file], b"")
-            .map_err(|_| format!("its branch has no {FILE}"))?;
+            .map_err(|e| self.refusal(&branch, e))?;
         if size.parse().map_or(true, |size: u64| size > LARGEST_LOG) {
-            return Err("it is too large".into());
+            return Err(Refusal::there("it is too large"));
         }
         let limits = (LOCAL, LARGEST_LOG);
         self.run(&["cat-file", "blob", &file], b"", limits)
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.refusal(&branch, e))
     }
 
     fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool> {

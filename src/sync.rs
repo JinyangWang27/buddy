@@ -32,11 +32,32 @@ pub trait Transport {
     fn devices(&mut self) -> io::Result<Vec<String>>;
 
     /// The log of one of these devices, or why it cannot be taken. The ID was checked.
-    fn receive(&mut self, device: &str) -> Result<Vec<u8>, String>;
+    fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal>;
 
     /// Replaces the copy of this device's log, and fails if that is no longer the one that `devices` found.
     /// Returns `false` if the other side already had it.
     fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool>;
+}
+
+/// Why a log is not taken in.
+#[derive(Debug, PartialEq)]
+pub struct Refusal {
+    reason: String,
+    /// Whether the fault is on this device, where its user can mend it. Otherwise it is in what the other
+    /// side holds.
+    is_here: bool,
+}
+
+impl Refusal {
+    pub fn there(reason: impl Into<String>) -> Self {
+        let (reason, is_here) = (reason.into(), false);
+        Self { reason, is_here }
+    }
+
+    pub fn here(reason: impl Into<String>) -> Self {
+        let (reason, is_here) = (reason.into(), true);
+        Self { reason, is_here }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -56,12 +77,14 @@ struct Outcome {
     changed: usize,
     outgoing: Outgoing,
     /// Devices whose logs were refused, and why.
-    refused: Vec<(String, String)>,
+    refused: Vec<(String, Refusal)>,
 }
 
 /// Why this device's log was not sent, and the way out.
 const HELD_BACK: &str = "the repository holds events of this device that its log here lacks. Take them back \
                          with `buddy sync restore`";
+/// How a sync ends that worked, but not for all logs.
+const FAULT_HERE: &str = "a fault on this device kept out at least one log";
 
 /// Takes in the logs of the other devices, then sends a copy of this device's log if that only adds to the
 /// one the other side holds.
@@ -72,20 +95,22 @@ fn exchange(store: &Store, transport: &mut dyn Transport) -> io::Result<Outcome>
     let (mut received, mut changed, mut refused) = (0, 0, Vec::new());
     // One at a time, so that only one log is in memory.
     for device in others {
-        let usable = receive(transport, &device).and_then(|log| {
+        let taken = receive(transport, &device).and_then(|log| {
             let log = incoming_copy(&log, &device);
             // Nothing usable must not replace what arrived earlier.
             if log.is_empty() {
-                return Err("it holds no events of that device".into());
+                return Err(Refusal::there("it holds no events of that device"));
             }
-            Ok(log)
+            let replaced = store.replace_log(&device, &log);
+            replaced.map_err(|e| Refusal::here(e.to_string()))
         });
-        match usable {
-            Ok(log) => {
+        // Whatever is wrong with the log of one device stops neither the others nor this one's own.
+        match taken {
+            Ok(is_new) => {
                 received += 1;
-                changed += usize::from(store.replace_log(&device, &log)?);
+                changed += usize::from(is_new);
             }
-            Err(reason) => refused.push((device, reason)),
+            Err(refusal) => refused.push((device, refusal)),
         }
     }
     let log = outgoing_copy(&store.read_log(&own)?, &own, &store.device_name(&own))?;
@@ -128,19 +153,20 @@ fn devices(transport: &mut dyn Transport, own: &str) -> io::Result<(Vec<String>,
 }
 
 /// The log of one of them, or why it cannot be taken.
-fn receive(transport: &mut dyn Transport, device: &str) -> Result<Vec<u8>, String> {
+fn receive(transport: &mut dyn Transport, device: &str) -> Result<Vec<u8>, Refusal> {
     let log = transport.receive(device)?;
     if log.len() as u64 > LARGEST_LOG {
-        return Err("it is too large".into());
+        return Err(Refusal::there("it is too large"));
     }
     Ok(log)
 }
 
 /// The copy of this device's log on the other side. One that cannot be read must not be replaced.
 fn own_copy(transport: &mut dyn Transport, own: &str) -> io::Result<Vec<u8>> {
-    let mut copy = receive(transport, own).map_err(|reason| {
+    let mut copy = receive(transport, own).map_err(|refusal| {
         io::Error::other(format!(
-            "the copy of this device's log cannot be read: {reason}"
+            "the copy of this device's log cannot be read: {}",
+            refusal.reason
         ))
     })?;
     // It should end with a line break. If it does not, its last line still counts.
@@ -410,17 +436,21 @@ fn run_locked(
         start(store);
     }
     let outcome = result?;
-    for (device, reason) in &outcome.refused {
+    for (device, Refusal { reason, .. }) in &outcome.refused {
         let _ = writeln!(
             io::stderr(),
             "buddy sync: skipped the log of {device}: {reason}"
         );
     }
     say(&outcome.text())?;
-    match outcome.outgoing {
-        Outgoing::HeldBack => Err(io::Error::other(HELD_BACK)),
-        _ => Ok(()),
+    if outcome.outgoing == Outgoing::HeldBack {
+        return Err(io::Error::other(HELD_BACK));
     }
+    // What the other side holds is not for this device to mend, so that is no failure.
+    if outcome.refused.iter().any(|(_, refusal)| refusal.is_here) {
+        return Err(io::Error::other(FAULT_HERE));
+    }
+    Ok(())
 }
 
 /// Who wants an attempt.
@@ -460,12 +490,16 @@ fn attempt(
     let now = store::now();
     status.attempt = Some(now);
     match &result {
-        // A log that was held back is no reason to receive less often, so this is no failure.
+        // A log that was held back or kept out is no reason to receive less often, so this is no failure.
         Ok(outcome) => {
+            let kept_out = outcome.refused.iter().filter(|(_, r)| r.is_here);
             status = Status {
                 attempt: Some(now),
                 success: Some(now),
                 is_held_back: outcome.outgoing == Outgoing::HeldBack,
+                kept_out: kept_out
+                    .map(|(device, refusal)| (device.clone(), refusal.reason.clone()))
+                    .collect(),
                 ..Status::default()
             }
         }
@@ -512,6 +546,8 @@ struct Status {
     error: Option<String>,
     /// The last one that worked did not send this device's log, because it lacks something.
     is_held_back: bool,
+    /// The devices whose logs it did not take in because of a fault on this one, and what that is.
+    kept_out: Vec<(String, String)>,
 }
 
 /// What to do about syncing without being told by the user.
@@ -648,7 +684,8 @@ fn work(store: &Store, cancelled: &Arc<AtomicBool>) -> io::Result<()> {
     }
 }
 
-/// Prints how sync is doing. Returns whether it is set up and the last attempt, if any, worked.
+/// Prints how sync is doing. Returns whether it is set up and the last attempt, if any, worked without a
+/// fault on this device.
 pub fn status(store: &Store) -> io::Result<bool> {
     if !store.has_sync_setup() {
         say(&format!("Sync is not set up, {HINT}."))?;
@@ -657,7 +694,7 @@ pub fn status(store: &Store) -> io::Result<bool> {
     let Setup::Git { url } = Setup::load(store)?;
     let status = Status::load(store);
     say(&status.text(&git::without_login(&url), store::now()))?;
-    Ok(status.failures == 0 && !status.is_held_back)
+    Ok(status.failures == 0 && !status.is_held_back && status.kept_out.is_empty())
 }
 
 /// Forgets the transport. Received logs and the other side stay as they are.
@@ -703,6 +740,9 @@ impl Status {
         if self.is_held_back {
             text += &format!("\nThis device's log was not sent: {HELD_BACK}.");
         }
+        for (device, reason) in &self.kept_out {
+            text += &format!("\nThe log of {device} was skipped: {reason}");
+        }
         text
     }
 }
@@ -740,7 +780,7 @@ mod tests {
             Ok(self.copies.keys().cloned().collect())
         }
 
-        fn receive(&mut self, device: &str) -> Result<Vec<u8>, String> {
+        fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
             self.read.push(device.into());
             Ok(self.copies[device].clone())
         }
@@ -963,8 +1003,8 @@ mod tests {
             fn devices(&mut self) -> io::Result<Vec<String>> {
                 Ok(vec![OTHER.into()])
             }
-            fn receive(&mut self, _: &str) -> Result<Vec<u8>, String> {
-                Err("it is torn".into())
+            fn receive(&mut self, _: &str) -> Result<Vec<u8>, Refusal> {
+                Err(Refusal::there("it is torn"))
             }
             fn send(&mut self, _: &str, _: &[u8]) -> io::Result<bool> {
                 panic!("sent")
