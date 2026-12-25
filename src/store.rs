@@ -374,18 +374,6 @@ impl Store {
         Ok(log.unwrap_or_default())
     }
 
-    /// How long this device's log is now. Without one it is empty. `None` if that cannot be told.
-    pub fn own_log_size(&self) -> Option<u64> {
-        let Some(device) = self.known_device() else {
-            return Some(0);
-        };
-        match fs::metadata(self.log(&device)) {
-            Ok(log) => Some(log.len()),
-            Err(e) if e.kind() == ErrorKind::NotFound => Some(0),
-            Err(_) => None,
-        }
-    }
-
     /// Replaces the log of another device with a copy that arrived. Returns whether it differed. One that
     /// cannot be read is replaced too, because it is only an older copy. The caller checks the ID with
     /// `is_canonical_id` and holds the lock from `lock_sync`.

@@ -753,14 +753,13 @@ fn after_a_loss_the_status_leads_to_the_way_out_and_nothing_hatches() {
         "v": 1, "id": "7", "device": A, "device_label": "desk", "at": AT, "host": "claude",
         "session": "s", "project": "web", "kind": "working",
     });
-    let size = other.to_string().len() as u64 + 1;
     let setup = r#"{"transport":"git","url":"/nowhere/x.git"}"#;
     for (record, is_set_up, is_lost) in [
         // Noticed by a sync.
         (json!({"attempt": AT, "is_held_back": true}), true, true),
-        // The log has become shorter since the last one.
-        (json!({"attempt": AT, "sent": size + 1}), true, true),
-        (json!({"attempt": AT, "sent": size}), true, false),
+        // The log holds fewer events than at the last one.
+        (json!({"attempt": AT, "sent": 2}), true, true),
+        (json!({"attempt": AT, "sent": 1}), true, false),
         // As an older version wrote it.
         (json!({"attempt": AT, "success": AT}), true, false),
         (json!({"attempt": AT, "is_held_back": true}), false, false),

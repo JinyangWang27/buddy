@@ -2283,10 +2283,7 @@ fn a_buddy_that_was_lost_with_the_log_is_not_replaced_by_another() {
     let a = world.device("a");
     a.ok(&["hatch", "Momo"]);
     a.set_up();
-    assert_eq!(
-        a.record()["sent"].as_u64().unwrap() as usize,
-        a.log(&a.id()).unwrap().len()
-    );
+    assert_eq!(a.record()["sent"], 1);
     let way = "`buddy sync restore`";
     let refuses = || {
         let output = a.run(&["hatch", "Kiki"]);
@@ -2333,7 +2330,7 @@ fn what_is_recorded_during_a_sync_counts_as_sent_with_the_rest() {
     git.let_go();
     assert!(child.wait_with_output().unwrap().status.success());
     assert!(world.holds(&a, "late"));
-    assert_eq!(a.record()["sent"], log.len());
+    assert_eq!(a.record()["sent"], 2);
     assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
     fs::write(&path, &before).unwrap();
     assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
@@ -2350,8 +2347,7 @@ fn a_loss_right_after_a_restore_is_noticed_also_if_its_sync_failed() {
         a.ask("web");
         a.set_up();
         let path = a.log_path(&a.id());
-        let size = fs::metadata(&path).unwrap().len();
-        assert_eq!(a.record()["sent"], size);
+        assert_eq!(a.record()["sent"], 1);
         if is_lost {
             fs::remove_file(&path).unwrap();
             a.held_back();
@@ -2370,13 +2366,42 @@ fn a_loss_right_after_a_restore_is_noticed_also_if_its_sync_failed() {
         let record = a.record();
         assert_eq!(
             (&record["is_held_back"], &record["sent"]),
-            (&json!(false), &json!(size))
+            (&json!(false), &json!(1))
         );
         assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
         fs::remove_file(&path).unwrap();
         assert!(a.ok(&["status"]).contains("`buddy sync restore`"), "{name}");
         fs::rename(&away, &remote).unwrap();
     }
+}
+
+/// As `docs/recovery.md` says: the damaged lines are deleted, and all others stay as they are.
+#[test]
+fn deleting_a_damaged_line_after_a_sync_is_no_loss() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.ask("api");
+    let path = a.log_path(&a.id());
+    let healthy = fs::read_to_string(&path).unwrap();
+    let [first, last]: [&str; 2] = healthy.lines().collect::<Vec<_>>().try_into().unwrap();
+    let damaged = "x".repeat(500);
+    fs::write(&path, format!("{first}\n{damaged}\n{last}\n{damaged}\n")).unwrap();
+    a.set_up();
+    assert_eq!(a.record()["sent"], 2);
+    assert_eq!(a.run(&["status"]).status.code(), Some(1));
+    fs::write(&path, &healthy).unwrap();
+    let answer: Value = serde_json::from_str(&a.ok(&["status", "--json"])).unwrap();
+    assert!(answer.get("lost_events").is_none(), "{answer}");
+    assert!(a.ok(&["status"]).starts_with("No Buddy yet."));
+
+    // Together with a line that was sent, it is one.
+    fs::write(&path, format!("{first}\n")).unwrap();
+    assert!(a.ok(&["status"]).contains("`buddy sync restore`"));
+    fs::write(&path, &healthy).unwrap();
+    let output = a.run(&["hatch", "Momo"]);
+    assert!(output.status.success());
+    a.settle();
 }
 
 #[test]

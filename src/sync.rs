@@ -57,7 +57,7 @@ const FAULT_HERE: &str = "a fault on this device kept out at least one log";
 
 /// Takes in the logs of the other devices, then sends a copy of this device's log if that only adds to the
 /// one the other side holds. What was taken in and what was not is in `incoming`, also if the rest fails.
-/// Returns how much of this device's log the other side holds now too, or `None` if it holds something else.
+/// Returns how many events of this device's log the other side holds now, or `None` if it holds others.
 fn exchange(
     store: &Store,
     transport: &mut dyn Transport,
@@ -91,8 +91,7 @@ fn exchange(
         }
         pending.remove(0);
     }
-    let here = store.read_log(&own)?;
-    let log = outgoing_copy(&here, &own, &store.device_name(&own))?;
+    let log = outgoing_copy(&store.read_log(&own)?, &own, &store.device_name(&own))?;
     let copy = if has_copy {
         own_copy(transport, &own)?
     } else {
@@ -111,9 +110,7 @@ fn exchange(
     } else {
         Outgoing::Unchanged
     };
-    // A last line without its line break was not sent.
-    let sent = here.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-    Ok((outgoing, Some(sent as u64)))
+    Ok((outgoing, Some(count_of(&log, &own))))
 }
 
 fn stopped() -> io::Error {
@@ -160,22 +157,16 @@ fn own_copy(transport: &mut dyn Transport, own: &str) -> io::Result<Vec<u8>> {
 /// Whether a log begins with everything that a copy holds of this device, line by line. The name of the
 /// device does not count, because every copy carries the current one.
 fn extends(log: &[u8], copy: &[u8], own: &str) -> bool {
-    log.starts_with(copy) || covered(log, copy, own).is_some()
+    if log.starts_with(copy) {
+        return true;
+    }
+    let mut lines = lines_of(log, own).map(|(_, fields)| content(fields));
+    lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(fields)))
 }
 
-/// How much of the log, from its start, that takes. `None` if the log does not begin with it.
-fn covered(log: &[u8], copy: &[u8], own: &str) -> Option<usize> {
-    let mut lines = lines_of(log, own);
-    let mut end = 0;
-    for (_, fields) in lines_of(copy, own) {
-        let (line, here) = lines.next()?;
-        if content(here) != content(fields) {
-            return None;
-        }
-        // Both are parts of the same log.
-        end = line.as_ptr_range().end.addr() - log.as_ptr().addr();
-    }
-    Some(end)
+/// How many events of this device a log or a copy holds. Damaged lines and those of others are none.
+fn count_of(log: &[u8], own: &str) -> u64 {
+    lines_of(log, own).count() as u64
 }
 
 /// A value in JSON. A text is what it says, however it is spelled, because readers take it that way too.
@@ -381,13 +372,13 @@ pub fn restore(store: &Store) -> io::Result<()> {
     unless_stopped(LEFT_ALONE)?;
     let copy = copy?;
     // The log is as a sync would want it from here on, also if the one that follows fails.
-    let record = |sent: usize| {
+    let record = || {
         let mut status = Status::load(store);
-        (status.is_held_back, status.sent) = (false, sent as u64);
+        (status.is_held_back, status.sent) = (false, count_of(&copy, &own));
         status.save(store)
     };
-    let ending = if let Some(held) = covered(&store.read_log(&own)?, &copy, &own) {
-        record(held)?;
+    let ending = if extends(&store.read_log(&own)?, &copy, &own) {
+        record()?;
         say("This device's log lacks nothing that the repository holds.")?;
         LEFT_ALONE
     } else {
@@ -399,8 +390,7 @@ pub fn restore(store: &Store) -> io::Result<()> {
             |log| merge.keep(log),
             || unless_stopped(LEFT_ALONE),
         )?;
-        // The new log begins with all of the copy.
-        record(head.len())?;
+        record()?;
         say(&merge.text(backup.as_deref()))?;
         RESTORED
     };
@@ -419,7 +409,15 @@ pub fn has_lost_events(store: &Store) -> bool {
         return false;
     }
     let status = Status::load(store);
-    status.is_held_back || store.own_log_size().is_some_and(|size| size < status.sent)
+    status.is_held_back || own_events(store).is_some_and(|count| count < status.sent)
+}
+
+/// How many events this device's log holds now. `None` if it cannot be read, which is told elsewhere.
+fn own_events(store: &Store) -> Option<u64> {
+    let Some(own) = store.known_device() else {
+        return Some(0);
+    };
+    Some(count_of(&store.read_log(&own).ok()?, &own))
 }
 
 /// Exchanges logs once over the remembered transport, whatever happened before.
@@ -559,10 +557,11 @@ struct Status {
     error: Option<String>,
     /// The last one that worked did not send this device's log, because it lacks something.
     is_held_back: bool,
-    /// How many bytes of this device's log, from its start, the other side was last seen to hold. That is after
-    /// a send, after finding the same there, or after comparing for a restore. A failure tells nothing new, for
-    /// example a push that was refused because the copy had changed. The log only grows, so a shorter one has
-    /// lost something, also if no sync has noticed yet. Another setup starts without a record.
+    /// How many events of this device the other side was last seen to hold, all of which its log had too. That
+    /// is known after a send, after finding the same there, or after comparing for a restore. A failure tells
+    /// nothing new, for example a push that was refused because the copy had changed. No event ever leaves the
+    /// log, so one with fewer has lost some, also if no sync has noticed yet. Bytes would not tell that,
+    /// because the user may delete a damaged line. Another setup starts without a record.
     sent: u64,
     /// The devices whose logs were not taken in when they last had their turn, because of a fault on this one,
     /// and what that is. This does not depend on whether the rest of that attempt worked.
@@ -1106,7 +1105,7 @@ mod tests {
     }
 
     #[test]
-    fn an_exchange_tells_how_much_of_the_log_the_other_side_holds() {
+    fn an_exchange_tells_how_many_events_the_other_side_holds() {
         /// Meanwhile, a hook adds these to the log.
         struct Slow<'a>(&'a Store, Fake, Vec<String>);
         impl Transport for Slow<'_> {
@@ -1134,29 +1133,12 @@ mod tests {
             super::exchange(&store, &mut slow, &go_on, &mut Incoming::default()).unwrap()
         };
         assert_eq!(exchange(&[]), (Outgoing::Empty, Some(0)));
-        // A last line that is still arriving is not sent.
-        let whole = (one.len() + two.len()) as u64;
-        let sent = exchange(&[&one, &two, "{\"device"]);
-        assert_eq!(sent, (Outgoing::Sent, Some(whole)));
-        assert_eq!(exchange(&[]), (Outgoing::Unchanged, Some(whole)));
+        // Neither a damaged line nor one that is still arriving is sent.
+        let sent = exchange(&[&one, "damaged\n", &two, "damaged\n{\"device"]);
+        assert_eq!(sent, (Outgoing::Sent, Some(2)));
+        assert_eq!(exchange(&[]), (Outgoing::Unchanged, Some(2)));
         fs::remove_file(dir.path().join(format!("home/events/{own}.jsonl"))).unwrap();
         assert_eq!(exchange(&[&one]), (Outgoing::HeldBack, None));
-    }
-
-    #[test]
-    fn a_log_covers_a_copy_up_to_the_last_event_of_it() {
-        let [one, two, three] = ["1", "2", "3"].map(|id| line(OTHER, id));
-        let log = format!("garbage\n{one}more\n{two}{three}");
-        let renamed = |text: &str| text.replace("old-host.local", "a longer name");
-        let end = log.len() - three.len();
-        for (copy, expected) in [
-            (String::new(), Some(0)),
-            (renamed(&format!("{one}{two}")), Some(end)),
-            (format!("{one}{two}{three}"), Some(log.len())),
-            (format!("{one}{three}"), None),
-        ] {
-            assert_eq!(covered(log.as_bytes(), copy.as_bytes(), OTHER), expected);
-        }
     }
 
     #[test]
