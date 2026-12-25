@@ -40,7 +40,7 @@ An opened event carries the host, session and project of its bottle. Its device 
 
 `buddy rename NAME` gives it another name, on every device that holds the event. The [latest rename](decisions/011-identity-from-the-event-logs.md#later-changes) counts. The species, the ID and the level stay. If it has that name already, or there is no Buddy or part of the logs cannot be read, nothing is written, and in the last two cases the command fails. Afterwards it reads the logs again, and says so if another name counts instead. A `buddy frames` that runs sends the new name after its next look at the logs. The live view of `buddy watch` shows no name.
 
-`buddy status` prints who it is and writes nothing either. It names every log it [cannot read](#what-cannot-be-read), answers from the rest, and then ends with exit code 1. Without a Buddy, it says how to hatch one, or how to get back what this device's log has lost. `buddy status --json` writes one JSON object to stdout:
+`buddy status` prints who it is and writes nothing either. It names every log it [cannot read](#what-cannot-be-read), answers from the rest, and then ends with exit code 1. Without a Buddy, it says how to hatch one, or how to get back what this device's log has lost. For 30 days, it names each other device whose [log was rewritten](sync.md#a-log-that-was-rewritten). `buddy status --json` writes one JSON object to stdout:
 
 | Field | Meaning |
 | --- | --- |
@@ -49,6 +49,7 @@ An opened event carries the host, session and project of its bottle. Its device 
 | `level`, `xp` | Those of [`buddy level`](progression.md#the-command) |
 | `own_pet` | Only if `pets/` in the data directory holds a folder. `drawn` is the ID of [your own pet](agent-integration.md#your-own-pet) that views draw if nothing is chosen, or `null` for a species. `why_not` then says why, else it is `null`. |
 | `lost_events` | Only if this device's log [lacks events](sync.md#a-log-that-lost-something) that the sync repository holds, as far as the last sync recorded, and then `true`. The exit code does not change. |
+| `rewritten_logs` | Only if a [log of another device was rewritten](sync.md#a-log-that-was-rewritten), also longer than 30 days ago. One entry per finding, the oldest first: `device` is the ID, `name` the name in the new log or else the ID, `noticed_at` the time in milliseconds since the Unix epoch, and `gone`, `changed`, `moved` and `inserted` are numbers of events. The exit code does not change. |
 | `gaps` | Only if part of the logs cannot be read, and then the exit code is 1. One entry per log: `log` is the name of the file, or `null` for the whole folder, and `reason` says why. `damaged_lines` is their number, if the rest of the file could be read. |
 
 `buddy watch` and `buddy frames` draw its species unless `--species` names another or [a pet of the user's own](agent-integration.md#your-own-pet) takes its place. [The mod](agent-integration.md#inside-claude-code) follows them.

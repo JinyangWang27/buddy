@@ -95,10 +95,11 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 - Which windows have a strip
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
 - The device's ID and name, and the pets you put there
+- Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): the ID and name of the device, when it was noticed, and how many events differ
 - After `buddy sync restore`, this device's log from before it
 - Empty files that serve as locks and switches
 
-**Planned, not stored today** [Honest XP](progression.md#what-would-be-stored-in-addition) would add a file on this device, and [skills](skills.md#planned--learning) would add to both lists. The IDs of learned skills, your own included, would go to your sync repository.
+**Planned, not stored today** [Skills](skills.md#planned--learning) would add to both lists. The IDs of learned skills, your own included, would go to your sync repository.
 
 **Never stored** The host name, the full path of a project, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 

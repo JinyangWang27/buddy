@@ -110,7 +110,7 @@ They go by [what the last sync recorded](sync.md#a-log-that-lost-something) and 
 
 Without sync, or for events that were never sent, only a backup of your own helps.
 
-If you do want the shorter log, there is no command for it. Delete this device's branch `device/<ID>` in the repository, with the ID from the file `device-id`. The next sync then sends the log as it is.
+If you do want the shorter log, there is no command for it. Delete this device's branch `device/<ID>` in the repository, with the ID from the file `device-id`. The next sync then sends the log as it is. Your other devices take it in, and [`buddy status` there says](sync.md#a-log-that-was-rewritten) for 30 days that it was rewritten.
 
 ## Sync fails
 

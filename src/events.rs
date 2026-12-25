@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub const SCHEMA: u32 = 1;
 
 const MINUTE: u64 = 60_000;
+pub const DAY: u64 = 24 * 60 * MINUTE;
 /// A session that keeps working records it again after this long.
 pub const HEARTBEAT: u64 = MINUTE;
 /// Without an event for this long, a working session no longer counts as working.
@@ -175,6 +176,15 @@ pub fn ago(age: u64) -> String {
         0 => "just now".into(),
         minutes @ 1..60 => format!("{minutes}m ago"),
         minutes => format!("{}h ago", minutes / 60),
+    }
+}
+
+/// The same for what can be years old.
+pub fn days_ago(age: u64) -> String {
+    match age / DAY {
+        0 => ago(age),
+        1 => "1 day ago".into(),
+        days => format!("{days} days ago"),
     }
 }
 

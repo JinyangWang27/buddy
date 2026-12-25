@@ -147,7 +147,7 @@ Keep the repository private. A copy of the event log goes there: what each sessi
 
 ## What comes next
 
-Planned are a check that notices edited logs, skills that do work for your agent, and mastery of them. None of this exists yet, see the [roadmap](docs/roadmap.md).
+Planned are skills that do work for your agent, and mastery of them. None of this exists yet, see the [roadmap](docs/roadmap.md).
 
 ## Documentation
 

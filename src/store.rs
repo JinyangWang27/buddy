@@ -376,13 +376,20 @@ impl Store {
         Ok(log.unwrap_or_default())
     }
 
-    /// Replaces the log of another device with a copy that arrived. Returns whether it differed. One that
-    /// cannot be read is replaced too, because it is only an older copy. The caller checks the ID with
-    /// `is_canonical_id` and holds the lock from `lock_sync`.
-    pub fn replace_log(&self, device: &str, log: &[u8]) -> io::Result<bool> {
+    /// Replaces the log of another device with a copy that arrived. Returns whether it differed. If so,
+    /// `compare` gets the old one before that. One that cannot be read is replaced too, because it is only an
+    /// older copy. The caller checks the ID with `is_canonical_id` and holds the lock from `lock_sync`.
+    pub fn replace_log(
+        &self,
+        device: &str,
+        log: &[u8],
+        compare: impl FnOnce(&[u8]),
+    ) -> io::Result<bool> {
         let old = self.read_log(device);
-        if old.as_ref().is_ok_and(|old| old == log) {
-            return Ok(false);
+        match &old {
+            Ok(old) if old == log => return Ok(false),
+            Ok(old) => compare(old),
+            Err(_) => {}
         }
         // Readers skip hidden files, and see the old log or the new one, never a part.
         let draft = self.events().join(format!(".{device}.new"));
@@ -530,6 +537,20 @@ impl Store {
 
     pub fn forget_sync_status(&self) -> io::Result<()> {
         remove_if_any(fs::remove_file(self.sync_status_file()))
+    }
+
+    fn rewritten_logs_file(&self) -> PathBuf {
+        self.home.join("rewritten-logs.json")
+    }
+
+    /// What `set_rewritten_logs` kept, if anything.
+    pub fn rewritten_logs(&self) -> io::Result<Option<Vec<u8>>> {
+        read_if_any(&self.rewritten_logs_file())
+    }
+
+    /// Remembers which logs of other devices changed their past. This does not depend on the setup of sync.
+    pub fn set_rewritten_logs(&self, findings: &[u8]) -> io::Result<()> {
+        self.replace_private(&self.rewritten_logs_file(), findings)
     }
 
     fn sync_request(&self) -> PathBuf {

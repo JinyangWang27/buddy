@@ -133,6 +133,34 @@ buddy sync: the repository holds events of this device that its log here lacks. 
 
 `buddy sync restore` puts the log together again: first every event of the copy, as it is there, then those that only this device has, in their order. An event that both have but that differs counts as in the copy. Like any sync, it refuses a repository with too many devices and a copy that is too large or cannot be read, and then the log stays as it was. The log from before is kept as `log-before-restore.jsonl` in the data directory, until the next time. Agents can go on working meanwhile, and [no event they record gets lost](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). Then it syncs, and the whole log is sent. If you stop it, for example with Ctrl-C, the log is as it was or fully restored, and it says which. [Decision 014](decisions/014-a-sent-log-only-grows.md) gives the reasons.
 
+### A log that was rewritten
+
+When the log of another device arrives, Buddy checks that it begins with every event of the copy from before. The [comparison](decisions/014-a-sent-log-only-grows.md) is the one that is made before a log is sent. If it does not, `buddy status` says so for 30 days:
+
+```text
+The log of laptop no longer begins with the events this device had seen, noticed 3 days ago: 2 events gone, 1 changed
+If you did not do that yourself, update Buddy on that device and check who can write to the sync repository.
+```
+
+**Nothing is held back.** The new log is taken in, its events count, and the exit codes stay. The older version is not kept. Buddy cannot know which one is true.
+
+| It counts events that are | Meaning |
+| --- | --- |
+| `gone` | Not in the new log |
+| `changed` | There, but they say something else |
+| `moved` | There, but in another order |
+| `inserted` | New, and among the old ones instead of after them |
+
+A current Buddy never sends such a log. So something got around it:
+
+- **You did it**, for example to [keep a shorter log](recovery.md#a-log-cannot-be-read): the branch of that device was deleted, and then it sent a log that lacks something. Then there is nothing to do.
+- **An old Buddy runs on that device**, from before it compared logs. It replaces the copy also after a loss. [Update it](recovery.md#update).
+- **The repository went back** to an older state. The next sync of that device brings its events back, and that is not reported again.
+- **Somebody wrote the branch by hand.** Check who may write to the repository. If the log on that device is still right, delete its branch `device/<ID>` in the repository. The next sync there sends the whole log again. That is reported once more, because it differs from the rewritten one.
+- **The copy on this device was edited**, in `events/`. The log that arrived has already replaced it.
+
+`buddy status --json` has the ID of the device, for example if two have the same name, and keeps the findings [after the 30 days](domain-model.md#the-buddy). A new device name, a restore, a damaged line and the like [are not reported](progression.md#another-device-as-a-witness). The device that the log belongs to does not learn of it, only those that receive it.
+
 ## The git transport
 
 Each device has one branch, `device/<device-id>`. It holds one file, `events.jsonl`, in a single commit without a parent. Every send replaces that commit. The push names the commit it replaces (`--force-with-lease`), which is the one whose log was compared. If the branch has changed meanwhile, git refuses, and the next sync compares again. Decisions [007](decisions/007-sync-transports.md) and [014](decisions/014-a-sent-log-only-grows.md) give the reasons.
@@ -163,7 +191,7 @@ Each device has one branch, `device/<device-id>`. It holds one file, `events.jso
 - **Clock skew** Freshness compares the writer's time with the local clock. A device that runs ahead keeps its bottles too long, and one that runs behind loses them early. Sessions that work or wait on the device that runs ahead also count for too long, and while they count, the Buddy does not [nap](domain-model.md#napping). How much skew is common?
 - **Growth and compaction** Logs only grow, `buddy watch` reads them completely at start, and every changed log is sent as a whole. At 32 MiB, a device can no longer send. A device may only rewrite its own file, and other devices must accept the shorter one. IDs of opened bottles must survive as long as the bottles. The counts behind the [level](progression.md#what-follows-from-this) must be carried forward.
 - **Growth of the local repository** Every replaced commit leaves its objects in `sync/git` until git cleans up by itself. Running `buddy sync git <URL>` again starts it afresh. Is that enough now that every event can cause a sync? The remote keeps replaced commits for as long as its provider decides, so old events do not vanish at once.
-- **A remote that goes back** Buddy takes what the branch holds. A remote that returns to an older state, by accident or on purpose, makes the received log shorter and can bring back opened bottles until that device syncs again. That device sends its whole log again, because it extends the older copy. Should a reader notice?
+- **A remote that goes back** Buddy takes what the branch holds. A remote that returns to an older state, by accident or on purpose, makes the received log shorter and can bring back opened bottles until that device syncs again. That device sends its whole log again, because it extends the older copy. A reader [notices and says so](#a-log-that-was-rewritten), but takes the older state all the same. Should it keep the longer log until then?
 - **Identity** Answered. A second device adopts the Buddy by syncing, because the earliest hatch in all logs [is the Buddy](decisions/011-identity-from-the-event-logs.md). If both hatched one before their first sync, they agree on the earlier one after it.
 - **Copied devices** A machine restored from a backup of another starts with the same device ID. Since [a log is compared before it is sent](#a-log-that-lost-something), they no longer overwrite each other. The one that syncs later is told that its log lacks something. `buddy sync restore` gives it the events of both, but then the other one lacks some. One of them has to [start over](recovery.md#start-over). Buddy cannot tell this case from a loss.
 - **Forged device IDs** Answered in part. A log that arrives through a transport cannot hold events of another device, and cannot replace this device's own log, unless the user runs `buddy sync restore`. But whoever may write to the repository can still write the branch of any other device, because events are not signed. They can also open any bottle, replace the Buddy with an earlier hatch, rename it, or reuse an event ID so that one of the two events is ignored. Files put into `events/` by other means are not checked. An event with this device's ID there can only select a [pane this device recorded](agent-integration.md#jump-to-the-pane), and only when the user opens a bottle.
