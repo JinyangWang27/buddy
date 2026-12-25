@@ -69,6 +69,16 @@ Its other lines come from what could be read. Do not worry if they name no Buddy
 
 **A file that cannot be opened** needs your permission to read it. Give yourself access again, and everything is back. If it is the log of another device, the next sync does that by replacing it.
 
+**The logs are behind a link that leads nowhere.** That happens if the data directory or `events/` is a link to a disk that is not connected:
+
+```text
+buddy status: incomplete, cannot read the event logs: the link "/…/buddy" leads to something that is not there, such as a disk that is not connected
+```
+
+Connect the disk, and everything is back. An open view goes on by itself. Until then, `buddy hatch`, `buddy sync` and the like refuse. What your agents do meanwhile is not recorded, because Buddy never creates a second history in its place. If the disk will not come back, remove the link. Then Buddy starts anew, and [`buddy sync restore`](#a-log-cannot-be-read) brings back what was sent, if you sync and `device-id` and `sync.json` are still there.
+
+Buddy can only tell this from a link. If `BUDDY_HOME` names a folder on the disk itself, a missing disk looks like a new start.
+
 **A damaged line** is no event any more, for example after an edit or a fault of the disk. A line that merely stops too early is not reported: a crash [interrupted the write](domain-model.md#interrupted-writes) of that one event, and there is nothing to do. Every line stands for itself, so all others still count. Close your agent sessions, make a copy of the file, and delete the line in a text editor that keeps the others as they are. Then Buddy is quiet again. If that line had already been sent, `buddy sync` notices that it is missing, and `buddy sync restore` brings it back, see below. That also takes out the damaged lines.
 
 **If the whole file holds something else**, put a backup in its place, or move the file away. If it is the log of another device, the next sync brings it back. If it is this device's own, whose name is in the file `device-id`, read on.

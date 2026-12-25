@@ -18,8 +18,8 @@ use uuid::Uuid;
 use crate::clock::TimeOfDay;
 use crate::events::{Event, Logs, OwnDevice};
 use crate::files::{
-    Access, close_to_others, create_private, create_private_dir, for_user_only, private_dir,
-    read_if_any, remove_if_any, replace_file,
+    Access, close_to_others, create_private, create_private_dir, dead_link, for_user_only,
+    private_dir, read_if_any, remove_if_any, replace_file,
 };
 use crate::journal::{Days, PAST};
 use crate::names::parse_name;
@@ -1003,6 +1003,11 @@ impl Reader {
     pub fn poll(&mut self) -> bool {
         self.gaps.clear();
         let entries = fs::read_dir(&self.dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+        let entries = entries.map_err(|e| match e.kind() {
+            // Not there yet, unless it is behind a link that leads nowhere.
+            ErrorKind::NotFound => dead_link(&self.dir).unwrap_or(e),
+            _ => e,
+        });
         let paths = match entries {
             Ok(entries) => entries.into_iter().map(|e| e.path()).collect(),
             Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
@@ -1447,6 +1452,29 @@ mod tests {
             assert!(!reader.poll());
             assert_eq!((bottles(&reader).len(), reader.gaps().len()), (2, 0));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reader_keeps_what_it_knows_while_a_disk_is_away() {
+        let (dir, store) = store();
+        let (disk, away) = (dir.path().join("disk"), dir.path().join("away"));
+        fs::create_dir(&disk).unwrap();
+        fs::create_dir_all(&store.home).unwrap();
+        std::os::unix::fs::symlink(&disk, store.events()).unwrap();
+        fs::write(store.log("a"), line(&event("a", "1", Kind::Working))).unwrap();
+        let mut reader = store.reader();
+        assert!(reader.poll() && reader.gaps().is_empty());
+        fs::rename(&disk, &away).unwrap();
+        assert!(!reader.poll());
+        assert_eq!((reader.logs()["a"].len(), reader.gaps().len()), (1, 1));
+        assert!(reader.gaps()[0].is_of_all_logs());
+        fs::rename(&away, &disk).unwrap();
+        assert!(!reader.poll() && reader.gaps().is_empty());
+        // Without the link, there is nothing.
+        fs::remove_file(store.events()).unwrap();
+        assert!(reader.poll() && reader.gaps().is_empty());
+        assert!(reader.logs().is_empty());
     }
 
     #[test]
