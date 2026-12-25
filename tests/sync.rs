@@ -2491,6 +2491,49 @@ fn the_same_address_again_does_not_forget_a_loss_if_the_repository_cannot_be_rea
     assert!(a.ok(&["status"]).starts_with("Momo the sprout"));
 }
 
+/// Whatever a setup that ends halfway leaves behind, the record says nothing about another repository, and what it
+/// says about this one stays.
+#[test]
+fn a_setup_that_ends_halfway_loses_no_loss_and_invents_none() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("web");
+    a.set_up();
+    fs::write(a.log_path(&a.id()), "").unwrap();
+    assert!(a.why().contains(LACKS));
+    let [record, setup] = ["sync-status.json", "sync.json"].map(|name| a.home.join(name));
+    let [known, first] = [&record, &setup].map(|path| fs::read(path).unwrap());
+    let loss = json!(["lacks", true, 1, 0, 0, 0]);
+    let second = world.repository("second.git");
+    let (same, second) = (world.remote(), second.to_str().unwrap().to_string());
+    // The draft has no place.
+    for (path, address) in [(&record, same.to_str().unwrap()), (&setup, &second)] {
+        let draft = path.with_extension("json.new");
+        fs::create_dir(&draft).unwrap();
+        a.fails(&["sync", "git", address]);
+        assert_eq!(fs::read(&record).unwrap(), known);
+        assert_eq!(fs::read(&setup).unwrap(), first);
+        assert_eq!(a.difference(), loss);
+        fs::remove_dir(&draft).unwrap();
+    }
+    // The other address is there, and the record of the first one still is too.
+    a.ok(&["sync", "git", &second]);
+    let other = fs::read(&setup).unwrap();
+    fs::write(&record, &known).unwrap();
+    assert_eq!(a.difference(), Value::Null);
+    assert!(
+        !String::from_utf8(a.run(&["sync", "status"]).stdout)
+            .unwrap()
+            .contains("not sent")
+    );
+    fs::write(&setup, &first).unwrap();
+    assert_eq!(a.difference(), loss);
+    fs::write(&setup, &other).unwrap();
+    // Nor is it taken for that of the same address then.
+    a.ok(&["sync", "git", &second]);
+    assert_eq!(a.difference(), Value::Null);
+}
+
 #[test]
 fn the_same_address_again_does_not_forget_whose_copy_it_is() {
     let world = World::new();

@@ -276,7 +276,7 @@ fn exchange(
         // Whoever wrote it, this log has all of it.
         status.mark = mark;
     } else {
-        status.saw(Seen::of(&[], &own), None);
+        status.saw(Seen::of_copy(&[], &own), None);
     }
     (status.is_held_back, status.held) = (false, None);
     // Either that was the one on its way, or it never arrived.
@@ -453,13 +453,14 @@ struct Hashes {
 }
 
 impl Hashes {
-    /// Every sync and every status may need them, so each line is parsed once and not kept.
-    fn of(log: &[u8], own: &str) -> Self {
-        // What is sent of a line, readers may understand although they do not understand the line here.
-        let is_understood = |line: &[u8]| {
-            is_understood(line)
-                || outgoing_copy(line, own, "-").is_ok_and(|line| is_understood(&line))
-        };
+    /// Every sync and every status may need them, so each line is parsed once and not kept. `is_copy` is whether
+    /// `log` comes from the other side, where anybody may have written it.
+    fn of(log: &[u8], own: &str, is_copy: bool) -> Self {
+        let is_sent_understood =
+            |line: &[u8]| outgoing_copy(line, own, "-").is_ok_and(|line| is_understood(&line));
+        // Of the log here, what counts is what would be sent of a line.
+        let is_understood =
+            |line: &[u8]| is_understood(line) || !is_copy && is_sent_understood(line);
         let (mut lines, mut events) = (Vec::new(), HashMap::new());
         for (place, (line, fields)) in lines_of(log, own).enumerate() {
             let hash = Hash::of_content(&fields);
@@ -478,7 +479,18 @@ impl Hashes {
         }
         let mut places: Vec<_> = events.into_values().map(|event| event.place).collect();
         places.sort_unstable();
-        let events = places.into_iter().map(|place| lines[place]).collect();
+        let mut events: Vec<_> = places.iter().map(|&place| lines[place]).collect();
+        if is_copy {
+            let mut lines = lines_of(log, own).map(|(line, _)| line).enumerate();
+            for (event, &place) in events.iter_mut().zip(&places) {
+                let line = lines.find(|&(other, _)| other == place);
+                let is_as_sent = |(_, line)| is_understood(line) == is_sent_understood(line);
+                // `rewritten` finds that this one has changed, although it says the same.
+                if !line.is_some_and(is_as_sent) {
+                    *event = !*event;
+                }
+            }
+        }
         Self { lines, events }
     }
 }
@@ -491,10 +503,17 @@ struct Seen {
 
 impl Seen {
     fn of(log: &[u8], own: &str) -> Self {
-        let Hashes { lines, events } = Hashes::of(log, own);
+        Self::from(&Hashes::of(log, own, false))
+    }
+
+    fn of_copy(copy: &[u8], own: &str) -> Self {
+        Self::from(&Hashes::of(copy, own, true))
+    }
+
+    fn from(Hashes { lines, events }: &Hashes) -> Self {
         Self {
-            lines: Print::of(&lines),
-            events: Print::of(&events),
+            lines: Print::of(lines),
+            events: Print::of(events),
         }
     }
 }
@@ -794,11 +813,15 @@ pub fn use_git(store: &Store, url: &str) -> io::Result<()> {
     let setup = serde_json::to_vec(&Setup::Git { url })?;
     // First what was fetched, so that it can never be taken for the new repository's.
     store.clear_sync_folder()?;
-    store.forget_sync_status()?;
-    if let Some(known) = known {
+    // Whoever looks meanwhile finds the old record or the new one, also if this is interrupted.
+    if let Some(known) = &known {
         known.save(store)?;
     }
     store.set_sync_setup(&setup)?;
+    if known.is_none() {
+        // It does not count any more, but it may come from a version that did not note the address.
+        store.forget_sync_status()?;
+    }
     run_locked(store, lock, &cancelled_by_signals()?, true)
 }
 
@@ -873,7 +896,10 @@ pub fn held_back(store: &Store) -> Option<HeldBack> {
     if !store.has_sync_setup() {
         return None;
     }
-    let status = Status::load(store);
+    held_back_by(&Status::load(store), store)
+}
+
+fn held_back_by(status: &Status, store: &Store) -> Option<HeldBack> {
     let Some(own) = store.known_device() else {
         // Its log may be whole, but nobody can tell which one it is.
         return status.knows_any().then_some(HeldBack::unknown(None));
@@ -1020,6 +1046,9 @@ struct Status {
     failed: Option<u64>,
     /// Why it did, in one line.
     error: Option<String>,
+    /// A hash of the address that all this is about, without a login. With another one in `sync.json`, nothing here counts, so
+    /// setting up another repository is one step. Missing in the record of an earlier version, like `device`.
+    address: Option<u64>,
     /// The ID of the device that everything below down to `sending` is about. Missing in the record of an
     /// earlier version, which is taken for one of the device that reads it, as that version did.
     device: Option<String>,
@@ -1072,7 +1101,7 @@ enum Step {
 
 impl Status {
     /// A damaged record counts as none, and the next attempt replaces it. What it says about the log of another
-    /// ID than this device has now is left out. Without any ID it stays, because then that is what to tell.
+    /// ID than this device has now is left out, and all that it says about another address. Without any ID it stays, because then that is what to tell.
     fn load(store: &Store) -> Self {
         let text = store.sync_status().ok().flatten();
         let mut status: Self = text
@@ -1081,7 +1110,16 @@ impl Status {
         if status.prints != PRINTS {
             // What is left says as much as the record of an earlier version, and whose copy it was.
             (status.seen, status.seen_in, status.on_its_way) = (None, None, None);
+            status.address = None;
             status.held = status.held.map(|held| Held { log: None, ..held });
+        }
+        if let Ok(Setup::Git { url }) = Setup::load(store) {
+            let mut hash = Hash::new();
+            hash.add_text(&git::without_login(&url));
+            if status.address.is_some_and(|address| address != hash.0) {
+                status = Self::default();
+            }
+            status.address = Some(hash.0);
         }
         if let Some(own) = store.known_device() {
             status.belong_to(&own);
@@ -1142,42 +1180,36 @@ impl Status {
     /// What the next comparison would find with this log, if the other side is as it was last seen. It says no
     /// more than is certain.
     fn held_back(&self, log: &[u8], own: &str) -> Option<HeldBack> {
-        let Hashes { lines, events } = Hashes::of(log, own);
+        let Hashes { lines, events } = Hashes::of(log, own, false);
         let unknown = HeldBack::unknown(self.is_copy_own());
-        let lacks = HeldBack {
-            kind: Kind::Lacks,
-            ..unknown
-        };
         let Some(seen) = self.seen else {
             // The record of an earlier version. An edit does not show in it, nor whose log it is about, nor
             // whether the lines that are gone only repeated an event.
             let is_shorter = (lines.len() as u64) < self.sent;
             return (self.is_held_back || is_shorter).then_some(unknown);
         };
-        if !seen.events.begins(&events) {
-            let is_same = |held: &Held| held.log == Some(Print::of(&lines));
-            let held = self.held.filter(is_same);
-            return Some(match held {
-                Some(held) => HeldBack {
-                    difference: held.difference,
-                    is_copy_own: held.is_copy_own,
-                    kind: held.kind,
-                },
-                None if (events.len() as u64) < seen.events.count => lacks,
-                None => unknown,
+        // It may have arrived, and then this log would lack or change some of it.
+        let is_sent_here = self.on_its_way.is_none_or(|sent| sent.lines.begins(&lines));
+        // This is what `extends` asks for, so nothing else counts then. A new line can still change which one
+        // stands for an event, if readers do not understand the first.
+        if seen.lines.begins(&lines) {
+            return (!is_sent_here).then_some(unknown);
+        }
+        if let Some(held) = self.held
+            && held.log == Some(Print::of(&lines))
+        {
+            return Some(HeldBack {
+                difference: held.difference,
+                is_copy_own: held.is_copy_own,
+                kind: held.kind,
             });
         }
-        // It may have arrived, and then this log would lack or change some of it.
-        if self
-            .on_its_way
-            .is_some_and(|sent| !sent.lines.begins(&lines))
-        {
-            return Some(unknown);
-        }
-        (!seen.lines.begins(&lines)).then_some(HeldBack {
-            kind: Kind::Repeats,
-            ..unknown
-        })
+        let kind = match seen.events.begins(&events) {
+            true if is_sent_here => Kind::Repeats,
+            false if (events.len() as u64) < seen.events.count => Kind::Lacks,
+            _ => Kind::Unknown,
+        };
+        Some(HeldBack { kind, ..unknown })
     }
 
     /// Remembers why `log` was not sent.
@@ -1206,7 +1238,7 @@ impl Status {
             Some(seen) if mark.is_some() && self.seen_in.as_ref() == mark => {
                 self.saw(seen, mark.cloned());
             }
-            _ => self.saw(Seen::of(copy, own), mark.cloned()),
+            _ => self.saw(Seen::of_copy(copy, own), mark.cloned()),
         }
     }
 
@@ -1360,7 +1392,8 @@ pub fn status(store: &Store) -> io::Result<bool> {
     let now = store::now();
     let own = store.known_device();
     // Only after a comparison that failed is there anything to look up in the log.
-    let why = status.is_held_back.then(|| held_back(store)).flatten();
+    let why = status.is_held_back.then(|| held_back_by(&status, store));
+    let why = why.flatten();
     let mut text = status.text(&git::without_login(&url), own.as_deref(), why, now);
     // This is no fault of the sync, so it does not count for the answer.
     if let Some(hint) = witness::hint(&witness::findings(store), now) {
@@ -2220,10 +2253,11 @@ mod tests {
     /// what was true.
     #[test]
     fn between_two_syncs_nothing_untrue_is_said_about_the_log() {
-        const CHANGES: [&str; 14] = [
+        const CHANGES: [&str; 15] = [
             "nothing",
             "event added",
             "last of the copy put at the end",
+            "unreadable event added readably",
             "last line gone",
             "first line gone",
             "gone and added",
@@ -2238,37 +2272,50 @@ mod tests {
         ];
         // Nothing (.), lacks (L), differs (D), repeats (R) or unknown (?), then the number of events that differ
         // if it is named, and ! if the copy is not from here.
-        const TABLE: [(&str, &str); 24] = [
-            ("sent", ". . . L L ? R . ? ? . L ? ."),
-            ("sent with a repeat", ". . . L R ? R R ? R . L ? ."),
-            ("lacks", "L1 ? . L L L L L1 L L . L ? ."),
-            ("lacks two", "L2 L L L L L L L2 L2 L2 . L ? ."),
-            ("lacks all", "L3 L L L3 L3 L L3 L3 L3 L3 . L3 ? ."),
-            ("set up again, failed", "L2 L L L L L L L2 L2 L2 . L ? ."),
-            ("other prints", ". . . ? ? . . . . . . ? ? ."),
-            ("differs", "D1 ? ? L L ? ? D1 ? ? . L ? ."),
-            ("repeats here", "R R R L . ? R . ? . . L ? ."),
+        const TABLE: [(&str, &str); 25] = [
+            ("sent", ". . . . L L ? R . ? ? . L ? ."),
+            ("sent with a repeat", ". . . . L R ? R R ? R . L ? ."),
+            ("lacks", "L1 ? . L L L L L L1 L L . L ? ."),
+            ("lacks two", "L2 L L L L L L L L2 L2 L2 . L ? ."),
+            ("lacks all", "L3 L L L L3 L3 L L3 L3 L3 L3 . L3 ? ."),
+            ("set up again, failed", "L2 L L L L L L L L2 L2 L2 . L ? ."),
+            ("other prints", ". . . . ? ? . . . . . . ? ? ."),
+            ("differs", "D1 ? ? ? L L ? ? D1 ? ? . L ? ."),
+            ("repeats here", "R R R ? L . ? R . ? . . L ? ."),
             (
                 "repeats there, with a repeat",
-                "R R R L L ? . R ? ? . L ? .",
+                "R R R ? L L ? . R ? ? . L ? .",
             ),
-            ("foreign, more", "L1! ?! . L! L! L! L! L1! L! L! . L! ? ."),
-            ("foreign, other", "D1! ?! ?! L! L! ?! ?! D1! ?! ?! . L! ? ."),
-            ("foreign, repeats", "R! R! R! L! L! ?! . R! ?! ?! . L! ? ."),
-            ("failed before", ". . . L L ? R . ? ? . L ? ."),
-            ("failed before, lacks", "L1 ? . L L L L L1 L L . L ? ."),
-            ("failed after, not arrived", ". . . ? ? ? ? . ? ? ? L ? ."),
-            ("failed after, arrived", ". . . ? ? ? ? . ? ? . L ? ."),
-            ("failed after a repair", ". . . ? ? ? ? . ? ? ? L ? ."),
+            (
+                "foreign, more",
+                "L1! ?! . L! L! L! L! L! L1! L! L! . L! ? .",
+            ),
+            (
+                "foreign, other",
+                "D1! ?! ?! ?! L! L! ?! ?! D1! ?! ?! . L! ? .",
+            ),
+            (
+                "foreign, no name",
+                "D1! ?! ?! ?! L! L! ?! ?! D1! ?! ?! . L! ? .",
+            ),
+            (
+                "foreign, repeats",
+                "R! R! R! ?! L! L! ?! . R! ?! ?! . L! ? .",
+            ),
+            ("failed before", ". . . . L L ? R . ? ? . L ? ."),
+            ("failed before, lacks", "L1 ? . L L L L L L1 L L . L ? ."),
+            ("failed after, not arrived", ". . . . ? ? ? ? . ? ? ? L ? ."),
+            ("failed after, arrived", ". . . . ? ? ? ? . ? ? . L ? ."),
+            ("failed after a repair", ". . . . ? ? ? ? . ? ? ? L ? ."),
             (
                 "branch deleted, failed after",
-                ". . . ? ? ? ? . ? ? ? ? ? .",
+                ". . . . ? ? ? ? . ? ? ? ? ? .",
             ),
-            ("restored", ". . . L L ? R . ? ? . L ? ."),
-            ("no record", ". . . . . . . . . . . . . ."),
-            ("old", ". . . ? ? . . . . . . ? ? ?"),
-            ("old, with a repeat", ". . . ? ? . . ? . . . ? ? ?"),
-            ("old, lacks", "? ? ? ? ? ? ? ? ? ? ? ? ? ?"),
+            ("restored", ". . . . L L ? R . ? ? . L ? ."),
+            ("no record", ". . . . . . . . . . . . . . ."),
+            ("old", ". . . . ? ? . . . . . . ? ? ?"),
+            ("old, with a repeat", ". . . . ? ? . . ? . . . ? ? ?"),
+            ("old, lacks", "? ? ? ? ? ? ? ? ? ? ? ? ? ? ?"),
         ];
         let [one, two, three, late, forged] =
             ["1", "2", "3", "late", "forged"].map(|id| line(OTHER, id));
@@ -2365,6 +2412,16 @@ mod tests {
                         forge(&mut fake, &edit(&whole));
                         sync(&mut fake).unwrap();
                     }
+                    // It says the same as the one here, but readers skip it.
+                    "foreign, no name" => {
+                        let start = event("0");
+                        put(&format!("{start}{whole}"));
+                        let nameless = start.replace("\"device_label\":\"desk\",", "");
+                        assert_ne!(nameless, start);
+                        let there = [nameless.into_bytes(), copy(&twice)].concat();
+                        fake.copies.insert(OTHER.into(), there);
+                        sync(&mut fake).unwrap();
+                    }
                     "foreign, repeats" => {
                         forge(&mut fake, &twice);
                         sync(&mut fake).unwrap();
@@ -2438,6 +2495,8 @@ mod tests {
                 match change {
                     "nothing" => {}
                     "event added" => put(&format!("{log}{}", line(OTHER, "new"))),
+                    // `line` writes none that readers understand.
+                    "unreadable event added readably" => put(&format!("{log}{}", event("1"))),
                     "last of the copy put at the end" => {
                         let there = std::str::from_utf8(&there).unwrap();
                         let last = there.split_inclusive('\n').next_back().unwrap_or_default();
@@ -2492,6 +2551,9 @@ mod tests {
                     _ => None,
                 };
                 let place = format!("{state}, {change}: {said:?}, but {truth:?}");
+                // Only a record that cannot tell may doubt a log that will be sent.
+                let is_unsure = state.starts_with("old") || state.contains("failed after");
+                assert!(truth.is_some() || said.is_none() || is_unsure, "{place}");
                 let Some(said) = said else {
                     // Without any record, or only an old one, silence says nothing.
                     let is_known =
@@ -2526,6 +2588,74 @@ mod tests {
         let expected =
             TABLE.map(|(state, row)| (state, row.split_whitespace().collect::<Vec<_>>().join(" ")));
         assert_eq!(table, expected, "{table:#?}");
+    }
+
+    /// Every short log against every short copy, right after a comparison with it and after one of another log.
+    #[test]
+    fn a_checksum_never_says_more_than_a_comparison_would() {
+        let readable = event("1");
+        let nameless = readable.replace("\"device_label\":\"desk\",", "");
+        let lines = [
+            line(OTHER, "1"),
+            readable.clone(),
+            readable.replace("working", "finished"),
+            nameless,
+            event("2"),
+        ];
+        let mut logs = vec![String::new()];
+        for start in 0.. {
+            let Some(log) = logs.get(start).filter(|log| log.lines().count() < 3) else {
+                break;
+            };
+            let longer = lines.each_ref().map(|line| format!("{log}{line}"));
+            logs.extend(longer);
+        }
+        assert_eq!(logs.len(), 1 + 5 + 25 + 125);
+        let sent = |log: &String| outgoing_copy(log.as_bytes(), OTHER, "desk").unwrap();
+        let logs: Vec<_> = logs.iter().map(|log| (log.as_bytes(), sent(log))).collect();
+        for (there, _) in &logs {
+            let compare = |log: &[u8]| {
+                let is_held = !extends(log, there, OTHER);
+                is_held.then(|| {
+                    let difference = rewritten(log, there, OTHER);
+                    HeldBack {
+                        difference: difference.unwrap_or_default(),
+                        is_copy_own: None,
+                        kind: Kind::of(difference),
+                    }
+                })
+            };
+            let mut before = Status::default();
+            before.look_at(there, None, OTHER);
+            for (log, sent) in &logs {
+                let truth = compare(sent);
+                let place = || {
+                    let [log, there] = [log, there].map(|log| String::from_utf8_lossy(log));
+                    format!("{log}\nagainst\n{there}")
+                };
+                let mut after = before.clone();
+                if let Some(why) = truth {
+                    after.hold(why, sent, OTHER);
+                }
+                assert_eq!(after.held_back(log, OTHER), truth, "{}", place());
+                // Then `before` is what was found out about another log.
+                let said = before.held_back(log, OTHER);
+                assert_eq!(said.is_some(), truth.is_some(), "{}", place());
+                if let (Some(said), Some(truth)) = (said, truth) {
+                    let is_true = match said.kind {
+                        Kind::Lacks => truth.difference.gone > 0,
+                        Kind::Unknown => true,
+                        kind => kind == truth.kind,
+                    };
+                    assert!(is_true, "{said:?}, but {truth:?}: {}", place());
+                    assert_eq!(said.difference, Rewrite::default());
+                }
+                before = after;
+                if truth.is_none() {
+                    (before.is_held_back, before.held) = (false, None);
+                }
+            }
+        }
     }
 
     #[test]
