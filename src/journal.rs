@@ -52,7 +52,7 @@ pub enum Shell {
 pub struct Journal([u64; PAST + 1]);
 
 impl Journal {
-    /// Counts what earns XP as a finished turn. A turn belongs to the day on which it first said so, by the
+    /// Counts every finished turn, also one that earns no XP. A turn belongs to the day on which it first said so, by the
     /// clock of its device. One from tomorrow or later waits until then.
     pub fn fold(logs: &Logs, days: &Days) -> Self {
         let mut journal = Self::default();
@@ -163,6 +163,25 @@ mod tests {
                 assert_eq!(journal.castle(), 2);
             }
         }
+    }
+
+    /// The rules against farming are about XP. The beach remembers all work.
+    #[test]
+    fn a_turn_that_earns_nothing_counts_all_the_same() {
+        // 130 turns of one second in one session, and one whose beginning is not in the log.
+        let mut events = vec![event("a", "first", NOW, Kind::Finished)];
+        for n in 0..130 {
+            let at = NOW + n * 2_000;
+            events.push(event("a", &format!("{n}"), at, Kind::Working));
+            events.push(event("a", &format!("{n} end"), at + 1_000, Kind::Finished));
+        }
+        for event in &mut events {
+            event.session = "s".into();
+        }
+        let logs = Logs::from([("a".into(), events)]);
+        assert_eq!(crate::progression::Progress::fold(&logs).xp, 0);
+        let journal = Journal::fold(&logs, &Days::utc(NOW));
+        assert_eq!(journal, Journal::of([0, 0, 0, 0, 0, 0, 0, 131]));
     }
 
     #[test]

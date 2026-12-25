@@ -217,7 +217,7 @@ pub fn in_order(logs: &Logs) -> impl Iterator<Item = &Event> {
         .filter(move |event| seen.insert(event.id.as_str()))
 }
 
-/// The events with which a turn ended, for everything that counts work. An end that was reported twice, with
+/// The events with which a turn ended, whether it earns XP or not. An end that was reported twice, with
 /// nothing of its session in between, is there once, as the first of them.
 pub fn finishes(logs: &Logs) -> impl Iterator<Item = &Event> {
     let mut last = BTreeMap::new();
@@ -229,7 +229,7 @@ pub fn finishes(logs: &Logs) -> impl Iterator<Item = &Event> {
 }
 
 /// Whether a turn ends with an event of this kind, given the one before it in its session. The only rule about
-/// this. Both are of the kinds that say what a session does.
+/// this, for everything that counts turns. Both are of the kinds that say what a session does.
 pub fn ends_turn(previous: Option<&Kind>, kind: &Kind) -> bool {
     *kind == Kind::Finished && previous != Some(&Kind::Finished)
 }

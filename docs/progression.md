@@ -1,23 +1,23 @@
 # Progression
 
-A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming and edited logs](#planned--honest-xp) and [mastery](#planned--mastery) are planned.
+A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. A [guard against edited logs](#planned--honest-xp) and [mastery](#planned--mastery) are planned.
 
 XP is not stored anywhere. It is worked out from the [event logs](domain-model.md#events) each time. [Decision 010](decisions/010-xp-from-the-event-logs.md) gives the reasons.
 
 ## What earns XP
 
-This is rule set 1.
+This is rule set 2. [Rule set 1](#the-earlier-rule-set) had no limits.
 
 | What | Counted when | XP |
 | --- | --- | --- |
-| Turn finished | A session records `finished`, and its event before that is not `finished` too. So an end that is reported twice earns once. | 10 |
-| Request answered | A session records `needs_you`, and its next event is `working` or `finished`. If it is `ended`, nothing is earned. | 15 |
-| Bottle opened | An `opened` event names a `finished` or `needs_you` event in the logs. Each bottle counts once, however often and on whichever device it was opened. | 5 |
+| Turn finished | A session records `finished`, and its event before that is not `finished` too. So an end that is reported twice earns once. The turn also has to pass the [checks](#rule-set-2). | 10 |
+| Request answered | A session records `needs_you`, and its next event is `working` or `finished`. If it is `ended`, nothing is earned. There is a [limit for each day](#rule-set-2). | 15 |
+| Bottle opened | An `opened` event names a `finished` or `needs_you` event in the logs, and the turn or the answer that this stands for counted. Each of them counts one bottle, however often and on whichever device it was opened. | 5 |
 
 - `working` events earn nothing. Time and tokens carry no reward.
 - There is no penalty for being away.
 - An `opened` event is no step of the session it names. It never stands between two events of that session.
-- The order of a session's events is their position in the log of its device. Clocks play no part.
+- The order of a session's events is their position in the log of its device. The times in them decide only about the length of a turn and the day.
 - The [merge rules](decisions/004-event-logs.md#merge-rules) apply. An event that is read twice counts once.
 
 Buddy sees events, not reasons. So the counts are close, but not exact:
@@ -27,6 +27,53 @@ Buddy sees events, not reasons. So the counts are close, but not exact:
 - Interrupting Codex records `ended`. The turn earns nothing, and neither does a request that was waiting. Interrupting Claude Code records nothing, so a request that was waiting counts as answered with the next prompt.
 - Several requests in a row without an event between them count as one answer.
 - If something makes a session go on after its turn ended, such as a background subagent that calls a tool, its next `finished` counts as another turn.
+
+### Rule set 2
+
+These checks make XP harder to farm. [Decision 016](decisions/016-honest-xp.md) gives the reasons.
+
+| Rule | Value | What it stops |
+| --- | --- | --- |
+| A turn counts only if its beginning is in the log | — | A script that only reports ends |
+| A turn counts only if it took long enough | 5 seconds | Events fired by a script, and a fast loop of trivial turns. A prompt whose turn ends sooner earns nothing. |
+| Only so many turns of a session count in a day | 100 | One session in a loop |
+| Only so many turns and answers of a device count in a day | 300 turns and 100 answers | Many sessions in a loop |
+| A bottle counts only if the turn or the answer it stands for counted, and at most one bottle for each of them | — | A script that opens everything |
+
+- **The checks go in this order:** the beginning, the length, the limit of the session, the limit of the device. The first one that a turn fails is the reason that is shown.
+- **Only what counts uses up a limit.** A turn that is too short takes nothing from the 100 of its session, and one over the limit of its session takes nothing from the 300 of the device.
+- The values were checked against a log of real use. They may change, with a new [rule set number](#what-follows-from-this).
+- **The limits stop careless loops that go through the normal hook.** A script that waits five seconds still earns up to 6500 XP per device ID and day: 300 turns, 100 answers and 400 bottles.
+- **They do not stop somebody who writes logs or invents devices.** Each made-up device ID, each back-dated day and each fresh `BUDDY_HOME` whose log is then brought along has limits of its own. The planned [witness](#another-device-as-a-witness) is for logs that are changed after they were sent. New logs that are made up as a whole look honest, and on one's own devices nothing prevents them.
+- **The day of a turn** is that of its `finished`, and **the day of an answer** is that of the `working` or `finished` that follows the request. A bottle belongs to the day of its turn or answer, whenever it was opened.
+- If several `needs_you` in a row lead to one answer, they stand for the same answer, so only one of their bottles counts. The same goes for an end that was reported twice.
+- A day is a UTC day, taken from the time in the event. With local days, two devices in different time zones could get different totals, as they do in the [journal](domain-model.md#the-journal).
+- What comes first in the log of the device counts first. So the order in which logs are read plays no part.
+- **An event that does not count costs nothing beyond itself.**
+- A session belongs to one device. If another device goes on with it, that is a session of its own there, and a turn that began on the one and ended on the other has no beginning.
+- The [journal](domain-model.md#the-journal) counts every finished turn, also one that earns nothing.
+
+**What times cost.** A device whose clock jumps can lose a turn or put it on another day, and setting the clock forward gives a fresh limit. All devices still agree, because the time stands in the event. If a turn seems to end before it began, its length is unknown and it counts. Only times of one device are ever compared with each other.
+
+### The earlier rule set
+
+Rule set 1 counted every turn that finished, also without its beginning, every answer, and every opened bottle, without a limit. The XP for each and the levels were the same.
+
+**The rules apply to old events too.** So the total can be lower after the update from rule set 1, and a level may fall once. The events are all still there. The owner decided that on 2026-12-25. The alternative was a point in time where the new rules begin, on which every device would have to agree.
+
+### Examples for tests
+
+| The log of a session | What counts |
+| --- | --- |
+| `working`, 20 seconds later `finished` | The turn |
+| `finished` as its first event | Nothing, `turns_without_start` |
+| `working`, 2 seconds later `finished`, and its bottle is opened | Nothing, `turns_too_short` and `bottles` |
+| 101 turns of 20 seconds on one day | 100, and one in `turns_over_session_limit` |
+| 4 sessions with 76 such turns each on one day | 300, and 4 in `turns_over_device_limit` |
+| 101 answers of a device on one day | 100, and one in `answers_over_device_limit` |
+| `working`, `needs_you`, `needs_you`, `working`, and both bottles are opened | One answer and one bottle, the other one in `bottles` |
+| `working` at 23:59 UTC, `finished` at 00:01 | The turn, for the second day |
+| `working`, then `finished` with an earlier time | The turn. Its length is unknown, and its day is that of `finished`. |
 
 ## Level
 
@@ -59,6 +106,7 @@ The bar has eight steps. A step is filled once it is complete, so a full bar nev
 - The first level a view sees is where it starts. Opening a view never celebrates.
 - Several levels at once, as after a sync, are one moment with the newest level.
 - A level that was lost, for example with a deleted log, and comes back is no news.
+- A level that fell with an update of the rules is no news either. A view has to be started again to use the new program, and then starts from the new level.
 - A session that needs you comes first. The Buddy waves and the bottles arrive as always, also during the moment.
 - `buddy level` has no such moment. It remembers nothing.
 
@@ -70,35 +118,52 @@ The bar has eight steps. A step is filled once it is complete, so a full bar nev
 Level 6
 1570 XP, 530 more for level 7
 155 turns finished, 1 request answered, 1 bottle opened
+Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day, 9 bottles opened
 ```
+
+The last line names only what there is, and it is missing if everything counted.
 
 `buddy level --json` writes one JSON object to stdout:
 
 | Field | Meaning |
 | --- | --- |
-| `rules` | Number of the rule set, currently 1 |
+| `rules` | Number of the rule set, currently 2 |
 | `level` | The level |
 | `xp` | Total XP |
 | `level_xp` | The total at which this level started |
 | `next_level_xp` | The total at which the next level starts |
-| `finished` | Turns finished |
-| `answered` | Requests answered |
-| `opened` | Bottles opened |
+| `finished` | Turns finished that counted |
+| `answered` | Requests answered that counted |
+| `opened` | Bottles opened that counted |
+| `not_counted` | What earned nothing, see below |
 | `gaps` | Only if part of the logs cannot be read, as in [`buddy status --json`](domain-model.md#the-buddy) |
+
+`not_counted` always has all of these keys, each with a number. A turn is in the first one that applies:
+
+| Key | What it counts |
+| --- | --- |
+| `turns_without_start` | Turns whose beginning is not in the log |
+| `turns_too_short` | Turns under 5 seconds |
+| `turns_over_session_limit` | Turns over the limit of their session for one day |
+| `turns_over_device_limit` | Turns over the limit of their device for one day |
+| `answers_over_device_limit` | Answers over the limit of their device for one day |
+| `bottles` | Opened bottles that earned nothing: their turn or answer did not count, or another bottle of it did. The bottle of a request is among them until the request is answered. |
+
+An opened bottle that is in none of the logs is not among them. Its log may still arrive.
 
 The command writes no files and starts no sync. Without any logs, it is level 1 with 0 XP. If [part of the logs cannot be read](domain-model.md#what-cannot-be-read), it answers from the rest and says so.
 
 ## What follows from this
 
 - Devices that hold the same logs show the same level. Until a [sync](sync.md) has brought the latest events, they can differ.
-- Events from before this feature count too.
+- Events from before this feature count too, and by the [same rules](#the-earlier-rule-set).
 - A later change of the numbers changes everyone's total when they update. It gets a new rule set number.
 - Two devices with different versions of Buddy can show different levels until both are updated.
 - If a log is deleted, what it earned is gone. If logs are compacted one day, the counts must be carried forward.
 
 ## Planned — honest XP
 
-Nothing in this section is implemented. [Decision 016](decisions/016-honest-xp.md) settles it. It has two parts, [rule set 2](#rule-set-2) and later the [witness](#another-device-as-a-witness). A chain of hashes was considered and is [not built](#considered-a-chain-in-each-log).
+[Decision 016](decisions/016-honest-xp.md) settles it. It has two parts. [Rule set 2](#rule-set-2) is implemented, and the [witness](#another-device-as-a-witness) comes later. Nothing else in this section is implemented. A chain of hashes was considered and is [not built](#considered-a-chain-in-each-log).
 
 It guards against two things: XP that is farmed without real work, and logs that were edited by hand. It does not make XP comparable between people. That would take a server, and Buddy has none.
 
@@ -125,66 +190,6 @@ So "a turn counts only if the session did something" cannot be a rule today, and
 - **`agent_id`**, there only if a subagent caused the event. It could keep a subagent from beginning a turn.
 
 None of them is part of rule set 2. If `source` proves reliable, a later rule set may tighten a limit for turns that a program began. It will not set them to zero. The hook would then have to write it into the event, where it travels with sync, and events without it would count as before. For Codex, it has to be checked whether its hooks tell anything like it.
-
-### Rule set 2
-
-These rules need only the events there are today. The XP for each thing and the levels stay as they are.
-
-| Rule | Value | What it stops |
-| --- | --- | --- |
-| A turn counts only if its beginning is in the log | — | A script that only reports ends |
-| A turn counts only if it took long enough | 5 seconds | Events fired by a script, and a fast loop of trivial turns. A prompt whose turn ends sooner earns nothing. |
-| Only so many turns of a session count in a day | 100 | One session in a loop |
-| Only so many turns and answers of a device count in a day | 300 turns and 100 answers | Many sessions in a loop |
-| A bottle counts only if the turn or the answer it stands for counted, and at most one bottle for each of them | — | A script that opens everything |
-
-- **The checks go in this order:** the beginning, the length, the limit of the session, the limit of the device. The first one that a turn fails is the reason that is shown.
-- **Only what counts uses up a limit.** A turn that is too short takes nothing from the 100 of its session, and one over the limit of its session takes nothing from the 300 of the device.
-- The values were checked against a log of real use. They may change, with a new rule set number.
-- **The limits stop careless loops that go through the normal hook.** A script that waits five seconds still earns up to 6500 XP per device ID and day: 300 turns, 100 answers and 400 bottles.
-- **They do not stop somebody who writes logs or invents devices.** Each made-up device ID, each back-dated day and each fresh `BUDDY_HOME` whose log is then brought along has limits of its own. The witness is for logs that are changed after they were sent. New logs that are made up as a whole look honest, and on one's own devices nothing prevents them.
-- **The day of a turn** is that of its `finished`, and **the day of an answer** is that of the `working` or `finished` that follows the request. A bottle belongs to the day of its turn or answer, whenever it was opened.
-- If several `needs_you` in a row lead to one answer, they stand for the same answer, so only one of their bottles counts. The same goes for an end that was reported twice.
-- A day is a UTC day, taken from the time in the event. With local days, two devices in different time zones could get different totals, as they do in the [journal](domain-model.md#the-journal).
-- What comes first in the log of the device counts first. So the order in which logs are read plays no part.
-- **An event that does not count costs nothing beyond itself.** The new rules also apply to old events, so the total can be lower after the update, and a level may fall once. The owner decided that on 2026-12-25. The alternative was a point in time where the new rules begin, on which every device would have to agree.
-- The journal goes on counting every finished turn. Today it shares one function with XP, and that has to be split.
-
-**What times cost.** Today, clocks play no part, and [decision 004](decisions/004-event-logs.md#merge-rules) lets them decide only about freshness and expiry. Decision 016 extends that. With these rules, a device whose clock jumps can lose a turn or put it on another day, and setting the clock forward gives a fresh limit. All devices still agree, because the time stands in the event. If a turn seems to end before it began, its length is unknown and it counts. Only times of one device are ever compared with each other.
-
-`buddy level` says what was left out:
-
-```text
-Level 6
-1570 XP, 530 more for level 7
-155 turns finished, 1 request answered, 1 bottle opened
-Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day, 9 bottles opened
-```
-
-With `--json`, `rules` is 2. `finished`, `answered` and `opened` hold what counted. An object `not_counted` always has all of these keys, each with a number:
-
-| Key | What it counts |
-| --- | --- |
-| `turns_without_start` | Turns whose beginning is not in the log |
-| `turns_too_short` | Turns under 5 seconds |
-| `turns_over_session_limit` | Turns over the limit of their session for one day |
-| `turns_over_device_limit` | Turns over the limit of their device for one day |
-| `answers_over_device_limit` | Answers over the limit of their device for one day |
-| `bottles` | Opened bottles that earned nothing: their turn or answer did not count, or another bottle of it did. The bottle of a request is among them until the request is answered. |
-
-#### Examples for tests
-
-| The log of a session | What counts |
-| --- | --- |
-| `working`, 20 seconds later `finished` | The turn |
-| `finished` as its first event | Nothing, `turns_without_start` |
-| `working`, 2 seconds later `finished`, and its bottle is opened | Nothing, `turns_too_short` and `bottles` |
-| 101 turns of 20 seconds on one day | 100, and one in `turns_over_session_limit` |
-| 4 sessions with 76 such turns each on one day | 300, and 4 in `turns_over_device_limit` |
-| 101 answers of a device on one day | 100, and one in `answers_over_device_limit` |
-| `working`, `needs_you`, `needs_you`, `working`, and both bottles are opened | One answer and one bottle, the other one in `bottles` |
-| `working` at 23:59 UTC, `finished` at 00:01 | The turn, for the second day |
-| `working`, then `finished` with an earlier time | The turn. Its length is unknown, and its day is that of `finished`. |
 
 ### Another device as a witness
 

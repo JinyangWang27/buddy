@@ -2,7 +2,7 @@
 
 **Status** Accepted, XP accounting settled by [010](010-xp-from-the-event-logs.md), use of clocks extended by [016](016-honest-xp.md)
 
-> XP is now worked out from these logs, and duplicate event IDs count once. Nothing about awards is stored. Once rule set 2 is built, the times in the events of one device also decide which of its turns and answers count.
+> XP is now worked out from these logs, and duplicate event IDs count once. Nothing about awards is stored. The times in the events of one device also decide which of its turns and answers count.
 
 Buddy shows someone which of their agent sessions is waiting for them, across panes and later across devices. Sync may come early, so the storage must allow it from the start.
 

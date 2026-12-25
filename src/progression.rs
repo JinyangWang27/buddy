@@ -2,18 +2,28 @@
 //!
 //! Nothing here is stored. The same logs give the same result on every device, whatever its clock says.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::mem;
+
+use serde::Serialize;
 
 use crate::events::{Kind, Logs, ends_turn, in_order};
 
-// Rule set 1. All numbers of the rules are here. A change gives everyone another total, so it needs
+// Rule set 2. All numbers of the rules are here. A change gives everyone another total, so it needs
 // another number.
-pub const RULES: u32 = 1;
+pub const RULES: u32 = 2;
 const XP_PER_TURN: u64 = 10;
 const XP_PER_ANSWER: u64 = 15;
 const XP_PER_BOTTLE: u64 = 5;
 /// Going from level n to the next one costs n times this.
 const XP_PER_LEVEL: u64 = 100;
+/// A turn that took less earns nothing.
+pub const SHORTEST_TURN_SECONDS: u64 = 5;
+/// How much counts in one day of UTC. With local days, devices in two time zones would not agree.
+const TURNS_PER_SESSION: u64 = 100;
+const TURNS_PER_DEVICE: u64 = 300;
+const ANSWERS_PER_DEVICE: u64 = 100;
+const DAY: u64 = 24 * 60 * 60_000;
 
 /// What earns XP.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -22,39 +32,138 @@ pub struct Counts {
     pub finished: u64,
     /// Times a session needed the user and then went on.
     pub answered: u64,
-    /// Bottles that someone opened, on whichever device.
+    /// Bottles that someone opened, on whichever device. At most one for each turn or answer that counts.
     pub opened: u64,
 }
 
-impl Counts {
-    fn fold(logs: &Logs) -> Self {
-        let mut counts = Self::default();
-        let mut last = BTreeMap::new();
-        let mut bottles = HashSet::new();
-        let mut opened = HashSet::new();
-        for event in in_order(logs) {
-            if let Kind::Opened { bottle } = &event.kind {
-                // It may come before its bottle.
-                opened.insert(bottle.as_str());
-            }
-            if !event.kind.is_of_session() {
-                continue;
-            }
-            let previous = last.insert((&event.device, &event.host, &event.session), &event.kind);
-            counts.finished += u64::from(ends_turn(previous, &event.kind));
-            if matches!(event.kind, Kind::Working | Kind::Finished)
-                && previous == Some(&Kind::NeedsYou)
-            {
+/// What happened but earns nothing, by the first rule that it fails.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct NotCounted {
+    pub turns_without_start: u64,
+    pub turns_too_short: u64,
+    pub turns_over_session_limit: u64,
+    pub turns_over_device_limit: u64,
+    pub answers_over_device_limit: u64,
+    /// Opened bottles whose turn or answer did not count, or of which another bottle did.
+    pub bottles: u64,
+}
+
+/// What is known of a session while its events are read.
+#[derive(Default)]
+struct Session<'a> {
+    last: Option<&'a Kind>,
+    /// When the turn began that has not ended yet.
+    began: Option<u64>,
+    /// What a bottle of the latest request or end stands for, as an index.
+    stands_for: usize,
+    /// How many turns counted on each day.
+    turns: BTreeMap<u64, u64>,
+}
+
+/// How much of a device counted on one day.
+#[derive(Default)]
+struct Today {
+    turns: u64,
+    answers: u64,
+}
+
+/// Uses up one of a limit, if there is one left.
+fn take(used: &mut u64, limit: u64) -> bool {
+    let is_left = *used < limit;
+    *used += u64::from(is_left);
+    is_left
+}
+
+/// Reads all events once. Only the order within a device's log and the times in it play a part.
+fn count(logs: &Logs) -> (Counts, NotCounted) {
+    let (mut counts, mut not) = (Counts::default(), NotCounted::default());
+    let mut sessions: HashMap<_, Session> = HashMap::new();
+    let mut devices: HashMap<_, Today> = HashMap::new();
+    // Whether each request and each turn counts, and which of them a bottle stands for.
+    let mut counting = Vec::new();
+    let mut bottles = HashMap::new();
+    let mut opened = HashSet::new();
+    for event in in_order(logs) {
+        if let Kind::Opened { bottle } = &event.kind {
+            // It may come before its bottle.
+            opened.insert(bottle.as_str());
+        }
+        if !event.kind.is_of_session() {
+            continue;
+        }
+        let session = sessions
+            .entry((&event.device, &event.host, &event.session))
+            .or_default();
+        let previous = session.last.replace(&event.kind);
+        let day = event.at / DAY;
+        if matches!(event.kind, Kind::Working | Kind::Finished) && previous == Some(&Kind::NeedsYou)
+        {
+            let today = devices.entry((&event.device, day)).or_default();
+            if take(&mut today.answers, ANSWERS_PER_DEVICE) {
                 counts.answered += 1;
-            }
-            if matches!(event.kind, Kind::NeedsYou | Kind::Finished) {
-                bottles.insert(event.id.as_str());
+                counting[session.stands_for] = true;
+            } else {
+                not.answers_over_device_limit += 1;
             }
         }
-        counts.opened = bottles.intersection(&opened).count() as u64;
-        counts
+        match event.kind {
+            Kind::NeedsYou if previous != Some(&Kind::NeedsYou) => {
+                session.stands_for = counting.len();
+                // Until it is answered.
+                counting.push(false);
+            }
+            Kind::Finished if ends_turn(previous, &event.kind) => {
+                let today = devices.entry((&event.device, day)).or_default();
+                let of_session = session.turns.entry(day).or_default();
+                // A clock that was set back leaves the length unknown.
+                let is_short = |began| {
+                    let length = event.at.checked_sub(began);
+                    length.is_some_and(|length| length < SHORTEST_TURN_SECONDS * 1000)
+                };
+                let reason = match session.began {
+                    None => Some(&mut not.turns_without_start),
+                    Some(began) if is_short(began) => Some(&mut not.turns_too_short),
+                    _ if *of_session >= TURNS_PER_SESSION => {
+                        Some(&mut not.turns_over_session_limit)
+                    }
+                    _ if !take(&mut today.turns, TURNS_PER_DEVICE) => {
+                        Some(&mut not.turns_over_device_limit)
+                    }
+                    _ => None,
+                };
+                session.stands_for = counting.len();
+                counting.push(reason.is_none());
+                if let Some(reason) = reason {
+                    *reason += 1;
+                } else {
+                    *of_session += 1;
+                    counts.finished += 1;
+                }
+            }
+            _ => {}
+        }
+        if matches!(event.kind, Kind::NeedsYou | Kind::Finished) {
+            bottles.insert(event.id.as_str(), session.stands_for);
+        }
+        session.began = match event.kind {
+            Kind::Finished | Kind::Ended => None,
+            _ => session.began.or(Some(event.at)),
+        };
     }
+    for bottle in opened {
+        // An ID without a bottle is nothing at all. Its log may still arrive.
+        if let Some(stands_for) = bottles.get(bottle) {
+            if mem::take(&mut counting[*stands_for]) {
+                counts.opened += 1;
+            } else {
+                not.bottles += 1;
+            }
+        }
+    }
+    (counts, not)
+}
 
+impl Counts {
     fn xp(&self) -> u64 {
         let turns = self.finished.saturating_mul(XP_PER_TURN);
         let answers = self.answered.saturating_mul(XP_PER_ANSWER);
@@ -78,6 +187,7 @@ fn start(level: u64) -> u64 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
     pub counts: Counts,
+    pub not_counted: NotCounted,
     pub xp: u64,
     pub level: u64,
     /// The total at which this level started.
@@ -96,7 +206,11 @@ impl Default for Progress {
 impl Progress {
     /// Reads all logs once. A view only needs to ask again when they changed.
     pub fn fold(logs: &Logs) -> Self {
-        Self::from_counts(Counts::fold(logs))
+        let (counts, not_counted) = count(logs);
+        Self {
+            not_counted,
+            ..Self::from_counts(counts)
+        }
     }
 
     /// How many of `parts` equal steps to the next level are done. All of them would be that level.
@@ -110,6 +224,7 @@ impl Progress {
         let level = level(xp);
         Self {
             counts,
+            not_counted: NotCounted::default(),
             xp,
             level,
             level_xp: start(level),
@@ -153,11 +268,60 @@ mod tests {
         }
     }
 
-    fn counts(kinds: &[Kind]) -> (u64, u64, u64) {
-        let events = kinds.iter().enumerate();
-        let events = events.map(|(i, kind)| event("a", &i.to_string(), kind.clone()));
-        let counts = Counts::fold(&Logs::from([("a".into(), events.collect())]));
+    const SECOND: u64 = 1_000;
+    /// Midnight in UTC.
+    const MIDNIGHT: u64 = 20_000 * DAY;
+
+    fn at(mut event: Event, at: u64) -> Event {
+        event.at = at;
+        event
+    }
+
+    /// Events of one session, each 20 seconds after the one before. The IDs count from 0.
+    fn steps(kinds: &[Kind]) -> Vec<Event> {
+        let events = (0..).zip(kinds);
+        let events =
+            events.map(|(i, kind)| at(event("a", &i.to_string(), kind.clone()), i * 20 * SECOND));
+        events.collect()
+    }
+
+    /// `count` turns of a session that take this many seconds, one right after the other.
+    fn turns(session: &str, count: u64, start: u64, seconds: u64) -> Vec<Event> {
+        let turn = |n| {
+            let began = start + n * seconds * SECOND;
+            [
+                (Kind::Working, began),
+                (Kind::Finished, began + seconds * SECOND),
+            ]
+            .map(|(kind, time)| {
+                let mut event = event("a", &format!("{session} {start} {n} {kind:?}"), kind);
+                event.session = session.into();
+                at(event, time)
+            })
+        };
+        (0..count).flat_map(turn).collect()
+    }
+
+    /// `count` requests of a session, each answered after a second.
+    fn answers(count: u64, start: u64) -> Vec<Event> {
+        let answer = |n| {
+            let asked = start + n * 2 * SECOND;
+            [(Kind::NeedsYou, asked), (Kind::Working, asked + SECOND)]
+                .map(|(kind, time)| at(event("a", &format!("{start} {n} {kind:?}"), kind), time))
+        };
+        (0..count).flat_map(answer).collect()
+    }
+
+    fn fold(events: Vec<Event>) -> (Counts, NotCounted) {
+        count(&Logs::from([("a".into(), events)]))
+    }
+
+    fn three(counts: Counts) -> (u64, u64, u64) {
         (counts.finished, counts.answered, counts.opened)
+    }
+
+    fn counts(kinds: &[Kind]) -> (u64, u64, u64) {
+        three(fold(steps(kinds)).0)
     }
 
     fn opened(bottle: &str) -> Kind {
@@ -166,16 +330,171 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_counts_once_until_something_else_happens() {
-        use Kind::{Ended, Finished, Working};
+    fn a_turn_counts_once_and_only_with_its_beginning() {
+        use Kind::{Ended, Finished, NeedsYou, Working};
         assert_eq!(counts(&[]), (0, 0, 0));
         assert_eq!(counts(&[Working, Working, Ended]), (0, 0, 0));
-        assert_eq!(counts(&[Finished]), (1, 0, 0));
         assert_eq!(counts(&[Working, Finished, Finished, Finished]), (1, 0, 0));
-        assert_eq!(counts(&[Finished, Working, Finished]), (2, 0, 0));
-        assert_eq!(counts(&[Finished, Ended, Finished]), (2, 0, 0));
-        // Reading a bottle is no step of the session. Its ID is 0.
-        assert_eq!(counts(&[Finished, opened("0"), Finished]), (1, 0, 1));
+        assert_eq!(counts(&[Working, Finished, Working, Finished]), (2, 0, 0));
+        // A request can be the first thing of a turn.
+        assert_eq!(counts(&[NeedsYou, Finished]), (1, 1, 0));
+        // Reading a bottle is no step of the session.
+        assert_eq!(
+            counts(&[Working, Finished, opened("1"), Finished]),
+            (1, 0, 1)
+        );
+        assert_eq!(counts(&[opened("0"), Finished]), (0, 0, 0));
+        for (kinds, finished, without_start) in [
+            (&[Finished][..], 0, 1),
+            // Reported twice, but it is one turn.
+            (&[Finished, Finished], 0, 1),
+            (&[Finished, Working, Finished], 1, 1),
+            (&[Working, Ended, Finished], 0, 1),
+            (&[Working, Finished, Ended, Finished], 1, 1),
+        ] {
+            let (counts, not) = fold(steps(kinds));
+            assert_eq!(three(counts), (finished, 0, 0), "{kinds:?}");
+            let expected = NotCounted {
+                turns_without_start: without_start,
+                ..NotCounted::default()
+            };
+            assert_eq!(not, expected, "{kinds:?}");
+        }
+    }
+
+    #[test]
+    fn a_turn_counts_from_five_seconds_on() {
+        let start = MIDNIGHT + 12 * 60 * 60 * SECOND;
+        for (length, counted) in [(0, 0), (2_000, 0), (4_999, 0), (5_000, 1), (20_000, 1)] {
+            let events = vec![
+                at(event("a", "1", Kind::Working), start),
+                at(event("a", "2", Kind::Finished), start + length),
+                event("a", "3", opened("2")),
+            ];
+            let (counts, not) = fold(events);
+            assert_eq!(three(counts), (counted, 0, counted), "{length}");
+            let short = 1 - counted;
+            assert_eq!((not.turns_too_short, not.bottles), (short, short));
+        }
+        // It goes from the first event of the turn, not the one before the end.
+        let events = [
+            (Kind::Working, 0),
+            (Kind::Working, 9_000),
+            (Kind::Finished, 9_001),
+        ];
+        let events = (0..).zip(events);
+        let events = events.map(|(i, (kind, time))| at(event("a", &format!("{i}"), kind), time));
+        assert_eq!(fold(events.collect()).0.finished, 1);
+    }
+
+    #[test]
+    fn a_turn_that_seems_to_end_before_it_began_counts_on_the_day_of_its_end() {
+        let back = vec![
+            at(event("a", "1", Kind::Working), MIDNIGHT + SECOND),
+            at(event("a", "2", Kind::Finished), MIDNIGHT - SECOND),
+        ];
+        assert_eq!(fold(back.clone()).0.finished, 1);
+        // The day before is used up, so it is that one.
+        let full = |start| (0..3).flat_map(move |i| turns(&format!("{i}"), 100, start, 20));
+        let on = |start| fold(full(start).chain(back.clone()).collect());
+        assert_eq!(on(MIDNIGHT - DAY).1.turns_over_device_limit, 1);
+        assert_eq!(on(MIDNIGHT).1, NotCounted::default());
+    }
+
+    #[test]
+    fn a_session_has_a_limit_for_each_day() {
+        let start = MIDNIGHT + 60 * SECOND;
+        let day = |n: u64, session, count, seconds| turns(session, count, start + n * DAY, seconds);
+        for (count, seconds, finished) in [(100, 20, 100), (101, 20, 100), (500, 15, 100)] {
+            let (counts, not) = fold(day(0, "s", count, seconds));
+            assert_eq!(counts.finished, finished);
+            assert_eq!(not.turns_over_session_limit, count - finished);
+        }
+        // What is too short, or has no beginning, uses up nothing.
+        let mut events = day(0, "s", 100, 2);
+        events.insert(0, event("a", "end", Kind::Finished));
+        events.extend(turns("s", 100, start + 1_000 * SECOND, 20));
+        let (counts, not) = fold(events);
+        assert_eq!((counts.finished, not.turns_too_short), (100, 100));
+        assert_eq!(
+            (not.turns_without_start, not.turns_over_session_limit),
+            (1, 0)
+        );
+        // Another session and another day start again, also if the clock then goes back.
+        let mut events = day(0, "s", 60, 20);
+        events.extend(day(0, "t", 100, 20));
+        let mut later = day(1, "s", 100, 20);
+        let mut again = day(0, "s", 50, 20);
+        for (n, event) in later.iter_mut().chain(&mut again).enumerate() {
+            event.id = format!("later {n}");
+        }
+        events.extend(later);
+        events.extend(again);
+        let (counts, not) = fold(events);
+        assert_eq!((counts.finished, not.turns_over_session_limit), (300, 10));
+    }
+
+    #[test]
+    fn a_device_has_a_limit_for_each_day() {
+        for (each, seconds) in [(76, 20), (90, 15)] {
+            let events = (0..4).flat_map(|i| turns(&format!("{i}"), each, MIDNIGHT, seconds));
+            let (counts, not) = fold(events.collect());
+            let expected = NotCounted {
+                turns_over_device_limit: 4 * each - 300,
+                ..NotCounted::default()
+            };
+            assert_eq!((counts.finished, not), (300, expected));
+        }
+        // What is over the limit of its session takes nothing from the device.
+        let events = ["r", "s", "t"].map(|session| turns(session, 120, MIDNIGHT, 20));
+        let (counts, not) = fold(events.concat());
+        assert_eq!((counts.finished, not.turns_over_session_limit), (300, 60));
+        assert_eq!(not.turns_over_device_limit, 0);
+        // Neither do answers, which have a limit of their own.
+        for count in [101, 120] {
+            let (counts, not) = fold(answers(count, MIDNIGHT));
+            let expected = NotCounted {
+                answers_over_device_limit: count - 100,
+                ..NotCounted::default()
+            };
+            assert_eq!((counts.answered, not), (100, expected));
+        }
+        let mut events = turns("t", 100, MIDNIGHT, 20);
+        events.extend(answers(100, MIDNIGHT));
+        assert_eq!(three(fold(events).0), (100, 100, 0));
+    }
+
+    #[test]
+    fn the_day_is_that_of_the_end_and_of_what_follows_a_request() {
+        let around = |first: Kind, second: Kind| {
+            vec![
+                at(event("a", "1", first), MIDNIGHT - 60 * SECOND),
+                at(event("a", "2", second), MIDNIGHT + 60 * SECOND),
+            ]
+        };
+        let turn = around(Kind::Working, Kind::Finished);
+        let answer = around(Kind::NeedsYou, Kind::Working);
+        // One of the two days is used up already.
+        for (day, is_over) in [(MIDNIGHT - DAY, 0), (MIDNIGHT, 1)] {
+            let full = (0..3).flat_map(|i| turns(&format!("{i}"), 100, day, 20));
+            let (_, not) = fold(full.chain(turn.clone()).collect());
+            assert_eq!(not.turns_over_device_limit, is_over);
+            let mut full = answers(100, day);
+            for event in &mut full {
+                event.session = "t".into();
+            }
+            full.extend(answer.clone());
+            assert_eq!(fold(full).1.answers_over_device_limit, is_over);
+        }
+        // The last moment of a day and the first one of the next.
+        let ends = |time| {
+            let last = [(Kind::Working, time - 9 * SECOND), (Kind::Finished, time)];
+            let last = last.map(|(kind, time)| at(event("a", &format!("{kind:?}"), kind), time));
+            let full = (0..3).flat_map(|i| turns(&format!("{i}"), 100, MIDNIGHT, 20));
+            fold(full.chain(last).collect()).1.turns_over_device_limit
+        };
+        assert_eq!([ends(MIDNIGHT - 1), ends(MIDNIGHT)], [0, 1]);
+        assert_eq!([ends(MIDNIGHT + DAY - 1), ends(MIDNIGHT + DAY)], [1, 0]);
     }
 
     #[test]
@@ -191,29 +510,129 @@ mod tests {
     }
 
     #[test]
-    fn only_a_bottle_that_exists_counts_and_only_once() {
-        use Kind::{Finished, NeedsYou, Working};
-        assert_eq!(counts(&[NeedsYou, opened("0"), opened("0")]), (0, 0, 1));
-        // The opening may be read before the bottle.
-        assert_eq!(counts(&[opened("1"), Finished]), (1, 0, 1));
-        assert_eq!(counts(&[Finished, opened("nowhere")]), (1, 0, 0));
-        assert_eq!(counts(&[Working, opened("0")]), (0, 0, 0));
-        assert_eq!(counts(&[Finished, opened("0"), opened("1")]), (1, 0, 1));
-        assert_eq!(counts(&[opened("0")]), (0, 0, 0));
+    fn a_bottle_counts_only_with_what_it_stands_for_and_only_one_of_them() {
+        use Kind::{Ended, Finished, NeedsYou, Working};
+        let with_bottles = |kinds: &[Kind]| {
+            let (counts, not) = fold(steps(kinds));
+            (three(counts), not.bottles)
+        };
+        for (kinds, expected) in [
+            // Until the request is answered, and never if it is not.
+            (&[NeedsYou, opened("0"), opened("0")][..], ((0, 0, 0), 1)),
+            (&[NeedsYou, opened("0"), Ended], ((0, 0, 0), 1)),
+            (
+                &[NeedsYou, opened("0"), opened("0"), Working],
+                ((0, 1, 1), 0),
+            ),
+            // The opening may be read before the bottle.
+            (&[opened("2"), Working, Finished], ((1, 0, 1), 0)),
+            // Two requests in a row are one answer.
+            (
+                &[
+                    Working,
+                    NeedsYou,
+                    NeedsYou,
+                    Working,
+                    opened("1"),
+                    opened("2"),
+                ],
+                ((0, 1, 1), 1),
+            ),
+            (&[NeedsYou, NeedsYou, Working, opened("1")], ((0, 1, 1), 0)),
+            // An end that was reported twice is one turn.
+            (&[Working, Finished, Finished, opened("2")], ((1, 0, 1), 0)),
+            (
+                &[Working, Finished, Finished, opened("1"), opened("2")],
+                ((1, 0, 1), 1),
+            ),
+            // A request and the end that follows it are two things.
+            (
+                &[NeedsYou, Finished, opened("0"), opened("1")],
+                ((1, 1, 2), 0),
+            ),
+            (&[Finished, opened("0")], ((0, 0, 0), 1)),
+            // What is no bottle is not one that earned nothing either.
+            (&[Working, opened("0"), opened("nowhere")], ((0, 0, 0), 0)),
+        ] {
+            assert_eq!(with_bottles(kinds), expected, "{kinds:?}");
+        }
+        // The answer that is over the limit takes its bottle along.
+        let mut events = answers(101, MIDNIGHT);
+        for n in [0, 100] {
+            let bottle = opened(&format!("{MIDNIGHT} {n} NeedsYou"));
+            events.push(event("a", &format!("open {n}"), bottle));
+        }
+        let (counts, not) = fold(events);
+        assert_eq!((counts.opened, not.bottles), (1, 1));
+    }
+
+    /// 3 sessions with 40 turns of 1 to 20 minutes and 10 answers.
+    #[test]
+    fn a_day_of_real_work_earns_what_it_did_before() {
+        let mut events = Vec::new();
+        for n in 0..40 {
+            let session = format!("{}", n % 3);
+            let (start, minutes) = (MIDNIGHT + n * 21 * 60 * SECOND, 1 + n % 20);
+            let mut turn = turns(&session, 1, start, minutes * 60);
+            if n < 10 {
+                let mut ask = turn[0].clone();
+                (ask.kind, ask.at) = (Kind::NeedsYou, ask.at + SECOND);
+                let mut go = turn[0].clone();
+                go.at += 30 * SECOND;
+                turn.splice(1..1, [ask, go]);
+            }
+            for (i, event) in turn.iter_mut().enumerate() {
+                event.id = format!("{n} {i}");
+            }
+            events.extend(turn);
+        }
+        let (counts, not) = fold(events);
+        assert_eq!((three(counts), not), ((40, 10, 0), NotCounted::default()));
+        assert_eq!(counts.xp(), 40 * 10 + 10 * 15);
+    }
+
+    /// If one device goes on with the session of another, each has a session of its own. No time of the one
+    /// is compared with one of the other.
+    #[test]
+    fn a_session_on_two_devices_is_two() {
+        let begins = event("a", "1", Kind::Working);
+        let ends = at(event("b", "2", Kind::Finished), 60 * SECOND);
+        for (one, other) in [("a", "b"), ("1", "0")] {
+            let logs = Logs::from([
+                (one.into(), vec![begins.clone()]),
+                (other.into(), vec![ends.clone()]),
+            ]);
+            let (counts, not) = count(&logs);
+            assert_eq!((counts.finished, not.turns_without_start), (0, 1));
+        }
+    }
+
+    #[test]
+    fn a_log_that_grows_never_earns_less() {
+        let mut events = turns("s", 110, MIDNIGHT, 20);
+        events.extend(answers(105, MIDNIGHT));
+        events.extend(turns("t", 9, MIDNIGHT, 2));
+        let mut last = 0;
+        for end in 0..=events.len() {
+            let xp = fold(events[..end].to_vec()).0.xp();
+            assert!(xp >= last);
+            last = xp;
+        }
     }
 
     #[test]
     fn an_event_that_is_there_twice_in_one_log_earns_once() {
         let kinds = [
+            Kind::Working,
             Kind::Finished,
             Kind::Working,
             Kind::NeedsYou,
             Kind::Working,
-            opened("0"),
+            opened("1"),
         ];
         let events = kinds.into_iter().enumerate();
         let events: Vec<_> = events
-            .map(|(id, kind)| event("a", &id.to_string(), kind))
+            .map(|(id, kind)| at(event("a", &id.to_string(), kind), id as u64 * 20 * SECOND))
             .collect();
         let progress = |events: Vec<Event>| Progress::fold(&Logs::from([("a".into(), events)])).xp;
         let once = progress(events.clone());
@@ -226,9 +645,9 @@ mod tests {
         }
     }
 
-    /// Turns are counted along with the rest, and have to be those that the journal counts.
+    /// The journal counts all turns. Here, each of them counts or has a reason not to.
     #[test]
-    fn the_finished_turns_are_those_of_every_other_count() {
+    fn no_turn_is_lost_between_what_counts_and_what_does_not() {
         use Kind::{Ended, Finished, NeedsYou, Working};
         let mut random = 1_u64;
         // Always the same numbers, by a linear congruential generator.
@@ -237,6 +656,7 @@ mod tests {
             random = random.wrapping_add(1_442_695_040_888_963_407);
             (random >> 33) % n
         };
+        let mut seen = (0, 0);
         for _ in 0..200 {
             let mut logs = Logs::new();
             for _ in 0..below(80) {
@@ -251,12 +671,17 @@ mod tests {
                 let device = ["a", "b"][below(2) as usize];
                 let mut event = event(device, &below(60).to_string(), kind);
                 event.session = below(3).to_string();
+                event.at = below(40) * SECOND;
                 let log = ["a", "b", "b copy"][below(3) as usize];
                 logs.entry(log.into()).or_default().push(event);
             }
             let finished = finishes(&logs).count() as u64;
-            assert_eq!(Counts::fold(&logs).finished, finished);
+            let (counts, not) = count(&logs);
+            let left_out = not.turns_without_start + not.turns_too_short;
+            assert_eq!(counts.finished + left_out, finished);
+            seen = (seen.0 + counts.finished, seen.1 + left_out);
         }
+        assert!(seen.0 > 100 && seen.1 > 100, "{seen:?}");
     }
 
     #[test]
@@ -273,7 +698,7 @@ mod tests {
         };
         for kind in [hatched, renamed] {
             assert_eq!(counts(std::slice::from_ref(&kind)), (0, 0, 0));
-            let kinds = [Finished, kind.clone(), Finished, opened("1")];
+            let kinds = [Working, kind.clone(), Finished, opened("1")];
             assert_eq!(counts(&kinds), (1, 0, 0));
             assert_eq!(counts(&[NeedsYou, kind, Working]), (0, 1, 0));
         }
@@ -281,18 +706,26 @@ mod tests {
 
     #[test]
     fn sessions_are_told_apart_by_device_host_and_id() {
-        let mut events = vec![event("a", "1", Kind::Finished)];
-        let mut other = event("a", "2", Kind::Finished);
-        other.host = "codex".into();
-        events.push(other);
-        let mut other = event("a", "3", Kind::Finished);
-        other.session = "t".into();
-        events.push(other);
-        let logs = Logs::from([
-            ("a".into(), events),
-            ("b".into(), vec![event("b", "4", Kind::Finished)]),
-        ]);
-        assert_eq!(Counts::fold(&logs).finished, 4);
+        let turn = |device: &str, host: &str, session: &str| {
+            let mut turn = turns(session, 1, 0, 20);
+            for event in &mut turn {
+                event.id = format!("{device} {host} {}", event.id);
+                (event.device, event.host) = (device.into(), host.into());
+            }
+            turn
+        };
+        let own = [
+            turn("a", "claude", "s"),
+            turn("a", "codex", "s"),
+            turn("a", "claude", "t"),
+        ];
+        // One after the other and mixed, so that each needs the beginning that is its own.
+        let mut mixed = own.concat();
+        mixed.sort_by_key(|event| event.at);
+        for own in [own.concat(), mixed] {
+            let logs = Logs::from([("a".into(), own), ("b".into(), turn("b", "claude", "s"))]);
+            assert_eq!(count(&logs).0.finished, 4);
+        }
     }
 
     #[test]
@@ -300,15 +733,15 @@ mod tests {
         let full = vec![
             event("b", "1", Kind::NeedsYou),
             event("b", "2", Kind::Working),
-            event("b", "3", Kind::Finished),
+            at(event("b", "3", Kind::Finished), 20 * SECOND),
         ];
         let stale = full[..1].to_vec();
-        let expected = Counts::fold(&Logs::from([("b".into(), full.clone())]));
-        assert_eq!((expected.finished, expected.answered), (1, 1));
+        let expected = count(&Logs::from([("b".into(), full.clone())]));
+        assert_eq!((expected.0.finished, expected.0.answered), (1, 1));
         for (own, copy) in [(&full, &stale), (&stale, &full), (&full, &full)] {
             for name in ["a copy", "c copy"] {
                 let logs = Logs::from([("b".into(), own.clone()), (name.into(), copy.clone())]);
-                assert_eq!(Counts::fold(&logs), expected);
+                assert_eq!(count(&logs), expected);
             }
         }
     }

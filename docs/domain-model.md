@@ -127,7 +127,7 @@ The Buddy naps while no session waits or works and the last event is at least 10
 
 The journal counts the finished turns of today and of the seven days before, from all devices. `src/journal.rs` holds its rules.
 
-- It counts the same turns that [earn XP](progression.md#what-earns-xp), through one shared function. An end that is reported twice counts once, on the day of the first report.
+- It counts every finished turn, also one that [earns no XP](progression.md#rule-set-2), such as a very short one. An end that is reported twice counts once, on the day of the first report.
 - A day goes from midnight to midnight where the view runs. The caller supplies these moments. So two devices in different time zones can put the same turn on different days.
 - The day of a turn follows from the clock of the device that recorded it. A turn dated tomorrow or later is left out until that day.
 
