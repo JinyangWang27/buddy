@@ -18,6 +18,7 @@ mod identity;
 mod journal;
 mod json;
 mod level;
+mod line;
 mod names;
 mod nap;
 mod open;
@@ -121,6 +122,9 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Print how many sessions wait for you, have finished and work, in one line for a status line. Fails if
+    /// the folder of the event logs cannot be read.
+    Line,
     /// Print the name this device is shown under, or set it. Other devices will see it.
     DeviceName {
         /// 1 to 32 characters. Without it, the current name is printed.
@@ -273,6 +277,7 @@ fn main() {
         Command::Rename { name } => finish("rename", hatch::rename(&name)),
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
+        Command::Line => finish("line", line::run()),
         Command::DeviceName { name } => finish("device-name", device_name(name)),
         Command::Sync { action } => finish("sync", sync(action)),
         Command::Strip { action } => finish("strip", strip(action)),
