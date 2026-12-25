@@ -450,26 +450,7 @@ Install the binary first, then the mod, at the prompt of a terminal session:
 /plugin install buddy --marketplace JinyangWang27/buddy
 ```
 
-The repository is private. This only works for people who can read it on GitHub, on a machine that already has a git credential for github.com, either an SSH key or `gh auth login` followed by `gh auth setup-git`. The install does not ask for one. Every Claude Code config directory needs its own install. To try a checkout without installing, run `claude --plugin-dir /path/to/buddy/claude-mod`.
-
-The mod has no version number of its own, so every commit to this repository counts as a new version. Claude Code does not fetch it by itself unless you turn on auto-update for the marketplace under `/plugin`. To update by hand:
-
-```sh
-claude plugin marketplace update buddy
-claude plugin update buddy@buddy
-```
-
-**For this private repository, the update by hand failed** when tried on 2026-12-24 (Claude Code 2.1.35x), on a Mac where `git` itself could read the repository over HTTPS: "Fetching the marketplace from GitHub failed on both attempts", with "GitHub didn't say whether this is still the same repository" for HTTPS and a missing host key for SSH. Passing `GH_TOKEN` made no difference. What worked was to remove the marketplace and add it again:
-
-```sh
-claude plugin marketplace remove buddy
-claude plugin marketplace add JinyangWang27/buddy
-claude plugin install buddy@buddy
-```
-
-Removing a marketplace uninstalls its plugins and deletes what they saved, here whether the band or its picture is hidden. Buddy's own data is not touched.
-
-Then type `/reload-plugins` in sessions that are open, or start them again. Update the binary too. A newer binary with an older mod works, and so does the other way round, but each then shows only what both know.
+Every Claude Code config directory needs its own install. To try a checkout without installing, run `claude --plugin-dir /path/to/buddy/claude-mod`.
 
 | Where | What it shows |
 | --- | --- |
@@ -485,6 +466,27 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 - Three options in `/config` set the program (`buddy`), the species (`hatched`) and the ID of [your own pet](#your-own-pet) (empty).
 
 **Which pet appears** Your own pet comes first, if the option names one. Then comes the species set in `/config`. With `hatched`, the default, the mod asks for none, and `buddy frames` takes [your own pet if there is exactly one](#your-own-pet), else the species of the hatched Buddy, or `sprout` without one. Before this, the default was `sprout`. Whoever never touched the option now gets the hatched species. Whoever chose one keeps it, also `sprout`, until they set the option to `hatched`.
+
+### Update the mod
+
+The mod has no version number of its own, so every commit to this repository counts as a new version. Claude Code does not fetch it by itself unless you turn on auto-update for the marketplace under `/plugin`. To update by hand:
+
+```sh
+claude plugin marketplace update buddy
+claude plugin update buddy@buddy
+```
+
+Then type `/reload-plugins` in sessions that are open, or start them again. Tried with Claude Code 2.1.358. Update the binary too. A newer binary with an older mod works, and so does the other way round, but each then shows only what both know.
+
+**If you added the marketplace before the repository was [converted](decisions/013-sha-1-objects.md) on 2026-12-25**, your copy is one of the old repository and cannot be updated. Remove it and add it again, once:
+
+```sh
+claude plugin marketplace remove buddy
+claude plugin marketplace add JinyangWang27/buddy
+claude plugin install buddy@buddy
+```
+
+This resets what the mod saved, such as its options and whether the band or its picture is hidden. Buddy's own data is not touched. A checkout from before the conversion cannot be pulled either. Clone it again.
 
 ### The desktop app
 
