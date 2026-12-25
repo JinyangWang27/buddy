@@ -2471,6 +2471,27 @@ fn a_copy_that_a_restore_took_over_is_the_only_one_known_after_it() {
 }
 
 #[test]
+fn the_same_address_again_does_not_forget_a_loss_if_the_repository_cannot_be_reached() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ok(&["hatch", "Momo"]);
+    a.set_up();
+    a.settle();
+    fs::write(a.log_path(&a.id()), "").unwrap();
+    assert!(a.why().contains(LACKS));
+    let away = world.dir.path().join("away.git");
+    fs::rename(world.remote(), &away).unwrap();
+    a.set_up_again();
+    assert_eq!(a.record()["failures"], 1);
+    assert_eq!(a.difference(), json!(["lacks", true, 1, 0, 0, 0]));
+    let output = a.run(&["hatch", "Kiki"]);
+    assert_eq!(output.status.code(), Some(1));
+    fs::rename(&away, world.remote()).unwrap();
+    a.ok(&["sync", "restore"]);
+    assert!(a.ok(&["status"]).starts_with("Momo the sprout"));
+}
+
+#[test]
 fn the_same_address_again_does_not_forget_whose_copy_it_is() {
     let world = World::new();
     let a = world.device("a");

@@ -131,7 +131,7 @@ If the message is longer and names possible causes, it is [another case](#a-copy
 - `buddy sync` ends with exit code 1, and `buddy sync status` says the same after a sync in the background. A hook says nothing and does not wait, as always.
 - The logs of other devices still arrive, as often as before.
 - What this device records stays in its own log until then.
-- `buddy status` and `buddy hatch` ask nobody else. They [compare the log with what the repository was last seen to hold](#between-two-syncs). Damaged lines and those that repeat an event do not count, so deleting one is no loss. [Setting up sync](#use-a-git-repository) starts without knowing anything. Without a Buddy, both then name the way out, and nothing hatches. The logs of other devices tell nothing about it, because each holds only the events of its own device.
+- `buddy status` and `buddy hatch` ask nobody else. They [compare the log with what the repository was last seen to hold](#between-two-syncs). Damaged lines and those that repeat an event do not count, so deleting one is no loss. [Setting up sync](#use-a-git-repository) with another address starts without knowing anything. With the same one, all of this stays known. Without a Buddy, both then name the way out, and nothing hatches. The logs of other devices tell nothing about it, because each holds only the events of its own device.
 
 `buddy sync restore` puts the log together again: first every event of the copy, as it is there, then those that only this device has, in their order. An event that both have but that differs counts as in the copy. Like any sync, it refuses a repository with too many devices and a copy that is too large or cannot be read, and then the log stays as it was. The log from before is kept as `log-before-restore.jsonl` in the data directory, until the next time. Agents can go on working meanwhile, and [no event they record gets lost](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). Then it syncs, and the whole log is sent. If you stop it, for example with Ctrl-C, the log is as it was or fully restored, and it says which. [Decision 014](decisions/014-a-sent-log-only-grows.md) gives the reasons.
 
@@ -177,11 +177,13 @@ Buddy causes this in no known way: a line that a hook and a restore both saved c
 | --- | --- |
 | Begins with all of them | Nothing, also if the last sync held the log back. `buddy sync status` then says that the log changed since. |
 | Has all events, but other repeated lines | [Nothing is lost](#lines-that-only-repeat-an-event) |
-| Goes on from the one that was held back | The same as that sync, with its numbers |
+| Is the one that was held back, without any change | The same as that sync, with its numbers |
 | Has fewer events | Events are missing, without a number |
-| Anything else, or a record of an earlier version of Buddy that lists more lines or held the log back | The log may lack events or differ, and `buddy sync` tells |
+| Anything else, or a record of another version of Buddy that lists more lines or held the log back | The log may lack events or differ, and `buddy sync` tells |
 
 The last one also counts if a push failed and what it sent may have arrived, but is not all here any more. `buddy hatch` refuses in the last three cases. If the repository changed since, only the next sync notices.
+
+A version of Buddy that works out the checksums in another way does not use the old ones. Until its first sync that works, it knows as little as after an update from a version without them.
 
 #### If it does not know whose copy it is
 
