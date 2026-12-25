@@ -181,12 +181,12 @@ Your shell or the hooks may start another `buddy` than you think.
 ## Update
 
 ```sh
-cargo install --git https://github.com/JinyangWang27/buddy
+cargo install buddy-cli
 claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again.
+If you installed with `--git` or `--path`, update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again.
 
 ## Start over
 
