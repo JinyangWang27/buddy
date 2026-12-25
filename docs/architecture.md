@@ -218,14 +218,23 @@ Every round of its loop sleeps before it looks at stdout, so a closed one cannot
 
 ## Planned — skill execution
 
-Nothing in this section is implemented. It applies once [skills](skills.md) exist. The storage step needs revision, because [decision 004](decisions/004-event-logs.md) replaced the database as the source of truth. So do the steps about XP, because [decision 010](decisions/010-xp-from-the-event-logs.md) stores no awards.
+Nothing in this section is implemented. It applies once [skills](skills.md) exist. How an execution is recorded is open, because [decision 004](decisions/004-event-logs.md) replaced the database as the source of truth and [decision 010](decisions/010-xp-from-the-event-logs.md) stores no awards.
 
-1. The handler resolves the workspace and learned skill, checks policy and assigns a fresh execution ID per CLI or MCP invocation.
-2. Record the activity under its execution ID before starting work. If this fails, stop before execution. The executor returns a bounded result or typed failure.
-3. On success, record a uniquely keyed completion and apply its progression once.
-4. Report earned XP only after the record is durable. Retry only transient accounting failures within this process, using the same execution ID and a bounded retry budget. Never repeat the skill during retries. On a permanent error or exhausted budget, return `progression_unconfirmed` (nonzero CLI exit or MCP tool error) explaining that the skill produced a result but the award could not be confirmed. After exit there is no accounting retry. A new invocation starts new work.
+**The first skill** is a plain command. It reads its input, prints a result and records nothing.
 
-The unique execution ID prevents duplicate awards. It cannot guarantee exactly-once execution of an external side effect. The first skill is read-only. Future mutating tools need their own retry and reconciliation policies.
+**With learning**, every way leads to one handler: `buddy run`, the slash command and the tool of the mod, and MCP if it is built.
+
+1. The handler resolves the repository and the skill with its source. It refuses a skill that is not learned, or not [confirmed on this device](skills.md#planned--learning).
+2. For a [recipe](skills.md#planned--what-a-skill-of-your-own-is), it compares the exact definition and the repository with the approval, and starts the approved program without a shell. Bundled skills start none.
+3. It returns a bounded result or a typed failure. Permission rules of the host come before the handler and replace none of these steps.
+
+**With mastery**, each invocation, whatever way it came, also gets a fresh execution ID.
+
+1. Record the activity under its execution ID before starting work. If this fails, stop before execution.
+2. On success, record a uniquely keyed completion. It counts once for the mastery of that skill, by its source and ID. A failure, a cancelled run or a denial records none.
+3. Report the award only after the record is durable. Retry only transient accounting failures within this process, using the same execution ID and a bounded retry budget. Never repeat the skill during retries. On a permanent error or exhausted budget, return `progression_unconfirmed` (nonzero CLI exit or tool error) explaining that the skill produced a result but the award could not be confirmed. After exit there is no accounting retry. A new invocation starts new work.
+
+The unique execution ID prevents duplicate awards. It cannot guarantee exactly-once execution of an external side effect. The first skill is read-only. A recipe can change anything its command can, so it is never retried by itself. Future mutating tools need their own retry and reconciliation policies.
 
 An MCP process lives for its client connection. No always-on service is required.
 
@@ -246,3 +255,5 @@ An MCP process lives for its client connection. No always-on service is required
 - [013 — SHA-1 objects in this repository](decisions/013-sha-1-objects.md)
 - [014 — A sent log only grows](decisions/014-a-sent-log-only-grows.md)
 - [015 — Releases prepared by release-please](decisions/015-release-please.md)
+- [016 — Honest XP](decisions/016-honest-xp.md) (proposed)
+- [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md) (proposed)
