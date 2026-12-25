@@ -12,8 +12,9 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 #[cfg(unix)]
-use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Mutex, PoisonError};
+use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -73,7 +74,8 @@ impl Drop for World {
     }
 }
 
-/// Whether a background process works for this data directory.
+/// Whether a background process works for this data directory. This takes the lock for a moment if it is
+/// free. A process that wants it right then ends without a sync, so do not wait for one to start with this.
 fn is_syncing(home: &Path) -> bool {
     fs::File::open(home.join("sync-background.lock")).is_ok_and(|lock| lock.try_lock().is_err())
 }
@@ -1073,6 +1075,43 @@ fn a_hook_ends_at_once_while_a_remote_says_nothing() {
     let world = World::new();
     let a = world.device("a");
     a.hook("before");
+    // Takes connections, and git waits for the first word.
+    let silent = Arc::new(TcpListener::bind("127.0.0.1:0").unwrap());
+    let url = format!("https://{}/events.git", silent.local_addr().unwrap());
+    let setup = json!({"transport": "git", "url": url});
+    let file = a.home.join("sync.json");
+    fs::write(&file, setup.to_string()).unwrap();
+    // A hook that waits for git would do so for long. Then git loses its connections, and without a
+    // setup nothing tries again.
+    let (returned, has_returned) = channel::<()>();
+    let remote = Arc::clone(&silent);
+    thread::spawn(move || {
+        if has_returned.recv_timeout(Duration::from_secs(8)) == Err(RecvTimeoutError::Timeout) {
+            let _ = fs::remove_file(file);
+            while remote.accept().is_ok() {}
+        }
+    });
+    let start = Instant::now();
+    // Returns once both pipes of the hook are closed, also by whatever it started.
+    a.hook("web");
+    let took = start.elapsed();
+    drop(returned);
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    // Not by looking at the lock: a process that finds it taken by that look ends without a sync.
+    silent.set_nonblocking(true).unwrap();
+    let mut connection = None;
+    wait_until("git at the remote", || {
+        connection = silent.accept().ok();
+        connection.is_some()
+    });
+    assert!(is_syncing(&a.home));
+}
+
+#[test]
+fn old_probe() {
+    let world = World::new();
+    let a = world.device("a");
+    a.hook("before");
     // Takes connections, and git waits for the first word. It gives up once this is dropped.
     let silent = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("https://{}/events.git", silent.local_addr().unwrap());
@@ -1089,7 +1128,35 @@ fn a_hook_ends_at_once_while_a_remote_says_nothing() {
     // Returns once both pipes of the hook are closed, also by whatever it started.
     a.hook("web");
     let took = start.elapsed();
-    wait_until("a sync", || is_syncing(&a.home));
+    let begun = Instant::now();
+    let hold = std::env::var("TRACE_HOLD")
+        .ok()
+        .and_then(|v| v.parse().ok());
+    let mut held = Duration::ZERO;
+    let mut probe = || {
+        let begun = Instant::now();
+        let Ok(lock) = fs::File::open(a.home.join("sync-background.lock")) else {
+            return false;
+        };
+        let is_free = lock.try_lock().is_ok();
+        if let (true, Some(ms)) = (is_free, hold) {
+            thread::sleep(Duration::from_millis(ms));
+        }
+        drop(lock);
+        held = held.max(begun.elapsed());
+        !is_free
+    };
+    while !probe() {
+        if begun.elapsed() > LIMIT {
+            let names = files(&a.home);
+            let refused = names.iter().any(|n| n == "trace-refused");
+            let locked = names.iter().any(|n| n == "trace-locked");
+            panic!("DIAG refused={refused} locked={locked} hook={took:?} {names:?}");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let gap = fs::read_to_string(a.home.join("trace-locked")).unwrap_or_default();
+    println!("TIMES hook={took:?} probe={held:?} gap={gap}");
     assert!(took < Duration::from_secs(3), "{took:?}");
 }
 
