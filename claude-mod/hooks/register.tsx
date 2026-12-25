@@ -109,7 +109,10 @@ export const register: Register = (on, options) => {
     // Last, so that a refusal does not cost the pet.
     const refused = await registerCommands($)
     if (refused.length > 0 && e.surface !== null) {
-      $.ui.toast(`Claude Code refused these commands of Buddy: ${refused.join(', ')}`, { timeoutMs: READING })
+      // A surface that cannot show it must not cost the rest of the start either.
+      try {
+        await $.ui.toast(`Claude Code refused these commands of Buddy: ${refused.join(', ')}`, { timeoutMs: READING })
+      } catch {}
     }
     return next(e)
   })
