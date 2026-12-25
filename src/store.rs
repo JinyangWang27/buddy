@@ -17,7 +17,10 @@ use uuid::Uuid;
 
 use crate::clock::TimeOfDay;
 use crate::events::{Event, Logs, OwnDevice};
-use crate::files::{Access, read_if_any, remove_if_any, replace_file};
+use crate::files::{
+    Access, close_to_others, create_private, create_private_dir, for_user_only, private_dir,
+    read_if_any, remove_if_any, replace_file,
+};
 use crate::journal::{Days, PAST};
 use crate::names::parse_name;
 use crate::pane::Pane;
@@ -126,13 +129,17 @@ fn drop_oldest(places: &mut Vec<Place>) {
 
 pub struct Store {
     home: PathBuf,
+    /// Whether `BUDDY_HOME` named the data directory. It may be a folder that has other uses too.
+    is_named: bool,
 }
 
 impl Store {
     pub fn from_env() -> Option<Self> {
         let set = |name| env::var_os(name).filter(|value: &OsString| !value.is_empty());
-        let home = if let Some(home) = set("BUDDY_HOME") {
-            home.into()
+        let named = set("BUDDY_HOME").map(PathBuf::from);
+        let is_named = named.is_some();
+        let home = if let Some(home) = named {
+            home
         } else if cfg!(target_os = "macos") {
             env::home_dir()?.join("Library/Application Support/buddy")
         } else if cfg!(windows) {
@@ -145,7 +152,7 @@ impl Store {
         } else {
             env::home_dir()?.join(".local/share/buddy")
         };
-        Some(Self { home })
+        Some(Self { home, is_named })
     }
 
     /// For commands that can do nothing without a data directory.
@@ -155,7 +162,24 @@ impl Store {
 
     #[cfg(test)]
     pub fn at(home: PathBuf) -> Self {
-        Self { home }
+        let is_named = true;
+        Self { home, is_named }
+    }
+
+    /// Creates the data directory. Everything in it is for the user only. If an earlier version created it for
+    /// others too, it is closed to them, and so is what has been in it since.
+    fn prepare_home(&self) -> io::Result<()> {
+        if self.is_named {
+            create_private_dir(&self.home)
+        } else {
+            private_dir(&self.home)
+        }
+    }
+
+    /// The same for the folder of the logs.
+    fn prepare_events(&self) -> io::Result<()> {
+        self.prepare_home()?;
+        private_dir(&self.events())
     }
 
     /// The only directory that may ever leave the device.
@@ -171,10 +195,10 @@ impl Store {
     pub fn device(&self) -> io::Result<String> {
         let path = self.home.join("device-id");
         if !path.exists() {
-            fs::create_dir_all(&self.home)?;
+            self.prepare_home()?;
             // Linking a finished file lets exactly one of several first runs win.
             let draft = self.home.join(format!("device-id.{}", Uuid::new_v4()));
-            fs::write(&draft, Uuid::new_v4().to_string())?;
+            create_private(&draft)?.write_all(Uuid::new_v4().to_string().as_bytes())?;
             let linked = fs::hard_link(&draft, &path);
             let _ = fs::remove_file(&draft);
             match linked {
@@ -231,11 +255,11 @@ impl Store {
 
     /// Keeps a name that `parse_name` returned. It stays outside `events/`.
     pub fn set_device_name(&self, name: &str) -> io::Result<()> {
-        fs::create_dir_all(&self.home)?;
+        self.prepare_home()?;
         // Hooks see the old name or the new one, never a part.
         let draft = self.home.join(format!("device-name.{}", Uuid::new_v4()));
         let name = name.as_bytes();
-        replace_file(&self.name_file(), &draft, name, &Access::Usual, false)
+        replace_file(&self.name_file(), &draft, name, &Access::Private, false)
     }
 
     /// The last state this device recorded for a session, if it is recent enough to matter.
@@ -285,7 +309,7 @@ impl Store {
 
     /// Adds one line to the log of the device that wrote the event.
     pub fn append<'a>(&self, event: &'a Event) -> io::Result<Written<'a>> {
-        fs::create_dir_all(self.events())?;
+        self.prepare_events()?;
         // Shared with other events. It keeps `rebuild_log` from replacing the log meanwhile.
         let lock = self.lock_with("log.lock", HOOK_PATIENCE, File::try_lock_shared);
         let mut log = self.open_log(&event.device)?;
@@ -337,8 +361,10 @@ impl Store {
     /// Opens a log to add to it. Creates it if there is none.
     fn open_log(&self, device: &str) -> io::Result<File> {
         let mut options = OpenOptions::new();
-        options.read(true).append(true).create(true);
-        open_present(&options, &self.log(device))
+        for_user_only(options.read(true).append(true).create(true));
+        let log = open_present(&options, &self.log(device))?;
+        close_to_others(&log);
+        Ok(log)
     }
 
     /// A device's log as it is, empty if there is none.
@@ -357,8 +383,9 @@ impl Store {
         }
         // Readers skip hidden files, and see the old log or the new one, never a part.
         let draft = self.events().join(format!(".{device}.new"));
-        let result = fs::create_dir_all(self.events())
-            .and_then(|()| replace_file(&self.log(device), &draft, log, &Access::Usual, false));
+        let result = self
+            .prepare_events()
+            .and_then(|()| replace_file(&self.log(device), &draft, log, &Access::Private, false));
         let Err(e) = result else {
             return Ok(true);
         };
@@ -380,7 +407,7 @@ impl Store {
         mut keep: impl FnMut(&[u8]) -> Vec<u8>,
         confirm: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<Option<PathBuf>> {
-        fs::create_dir_all(self.events())?;
+        self.prepare_events()?;
         let old = self.read_log(device)?;
         let draft = self.events().join(format!(".{device}.new"));
         // Outside `events/`, where it would count as a log.
@@ -393,7 +420,8 @@ impl Store {
             }
             fs::rename(&draft, self.log(device))
         };
-        let result = fs::write(&backup_draft, &old)
+        let result = create_private(&backup_draft)
+            .and_then(|mut file| file.write_all(&old))
             .and_then(|()| self.swap_log(device, &draft, head, &old, &mut keep, replace));
         // What is left of them.
         let _ = fs::remove_file(&draft);
@@ -412,7 +440,7 @@ impl Store {
     ) -> io::Result<()> {
         // What takes long comes before the lock.
         let start = complete(old);
-        let mut new = File::create(draft)?;
+        let mut new = create_private(draft)?;
         new.write_all(head)?;
         new.write_all(&keep(&old[..start]))?;
         // A power cut after the rename must not leave a log that is only partly on the disk. What is added under
@@ -506,7 +534,7 @@ impl Store {
 
     /// Leaves word that this device's log has something to send. Several requests are one.
     pub fn request_sync(&self) -> io::Result<()> {
-        File::create(self.sync_request()).map(drop)
+        create_private(&self.sync_request()).map(drop)
     }
 
     pub fn is_sync_requested(&self) -> bool {
@@ -534,7 +562,7 @@ impl Store {
 
     /// Held for a whole run, so that two never mix.
     pub fn lock_sync(&self) -> io::Result<File> {
-        fs::create_dir_all(&self.home)?;
+        self.prepare_home()?;
         self.lock("sync.lock", SYNC_PATIENCE)
             .map_err(|e| match e.kind() {
                 ErrorKind::TimedOut => io::Error::new(e.kind(), "another `buddy sync` is running"),
@@ -544,7 +572,7 @@ impl Store {
 
     /// Held by the one background process for as long as it runs. `None` if there is one already.
     pub fn lock_background_sync(&self) -> io::Result<Option<File>> {
-        let file = File::create(self.home.join("sync-background.lock"))?;
+        let file = create_private(&self.home.join("sync-background.lock"))?;
         match file.try_lock() {
             Ok(()) => Ok(Some(file)),
             Err(TryLockError::WouldBlock) => Ok(None),
@@ -554,7 +582,7 @@ impl Store {
 
     /// Held from looking for a Buddy until the new one is in the log.
     pub fn lock_hatch(&self) -> io::Result<File> {
-        fs::create_dir_all(&self.home)?;
+        self.prepare_home()?;
         self.lock("hatch.lock", HATCH_PATIENCE)
     }
 
@@ -568,7 +596,7 @@ impl Store {
     }
 
     pub fn turn_strip_on(&self) -> io::Result<()> {
-        File::create(self.strip_switch()).map(drop)
+        create_private(&self.strip_switch()).map(drop)
     }
 
     pub fn turn_strip_off(&self) -> io::Result<()> {
@@ -591,7 +619,7 @@ impl Store {
 
     /// Held from looking for a strip until the new one is remembered, so that two never open at once.
     pub fn lock_strips(&self, patience: Duration) -> io::Result<File> {
-        fs::create_dir_all(&self.home)?;
+        self.prepare_home()?;
         self.lock("strips.lock", patience)
     }
 
@@ -739,7 +767,7 @@ impl Store {
         drop_oldest(&mut places);
         let (path, draft) = (self.panes(), self.home.join("panes.json.new"));
         let places = serde_json::to_vec(&places)?;
-        replace_file(&path, &draft, &places, &Access::Usual, false)
+        replace_file(&path, &draft, &places, &Access::Private, false)
     }
 
     fn lock(&self, name: &str, patience: Duration) -> io::Result<File> {
@@ -752,7 +780,7 @@ impl Store {
         patience: Duration,
         try_lock: impl Fn(&File) -> Result<(), TryLockError>,
     ) -> io::Result<File> {
-        let file = File::create(self.home.join(name))?;
+        let file = create_private(&self.home.join(name))?;
         let deadline = Instant::now() + patience;
         loop {
             match try_lock(&file) {
@@ -1191,7 +1219,7 @@ mod tests {
     fn store() -> (TempDir, Store) {
         let dir = tempdir().unwrap();
         let home = dir.path().join("home");
-        (dir, Store { home })
+        (dir, Store::at(home))
     }
 
     #[test]

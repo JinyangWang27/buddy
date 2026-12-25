@@ -1,6 +1,6 @@
 //! Files that are read or replaced as a whole.
 
-use std::fs::{self, OpenOptions, Permissions};
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 
@@ -31,6 +31,63 @@ pub fn remove_if_any(removed: io::Result<()>) -> io::Result<()> {
     })
 }
 
+/// Files that are created with these options are for the user only. On Windows, the folder decides.
+pub fn for_user_only(options: &mut OpenOptions) -> &mut OpenOptions {
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(options, 0o600);
+    options
+}
+
+/// Creates a file for the user only, or empties the one that is there.
+pub fn create_private(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    let file = for_user_only(&mut options).open(path)?;
+    close_to_others(&file);
+    Ok(file)
+}
+
+/// Creates a folder for the user only, with those above it that are missing. One that is there stays as it is.
+pub fn create_private_dir(path: &Path) -> io::Result<()> {
+    let mut builder = DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.recursive(true).create(path)
+}
+
+/// Takes the permissions of everyone but the user from a file or folder that an earlier version created. Never
+/// gives any. If that fails, whatever is about to be written is worth more.
+pub fn close_to_others(file: &File) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        if let Ok(mode) = file
+            .metadata()
+            .map(|metadata| metadata.permissions().mode())
+            && mode & 0o077 != 0
+        {
+            let _ = file.set_permissions(Permissions::from_mode(mode & 0o7700));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = file;
+}
+
+/// Like `create_private_dir`, but also closes the folder to others if it was there. A link is left alone:
+/// the folder it leads to is somewhere else and may be shared on purpose.
+pub fn private_dir(path: &Path) -> io::Result<()> {
+    create_private_dir(path)?;
+    // Opening a folder is no use on Windows, where nothing is to be done either.
+    #[cfg(unix)]
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+        && let Ok(folder) = File::open(path)
+    {
+        close_to_others(&folder);
+    }
+    Ok(())
+}
+
 /// Replaces a file, or creates it. Readers see the old content or the new one, never a part. All of it goes to
 /// `draft` first, which has to be in the same folder and is gone afterwards, also after a failure. No other
 /// process may use the same draft meanwhile. `is_flushed` is for what must be whole even after a power cut.
@@ -49,9 +106,7 @@ pub fn replace_file(
         } else {
             // One left by a run that was cut short might have other permissions.
             remove_if_any(fs::remove_file(draft))?;
-            options.create_new(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            for_user_only(options.create_new(true));
         }
         let mut file = options.open(draft)?;
         file.write_all(content)?;
@@ -95,6 +150,55 @@ mod tests {
             fs::remove_dir_all(&path).unwrap();
         }
         assert!(read_if_any(&path).unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_behind_a_link_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempdir().unwrap();
+        let (shared, link) = (dir.path().join("shared"), dir.path().join("link"));
+        fs::create_dir(&shared).unwrap();
+        fs::set_permissions(&shared, Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&shared, &link).unwrap();
+        private_dir(&link).unwrap();
+        let mode = fs::metadata(&shared).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        // The folder itself, without a link, is closed.
+        private_dir(&shared).unwrap();
+        let mode = fs::metadata(&shared).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_is_open_to_others_is_closed_and_nothing_is_opened() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("a/b");
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let set = |path: &Path, mode| {
+            fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
+        };
+        create_private_dir(&path).unwrap();
+        assert_eq!([mode(&path), mode(path.parent().unwrap())], [0o700; 2]);
+        for (before, after) in [(0o755, 0o700), (0o770, 0o700), (0o500, 0o500)] {
+            set(&path, before);
+            create_private_dir(&path).unwrap();
+            assert_eq!(mode(&path), before);
+            private_dir(&path).unwrap();
+            assert_eq!(mode(&path), after);
+        }
+        let file = dir.path().join("file");
+        create_private(&file).unwrap();
+        assert_eq!(mode(&file), 0o600);
+        for (before, after) in [(0o644, 0o600), (0o200, 0o200)] {
+            set(&file, before);
+            create_private(&file).unwrap();
+            assert_eq!(mode(&file), after);
+        }
     }
 
     #[cfg(unix)]

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::files::private_dir;
 use crate::store::new_id;
 use crate::transport::{LARGEST_LOG, Refusal, Transport};
 
@@ -128,7 +129,8 @@ impl Git {
     /// Prepares the local repository. `url` was returned by `parse_url`. Once `cancelled` is set, the
     /// command that runs is ended and no other one starts.
     pub fn open(folder: PathBuf, url: String, cancelled: Arc<AtomicBool>) -> io::Result<Self> {
-        fs::create_dir_all(&folder)?;
+        // Git creates what is in it by its own rules, so the folder has to keep others out.
+        private_dir(&folder)?;
         let remote = format!("buddy-{}", new_id());
         let git = Self {
             folder,

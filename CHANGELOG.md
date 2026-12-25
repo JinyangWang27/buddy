@@ -33,6 +33,7 @@ The first version.
 ### Privacy
 
 - Buddy never stores prompts, messages, tool input, the full path of a project or the host name. Nothing leaves the device without sync. With it, a copy of the event log does, with the folder name of each session. Here is [all it stores](docs/agent-integration.md#what-is-stored).
+- On macOS and Linux, only you can read what Buddy stores.
 - Names from another device are shown with `?` in place of control characters and of the invisible characters that change the direction of text, so they cannot reorder the line they appear in.
 
 ### Known limits

@@ -2171,3 +2171,105 @@ fn an_interrupted_sync_by_hand_does_not_hide_the_last_failure() {
     a.ok(&["sync"]);
     assert!(!a.ok(&["sync", "status"]).contains("failed"));
 }
+
+/// Every file and folder in a data directory with its permissions, but without what git creates.
+#[cfg(unix)]
+fn modes(home: &Path) -> Vec<(PathBuf, bool, u32)> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut found = Vec::new();
+    let mut folders = vec![home.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        found.push((folder.clone(), true, mode(&folder)));
+        if folder.ends_with("sync/git") {
+            continue;
+        }
+        for entry in fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                found.push((path.clone(), false, mode(&path)));
+            }
+        }
+    }
+    found
+}
+
+#[cfg(unix)]
+#[test]
+fn whatever_buddy_creates_is_for_the_user_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    b.ask("there");
+    b.set_up();
+    let use_it = |text: &str| {
+        a.ask(text);
+        a.ok(&["device-name", text]);
+        a.ok(&["strip", "on"]);
+        a.set_up();
+        a.settle();
+        a.ok(&["sync"]);
+        // The log loses what it had, and gets it back.
+        fs::write(a.log_path(&a.id()), "").unwrap();
+        a.ask("late");
+        a.settle();
+        a.ok(&["sync", "restore"]);
+        a.settle();
+    };
+    use_it("web");
+    a.ok(&["hatch", "Momo"]);
+    a.settle();
+    let made = modes(&a.home);
+    let names: Vec<_> = made
+        .iter()
+        .map(|(path, ..)| path.strip_prefix(&a.home).unwrap().to_str().unwrap())
+        .collect();
+    for name in [
+        "",
+        "device-id",
+        "device-name",
+        "events",
+        "hatch.lock",
+        "log-before-restore.jsonl",
+        "log.lock",
+        "strip-on",
+        "strips.lock",
+        "sync",
+        "sync/git",
+        "sync.json",
+        "sync.lock",
+        "sync-status.json",
+    ] {
+        assert!(names.contains(&name), "{name} is not in {names:?}");
+    }
+    for (path, is_folder, mode) in &made {
+        let wanted = if *is_folder { 0o700 } else { 0o600 };
+        assert_eq!(*mode, wanted, "{}", path.display());
+    }
+
+    // As an earlier version left them. What is written to is closed again. The data directory is not, because
+    // the user named it, and what the user put there is not either.
+    for (path, is_folder, _) in &made {
+        let mode = if *is_folder { 0o755 } else { 0o644 };
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    fs::create_dir(a.home.join("pets")).unwrap();
+    fs::set_permissions(a.home.join("pets"), fs::Permissions::from_mode(0o755)).unwrap();
+    use_it("api");
+    let open: Vec<_> = modes(&a.home)
+        .into_iter()
+        .filter(|(.., mode)| mode & 0o077 != 0)
+        .map(|(path, ..)| path.strip_prefix(&a.home).unwrap().to_path_buf())
+        .collect();
+    let mut open: Vec<_> = open.iter().map(|path| path.to_str().unwrap()).collect();
+    // Whether a sync by itself was due the second time depends on when the first one was.
+    open.retain(|path| *path != "sync-background.lock");
+    open.sort_unstable();
+    // Written once or, like the lock of a hatch and the copy of the other device, not again here.
+    let other = format!("events/{}.jsonl", b.id());
+    assert_eq!(open, ["", "device-id", &other, "hatch.lock", "pets"]);
+}
