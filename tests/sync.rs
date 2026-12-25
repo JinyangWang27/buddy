@@ -1039,6 +1039,7 @@ impl Device<'_> {
     }
 
     /// Makes it look as if this many attempts had failed, the last one now.
+    /// The file is replaced as a whole. A process that finds it empty would start over and wait for long.
     #[cfg(unix)]
     fn pretend_failures(&self, count: u64) {
         let mut record = self.record();
@@ -1726,7 +1727,10 @@ fn without_a_setup_nothing_starts_and_nothing_is_written() {
     a.ok(&["open"]);
     stream.wait_for("an empty beach", |state| !state.contains("· web ·"));
     a.ok(&["sync", "background"]);
-    assert_eq!(files(&a.home), ["device-id", "events", "log.lock"]);
+    assert_eq!(
+        files(&a.home),
+        ["device-id", "events", "log.lock", "panes.lock"]
+    );
     assert!(!git.dir.join("fetches").exists());
 }
 
@@ -1773,9 +1777,7 @@ fn failures_are_told_by_the_status_and_make_attempts_rare() {
     a.age(30);
     failures(3);
     // From the longest pause on nobody waits, and yet the request is kept.
-    let mut record = a.record();
-    record["failures"] = json!(6);
-    fs::write(a.home.join("sync-status.json"), record.to_string()).unwrap();
+    a.pretend_failures(6);
     wait_until("the end of the process", || !is_syncing(&a.home));
     a.hook("docs");
     assert!(a.home.join("sync.wanted").exists());
@@ -1808,7 +1810,7 @@ fn the_status_never_shows_or_keeps_a_login() {
     a.ok(&["sync", "off"]);
     assert_eq!(
         files(&a.home),
-        ["device-id", "events", "log.lock", "sync.lock"]
+        ["device-id", "events", "log.lock", "panes.lock", "sync.lock"]
     );
 }
 

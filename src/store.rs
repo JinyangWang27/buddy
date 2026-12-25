@@ -31,8 +31,7 @@ const LONGEST_NAME: usize = 32;
 /// Longest file a device name is read from. Room for 32 characters of four bytes and some space.
 const LONGEST_NAME_FILE: u64 = 256;
 
-/// How long a hook waits for the pane record, and an event for its log. It must not hang because another
-/// process does.
+/// How long an event waits for its log. A hook must not hang because another process does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
 /// How long the replacement of this device's log waits for events that are being written.
 const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
@@ -41,6 +40,14 @@ const SYNC_PATIENCE: Duration = Duration::from_secs(5);
 /// How long `buddy hatch` and `buddy rename` wait for another one, which only has to read the logs and add a line.
 const HATCH_PATIENCE: Duration = Duration::from_secs(5);
 
+/// An event that `append` has added.
+pub struct Written<'a> {
+    event: &'a Event,
+    /// How long the log was right before. The event and all later ones come after that, unless the log was
+    /// replaced since.
+    start: u64,
+}
+
 /// Where a session of this device lives. It stays on the device.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Place {
@@ -48,6 +55,12 @@ struct Place {
     session: String,
     #[serde(flatten)]
     seat: Seat,
+}
+
+impl Place {
+    fn is_of(&self, event: &Event) -> bool {
+        self.host == event.host && self.session == event.session
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -232,29 +245,57 @@ impl Store {
         file.read_to_end(&mut tail).ok()?;
         // What follows the last line break is unfinished, and readers ignore it too.
         tail.truncate(complete(&tail));
-        let mut seen = HashSet::new();
-        // An event that is there twice stands where it came first, as in `in_order`.
-        tail.split(|&b| b == b'\n')
-            .filter_map(Event::parse)
-            .filter(|e| seen.insert(e.id.clone()))
-            .filter(|e| e.host == host && e.session == session && e.kind.is_of_session())
-            .last()
+        states_of(&tail, host, session).last()
+    }
+
+    /// Whether the session of this event has no later one that says how it is. An error means that nobody
+    /// knows, and then the event must not count as the latest.
+    pub fn is_latest(&self, written: &Written) -> io::Result<bool> {
+        let own = written.event;
+        let read_from = |start| {
+            let options = OpenOptions::new().read(true).clone();
+            let mut log = Vec::new();
+            open_present(&options, &self.log(&own.device))
+                .and_then(|mut file| {
+                    file.seek(SeekFrom::Start(start))?;
+                    file.read_to_end(&mut log)
+                })
+                .map_err(|e| unreadable(&own.device, &e))?;
+            // A line that is still being written belongs to a hook that comes to the record of panes later.
+            log.truncate(complete(&log));
+            Ok::<_, io::Error>(log)
+        };
+        // Nearly always nothing of the session follows, and what was added since tells that.
+        let added = read_from(written.start)?;
+        let mut since = states_of(&added, &own.host, &own.session).skip_while(|e| e.id != own.id);
+        if since.next().is_some() && since.next().is_none() {
+            return Ok(true);
+        }
+        // What follows may be there for the second time, and then it counts where it came first. Or the log was
+        // replaced by a shorter one. Only all of it can tell.
+        let log = read_from(0)?;
+        let mut since = states_of(&log, &own.host, &own.session).skip_while(|e| e.id != own.id);
+        match since.next() {
+            Some(_) => Ok(since.next().is_none()),
+            None => Err(io::Error::other("the log lost the event again")),
+        }
     }
 
     /// Adds one line to the log of the device that wrote the event.
-    pub fn append(&self, event: &Event) -> io::Result<()> {
+    pub fn append<'a>(&self, event: &'a Event) -> io::Result<Written<'a>> {
         fs::create_dir_all(self.events())?;
         // Shared with other events. It keeps `rebuild_log` from replacing the log meanwhile.
         let lock = self.lock_with("log.lock", HOOK_PATIENCE, File::try_lock_shared);
         let mut log = self.open_log(&event.device)?;
+        let start = log.metadata()?.len();
         let mut line = serde_json::to_vec(event)?;
         line.push(b'\n');
         add_lines(&mut log, &line)?;
-        match lock {
-            Ok(_) => Ok(()),
+        if lock.is_err() {
             // The event is worth more than the lock, but may have gone into a log that was just replaced.
-            Err(_) => self.ensure(event, &line),
+            self.ensure(event, &line)?;
         }
+        Ok(Written { event, start })
     }
 
     /// Adds the line of an event that was written without the lock again if the log does not hold it.
@@ -300,10 +341,7 @@ impl Store {
 
     /// A device's log as it is, empty if there is none.
     pub fn read_log(&self, device: &str) -> io::Result<Vec<u8>> {
-        let log = read_if_any(&self.log(device)).map_err(|e| {
-            let text = format!("cannot read the event log \"{device}.jsonl\": {e}");
-            io::Error::new(e.kind(), text)
-        })?;
+        let log = read_if_any(&self.log(device)).map_err(|e| unreadable(device, &e))?;
         Ok(log.unwrap_or_default())
     }
 
@@ -608,78 +646,108 @@ impl Store {
         Ok(known.map(|known| known.pane).collect())
     }
 
-    /// Remembers where a session lives now, or forgets it when that is unknown.
-    pub fn record_pane(&self, host: &str, session: &str, pane: Option<Pane>) -> io::Result<()> {
-        let seat = pane.map(|pane| Seat::Known(KnownPane::certain(pane)));
-        self.record(host, session, seat, None).map(|_| ())
-    }
-
-    /// Forgets the pane of a session until a hook has found it. The search is named by this ID, which has
-    /// to be new. It begins before anything slow, so that searches begin in the order of their hooks.
-    pub fn begin_search(&self, host: &str, session: &str, search: &str) -> io::Result<()> {
-        let search = search.into();
-        self.record(host, session, Some(Seat::Searched { search }), None)
-            .map(|_| ())
-    }
-
-    /// Remembers the pane that this search found. Returns whether it did. Nothing changes if a hook that
-    /// started later has decided about the session meanwhile.
-    pub fn end_search(
+    /// Remembers where the session of this event lives now, or forgets it when that is unknown. Returns whether
+    /// the record says so now. It does not if the session has a later event, because the hook of that one
+    /// decides. So the order of the events counts, however long each hook waits.
+    pub fn record_pane(
         &self,
-        host: &str,
-        session: &str,
-        search: &str,
-        known: KnownPane,
+        written: &Written,
+        pane: Option<Pane>,
+        patience: Duration,
     ) -> io::Result<bool> {
-        self.record(host, session, Some(Seat::Known(known)), Some(search))
+        let seat = pane.map(|pane| Seat::Known(KnownPane::certain(pane)));
+        self.record(written, seat, patience)
     }
 
-    /// Ends a search that found nothing. A later decision about the session stays.
-    pub fn cancel_search(&self, host: &str, session: &str, search: &str) -> io::Result<()> {
-        self.record(host, session, None, Some(search)).map(|_| ())
+    /// Forgets the pane of a session until a hook has found it, under the same rule as `record_pane`. The
+    /// search is named by this ID, which has to be new.
+    pub fn begin_search(
+        &self,
+        written: &Written,
+        search: &str,
+        patience: Duration,
+    ) -> io::Result<bool> {
+        let search = search.into();
+        self.record(written, Some(Seat::Searched { search }), patience)
     }
 
-    /// Returns whether the record says so now. With `search`, only if that search is still on record.
     fn record(
         &self,
-        host: &str,
-        session: &str,
+        written: &Written,
         seat: Option<Seat>,
-        search: Option<&str>,
+        patience: Duration,
     ) -> io::Result<bool> {
+        let _lock = self.lock_panes(patience)?;
+        let places = self.places()?;
+        if !self.is_latest(written)? {
+            return Ok(false);
+        }
+        self.set_seat(places, written.event, seat)?;
+        Ok(true)
+    }
+
+    /// Ends the search that this event began, and remembers the pane it found, if any. Returns whether it did.
+    /// If the session has a later event, or if nobody can tell, the search only goes off the record. Nothing
+    /// changes if a later hook has replaced it there.
+    pub fn end_search(
+        &self,
+        written: &Written,
+        search: &str,
+        found: Option<KnownPane>,
+        patience: Duration,
+    ) -> io::Result<bool> {
+        let event = written.event;
+        let _lock = self.lock_panes(patience)?;
+        let places = self.places()?;
+        let is_it =
+            |p: &Place| matches!(&p.seat, Seat::Searched { search: known } if known == search);
+        if !places.iter().any(|p| p.is_of(event) && is_it(p)) {
+            return Ok(false);
+        }
+        let is_latest = self.is_latest(written);
+        let found = found.filter(|_| matches!(is_latest, Ok(true)));
+        let is_found = found.is_some();
+        self.set_seat(places, event, found.map(Seat::Known))?;
+        is_latest?;
+        Ok(is_found)
+    }
+
+    /// Held from reading the panes until they are replaced, so that hooks running at once do not undo each
+    /// other. Whether an event is the latest is only certain under it, and it is taken even if there is nothing
+    /// to change: an older hook may be about to replace the file, which does not show in it yet.
+    fn lock_panes(&self, patience: Duration) -> io::Result<File> {
+        self.lock("panes.lock", patience)
+    }
+
+    /// Replaces what the record says about the session of this event. The caller has held the lock from
+    /// `lock_panes` since before it read `places`.
+    fn set_seat(
+        &self,
+        mut places: Vec<Place>,
+        event: &Event,
+        seat: Option<Seat>,
+    ) -> io::Result<()> {
         let place = seat
-            .filter(|_| session.len() <= LONGEST_SESSION)
+            .filter(|_| event.session.len() <= LONGEST_SESSION)
             .map(|seat| Place {
-                host: host.into(),
-                session: session.into(),
+                host: event.host.clone(),
+                session: event.session.clone(),
                 seat,
             });
-        let is_same = |p: &Place| p.host == host && p.session == session;
-        let is_current = |places: &[Place]| match &place {
+        let is_current = match &place {
             Some(place) => places.last() == Some(place),
-            None => !places.iter().any(is_same),
+            None => !places.iter().any(|p| p.is_of(event)),
         };
-        if search.is_none() && is_current(&self.places()?) {
-            return Ok(true);
+        if is_current {
+            return Ok(());
         }
-        // Held until the end, so that hooks running at once do not undo each other.
-        let _lock = self.lock("panes.lock", HOOK_PATIENCE)?;
-        let mut places = self.places()?;
-        if let Some(wanted) = search {
-            let is_it =
-                |p: &Place| matches!(&p.seat, Seat::Searched { search } if search == wanted);
-            if !places.iter().any(|p| is_same(p) && is_it(p)) {
-                return Ok(false);
-            }
-        }
-        places.retain(|p| !is_same(p));
+        places.retain(|p| !p.is_of(event));
         places.extend(place);
         drop_oldest(&mut places);
         // Readers see the old file or the new one, never a part.
         let draft = self.home.join("panes.json.new");
         fs::write(&draft, serde_json::to_vec(&places)?)?;
-        fs::rename(&draft, self.panes())?;
-        Ok(true)
+        fs::rename(&draft, self.panes())
     }
 
     fn lock(&self, name: &str, patience: Duration) -> io::Result<File> {
@@ -1101,6 +1169,21 @@ fn complete(log: &[u8]) -> usize {
     log.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1)
 }
 
+/// The events that say how a session is, in the order of the log. One that is there twice stands where it came
+/// first, as in `in_order`.
+fn states_of(log: &[u8], host: &str, session: &str) -> impl Iterator<Item = Event> {
+    let mut seen = HashSet::new();
+    log.split(|&b| b == b'\n')
+        .filter_map(Event::parse)
+        .filter(move |e| e.host == host && e.session == session && e.kind.is_of_session())
+        .filter(move |e| seen.insert(e.id.clone()))
+}
+
+fn unreadable(device: &str, e: &io::Error) -> io::Error {
+    let text = format!("cannot read the event log \"{device}.jsonl\": {e}");
+    io::Error::new(e.kind(), text)
+}
+
 /// Adds whole lines to the end of a log.
 fn add_lines(log: &mut File, lines: &[u8]) -> io::Result<()> {
     let mut text = Vec::new();
@@ -1218,6 +1301,9 @@ mod tests {
         assert!(store.pane("claude", "s2").is_some());
     }
 
+    /// More than any queue takes, so that only an error ends the wait.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
     fn event(device: &str, id: &str, kind: Kind) -> Event {
         Event {
             schema: SCHEMA,
@@ -1229,6 +1315,64 @@ mod tests {
             session: device.into(),
             project: "buddy".into(),
             kind,
+        }
+    }
+
+    /// A new event of a session.
+    fn of(host: &str, session: &str) -> Event {
+        Event {
+            id: new_id(),
+            host: host.into(),
+            session: session.into(),
+            ..event("a", "1", Kind::Working)
+        }
+    }
+
+    /// A hook that has written its event and may take its time with the pane.
+    struct Hook<'a> {
+        store: &'a Store,
+        event: Event,
+        start: u64,
+    }
+
+    impl<'a> Hook<'a> {
+        fn new(store: &'a Store, host: &str, session: &str) -> Self {
+            let event = of(host, session);
+            let start = store.append(&event).unwrap().start;
+            Self {
+                store,
+                event,
+                start,
+            }
+        }
+
+        /// With a search under way, named like the event.
+        fn searching(store: &'a Store, session: &str) -> Self {
+            let hook = Self::new(store, "codex", session);
+            let has_begun = store.begin_search(&hook.written(), &hook.event.id, PATIENCE);
+            assert!(has_begun.unwrap());
+            hook
+        }
+
+        fn written(&self) -> Written<'_> {
+            Written {
+                event: &self.event,
+                start: self.start,
+            }
+        }
+
+        fn record(&self, pane: Option<Pane>) -> bool {
+            let is_recorded = self.store.record_pane(&self.written(), pane, PATIENCE);
+            is_recorded.unwrap()
+        }
+
+        fn end(&self, found: Option<KnownPane>) -> io::Result<bool> {
+            let id = &self.event.id;
+            self.store.end_search(&self.written(), id, found, PATIENCE)
+        }
+
+        fn finds(&self, number: usize) -> bool {
+            self.end(Some(KnownPane::inferred(found(number)))).unwrap()
         }
     }
 
@@ -1472,58 +1616,80 @@ mod tests {
     #[test]
     fn a_search_that_a_later_hook_overtook_changes_nothing() {
         let (_dir, store) = store();
-        fs::create_dir_all(&store.home).unwrap();
-        let begin = |search| store.begin_search("codex", "s", search).unwrap();
-        let end = |search, number| {
-            let known = KnownPane::certain(found(number));
-            store.end_search("codex", "s", search, known).unwrap()
-        };
         let text = || fs::read_to_string(store.panes()).unwrap();
+        let search = || Hook::searching(&store, "s");
         // The later hook ended the session.
-        begin("old");
-        store.record_pane("codex", "s", None).unwrap();
-        assert!(!end("old", 1));
+        let old = search();
+        Hook::new(&store, "codex", "s").record(None);
+        assert!(!old.finds(1));
         assert_eq!(text(), "[]");
         // It still searches, or searched and found nothing.
-        begin("old");
-        begin("new");
-        assert!(!end("old", 1));
+        let (old, new) = (search(), search());
+        assert!(!old.finds(1));
         assert_eq!(pane_of(&store, "codex", "s"), None);
         // It found another pane, before the older one is done and after.
-        assert!(end("new", 2));
-        assert!(!end("old", 1));
+        assert!(new.finds(2));
+        assert!(!old.finds(1));
         assert_eq!(pane_of(&store, "codex", "s"), tmux(2));
         // It ran in a terminal and needed no search.
-        begin("old");
-        store.record_pane("codex", "s", tmux(3)).unwrap();
-        assert!(!end("old", 1));
+        let old = search();
+        Hook::new(&store, "codex", "s").record(tmux(3));
+        assert!(!old.finds(1));
         assert_eq!(pane_of(&store, "codex", "s"), tmux(3));
         // A search belongs to one session, and ends once.
-        begin("old");
-        let other = store.end_search("codex", "other", "old", KnownPane::inferred(found(1)));
-        assert!(!other.unwrap());
-        assert!(end("old", 1));
-        assert!(!end("old", 2));
+        let old = search();
+        let other = Hook::new(&store, "codex", "other");
+        let known = Some(KnownPane::inferred(found(1)));
+        let is_found = store.end_search(&other.written(), &old.event.id, known, PATIENCE);
+        assert!(!is_found.unwrap());
+        assert!(old.finds(1));
+        assert!(!old.finds(2));
         assert_eq!(pane_of(&store, "codex", "s"), tmux(1));
+    }
+
+    /// The later hook has only written its event. It waits for the record, or has given up on it.
+    #[test]
+    fn a_search_finds_nothing_after_a_later_event_even_if_it_is_still_on_record() {
+        let (_dir, store) = store();
+        let old = Hook::searching(&store, "s");
+        let _later = Hook::new(&store, "codex", "s");
+        assert!(store.places().unwrap().iter().any(|p| p.is_of(&old.event)));
+        assert!(!old.finds(1));
+        assert_eq!(fs::read_to_string(store.panes()).unwrap(), "[]");
+    }
+
+    #[test]
+    fn a_search_that_cannot_tell_what_came_later_says_so_and_leaves_nothing() {
+        let (_dir, store) = store();
+        let log = store.log("a");
+        for is_there in [true, false] {
+            for known in [Some(KnownPane::inferred(found(1))), None] {
+                let search = Hook::searching(&store, "s");
+                fs::remove_file(&log).unwrap();
+                if is_there {
+                    // It lost the event.
+                    fs::write(&log, line(&event("a", "other", Kind::Working))).unwrap();
+                }
+                let error = search.end(known).unwrap_err().to_string();
+                assert!(error.contains("log"), "{error}");
+                assert_eq!(fs::read_to_string(store.panes()).unwrap(), "[]");
+            }
+        }
     }
 
     #[test]
     fn a_search_without_a_result_leaves_nothing_and_erases_no_later_decision() {
         let (_dir, store) = store();
-        fs::create_dir_all(&store.home).unwrap();
-        let begin = |search| store.begin_search("codex", "s", search).unwrap();
-        let cancel = |search| store.cancel_search("codex", "s", search).unwrap();
-        begin("old");
-        cancel("old");
+        let search = || Hook::searching(&store, "s");
+        let gives_up = |hook: &Hook| assert!(!hook.end(None).unwrap());
+        gives_up(&search());
         assert_eq!(fs::read_to_string(store.panes()).unwrap(), "[]");
         // The later hook still searches when the older one gives up, and then finds a pane.
-        begin("old");
-        begin("new");
-        cancel("old");
-        let known = KnownPane::inferred(found(2));
-        assert!(store.end_search("codex", "s", "new", known).unwrap());
-        cancel("old");
-        cancel("new");
+        let (old, new) = (search(), search());
+        gives_up(&old);
+        assert!(new.finds(2));
+        gives_up(&old);
+        gives_up(&new);
         assert_eq!(pane_of(&store, "codex", "s"), tmux(2));
     }
 
@@ -1531,29 +1697,23 @@ mod tests {
     fn searches_push_out_no_panes_and_panes_no_searches() {
         let (_dir, store) = store();
         fs::create_dir_all(&store.home).unwrap();
-        let begin = |session: &str| store.begin_search("codex", session, "id").unwrap();
         // Hooks that were stopped leave these behind.
-        begin("first");
+        let first = Hook::searching(&store, "first");
         for n in 0..PANES {
-            let session = n.to_string();
-            store.record_pane("claude", &session, tmux(n)).unwrap();
+            Hook::new(&store, "claude", &n.to_string()).record(tmux(n));
         }
-        for n in 0..PANES {
-            begin(&n.to_string());
-        }
+        let searches: Vec<_> = (0..PANES)
+            .map(|n| Hook::searching(&store, &n.to_string()))
+            .collect();
         let count = |is_known| {
             let is_such = |p: &&Place| matches!(p.seat, Seat::Known(_)) == is_known;
             store.places().unwrap().iter().filter(is_such).count()
         };
         assert_eq!((count(true), count(false)), (PANES, PANES));
         assert_eq!(pane_of(&store, "claude", "0"), tmux(0));
-        let end = |session: &str| {
-            let known = KnownPane::inferred(found(1));
-            store.end_search("codex", session, "id", known).unwrap()
-        };
-        assert!(!end("first"));
+        assert!(!first.finds(1));
         // Only a pane takes the place of the oldest pane.
-        assert!(end("0"));
+        assert!(searches[0].finds(1));
         assert_eq!(pane_of(&store, "claude", "0"), None);
         assert_eq!(pane_of(&store, "claude", "1"), tmux(1));
         assert_eq!((count(true), count(false)), (PANES, PANES - 1));
@@ -1567,17 +1727,13 @@ mod tests {
         let before = r#"[{"host":"claude","session":"c","terminal":"tmux","pane":"%1","socket":"SOCKET"},{"host":"codex","session":"s","terminal":"tmux","pane":"%2","socket":"SOCKET","inferred":true}]"#;
         fs::write(store.panes(), before.replace("SOCKET", SOCKET)).unwrap();
         assert_eq!(pane_of(&store, "codex", "s"), tmux(2));
-        store.begin_search("codex", "s", "1").unwrap();
+        let search = Hook::searching(&store, "s");
         assert_eq!(pane_of(&store, "codex", "s"), None);
         assert_eq!(pane_of(&store, "claude", "c"), tmux(1));
         assert_eq!(store.panes_of(|_, _| true).unwrap(), [found(1)]);
         // An older version drops the entry when it writes the file. Then the search is refused.
         fs::write(store.panes(), "[]").unwrap();
-        assert!(
-            !store
-                .end_search("codex", "s", "1", KnownPane::inferred(found(2)))
-                .unwrap()
-        );
+        assert!(!search.finds(2));
     }
 
     #[test]
@@ -1585,17 +1741,12 @@ mod tests {
         let (_dir, store) = store();
         fs::create_dir_all(&store.home).unwrap();
         let is_inferred = || store.pane("codex", "s").unwrap().inferred;
-        store.begin_search("codex", "s", "1").unwrap();
-        assert!(
-            store
-                .end_search("codex", "s", "1", KnownPane::inferred(found(1)))
-                .unwrap()
-        );
+        assert!(Hook::searching(&store, "s").finds(1));
         assert!(is_inferred());
         assert_eq!(pane_of(&store, "codex", "s"), tmux(1));
         let text = fs::read_to_string(store.panes()).unwrap();
         assert!(text.contains(r#""inferred":true"#), "{text}");
-        store.record_pane("codex", "s", tmux(1)).unwrap();
+        Hook::new(&store, "codex", "s").record(tmux(1));
         assert!(!is_inferred());
         let text = fs::read_to_string(store.panes()).unwrap();
         assert!(!text.contains("inferred"), "{text}");
@@ -1605,15 +1756,15 @@ mod tests {
     fn a_pane_follows_its_session_and_is_forgotten_when_unknown() {
         let (_dir, store) = store();
         fs::create_dir_all(&store.home).unwrap();
-        store.record_pane("claude", "s", None).unwrap();
-        assert_eq!(fs::read_dir(&store.home).unwrap().count(), 0);
+        Hook::new(&store, "claude", "s").record(None);
+        assert!(!store.panes().exists());
         for number in [1, 2] {
-            store.record_pane("claude", "s", tmux(number)).unwrap();
+            Hook::new(&store, "claude", "s").record(tmux(number));
             assert_eq!(pane_of(&store, "claude", "s"), tmux(number));
         }
         assert_eq!(pane_of(&store, "codex", "s"), None);
         assert_eq!(pane_of(&store, "claude", "../s"), None);
-        store.record_pane("claude", "s", None).unwrap();
+        Hook::new(&store, "claude", "s").record(None);
         assert_eq!(pane_of(&store, "claude", "s"), None);
     }
 
@@ -1623,7 +1774,7 @@ mod tests {
         fs::create_dir_all(&store.home).unwrap();
         fs::write(store.panes(), "[{").unwrap();
         assert_eq!(pane_of(&store, "claude", "s"), None);
-        store.record_pane("claude", "s", tmux(1)).unwrap();
+        Hook::new(&store, "claude", "s").record(tmux(1));
         assert_eq!(pane_of(&store, "claude", "s"), tmux(1));
     }
 
@@ -1631,7 +1782,7 @@ mod tests {
     fn only_the_latest_sessions_keep_their_pane() {
         let (_dir, store) = store();
         fs::create_dir_all(&store.home).unwrap();
-        let record = |session: &str, n| store.record_pane("claude", session, tmux(n)).unwrap();
+        let record = |session: &str, n| Hook::new(&store, "claude", session).record(tmux(n));
         for n in 0..PANES {
             record(&n.to_string(), n);
         }
@@ -1659,7 +1810,9 @@ mod tests {
         for has_log in [true, false] {
             let (_dir, store) = store();
             let device = store.device().unwrap();
-            let add = |id: &str| store.append(&event(&device, id, Kind::Working)).unwrap();
+            let add = |id: &str| {
+                store.append(&event(&device, id, Kind::Working)).unwrap();
+            };
             if has_log {
                 add("old");
             }
@@ -1824,26 +1977,112 @@ mod tests {
     fn concurrent_hooks_keep_each_others_panes() {
         let (_dir, store) = store();
         fs::create_dir_all(&store.home).unwrap();
-        let recorded: Vec<bool> = thread::scope(|scope| {
-            let hooks: Vec<_> = (0..8)
-                .map(|n| {
-                    let store = &store;
-                    scope.spawn(move || {
-                        match store.record_pane("claude", &n.to_string(), tmux(n)) {
-                            Ok(_) => true,
-                            // A hook does not wait for long, and a slow disk can take longer.
-                            Err(e) if e.kind() == ErrorKind::TimedOut => false,
-                            Err(e) => panic!("{e}"),
-                        }
-                    })
-                })
-                .collect();
-            hooks.into_iter().map(|hook| hook.join().unwrap()).collect()
+        thread::scope(|scope| {
+            for n in 0..8 {
+                let store = &store;
+                scope.spawn(move || {
+                    let event = of("claude", &n.to_string());
+                    let written = store.append(&event).unwrap();
+                    assert!(store.record_pane(&written, tmux(n), PATIENCE).unwrap());
+                });
+            }
         });
-        assert!(recorded.contains(&true));
-        for (n, is_recorded) in recorded.into_iter().enumerate() {
-            let expected = tmux(n).filter(|_| is_recorded);
-            assert_eq!(pane_of(&store, "claude", &n.to_string()), expected);
+        for n in 0..8 {
+            assert_eq!(pane_of(&store, "claude", &n.to_string()), tmux(n));
+        }
+    }
+
+    #[test]
+    fn a_hook_that_waited_changes_nothing_after_a_later_event_of_its_session() {
+        let (_dir, store) = store();
+        let state = |id: &str, kind| Event {
+            host: "codex".into(),
+            ..event("a", id, kind)
+        };
+        let (first, last) = (state("1", Kind::Finished), state("2", Kind::Ended));
+        let first = store.append(&first).unwrap();
+        assert!(store.record_pane(&first, tmux(1), PATIENCE).unwrap());
+        // Events of other sessions, and those that say nothing about where a session is, do not matter.
+        store.append(&event("a", "other", Kind::Working)).unwrap();
+        let bottle = "1".into();
+        store
+            .append(&state("opened", Kind::Opened { bottle }))
+            .unwrap();
+        assert!(store.record_pane(&first, tmux(2), PATIENCE).unwrap());
+
+        // The later event is in the log. Whichever hook comes first, the later one decides, however much
+        // follows.
+        let last = store.append(&last).unwrap();
+        let refuses = || {
+            assert!(!store.record_pane(&first, tmux(3), PATIENCE).unwrap());
+            assert!(!store.begin_search(&first, "old", PATIENCE).unwrap());
+        };
+        refuses();
+        assert_eq!(pane_of(&store, "codex", "a"), tmux(2));
+        assert!(store.record_pane(&last, None, PATIENCE).unwrap());
+        let other = line(&event("a", "other", Kind::Working));
+        let many = other.repeat(2 * TAIL as usize / other.len());
+        add_lines(&mut store.open_log("a").unwrap(), many.as_bytes()).unwrap();
+        refuses();
+        assert!(store.is_latest(&last).unwrap());
+
+        // A restore replaced the log by a shorter one.
+        let log = fs::read_to_string(store.log("a")).unwrap();
+        let of_session: Vec<_> = log.lines().filter(|l| l.contains("codex")).collect();
+        fs::write(store.log("a"), of_session.join("\n") + "\n").unwrap();
+        assert!(last.start > 0);
+        refuses();
+        assert!(store.is_latest(&last).unwrap());
+
+        // Nobody knows any more.
+        fs::write(store.log("a"), &other).unwrap();
+        assert!(store.record_pane(&first, tmux(3), PATIENCE).is_err());
+        fs::remove_file(store.log("a")).unwrap();
+        fs::create_dir(store.log("a")).unwrap();
+        assert!(store.record_pane(&first, tmux(3), PATIENCE).is_err());
+        assert_eq!(fs::read_to_string(store.panes()).unwrap(), "[]");
+    }
+
+    /// Such a line comes from a hook that could not tell whether its event survived a restore.
+    #[test]
+    fn an_event_that_is_there_twice_is_no_later_one() {
+        let (_dir, store) = store();
+        let first = Hook::new(&store, "codex", "s");
+        // More than the end of the log that other questions look at.
+        let other = line(&event("a", "other", Kind::Working));
+        let many = other.repeat(2 * TAIL as usize / other.len());
+        add_lines(&mut store.open_log("a").unwrap(), many.as_bytes()).unwrap();
+        let second = Hook::searching(&store, "s");
+        store.append(&first.event).unwrap();
+        assert!(store.is_latest(&second.written()).unwrap());
+        assert!(!store.is_latest(&first.written()).unwrap());
+        assert!(second.finds(2));
+        assert!(!first.record(tmux(1)));
+        assert_eq!(pane_of(&store, "codex", "s"), tmux(2));
+
+        // The own line twice, and then really a later event.
+        store.append(&second.event).unwrap();
+        assert!(second.record(tmux(3)));
+        let third = Hook::new(&store, "codex", "s");
+        store.append(&first.event).unwrap();
+        assert!(!second.record(tmux(2)));
+        assert!(third.record(tmux(4)));
+        assert_eq!(pane_of(&store, "codex", "s"), tmux(4));
+    }
+
+    /// An older hook that has the lock may be about to replace the file, which does not show in it yet.
+    #[test]
+    fn a_pane_that_is_on_record_already_waits_for_its_turn_too() {
+        let (_dir, store) = store();
+        for pane in [None, tmux(1)] {
+            let event = of("claude", "s");
+            let written = store.append(&event).unwrap();
+            store.record_pane(&written, pane.clone(), PATIENCE).unwrap();
+            let lock = store.lock("panes.lock", PATIENCE).unwrap();
+            let again = store.record_pane(&written, pane.clone(), Duration::ZERO);
+            assert_eq!(again.unwrap_err().kind(), ErrorKind::TimedOut);
+            drop(lock);
+            assert!(store.record_pane(&written, pane, PATIENCE).unwrap());
         }
     }
 

@@ -3,10 +3,12 @@
 #[cfg(unix)]
 mod executable;
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
@@ -33,6 +35,10 @@ fn hook(home: &Path, args: &[&str], input: &[u8]) -> String {
 
 /// The same with the variables a terminal sets. Those of the real one are never passed on.
 fn hook_in(terminal: &[(&str, &str)], home: &Path, args: &[&str], input: &[u8]) -> String {
+    finish(start_in(terminal, home, args, input))
+}
+
+fn start_in(terminal: &[(&str, &str)], home: &Path, args: &[&str], input: &[u8]) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
     for name in TERMINALS {
         command.env_remove(name);
@@ -50,9 +56,13 @@ fn hook_in(terminal: &[(&str, &str)], home: &Path, args: &[&str], input: &[u8]) 
         .spawn()
         .unwrap();
     child.stdin.take().unwrap().write_all(input).unwrap();
+    child
+}
+
+fn finish(child: Child) -> String {
     let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{args:?}: {}", output.status);
-    assert!(output.stdout.is_empty(), "{args:?} wrote to stdout");
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
     String::from_utf8(output.stderr).unwrap()
 }
 
@@ -119,6 +129,13 @@ fn log(home: &TempDir) -> String {
     };
     let path = home.path().join(format!("events/{device}.jsonl"));
     fs::read_to_string(path).unwrap_or_default()
+}
+
+/// The same while there may be none yet.
+fn logs(home: &TempDir) -> String {
+    let has_log =
+        fs::read_dir(home.path().join("events")).is_ok_and(|mut entries| entries.next().is_some());
+    if has_log { log(home) } else { String::new() }
 }
 
 fn kinds(home: &TempDir) -> Vec<String> {
@@ -306,9 +323,10 @@ fn a_broken_name_file_costs_neither_the_event_nor_a_word() {
     send(&home, "s1", "Stop", json!({}));
     assert_eq!(labels(&home), [default_name(&home)]);
     // Setting a name cannot replace a directory. It says so and leaves no draft behind.
+    let before = fs::read_dir(home.path()).unwrap().count();
     let errors = device_name(&home, &["desk"]).unwrap_err();
     assert!(errors.starts_with("buddy device-name: "), "{errors}");
-    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 4);
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), before);
 }
 
 #[test]
@@ -564,6 +582,48 @@ fn an_unknown_terminal_or_a_malformed_pane_records_nothing() {
         assert_eq!(kinds(&home), ["finished"]);
         assert!(!home.path().join("panes.json").exists());
     }
+}
+
+#[test]
+fn a_hook_writes_its_event_at_once_and_its_pane_when_the_record_is_free() {
+    let home = tempdir().unwrap();
+    let lock = File::create(home.path().join("panes.lock")).unwrap();
+    // On a busy machine, this test may take so long to let go that the hook gives up. So it may try again. A
+    // hook that waits before it writes the event would give up every time.
+    let is_recorded = (0..10).any(|n| {
+        let session = format!("s{n}");
+        let payload = json!({"session_id": session, "hook_event_name": "Stop"}).to_string();
+        lock.lock().unwrap();
+        let hook = start_in(&REX, home.path(), &["claude"], payload.as_bytes());
+        let start = Instant::now();
+        while !logs(&home).contains(&format!("\"{session}\"")) {
+            assert!(start.elapsed() < Duration::from_secs(60), "no event");
+            thread::sleep(Duration::from_millis(5));
+        }
+        lock.unlock().unwrap();
+        let has_waited = finish(hook).is_empty();
+        let panes = fs::read_to_string(home.path().join("panes.json")).unwrap_or_default();
+        assert_eq!(panes.contains(&format!("\"{session}\"")), has_waited);
+        has_waited
+    });
+    assert!(is_recorded);
+}
+
+#[test]
+fn a_record_that_stays_busy_costs_the_pane_but_not_the_event_and_holds_nobody_up() {
+    let home = tempdir().unwrap();
+    let lock = File::create(home.path().join("panes.lock")).unwrap();
+    lock.lock().unwrap();
+    for host in ["claude", "codex"] {
+        let payload = json!({"session_id": host, "hook_event_name": "Stop"}).to_string();
+        let start = Instant::now();
+        let errors = hook_in(&REX, home.path(), &[host], payload.as_bytes());
+        // The hosts stop a hook after five seconds.
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert_eq!(errors, "buddy hook: panes.lock is busy\n");
+        assert!(logs(&home).contains(&format!("\"{host}\"")));
+    }
+    assert!(!home.path().join("panes.json").exists());
 }
 
 #[test]
