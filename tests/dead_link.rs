@@ -204,6 +204,9 @@ fn nothing_is_written_in_place_of_what_is_away() {
             for args in [
                 &["device-name", "desk"][..],
                 &["strip", "on"],
+                &["strip", "off"],
+                &["strip", "status"],
+                &["strip"],
                 &["sync"],
                 &["sync", "status"],
                 &["sync", "restore"],
@@ -218,6 +221,24 @@ fn nothing_is_written_in_place_of_what_is_away() {
         assert!(setup.run(&["status"]).1.starts_with("Momo the sprout\n"));
         assert_eq!(setup.hook("3"), "");
         assert_eq!(setup.run(&["line"]).1, "2 waiting\n");
+    }
+}
+
+#[test]
+fn a_slash_at_the_end_does_not_create_what_the_link_leads_to() {
+    for end in ["/", "//", "/."] {
+        let mut setup = Setup::new(Part::Home);
+        setup.home = format!("{}{end}", setup.link.display()).into();
+        assert_eq!(setup.run(&["line"]).1, "1 waiting\n");
+        setup.disconnect();
+        let errors = setup.hook("2");
+        let expected = format!("buddy hook: {}", setup.reason());
+        assert!(errors.starts_with(&expected), "{end}: {errors}");
+        setup.refuses(&["line"]);
+        setup.refuses(&["device-name", "desk"]);
+        assert!(!setup.disk.exists(), "{end}");
+        setup.connect();
+        assert_eq!(setup.run(&["line"]).1, "1 waiting\n");
     }
 }
 

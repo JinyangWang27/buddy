@@ -152,6 +152,8 @@ impl Store {
         } else {
             env::home_dir()?.join(".local/share/buddy")
         };
+        // Without a slash at the end: with one, macOS creates what a dead link leads to.
+        let home = home.components().collect();
         Some(Self { home, is_named })
     }
 
@@ -593,7 +595,12 @@ impl Store {
         self.home.join("strip-on")
     }
 
-    /// Whether the user wants strips on this device. Costs a hook one look at the disk.
+    /// Whether the user wants strips on this device, for a command that tells it. Fails if nobody can know.
+    pub fn strip_choice(&self) -> io::Result<bool> {
+        Ok(read_if_any(&self.strip_switch())?.is_some())
+    }
+
+    /// The same for hooks and views, which take what they cannot read for off. Costs one look at the disk.
     pub fn is_strip_on(&self) -> bool {
         self.strip_switch().exists()
     }
@@ -603,7 +610,10 @@ impl Store {
     }
 
     pub fn turn_strip_off(&self) -> io::Result<()> {
-        remove_if_any(fs::remove_file(self.strip_switch()))
+        let switch = self.strip_switch();
+        remove_if_any(fs::remove_file(&switch))?;
+        // Behind a dead link, it may still be there.
+        dead_link(&switch).map_or(Ok(()), Err)
     }
 
     fn strips_file(&self) -> PathBuf {
@@ -1002,11 +1012,12 @@ impl Reader {
     /// again on the next poll, and until then what was known of it stays.
     pub fn poll(&mut self) -> bool {
         self.gaps.clear();
-        let entries = fs::read_dir(&self.dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
-        let entries = entries.map_err(|e| match e.kind() {
-            // Not there yet, unless it is behind a link that leads nowhere.
-            ErrorKind::NotFound => dead_link(&self.dir).unwrap_or(e),
-            _ => e,
+        let list = || fs::read_dir(&self.dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+        let entries = list().or_else(|e| match e.kind() {
+            // Not there yet, unless it is behind a link that leads nowhere. Without one, a disk may just have
+            // come back.
+            ErrorKind::NotFound => dead_link(&self.dir).map_or_else(list, Err),
+            _ => Err(e),
         });
         let paths = match entries {
             Ok(entries) => entries.into_iter().map(|e| e.path()).collect(),
@@ -1158,9 +1169,10 @@ fn open_present(options: &OpenOptions, path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-/// Whether nothing is there, not even a link that leads nowhere.
+/// Whether nothing is there, not even a link that leads nowhere, and no such link is on the way.
 fn is_gone(path: &Path) -> bool {
     fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        && dead_link(path).is_none()
 }
 
 /// How much of a log is whole lines.
@@ -1469,10 +1481,13 @@ mod tests {
         assert!(!reader.poll());
         assert_eq!((reader.logs()["a"].len(), reader.gaps().len()), (1, 1));
         assert!(reader.gaps()[0].is_of_all_logs());
+        // As when the disk goes right after the folder was listed.
+        assert!(!is_gone(&store.log("a")));
         fs::rename(&away, &disk).unwrap();
         assert!(!reader.poll() && reader.gaps().is_empty());
         // Without the link, there is nothing.
         fs::remove_file(store.events()).unwrap();
+        assert!(is_gone(&store.log("a")));
         assert!(reader.poll() && reader.gaps().is_empty());
         assert!(reader.logs().is_empty());
     }
