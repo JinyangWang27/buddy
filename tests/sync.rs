@@ -189,10 +189,13 @@ impl Device<'_> {
         ] {
             command.env_remove(name);
         }
+        // Remotes in these tests are files or listen on this machine. A proxy of the user's must not get
+        // in between, or git never reaches them.
         command
             .args(args)
             .env("BUDDY_HOME", &self.home)
-            .env("PATH", &self.path);
+            .env("PATH", &self.path)
+            .env("no_proxy", "127.0.0.1");
         command
     }
 
