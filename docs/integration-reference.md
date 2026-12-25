@@ -394,17 +394,17 @@ Nothing in this section is implemented.
 
 ### A tool inside Claude Code
 
-The mod could let the agent call learned [skills](skills.md#planned--who-calls) by itself. This is what the API types that Claude Code 2.1.357 writes say about it. Nothing of it has been tried.
+The mod is to register one tool for each learned [recipe](skills.md#planned--who-calls), so that the agent can call it by itself. This is what the API types that Claude Code 2.1.357 writes say about it. Nothing of it has been tried.
 
 - `$.tool.register` declares a tool with a name, a description and a JSON schema for its input. The model calls it as `mcp__buddy__<name>`, from the next prompt on. `dispose` takes it off the list again.
 - The mod answers the call in a hook. At `tool.run`, the call has passed the permission check. At `tool.call`, it comes before that check. **So Buddy must answer at `tool.run`**, or the rules of the user would not apply.
 - `runsCode` marks a tool that runs code. It has one effect: a session with `--restricted` leaves the tool out unless `--tools` names it. Traits like this one skip no check.
-- `isDeferred` decides where the tool waits. With `false`, its schema is in the tool list of the prompt. Otherwise it waits behind the tool search and is loaded when the model asks for it.
+- `isDeferred` decides where the tool waits. With `false`, its schema is in the tool list of the prompt. Otherwise it waits behind the tool search and is loaded when the model asks for it. Buddy leaves it there.
 - A changed description reaches the model only in a new thread or after a compaction, unless the whole prompt cache is rewritten. This is said of the hook that describes tools. Whether it also holds for a tool that is registered again has to be tried.
 - `$.process.run`, with which the mod already starts Buddy, has an option `sandbox`. It runs the program inside the sandbox of the session, and fails where that is off or unavailable, and on Windows.
 - `$.command.register` serves the command of the user, as it does for `/pet`. The answer has a `text` that is shown and a `context` that only the model reads. **The model reads the `text` too**, unless the answer sets `isTextDisplayOnly`. So a long text for the user costs tokens without it. The types name a case in which the text stays in requests all the same: a panel that is answered in the middle of a turn.
 
-To be tried before building: what the permission question shows for such a tool, whether the rules a user has for shell commands say anything about it, whether a permission rule can match the skill in the input or only the whole tool, whether Buddy can read its data directory inside the sandbox, and whether the model finds a tool behind the tool search without being told.
+To be tried before building: what the permission question shows for such a tool, whether the rules a user has for shell commands say anything about it, whether allowing one tool for good leaves the other tools of the mod asking, whether a rule for the whole mod would cover later ones, whether Buddy can read its data directory inside the sandbox, and whether the model finds a tool behind the tool search without being told.
 
 ### MCP and workspace grants
 
@@ -420,6 +420,6 @@ Hooks cannot grant permissions or certify a successful skill execution.
 
 Compare direct agent execution with a Buddy call on identical fixture repositories using the same host, model, task and initial context. Include discovery, tool results and retries. Record answer correctness, input and output tokens, latency and any secondary inference separately. Report unavailable metrics as unknown. A shorter tool response alone does not establish total savings.
 
-**A tool costs tokens in sessions that never use it.** In the tool list, its description and schema are part of every request. Behind the tool search, the types say that its schema is not, but the model then needs a search before the first call, and may not find the tool. So measure three things: a session that never calls it, one that calls it once and one that calls it often, each with the tool in front and behind the search. Count cached and uncached input apart. The savings of a call have to pay for all sessions without one.
+**A tool costs tokens in sessions that never use it.** Each learned recipe has one, so measure with one, five and twenty. In the tool list, its description and schema are part of every request. Behind the tool search, the types say that its schema is not, but the model then needs a search before the first call, and may not find the tool. So measure three things: a session that never calls it, one that calls it once and one that calls it often, each with the tool in front and behind the search. Count cached and uncached input apart. The savings of a call have to pay for all sessions without one.
 
 Compare with what an agent would have without Buddy, also with a tool that shortens command output, and not only with the raw output. Record whether the agent then ran the tests again to see more.
