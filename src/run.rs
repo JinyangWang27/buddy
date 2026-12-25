@@ -10,7 +10,7 @@ use crate::stdio::say;
 use crate::test_failures;
 
 /// More than a large suite prints. The input is held in memory.
-const LARGEST_INPUT: u64 = 32 * 1024 * 1024;
+const LARGEST_INPUT: u64 = 8 * 1024 * 1024;
 
 /// The bundled skills.
 #[derive(Clone, Copy, ValueEnum)]

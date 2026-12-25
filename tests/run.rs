@@ -1,6 +1,7 @@
 //! Runs the real binary to check `buddy run test-failures`, mostly on output that `cargo test` 1.100.1 wrote for
 //! small made-up crates. In `cargo_test/`, each `.txt` is such an output, with `/work/` for the folder of the
-//! crates. The `.out` and `.json` beside it are what the skill says about it.
+//! crates. The `.out` and `.json` beside it are what the skill says about it, or the `.err` if it refuses. The
+//! README there tells how they were recorded.
 
 use std::fs;
 use std::io::Write;
@@ -96,13 +97,15 @@ fn failing(tests: &[(&str, &str)]) -> String {
     )
 }
 
-const CASES: [(&str, i32); 20] = [
+const CASES: [(&str, i32); 34] = [
     ("pass", 0),
     ("slow", 0),
     ("nothing_ran", 0),
+    ("verbose_pass", 0),
     ("failures", 1),
     ("fail_fast", 1),
     ("quiet", 1),
+    ("verbose", 1),
     ("nocapture", 1),
     ("show_output", 1),
     ("color", 1),
@@ -110,14 +113,29 @@ const CASES: [(&str, i32); 20] = [
     ("stdout_only", 1),
     ("workspace", 1),
     ("doctests", 1),
+    ("doctest_bundle", 1),
+    ("doctest_bundle_quiet", 1),
     ("not_compiled", 1),
     ("not_compiled_color", 1),
     ("syntax_error", 1),
     ("build_script", 1),
+    ("linker", 1),
     ("crash", 1),
     ("crash_one_thread", 1),
+    ("crash_quiet", 1),
+    ("stack_overflow", 1),
+    ("own_harness", 1),
+    ("own_harness_quiet", 1),
+    ("own_harness_quiet_all", 1),
+    ("own_harness_verbose", 1),
+    ("late_exit", 1),
+    ("fake_failures", 1),
+    ("fake_failures_nocapture", 1),
     ("hostile", 1),
 ];
+
+/// Cargo ended with 0 for the first three and with 101 for the last one.
+const REFUSED: [&str; 4] = ["quiet_pass", "list", "no_run", "no_target"];
 
 #[test]
 fn each_recorded_run_gives_its_answer_byte_for_byte() {
@@ -150,6 +168,12 @@ fn colors_line_ends_and_a_missing_last_line_break_change_nothing() {
         assert_eq!(text(&windows), answer, "{name}");
         let end = input.trim_ascii_end();
         assert_eq!(text(end), answer, "{name}");
+    }
+    for name in REFUSED {
+        assert_eq!(
+            refused(&fixture(&format!("{name}.txt"))),
+            expected(&format!("{name}.err"))
+        );
     }
     let plain = expected("failures.out");
     assert_eq!(expected("color.out"), plain);
@@ -192,10 +216,8 @@ fn output_that_was_cut_off_is_no_good_news() {
         assert_eq!(code, if is_whole { 0 } else { 2 }, "{part}");
     }
     let slow = expected("slow.txt");
-    let cut = slow.find("test tests::waits ... ok").unwrap();
-    assert!(
-        refused(&slow.as_bytes()[..cut]).contains("Still running after 60 seconds: tests::waits")
-    );
+    let cut = slow.find("test waits ... ok").unwrap();
+    assert!(refused(&slow.as_bytes()[..cut]).contains("Still running after 60 seconds: waits"));
 }
 
 #[test]
@@ -234,8 +256,8 @@ fn a_skill_that_does_not_exist_is_answered_with_those_that_do() {
 #[test]
 fn an_input_beyond_the_limit_is_refused() {
     let mut input = expected("pass.txt").into_bytes();
-    input.resize(32 * 1024 * 1024 + 1, b' ');
-    assert!(refused(&input).contains("larger than 32 MiB"));
+    input.resize(8 * 1024 * 1024 + 1, b' ');
+    assert!(refused(&input).contains("larger than 8 MiB"));
     input.pop();
     assert_eq!(text(&input).0, 0);
 }
@@ -259,7 +281,7 @@ fn no_failure_is_dropped_beyond_the_limits() {
     assert_eq!(answer["more_failures"][0]["name"], names[20]);
     let (_, said, _) = text(&input(230));
     assert!(
-        said.contains("\n200 more failed, by name only:\nFAILED tests::number_020\n"),
+        said.contains("\n200 more failed, by name only:\nIn a binary that cargo did not name:\nFAILED tests::number_020\n"),
         "{said}"
     );
     assert!(
@@ -345,9 +367,10 @@ fn text_from_the_tests_controls_nothing() {
         .lines()
         .filter(|line| !line.starts_with(' '))
         .collect();
-    assert_eq!(own.len(), 2, "{own:?}");
+    assert_eq!(own.len(), 3, "{own:?}");
     assert_eq!(own[0], "0 passed, 1 failed, 0 ignored in 1 test binary");
-    assert!(own[1].starts_with("FAILED a at /etc/passwd"), "{own:?}");
+    assert_eq!(own[1], "In a binary that cargo did not name:");
+    assert!(own[2].starts_with("FAILED a at /etc/passwd"), "{own:?}");
     let (_, answer) = json(&input);
     let failure = &answer["failures"][0];
     let strings = [
@@ -437,4 +460,296 @@ fn a_reader_that_left_is_no_fault() {
         .write_all(&fixture("failures.txt"))
         .unwrap();
     assert_eq!(child.wait().unwrap().code(), Some(1));
+}
+
+/// Cargo ended with 101 for each of these. The word of cargo counts, whatever the binaries say.
+#[test]
+fn a_target_that_cargo_calls_failed_is_never_good_news() {
+    let header = "     Running unittests src/lib.rs (target/debug/deps/x-0123456789abcdef)\n";
+    let good = "\nrunning 1 test\ntest a ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+    assert_eq!(text(format!("{header}{good}").as_bytes()).0, 0);
+    let endings = [
+        ("error: test failed, to rerun pass `--lib`\n", 1),
+        ("error: doctest failed, to rerun pass `--doc`\n", 1),
+        ("error: bench failed, to rerun pass `--bench b`\n", 1),
+        ("error: test failed, to rerun pass `--li", 1),
+        ("error: test failed, to rerun pass", 1),
+        ("last words error: test failed, to rerun pass `--lib`\n", 1),
+        ("error: 1 target failed:\n    `--lib`\n", 1),
+        ("error: 2 targets failed:\n    `--lib`\n    `--doc`\n", 1),
+        ("error: 2 targets failed:\n", 1),
+        // Not a line that it knows, so it cannot tell.
+        ("error: test failed, to rer", 2),
+        ("error: tes", 2),
+        ("err", 2),
+        ("error: something new\n", 2),
+        ("error: could not execute process `x` (never executed)\n", 2),
+        ("mixed: test failed, to rerun pass `--lib`\n", 2),
+    ];
+    for (ending, expected) in endings {
+        for start in [header, ""] {
+            let (code, said, errors) = text(format!("{start}{good}{ending}").as_bytes());
+            assert_eq!(code, expected, "{start}{ending}: {said}{errors}");
+        }
+    }
+    // The reason that cargo gives for other exit codes comes along.
+    let how = "error: test failed, to rerun pass `--lib`\n\nCaused by:\n  process didn't exit successfully: `/work/x (a)` (signal: 11, SIGSEGV: invalid memory reference)\n";
+    let (_, answer) = json(format!("{header}{good}{how}").as_bytes());
+    let crash = &answer["crashed"][0];
+    assert_eq!(
+        crash["how"],
+        "signal: 11, SIGSEGV: invalid memory reference"
+    );
+    assert_eq!(
+        (&crash["rerun"], &crash["without_result"]),
+        (&"--lib".into(), &0.into())
+    );
+    assert_eq!(answer["passed"], 1);
+    // Also after a summary that tells of failures.
+    let bad = failing(&[("a", "")]);
+    let (_, answer) = json(format!("{header}{bad}{how}").as_bytes());
+    assert_eq!(
+        (&answer["failed"], &answer["crashed"][0]["how"]),
+        (&1.into(), &crash["how"])
+    );
+}
+
+#[test]
+fn a_failed_run_with_a_line_missing_is_no_good_news() {
+    for name in [
+        "own_harness",
+        "own_harness_quiet",
+        "own_harness_quiet_all",
+        "late_exit",
+        "fake_failures",
+        "fake_failures_nocapture",
+        "crash",
+        "crash_quiet",
+        "doctest_bundle",
+    ] {
+        let input = expected(&format!("{name}.txt"));
+        let lines: Vec<&str> = input.split_inclusive('\n').collect();
+        for missing in 0..lines.len() {
+            // Without the word of cargo, a late exit looks like a good run.
+            if name == "late_exit" && lines[missing].contains("to rerun pass") {
+                continue;
+            }
+            let part = [&lines[..missing], &lines[missing + 1..]].concat().concat();
+            let (code, said, _) = text(part.as_bytes());
+            assert_ne!(code, 0, "{name} without {:?}: {said}", lines[missing]);
+        }
+    }
+}
+
+/// A binary that ended while libtest listed its failures must not take the summary of the next one.
+#[test]
+fn no_summary_is_taken_from_another_binary() {
+    let header = |name: &str| {
+        format!("     Running tests/{name}.rs (target/debug/deps/{name}-0123456789abcdef)\n")
+    };
+    let start = format!(
+        "{}\nrunning 1 test\ntest a ... FAILED\n\nfailures:\n\n",
+        header("one")
+    );
+    let error = "error: test failed, to rerun pass `--test one`\n";
+    let good = "\nrunning 1 test\ntest b ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+    let bad = failing(&[("b", "")]);
+    for next in [good, bad.as_str()] {
+        let errors = refused(format!("{start}{error}{}{next}", header("two")).as_bytes());
+        assert!(
+            errors.contains("tests/one.rs (one) has no summary"),
+            "{errors}"
+        );
+        assert!(errors.contains(": a"), "{errors}");
+    }
+    // One that ended without a word of cargo, and one in which a test wrote `failures:` itself.
+    let start = format!("{}\nrunning 1 test\n", header("one"));
+    refused(format!("{start}{}{good}", header("two")).as_bytes());
+    let start = format!(
+        "{}\nrunning 2 tests\ntest a ... FAILED\nfailures:\n",
+        header("one")
+    );
+    let next = "\nrunning 2 tests\ntest a ... FAILED\ntest b ... ok\n\nfailures:\n\nfailures:\n    a\n\n\
+                test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\n";
+    refused(format!("{start}{error}{}{next}", header("two")).as_bytes());
+}
+
+#[test]
+fn the_list_has_as_many_names_as_the_summary_says() {
+    let run = |names: &str, passed, failed| {
+        format!(
+            "\nrunning 2 tests\ntest a ... FAILED\ntest b ... ok\n\nfailures:\n\nfailures:\n{names}\n\
+             test result: FAILED. {passed} passed; {failed} failed; 0 ignored; 0 measured; 0 filtered out\n\n"
+        )
+    };
+    assert_eq!(text(run("    a\n", 1, 1).as_bytes()).0, 1);
+    refused(run("    a\n    b\n", 1, 1).as_bytes());
+    refused(run("    a\n", 0, 2).as_bytes());
+    refused(run("    b\n", 1, 1).as_bytes());
+}
+
+/// With `-q`, a test that ended is a dot. Text of the tests in between can hide or add some.
+#[test]
+fn a_number_that_is_not_known_is_not_told() {
+    let crash = |progress: &str| {
+        let input =
+            format!("\nrunning 200 tests\n{progress}error: test failed, to rerun pass `--lib`\n");
+        let (code, answer) = json(input.as_bytes());
+        assert_eq!(code, 1);
+        answer
+    };
+    let row = format!("{}i 88/200\n", ".".repeat(87));
+    let answer = crash(&format!("{row}.. 90/200\na --- FAILED\n.i"));
+    assert_eq!(answer["crashed"][0]["without_result"], 200 - 88 - 2 - 1 - 2);
+    assert_eq!(
+        ["passed", "failed", "ignored"].map(|key| answer[key].as_u64()),
+        [Some(90), Some(1), Some(2)]
+    );
+    let answer = crash(&format!("{row}printed..\n."));
+    assert_eq!(answer["crashed"][0]["without_result"], Value::Null);
+    let answer = crash("...\nhello\n");
+    assert_eq!(answer["crashed"][0]["without_result"], Value::Null);
+    let answer = crash("...hello ");
+    assert_eq!(answer["crashed"][0]["without_result"], Value::Null);
+}
+
+#[test]
+fn lists_of_targets_and_crashes_have_a_limit() {
+    let build: String = (0..30)
+        .map(|n| {
+            format!("error: failed to run custom build command for `p{n:02} v0.1.0 (/work/p)`\n\n")
+        })
+        .collect();
+    let (_, answer) = json(build.as_bytes());
+    assert_eq!(answer["not_compiled"].as_array().unwrap().len(), 20);
+    assert_eq!(answer["not_compiled_not_listed"], 10);
+    assert!(
+        text(build.as_bytes())
+            .1
+            .contains("p19 v0.1.0 (build script) and 10 more\n")
+    );
+    let crash = "error: test failed, to rerun pass `--lib`\n".repeat(30);
+    let (_, answer) = json(crash.as_bytes());
+    assert_eq!(answer["crashed"].as_array().unwrap().len(), 20);
+    assert_eq!(answer["crashed_not_listed"], 10);
+    let (_, said, _) = text(crash.as_bytes());
+    assert!(
+        said.starts_with("0 passed, 0 failed, 0 ignored, 30 crashed\n"),
+        "{said}"
+    );
+    assert!(
+        said.contains("\n10 more crashed and are not listed\n"),
+        "{said}"
+    );
+}
+
+/// Each place in which text of the input is told, alone.
+#[test]
+fn everything_from_the_input_is_cleaned() {
+    fn strings(value: &Value, into: &mut Vec<String>) {
+        match value {
+            Value::String(text) => into.push(text.clone()),
+            Value::Array(values) => values.iter().for_each(|value| strings(value, into)),
+            Value::Object(values) => values.values().for_each(|value| strings(value, into)),
+            _ => {}
+        }
+    }
+    let evil = "\u{7}\u{9b}\u{202e}";
+    let run = "\nrunning 2 tests\n";
+    let failed = "error: test failed, to rerun pass `--lib`\n";
+    let compiled = "error: could not compile `x` (lib) due to 1 previous error\n";
+    let long = |what: &str| format!("test {what} has been running for over 60 seconds\n");
+    let told = [
+        ("a header", format!("     Running tests/a@.rs (target/a-0)\n{run}{failed}")),
+        ("a binary", format!("     Running tests/a.rs (target/a@-0)\n{run}{failed}")),
+        ("a command", format!("    Finished x\n     Running `target/a@-0`\n{run}{failed}")),
+        ("doctests", format!("   Doc-tests a@\n{run}{failed}")),
+        ("a reason", format!("{run}{failed}\nCaused by:\n  process didn't exit successfully: `x` (a@)\n")),
+        ("the test that ran", format!("{run}test a@ ... {failed}")),
+        ("a full stack", format!("{run}thread 'a@' (1) has overflowed its stack\n{failed}")),
+        ("last words", format!("{run}a@\n{failed}")),
+        ("last words outside", format!("a@\n{failed}")),
+        ("a failure before a crash", format!("{run}test a@ ... FAILED\n{failed}")),
+        ("a target", "error: could not compile `a@` (lib) due to 1 previous error\n".into()),
+        ("a package", "error: failed to run custom build command for `a@ v1 (/x)`\n".into()),
+        ("a build script", "error: failed to run custom build command for `x v1`\n\nCaused by:\n  --- stderr\n  a@\n".into()),
+        ("a code", format!("error[a@]: x\n\n{compiled}")),
+        ("a message", format!("error: a@\n\n{compiled}")),
+        ("a place", format!("error: x\n --> a@:1:1\n\n{compiled}")),
+        ("a label", format!("error: x\n  |     ^^^ a@\n\n{compiled}")),
+        ("a symbol", format!("error: linking with `cc` failed\n  = note: undefined symbol: a@\n\n{compiled}")),
+        ("a library", format!("error: linking with `cc` failed\n  = note: ld: library 'a@' not found\n\n{compiled}")),
+    ];
+    for (what, input) in told {
+        let input = input.replace('@', evil);
+        let (code, said, errors) = text(input.as_bytes());
+        assert_eq!((code, errors.as_str()), (1, ""), "{what}");
+        assert!(said.contains("a???"), "{what}: {said:?}");
+        let is_plain = |c: char| c == '\n' || !(c.is_control() || c == '\u{202e}');
+        assert!(said.chars().all(is_plain), "{what}: {said:?}");
+        let mut all = Vec::new();
+        strings(&json(input.as_bytes()).1, &mut all);
+        assert!(
+            all.iter().any(|text| text.contains("a???")),
+            "{what}: {all:?}"
+        );
+        assert!(
+            all.iter().all(|text| text.chars().all(is_plain)),
+            "{what}: {all:?}"
+        );
+    }
+    let not_told = [
+        ("a name that failed", format!("{run}test a@ ... FAILED\n")),
+        ("a slow name", format!("{run}{}", long("a@"))),
+        ("a header", "     Running tests/a@.rs (target/a-0)\n".into()),
+        ("an error of cargo", "error: a@\n".into()),
+        (
+            "an error after a run",
+            format!(
+                "     Running tests/a.rs (target/a-0)\n{}error: a@\n",
+                "\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n"
+            ),
+        ),
+    ];
+    for (what, input) in not_told {
+        let errors = refused(input.replace('@', evil).as_bytes());
+        assert!(errors.contains("a???"), "{what}: {errors:?}");
+        let is_plain = |c: char| c == '\n' || !(c.is_control() || c == '\u{202e}');
+        assert!(errors.chars().all(is_plain), "{what}: {errors:?}");
+    }
+}
+
+/// Made up after the words of GNU ld and lld. `linker.txt` was recorded on macOS.
+#[test]
+fn a_linker_error_names_what_is_missing() {
+    let label = |note: &str| {
+        let input = format!(
+            "error: linking with `cc` failed: exit status: 1\n  |\n  = note: \"cc\" \"x.o\"\n{note}\n\nerror: could not compile `x` (lib)\n"
+        );
+        json(input.as_bytes()).1["errors"][0]["label"].clone()
+    };
+    let gnu = "          /usr/bin/ld: x.o: in function `x::f':\n          x.rs:2: undefined reference to `foo'";
+    assert_eq!(label(gnu), "undefined: foo");
+    let lld = |n: usize| {
+        (0..n)
+            .map(|n| format!("          rust-lld: error: undefined symbol: s{n}\n"))
+            .collect::<String>()
+    };
+    assert_eq!(label(lld(5).trim_end()), "undefined: s0, s1, s2 and 2 more");
+    let library = "          /usr/bin/ld: cannot find -lfoo: No such file or directory";
+    assert_eq!(label(library), library.trim());
+    assert_eq!(label("  = note: something else"), Value::Null);
+}
+
+/// Made up, because `cargo nextest` was not at hand. It shows a whole block of libtest for a test that failed.
+#[test]
+fn the_output_of_nextest_is_refused() {
+    let block = failing(&[("a", "boom")]);
+    for header in [
+        " Nextest run ID 0a1b with nextest profile: default\n",
+        "    Starting 3 tests across 2 binaries\n",
+        "    Starting 1 test across 1 binary (1 test skipped)\n",
+    ] {
+        assert!(refused(format!("{header}{block}").as_bytes()).contains("cargo nextest"));
+    }
 }

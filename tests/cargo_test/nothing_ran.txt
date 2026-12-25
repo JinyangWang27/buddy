@@ -1,4 +1,5 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+   Compiling calm v0.1.0 (/work/calm)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
      Running unittests src/lib.rs (target/debug/build/calm/8cd3c161355e6b1b/out/calm-8cd3c161355e6b1b)
 
 running 0 tests

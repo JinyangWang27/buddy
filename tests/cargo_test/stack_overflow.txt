@@ -1,0 +1,13 @@
+   Compiling deep v0.1.0 (/work/deep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/lib.rs (target/debug/build/deep/1c681ec34b64c612/out/deep-1c681ec34b64c612)
+
+running 3 tests
+test a_is_wrong ... FAILED
+test b_never_ends ... 
+thread 'b_never_ends' (26516572) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `--lib`
+
+Caused by:
+  process didn't exit successfully: `/work/deep/target/debug/build/deep/1c681ec34b64c612/out/deep-1c681ec34b64c612 --test-threads=1` (signal: 6, SIGABRT: process abort signal)

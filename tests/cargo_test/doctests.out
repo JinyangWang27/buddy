@@ -1,19 +1,19 @@
 1 passed, 4 failed, 0 ignored in 1 test binary and the doctests of 1 crate
 In doctests of pages, rerun with --doc:
-FAILED src/lib.rs - docs (line 13) at src/lib.rs:14:13
+FAILED src/lib.rs - docs (line 11)
+  output:
+    Test compiled successfully, but it's marked `compile_fail`.
+FAILED src/lib.rs - docs (line 15) at src/lib.rs:16:13
     error[E0308]: mismatched types
   output:
        |
-    14 | let a: u8 = "";
+    16 | let a: u8 = "";
        |        --   ^^ expected `u8`, found `&str`
        |        |
        |        expected due to this
-FAILED src/lib.rs - docs (line 17)
+FAILED src/lib.rs - docs (line 19)
   output:
     Test executable succeeded, but it's marked `should_panic`.
-FAILED src/lib.rs - docs (line 5) at src/lib.rs:3:1
+FAILED src/lib.rs - docs (line 7) at src/lib.rs:3:1
     alone
-FAILED src/lib.rs - docs (line 9)
-  output:
-    Test compiled successfully, but it's marked `compile_fail`.
 Cargo stopped at the first binary that failed, so others may not have run

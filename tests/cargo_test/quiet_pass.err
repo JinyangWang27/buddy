@@ -1,0 +1,1 @@
+buddy run: no test failed, but cargo does not name the test binaries here, so it cannot tell whether all is well. Use `cargo test 2>&1`, without `-q`

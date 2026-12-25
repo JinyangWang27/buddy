@@ -1,7 +1,9 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+   Compiling crash v0.1.0 (/work/crash)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
      Running tests/a.rs (target/debug/build/crash/a7a6f87d1d4c58ee/out/a-a7a6f87d1d4c58ee)
 
-running 2 tests
+running 3 tests
+test also_good ... ok
 test fine ... ok
 test overflows ... error: test failed, to rerun pass `--test a`
 

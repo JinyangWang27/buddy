@@ -241,12 +241,15 @@ By [its manual](https://man.openbsd.org/tmux.1), tmux shows 40 columns there unl
 `buddy run test-failures` reads the output of `cargo test` and prints the counts and each failure, with its place and message. It is for an agent that should not have to read hundreds of lines, and for anybody else who does not want to:
 
 ```sh
+set -o pipefail
 cargo test 2>&1 | buddy run test-failures
 ```
 
-- Keep `2>&1`. Cargo writes compiler errors and the names of the test binaries to stderr.
+- **`set -o pipefail`** makes bash and zsh report a failure of cargo too. Without it, the shell only sees the exit code of Buddy.
+- Keep `2>&1`. Cargo writes compiler errors, the names of the test binaries and its own word that a target failed to stderr. Without them, or with `-q`, a run without failures gets no answer.
 - `cargo test --no-fail-fast` shows the failures of all binaries, and not only of the first one that has any.
 - The exit code is 0 if nothing failed, 1 if something failed or did not compile, and 2 if there is no answer, for example because the output was cut off.
+- **On exit code 2**, read stderr, and run the tests again without the pipe.
 - `--json` gives the same for a program.
 - **What is left out is gone**, because Buddy keeps nothing. Run the test again without the pipe to see all it printed.
 - It works without hooks, without a Buddy and in any directory. No agent is told about it. If yours should use it, say so in its instructions.

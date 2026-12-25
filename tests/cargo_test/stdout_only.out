@@ -1,4 +1,5 @@
 1 passed, 8 failed, 1 ignored in 1 test binary
+In a binary that cargo did not name:
 FAILED tests::explodes at src/lib.rs:46:9
     no more apples
     please wait

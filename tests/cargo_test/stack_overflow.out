@@ -1,0 +1,11 @@
+0 passed, 1 failed, 0 ignored in 1 test binary, 1 crashed
+In unittests src/lib.rs (deep), rerun with --lib:
+FAILED a_is_wrong
+    the binary crashed before it printed why
+CRASHED signal: 6, SIGABRT: process abort signal
+    while it ran b_never_ends
+    2 tests without a result
+  last output:
+    thread 'b_never_ends' (26516572) has overflowed its stack
+    fatal runtime error: stack overflow, aborting
+Cargo stopped at the first binary that failed, so others may not have run

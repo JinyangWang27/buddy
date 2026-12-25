@@ -1,6 +1,6 @@
-   Compiling one v0.1.0 (/work/ws/one)
-   Compiling two v0.1.0 (/work/ws/two)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+   Compiling two v0.1.0 (/work/pair/two)
+   Compiling one v0.1.0 (/work/pair/one)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
      Running unittests src/lib.rs (target/debug/build/one/db6d7330dcfef72d/out/one-db6d7330dcfef72d)
 
 running 1 test
@@ -10,7 +10,7 @@ failures:
 
 ---- works stdout ----
 
-thread 'works' (25654586) panicked at one/src/lib.rs:3:5:
+thread 'works' (26508421) panicked at one/src/lib.rs:3:5:
 one
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -30,7 +30,7 @@ failures:
 
 ---- works stdout ----
 
-thread 'works' (25655057) panicked at two/src/lib.rs:3:5:
+thread 'works' (26508610) panicked at two/src/lib.rs:3:5:
 two
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

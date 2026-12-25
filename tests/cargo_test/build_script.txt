@@ -5,6 +5,6 @@ Caused by:
   process didn't exit successfully: `/work/script/target/debug/build/script/6209e79671715370/out/build_script_build` (exit status: 101)
   --- stderr
 
-  thread 'main' (25651549) panicked at build.rs:1:12:
+  thread 'main' (26512259) panicked at build.rs:2:5:
   no compiler for you
   note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

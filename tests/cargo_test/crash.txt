@@ -8,8 +8,9 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/a.rs (target/debug/build/crash/a7a6f87d1d4c58ee/out/a-a7a6f87d1d4c58ee)
 
-running 2 tests
+running 3 tests
 test fine ... ok
+test also_good ... ok
 error: test failed, to rerun pass `--test a`
 
 Caused by:

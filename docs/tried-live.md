@@ -68,7 +68,7 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 
 | Where | State |
 | --- | --- |
-| A pipe from `cargo test` 1.100.1, in zsh 5.9 and bash 3.2 | Works for small made-up crates with and without failures. Buddy's own suite was read from a file. |
+| A pipe from `cargo test` 1.100.1, in zsh 5.9 and bash 3.2 | Works for small made-up crates with and without failures. Buddy's own suite was read from a file. With `set -o pipefail`, both shells report the exit code 101 of the first command although Buddy ends with 0. That was tried with a recorded output. |
 | Called by an agent | Not tried |
 
 ## Sync

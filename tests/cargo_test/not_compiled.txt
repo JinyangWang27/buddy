@@ -1,8 +1,8 @@
    Compiling broken v0.1.0 (/work/broken)
 error[E0277]: cannot multiply `u32` by `&str`
- --> src/lib.rs:3:12
+ --> src/lib.rs:2:12
   |
-3 |     apples * "3"
+2 |     apples * "3"
   |            ^ no implementation for `u32 * &str`
   |
   = help: the trait `Mul<&str>` is not implemented for `u32`
@@ -14,21 +14,29 @@ error[E0277]: cannot multiply `u32` by `&str`
             `u32` implements `Mul`
 
 error[E0425]: cannot find function `label` in this scope
- --> src/lib.rs:7:5
+ --> src/lib.rs:6:5
   |
-7 |     label()
+6 |     label()
   |     ^^^^^ not found in this scope
 
 error[E0308]: mismatched types
-  --> src/lib.rs:11:5
+  --> src/lib.rs:10:5
    |
-10 | pub fn kind() -> &'static str {
+ 9 | pub fn kind() -> &'static str {
    |                  ------------ expected `&'static str` because of return type
-11 |     7
+10 |     7
    |     ^ expected `&str`, found integer
+
+error[E0308]: mismatched types
+  --> src/lib.rs:14:5
+   |
+13 | pub fn count() -> u32 {
+   |                   --- expected `u32` because of return type
+14 |     "seven"
+   |     ^^^^^^^ expected `u32`, found `&str`
 
 Some errors have detailed explanations: E0277, E0308, E0425.
 For more information about an error, try `rustc --explain E0277`.
-error: could not compile `broken` (lib) due to 3 previous errors
+error: could not compile `broken` (lib test) due to 4 previous errors
 warning: build failed, waiting for other jobs to finish...
-error: could not compile `broken` (lib test) due to 3 previous errors
+error: could not compile `broken` (lib) due to 4 previous errors

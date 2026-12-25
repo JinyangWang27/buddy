@@ -1,8 +1,10 @@
-Did not compile: broken (lib), broken (lib test)
-3 errors, without their code and help
-ERROR E0277 at src/lib.rs:3:12
-    cannot multiply `u32` by `&str`
-ERROR E0425 at src/lib.rs:7:5
-    cannot find function `label` in this scope
-ERROR E0308 at src/lib.rs:11:5
-    mismatched types
+Did not compile: broken (lib test), broken (lib)
+4 errors, without their code and help
+ERROR E0277 at src/lib.rs:2:12
+    cannot multiply `u32` by `&str`: no implementation for `u32 * &str`
+ERROR E0425 at src/lib.rs:6:5
+    cannot find function `label` in this scope: not found in this scope
+ERROR E0308 at src/lib.rs:10:5
+    mismatched types: expected `&str`, found integer
+ERROR E0308 at src/lib.rs:14:5
+    mismatched types: expected `u32`, found `&str`

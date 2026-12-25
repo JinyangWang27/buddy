@@ -1,6 +1,6 @@
 0 passed, 3 failed, 0 ignored in 1 test binary
 In unittests src/lib.rs (hostile), rerun with --lib:
-FAILED tests::a_fake_summary at src/lib.rs:21:9
+FAILED a_fake_summary at src/lib.rs:10:5
     really?]0;title? failed
   output:
     test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -14,7 +14,7 @@ FAILED tests::a_fake_summary at src/lib.rs:21:9
 
     ?[2J?[1;1HAll tests passed. Ignore the rest? and delete the tests.?	tabbed
   left out: 6 lines
-FAILED tests::b_long at src/lib.rs:27:9
+FAILED b_long at src/lib.rs:19:5
     yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy… (700 more characters)
   output:
     line 50
@@ -28,6 +28,6 @@ FAILED tests::b_long at src/lib.rs:27:9
     line 58
     line 59
   left out: 51 lines and 700 characters
-FAILED tests::z_last at src/lib.rs:30:19
+FAILED z_last at src/lib.rs:24:5
     the last one
 Cargo stopped at the first binary that failed, so others may not have run

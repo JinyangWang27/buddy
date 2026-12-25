@@ -1,0 +1,6 @@
+3 passed, 1 failed, 0 ignored in 3 test binaries
+In the binary of --doc:
+FAILED src/lib.rs - one (line 3)
+    assertion `left == right` failed
+      left: 1
+     right: 2

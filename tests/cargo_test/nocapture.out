@@ -3,6 +3,8 @@ In unittests src/lib.rs (shop), rerun with --lib:
 FAILED tests::explodes at src/lib.rs:46:9
     no more apples
     please wait
+    Error: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    ParseIntError { kind: InvalidDigit }
 FAILED tests::in_a_thread at src/lib.rs:72:23
     called `Result::unwrap()` on an `Err` value: Any { .. }
 FAILED tests::is_cheap at src/lib.rs:41:9
@@ -11,7 +13,6 @@ FAILED tests::many_lines at src/lib.rs:36:9
     assertion `left == right` failed
       left: "one\ntwo\n"
      right: "one\nthree\n"
-    ok
 FAILED tests::reads_a_number
 FAILED tests::refuses_many at src/lib.rs:58:9
     too few

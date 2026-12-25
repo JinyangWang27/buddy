@@ -1,0 +1,17 @@
+   Compiling calm v0.1.0 (/work/calm)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running unittests src/lib.rs (target/debug/build/calm/8cd3c161355e6b1b/out/calm-8cd3c161355e6b1b)
+tests::adds: test
+tests::weighs: test
+
+2 tests, 0 benchmarks
+     Running tests/sums.rs (target/debug/build/calm/baea0d8a796e284a/out/sums-baea0d8a796e284a)
+large: test
+zero: test
+
+2 tests, 0 benchmarks
+   Doc-tests calm
+src/lib.rs - add (line 3): test
+
+1 test, 0 benchmarks
+all doctests ran in 0.55s; merged doctests compilation took 0.13s
