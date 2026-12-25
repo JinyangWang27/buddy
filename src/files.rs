@@ -74,12 +74,15 @@ pub fn close_to_others(file: &File) {
     let _ = file;
 }
 
-/// Like `create_private_dir`, but also closes the folder to others if it was there.
+/// Like `create_private_dir`, but also closes the folder to others if it was there. A link is left alone:
+/// the folder it leads to is somewhere else and may be shared on purpose.
 pub fn private_dir(path: &Path) -> io::Result<()> {
     create_private_dir(path)?;
     // Opening a folder is no use on Windows, where nothing is to be done either.
     #[cfg(unix)]
-    if let Ok(folder) = File::open(path) {
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+        && let Ok(folder) = File::open(path)
+    {
         close_to_others(&folder);
     }
     Ok(())
@@ -147,6 +150,25 @@ mod tests {
             fs::remove_dir_all(&path).unwrap();
         }
         assert!(read_if_any(&path).unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_behind_a_link_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempdir().unwrap();
+        let (shared, link) = (dir.path().join("shared"), dir.path().join("link"));
+        fs::create_dir(&shared).unwrap();
+        fs::set_permissions(&shared, Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&shared, &link).unwrap();
+        private_dir(&link).unwrap();
+        let mode = fs::metadata(&shared).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        // The folder itself, without a link, is closed.
+        private_dir(&shared).unwrap();
+        let mode = fs::metadata(&shared).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[cfg(unix)]

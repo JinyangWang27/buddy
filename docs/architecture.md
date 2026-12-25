@@ -105,7 +105,7 @@ Introduce a trait where substitution or testing needs one. There are two, `Trans
 **Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.
 
 - Files and folders of earlier versions could be read by every user of the machine. The next time Buddy writes to such a file, or to a log in `events/`, it takes the permissions of the others away. It never gives any. If that fails, it writes all the same.
-- At the usual place, the data directory itself is closed in the same way by the next event, and with it everything inside, also what is never written again. If `BUDDY_HOME` names a folder that exists, its permissions stay, because it may have other uses.
+- At the usual place, the data directory itself is closed in the same way by the next event, and with it everything inside, also what is never written again. If `BUDDY_HOME` names a folder that exists, its permissions stay, because it may have other uses. So do those of a folder that the data directory or `events/` only links to.
 - Whoever gave others access on purpose loses it. Buddy cannot tell that from what an earlier version did.
 - Git creates the files in `sync/git/` by its own rules. The folder around them keeps others out.
 - `pets/` is yours, so Buddy leaves its permissions alone.
