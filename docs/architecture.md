@@ -245,3 +245,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [012 — Local time from the time zone files](decisions/012-local-time.md)
 - [013 — SHA-1 objects in this repository](decisions/013-sha-1-objects.md)
 - [014 — A sent log only grows](decisions/014-a-sent-log-only-grows.md)
+- [015 — Releases prepared by release-please](decisions/015-release-please.md)

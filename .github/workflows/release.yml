@@ -1,0 +1,34 @@
+name: Release
+
+# After each merge to main, release-please opens or updates one pull request that raises the version in
+# Cargo.toml and Cargo.lock and adds the changes to CHANGELOG.md. Merging that pull request creates the tag
+# and the release on GitHub. Nothing here publishes to crates.io. See docs/decisions/015-release-please.md.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # release-please counts from the first release. Until its tag exists, nothing is prepared.
+      - id: first
+        shell: bash
+        run: |
+          if git ls-remote --exit-code --tags "https://github.com/${GITHUB_REPOSITORY}.git" refs/tags/v0.1.0 > /dev/null; then
+            echo "is_released=true" >> "${GITHUB_OUTPUT}"
+          fi
+      # Pinned to the commit of v5.0.4, because this job may write to the repository.
+      - if: steps.first.outputs.is_released == 'true'
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc
