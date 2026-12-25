@@ -59,7 +59,8 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 | Where | State |
 | --- | --- |
 | Prompt of zsh 5.9 and bash 3.2 | The line stood in the prompt. In zsh, the next prompt showed a session that had begun to wait meanwhile. |
-| Status line of Claude Code, and tmux | Not tried |
+| Status line of Claude Code 2.1.358, in Rex | With `refreshInterval` 5 and made-up events in a temporary data directory: the line stood below the prompt. While the session was idle, it followed a session that began to wait and one that worked within seconds, and showed `some logs unread` after a damaged line. Not tried: without `refreshInterval`, the desktop app and VS Code. |
+| tmux | Not tried |
 
 ## Sync
 
