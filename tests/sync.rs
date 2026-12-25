@@ -2553,6 +2553,67 @@ fn a_branch_that_may_not_be_deleted_can_go_once_another_is_the_default_one() {
     );
 }
 
+/// Both ways in `docs/recovery.md`. Until then, whatever only reports or refuses leaves everything as it is.
+#[test]
+fn without_its_id_a_device_is_told_that_and_gets_no_new_one_by_asking() {
+    const GONE: &str =
+        "the ID of this device is gone, because the file device-id is missing or cannot be read.";
+    let world = World::new();
+    for is_written_back in [true, false] {
+        let name = is_written_back.to_string();
+        let a = world.device(&name);
+        a.ok(&["hatch", "Momo"]);
+        a.set_up();
+        a.settle();
+        let (id, log) = (a.id(), a.log(&a.id()).unwrap());
+        fs::remove_file(a.home.join("device-id")).unwrap();
+        fs::remove_dir_all(a.home.join("events")).unwrap();
+        for damaged in [None, Some("nonsense")] {
+            if let Some(text) = damaged {
+                fs::write(a.home.join("device-id"), text).unwrap();
+            }
+            for is_held_back in [false, true] {
+                let mut record = a.record();
+                record["is_held_back"] = json!(is_held_back);
+                fs::write(a.home.join("sync-status.json"), record.to_string()).unwrap();
+                let before = files(&a.home);
+                let said = a.ok(&["status"]);
+                assert!(
+                    said.contains(GONE) && !said.contains("sync restore"),
+                    "{said}"
+                );
+                a.ok(&["status", "--json"]);
+                let output = a.run(&["sync", "status"]);
+                let said = String::from_utf8(output.stdout).unwrap();
+                assert_eq!(said.contains(GONE), is_held_back, "{said}");
+                for command in ["hatch", "rename"] {
+                    let output = a.run(&[command, "Kiki"]);
+                    assert_eq!(output.status.code(), Some(1));
+                    let errors = String::from_utf8(output.stderr).unwrap();
+                    assert!(
+                        errors.contains(GONE) && !errors.contains("sync restore"),
+                        "{errors}"
+                    );
+                }
+                assert_eq!(files(&a.home), before);
+            }
+        }
+        if is_written_back {
+            fs::write(a.home.join("device-id"), &id).unwrap();
+            a.held_back();
+            a.ok(&["sync", "restore"]);
+            assert_eq!(a.events(&id).len(), log.lines().count());
+        } else {
+            fs::remove_file(a.home.join("device-id")).unwrap();
+            a.ok(&["sync"]);
+            assert_ne!(a.id(), id);
+            assert_eq!(a.events(&id).len(), log.lines().count());
+        }
+        a.ok(&["sync", "status"]);
+        assert!(a.ok(&["status"]).starts_with("Momo the sprout"));
+    }
+}
+
 /// `docs/recovery.md`: what a copied data directory recorded goes to the repository before it starts over.
 #[test]
 fn a_copied_data_directory_starts_over_without_losing_an_event() {

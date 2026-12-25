@@ -177,7 +177,7 @@ If you did not want this, do not run `buddy sync restore` on that device, even i
 | `gone` | Not in the new log |
 | `changed` | There, but they say something else, or Buddy can no longer read them, or only now |
 | `moved` | There, but in another order |
-| `inserted` | New, and among the old ones instead of after them |
+| `inserted` | New, and before one of the old ones instead of after all of them |
 
 Buddy never sends such a log by itself. So something got around it:
 

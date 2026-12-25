@@ -78,11 +78,19 @@ impl HeldBack {
         self.difference != only_gone
     }
 
-    /// What is wrong and what to do, in one line. `own` is the ID of this device. Whoever may have changed the
-    /// copy must not be helped by it.
-    pub fn text(self, own: &str) -> String {
+    /// What is wrong and what to do, in one line. `own` is the ID of this device, if it still has one. Whoever
+    /// may have changed the copy must not be helped by it.
+    pub fn text(self, own: Option<&str>) -> String {
         const BACKUP: &str = "log-before-restore.jsonl";
         const PAGES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs");
+        // A restore would look for the log of a new device.
+        let Some(own) = own else {
+            return format!(
+                "the ID of this device is gone, because the file device-id is missing or cannot be read. So \
+                 nothing tells which log in the sync repository is its own. What helps: \
+                 {PAGES}/recovery.md#the-id-of-this-device-is-gone"
+            );
+        };
         if self.is_loss() {
             let (events, them) = match self.difference.gone {
                 0 => ("events".into(), "them"),
@@ -397,6 +405,8 @@ fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite> {
     // The places of the old events in the new log. `run[n]` is the first place at which n + 1 of them can end
     // that are in their old order. So its length is how many can stay where they are.
     let mut run: Vec<usize> = Vec::new();
+    // Where the last of the old events is now, also if it moved there.
+    let mut end = 0;
     for (key, before) in in_order {
         let Some(now) = new.get(key) else {
             rewrite.gone += 1;
@@ -406,9 +416,10 @@ fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite> {
         let both = parsed(before.line).zip(parsed(now.line));
         rewrite.changed += usize::from(!both.is_some_and(|(before, now)| is_same(before, now)));
         let place = now.place;
-        let at = run.partition_point(|&end| end < place);
+        end = end.max(place);
+        let at = run.partition_point(|&last| last < place);
         match run.get_mut(at) {
-            Some(end) => *end = place,
+            Some(last) => *last = place,
             None => run.push(place),
         }
     }
@@ -416,7 +427,6 @@ fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite> {
     // Only events of that device ever arrive. If the old log holds anything else, it was damaged here, and what
     // seems to be new may have been in that place.
     if is_whole {
-        let end = run.last().copied().unwrap_or(0);
         let is_inserted =
             |(key, now): &(&Content, &Counted)| now.place < end && !old.contains_key(*key);
         rewrite.inserted = new.iter().filter(is_inserted).count();
@@ -709,7 +719,7 @@ fn run_locked(
     let outgoing = result?;
     say(&incoming.text(&outgoing))?;
     if let Outgoing::HeldBack(why) = outgoing {
-        return Err(io::Error::other(why.text(&store.device()?)));
+        return Err(io::Error::other(why.text(store.known_device().as_deref())));
     }
     // What the other side holds is not for this device to mend, so that is no failure.
     if incoming.refused.iter().any(|(_, refusal)| refusal.is_here) {
@@ -1016,9 +1026,8 @@ pub fn status(store: &Store) -> io::Result<bool> {
     let Setup::Git { url } = Setup::load(store)?;
     let status = Status::load(store);
     let now = store::now();
-    // A log that is held back has one.
-    let own = store.known_device().unwrap_or_default();
-    let mut text = status.text(&git::without_login(&url), &own, now);
+    let own = store.known_device();
+    let mut text = status.text(&git::without_login(&url), own.as_deref(), now);
     // This is no fault of the sync, so it does not count for the answer.
     if let Some(hint) = witness::hint(&witness::findings(store), now) {
         text += &format!("\n{hint}");
@@ -1057,7 +1066,7 @@ impl Incoming {
 }
 
 impl Status {
-    fn text(&self, address: &str, own: &str, now: u64) -> String {
+    fn text(&self, address: &str, own: Option<&str>, now: u64) -> String {
         let since = |at: u64| ago(now.saturating_sub(at));
         let mut text = format!("Sync is set up with {address}.\n");
         text += &match self.success {
@@ -1402,7 +1411,9 @@ mod tests {
             (&[a, b], &[new], (2, 0, 0, 0)),
             (&[a, b], &[a, edited, new], (0, 1, 0, 0)),
             (&[a, b, c, d], &[d, a, b, c, new], (0, 0, 1, 0)),
-            (&[a, b, c, d], &[b, c, d, new, a], (0, 0, 1, 0)),
+            (&[a, b, c, d], &[b, c, d, new, a], (0, 0, 1, 1)),
+            (&[a, b], &[b, new, a], (0, 0, 1, 1)),
+            (&[a, b], &[b, a, new], (0, 0, 1, 0)),
             (&[a, b, c], &[c, b, a], (0, 0, 2, 0)),
             (&[a, b], &[a, new, b], (0, 0, 0, 1)),
             (&[a, b], &[new, a, b], (0, 0, 0, 1)),
@@ -1833,6 +1844,19 @@ mod tests {
             held(1, 0, 0, Some(true))
         );
 
+        // An event only here is among the others also if one of them moved.
+        put(&format!("{two}{three}{one}"));
+        fake.copies
+            .insert(OTHER.into(), copy(&format!("{one}{two}")));
+        let found = sync(&mut fake, &mut status).unwrap();
+        let Outgoing::HeldBack(why) = found else {
+            panic!("{found:?}");
+        };
+        assert_eq!((why.difference.moved, why.difference.inserted), (1, 1));
+        put(&one);
+        fake.copies
+            .insert(OTHER.into(), copy(&format!("{one}{two}")));
+
         // Nothing is known after an update or another setup, nor from a transport without marks.
         let mut fresh = Status::default();
         assert_eq!(sync(&mut fake, &mut fresh).unwrap(), held(1, 0, 0, None));
@@ -1846,7 +1870,7 @@ mod tests {
     #[test]
     fn each_reason_has_its_text_and_only_a_loss_is_sent_to_the_restore_at_once() {
         let text = |outgoing: Outgoing| match outgoing {
-            Outgoing::HeldBack(why) => why.text(OTHER),
+            Outgoing::HeldBack(why) => why.text(Some(OTHER)),
             _ => panic!("{outgoing:?}"),
         };
         for is_copy_own in [Some(true), None] {

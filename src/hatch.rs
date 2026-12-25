@@ -24,8 +24,8 @@ pub const DEFAULT_NAME: &str = "Levey";
 
 /// What to say instead of asking for a hatch if a Buddy may be among the events that only the sync repository
 /// holds.
-fn maybe_there(why: HeldBack, own: &str) -> String {
-    if why.is_loss() {
+fn maybe_there(why: HeldBack, own: Option<&str>) -> String {
+    if why.is_loss() && own.is_some() {
         return "this device's log lacks events that the sync repository holds, and your Buddy may be among them. \
                 Take them back with `buddy sync restore`"
             .into();
@@ -42,7 +42,10 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
     }
     // An older hatch would win once it is back, and this one would count for nothing.
     if let Some(why) = sync::held_back(&store) {
-        return Err(io::Error::other(maybe_there(why, &store.device()?)));
+        return Err(io::Error::other(maybe_there(
+            why,
+            store.known_device().as_deref(),
+        )));
     }
     // Of two that hatch at once, the second one finds the Buddy of the first.
     let _lock = store.lock_hatch()?;
@@ -178,7 +181,7 @@ fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Ch
 fn find<'a>(store: &Store, logs: &'a Logs) -> io::Result<Buddy<'a>> {
     Buddy::find(logs).ok_or_else(|| {
         io::Error::other(match sync::held_back(store) {
-            Some(why) => maybe_there(why, &store.known_device().unwrap_or_default()),
+            Some(why) => maybe_there(why, store.known_device().as_deref()),
             None => "there is no Buddy yet, hatch one with `buddy hatch [NAME]`".into(),
         })
     })
@@ -363,7 +366,7 @@ fn describe(
         (None, Some(why)) => format!("\nDrawn as a species: {why}"),
         (None, None) => String::new(),
     };
-    let own_id = own.map_or("", |own| &own.id);
+    let own_id = own.map(|own| own.id.as_str());
     let text = match buddy {
         Some(buddy) => format!(
             "{}\n{level}\nIt {}\nID {}",

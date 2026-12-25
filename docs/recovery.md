@@ -112,6 +112,13 @@ They go by [what the last sync recorded](sync.md#a-log-that-lost-something) and 
 
 Without sync, or for events that were never sent, only a backup of your own helps.
 
+### The ID of this device is gone
+
+The file `device-id` in the data directory is missing or damaged. Without it, Buddy does not know which log is its own, neither here nor in the repository. `buddy sync restore` does not help then. Do one of these before your agents record anything, because the next event creates a new ID if the file is missing:
+
+- **Write the ID back.** It is the name of this device's log, `events/<ID>.jsonl`, and of its branch `device/<ID>` in the repository. If there are several, the name of the device in the lines tells which. Put the ID into `device-id`, alone and without quotes, and run `buddy sync`.
+- **Or go on as a new device.** Delete `device-id` if it is damaged, and run `buddy sync`. The old log then counts as that of another device, with your Buddy and the level. What the old log held that was never sent is lost if the repository has an older copy, so prefer the first way.
+
 ### Keep the log as it is here
 
 If you do want the shorter log, or changed it on purpose, there is no command for it. Delete this device's branch `device/<ID>` in the repository, with the ID from the file `device-id`: `git push <URL> --delete device/<ID>`. If that is refused, [make another branch the default one](sync.md#if-the-branch-may-not-be-deleted) first. The next sync then sends the log as it is, and what only the repository held is gone. Your other devices take it in, and [`buddy status` there says](sync.md#a-log-that-was-rewritten) for 30 days that it was rewritten.
@@ -127,6 +134,7 @@ If you do want the shorter log, or changed it on purpose, there is no command fo
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
 | `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read), unless another device says that [this log was rewritten](sync.md#a-log-that-was-rewritten) |
+| `the ID of this device is gone` | [Write it back](#the-id-of-this-device-is-gone) |
 | `the log here was changed since this device sent it` | `buddy sync restore`, if you want back what was sent. Otherwise [keep the log as it is here](#keep-the-log-as-it-is-here). |
 | `the repository's copy of this device's log` … `Possible causes` | [Look for the cause first](sync.md#a-copy-that-is-not-what-this-device-sent). A restore takes the repository's version. |
 | `The local repository seems damaged` | `buddy sync git <URL>` with the same address builds it again. Your logs stay. Until then, the log it names does not arrive, or nothing is sent if it is this device's own. |
