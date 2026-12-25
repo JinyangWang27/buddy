@@ -22,8 +22,8 @@ use crate::cmux::Beside;
 use crate::events::State;
 use crate::pane::Pane;
 use crate::rex::Rex;
+use crate::stdio::say;
 use crate::store::{self, Reader, Store};
-use crate::sync::say;
 
 /// The hidden command that a hook starts. It calls `open`.
 pub const OPEN: &str = "open";

@@ -3,8 +3,8 @@
 //! Nothing here is stored. The same logs name the same Buddy on every device, whatever its clock says.
 
 use crate::events::{Event, Kind, Logs, clean, in_order};
+use crate::names::{is_canonical_id, parse_name};
 use crate::species::Species;
-use crate::store::{is_canonical_id, parse_name};
 
 /// The Buddy, the event it hatched with and the one that gave it its name since.
 #[derive(Debug, PartialEq)]

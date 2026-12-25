@@ -3,14 +3,12 @@
 use std::io::{self, ErrorKind, Write};
 use std::ops::Not;
 use std::process;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use serde::Serialize;
-use signal_hook::consts::{SIGINT, SIGTERM};
-use signal_hook::flag;
 
+use crate::background::cancelled_by_signals;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
+use crate::names::is_id;
 use crate::pane::Pane;
 use crate::store::{self, Store};
 use crate::sync;
@@ -162,15 +160,7 @@ pub fn run(from: Option<&str>, after: Option<&str>) {
 
 fn answer(from: Option<&str>, after: Option<&str>) -> io::Result<Answer> {
     // A signal gives up the jump, so that the terminal's command never outlives this one.
-    let cancelled = Arc::new(AtomicBool::new(false));
-    for signal in [
-        SIGINT,
-        SIGTERM,
-        #[cfg(unix)]
-        signal_hook::consts::SIGHUP,
-    ] {
-        flag::register(signal, Arc::clone(&cancelled))?;
-    }
+    let cancelled = cancelled_by_signals()?;
     let Some(store) = Store::from_env() else {
         return Ok(Answer::Nothing { working: 0 });
     };
@@ -215,7 +205,7 @@ fn answer(from: Option<&str>, after: Option<&str>) -> io::Result<Answer> {
         }
     };
     let shown = Shown {
-        id: Some(event.id.clone()).filter(|id| store::is_id(id)),
+        id: Some(event.id.clone()).filter(|id| is_id(id)),
         lines: opened.lines,
         jump,
         terminal,

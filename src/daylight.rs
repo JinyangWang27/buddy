@@ -1,41 +1,9 @@
 //! What the time of day does to the beach: the colors of the scenery, the sun, the moon and the stars.
 
+use crate::clock::TimeOfDay;
+
 /// Red, green and blue from 0 to 255.
 pub type Rgb = [f32; 3];
-
-/// Minutes in a day.
-const DAY: u16 = 24 * 60;
-
-/// Minutes since midnight by the clock on the wall. Whole ones, so a beach that nobody touches changes its
-/// colors at most once a minute.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TimeOfDay(u16);
-
-impl TimeOfDay {
-    pub const NOON: Self = Self(12 * 60);
-
-    /// Counts on into the next day.
-    pub fn from_minutes(minutes: u16) -> Self {
-        Self(minutes % DAY)
-    }
-
-    /// Reads a time like `21:30`.
-    pub fn parse(text: &str) -> Option<Self> {
-        let (hour, minute) = text.split_once(':')?;
-        let number = |digits: &str| match digits.len() {
-            1 | 2 if digits.bytes().all(|b| b.is_ascii_digit()) => digits.parse::<u16>().ok(),
-            _ => None,
-        };
-        let (hour, minute) = (number(hour)?, number(minute)?);
-        (hour < 24 && minute < 60).then(|| Self(hour * 60 + minute))
-    }
-}
-
-impl Default for TimeOfDay {
-    fn default() -> Self {
-        Self::NOON
-    }
-}
 
 /// How the scenery looks at a time. Whoever stands, floats or lies there keeps their own colors.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,7 +106,8 @@ const SCHEDULE: [(u16, Light); 6] = [
 ];
 
 impl Light {
-    pub fn at(TimeOfDay(minute): TimeOfDay) -> Self {
+    pub fn at(time: TimeOfDay) -> Self {
+        let minute = time.minutes();
         let next = SCHEDULE.iter().position(|(start, _)| *start > minute);
         // Before the first and after the last one, it is the same night.
         let Some(next) = next.filter(|next| *next > 0) else {
@@ -197,7 +166,7 @@ mod tests {
     use super::*;
 
     fn at(hour: u16, minute: u16) -> Light {
-        Light::at(TimeOfDay(hour * 60 + minute))
+        Light::at(TimeOfDay::from_minutes(hour * 60 + minute))
     }
 
     #[test]
@@ -237,8 +206,11 @@ mod tests {
 
     #[test]
     fn nothing_jumps_from_one_minute_to_the_next() {
-        for minute in 0..DAY {
-            let (now, next) = (TimeOfDay(minute), TimeOfDay::from_minutes(minute + 1));
+        for minute in 0..24 * 60 {
+            let (now, next) = (
+                TimeOfDay::from_minutes(minute),
+                TimeOfDay::from_minutes(minute + 1),
+            );
             let (now, next) = (Light::at(now), Light::at(next));
             let colors = |l: Light| {
                 let [top, low] = l.sky;
@@ -261,29 +233,11 @@ mod tests {
 
     #[test]
     fn the_sun_is_gone_before_the_sky_is_dark() {
-        for minute in 0..DAY {
-            let light = Light::at(TimeOfDay(minute));
+        for minute in 0..24 * 60 {
+            let light = Light::at(TimeOfDay::from_minutes(minute));
             assert!(light.night < 1.0 || light.sun_height > 0.5);
             assert!(light.night == 0.0 || light.sun_height > 0.33);
         }
-    }
-
-    #[test]
-    fn a_time_is_read_or_refused() {
-        for (text, minutes) in [
-            ("00:00", 0),
-            ("6:30", 390),
-            ("21:05", 1265),
-            ("23:59", 1439),
-        ] {
-            assert_eq!(TimeOfDay::parse(text), Some(TimeOfDay(minutes)));
-        }
-        for text in [
-            "", "24:00", "12:60", "noon", "12", "+1:00", "12:00:00", " 1:00", ":", "012:00",
-        ] {
-            assert_eq!(TimeOfDay::parse(text), None, "{text}");
-        }
-        assert_eq!(TimeOfDay::from_minutes(DAY), TimeOfDay(0));
     }
 
     #[test]

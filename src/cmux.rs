@@ -14,9 +14,9 @@ use std::time::Instant;
 use serde_json::Value;
 
 use crate::entries::quoted;
+use crate::names::is_id;
 use crate::pane::{PATIENCE, Pane, WORKSPACE, outcome};
 use crate::program::find;
-use crate::store::is_id;
 use crate::strip::{ARGS, Around, Block, Fit, LARGEST_SHARE, Launch, ROWS, Terminal};
 
 /// Where the app keeps its command. Only its own terminals have that directory on their `PATH`.

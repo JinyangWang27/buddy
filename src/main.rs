@@ -1,6 +1,7 @@
 mod background;
 mod beach;
 mod choice;
+mod clock;
 mod cmux;
 mod codex;
 mod config_file;
@@ -8,6 +9,7 @@ mod connect;
 mod daylight;
 mod entries;
 mod events;
+mod files;
 mod frames;
 mod git;
 mod hatch;
@@ -16,6 +18,7 @@ mod identity;
 mod journal;
 mod json;
 mod level;
+mod names;
 mod nap;
 mod open;
 mod pane;
@@ -25,15 +28,17 @@ mod progression;
 mod rex;
 mod species;
 mod sprite;
+mod stdio;
 mod store;
 mod strip;
 mod sync;
+mod transport;
 mod watch;
 
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, Write};
 use std::process;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
 use species::Species;
 use store::Store;
@@ -47,17 +52,24 @@ struct Cli {
     command: Command,
 }
 
+// What the user wants to see. No doc comment, because clap would take it for that of the command.
+#[derive(Args)]
+struct Wish {
+    /// Without it and `--pet`, the only pet of your own, else the species of the hatched Buddy, else
+    /// sprout.
+    #[arg(long, value_enum)]
+    species: Option<Species>,
+    /// Show the pet in this folder of `pets/` in the data directory instead of the species.
+    #[arg(long, value_name = "ID")]
+    pet: Option<String>,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Watch your Buddy on the beach. Press Enter to open a bottle and q, Esc or Ctrl-C to leave.
     Watch {
-        /// Without it and `--pet`, the only pet of your own, else the species of the hatched Buddy, else
-        /// sprout.
-        #[arg(long, value_enum)]
-        species: Option<Species>,
-        /// Show the pet in this folder of `pets/` in the data directory instead of the species.
-        #[arg(long, value_name = "ID")]
-        pet: Option<String>,
+        #[command(flatten)]
+        wish: Wish,
         /// Leave when no agent session is left beside it. The strip runs this.
         #[arg(long, hide = true)]
         strip: bool,
@@ -75,13 +87,8 @@ enum Command {
     },
     /// Stream the Buddy alone and the sessions' state as JSON lines, for a program that draws them.
     Frames {
-        /// Without it and `--pet`, the only pet of your own, else the species of the hatched Buddy, else
-        /// sprout.
-        #[arg(long, value_enum)]
-        species: Option<Species>,
-        /// Show the pet in this folder of `pets/` in the data directory instead of the species.
-        #[arg(long, value_name = "ID")]
-        pet: Option<String>,
+        #[command(flatten)]
+        wish: Wish,
         /// The Claude Code session that shows the stream. Its own finished bottle is left out.
         #[arg(long, value_name = "ID", value_parser = id)]
         from: Option<String>,
@@ -89,7 +96,7 @@ enum Command {
     /// Hatch your Buddy. If there is one already, here or on a device that has synced, it stays as it is.
     Hatch {
         /// 1 to 32 characters.
-        #[arg(value_name = "NAME", value_parser = store::parse_name, default_value = hatch::DEFAULT_NAME)]
+        #[arg(value_name = "NAME", value_parser = names::parse_name, default_value = hatch::DEFAULT_NAME)]
         name: String,
         /// Sprout if left out. If you have a pet of your own, it is drawn instead where possible.
         #[arg(long, value_enum)]
@@ -98,7 +105,7 @@ enum Command {
     /// Give your Buddy another name, on all your devices.
     Rename {
         /// 1 to 32 characters.
-        #[arg(value_name = "NAME", value_parser = store::parse_name)]
+        #[arg(value_name = "NAME", value_parser = names::parse_name)]
         name: String,
     },
     /// Print who your Buddy is, when and where it hatched, and its level. Fails if an event log cannot be
@@ -117,7 +124,7 @@ enum Command {
     /// Print the name this device is shown under, or set it. Other devices will see it.
     DeviceName {
         /// 1 to 32 characters. Without it, the current name is printed.
-        #[arg(value_name = "NAME", value_parser = store::parse_name)]
+        #[arg(value_name = "NAME", value_parser = names::parse_name)]
         name: Option<String>,
     },
     /// Exchange event logs with your other devices now. Once a repository is set up, this also happens
@@ -186,13 +193,13 @@ enum StripAction {
 
 /// IDs are only compared, and yet nothing but an ID gets in.
 fn id(text: &str) -> Result<String, &'static str> {
-    store::is_id(text)
+    names::is_id(text)
         .then(|| text.into())
         .ok_or("expected a UUID")
 }
 
 fn device_name(name: Option<String>) -> io::Result<()> {
-    let store = Store::from_env().ok_or_else(|| io::Error::other("no home directory"))?;
+    let store = Store::open()?;
     let name = match name {
         Some(name) => {
             store.set_device_name(&name)?;
@@ -200,24 +207,15 @@ fn device_name(name: Option<String>) -> io::Result<()> {
         }
         None => store.device_name(&store.device()?),
     };
-    match writeln!(io::stdout(), "{name}") {
-        // The reader left early, which is fine.
-        Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
-        result => result,
-    }
+    stdio::say(&name)
 }
 
 fn sync(action: Option<SyncAction>) -> io::Result<()> {
-    let store = Store::from_env().ok_or_else(|| io::Error::other("no home directory"))?;
+    let store = Store::open()?;
     match action {
         None => sync::run(&store),
         Some(SyncAction::Git { url }) => sync::use_git(&store, &url),
-        Some(SyncAction::Status) => {
-            if !sync::status(&store)? {
-                process::exit(1);
-            }
-            Ok(())
-        }
+        Some(SyncAction::Status) => sync::status(&store).map(exit_unless),
         Some(SyncAction::Restore) => sync::restore(&store),
         Some(SyncAction::Off) => sync::off(&store),
         Some(SyncAction::Background) => {
@@ -228,7 +226,7 @@ fn sync(action: Option<SyncAction>) -> io::Result<()> {
 }
 
 fn strip(action: Option<StripAction>) -> io::Result<()> {
-    let store = Store::from_env().ok_or_else(|| io::Error::other("no home directory"))?;
+    let store = Store::open()?;
     match action {
         None | Some(StripAction::Status) => strip::status(&store),
         Some(StripAction::On) => strip::on(&store),
@@ -240,87 +238,45 @@ fn strip(action: Option<StripAction>) -> io::Result<()> {
     }
 }
 
-fn main() -> io::Result<()> {
+/// Ends with exit code 1 if the answer that was printed is no good news.
+fn exit_unless(is_good: bool) {
+    if !is_good {
+        process::exit(1);
+    }
+}
+
+/// Tells why a command failed, and ends with exit code 1 then.
+fn finish(command: &str, result: io::Result<()>) {
+    if let Err(e) = result {
+        // Nothing helps if stderr is closed.
+        let _ = writeln!(io::stderr(), "buddy {command}: {e}");
+        process::exit(1);
+    }
+}
+
+fn main() {
     match Cli::parse().command {
-        Command::Watch {
-            species,
-            pet,
-            strip,
-        } => watch::run(species, pet.as_deref(), strip),
-        Command::Open { from, after } => {
-            open::run(from.as_deref(), after.as_deref());
-            Ok(())
+        Command::Watch { wish, strip } => {
+            finish(
+                "watch",
+                watch::run(wish.species, wish.pet.as_deref(), strip),
+            );
         }
-        Command::Frames { species, pet, from } => {
-            frames::run(species, pet.as_deref(), from.as_deref())
+        // These two tell by themselves what went wrong.
+        Command::Open { from, after } => open::run(from.as_deref(), after.as_deref()),
+        Command::Hook { args } => hook::run(args.first().map(String::as_str)),
+        Command::Frames { wish, from } => {
+            let result = frames::run(wish.species, wish.pet.as_deref(), from.as_deref());
+            finish("frames", result);
         }
-        Command::Hatch { name, species } => {
-            if let Err(e) = hatch::hatch(&name, species) {
-                let _ = writeln!(io::stderr(), "buddy hatch: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::Rename { name } => {
-            if let Err(e) = hatch::rename(&name) {
-                let _ = writeln!(io::stderr(), "buddy rename: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::Status { json } => match hatch::status(json) {
-            Ok(true) => Ok(()),
-            Ok(false) => process::exit(1),
-            Err(e) => {
-                let _ = writeln!(io::stderr(), "buddy status: {e}");
-                process::exit(1);
-            }
-        },
-        Command::Level { json } => {
-            if let Err(e) = level::run(json) {
-                let _ = writeln!(io::stderr(), "buddy level: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::DeviceName { name } => {
-            if let Err(e) = device_name(name) {
-                let _ = writeln!(io::stderr(), "buddy device-name: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::Sync { action } => {
-            if let Err(e) = sync(action) {
-                let _ = writeln!(io::stderr(), "buddy sync: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::Strip { action } => {
-            if let Err(e) = strip(action) {
-                let _ = writeln!(io::stderr(), "buddy strip: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::Connect(request) => {
-            if let Err(e) = connect::connect(&request) {
-                let _ = writeln!(io::stderr(), "buddy connect: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::Disconnect(request) => {
-            if let Err(e) = connect::disconnect(&request) {
-                let _ = writeln!(io::stderr(), "buddy disconnect: {e}");
-                process::exit(1);
-            }
-            Ok(())
-        }
-        Command::Hook { args } => {
-            hook::run(args.first().map(String::as_str));
-            Ok(())
-        }
+        Command::Hatch { name, species } => finish("hatch", hatch::hatch(&name, species)),
+        Command::Rename { name } => finish("rename", hatch::rename(&name)),
+        Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
+        Command::Level { json } => finish("level", level::run(json)),
+        Command::DeviceName { name } => finish("device-name", device_name(name)),
+        Command::Sync { action } => finish("sync", sync(action)),
+        Command::Strip { action } => finish("strip", strip(action)),
+        Command::Connect(request) => finish("connect", connect::connect(&request)),
+        Command::Disconnect(request) => finish("disconnect", connect::disconnect(&request)),
     }
 }

@@ -224,9 +224,14 @@ pub fn finishes(logs: &Logs) -> impl Iterator<Item = &Event> {
     let events = in_order(logs).filter(|event| event.kind.is_of_session());
     events.filter(move |event| {
         let session = (&event.device, &event.host, &event.session);
-        let previous = last.insert(session, &event.kind);
-        event.kind == Kind::Finished && previous != Some(&Kind::Finished)
+        ends_turn(last.insert(session, &event.kind), &event.kind)
     })
+}
+
+/// Whether a turn ends with an event of this kind, given the one before it in its session. The only rule about
+/// this. Both are of the kinds that say what a session does.
+pub fn ends_turn(previous: Option<&Kind>, kind: &Kind) -> bool {
+    *kind == Kind::Finished && previous != Some(&Kind::Finished)
 }
 
 struct Session {

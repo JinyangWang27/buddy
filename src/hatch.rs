@@ -1,7 +1,7 @@
 //! The commands `buddy hatch`, `buddy rename` and `buddy status`: bring the Buddy into the logs, give it
 //! another name, and tell who it is.
 
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, Write};
 
 use serde::Serialize;
 
@@ -10,6 +10,7 @@ use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, ago, clean};
 use crate::identity::Buddy;
 use crate::progression::Progress;
 use crate::species::Species;
+use crate::stdio::say;
 use crate::store::{self, Gap, Reader, Store};
 use crate::sync;
 
@@ -23,7 +24,7 @@ const DAY: u64 = 24 * 60 * 60_000;
 
 /// Hatches a Buddy unless the logs hold one. Then it writes nothing. `asked` is the species the user chose.
 pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
-    let store = open_store()?;
+    let store = Store::open()?;
     let species = asked.unwrap_or_default();
     if let Some(text) = present(&store)? {
         return say(&format!("{text} Nothing was changed."));
@@ -105,7 +106,7 @@ fn append(store: &Store, at: u64, kind: Kind) -> io::Result<String> {
 /// Gives the Buddy another name. Without a Buddy it fails, and if that is its name already, it writes
 /// nothing.
 pub fn rename(name: &str) -> io::Result<()> {
-    let store = open_store()?;
+    let store = Store::open()?;
     let same = || {
         say(&format!(
             "Your Buddy is already called {}. Nothing was changed.",
@@ -245,7 +246,7 @@ struct Identity<'a> {
 /// Reads the logs once and writes nothing but the answer. Returns whether all of them could be read. What
 /// could not is told on stderr or in the JSON object, because the answer may be another one without it.
 pub fn status(json: bool) -> io::Result<bool> {
-    let store = open_store()?;
+    let store = Store::open()?;
     let mut reader = store.reader();
     reader.poll();
     let gaps = reader.gaps();
@@ -330,18 +331,6 @@ fn hatched(event: &Event, own: Option<&OwnDevice>, now: u64) -> String {
         days => format!("{days} days ago"),
     };
     format!("hatched {when} on {}", event.device_name(own))
-}
-
-fn open_store() -> io::Result<Store> {
-    Store::from_env().ok_or_else(|| io::Error::other("no home directory"))
-}
-
-fn say(text: &str) -> io::Result<()> {
-    match io::stdout().write_all(format!("{text}\n").as_bytes()) {
-        // The reader left early, which is fine.
-        Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
-        result => result,
-    }
 }
 
 #[cfg(test)]

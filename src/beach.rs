@@ -9,7 +9,8 @@ use ratatui::{
     text::Span,
 };
 
-use crate::daylight::{DAYLIGHT, Light, Rgb, TimeOfDay, contrast, mix};
+use crate::clock::TimeOfDay;
+use crate::daylight::{DAYLIGHT, Light, Rgb, contrast, mix};
 use crate::journal::{Journal, PAST, STAGES, Shell};
 use crate::nap;
 use crate::pet::{Mood, NAP_COLOR};

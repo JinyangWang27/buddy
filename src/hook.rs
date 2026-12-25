@@ -124,7 +124,7 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
     let Some(kind) = host.kind(&payload) else {
         return Ok(());
     };
-    let store = Store::from_env().ok_or("no home directory")?;
+    let store = Store::open()?;
     let device = store.device()?;
     let now = store::now();
     if payload.is_tool_call() {
