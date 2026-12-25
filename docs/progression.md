@@ -143,7 +143,7 @@ These rules need only the events there are today. The XP for each thing and the 
 - If several `needs_you` in a row lead to one answer, they stand for the same answer, so only one of their bottles counts. The same goes for an end that was reported twice.
 - A day is a UTC day, taken from the time in the event. With local days, two devices in different time zones could get different totals, as they do in the [journal](domain-model.md#the-journal).
 - What comes first in the log of the device counts first. So the order in which logs are read plays no part.
-- **An event that does not count costs nothing beyond itself.** The new rules also apply to old events, so the total can be lower after the update. The [first question](#open-questions-about-honest-xp) below is whether they should.
+- **An event that does not count costs nothing beyond itself.** The new rules also apply to old events, so the total can be lower after the update, and a level may fall once. The owner decided that on 2026-12-25. The alternative was a point in time where the new rules begin, on which every device would have to agree.
 - The journal goes on counting every finished turn. Today it shares one function with XP, and that has to be split.
 
 **What times cost.** Today, clocks play no part, and [decision 004](decisions/004-event-logs.md#merge-rules) lets them decide only about freshness and expiry. Decision 016 would change that. With these rules, a device whose clock jumps can lose a turn or put it on another day, and setting the clock forward gives a fresh limit. All devices still agree, because the time stands in the event. If a turn seems to end before it began, its length is unknown and it counts. Only times of one device are ever compared with each other.
@@ -232,14 +232,11 @@ Each new event names the events before it by their hash, in a field `after`. Tha
 
 **For the owner to decide**
 
-1. **May a level fall once with the update, or do events from before rule set 2 keep rule set 1?**
-   - *It may fall.* One rule for all events, and nothing more to agree on. Someone who worked with many short turns loses levels they had.
-   - *Old events keep rule set 1.* No level falls. But it needs a point where the new rules begin, and every device has to agree on it. A fixed date in the program is the simplest one. What was farmed before stays, and events dated before that day escape the new rules.
-2. **How strict should the numbers be?** 10 seconds, 60 turns of a session, 200 turns and 50 answers of a device are guesses. Lower limits stop more loops and cost more honest work. Look first at what each would leave out of your own logs.
-3. **Should work that a program began count**, for example your own script with `claude -p`?
+1. **How strict should the numbers be?** 10 seconds, 60 turns of a session, 200 turns and 50 answers of a device are guesses. Lower limits stop more loops and cost more honest work. Look first at what each would leave out of your own logs.
+2. **Should work that a program began count**, for example your own script with `claude -p`?
    - *Yes.* `source` is not needed, and headless loops earn up to the limits.
    - *No.* It has to be recorded and tried first, and scripts that do real work earn nothing.
-4. **Is the chain still wanted once the witness exists?** It adds a single device and the time before the first sync. It costs a fifth more space in each line, a dependency and the cases above.
+3. **Is the chain still wanted once the witness exists?** It adds a single device and the time before the first sync. It costs a fifth more space in each line, a dependency and the cases above.
 
 **To be worked out**
 

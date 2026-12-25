@@ -2,7 +2,9 @@
 
 **Status** Proposed
 
-> Nothing of this is implemented. The [open questions for the owner](../progression.md#open-questions-about-honest-xp) come first, above all whether a level may fall with the update.
+> Nothing of this is implemented. The [open questions for the owner](../progression.md#open-questions-about-honest-xp) come first.
+
+**Decided by the owner on 2026-12-25:** rule set 2 applies to old events too, without a point in time where it begins. So a level may fall once with the update.
 
 XP should be harder to farm, and an edited log should be noticed. It is not meant to make XP comparable between people, because that would take a server.
 

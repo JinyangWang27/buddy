@@ -2,7 +2,12 @@
 
 **Status** Proposed
 
-> Nothing of this is implemented. The [open questions for the owner](../skills.md#open-questions) come first, above all what user and project skills are: recipes of Buddy, skills the host already has, or both.
+> Nothing of this is implemented. The [open questions for the owner](../skills.md#open-questions) come first.
+
+**Decided by the owner on 2026-12-25:**
+
+- Skills of the user and of a project are Buddy's own recipes. Buddy does not read, list or learn the skills and commands of the host.
+- If the first skill saves nothing when it is measured, the stage with learning, sources and callers waits.
 
 A Buddy should do work for the main agent and save tokens. The user and the agent can both call a skill. Skills can be bundled, the user's own or a project's, but Buddy must not pick them up because they are there.
 

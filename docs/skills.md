@@ -1,12 +1,12 @@
 # Skills and execution
 
-**Planned for after v0.1.** Nothing here is implemented. [Decision 017](decisions/017-skills-taught-one-by-one.md) proposes the parts about learning and sources, and the [first open question](#open-questions) comes before them. The [roadmap](roadmap.md#after-v01) has the order: first one bundled skill, then learning, sources and callers.
+**Planned for after v0.1.** Nothing here is implemented. [Decision 017](decisions/017-skills-taught-one-by-one.md) proposes the parts about learning and sources. The [roadmap](roadmap.md#after-v01) has the order: first one bundled skill, then learning, sources and callers.
 
 A Buddy skill is a named operation with a stable ID, version, input schema, result schema and required permissions. A host skill written in natural language can explain how to invoke it. [Access to skills](progression.md#level) does not depend on the level. Instructions that require reasoning still need a model or a person.
 
 ## First skill
 
-Prefer structured test-failure extraction. Test output is long and mostly noise, so an agent has more to gain from a compact result than from a Git summary. This is an assumption. [Measure it](integration-reference.md#measuring-delegation) before claiming savings. The skill still needs its own specification.
+Prefer structured test-failure extraction. Test output is long and mostly noise, so an agent has more to gain from a compact result than from a Git summary. This is an assumption. [Measure it](integration-reference.md#measuring-delegation) before claiming savings. If it saves nothing, the next stage waits. The skill still needs its own specification.
 
 **It reads output and runs nothing.** The agent or the user runs the tests as always, and the skill gets the output:
 
@@ -99,9 +99,7 @@ A Buddy has a skill only after it was taught that skill. Whatever is present at 
 
 ## Planned — what a skill of your own is
 
-This is the proposal for skills at user and project scope. [Whether it is what is wanted](#open-questions) is open.
-
-Such a skill is a **recipe**: a command the user would run anyway, and one of Buddy's bundled reducers that turns its output into a compact result.
+Skills at user and project scope are Buddy's own. The owner decided that on 2026-12-25. Such a skill is a **recipe**: a command the user would run anyway, and one of Buddy's bundled reducers that turns its output into a compact result.
 
 ```json
 {
@@ -149,9 +147,9 @@ Both the user and the main agent can call a learned skill. All ways lead to the 
 
 **Skills and commands of Claude Code itself** are something else. They are texts that a model reads, at user scope in `~/.claude/skills` and at project scope in `.claude/skills`. A recipe is an operation with a fixed result.
 
-- Whether a user can also pick some of them for Buddy is the [first open question](#open-questions). Nothing here rules it out.
-- In this proposal, `buddy learn` writes none. It would change files of another program, and such a skill would be there for every session because its file is present.
-- A user can write one that tells the agent when to call `buddy run`. The first skill can be tried that way before the mod has a tool.
+- Buddy does not read, list or learn them.
+- `buddy learn` writes none. It would change files of another program, and such a skill would be there for every session because its file is present.
+- A user can write one that tells the agent when to call `buddy run`. That is the user's own doing, and Buddy does not pick it up. The first skill can be tried that way before the mod has a tool.
 
 ## Extension policy
 
@@ -163,15 +161,11 @@ Keep approval local to the device. Never execute downloaded content just because
 
 **For the owner to decide**
 
-1. **What are "user and project skills"?**
-   - *(a) Buddy's own recipes*, as specified here. Each is a new small file with a command and a reducer. It runs without a model and gives a fixed result, but nothing you have today is one.
-   - *(b) The skills and commands you already have* in Claude Code, picked one by one for Buddy. Nothing has to be written anew. But they are instructions for a model, so Buddy could only hand them back to the agent, which saves no tokens, or have another model carry them out, which costs some and needs a design of its own.
-   - *(c) Both.* Recipes for what runs without a model, and picked skills beside them. That is two kinds with two sets of rules, and it needs an order.
-2. **Which test program does the first skill read first?** Each has a format of its own, and the measurement holds only for that one.
-3. **One tool for all skills, or one for each?** One costs fewer tokens. One for each lets you allow them one by one.
-4. **May a user's skill be approved for all repositories at once?** The proposal says no, and asks once in each. Yes would be less work, and would let an agent run the code of a repository you never looked at.
+1. **Which test program does the first skill read first?** Each has a format of its own, and the measurement holds only for that one.
+2. **One tool for all skills, or one for each?** One costs fewer tokens. One for each lets you allow them one by one.
+3. **May a user's skill be approved for all repositories at once?** The proposal says no, and asks once in each. Yes would be less work, and would let an agent run the code of a repository you never looked at.
 
-The [roadmap](roadmap.md#decisions-still-open) asks about the order of the stages and what happens if the first skill saves nothing.
+The [roadmap](roadmap.md#decisions-still-open) asks about the order of the stages.
 
 **To be worked out**
 
