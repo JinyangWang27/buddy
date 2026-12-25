@@ -1,6 +1,6 @@
 # 007 — Transports exchange copies, git keeps one commit per device
 
-**Status** Proposed
+**Status** Proposed, sending revised by [014](014-a-sent-log-only-grows.md)
 
 The first [transport](../sync.md) is a private git repository. A synced folder, iroh and others should be able to follow without new rules.
 
@@ -16,7 +16,7 @@ A transport lists the devices the other side holds, reads the log of one of them
 
 ## Git: one replaced commit per device
 
-Each device has the branch `device/<device-id>` with one file in one commit without a parent. Every send replaces it.
+Each device has the branch `device/<device-id>` with one file in one commit without a parent. Every send replaces it, but only if [the new log extends it](014-a-sent-log-only-grows.md).
 
 - Only one device writes a branch, so a push never conflicts. No merge, rebase or retry is needed.
 - The history does not grow, on no device and not in the branches of the remote.

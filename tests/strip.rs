@@ -516,7 +516,16 @@ fn a_device_opens_no_strips_until_its_user_says_so(kind: Kind) {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     names.sort();
-    assert_eq!(names, ["device-id", "events", "panes.json", "panes.lock"]);
+    assert_eq!(
+        names,
+        [
+            "device-id",
+            "events",
+            "log.lock",
+            "panes.json",
+            "panes.lock"
+        ]
+    );
 
     assert!(desk.strip(&["on"]).starts_with("The strip is on."));
     for args in [&[][..], &["status"]] {

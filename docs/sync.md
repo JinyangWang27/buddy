@@ -17,6 +17,7 @@ This remembers the repository and syncs. From then on, Buddy [syncs by itself](#
 | `buddy sync status` | Says [how sync is doing](#what-buddy-sync-status-shows) |
 | `buddy sync` | Syncs at once. Receives the logs of the other devices, sends this device's log and says so in one line |
 | `buddy sync git <URL>` | Uses another repository, and forgets what was fetched from the old one. With the same address, it builds the local repository again. |
+| `buddy sync restore` | [Takes back](#a-log-that-lost-something) what the repository holds of this device's log and the device lacks, then syncs |
 | `buddy sync off` | Forgets the repository. Logs that arrived stay on the device, and the repository stays as it is. |
 
 Buddy runs your own `git`, version 2.31 or later, with your credential helper and ssh setup. Git itself does not ask for a password, neither in the terminal nor in a window of an askpass program. A sync without access fails, so set it up first. Two others may still ask. A credential helper can open a window of its own. `ssh` opens none (from OpenSSH 8.4 on), but it can ask in the terminal for the passphrase of a key or whether to trust a host, until the [time limit](#the-git-transport). An ssh agent and a known host avoid that. The address may be `https://`, `ssh://`, `user@host:path`, `file://` or a local path.
@@ -55,7 +56,7 @@ It last worked 12m ago.
 The latest attempt failed 1m ago: git fetch failed: Could not resolve host: github.com
 ```
 
-The last line appears only if the latest attempt failed. The address is shown without its login. The exit code is 0 if sync is set up and the latest attempt worked or none was made yet, and 1 otherwise. Logs that were refused are not mentioned here, only by `buddy sync`.
+The last line appears only if the latest attempt failed. The address is shown without its login. One more line appears if this device's log [was not sent because it lost something](#a-log-that-lost-something). The exit code is 0 if sync is set up, the latest attempt worked or none was made yet, and nothing was held back. Otherwise it is 1. Logs that were refused are not mentioned here, only by `buddy sync`.
 
 ## What syncs
 
@@ -82,19 +83,39 @@ The name of each session's working directory still travels with the log. Every d
 
 ## The contract of a transport
 
-A transport does three things. It **lists** the devices whose logs the other side holds, **reads one** of these logs, and **sends** a copy of this device's log. Everything else is the same for all of them and happens in `exchange`, in this order:
+A transport does three things. It **lists** the devices whose logs the other side holds, **reads one** of these logs, and **sends** a copy of this device's log. Everything else is the same for all of them and happens in `exchange`.
 
-1. List the devices. One counts only if its ID is a UUID in lowercase and not this device's own. This device's log is never taken from a transport. With more than 64 other devices, stop before any log is read.
+**The copy of a device's log on the other side only grows.** No sync takes an event out of it, whatever happened to the log on the device.
+
+The order is:
+
+1. List the devices. One counts only if its ID is a UUID in lowercase and not this device's own. This device's log is never taken from a transport here, only by `buddy sync restore`. With more than 64 other devices, stop before any log is read.
 2. Read the logs one at a time, so that only one is in memory. Refuse one above 32 MiB.
 3. Keep only complete lines that are JSON objects written by that device. A log without any such line is refused.
 4. Replace `events/<device-id>.jsonl` as a whole, and only if it differs. A log the transport no longer has stays on the device.
-5. Send a copy of this device's log. It holds only its own complete lines, each under the [current name](#labels). All other fields keep their values exactly as written, also those this version does not know. Only their order may change, and of a field that appears twice the last one counts. The same log and name always give the same bytes. A copy above 32 MiB is not sent, and the command fails.
+5. Compare this device's log with the copy of it on the other side. If the log does not begin with all events of that copy, [send nothing](#a-log-that-lost-something). If the copy cannot be read, fail.
+6. Send a copy of this device's log. The transport replaces the one that was compared, and no other. The new one holds only its own complete lines, each under the [current name](#labels). All other fields keep their values exactly as written, also those this version does not know. Only their order may change, and of a field that appears twice the last one counts. The same log and name always give the same bytes. A copy above 32 MiB is not sent, and the command fails.
 
 Nothing received becomes a command or a file path, except for a device ID that passed step 1. `sync.lock` is held for the whole run. A second run waits up to five seconds for it, then a command gives up and a background process goes on waiting.
 
+### A log that lost something
+
+A log can lack events that were sent before: the file was deleted or cut off, came back from an older backup, or somebody edited it. Two computers with the same `device-id` look the same to each other. Then the copy in the repository may be the only complete one, so it stays as it is:
+
+```text
+Received the log of 1 other device, 0 changed. This device's log was not sent.
+buddy sync: the repository holds events of this device that its log here lacks. Take them back with `buddy sync restore`
+```
+
+- `buddy sync` ends with exit code 1, and `buddy sync status` says the same after a sync in the background. A hook says nothing and does not wait, as always.
+- The logs of other devices still arrive, as often as before.
+- What this device records stays in its own log until then.
+
+`buddy sync restore` puts the log together again: first every event of the copy, as it is there, then those that only this device has, in their order. An event that both have but that differs counts as in the copy. Like any sync, it refuses a repository with too many devices and a copy that is too large or cannot be read, and then the log stays as it was. The log from before is kept as `log-before-restore.jsonl` in the data directory, until the next time. Agents can go on working meanwhile, and [no event they record gets lost](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). Then it syncs, and the whole log is sent. If you stop it, for example with Ctrl-C, the log is as it was or fully restored, and it says which. [Decision 014](decisions/014-a-sent-log-only-grows.md) gives the reasons.
+
 ## The git transport
 
-Each device has one branch, `device/<device-id>`. It holds one file, `events.jsonl`, in a single commit without a parent. Every send replaces that commit with a forced push. [Decision 007](decisions/007-sync-transports.md) gives the reasons.
+Each device has one branch, `device/<device-id>`. It holds one file, `events.jsonl`, in a single commit without a parent. Every send replaces that commit. The push names the commit it replaces (`--force-with-lease`), which is the one whose log was compared. If the branch has changed meanwhile, git refuses, and the next sync compares again. Decisions [007](decisions/007-sync-transports.md) and [014](decisions/014-a-sent-log-only-grows.md) give the reasons.
 
 - The commit has a fixed author, `Buddy <buddy@localhost>`, and a fixed date. The same log gives the same commit, and then nothing is pushed.
 - Buddy works in a bare repository of its own, `sync/git` in the data directory. It has no work tree and runs no hooks.
@@ -105,7 +126,7 @@ Each device has one branch, `device/<device-id>`. It holds one file, `events.jso
 - Settings of yours for a git remote never apply, because Buddy gives its remote a new random name in every run. Neither do your push options or signing. Your credential helper and ssh setup still do. So do your address rewrites, `url.*.insteadOf` and `url.*.pushInsteadOf`, as for every other git command: if one of them sends pushes for this address elsewhere, the logs go there too. Both must lead to the same repository: Buddy pushes only when the log differs from what it fetched.
 - Logins are removed from what git says before any of it is shown.
 - The size of a log is checked before it is read. Other branches are ignored.
-- The repository must allow forced pushes to `device/*`.
+- The repository must allow forced pushes to `device/*`, because the new commit does not build on the old one.
 
 ## Planned transports
 
@@ -120,10 +141,10 @@ Each device has one branch, `device/<device-id>`. It holds one file, `events.jso
 - **Clock skew** Freshness compares the writer's time with the local clock. A device that runs ahead keeps its bottles too long, and one that runs behind loses them early. Sessions that work or wait on the device that runs ahead also count for too long, and while they count, the Buddy does not [nap](domain-model.md#napping). How much skew is common?
 - **Growth and compaction** Logs only grow, `buddy watch` reads them completely at start, and every changed log is sent as a whole. At 32 MiB, a device can no longer send. A device may only rewrite its own file, and other devices must accept the shorter one. IDs of opened bottles must survive as long as the bottles. The counts behind the [level](progression.md#what-follows-from-this) must be carried forward.
 - **Growth of the local repository** Every replaced commit leaves its objects in `sync/git` until git cleans up by itself. Running `buddy sync git <URL>` again starts it afresh. Is that enough now that every event can cause a sync? The remote keeps replaced commits for as long as its provider decides, so old events do not vanish at once.
-- **A remote that goes back** Buddy takes what the branch holds. A remote that returns to an older state, by accident or on purpose, makes the received log shorter and can bring back opened bottles until that device syncs again. Should a reader notice?
+- **A remote that goes back** Buddy takes what the branch holds. A remote that returns to an older state, by accident or on purpose, makes the received log shorter and can bring back opened bottles until that device syncs again. That device sends its whole log again, because it extends the older copy. Should a reader notice?
 - **Identity** Answered. A second device adopts the Buddy by syncing, because the earliest hatch in all logs [is the Buddy](decisions/011-identity-from-the-event-logs.md). If both hatched one before their first sync, they agree on the earlier one after it.
-- **Copied devices** A machine restored from a backup of another starts with the same device ID. Both then replace each other's branch, and neither takes in the other's events. How does Buddy notice?
-- **Forged device IDs** Answered in part. A log that arrives through a transport cannot hold events of another device, and cannot replace this device's own log. But whoever may write to the repository can still write the branch of any other device, because events are not signed. They can also open any bottle, replace the Buddy with an earlier hatch, rename it, or reuse an event ID so that one of the two events is ignored. Files put into `events/` by other means are not checked. An event with this device's ID there can only select a [pane this device recorded](agent-integration.md#jump-to-the-pane), and only when the user opens a bottle.
+- **Copied devices** A machine restored from a backup of another starts with the same device ID. Since [a log is compared before it is sent](#a-log-that-lost-something), they no longer overwrite each other. The one that syncs later is told that its log lacks something. `buddy sync restore` gives it the events of both, but then the other one lacks some. One of them has to [start over](recovery.md#start-over). Buddy cannot tell this case from a loss.
+- **Forged device IDs** Answered in part. A log that arrives through a transport cannot hold events of another device, and cannot replace this device's own log, unless the user runs `buddy sync restore`. But whoever may write to the repository can still write the branch of any other device, because events are not signed. They can also open any bottle, replace the Buddy with an earlier hatch, rename it, or reuse an event ID so that one of the two events is ignored. Files put into `events/` by other means are not checked. An event with this device's ID there can only select a [pane this device recorded](agent-integration.md#jump-to-the-pane), and only when the user opens a bottle.
 - **Unreadable logs** Answered for logs that arrive through a transport. They are complete before they get their name in `events/`, so a reader never sees one that is still arriving. For a file that something else puts there, a reader skips what it cannot read and tries again at its next look. `buddy open` looks once and may miss it.
 - **A hostile remote** Limits apply to logs, after git has fetched them. Nothing but the deadline limits how much a remote can make git download.
 - **Working directories** The [names of working directories](#labels) are visible to the provider of the transport. Is that also acceptable for transports other than a private repository of the user's own?

@@ -158,6 +158,9 @@ enum SyncAction {
     },
     /// Print whether sync is set up, when it last worked and why it failed. Fails if it does not work.
     Status,
+    /// Take back what the repository holds of this device's log and the log here lacks. What was recorded
+    /// here since then stays and follows it.
+    Restore,
     /// Forget the transport. Logs that arrived stay, and so does the remote.
     Off,
     /// What hooks and views start. Prints nothing.
@@ -212,6 +215,7 @@ fn sync(action: Option<SyncAction>) -> io::Result<()> {
             }
             Ok(())
         }
+        Some(SyncAction::Restore) => sync::restore(&store),
         Some(SyncAction::Off) => sync::off(&store),
         Some(SyncAction::Background) => {
             sync::background(&store);

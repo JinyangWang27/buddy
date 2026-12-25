@@ -26,6 +26,7 @@ The first version.
 ### Several devices
 
 - `buddy sync git <URL>` exchanges the event logs through a private git repository of yours, and then syncs by itself. A bottle opened on one device disappears on the others, and all of them share one Buddy.
+- A sync never takes events out of the repository. If a device's log has lost some, `buddy sync restore` brings them back.
 
 ### Privacy
 

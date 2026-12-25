@@ -180,6 +180,19 @@ mod tests {
     }
 
     #[test]
+    fn an_event_that_is_there_twice_counts_once() {
+        let mut events = vec![
+            event("a", "1", NOW, Kind::Finished),
+            event("a", "2", NOW, Kind::Working),
+        ];
+        for event in &mut events {
+            event.session = "s".into();
+        }
+        events.push(events[0].clone());
+        assert_eq!(counts(events, &Days::utc(NOW))[PAST], 1);
+    }
+
+    #[test]
     fn a_day_ends_where_the_next_one_starts() {
         // The day before today has 23 hours.
         let mut starts: [u64; PAST + 2] = std::array::from_fn(|i| (100 + i as u64) * DAY);

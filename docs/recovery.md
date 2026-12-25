@@ -73,9 +73,23 @@ buddy status: incomplete, cannot read the event log "….jsonl": Permission deni
 
 The rest of its answer is then worked out without that file. It may even say that there is no Buddy yet. Give yourself access to the file again, and everything is back. `buddy watch`, `buddy level`, `buddy open` and the pet inside Claude Code leave the file out too, but say nothing about it.
 
-**Damaged lines** do no harm. Every line stands for itself, and one that Buddy does not understand is skipped, without a message. There is no command that repairs a log, and none is needed for that.
+**Damaged lines** do no harm. Every line stands for itself, and one that Buddy does not understand is skipped, without a message. None of them needs a repair. If a line that was already sent is damaged, the next sync notices, see below.
 
-**Never delete only this device's own log** while sync is on. Its name is the ID in the file `device-id`. The next event would then replace the copy in the sync repository with the new, short log, and what was there before is lost. Buddy never fetches its own log back. If that log is already gone, run `buddy sync off` before the next event, and [start over](#start-over): under a new ID, the old log comes back from the repository.
+**This device's own log is gone, cut off or from an old backup.** If you sync, the repository still has every event that was sent, and Buddy refuses to replace that with less:
+
+```text
+This device's log was not sent: the repository holds events of this device that its log here lacks. Take them back with `buddy sync restore`.
+```
+
+```sh
+buddy sync restore
+```
+
+This brings the events back and puts those recorded since then after them, so nothing of either is lost. The log from before is kept as `log-before-restore.jsonl` in the data directory. Then it syncs. Read more about [what counts as a loss](sync.md#a-log-that-lost-something).
+
+Without sync, or for events that were never sent, only a backup of your own helps.
+
+If you do want the shorter log, there is no command for it. Delete this device's branch `device/<ID>` in the repository, with the ID from the file `device-id`. The next sync then sends the log as it is.
 
 ## Sync fails
 
@@ -87,6 +101,8 @@ The rest of its answer is then worked out without that file. It may even say tha
 | `sync.json is damaged` | The same command. It sets everything up again, and your logs stay. |
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
+| `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read) |
+| `the copy of this device's log cannot be read` | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
 | `skipped the log of …`, only from `buddy sync` | The log of that device was refused, with the reason. All others were synced. |
 
 Nothing is lost while sync fails. Events stay on the device, and the [next sync that works](sync.md#syncing-by-itself) sends them.
@@ -95,7 +111,7 @@ Nothing is lost while sync fails. Events stay on the device, and the [next sync 
 
 **Make the others forget a device.** There is no command for this. Once that device has stopped syncing, you can delete its branch `device/<ID>` in the repository, but devices that have its log keep it. Delete the file `events/<ID>.jsonl` there too. Its XP goes with it, and also the Buddy if it hatched there.
 
-**Two devices with the same data directory**, for example after copying one to a new computer, overwrite each other's log in the repository. On the new one, [start over](#start-over) and sync instead of copying.
+**Two devices with the same data directory**, for example after copying one to a new computer, count as one device. The one that syncs later is told that its log lacks something, and after `buddy sync restore` there, the other one is. On the new one, [start over](#start-over) and sync instead of copying.
 
 ## The strip
 

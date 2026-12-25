@@ -205,6 +205,30 @@ mod tests {
     }
 
     #[test]
+    fn an_event_that_is_there_twice_in_one_log_earns_once() {
+        let kinds = [
+            Kind::Finished,
+            Kind::Working,
+            Kind::NeedsYou,
+            Kind::Working,
+            opened("0"),
+        ];
+        let events = kinds.into_iter().enumerate();
+        let events: Vec<_> = events
+            .map(|(id, kind)| event("a", &id.to_string(), kind))
+            .collect();
+        let progress = |events: Vec<Event>| Progress::fold(&Logs::from([("a".into(), events)])).xp;
+        let once = progress(events.clone());
+        assert!(once > 0);
+        for event in &events {
+            assert_eq!(
+                progress([events.clone(), vec![event.clone()]].concat()),
+                once
+            );
+        }
+    }
+
+    #[test]
     fn a_hatch_and_a_rename_earn_nothing_and_stand_between_no_events() {
         use Kind::{Finished, NeedsYou, Working};
         let hatched = Kind::Hatched {

@@ -259,9 +259,9 @@ fn events_carry_the_name_the_user_chose_from_then_on() {
     assert_eq!(labels(&home), expected);
     // What was written before stays as it is.
     assert!(log(&home).starts_with(&before));
-    // The ID, the name, the logs, and the pane record of Codex with its lock, without leftovers. The
-    // name is not among the logs.
-    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 5);
+    // The ID, the name, the logs and the pane record of Codex, both with their locks, without
+    // leftovers. The name is not among the logs.
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 6);
     assert_eq!(fs::read_dir(home.path().join("events")).unwrap().count(), 1);
 }
 
@@ -308,7 +308,7 @@ fn a_broken_name_file_costs_neither_the_event_nor_a_word() {
     // Setting a name cannot replace a directory. It says so and leaves no draft behind.
     let errors = device_name(&home, &["desk"]).unwrap_err();
     assert!(errors.starts_with("buddy device-name: "), "{errors}");
-    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 3);
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 4);
 }
 
 #[test]
