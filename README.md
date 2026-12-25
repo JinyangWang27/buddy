@@ -21,10 +21,10 @@ You need macOS or Linux ([Windows is not supported yet](#platforms)), Rust 1.97 
 **1. Install the program.**
 
 ```sh
-cargo install --git https://github.com/JinyangWang27/buddy
+cargo install buddy-cli
 ```
 
-From a checkout, `cargo install --path .` does the same. The package is called `buddy-cli`, the command is `buddy`.
+The package is called `buddy-cli`, the command is `buddy`. For the newest commit in place of the release, use `cargo install --git https://github.com/JinyangWang27/buddy`, or `cargo install --path .` from a checkout.
 
 *Check:* `buddy --version` prints `buddy 0.1.0`. If the command is not found, add `~/.cargo/bin` to your `PATH`. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
 
