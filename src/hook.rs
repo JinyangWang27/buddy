@@ -152,7 +152,7 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
         session: payload.session_id,
         kind,
     };
-    store.append(&event)?;
+    let written = store.append(&event)?;
     sync::request(&store);
     // Codex needs a look at the processes to know its pane, which takes time. Until then no pane is on record,
     // only the ID of this search. What it finds counts only if no later hook has decided about the session.
@@ -161,12 +161,12 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
     let is_recorded = match host {
         Host::Claude => {
             let pane = found.as_ref().map(|found| found.known.pane.clone());
-            store.record_pane(&event, pane, PATIENCE)?
+            store.record_pane(&written, pane, PATIENCE)?
         }
-        Host::Codex if is_over => store.record_pane(&event, None, PATIENCE)?,
+        Host::Codex if is_over => store.record_pane(&written, None, PATIENCE)?,
         Host::Codex => {
             let id = search.insert(store::new_id());
-            store.begin_search(&event, id, PATIENCE)?
+            store.begin_search(&written, id, PATIENCE)?
         }
     };
     // A later hook of the session sees to the pane and the strip.
@@ -177,9 +177,8 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
         let (name, session) = (host.name(), event.session.as_str());
         let cwd = payload.cwd.as_deref().map(Path::new);
         found = codex::find(found, cwd);
-        // The hook that ended the session may still wait for the record, or have given up.
-        let last = store.last_state(&event.device, name, session);
-        if last.is_some_and(|last| last.kind == Kind::Ended) {
+        // A later hook, such as one that ended the session, may still wait for the record, or have given up.
+        if !store.is_latest(&written).unwrap_or(false) {
             found = None;
         }
         let is_recorded = match &found {

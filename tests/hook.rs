@@ -323,9 +323,10 @@ fn a_broken_name_file_costs_neither_the_event_nor_a_word() {
     send(&home, "s1", "Stop", json!({}));
     assert_eq!(labels(&home), [default_name(&home)]);
     // Setting a name cannot replace a directory. It says so and leaves no draft behind.
+    let before = fs::read_dir(home.path()).unwrap().count();
     let errors = device_name(&home, &["desk"]).unwrap_err();
     assert!(errors.starts_with("buddy device-name: "), "{errors}");
-    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 4);
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), before);
 }
 
 #[test]
