@@ -1,6 +1,6 @@
 # 010 — XP from the event logs
 
-**Status** Proposed
+**Status** Accepted
 
 A Buddy should gain [XP and levels](../progression.md). The first specification gave XP for running a skill. Skills do not exist and are far away, so nothing could have earned any. The pet should grow with what Buddy is for today: agents that finish, and a user who comes when one waits. The [event logs](004-event-logs.md) already hold both.
 

@@ -1,0 +1,61 @@
+# Tried live
+
+What was seen working in real programs, and what was not, as of 0.1.0. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS. Nothing was tried live on Linux or Windows.
+
+## Hooks
+
+| What | State |
+| --- | --- |
+| Claude Code, with entries added by hand | Works. The hook recorded the surface and the socket of a session in cmux. |
+| Claude Code, with entries that `buddy connect` wrote | Not tried, and neither is what open sessions do after a change. Entries like these have run in Codex. |
+| Subagents of Claude Code | Not tried |
+| Codex CLI 0.180.0 | After the hooks were trusted, `working`, `finished` and, a minute after `/quit`, `ended` were recorded. The other events have not been seen. |
+| A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
+
+## The jump
+
+| Terminal | State |
+| --- | --- |
+| Rex 1.0.1 | Selected the right tab. Remote Control was off, so Rex refused the last step and `buddy open` answered `failed`. Not tried with Remote Control on, or with a server on another machine. |
+| cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
+| cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
+| tmux | Not tried |
+
+## The strip
+
+**In cmux 0.65.2**, with one Claude Code session:
+
+- A prompt opened a strip within two seconds, and the focus stayed on the session. That was in the default mode, in which a command from a Rex pane was refused.
+- In a workspace that was not shown, the strip kept half of the height until the workspace was shown, and then took 8 rows.
+- Further prompts opened no second one.
+- `buddy strip off` closed it, and after `buddy strip on` the next prompt opened a new one at the right height.
+- After `q` in the strip, a prompt opened none, until `buddy strip on`.
+- It left between 12 and 16 seconds after the session ended, and its pane closed.
+
+Not tried there: two sessions in one workspace, strips in two workspaces, Enter in the strip, a low pane, how it looks, a session in the shared server of Codex, and whether cmux restores the pane with a plain shell after it was quit.
+
+**In Rex 1.0.1**, in a tab in the background:
+
+- A strip opened without taking the focus, and a second session in the window opened no second one.
+- It closed 13 seconds after the sessions ended, came back with a new prompt, and closed with `buddy strip off`.
+- For a session in the shared server of Codex CLI 0.180.0, a prompt opened the strip in the session's tab within three seconds, and it left within half a minute after `SessionEnd`.
+
+Not tried there: closing it by hand, a restart of the Rex server, and how it looks at its real size, because a tab in the background has no layout.
+
+## The pet inside Claude Code
+
+| Where | State |
+| --- | --- |
+| Terminal | Tested with Claude Code 2.1.357. A pet of your own was seen as a picture in cmux, far finer than the mosaic. In Rex, this version draws no images. |
+| Desktop app, the band | The picture, the line, the level and the button stand in one row. A pet of your own of 178×194 pixels is sharp at six rows. |
+| Desktop app, not looked at | A species since the mod enlarges small pictures, the pane with its progress bar, pressing the button, and whether the picture changes without flicker |
+| VS Code and mobile apps | The progress bar in the pane and pressing the button have not been tried. |
+| Updating the mod with `claude plugin` | Works with Claude Code 2.1.358 |
+
+## Sync
+
+Two Macs synced by themselves through a private repository on GitHub. An event of one arrived on the other within a minute, without a command on either. How long it takes in general has not been measured.
+
+## Install
+
+`cargo install --git`, and an upgrade from the package under its old name, were done by a person on macOS. On Linux, only CI has built it.

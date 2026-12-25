@@ -2,13 +2,17 @@
 
 Buddy is a triage tool for people who run several coding agents at once, and it happens to be a pet. It lives inside Claude Code, or in a pane of its own, and shows you which Claude Code or Codex session is waiting for you.
 
-**Early stage.** 0.1.0 is the first version. What is in it and what was never tried is in the [changelog](CHANGELOG.md).
+![A green pixel-art sprout with closed eyes on a beach. Two sailing boats are out at sea and two bottles lie at the water's edge. Shells, a starfish and a small sandcastle are in the sand.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/beach.png)
+
+*Two sessions work (the boats) and two have finished (the bottles). The sandcastle is today's work, the shells are the days before, and the starfish was a big day.*
+
+**Early stage.** 0.1.0 is the first version. The [changelog](CHANGELOG.md) says what is in it, and [Tried live](docs/tried-live.md) what was never tried in real programs.
 
 - **It waves** when a session needs you, and a message in a bottle says which one. Finished sessions send a bottle too, and each one that works is a boat at sea.
-- **It takes you there.** Opening a bottle goes to the pane of its session in Rex, tmux and cmux.
+- **It takes you there.** Opening a bottle goes to the pane of its session in the terminal programs [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) and [tmux](https://github.com/tmux/tmux/wiki). Some need a setting for it, see [where it works](#where-it-works).
 - **It is yours.** Hatch a Buddy with a name. It earns [XP](docs/progression.md) when your agents finish work and when you answer them, and your beach shows the [time of day and your last days](docs/architecture.md#time-of-day).
 - **It is the same on all your devices** if you [sync](#sync-between-devices) them.
-- **It is private.** It stores no prompts, messages, tool input or full paths, and has no server.
+- **It is private.** It never stores prompts, messages, tool input or the full path of a project, and has no server. Nothing leaves your device unless you set up sync. Here is [all it stores](docs/agent-integration.md#what-is-stored).
 
 ## Install
 
@@ -22,7 +26,7 @@ cargo install --git https://github.com/JinyangWang27/buddy
 
 From a checkout, `cargo install --path .` does the same. The package is called `buddy-cli`, the command is `buddy`.
 
-*Check:* `buddy --version` prints `buddy 0.1.0`. If the command is not found, add `~/.cargo/bin` to your `PATH`. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-old-install).
+*Check:* `buddy --version` prints `buddy 0.1.0`. If the command is not found, add `~/.cargo/bin` to your `PATH`. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
 
 **2. Connect your agents**, one or both.
 
@@ -43,19 +47,19 @@ Each shows the hook entries it would add and asks before it writes them. Your ot
 buddy watch
 ```
 
-*Check:* send your agent a prompt. A boat appears while it works, and a bottle when it has finished. Press Enter to open the bottle, and `q` to leave.
+*Check:* send your agent a prompt. A boat appears while it works, and a bottle when it has finished. Press Enter to open the bottle, and `q` to leave. When Claude Code asks for permission, the Buddy waves only after about six seconds without typing.
 
-**5. Hatch it.** Until then, a sprout called Levey stands in.
+**5. Hatch it.** Until then, a sprout without a name stands in.
 
 ```sh
 buddy hatch Pip --species ember
 ```
 
-A Buddy hatches once. You can change its name later with `buddy rename`, but not its species.
+Without a name, it is called Levey. A Buddy hatches once. You can change its name later with `buddy rename`, but not its species.
 
 *Check:* `buddy status` prints its name and level.
 
-**6. Bring it into Claude Code**, if you use that. At the prompt of a session in the terminal:
+**6. Bring it into Claude Code**, if you use that, with Buddy's mod. A mod is a plugin that draws inside Claude Code. At the prompt of a session in the terminal:
 
 ```text
 /plugin install buddy --marketplace JinyangWang27/buddy
@@ -73,8 +77,8 @@ A Buddy hatches once. You can change its name later with `buddy rename`, but not
 | Claude Code, the mod | The pet above the prompt or in a side pane, and `/pet-open` | [Step 6](#install), then [its commands](#inside-claude-code) |
 | Codex | The same bottles, boats and waving. Codex cannot draw a pet itself. | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), then trust the hooks |
 | Rex | The jump to a session's pane, and [the strip](#a-strip-beside-your-sessions) | Nothing for the pane. [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex to bring its tab to the front. `buddy strip on` for the strip. |
-| cmux | The jump and the strip | `buddy strip on` for the strip. The jump from outside cmux needs [its Automation mode](docs/agent-integration.md#jump-to-the-pane). |
-| tmux | The jump. No strip. | Nothing. `tmux` has to be on the `PATH`. |
+| cmux | The jump and the strip | `buddy strip on` for the strip. The jump from outside cmux needs [its Automation mode](docs/agent-integration.md#cmux-from-outside). |
+| tmux | The jump, not yet tried live. No strip. | Nothing. `tmux` has to be on the `PATH`. |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
 
 For a Codex session, the pane is usually that of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears.
@@ -84,7 +88,7 @@ For a Codex session, the pane is usually that of [the one Codex in its folder](d
 | System | State |
 | --- | --- |
 | macOS | In daily use, and tested in CI |
-| Linux | Tested in CI on Ubuntu, with stand-ins for Rex, tmux and cmux. Not yet tried in a live terminal, Rex or cmux. |
+| Linux | Tested in CI on Ubuntu, with stand-ins for Rex, tmux and cmux. No person has installed or used it there yet. |
 | Windows | Not supported yet. It compiles with Rust 1.101 or later, and CI tests the hook, the event log, the level, sync and the entries for Claude Code, which need Git Bash. Read about [what is missing](docs/architecture.md#windows). |
 
 ## Use it
@@ -126,7 +130,7 @@ If it is the only one there, `buddy watch`, the strip and the mod show it the ne
 
 ### Sync between devices
 
-Create an empty **private** git repository, then run this on each device:
+You need git 2.31 or later, and a login for the repository that works without a question, such as an ssh key in an agent or a credential helper. Create an empty **private** git repository, then run this on each device:
 
 ```sh
 buddy sync git git@github.com:you/buddy-events.git
@@ -134,7 +138,7 @@ buddy sync git git@github.com:you/buddy-events.git
 
 After that, it runs by itself. Each event is sent when it is recorded, and an open `buddy watch` or the pet in Claude Code fetches what the other devices recorded every 30 seconds. `buddy sync status` tells when it last worked and why it failed. `buddy sync` syncs at once, and `buddy sync off` forgets the repository.
 
-Keep the repository private. The folder name of each session travels with the log, and so does the name of the device. Read more about [what syncs and how](docs/sync.md).
+Keep the repository private. A copy of the event log goes there: what each session did and when, its ID, its agent and the name of its folder, the name and ID of the device, and the name and species of your Buddy. Read more about [what syncs and how](docs/sync.md).
 
 ## What comes next
 
@@ -146,7 +150,9 @@ Skills, mastery of them and MCP follow later. None of this exists yet, see the [
 - [Changelog](CHANGELOG.md)
 - [Roadmap and acceptance criteria](docs/roadmap.md)
 - [Architecture](docs/architecture.md) and [domain model](docs/domain-model.md)
-- [Claude Code and Codex hooks, mod and planned integrations](docs/agent-integration.md)
+- [Buddy with your coding agents](docs/agent-integration.md): connect, jump, strip, the pet inside Claude Code
+- [Integration reference](docs/integration-reference.md): events, files, commands and formats
+- [Tried live](docs/tried-live.md): what was seen working in real programs
 - [Sync](docs/sync.md)
 - [Progression](docs/progression.md), and [skill execution](docs/skills.md), which is planned
 - [Contributing](CONTRIBUTING.md) and [agent instructions](AGENTS.md)

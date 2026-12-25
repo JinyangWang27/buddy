@@ -14,7 +14,7 @@ cargo test --all-features
 
 [CI](.github/workflows/ci.yml) runs these three on Linux, macOS and Windows for every pull request and every push to `main`, with the current stable Rust. The job for Windows may fail without failing the run, because [Windows is not supported yet](README.md#platforms).
 
-CI has no live terminal program, no Rex, tmux or cmux, no Claude Code and no Codex. The tests use stand-ins for them. A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
+CI has no live terminal program, no Rex, tmux or cmux, no Claude Code and no Codex. The tests use stand-ins for them. If you try something in a real one, record it in [Tried live](docs/tried-live.md). A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
 
 The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. CI does not check it.
 

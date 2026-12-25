@@ -31,25 +31,13 @@ The first version.
 
 ### Privacy
 
-- Buddy stores no prompts, messages, tool input, full paths or host names. With sync, the folder name of each session and the name you give a device leave it.
+- Buddy never stores prompts, messages, tool input, the full path of a project or the host name. Nothing leaves the device without sync. With it, a copy of the event log does, with the folder name of each session. Here is [all it stores](docs/agent-integration.md#what-is-stored).
 
 ### Known limits
 
-| System | State |
-| --- | --- |
-| macOS | In daily use, and tested in CI |
-| Linux | Tested in CI on Ubuntu, with stand-ins for Rex, tmux and cmux. No person has installed or used it there yet. |
-| Windows | Not supported. It compiles with Rust 1.101 or later, and [some parts are tested](docs/architecture.md#windows). |
-
-Not tried live, only in tests:
-
-- A Claude Code session with hook entries that `buddy connect` wrote. Entries like these have run in Codex.
-- The jump in tmux. In Rex, it has selected the right tab, but was not tried with Remote Control on.
-- A strip closed by hand in Rex, and a restart of the Rex server
-
-Other limits:
-
+- macOS is in daily use. Linux is tested only in CI, and Windows is not supported. The README has [the state of each](README.md#platforms).
+- The jump in tmux and hook entries that `buddy connect` wrote for Claude Code have been tested, but not tried live. [Tried live](docs/tried-live.md) has the whole list.
 - A species cannot be changed after the hatch, and there is no command to start over. [Recovery](docs/recovery.md) says what is possible.
 - Two Codex sessions in one folder get no jump and no strip.
 - A session that is interrupted or fails can look busy or waiting for a while, because the agents do not report it.
-- Event logs only grow. At 32 MiB, a device can no longer sync.
+- Event logs only grow. At 32 MiB, a device can no longer send its log.

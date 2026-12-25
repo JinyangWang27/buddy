@@ -1,6 +1,6 @@
 # 011 — Identity from the event logs
 
-**Status** Proposed
+**Status** Accepted
 
 A Buddy should have a name, a species and an ID that stay the same in every process and on every device of its user. [Sync](../sync.md) left open how a second device adopts an existing Buddy instead of hatching its own.
 

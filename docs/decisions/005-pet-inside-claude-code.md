@@ -1,6 +1,6 @@
 # 005 — The pet inside Claude Code
 
-**Status** Proposed
+**Status** Accepted
 
 Buddy is a triage tool for agent sessions that happens to be a pet. It is not a pet platform. A pane of its own only helps while it is visible, so the pet should also appear in every Claude Code session, where the user already looks.
 
@@ -14,7 +14,7 @@ Draw it with a Claude Code mod in `claude-mod/`, fed by a stream from the binary
 
 ## Wire format
 
-One JSON object per line, each with a version `v` and a `type`. The [integration spec](../agent-integration.md#the-stream) lists the fields.
+One JSON object per line, each with a version `v` and a `type`. The [integration spec](../integration-reference.md#the-stream) lists the fields.
 
 - **Raw pixels, not terminal cells.** One frame serves the band at single size and the pane at double size. A cell packs two pixels in a format that belongs to the mod API, so only the mod knows it. A frame takes about 1.8 KB, and about two a second are sent while nothing waits.
 - **Alpha marks the background.** The pet stands on the user's own theme. It has no shadow, because the sand color of the beach looks like a mistake on both dark and light themes.

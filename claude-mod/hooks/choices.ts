@@ -81,9 +81,11 @@ async function toggle($: EngineInterface, choice: Choice): Promise<string> {
   return ''
 }
 
-/** Hides or shows the band. Says what happened. */
+/** Hides or shows the band. Says what happened and how to undo it. */
 export async function toggleBand($: EngineInterface, { band }: Stage): Promise<string> {
-  const text = band.isOff ? 'Buddy is shown above the prompt.' : 'Buddy is hidden above the prompt.'
+  const text = band.isOff
+    ? 'Buddy is shown above the prompt. /pet-band hides it.'
+    : 'Buddy is hidden above the prompt. /pet-band shows it again.'
   return text + (await toggle($, band))
 }
 

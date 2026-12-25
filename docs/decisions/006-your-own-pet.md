@@ -1,6 +1,6 @@
 # 006 — Your own pet
 
-**Status** Proposed
+**Status** Accepted
 
 The user can bring a pet made elsewhere, such as one from ChatGPT or Codex. It appears inside Claude Code and in `buddy watch` instead of a species. Buddy reads its files and never makes, changes or shares them. It ships no artwork it does not own.
 

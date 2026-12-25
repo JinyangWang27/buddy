@@ -6,13 +6,13 @@ A Buddy skill is a named operation with a stable ID, version, input schema, resu
 
 ## First skill
 
-Prefer structured test-failure extraction. Test output is long and mostly noise, so an agent has more to gain from a compact result than from a Git summary. This is an assumption. [Measure it](agent-integration.md#measuring-delegation) before claiming savings. The skill still needs its own specification.
+Prefer structured test-failure extraction. Test output is long and mostly noise, so an agent has more to gain from a compact result than from a Git summary. This is an assumption. [Measure it](integration-reference.md#measuring-delegation) before claiming savings. The skill still needs its own specification.
 
 ## Reference skill — git-summary
 
 This specification stays as the example of how precise a skill contract must be.
 
-`buddy learn git-summary` enables the bundled implementation. It performs no download. `buddy run git-summary` inspects the current workspace. MCP requests require a matching [local workspace grant](agent-integration.md#mcp-and-workspace-grants). Both routes use the same handler.
+`buddy learn git-summary` enables the bundled implementation. It performs no download. `buddy run git-summary` inspects the current workspace. MCP requests require a matching [local workspace grant](integration-reference.md#mcp-and-workspace-grants). Both routes use the same handler.
 
 Example output for `buddy run git-summary --json`:
 

@@ -1,6 +1,8 @@
 # 001 — Rust and terminal interfaces
 
-**Status** Proposed
+**Status** Accepted
+
+> 0.1 ships as source through cargo. There are no binaries to download yet.
 
 Buddy needs a scriptable command, an optional animated view and a shared execution path for agents.
 

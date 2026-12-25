@@ -120,7 +120,7 @@ enum Command {
         #[arg(value_name = "NAME", value_parser = store::parse_name)]
         name: Option<String>,
     },
-    /// Exchange event logs with your other devices now. Once a transport is set up, this also happens
+    /// Exchange event logs with your other devices now. Once a repository is set up, this also happens
     /// by itself.
     Sync {
         #[command(subcommand)]
@@ -136,11 +136,12 @@ enum Command {
     Connect(connect::Request),
     /// Remove Buddy's hook entries from the settings of an agent program. Shows them and asks first.
     Disconnect(connect::Request),
-    /// Record one agent hook payload from stdin. The host is `claude` or `codex`.
+    /// Record one event of an agent from stdin. The hooks that `buddy connect` adds run this, not you.
     Hook {
+        /// The agent, `claude` or `codex`.
         // Accept anything. A usage error exits with 2, which tells the host to block.
         #[arg(
-            value_name = "HOST",
+            value_name = "AGENT",
             trailing_var_arg = true,
             allow_hyphen_values = true
         )]
@@ -157,13 +158,13 @@ enum SyncAction {
         #[arg(value_name = "URL", allow_hyphen_values = true)]
         url: String,
     },
-    /// Print whether sync is set up, when it last worked, and why it failed or did not send this device's
-    /// log. Fails in these cases.
+    /// Print whether sync is set up, when it last worked, and what went wrong. Exits with 1 if it is not
+    /// set up, the last attempt failed or this device's log was not sent.
     Status,
     /// Take back what the repository holds of this device's log and the log here lacks. What was recorded
     /// here since then stays and follows it.
     Restore,
-    /// Forget the transport. Logs that arrived stay, and so does the remote.
+    /// Forget the repository. Logs that arrived stay, and the repository stays as it is.
     Off,
     /// What hooks and views start. Prints nothing.
     #[command(name = sync::BACKGROUND, hide = true)]
