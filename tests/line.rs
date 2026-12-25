@@ -5,7 +5,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 use tempfile::{TempDir, tempdir};
@@ -193,7 +194,12 @@ fn nothing_is_written_and_no_sync_starts() {
     };
     let before = contents(home.path());
     prints(home.path(), "1 waiting");
-    assert_eq!(contents(home.path()), before);
+    // A sync in the background would write its files only after the command has ended.
+    let end = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < end {
+        assert_eq!(contents(home.path()), before);
+        thread::sleep(Duration::from_millis(20));
+    }
     #[cfg(unix)]
     assert_eq!(mode(), 0o755);
 }

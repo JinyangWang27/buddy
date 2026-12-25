@@ -185,7 +185,7 @@ In cmux, it needs [no setting](integration-reference.md#access-to-cmux). The ref
 
 - A count of zero is left out. If all are zero, it says `nothing waiting`.
 - The counts follow the rules of the views. A session waits until it goes on, also after its bottle was opened. A finished one counts until its bottle is opened. Both [expire](domain-model.md#state) after 12 hours, and work after 10 minutes without an event.
-- **It counts all sessions**, on all devices that sync. It does not know which session it is shown in. So inside Claude Code, it also counts the finished bottle of that session, which [the mod](#open-a-bottle) leaves out.
+- **It counts all sessions**, on all devices that sync. It does not know which session it is shown in. So inside Claude Code, it also counts the finished bottle of that session, which [the mod](#open-a-bottle) leaves out. The mod also gets at most 200 bottles, so with more than that, `buddy line` can count more finished ones.
 - **If part of the logs cannot be read**, the line ends in `some logs unread`, as in `nothing waiting · some logs unread`. Nothing goes to stderr, because a shell prompt would show that every time. `buddy status` [says more](recovery.md#a-log-cannot-be-read).
 - **An empty place always means a fault.** If the data directory cannot be worked out or read, there is an error on stderr, no line, and exit code 1. One that is not there yet is no fault.
 - It prints no names from the logs, no color and no JSON. For programs, there are [`buddy frames`](integration-reference.md#the-stream) and [`buddy status --json`](domain-model.md#the-buddy).
@@ -234,7 +234,7 @@ set -g status-right-length 80
 set -g status-right '#(/full/path/to/buddy line)'
 ```
 
-By [its manual](https://man.openbsd.org/tmux.1), tmux shows 40 columns there unless told otherwise, and the longest lines need more. It is drawn anew every 15 seconds. The command runs with `/bin/sh` and the global environment of tmux, so give the full path if `buddy` is not in that `PATH`.
+By [its manual](https://man.openbsd.org/tmux.1), tmux shows 40 columns there unless told otherwise, and the longest lines need more. It is drawn anew every 15 seconds. The command runs with `/bin/sh` and the global environment of tmux, so give the full path if `buddy` is not in that `PATH`. This replaces whatever `status-right` shows now.
 
 ## Inside Claude Code
 
