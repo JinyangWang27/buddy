@@ -246,9 +246,9 @@ cargo test 2>&1 | buddy run test-failures
 ```
 
 - **`set -o pipefail`** makes bash and zsh report a failure of cargo too. Without it, the shell only sees the exit code of Buddy.
-- Keep `2>&1`. Cargo writes compiler errors, the names of the test binaries and its own word that a target failed to stderr. Without them, or with `-q`, a run without failures gets no answer.
+- Keep `2>&1`. Cargo writes compiler errors, the names of the test binaries and its own word that a target failed to stderr. Without them, a run without failures gets no answer. The same holds with `-q`, `--show-output` or `--nocapture`.
 - `cargo test --no-fail-fast` shows the failures of all binaries, and not only of the first one that has any.
-- The exit code is 0 if nothing failed, 1 if something failed or did not compile, and 2 if there is no answer, for example because the output was cut off.
+- The exit code is 0 if nothing failed, 1 if something failed or did not compile, and 2 if there is no answer, for example because the output was cut off or holds a line that a good run does not have.
 - **On exit code 2**, read stderr, and run the tests again without the pipe.
 - `--json` gives the same for a program.
 - **What is left out is gone**, because Buddy keeps nothing. Run the test again without the pipe to see all it printed.

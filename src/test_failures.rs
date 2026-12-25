@@ -5,7 +5,8 @@
 //! text format of libtest is not a stable interface. So whatever does not add up is an error.
 //!
 //! One rule stands above all others: never say that a run passed if cargo said that something failed, and
-//! refuse if that cannot be told.
+//! refuse if that cannot be told. What is read here finds failures. That there are none is only said if the
+//! whole output passes the two gates in `gates`, which do not rely on what is read here.
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -16,6 +17,10 @@ use std::rc::Rc;
 use serde::Serialize;
 
 use crate::events::clean;
+
+mod gates;
+
+use gates::Doubt;
 
 /// Failures, crashes, compiler errors and targets that did not compile, each told in full up to this many.
 const IN_FULL: usize = 20;
@@ -299,10 +304,13 @@ fn target_failed(line: &str) -> Option<(&str, &str)> {
     Some((before, options.unwrap_or_default()))
 }
 
-/// The number in cargo's last line `error: 2 targets failed:`.
+/// The number in cargo's last line `error: 2 targets failed:`, also behind something else.
 fn targets_failed(line: &str) -> Option<usize> {
-    let (n, rest) = line.strip_prefix("error: ")?.split_once(' ')?;
-    matches!(rest, "target failed:" | "targets failed:").then(|| n.parse().ok())?
+    let endings = [" target failed:", " targets failed:"];
+    let start = endings
+        .iter()
+        .find_map(|ending| line.strip_suffix(ending))?;
+    start.rsplit_once("error: ")?.1.parse().ok()
 }
 
 /// The command that cargo runs, as `-v` shows it.
@@ -438,6 +446,11 @@ impl Run<'_> {
     fn is_bad(&self) -> bool {
         self.counts[1] > 0 || self.crash.is_some()
     }
+
+    /// Which header it stands below.
+    fn number(&self) -> Option<usize> {
+        self.binary.as_ref().map(|binary| binary.number)
+    }
 }
 
 struct Parser<'a> {
@@ -504,7 +517,29 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
         unknown_error: None,
     };
     parser.read()?;
-    parser.report()
+    let report = parser.report()?;
+    if report.is_good() {
+        gates::check(&text).map_err(|doubt| Problem::from(&*reason_of(&doubt)))?;
+    }
+    Ok(report)
+}
+
+/// Why it does not say that all is well, although it found nothing that failed.
+fn reason_of(doubt: &Doubt) -> String {
+    let start = "it found no failure, but cannot tell whether all is well";
+    match doubt {
+        Doubt::CutOff => {
+            format!("{start}, because the last line has no end. The output was cut off")
+        }
+        Doubt::Marker(marker, line) => {
+            format!("{start}, because a line holds `{marker}`: {}", shown(line))
+        }
+        Doubt::Unknown(line) => format!(
+            "{start}, because a good run does not have this line there: {}. Use `cargo test 2>&1` for one run, without `-q`, `--nocapture` and `--show-output`",
+            shown(line)
+        ),
+        Doubt::Unfinished => format!("{start}, because the output ends too early"),
+    }
 }
 
 impl<'a> Parser<'a> {
@@ -654,13 +689,20 @@ impl<'a> Parser<'a> {
             output,
             lines_cut,
         };
-        let is_explained = self.runs[self.judged..].iter().any(Run::is_bad);
+        let last = self.header.as_ref().map(|binary| binary.number);
+        let new = &self.runs[self.judged..];
+        let mut own = new.iter().filter(|run| run.number() == last);
+        let is_explained = own.any(Run::is_bad);
+        // Without headers, a crash can only belong to the run above if that is the only one.
+        let is_known = last.is_some() || new.len() == 1;
         if self.header.as_ref().is_some_and(|binary| !binary.has_run) {
             let binary = self.begin();
             self.push_crash(binary, crash(how, "it failed without a result", None));
         } else if is_explained {
             // It can crash after its summary too.
-            if let (Some(_), Some(run)) = (&how, self.runs.last_mut()) {
+            if how.is_some() && !is_known {
+                self.push_crash(None, crash(how, "", None));
+            } else if let (Some(_), Some(run)) = (&how, self.runs.last_mut()) {
                 run.crash.get_or_insert_with(|| crash(how, "", Some(0)));
             }
         } else if self.header.is_some() && self.runs.len() > self.judged {
@@ -690,16 +732,13 @@ impl<'a> Parser<'a> {
     fn judge(&mut self, options: &'a str) {
         self.stopped_early = true;
         self.targets_failed.push(options);
-        let number = |run: &Run| run.binary.as_ref().map(|binary| binary.number);
-        let last = self.runs.last().and_then(number);
         let rerun = is_target(options).then_some(options);
-        for run in &mut self.runs[self.judged..] {
-            // Without headers, only what went wrong is known to belong to it.
-            if if last.is_some() {
-                number(run) == last
-            } else {
-                run.is_bad()
-            } {
+        let new = &mut self.runs[self.judged..];
+        let last = new.last().and_then(|run| run.number());
+        // Without headers, only what went wrong is known to belong to it, and only if that is one run.
+        let is_known = last.is_some() || new.iter().filter(|run| run.is_bad()).count() == 1;
+        for run in new {
+            if is_known && run.number() == last && (last.is_some() || run.is_bad()) {
                 run.rerun = rerun;
             }
         }
@@ -811,9 +850,6 @@ impl<'a> Parser<'a> {
         } else if line.starts_with("error") {
             self.errors.extend(compile_error(&self.lines[start..]));
             self.unknown_error.get_or_insert(line);
-        } else if !line.is_empty() && self.at == self.lines.len() && "error".starts_with(line) {
-            // The output ends in the middle of one.
-            self.unknown_error.get_or_insert(line);
         }
         Ok(())
     }
@@ -823,7 +859,6 @@ impl<'a> Parser<'a> {
         let start = self.at + 1;
         let binary = self.begin();
         let mut failed: Vec<&'a str> = Vec::new();
-        let mut succeeded: Vec<&'a str> = Vec::new();
         let mut slow = BTreeSet::new();
         let (mut passed, mut ignored) = (0, 0);
         // Where the last result ended, and whether something between the results may hide one.
@@ -831,14 +866,11 @@ impl<'a> Parser<'a> {
         let (mut has_noise, mut is_unsure) = (false, false);
         // Whether each test has a line of its own. With `-q`, a result is only a dot, and any text can hide one.
         let mut has_lines = false;
-        // Where libtest repeats what the tests printed. Any line there can be one of a test, also a summary or
-        // a line of cargo. A test can also write such a heading itself. So it only counts after a failure, or
-        // if all tests have a result, because a test that still writes has none.
+        // Where libtest repeats what the tests printed. Any line there can be one of a test, also a summary. A
+        // test can also write such a heading itself. So it only counts after a failure, or if all tests have a
+        // result, because a test that still writes has none.
         let mut sections = None;
         let mut is_repeating = false;
-        let mut is_complete = false;
-        // Whether cargo went on to something else, unless a test only printed that.
-        let mut has_gone_on = false;
         for at in start..self.lines.len() {
             let line = self.lines[at];
             if line.is_empty() {
@@ -846,7 +878,7 @@ impl<'a> Parser<'a> {
             }
             if matches!(line, "failures:" | "successes:") && !is_repeating {
                 sections = Some(at);
-                is_complete = passed + ignored + failed.len() as u64 == tests;
+                let is_complete = passed + ignored + failed.len() as u64 == tests;
                 is_repeating = !failed.is_empty() || (is_complete && line == "successes:");
                 continue;
             }
@@ -854,39 +886,35 @@ impl<'a> Parser<'a> {
             if let Line::Summary(summary) = &content
                 && summary.is_of(tests)
             {
-                let from = sections.unwrap_or(start);
-                let is_same = [passed, ignored] == [summary.counts[0], summary.counts[2]];
                 if summary.is_ok && failed.is_empty() {
-                    // Among repeated text, only the one below the list of exactly the tests that passed.
-                    if !is_repeating
-                        || (is_same
-                            && self
-                                .names("successes:", from, at, passed, &succeeded)
-                                .is_some())
-                    {
-                        self.finish(binary, *summary, Vec::new(), Vec::new(), at);
-                        return Ok(());
-                    }
+                    self.finish(binary, *summary, Vec::new(), Vec::new(), at);
+                    return Ok(());
                 }
+                let from = sections.unwrap_or(start);
                 if !summary.is_ok
-                    && let Some((names, ended)) =
-                        self.names("failures:", from, at, summary.counts[1], &failed)
+                    && !(is_repeating && failed.is_empty())
+                    && let Some((names, ended)) = self.names(from, at, summary, &failed)
                 {
-                    let is_exact = !failed.is_empty() && ended.len() == names.len() && is_same;
-                    let is_doubtful = has_gone_on || (is_complete && is_repeating);
-                    if !is_doubtful || is_exact {
-                        let list = at - 2 - names.len();
-                        let failures = self.failures(&names, &ended, start..from, from..list);
-                        self.finish(binary, *summary, names, failures, at);
-                        return Ok(());
-                    }
+                    let list = at - 2 - names.len();
+                    let failures = self.failures(&names, &ended, start..from, from..list);
+                    self.finish(binary, *summary, names, failures, at);
+                    return Ok(());
                 }
             }
             let target = target_failed(line);
             let is_next = matches!(content, Line::Header(..) | Line::Running(_))
+                || targets_failed(line).is_some()
                 || (self.is_built && command_of(line).is_some());
             if is_repeating {
-                has_gone_on |= is_next || target.is_some();
+                // Either a test printed that, or the binary ended here. Then what follows is not of this one.
+                if is_next || target.is_some() {
+                    let reason = format!(
+                        "below the results of {} stands a line of cargo or libtest, from a test or because the binary ended there. So it cannot tell what belongs to this binary: {}",
+                        self.label(),
+                        shown(line)
+                    );
+                    return Err(self.problem(reason, &failed));
+                }
                 continue;
             }
             if is_next {
@@ -946,10 +974,7 @@ impl<'a> Parser<'a> {
                 slow.remove(name);
                 has_lines |= line.starts_with("test ");
                 match result {
-                    "ok" => {
-                        passed += 1;
-                        succeeded.push(name);
-                    }
+                    "ok" => passed += 1,
                     "ignored" => ignored += 1,
                     _ => failed.push(name),
                 }
@@ -973,27 +998,26 @@ impl<'a> Parser<'a> {
         Err(self.unfinished(&slow, &failed))
     }
 
-    /// The names in the list with this heading above a summary, and those of them that were seen to end so, in
-    /// that order. Only if there are as many as the summary says, none of them twice, and each that was seen.
+    /// The names in the list above a summary, and those of them that were seen to fail, in the order in which
+    /// they ended. Only if there are as many as the summary says, none of them twice, and each that was seen.
     fn names(
         &self,
-        heading: &str,
         from: usize,
         summary_at: usize,
-        count: u64,
-        seen: &[&'a str],
+        summary: &Summary,
+        failed: &[&'a str],
     ) -> Option<(Vec<&'a str>, Vec<&'a str>)> {
-        let list = self.list_before(heading, from, summary_at)?;
+        let list = self.list_before(from, summary_at)?;
         let names = self.lines[list + 1..summary_at - 1].iter();
         let names: Vec<&str> = names.map(|line| &line[4..]).collect();
-        if names.len() as u64 != count || names.len() < seen.len() {
+        if names.len() as u64 != summary.counts[1] || names.len() < failed.len() {
             return None;
         }
         let known: HashSet<&str> = names.iter().copied().collect();
         if known.len() != names.len() {
             return None;
         }
-        let ended = seen
+        let ended = failed
             .iter()
             .map(|reported| listed(reported).find(|name| known.contains(name)));
         let ended = ended.collect::<Option<Vec<_>>>()?;
@@ -1031,15 +1055,15 @@ impl<'a> Parser<'a> {
         self.at = at + 1;
     }
 
-    /// The heading above the list of names that ends right before this summary.
-    fn list_before(&self, heading: &str, from: usize, summary: usize) -> Option<usize> {
+    /// The line `failures:` above the list of names that ends right before this summary.
+    fn list_before(&self, from: usize, summary: usize) -> Option<usize> {
         let end = summary
             .checked_sub(1)
             .filter(|end| self.lines[*end].is_empty())?;
         let list = (from..end)
             .rev()
             .find(|at| !self.lines[*at].starts_with("    "))?;
-        (self.lines[list] == heading).then_some(list)
+        (self.lines[list] == "failures:").then_some(list)
     }
 
     /// What is known of the first of these tests, as many as there is room for. `ended` holds the names in the order of their sections, as far
@@ -1111,27 +1135,6 @@ impl<'a> Parser<'a> {
         failures
     }
 
-    /// Why the output does not show that all is well, although no run in it failed.
-    fn doubt(&self) -> Option<Problem> {
-        if let Some(line) = self.unknown_error {
-            let reason = format!(
-                "no test failed, but cargo ended with an error: {}",
-                shown(line)
-            );
-            return Some(reason.as_str().into());
-        }
-        // Without them, nothing of cargo is in the input, and it may have said that something failed.
-        if self.runs.iter().any(|run| run.binary.is_none()) {
-            return Some("no test failed, but cargo does not name the test binaries here, so it cannot tell whether all is well. Use `cargo test 2>&1`, without `-q`".into());
-        }
-        // More loosely than elsewhere, for a line that something else got mixed into.
-        let is_bad =
-            |line: &str| line.contains(", to rerun pass") || targets_failed(line).is_some();
-        self.lines.iter().any(|line| is_bad(line)).then(|| {
-            "a test printed what cargo writes when a target failed, so it cannot tell whether all is well".into()
-        })
-    }
-
     fn report(self) -> Result<Report, Problem> {
         let has_errors = !self.not_compiled.is_empty();
         if self.runs.is_empty() && !has_errors {
@@ -1152,12 +1155,6 @@ impl<'a> Parser<'a> {
                 reason += &format!(". It says: {}", shown(line));
             }
             return Err(reason.as_str().into());
-        }
-        if !has_errors
-            && !self.runs.iter().any(Run::is_bad)
-            && let Some(problem) = self.doubt()
-        {
-            return Err(problem);
         }
         let mut report = Report {
             v: 1,
@@ -1767,3 +1764,6 @@ impl Failure {
         lines
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,1 @@
+buddy run: below the results of unittests src/lib.rs (chatty) stands a line of cargo or libtest, from a test or because the binary ended there. So it cannot tell what belongs to this binary:      Running unittests src/other.rs (target/debug/deps/other-0123456789abcdef)

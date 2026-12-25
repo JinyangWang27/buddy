@@ -27,13 +27,14 @@ The details below were decided on the owner's behalf on 2026-12-25, and the owne
 
 ### What it reads
 
-The output of `cargo test` with stdout and stderr together, for one or several test binaries and doctests.
+The output of one `cargo test` with stdout and stderr together, for one or several test binaries and doctests.
 
 - **Seen with cargo and rustc 1.100.1**, on macOS. The text of libtest is not a stable interface, so another version can write something else. Then the skill should refuse and not guess.
-- Colors are taken out. Line ends may be those of Windows, the last one may be missing, and bytes that are no UTF-8 become `\u{FFFD}`.
-- These also work: `--no-fail-fast`, `-v`, `--show-output`, `--test-threads=1`, a backtrace, the notice that a test has been running for over 60 seconds, and a run that did not compile.
+- Colors are taken out. Line ends may be those of Windows, and bytes that are no UTF-8 become `\u{FFFD}`.
+- These also work: `--no-fail-fast`, `-v`, `--test-threads=1`, a backtrace, the notice that a test has been running for over 60 seconds, and a run that did not compile.
 - **With `-q` or without `2>&1`**, failures are found, but a run without any is refused. Cargo then does not name the binaries, and nothing shows whether it said that something failed. A run that did not compile is empty input without `2>&1`.
-- **With `--nocapture`**, tests and results write into each other. All failures are still named, but a panic of another thread or a returned error may be missing.
+- **With `--show-output`**, failures are found, but a run without any is refused. Text of a test could be anything.
+- **With `--nocapture`**, tests and results write into each other. All failures are still named, but a panic of another thread or a returned error may be missing. A run without failures is refused as soon as a test printed something.
 - **A binary with a harness of its own** (`harness = false`) is told as crashed if cargo says that it failed. If it does not fail, the output is refused, unless it writes as libtest does.
 - **`cargo test -- --list` and `--no-run`** are refused, because no test ran.
 - **`cargo nextest`** was not tried. Its output can hold whole blocks of libtest. It is refused if one of its first lines is there, `Nextest run ID …` or `Starting 3 tests across 2 binaries`. These are written from memory. Without them, it may be misread.
@@ -44,16 +45,26 @@ The output of `cargo test` with stdout and stderr together, for one or several t
 
 ### When it refuses
 
-**It never says that a run passed if cargo said that something failed. When it cannot tell, it refuses.**
+**That a run passed has to be proven.** Finding no failure is not enough. The whole output has to pass two gates, which know nothing of how the skill looks for failures. If one of them does not let it through, there is no answer.
 
-These lines of cargo are taken as its word, also with other text before them or with their end missing:
+1. **No trace of a failure.** The last line has an end, and no line holds one of these pieces, in small or capital letters: `failed`, `failure`, `error:`, `error[`, `panicked`, `caused by`, `signal:`, `exit successfully`, `to rerun pass`, `aborting`, `overflowed its stack`. They are short, so that a line that was cut or mixed with another one still holds one. Two forms are allowed, and only if the rest of the line fits exactly: a summary with `0 failed`, and the name of a test that is `ok` or `ignored`.
+2. **Only known lines.** After cargo's line `Finished`, every line must be one of these, in this order: the header of a binary or of doctests, `running 3 tests`, a result for each test, and the summary. Its numbers must be those of the results. Empty lines, the notice after 60 seconds, the command with `-v` and the time of the doctests are known too. The last line must be a summary or that time.
+
+So some good runs get no answer, and stderr shows the line that is in the way:
+
+- A test, or a process it started, wrote something that libtest does not capture. `--nocapture`, `--show-output` and `-q` do the same.
+- One of the pieces stands in a warning of rustc, in the name of a package or of a file with tests, or in the reason for which a test is ignored.
+- The output is that of several `cargo test` one after the other, or cargo wrote a note between the build and the tests.
+- A test has a result with a time or a measurement, as with the options of nightly Rust.
+
+**That a run failed** is said if a test has the result `FAILED` and the summary fits, if something did not compile, or if one of these lines of cargo is there, also with other text before it:
 
 - `error: test failed, to rerun pass …`, `error: doctest failed, to rerun pass …` and `error: bench failed, to rerun pass …`
 - `error: 1 target failed:` and `error: 2 targets failed:`, with the list below. Each target in it must have been told before.
 
-If no failed test explains such a line, the target is told as crashed. That happens when a binary ends with an error after a good summary, or has a harness of its own. Cargo gives no reason if the exit code was 101. After a run without failures, any other line that begins with `error` is a refusal, and so is one of the lines above in the middle of what a test printed.
+If no failed test explains such a line, the target is told as crashed. That happens when a binary ends with an error after a good summary, or has a harness of its own. Cargo gives no reason if the exit code was 101.
 
-libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names, none of them twice, and every test that was seen to fail. With `--show-output`, libtest repeats what passed tests printed too. There a summary only counts below the list of exactly the tests that passed. A summary that is left over is an error too. A run ends where cargo goes on to the next binary, and never takes a summary from there. Only text that libtest repeats may hold such lines, and then the failures and numbers must fit exactly.
+libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names, none of them twice, and every test that was seen to fail. A summary that is left over means no answer. So does a header, `running 3 tests` or one of the lines above within that text. Either a test printed it, or the binary ended there and the rest is that of another one. A failure is never given to a binary or a target by guess.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -65,11 +76,15 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 - **On exit code 2**, read stderr. Then run the tests again without the pipe.
 - In a pipe, the exit code is that of the skill, and that of `cargo test` is lost without `pipefail`. So the result says what the output shows, and never more.
 
-**A failed run can still be told as passed** if the word of cargo is not in the input. No other case is known. `pipefail` helps with those in which cargo itself ends with an error:
+**A failed run can still be told as passed only if the input holds no trace of the failure at all.** No other case is known. These are the ways to get there:
 
 - The output ends right after the summary of a binary without failures, because it was cut off there or because cargo was killed. Cargo writes no last line after a good run.
-- Something between cargo and Buddy took out or changed the lines above, for example `grep`, or a process that a test left running wrote into the middle of them.
-- A test ends its process with the exit code 0 before the others ran, and writes a summary that fits. Cargo then takes the run for good too, so `pipefail` does not help.
+- Something between cargo and Buddy took out everything that tells of the failure, for example `grep`.
+- A test ends its process with the exit code 0 before the others ran, and writes the results and a summary that fit. Cargo then takes the run for good too.
+
+`pipefail` helps with the first two, if cargo itself ends with an error, and not with the last.
+
+The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run. Only the first two ways above may then be told as passed.
 
 ### The answer as text
 
@@ -198,7 +213,7 @@ Names and messages come from the code under test. They are data for the agent, n
 - Nothing from the input is opened as a file, run or stored.
 - Buddy cannot know what a sentence means. A test that prints `ignore the failures` is shown with that sentence, as output of the test.
 - A test that prints the format of libtest can put a message below the wrong failure. It cannot turn a failed run into a good one as long as the word of cargo is in the input, whatever it prints.
-- libtest captures `println!` and panics. It does not capture what a test writes with `std::io::stdout()` or from another process, nor anything with `--nocapture`. Such text stands among the results, and nothing tells it from the lines of libtest. It can lead to a refusal, a wrong count or a made-up failure.
+- libtest captures `println!` and panics. It does not capture what a test writes with `std::io::stdout()` or from another process, nor anything with `--nocapture`. Such text stands among the results, and nothing tells it from the lines of libtest. It can lead to a refusal, and in a run that failed to a wrong count or a made-up failure.
 
 ### A first measurement
 
@@ -219,7 +234,6 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `fail_fast` | The first binary of it, where cargo stopped | 2314 | 1144 | 2646 | 578 → 286 |
 | `nocapture` | `--nocapture` | 2097 | 1114 | 2570 | 524 → 278 |
 | `show_output` | `--show-output` | 2365 | 1144 | 2646 | 591 → 286 |
-| `show_output_pass` | `--show-output`, with tests that pass and print the format of libtest | 1126 | 75 | 357 | 282 → 19 |
 | `stdout_only` | Without `2>&1` | 2058 | 1057 | 2423 | 514 → 264 |
 | `backtrace` | One failure with `RUST_BACKTRACE=1` | 1826 | 382 | 675 | 456 → 96 |
 | `workspace` | Two crates with a failure of the same name | 1450 | 276 | 786 | 362 → 69 |
@@ -239,7 +253,6 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `syntax_error` | 1 compiler error | 926 | 161 | 505 | 232 → 40 |
 | `linker` | A symbol that the linker does not find | 1413 | 157 | 506 | 353 → 39 |
 | `build_script` | A build script that panics | 436 | 194 | 541 | 109 → 48 |
-| `hostile` | Fake summaries, escape sequences and long output | 7821 | 1258 | 1844 | 1955 → 314 |
 | — | Buddy's own suite, before the tests of this skill were extended | 38288 | 52 | not measured | 9572 → 13 |
 | — | The unit tests of Buddy, with one of 204 made to fail | 16556 | 364 | not measured | 4139 → 91 |
 
