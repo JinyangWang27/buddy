@@ -43,7 +43,7 @@ On Windows, which is [not supported yet](architecture.md#windows), the entry nee
 
 **What happens to the file**
 
-- All other settings and hooks stay, in their order. The file is written anew with one item per line, so short lists on one line are spread out. The preview says so. The indentation and the last line break stay as they were. Windows line breaks become plain ones, and characters written as `\u` codes may be written as themselves. Integers beyond 64 bits lose digits.
+- All other settings and hooks stay, in their order. The file is written anew with one item per line, so short lists on one line are spread out. The preview says so. The indentation and the last line break stay as they were. Windows line breaks become plain ones, and characters written as `\u` codes may be written as themselves. Numbers stay exactly as they are written, also `1.10`, `1e2` and those with more digits than a program can count with.
 - A file that is not valid JSON, for example one with comments, or whose `hooks` are laid out in another way, is refused and not touched. So is one in which a key appears twice in the same object, at any depth, because only one of the two would stay.
 - If the path is a symbolic link, the file it leads to changes and the link stays. The preview shows both. A link to a missing file is refused.
 - The file is replaced as a whole and keeps its permissions. The previous content goes to `settings.json.buddy-backup` beside the real file. There is one backup, so the next change replaces it.
@@ -386,7 +386,7 @@ The mod enlarges small pictures before [the app](agent-integration.md#the-deskto
 
 ### Commands
 
-The mod registers `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`, and not `/buddy`. If another mod has taken one of these names, the pet is shown all the same.
+The mod registers `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
 
 ## Planned
 

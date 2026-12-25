@@ -8,11 +8,11 @@ The first version.
 
 - `buddy watch` shows your Buddy on a beach. It waves while a Claude Code or Codex session needs you. Each session that waits or has finished sends a message in a bottle, and each one that works is a boat at sea.
 - Enter opens the most urgent bottle. In Rex, tmux and cmux, it also goes to the pane of that session, also if many sessions reported at the same moment.
-- `buddy connect claude` and `buddy connect codex` add the hooks this needs. They show every change and ask first. `buddy disconnect` removes them.
+- `buddy connect claude` and `buddy connect codex` add the hooks this needs. They show every change and ask first, and leave every other setting as it was written. `buddy disconnect` removes them.
 
 ### Where you work
 
-- A mod for Claude Code shows the pet above the prompt or in a side pane, with `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`. It is installed separately.
+- A mod for Claude Code shows the pet above the prompt or in a side pane, with `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`. It is installed separately. `/pet-open` says when Buddy guessed the pane of a Codex session, because it can be the wrong one.
 - `buddy strip on` opens the pet by itself in a small pane below agent sessions in Rex and cmux.
 
 ### A Buddy of your own

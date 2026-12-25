@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::config_file::ConfigFile;
 use crate::entries::{self, Change, Entry};
-use crate::json::Unique;
+use crate::json::{self, Numbers};
 
 /// An agent host whose settings Buddy can change. All that is particular to one is in its `impl`.
 #[derive(Clone, Copy, ValueEnum)]
@@ -240,18 +240,18 @@ fn change(
         .content()
         .map(|text| str::from_utf8(text).map_err(|_| refuse("it is not valid UTF-8".into())))
         .transpose()?;
-    let mut settings: Map<String, Value> = match old {
-        Some(text) => match serde_json::from_str(text) {
-            Ok(Unique(Value::Object(settings))) => settings,
+    let (mut settings, numbers) = match old {
+        Some(text) => match json::parse(text) {
+            Ok((Value::Object(settings), numbers)) => (settings, numbers),
             Ok(_) => return Err(refuse("it does not hold a JSON object".into())),
             // Valid JSON, but a repeated key would get lost.
             Err(e) if e.is_data() => return Err(refuse(e.to_string())),
             Err(e) => return Err(refuse(format!("it is not valid JSON ({e})"))),
         },
-        None => Map::new(),
+        None => (Map::new(), Numbers::default()),
     };
     let is_laid_out_anew =
-        old.is_some_and(|text| render(&settings, text).ok().as_deref() != Some(text.as_bytes()));
+        old.is_some_and(|text| render(&settings, &numbers, text).ok().as_deref() != Some(text));
     let before = settings.clone();
     let changes = edit(&mut settings).map_err(refuse)?;
 
@@ -263,7 +263,7 @@ fn change(
         }
         return Ok(());
     }
-    let new = render(&settings, old.unwrap_or("\n"))?;
+    let new = render(&settings, &numbers, old.unwrap_or("\n"))?;
     preview(&mut out, &file, &changes, is_laid_out_anew)?;
     let moved = entries::moved(&before, &settings, request.host.name());
     for caution in request.host.cautions(&changes, &moved) {
@@ -286,7 +286,7 @@ fn change(
             return writeln!(out, "Nothing was changed.");
         }
     }
-    file.replace(&new).map_err(about)?;
+    file.replace(new.as_bytes()).map_err(about)?;
 
     // It is done, whether or not someone still reads this.
     let count = match changes.len() {
@@ -353,8 +353,8 @@ fn preview(
     Ok(())
 }
 
-/// The settings as text, with the indentation and the last line break of the text they came from.
-fn render(settings: &Map<String, Value>, like: &str) -> io::Result<Vec<u8>> {
+/// The settings as text, with the numbers, the indentation and the last line break of the text they came from.
+fn render(settings: &Map<String, Value>, numbers: &Numbers, like: &str) -> io::Result<String> {
     let indent = like.lines().find_map(|line| {
         let (indent, rest) = line.split_at(line.len() - line.trim_start().len());
         (!indent.is_empty() && !rest.is_empty()).then_some(indent)
@@ -362,8 +362,10 @@ fn render(settings: &Map<String, Value>, like: &str) -> io::Result<Vec<u8>> {
     let formatter = PrettyFormatter::with_indent(indent.unwrap_or("  ").as_bytes());
     let mut text = Vec::new();
     settings.serialize(&mut Serializer::with_formatter(&mut text, formatter))?;
+    let text = String::from_utf8(text).map_err(io::Error::other)?;
+    let mut text = numbers.restore(&text);
     if like.ends_with('\n') {
-        text.push(b'\n');
+        text.push('\n');
     }
     Ok(text)
 }

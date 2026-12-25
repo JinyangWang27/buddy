@@ -636,6 +636,54 @@ fn connecting_and_disconnecting_gives_back_the_same_content() {
 }
 
 #[test]
+fn numbers_stay_exactly_as_they_are_written() {
+    // One item per line, as Buddy writes it, so that the whole text can be compared.
+    const NUMBERS: &str = r#"{
+  "large": 8.533e+68,
+  "small": 5.445618932859895e-120,
+  "short": 1e2,
+  "capital": 1E2,
+  "padded": 1.10,
+  "zero": -0,
+  "long": 12345678901234567890123,
+  "beyond": 1e400,
+  "text": "1.10",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "say done",
+            "timeout": 9.50
+          }
+        ]
+      }
+    ]
+  },
+  "list": [
+    1.0,
+    -2.50e-3
+  ]
+}
+"#;
+    both(|host| {
+        let setup = Setup::with(host, NUMBERS);
+        let out = setup.ok(&["connect", host.name, "--yes"]);
+        assert!(!out.contains("Line breaks and spaces"), "{out}");
+        // Nothing but new lines, except for the comma behind the last item of a list.
+        let text = setup.text();
+        let mut lines = text.lines().map(|line| line.trim_end_matches(','));
+        for line in NUMBERS.lines().map(|line| line.trim_end_matches(',')) {
+            assert!(lines.any(|new| new == line), "{line} is gone from {text}");
+        }
+        assert!(text.contains("\"timeout\": 5\n"), "{text}");
+        setup.ok(&["disconnect", host.name, "--yes"]);
+        assert_eq!(setup.text(), NUMBERS);
+    });
+}
+
+#[test]
 fn disconnecting_tidies_only_what_it_emptied() {
     both(|host| {
         let buddy = |program: &str| {

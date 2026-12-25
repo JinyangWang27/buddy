@@ -213,7 +213,7 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 
 ### Open a bottle
 
-`/pet-open` and the button `[ Open ]` do what Enter does in `buddy watch`. They open the most urgent bottle, which then disappears everywhere, and go to its session's [pane](#jump-to-the-pane). The answer says which bottle it was and where it went, or why it did not jump. The command answers in the transcript, the button with a toast.
+`/pet-open` and the button `[ Open ]` do what Enter does in `buddy watch`. They open the most urgent bottle, which then disappears everywhere, and go to its session's [pane](#jump-to-the-pane). The answer says which bottle it was and where it went, or why it did not jump. The command answers in the transcript, the button with a toast. If the pane was [inferred](#the-pane-of-a-codex-session), the answer calls it guessed.
 
 - The button is there while a bottle is unopened or a session still waits. It takes one line from the bottles.
 - In a fullscreen terminal, click it. Everywhere in the terminal, `ctrl+x tab` moves the keys to the band or the pane, then Enter or `o` presses it. Outside fullscreen, Claude Code does not read the mouse.
