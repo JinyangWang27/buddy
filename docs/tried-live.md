@@ -58,4 +58,4 @@ Two Macs synced by themselves through a private repository on GitHub. An event o
 
 ## Install
 
-`cargo install --git`, and an upgrade from the package under its old name, were done by a person on macOS. On Linux, only CI has built it.
+On macOS, a person installed 0.1.0 from crates.io with `cargo install buddy-cli`, in place of an install from a checkout. Before that, `cargo install --git` and an upgrade from the package under its old name were done there too. On Linux, only CI has built it.
