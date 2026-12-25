@@ -78,8 +78,8 @@ struct Incoming {
     changed: usize,
     /// Devices whose logs were refused, and why.
     refused: Vec<(String, Refusal)>,
-    /// Whether every device had its turn.
-    is_complete: bool,
+    /// The devices whose turn is not over. `None` until it is known whose logs the other side holds.
+    pending: Option<Vec<String>>,
 }
 
 /// Why this device's log was not sent, and the way out.
@@ -99,6 +99,7 @@ fn exchange(
     let own = store.device()?;
     // This device's log is never taken from a transport here, only by `restore`.
     let (others, has_copy) = devices(transport, &own)?;
+    let pending = incoming.pending.insert(others.clone());
     // One at a time, so that only one log is in memory.
     for device in others {
         let taken = receive(transport, &device).and_then(|log| {
@@ -120,8 +121,8 @@ fn exchange(
             Err(_) if cancelled.load(Ordering::Relaxed) => return Err(stopped()),
             Err(refusal) => incoming.refused.push((device, refusal)),
         }
+        pending.remove(0);
     }
-    incoming.is_complete = true;
     let log = outgoing_copy(&store.read_log(&own)?, &own, &store.device_name(&own))?;
     let copy = if has_copy {
         own_copy(transport, &own)?
@@ -574,11 +575,14 @@ impl Status {
         store.set_sync_status(&serde_json::to_vec(self)?)
     }
 
-    /// Remembers what a fault on this device kept out. Devices that had no turn stay as they were.
+    /// Remembers what a fault on this device kept out. What was known of a device stays only until its next
+    /// turn is over, or until the other side no longer holds its log.
     fn keep_out(&mut self, incoming: &Incoming) {
-        let is_refused = |device: &str| incoming.refused.iter().any(|(id, _)| id == device);
-        self.kept_out
-            .retain(|(device, _)| !incoming.is_complete && !is_refused(device));
+        let is_pending = |device: &String| match &incoming.pending {
+            Some(pending) => pending.contains(device),
+            None => true,
+        };
+        self.kept_out.retain(|(device, _)| is_pending(device));
         let faults = incoming.refused.iter().filter(|(_, r)| r.is_here);
         self.kept_out
             .extend(faults.map(|(device, r)| (device.clone(), r.reason.clone())));
@@ -903,7 +907,7 @@ mod tests {
             received: 1,
             changed,
             refused: Vec::new(),
-            is_complete: true,
+            pending: Some(Vec::new()),
         };
         let expected = (incoming(1), Outgoing::HeldBack);
         assert_eq!(exchange(&store, &mut fake).unwrap(), expected);
@@ -1048,41 +1052,51 @@ mod tests {
     }
 
     #[test]
-    fn a_signal_refuses_no_log_and_forgets_no_fault() {
-        const LATER: &str = "00000000-0000-4000-8000-00000000000c";
-        /// The first log is refused for a reason, the second one because of a signal.
+    fn a_fault_is_remembered_until_the_next_turn_of_its_device_is_over() {
+        const GONE: &str = "00000000-0000-4000-8000-000000000001";
+        const GOOD: &str = "00000000-0000-4000-8000-000000000002";
+        const BAD: &str = "00000000-0000-4000-8000-000000000003";
+        const LATE: &str = "00000000-0000-4000-8000-000000000004";
+        const LAST: &str = "00000000-0000-4000-8000-000000000005";
+        /// A signal comes while the log of `LATE` is read.
         struct Stopped<'a>(&'a AtomicBool);
         impl Transport for Stopped<'_> {
             fn devices(&mut self) -> io::Result<Vec<String>> {
-                Ok(vec![OTHER.into(), LATER.into()])
+                Ok([GOOD, BAD, LATE, LAST].map(Into::into).into())
             }
             fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
-                self.0.store(device == LATER, Ordering::Relaxed);
-                Err(Refusal::here("new"))
+                self.0.store(device == LATE, Ordering::Relaxed);
+                match device {
+                    GOOD => Ok(line(GOOD, "1").into()),
+                    _ => Err(Refusal::here("new")),
+                }
             }
             fn send(&mut self, _: &str, _: &[u8]) -> io::Result<bool> {
                 panic!("sent")
             }
         }
+        let kept_out = |faults: &[(&str, &str)]| Status {
+            kept_out: faults
+                .iter()
+                .map(|(device, reason)| ((*device).into(), (*reason).into()))
+                .collect(),
+            ..Status::default()
+        };
+        let old = [GONE, GOOD, BAD, LATE, LAST].map(|device| (device, "old"));
+        let mut status = kept_out(&old);
+        // The other side was never reached.
+        status.keep_out(&Incoming::default());
+        assert_eq!(status, kept_out(&old));
+
         let (_dir, store) = store();
         let (cancelled, mut incoming) = (AtomicBool::new(false), Incoming::default());
         let mut transport = Stopped(&cancelled);
         let result = super::exchange(&store, &mut transport, &cancelled, &mut incoming);
         assert_eq!(result.unwrap_err().kind(), ErrorKind::Interrupted);
-        let kept_out = |faults: &[(&str, &str)]| Status {
-            kept_out: faults
-                .iter()
-                .map(|(d, r)| ((*d).into(), (*r).into()))
-                .collect(),
-            ..Status::default()
-        };
-        let mut status = kept_out(&[(OTHER, "old"), (LATER, "old")]);
+        assert_eq!((incoming.received, incoming.refused.len()), (1, 1));
         status.keep_out(&incoming);
-        assert_eq!(status, kept_out(&[(LATER, "old"), (OTHER, "new")]));
-        // Once all had their turn, only what is wrong now counts.
-        incoming.is_complete = true;
-        status.keep_out(&incoming);
-        assert_eq!(status, kept_out(&[(OTHER, "new")]));
+        let expected = [(LATE, "old"), (LAST, "old"), (BAD, "new")];
+        assert_eq!(status, kept_out(&expected));
     }
 
     #[test]

@@ -644,6 +644,15 @@ fn what_is_in_the_way_of_another_log_stops_neither_the_rest_nor_the_own_one() {
     assert!(said.ends_with(&expected), "{said}");
     assert_eq!(a.record()["failures"], 0);
 
+    // Without its branch there is nothing to skip.
+    let branch = format!("refs/heads/device/{OTHER}");
+    let tip = world.on_remote(&["rev-parse", &branch], b"");
+    world.on_remote(&["update-ref", "-d", &branch], b"");
+    a.ok(&["sync"]);
+    assert!(!a.ok(&["sync", "status"]).contains("skipped"));
+    world.on_remote(&["update-ref", &branch, &tip], b"");
+    assert_eq!(a.run(&["sync"]).status.code(), Some(1));
+
     fs::remove_dir(a.log_path(OTHER)).unwrap();
     a.ok(&["sync"]);
     assert_eq!(a.events(OTHER).len(), 2);
