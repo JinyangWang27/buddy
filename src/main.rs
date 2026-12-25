@@ -35,6 +35,7 @@ mod strip;
 mod sync;
 mod transport;
 mod watch;
+mod witness;
 
 use std::io::{self, Write};
 use std::process;

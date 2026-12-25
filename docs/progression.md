@@ -1,6 +1,6 @@
 # Progression
 
-A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. A [guard against edited logs](#planned--honest-xp) and [mastery](#planned--mastery) are planned.
+A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). [Mastery](#planned--mastery) is planned.
 
 XP is not stored anywhere. It is worked out from the [event logs](domain-model.md#events) each time. [Decision 010](decisions/010-xp-from-the-event-logs.md) gives the reasons.
 
@@ -45,7 +45,7 @@ These checks make XP harder to farm. [Decision 016](decisions/016-honest-xp.md) 
 - **Only what counts uses up a limit.** A turn that is too short takes nothing from the 100 of its session, and one over the limit of its session takes nothing from the 300 of the device.
 - The values were checked against a log of real use. They may change, with a new [rule set number](#what-follows-from-this).
 - **The limits stop careless loops that go through the normal hook.** A script that waits five seconds still earns up to 6500 XP per device ID and day: 300 turns, 100 answers and 400 bottles.
-- **They do not stop somebody who writes logs or invents devices.** Each made-up device ID, each back-dated day and each fresh `BUDDY_HOME` whose log is then brought along has limits of its own. The planned [witness](#another-device-as-a-witness) is for logs that are changed after they were sent. New logs that are made up as a whole look honest, and on one's own devices nothing prevents them.
+- **They do not stop somebody who writes logs or invents devices.** Each made-up device ID, each back-dated day and each fresh `BUDDY_HOME` whose log is then brought along has limits of its own. The [witness](#another-device-as-a-witness) is for logs that are changed after they were sent. New logs that are made up as a whole look honest, and on one's own devices nothing prevents them.
 - **The day of a turn** is that of its `finished`, and **the day of an answer** is that of the `working` or `finished` that follows the request. A bottle belongs to the day of its turn or answer, whenever it was opened.
 - If several `needs_you` in a row lead to one answer, they stand for the same answer, so only one of their bottles counts. The same goes for an end that was reported twice.
 - A day is a UTC day, taken from the time in the event. With local days, two devices in different time zones could get different totals, as they do in the [journal](domain-model.md#the-journal).
@@ -162,9 +162,9 @@ The command writes no files and starts no sync. Without any logs, it is level 1 
 - Two devices with different versions of Buddy can show different levels until both are updated.
 - If a log is deleted, what it earned is gone. If logs are compacted one day, the counts must be carried forward.
 
-## Planned — honest XP
+## Honest XP
 
-[Decision 016](decisions/016-honest-xp.md) settles it. It has two parts. [Rule set 2](#rule-set-2) is implemented, and the [witness](#another-device-as-a-witness) comes later. Nothing else in this section is implemented. A chain of hashes was considered and is [not built](#considered-a-chain-in-each-log).
+[Decision 016](decisions/016-honest-xp.md) settles it. It has two parts, and both are implemented: [rule set 2](#rule-set-2) and the [witness](#another-device-as-a-witness). The [signs to try](#what-the-logs-can-tell) are not. A chain of hashes was considered and is [not built](#considered-a-chain-in-each-log).
 
 It guards against two things: XP that is farmed without real work, and logs that were edited by hand. It does not make XP comparable between people. That would take a server, and Buddy has none.
 
@@ -194,22 +194,39 @@ None of them is part of rule set 2. If `source` proves reliable, a later rule se
 
 ### Another device as a witness
 
-A device that receives the log of another one still has the copy from before. It can check that the new log begins with every event of that copy, with the comparison that is made [before a log is sent](decisions/014-a-sent-log-only-grows.md).
+A device that receives the log of another one still has the copy from before. It can check that the new log begins with every event of that copy, with the comparison that is made [before a log is sent](decisions/014-a-sent-log-only-grows.md). It also looks whether each line can still be understood.
 
-- If the log does not begin with them, the device takes it in all the same, as today. Otherwise the devices would disagree for good. It notes whose log changed its past, and when, in a file outside `events/` that never leaves the device.
-- `buddy status` names it, with the day: `The log of laptop no longer begins with the events this device had seen, noticed 3 days ago`. After 30 days it stays only in `--json`, so that something settled does not come up for good. The exit code stays.
+- If the log does not begin with them, the device takes it in all the same, as today. Otherwise the devices would disagree for good. It notes whose log changed its past, and when, in [a file outside `events/`](#what-is-stored-in-addition) that never leaves the device.
+- `buddy status` names it, with the day and what is different: `The log of laptop no longer begins with the events this device had seen, noticed 3 days ago: 2 events gone, 1 changed`. After 30 days it stays only in `--json`, so that something settled does not come up for good. The exit code stays.
 - It sees only what had arrived. An edit of events that were never sent, or before the first sync, is not noticed. Neither is one if the old copy is gone.
-- The sender already refuses to send a log that lost or changed sent events. So this is for a log that got around that: a branch that was deleted or written by hand, a remote that went back, or an old version of Buddy. Some of these are [the user's own choice](recovery.md), so the message says what happened and not why.
-- It costs one more comparison for each log that changed.
+- The sender already refuses to send a log that lost or changed sent events. So this is for a log that got around that: a branch that was deleted or written by hand, a remote that went back, an older repository that was set up again, or a build from before 0.1.0. Some of these are [the user's own choice](recovery.md), so the message says what happened, and only names the likely causes.
+- It costs one more comparison for each log that changed. The sync reads the old copy anyway. If the new log begins with the same bytes, nothing is parsed for this.
+
+[Sync](sync.md#a-log-that-was-rewritten) says what to do about a finding.
+
+**Decided when it was built**, on 2026-12-26 and on the owner's behalf like the rest:
+
+- **What is told apart.** Four counts: events that are gone, that say something else, that changed places, and new ones among the old ones. An event is the same if its ID is. Without an ID, it is what it says.
+- **A line that readers no longer understand has changed**, and so has one that they understand only now. The comparison before a send leaves out the name of the device, and of a field that is there twice it takes the last. But a reader skips a line without a name or with a field twice, so its event would vanish unnoticed. Another name is still no change.
+- **Lines that are there more or less often than before are no finding on their own**, although the comparison before a send minds them. Of several lines with the same ID, readers count the first that they understand, and that one is compared. If this version understands none of them, for example because a newer Buddy wrote them, the first is compared.
+- **A copy that was damaged on this device** is still compared, but new events among the old ones are not counted then. One of them may be the one that the damaged line held. A copy that was cut off here is only shorter, and one that cannot be read or is gone gives nothing to compare.
+- **One rewrite is one finding.** The rewritten log takes the place of the copy, so the next sync compares with that. A second rewrite is another finding, also if it only takes the first one back.
+- **The text has one line for each device**, with the latest finding. If there were several in 30 days, it says how many, and that `--json` has them all. Below them come the likely causes and a warning: `buddy sync restore` on the device whose log it is would [make a forgery its own](sync.md#a-log-that-was-rewritten).
+- **The log counts more than the finding.** It is taken in first, and only then the finding is noted. If the record cannot be read or written, or Buddy is killed in between, the finding is lost. The other way round, a log that cannot be replaced would be found again with every sync.
+- **`buddy sync status` points to `buddy status`** with one line while that names a finding, and its exit code stays. Findings come from syncing, and somebody who only uses the pet and `buddy sync` would never see one otherwise. This was decided on the owner's behalf on 2026-12-26. `buddy sync` and the views do not mention it.
+- **There is no command to clear a finding**, because it leaves the text by itself.
+- The 30 days go by the clock of the device that shows the finding, as does the time when it was noticed. If that clock was set back since, the finding counts as new.
 
 **The events count all the same.** The witness knows that the past of a log changed, and not which version is true. Holding XP back could punish a fault of the disk or a wrong restore.
 
-**What must not look like an edit.** The comparison goes by what each event says, and leaves the name of the device out. So these cases report nothing, and each needs a test:
+**What must not look like an edit.** The comparison goes by what each event says, and leaves out what the device is called. So these cases report nothing, and each needs a test:
 
 - A line that is in the log twice, because a hook and a restore both saved it. It is sent twice as well.
-- `buddy sync restore`, which puts all events of the copy first
+- `buddy sync restore`, which puts all events of the copy first. Two events can [change places](decisions/014-a-sent-log-only-grows.md#limits) around a restore, but only if they were not sent yet. Otherwise the sender holds the log back.
 - An interrupted write and a damaged line. Such a line never leaves the device, and deleting it [as Recovery advises](recovery.md#a-log-cannot-be-read) changes nothing here. If its event had been sent before the damage, the sender holds its log back.
 - A new device name, which changes every line of the copy
+- The first copy, a branch that was deleted and made anew from the same log, and `buddy sync off` and on again
+- Two computers with the same `device-id`. Each of them sends only a log that begins with all that the repository holds, so for a third device it only grows. That they are two is something the witness does not notice.
 
 ### What it cannot find
 
@@ -217,11 +234,14 @@ A device that receives the log of another one still has the copy from before. It
 - Edits before the first sync, and of events that no other device has received yet
 - Events that were added at the end, by hand or by a script. That is what a hook does too. The limits of rule set 2 hold for them, but [not for made-up days and devices](#rule-set-2).
 - An edit that was made before another device had its first copy, or while that copy was gone
+- Which side changed. If somebody edits the copy in `events/` of the device that receives, the next log that arrives differs from it and is reported too.
 - Lines cut off at the end of the log, or a deleted log, on the device itself. The sender does not send such a log, so the witness never sees it. With sync, that shows elsewhere: `buddy sync status` says so after a sync that [held the log back](sync.md#a-log-that-lost-something), and `buddy status --json` has [`lost_events`](domain-model.md#the-buddy). The text of `buddy status` mentions it only if no Buddy is found.
 
-### What would be stored in addition
+### What is stored in addition
 
-Nothing in the event log. Only on the device: the file of the witness, with device IDs, times and what was found.
+Nothing in the event log. Only on the device: `rewritten-logs.json` in the [data directory](architecture.md#data-directory). For each finding, it holds the ID of the device, the name it had in the new log, the time and the four counts, and nothing of any event. It keeps the latest 20 findings of one device and 200 in all. If there are more, the oldest of the device with the most goes first, so no device loses its last finding to the noise of others, unless more than 200 devices have one. A name is cut to 32 characters. `buddy sync off` and another repository leave the file alone.
+
+An entry that is damaged, names no device or says nothing about a change does not count, and is gone after the next finding. The others stay. A file that is no list at all counts as empty and is replaced. **A file that cannot be read**, for example for lack of permission, is never replaced. Until it can be read again, `buddy status` shows no findings and says nothing about that, and new ones are lost. Syncs go on.
 
 ### Considered: a chain in each log
 
@@ -237,11 +257,10 @@ Look at it again only if the witness shows a gap that matters.
 ### To be tried
 
 - What `source`, `prompt_id` and `agent_id` hold in the terminal, the desktop app, VS Code and `claude -p`, and whether Codex has anything like them
-- How long the witness takes with a long log. A sync already compares [every log](roadmap.md#known-debts).
 
 ## Planned — mastery
 
-Nothing in this section is implemented. It comes last, because it needs [skills](skills.md), [honest XP](#planned--honest-xp) and a design of its own for counting an execution once.
+Nothing in this section is implemented. It comes last, because it needs [skills](skills.md), [honest XP](#honest-xp) and a design of its own for counting an execution once.
 
 - Mastery is tracked per learned skill. Learning a skill twice changes nothing.
 - A successful execution counts once, also when it is reported twice or retried.
