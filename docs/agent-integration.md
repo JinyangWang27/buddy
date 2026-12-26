@@ -282,7 +282,7 @@ buddy run unit-tests
 2. Run `buddy learn unit-tests` in a terminal, in that repository. It shows what will run and asks. An agent cannot do this step for you, and each device and each clone needs it once.
 3. Tell the agent in its instructions, for example: "Run the tests with `buddy run unit-tests`. Exit code 0 means that all passed, 1 that something failed, and anything else that there is no result: read stderr. The answer is short already, so read all of it, without `tail` or `head`."
 
-- **The last sentence is there because** 2 of 5 agents [cut the answer with `tail`](skills.md#recipe-against-pipe) in a trial without it, and lost the list of names at the top. Whether the sentence helps was not tried.
+- **Keep the last sentence.** In trials with many failures, 5 of 10 agents without it [cut the answer with `tail`](skills.md#after-the-fix), and none of 5 with it. The names of all failed tests stand at the end now, so a cut answer still has them, but not the reason of each.
 - The [exit codes](skills.md#what-a-run-does) are there without `pipefail`, and 0 also needs the exit code 0 of the command itself.
 - **Allowing `buddy run` for good in your agent allows every recipe you have learned or will learn**, wherever it is called, and the environment the agent gives it. Allow the whole command with its name instead, such as `Bash(buddy run unit-tests)` in Claude Code. In [10 trials](skills.md#recipe-against-pipe) that rule was enough for the tests.
 - **Its time limit is 10 minutes** if the definition names none. A host can have a shorter one for a command.

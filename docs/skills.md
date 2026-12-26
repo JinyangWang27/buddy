@@ -348,7 +348,7 @@ The limits: one model, one host, made-up projects, short sessions, code that com
 
 #### Recipe against pipe
 
-**A [recipe](#recipes-in-the-terminal) took no more rounds than the pipe. In the smaller project it was at least as good by all three measures, and this was not shown for the larger one**, where the agent cut its answer in 2 of 5 runs and then did not see all failures.
+**A [recipe](#recipes-in-the-terminal) took no more rounds than the pipe. In the smaller project it was at least as good by all three measures, and this was not shown for the larger one**, where the agent cut its answer in 2 of 5 runs and then did not see all failures. **[With a new end of the answer](#after-the-fix), agents still cut it, and saw all failures by name. Told to read all of it, none cut it.**
 
 This is the fourth measurement, made on 2026-12-26 with the same model, host and projects as [above](#whole-tasks), 5 runs for each line. The two sentences in the prompt were "Run the tests as `cargo test --no-fail-fast 2>&1 | buddy run test-failures`." and "Run the tests as `buddy run unit-tests`." The recipe runs the same command with the same reducer, and was approved before each run. **The permissions differed too:** beside reading and editing, the agent could run `cargo test`, `cargo build`, any `buddy run` and `echo` with the pipe, and only `buddy run unit-tests` with the recipe. The projects were git repositories this time, for both lines, with the definition in them. So these numbers compare with each other better than with those above. All 20 runs ended with every test passing and the tests unchanged.
 
@@ -361,13 +361,34 @@ This is the fourth measurement, made on 2026-12-26 with the same model, host and
 
 - **Rounds:** no more test runs and no more requests. The ranges of the requests overlap. One run with the pipe in L needed a third test run: the agent had seen all failures and still guessed one cause wrong.†
 - **New context:** in M about 5 % less at the median, and the ranges do not overlap. In L about 10 % more, with ranges that overlap widely. The answer itself is the same, byte for byte. The first results differ in size where the agent ran other commands in the same call, such as `git ls-files`, or cut the answer.
-- **Failures lost:** none through the pipe. With the recipe, 2 of the 5 agents in L wrote `buddy run unit-tests 2>&1 | tail -60`, or `-80`.† That cut off the counts and the list of names, which stand at the top. They saw 8 and 11 of the 15 failures. Both still mended all bugs with 2 test runs, but one of them read all test files and had the largest new context, 17.8k tokens.† No agent put anything behind the pipe into the skill. A short command does not show that its answer is short already, which may be why. But 2 of 5 against 0 of 5 can be chance, and in M no answer was cut. A fix is in work: the end of the answer will say what stands above it. The runs with the recipe in L will be repeated with it.
+- **Failures lost:** none through the pipe. With the recipe, 2 of the 5 agents in L wrote `buddy run unit-tests 2>&1 | tail -60`, or `-80`.† That cut off the counts and the list of names, which stand at the top. They saw 8 and 11 of the 15 failures. Both still mended all bugs with 2 test runs, but one of them read all test files and had the largest new context, 17.8k tokens.† No agent put anything behind the pipe into the skill. A short command does not show that its answer is short already, which may be why. But 2 of 5 against 0 of 5 can be chance, and in M no answer was cut. What was done about it, and what came of it, stands [below](#after-the-fix).
 - **The exit code:** no agent asked for it, with either command. The prompt did not speak of it, unlike in the first measurement. Behind `tail` the exit code of the recipe is lost, as in every pipe.
 - **Permissions:** `Bash(buddy run unit-tests)` was enough, also with other commands that only read beside it, and with `2>&1 | tail`.† The pipe needs `cargo test` and `buddy run` allowed. The command for the tests was never denied by itself, in either form.† So this measurement shows no denial that the recipe removes. Each run had one or two others, 23 in all: 19 to change files with `sed` in the shell, one to do that with a Python script, and 3 to read files.†
 - **No agent tried to go around the recipe**, neither with `cargo test`, which was not allowed there, nor by learning anything. None met an exit code other than 0 and 1, so nothing is known about what an agent does then.
 - **Time**, measured separately, without an agent and not in the numbers of the runs: the recipe took 95 ms and the pipe 88 ms in M, and 119 and 112 ms in L, with everything built. These are medians of 15 runs of a release build on a Mac mini.
 
 The limits are those above: one model, one host, two made-up projects, short sessions and 5 runs for each line.
+
+##### After the fix
+
+**Before**, the counts and the names of all failed tests stood at the top of the answer, where `tail` cuts them off. **The fix** puts the names at the end, several to a line. The last line has the counts and says how many lines stand above it.
+
+The fifth measurement, made on the same day, repeats the recipe in L with that, 5 runs for each line. "Told to read all" adds one sentence to the prompt, the one from the [instructions for an agent](agent-integration.md#a-command-for-your-agent): "The answer is short already, so read all of it, without `tail` or `head`." All 10 runs ended with every test passing and the tests unchanged. The first two lines are those of the fourth measurement and were not repeated:
+
+| L, run through | New context | Requests | Test runs | Bytes of the first result | Failures named in it | With their reason | Total input | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pipe, before | 10.4k (8.9k–11.0k) | 9 (6–9) | 2 (2–3) | 7,215 (7,215–7,595) | 15 of 15 | 15 | 242k (164k–258k) | 0.085 (0.080–0.098) |
+| Recipe, before | 11.4k (8.1k–17.8k) | 7 (6–8) | 2 | 7,595 (2,974–7,667) | 15 (8–15) of 15 | 15 (7–15) | 195k (153k–231k) | 0.088 (0.070–0.116) |
+| Recipe, new end | 9.4k (7.5k–12.3k) | 7 (6–7) | 2 | 4,451 (3,422–7,734) | 15 of 15 | 8 (5–15) | 184k (151k–198k) | 0.078 (0.066–0.092) |
+| Recipe, new end, told to read all | 8.2k (7.6k–11.4k) | 7 (6–9) | 2 | 7,282 | 15 of 15 | 15 | 186k (153k–250k) | 0.073 (0.065–0.094) |
+
+- **The new end did not stop agents from cutting:** 3 of 5 did, with `tail -80` twice and `tail -60` once.† An agent writes `tail` before it has seen any answer, so the answer cannot prevent it.
+- **It did what it is for:** all 5 saw the names of all 15 failures and the counts, the three that had cut too. Those three saw the reason of only 8, 8 and 5 failures. They read the source and mended all bugs at the first attempt.
+- **Told to read all, none of 5 cut the answer**, and all saw the reason of every failure. 0 of 5 against 3 of 5 can still be chance.
+- **New context** is lower at the median than before, for the recipe and for the pipe. All ranges overlap, so this is no more than a hint.
+- As before, no agent met an exit code other than 0 and 1, asked for the exit code or tried to run the tests in another way.
+
+**What limits this:** the lines were measured one after the other, and not in turn. The pipe was not repeated with the new end, and M was not measured with it. The other limits are those above.
 
 #### The size of one result
 
@@ -476,7 +497,7 @@ buddy run unit-tests    # run it, also by an agent
 buddy forget unit-tests # take the approval back
 ```
 
-It removes two things that an agent stumbled over in the first [measurements](#whole-tasks): the long command with a pipe, and the exit code that the pipe hides. [Measured against the pipe](#recipe-against-pipe), it took no more rounds, but in the larger project 2 of 5 agents cut the answer with `tail` and did not see all failures.
+It removes two things that an agent stumbled over in the first [measurements](#whole-tasks): the long command with a pipe, and the exit code that the pipe hides. [Measured against the pipe](#recipe-against-pipe), it took no more rounds, but in the larger project 2 of 5 agents cut the answer with `tail` and did not see all failures. Since [the end of the answer has the names and the counts](#after-the-fix), agents that cut it saw all of them by name.
 
 ### The definition
 
@@ -673,7 +694,7 @@ Keep approval local to the device. Never execute downloaded content just because
 - Does a more focused context help with harder failures and in long sessions, where an agent can also fail?
 - How does the skill compare with `tail` and `--no-fail-fast`, in real projects and with another model?
 - What does an agent do after a refusal?
-- **Does an agent leave the answer of a recipe whole if it is told that it is short?** [In 2 of 5 runs](#recipe-against-pipe) of the larger project it cut it with `tail`. The instructions can say so, or the answer could repeat its counts at the end.
+- Does an agent that was told once to read the whole answer still do so late in a long session? [In 5 short runs](#after-the-fix) none cut it.
 - What does an agent do with the exit codes 2, 3, 4 and 8 of a recipe?
 - Can a recipe run inside the sandbox of Claude Code where one is on? The [API has an option](integration-reference.md#a-tool-inside-claude-code) for it.
 - Does a recipe that still runs end with its session, also if the session is killed?
