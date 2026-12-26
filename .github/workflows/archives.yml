@@ -136,7 +136,7 @@ jobs:
       # The runner has Rust, git and much else. This has nothing but the smallest Debian.
       - name: Walk the first steps of the README in a bare Debian
         if: runner.os == 'Linux'
-        run: docker run --rm --volume "${PWD}:/buddy:ro" --workdir /buddy debian:stable-slim sh tests/first_steps.sh archive dist
+        run: docker run --rm --env CI --volume "${PWD}:/buddy:ro" --workdir /buddy debian:stable-slim sh tests/first_steps.sh archive dist
 
   package:
     name: Install the package on ${{ matrix.os }}

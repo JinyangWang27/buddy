@@ -5,9 +5,19 @@ name: Release
 # and the release on GitHub, and then the archives of the program are built and added to that release. Nothing here
 # publishes to crates.io. See docs/decisions/015-release-please.md and 019-archives-for-each-release.md.
 
+#
+# By hand, with the tag of a release, it only builds the archives of that release and adds them. That is the way
+# back if they are missing: `gh workflow run release.yml --ref main -f tag=v0.2.0`.
+
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of a release that lacks its archives, such as v0.2.0
+        type: string
+        required: true
 
 # Each job gets what it needs and no more.
 permissions: {}
@@ -18,6 +28,7 @@ concurrency:
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -40,23 +51,28 @@ jobs:
         if: steps.first.outputs.is_released == 'true'
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc
 
-  # A release that this workflow makes starts no other one, so the rest has to be here.
+  # A release that this workflow makes starts no other one, so the rest has to be here. By hand, the job before is
+  # skipped, and without `!cancelled()` that would skip these too.
   archives:
     needs: release-please
-    if: needs.release-please.outputs.is_released == 'true'
+    if: ${{ !cancelled() && (inputs.tag != '' || needs.release-please.outputs.is_released == 'true') }}
     permissions:
       contents: read
     uses: ./.github/workflows/archives.yml
     with:
-      tag: ${{ needs.release-please.outputs.tag }}
+      tag: ${{ inputs.tag || needs.release-please.outputs.tag }}
 
   # The only job that writes to the release. It runs nothing that was built, and only after all archives worked.
   attach:
     needs: [release-please, archives]
+    if: ${{ !cancelled() && needs.archives.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
     steps:
       # Pinned to the commit of v8.0.2.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -64,11 +80,59 @@ jobs:
           pattern: archive-*
           path: dist
           merge-multiple: true
-      - name: Add the archives to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag }}
+      - name: Check that these are the eight files and nothing else
+        shell: bash
         run: |
-          (cd dist && sha256sum --check -- *.sha256)
-          test "$(find dist -name '*.tar.gz' | wc -l)" -eq 4
-          gh release upload "${TAG}" dist/* --clobber --repo "${GITHUB_REPOSITORY}"
+          [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::${TAG} is no tag of a release"; exit 1; }
+          for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-musl}; do
+            archive="buddy-${TAG#v}-${target}.tar.gz"
+            printf '%s\n' "${archive}" "${archive}.sha256"
+          done | sort > expected
+          ls -A dist | sort | diff expected -
+          cd dist
+          grep '\.gz$' ../expected | while read -r archive; do
+            sum=$(sha256sum "${archive}" | cut -d ' ' -f 1)
+            echo "${sum}  ${archive}" | diff "${archive}.sha256" -
+          done
+      # Whoever has the sums of a release, as the Homebrew formula does, relies on them. So a complete one stays.
+      - name: Add them to the release
+        shell: bash
+        run: |
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' > there
+          if [ -z "$(grep -vxFf there expected)" ]; then
+            echo "::notice::${TAG} has all its archives already. Nothing was changed."
+            exit 0
+          fi
+          (cd dist && xargs gh release upload "${TAG}" --clobber --repo "${GITHUB_REPOSITORY}" < ../expected)
+
+  # Fails as long as the newest release lacks one of its files, whatever the jobs before did. If all jobs of a run are
+  # run again, release-please finds nothing to release, and nothing else would tell that the archives are missing.
+  complete:
+    needs: [release-please, archives, attach]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+    steps:
+      - name: Look for the eight files of the release
+        shell: bash
+        run: |
+          tag=${TAG:-$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)}
+          # The only release from before the archives.
+          if [ "${tag}" = v0.1.0 ]; then exit 0; fi
+          gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets \
+            --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name' > there
+          missing=0
+          for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-musl}; do
+            for file in "buddy-${tag#v}-${target}.tar.gz"{,.sha256}; do
+              grep -qxF "${file}" there || { echo "::error::${tag} has no ${file}"; missing=1; }
+            done
+          done
+          if [ "${missing}" = 1 ]; then
+            echo "::error::Add them with: gh workflow run release.yml --ref main -f tag=${tag}"
+            exit 1
+          fi

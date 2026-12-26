@@ -32,7 +32,7 @@ cargo install buddy-cli
 
 For the newest commit in place of the release, use `cargo install --git https://github.com/JinyangWang27/buddy`, or `cargo install --path .` from a checkout.
 
-**Without Rust**, from version 0.2.0 on: download the program, check that it arrived whole, and move it to `/usr/local/bin`. That needs an administrator's password. On macOS, with Apple silicon or Intel:
+**Without Rust**, from version 0.2.0 on: download the program, check that it arrived whole, and move it to `/usr/local/bin`. That needs an administrator's password. In the fish shell, start `sh` first. On macOS, with Apple silicon or Intel:
 
 <!-- x-release-please-start-version -->
 

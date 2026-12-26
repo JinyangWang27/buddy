@@ -5,8 +5,9 @@
 #   sh tests/first_steps.sh program FILE  with a program that is installed already
 #
 # The commands come out of the README, so one that does not work as written fails here. Three things differ: `curl`
-# copies from DIR, the version is that of the archive, and `buddy connect` gets `--yes`, because nobody is there to
-# answer. The first way writes to /usr/local/bin, so it is for a machine that is thrown away.
+# copies from DIR if the address is that of the release, the version is that of the archive, and `buddy connect` gets
+# `--yes`, because nobody is there to answer. The first way replaces /usr/local/bin/buddy, so it runs only where `CI`
+# is set.
 set -eu
 
 how=$1
@@ -41,6 +42,7 @@ blocks() {
 }
 
 if [ "$how" = archive ]; then
+    [ -n "${CI:-}" ] || fail "this replaces /usr/local/bin/buddy. On a machine where that does no harm, set CI=1"
     what=$(cd "$what" && pwd)
     case $(uname -s) in
         Darwin) system=apple-darwin ;;
@@ -56,8 +58,18 @@ if [ "$how" = archive ]; then
     ' | sed "s/^version=.*/version=$version/" > "$work/install"
     [ -s "$work/install" ] || fail "the README has no commands for $system"
 
-    # shellcheck disable=SC2016
-    printf '#!/bin/sh\nfor url in "$@"; do :; done\ncp "%s/${url##*/}" .\n' "$what" > "$work/stand-ins/curl"
+    # Where release.yml puts the files.
+    repository=$(sed -n 's/^repository = "\(.*\)"$/\1/p' "$(dirname "$readme")/Cargo.toml")
+    cat > "$work/stand-ins/curl" << END
+#!/bin/sh
+for url in "\$@"; do :; done
+file=\${url##*/}
+if [ "\$url" != "$repository/releases/download/v$version/\$file" ]; then
+    echo "FAILED: a release has nothing at \$url" >&2
+    exit 1
+fi
+cp "$what/\$file" .
+END
     # A container has no sudo, and needs none.
     # shellcheck disable=SC2016
     command -v sudo > /dev/null || printf '#!/bin/sh\nexec "$@"\n' > "$work/stand-ins/sudo"

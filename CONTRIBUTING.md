@@ -20,7 +20,7 @@ CI has no live terminal program, no Rex, tmux or cmux, no Claude Code and no Cod
 
 The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. The README names it too.
 
-[Another workflow](.github/workflows/archives.yml) builds the archives of a release and installs them and the package on clean machines, with the oldest Rust. It runs for pull requests that touch the program, the README or the package. `tests/first_steps.sh` takes the commands out of the README's section "Install", so a command that does not work as written fails there. Run `sh tests/first_steps.sh program target/debug/buddy` to try the steps after the install yourself. It uses a temporary home.
+[Another workflow](.github/workflows/archives.yml) builds the archives of a release and installs them and the package on clean machines, with the oldest Rust. It runs for pull requests that touch the program, the README or the package. `tests/first_steps.sh` takes the commands out of the README's section "Install", so a command that does not work as written fails there. Run `sh tests/first_steps.sh program target/debug/buddy` to try the steps after the install yourself. It uses a temporary home. What to do at a release, and if its archives are missing, is in [decision 019](docs/decisions/019-archives-for-each-release.md#a-release-step-by-step).
 
 For changes to `claude-mod/`, run these with a current Claude Code. The tests take up to a minute and a half.
 

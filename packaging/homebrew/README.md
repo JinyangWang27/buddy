@@ -6,7 +6,7 @@
 
 ## After each release
 
-Wait until the release has its archives, then run this in a checkout of this repository. The second line writes into a checkout of the tap beside it.
+Wait until the run of "Release" is green, so that the release has its archives, then run this in a checkout of this repository. The second line writes into a checkout of the tap beside it.
 
 ```sh
 version=0.2.0
