@@ -18,7 +18,7 @@ It also sits above the prompt of Claude Code:
 
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
 - **Enter goes to the session**, in the terminal programs [Rex](https://www.superlogical.com/rex) and [cmux](https://cmux.com), and in [tmux](https://github.com/tmux/tmux/wiki), where nobody has tried it live yet. [Elsewhere](#where-it-works) the bottle tells you which session it is.
-- **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored).
+- **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
 
 **It is young.** The [changelog](CHANGELOG.md) says what each version brought, and [Tried live](docs/tried-live.md) what was seen working in real programs and what was not.
 
@@ -142,7 +142,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 
 - [Nothing happens?](docs/recovery.md#no-bottles-appear) goes through what can be wrong.
 - [Update](docs/recovery.md#update) the program and the mod.
-- [Remove everything](docs/recovery.md#remove-everything), in an order that leaves nothing behind in your agents.
+- [Remove everything](docs/recovery.md#remove-everything), beginning with the hooks in the settings of your agents.
 
 ## Where it works
 
