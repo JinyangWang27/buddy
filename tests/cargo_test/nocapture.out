@@ -30,4 +30,4 @@ All that failed:
 In unittests src/lib.rs (shop), rerun with --lib:
   FAILED tests::explodes | tests::in_a_thread | tests::is_cheap | tests::many_lines | tests::reads_a_number | tests::refuses_many | tests::refuses_none | tests::two_apples
 Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all
-FAILED: 1 passed, 8 failed, 1 ignored in 1 test binary. Above this: 32 lines, with the names of all and why all failed
+FAILED: 1 passed, 8 failed, 1 ignored in 1 test binary. Above this: 32 lines, with the names of all and why 7 of 8 failed

@@ -443,15 +443,17 @@ fn the_last_twenty_lines_hold_the_counts_and_the_names() {
         );
         assert_eq!(end[19], last);
     }
-    // One that failed alone has a long message and no list. Its name is at the end all the same.
-    let long: String = (0..40).map(|n| format!("printed {n}\n")).collect();
-    let (_, said, _) = text(failing(&[("a b", &format!("{long}\nError: {long}"))]).as_bytes());
-    let lines: Vec<_> = said.lines().collect();
-    assert!(lines.len() > 20, "{said}");
-    assert!(
-        lines[lines.len() - 20..].contains(&"  FAILED a b"),
-        "{said}"
-    );
+    // One that failed alone keeps its name there too, however long its message is.
+    for count in 0..=40 {
+        let long: String = (0..count).map(|n| format!("line {n}\n")).collect();
+        let run = failing(&[("a b", &format!("Error: {long}"))]);
+        let input = format!("{run}error: test failed, to rerun pass `--lib`\n");
+        let (_, said, _) = text(input.as_bytes());
+        let lines: Vec<_> = said.lines().collect();
+        let end = &lines[lines.len().saturating_sub(20)..];
+        let is_there = end.iter().any(|line| line.trim_start() == "FAILED a b");
+        assert!(is_there, "{count}: {said}");
+    }
     // Good news stays as short as it was.
     let (_, said, _) = text(expected("pass.txt").as_bytes());
     assert_eq!(said.lines().count(), 1);

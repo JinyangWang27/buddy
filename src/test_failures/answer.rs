@@ -33,7 +33,9 @@ pub(super) const BETWEEN: &str = " | ";
 /// Why tests failed.
 struct Why {
     lines: Vec<String>,
-    /// Failures with a reason.
+    /// Failures that are shown here, with or without a reason.
+    shown: usize,
+    /// Those of them with a reason. A crash can come before it.
     told: usize,
     /// The line that says how to see the rest, if anything is missing.
     command: Option<String>,
@@ -100,7 +102,7 @@ impl Report {
         let is_alone =
             failed == 1 && self.crashed.is_empty() && self.not_compiled.is_empty() && held == 1;
         let alone = is_alone.then(|| self.details(held, true, room));
-        let alone = alone.filter(|why| why.told == 1 && why.lines.len() <= SHORT);
+        let alone = alone.filter(|why| why.shown == 1 && why.lines.len() <= SHORT);
         let (names, listed) = if alone.is_some() {
             (Vec::new(), held)
         } else {
@@ -173,7 +175,14 @@ impl Report {
         };
         match failed {
             0 => {}
-            1 if told == 1 => text += ", with its name and why it failed",
+            1 if (told, listed) == (1, 1) => text += ", with its name and why it failed",
+            1 if listed == 1 => text += ", with its name, but not why it failed",
+            _ if told == 0 => {
+                text += &format!(
+                    ", with the names of {}, but not why they failed",
+                    all(listed)
+                );
+            }
             _ => {
                 text += &format!(
                     ", with the names of {} and why {} failed",
@@ -377,7 +386,11 @@ impl Report {
             }
         });
         Why {
-            told: shared.len(),
+            shown: shared.len(),
+            told: shared
+                .iter()
+                .filter(|part| failures[part.at].is_explained_by(&part.lines))
+                .count(),
             lines,
             command,
         }
@@ -528,6 +541,13 @@ impl Crash {
 }
 
 impl Failure {
+    /// Whether these lines say why it failed. Without a panic or an error, what else was printed is all there is,
+    /// such as the word of rustdoc that a doctest should have panicked.
+    fn is_explained_by(&self, lines: &[String]) -> bool {
+        let is_text = |line: &String| line.starts_with("    ");
+        !self.reason_lost && (!self.causes.is_empty() || lines.iter().any(is_text))
+    }
+
     fn text(&self, level: &Level) -> Vec<String> {
         let place = |cause: &Cause| {
             let place = cause.place.iter().map(|place| format!(" at {place}"));

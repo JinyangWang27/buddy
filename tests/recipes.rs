@@ -1246,6 +1246,10 @@ fn a_program_that_a_signal_ended_gives_no_result() {
     let (code, out, errors) = world.run(&shop);
     assert_eq!((code, out.as_str()), (7, ""), "{errors}");
     assert!(errors.contains("was ended by the signal 9"), "{errors}");
+    assert!(
+        errors.contains("Run it once more, or tell the user"),
+        "{errors}"
+    );
     // Such as a test binary, if the system killed cargo for lack of memory.
     write_script(
         &shop.join("tool"),

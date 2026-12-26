@@ -47,9 +47,7 @@ pub struct Approved {
 /// into a refusal, because an agent reads it.
 pub fn approved(id: &str) -> Result<Approved, Refusal> {
     if cfg!(not(unix)) {
-        return Err(Refusal::NotHere(format!(
-            "{NO_WINDOWS}. Run the command of the definition itself"
-        )));
+        return Err(Refusal::NotHere(format!("{NO_WINDOWS}. {TELL}")));
     }
     let repository = here().map_err(|e| {
         Refusal::NotHere(format!(

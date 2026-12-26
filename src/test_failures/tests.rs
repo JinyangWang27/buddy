@@ -1326,15 +1326,21 @@ fn check_end(report: &Report, lines: &[&str], told: usize, listed: usize) {
             format!("{n} of {failed}")
         }
     };
-    let ending = match failed {
-        0 => above,
-        1 if told == 1 => format!("{above}, with its name and why it failed"),
+    let why = match (failed, told) {
+        (0, _) => String::new(),
+        (1, 1) => ", with its name and why it failed".into(),
+        (1, _) if listed == 1 => ", with its name, but not why it failed".into(),
+        (_, 0) => format!(
+            ", with the names of {}, but not why they failed",
+            all(listed)
+        ),
         _ => format!(
-            "{above}, with the names of {} and why {} failed",
+            ", with the names of {} and why {} failed",
             all(listed),
             all(told)
         ),
     };
+    let ending = above + &why;
     assert!(
         last.starts_with(&what) && last.ends_with(&format!(". {ending}")),
         "{last}"
@@ -1413,6 +1419,7 @@ fn check_text(report: &Report) -> Room {
         .filter(|(_, line)| line.starts_with("FAILED "));
     let starts: Vec<usize> = starts.map(|(at, _)| at).collect();
     let mut is_all = listed == starts.len();
+    let mut told = 0;
     let mut failures = report.failures.iter();
     for at in &starts {
         // In the same order, but one with a long name can be missing in between.
@@ -1425,6 +1432,11 @@ fn check_text(report: &Report) -> Room {
         let block: Vec<_> = block
             .take_while(|line| line.is_empty() || line.starts_with(' '))
             .collect();
+        // Its place or any text of it, unless it says itself that there is none.
+        let has_text = block.iter().any(|line| line.starts_with("    "));
+        let is_lost = block.contains(&"    the binary crashed before it printed why");
+        let has_place = lines[*at].contains(" at ");
+        told += usize::from(!is_lost && (has_text || has_place));
         let held = failure.causes.iter().flat_map(|cause| {
             let message = &cause.message;
             message.start.iter().chain(&message.end)
@@ -1485,7 +1497,7 @@ fn check_text(report: &Report) -> Room {
     let has_command = text.contains("\nTo see all of a test, run it without the pipe");
     assert_eq!(has_command, !is_all && listed > 0, "{text}");
 
-    check_end(report, &lines, starts.len(), listed);
+    check_end(report, &lines, told, listed);
 
     let crashed = lines
         .iter()
@@ -1644,4 +1656,25 @@ fn the_text_of_any_number_of_failures_fits_and_counts_what_is_missing() {
     });
     assert_eq!(runs, 300 * 5 * 2);
     println!("{runs} answers, the largest with {largest} bytes");
+}
+
+/// The last line must not promise what is not there: one failure, and no room for its reason beside the crashes.
+#[test]
+fn a_reason_that_found_no_room_is_not_promised() {
+    let long = "漢".repeat(300);
+    let crash: String = (0..10).map(|n| format!("{n}{long}\n")).collect();
+    let crash = format!("{crash}error: test failed, to rerun pass `--lib`\n").repeat(20);
+    let input = format!(
+        "\nrunning 1 test\ntest {long} ... FAILED\n\nfailures:\n\n---- {long} stdout ----\n\
+         thread 'other{long}' (1) panicked at {long}:1:1:\nboom\n\n\nfailures:\n    {long}\n\n\
+         test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n{crash}"
+    );
+    let report = read(input.as_bytes()).unwrap();
+    let room = check_text(&report);
+    assert_eq!((room.listed, room.in_full), (1, 0));
+    assert!(
+        report
+            .text()
+            .ends_with(", with its name, but not why it failed")
+    );
 }

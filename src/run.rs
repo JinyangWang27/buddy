@@ -170,7 +170,8 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
         End::Code(code) => code,
         End::Signal(signal) => {
             let text = format!(
-                "the program of {id} was ended by the signal {signal}, so it gave no result"
+                "the program of {id} was ended by the signal {signal}, so it gave no result. Run it once more, or tell \
+                 the user"
             );
             return Err(Failure::new(ENDED_BY_SIGNAL, text));
         }
