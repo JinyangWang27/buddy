@@ -44,9 +44,13 @@ fn buddy(args: &[&str], input: &[u8]) -> (i32, String, String) {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    // It may give up before it has read everything.
-    let _ = child.stdin.take().unwrap().write_all(input);
+    // It can end before it has read everything, if its arguments are wrong.
+    let written = child.stdin.take().unwrap().write_all(input);
     let output = child.wait_with_output().unwrap();
+    if args.starts_with(&["run", "test-failures"]) {
+        // Else cargo would end with an error of its own.
+        written.unwrap();
+    }
     let count = |dir: &Path| fs::read_dir(dir).unwrap().count();
     assert_eq!((count(dir.path()), count(&nothing)), (2, 0), "wrote files");
     assert_eq!(fs::read_to_string(file).unwrap(), "kept");
@@ -279,6 +283,9 @@ fn an_input_beyond_the_limit_is_refused() {
     assert!(refused(&input).contains("larger than 8 MiB"));
     input.pop();
     assert_eq!(text(&input).0, 0);
+    // It reads the rest, so that the exit code of cargo stays true.
+    input.resize(20 * 1024 * 1024, b'\n');
+    assert!(refused(&input).contains("${PIPESTATUS[0]}"));
 }
 
 #[test]
@@ -617,6 +624,64 @@ fn a_binary_without_its_header_is_not_the_one_before() {
     }
 }
 
+/// The reason fits what is in the way, and says how to know the result without another run.
+#[test]
+fn a_refusal_says_what_is_in_the_way() {
+    let header =
+        "     Running tests/a.rs (target/debug/deps/a-0123456789abcdef)\n\nrunning 2 tests\n";
+    let results = "test a ... ok\ntest b ... ok\n";
+    let ok = "\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
+    let good = format!("{header}{results}{ok}");
+    let built = "    Finished `test` profile\n";
+    let long = "x".repeat(400);
+    for (input, reason) in [
+        (
+            good.replace(header, &format!("{header}hello\n")),
+            "a test or a program it started probably wrote this among the results: hello.",
+        ),
+        (
+            good.replace(header, &format!("{header}it failed\u{7}\n")),
+            "probably wrote this among the results: it failed?.",
+        ),
+        (
+            good.replace(header, &format!("{header}{long}\n")),
+            "xxx… (100 more characters).",
+        ),
+        (
+            good.replace(results, "test a ... ok\ntest b ... ok <0.001s>\n"),
+            "in a form that a good run does not have: test b ... ok <0.001s>.",
+        ),
+        (
+            good.replace(header, "\nrunning 2 tests\n"),
+            "as with `-q` or without `2>&1`: running 2 tests.",
+        ),
+        (
+            format!("{built}{good}{built}{good}"),
+            "it reads only one at a time:     Finished `test` profile.",
+        ),
+        (
+            format!("Error: x\n{built}{good}"),
+            "in the messages of the build and could tell of an error: Error: x.",
+        ),
+        (
+            good.trim_end().into(),
+            "the last line has no end, so the output was cut off.",
+        ),
+        (
+            good.replace("test b ... ok\n", ""),
+            "do not add up to a whole run",
+        ),
+    ] {
+        let errors = refused(input.as_bytes());
+        assert!(errors.contains(reason), "{reason}: {errors}");
+        assert!(
+            errors.contains("${PIPESTATUS[0]}") && errors.contains("${pipestatus[1]}"),
+            "{errors}"
+        );
+        assert_eq!(errors.lines().count(), 1, "{errors}");
+    }
+}
+
 /// Without a summary, only the lines of the results tell what failed. Something can be mixed into them.
 #[test]
 fn a_failure_before_a_crash_is_never_left_out() {
@@ -859,7 +924,7 @@ fn everything_from_the_input_is_cleaned() {
         ("a command", format!("    Finished x\n     Running `target/a@-0`\n{run}{failed}")),
         ("doctests", format!("   Doc-tests a@\n{run}{doc_failed}")),
         ("a reason", format!("{run}{failed}\nCaused by:\n  process didn't exit successfully: `x` (a@)\n")),
-        ("the test that ran", format!("{run}test a@ ... {failed}")),
+        ("the test that ran", format!("\nrunning 1 test\ntest a@ ... {failed}")),
         ("a full stack", format!("{run}thread 'a@' (1) has overflowed its stack\n{failed}")),
         ("last words", format!("{run}a@\n{failed}")),
         ("last words outside", format!("a@\n{failed}")),
@@ -971,10 +1036,6 @@ fn what_a_passed_test_printed_is_never_trusted() {
         );
         refused(input.as_bytes());
     }
-    assert!(
-        refused(format!("{header}hello\n{results}{ok}").as_bytes())
-            .contains("does not have this line there: hello. Use `cargo test 2>&1`")
-    );
     // A test wrote the heading itself and crashed.
     let crash = format!(
         "{header}test a ... ok\nsuccesses:\nerror: test failed, to rerun pass `--test a`\n"

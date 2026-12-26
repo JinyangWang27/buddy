@@ -6,7 +6,7 @@
 
 /// Pieces of what cargo, rustc, libtest and Rust write when something went wrong, in small letters. They are
 /// short, so that a line that was cut or mixed with another one still holds one of them.
-pub(super) const MARKERS: [&str; 11] = [
+const MARKERS: [&str; 11] = [
     "failed",
     "failure",
     "error:",
@@ -26,12 +26,11 @@ const IN_PATHS: [&str; 5] = ["error:", "error[", "signal:", "failed:", "failures
 
 /// What is searched in the reason for which a test is ignored. That is a sentence of its author, and libtest
 /// ends the line right after it.
-pub(super) const IN_REASONS: [&str; 5] =
-    ["error:", "error[", "to rerun pass", "signal:", "caused by"];
+const IN_REASONS: [&str; 5] = ["error:", "error[", "to rerun pass", "signal:", "caused by"];
 
 /// What is searched before cargo says that the build is finished. Warnings quote any code there, and no test
 /// has run yet. An error of the build is also at the start of its line.
-pub(super) const IN_BUILD: [&str; 7] = [
+const IN_BUILD: [&str; 7] = [
     "to rerun pass",
     "could not compile",
     "exit successfully",
@@ -154,7 +153,6 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
     // The output may begin after the build.
     let has_build = text.lines().any(is_built);
     let mut next = if has_build { Next::Build } else { Next::Start };
-    let mut runs = 0_usize;
     let mut is_doc = false;
     // Announced, passed and ignored in this run.
     let (mut tests, mut passed, mut ignored) = (0_u64, 0_u64, 0_u64);
@@ -188,7 +186,6 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                     if counts != [passed, ignored, 0] || passed + ignored != tests {
                         return Err(doubt(Why::Unfinished, line));
                     }
-                    runs += 1;
                     if is_doc {
                         Next::MoreDoctests
                     } else {
@@ -207,7 +204,8 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
             _ => return Err(doubt(who_wrote(line), line)),
         };
     }
-    if runs > 0 && matches!(next, Next::Header | Next::MoreDoctests) {
+    // Both come only after a summary, so at least one binary ran.
+    if matches!(next, Next::Header | Next::MoreDoctests) {
         Ok(())
     } else {
         Err(doubt(Why::Unfinished, ""))

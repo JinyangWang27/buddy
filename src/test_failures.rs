@@ -151,7 +151,7 @@ impl fmt::Display for Problem {
 }
 
 /// Cargo knows how it ended, and the shell too, until the next command.
-const WAY_OUT: &str = ". The exit code of cargo tells, without another run: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe";
+pub const WAY_OUT: &str = ". The exit code of cargo tells, without another run: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe";
 
 const LISTED: &str = "these tests were only listed, as with `--list`, and none of them ran";
 const BUILT: &str = "these tests were only built, as with `--no-run`, and none of them ran";

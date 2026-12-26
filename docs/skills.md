@@ -39,7 +39,7 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 - **`cargo test -- --list` and `--no-run`** are refused, because no test ran.
 - **`cargo nextest`** was not tried. Its output can hold whole blocks of libtest. It is refused if one of its first lines is there, `Nextest run ID …` or `Starting 3 tests across 2 binaries`. These are written from memory. Without them, it may be misread.
 - The JSON output of libtest is refused.
-- At most 8 MiB. More is an error, because the end of the input decides. The worst inputs of that size that were tried took below 1 second and 150 MB on a Mac with an Apple M6.
+- At most 8 MiB. More is refused, because the end of the input decides. The rest is still read and thrown away, so that cargo can end as it would without the pipe. The worst inputs of that size that were tried took below 1 second and 150 MB on a Mac with an Apple M6.
 
 `pytest` is the second format, and comes later. A measurement holds only for the format that was measured.
 
@@ -47,15 +47,29 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 
 **That a run passed has to be proven.** Finding no failure is not enough. The whole output has to pass two gates, which know nothing of how the skill looks for failures. If one of them does not let it through, there is no answer.
 
-1. **No trace of a failure.** The last line has an end, and no line holds one of these pieces, in small or capital letters: `failed`, `failure`, `error:`, `error[`, `panicked`, `caused by`, `signal:`, `exit successfully`, `to rerun pass`, `aborting`, `overflowed its stack`. They are short, so that a line that was cut or mixed with another one still holds one. Two forms are allowed, and only if the rest of the line fits exactly: a summary with `0 failed`, and the name of a test that is `ok` or `ignored`.
-2. **Only known lines.** After cargo's line `Finished`, every line must be one of these, in this order: the header of a binary or of doctests, `running 3 tests`, a result for each test, and the summary. Its numbers must be those of the results. Empty lines, the notice after 60 seconds, the command with `-v` and the time of the doctests are known too. The last line must be a summary or that time.
+1. **No trace of a failure.** The last line has an end, and no line holds one of these pieces, in small or capital letters: `failed`, `failure`, `error:`, `error[`, `panicked`, `caused by`, `signal:`, `exit successfully`, `to rerun pass`, `aborting`, `overflowed its stack`. They are short, so that a line that was cut or mixed with another one still holds one. A few places are searched for less, as the table below says.
+2. **Only known lines.** After cargo's line `Finished`, every line must be one of these, in this order: the header of a binary or of doctests, `running 3 tests`, a result for each test, and the summary. Its numbers must be those of the results. Empty lines, the notice after 60 seconds, the command with `-v` and the time of the doctests are known too. So are cargo's two lines about code that a future version of Rust will reject, right after `Finished`. The last line must be a summary or the time of the doctests.
 
-So some good runs get no answer, and stderr shows the line that is in the way:
+**Where a word of failure is let through.** Each place has an exact form, and a line that differs from it is searched in full.
 
-- A test, or a process it started, wrote something that libtest does not capture. `--nocapture`, `--show-output` and `-q` do the same.
-- One of the pieces stands in a warning of rustc, in the name of a package or of a file with tests, or in the reason for which a test is ignored.
-- The output is that of several `cargo test` one after the other, or cargo wrote a note between the build and the tests.
-- A test has a result with a time or a measurement, as with the options of nightly Rust.
+| Place | What is still searched there | Why no failure can hide in it |
+| --- | --- | --- |
+| A summary with `0 failed` | Nothing | All the rest of the line is fixed or a number |
+| The name of a test that is `ok` or `ignored`, and the file of a doctest | Nothing, but a name is only a path of Rust, and a file has no space, `:` or `[` | Each piece with a space, `:` or `[` breaks that form |
+| What a doctest belongs to, such as `Foo<T>::get` | Every piece | It can be any text, so nothing is let through |
+| The reason of an ignored test | `error:`, `error[`, `to rerun pass`, `signal:`, `caused by` | Cargo's own lines hold one of them. A result of another test that got into it is missing in the numbers. |
+| The header of a binary, if neither of its paths has a space | `error:`, `error[`, `signal:`, `failed:`, `failures:` | Every line about a failure has spaces |
+| Everything before cargo's line `Finished` | A line that begins with `error`, and `to rerun pass`, `could not compile`, `exit successfully`, `target failed:`, `targets failed:`, `... failed`, `test result:` | No test has run yet. An earlier run in the same input is known by these pieces, and the second gate refuses its lines there. |
+
+**Some good runs still get no answer**, and stderr says what is in the way:
+
+- **A test, or a process it started, wrote something that libtest does not capture**, also with `--nocapture`. Such text could hide or fake a result. `--show-output` repeats what the tests printed, which has the same effect.
+- **`-q` or no `2>&1`.** Nothing then shows which binaries ran and what cargo said.
+- **A binary with a harness of its own.** Nobody knows what its lines mean.
+- **Several `cargo test` in one pipe.** The end of the first could be missing.
+- **A word of failure in a place that is not in the table**: the command that `-v` shows, a path with a space, the name of a crate with doctests such as `failure`, a doctest of something like `Failed<T>`, or a package that cargo names in its note about a future version of Rust.
+- **Any other note of cargo between the build and the tests.**
+- **A result with a time or a measurement**, as with the options of nightly Rust.
 
 **That a run failed** is said if a test has the result `FAILED` and the summary fits, if something did not compile, or if one of these lines of cargo is there, also with other text before it:
 
@@ -73,7 +87,15 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 | 2 | No answer: the input is empty, not recognized, cut off, too large or cannot be read. The reason is on stderr and stdout is empty. If tests had failed by then, stderr names up to 20. |
 
 - Other commands of Buddy end with 1 when they fail. Here that would look like a failed test. Wrong arguments and an unknown skill also end with 2, as in every command, because there is no answer then either. An unknown skill is answered with the list of those that exist.
-- **On exit code 2**, read stderr. Then run the tests again without the pipe.
+- **On exit code 2**, the exit code of cargo tells whether the tests passed, without a second run. Every refusal says so. Read it right after the pipe, because the next command replaces it. To see what failed, run the tests again without the pipe.
+
+  ```sh
+  cargo test 2>&1 | buddy run test-failures
+  echo "${PIPESTATUS[0]}"  # bash
+  echo "${pipestatus[1]}"  # zsh, instead of the line for bash
+  ```
+
+- **`pipefail` alone does not tell the two apart.** The shell then shows the code of the last command that failed. That is the 2 of Buddy after a refusal, for a good run and for a failed one.
 - In a pipe, the exit code is that of the skill, and that of `cargo test` is lost without `pipefail`. So the result says what the output shows, and never more.
 
 **A failed run can still be told as passed only if the input holds no trace of the failure at all.** No other case is known. These are the ways to get there:
@@ -84,7 +106,7 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 
 `pipefail` helps with the first two, if cargo itself ends with an error, and not with the last.
 
-The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run. Only the first two ways above may then be told as passed, and no failure may be told of another binary.
+The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run, except where the table above lets it through. Each rule of the two gates also has an input of its own. Only the first two ways above may then be told as passed, and no failure may be told of another binary.
 
 ### The answer as text
 
@@ -111,8 +133,10 @@ FAILED tests::in_a_thread at src/lib.rs:71:38 in thread cashier
 - With `-q`, cargo does not name the binaries. The heading is then `In the binary of --lib:`, or `In a binary that cargo did not name:` without that line of cargo.
 - **`Cargo stopped at the first binary that failed, so others may not have run`** is the last line without `--no-fail-fast`.
 - A binary that cargo calls failed without a failed test to explain it is `CRASHED`, with the reason that cargo gives, the last lines before the end, and the number of tests without a result. If text of the tests got between the results, that number is not known, and the answer says so. The counts then hold only the results that were recognized.
-- **The test that crashed** is known with `--test-threads=1`, and always if its stack was full, because Rust names the thread then. Else the last lines may tell.
-- A test that failed before the crash is listed, with `the binary crashed before it printed why` if its message is missing.
+- **The test that crashed** is named only if that is sure: its stack was full, because Rust names the thread then, or only one test could run. That is so if the run has one test, or if the command that cargo shows under `Caused by:` holds `--test-threads=1`. Cargo shows none if the exit code was 101. With several threads, libtest writes the name and the result of a test one after the other, so the last name can be that of a test that had just ended.
+- A test that failed before the crash is listed, with `the binary crashed before it printed why` if its message is missing. Its line may be mixed with text of a test, as in `noise test a ... FAILED`. If the name cannot be told from such a line, there is no answer. With `-q`, text right before the name, without a space, is taken for a part of it.
+- If cargo counts more failed targets than its list or the output shows, each of the others is a `CRASHED` too.
+- A doctest that ended without a panic has the line of rustdoc as its message, such as `Test executable failed (exit status: 3).`
 - **The place of a failed doctest** is what rustdoc says, and it can be off by some lines. The line in the name of the doctest is where its block begins. In edition 2024, rustdoc puts doctests together into a temporary file. A place in that file is left out, because the file is gone.
 
 A run that did not compile gives each error once, although cargo reports it for the crate and for its tests:
@@ -227,6 +251,8 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `verbose_pass` | The same with `-v` | 3209 | 77 | 357 | 802 → 19 |
 | `nothing_ran` | A filter that no test fits | 536 | 77 | 357 | 134 → 19 |
 | `slow` | A test that takes over 60 seconds | 545 | 75 | 357 | 136 → 19 |
+| `awkward` | A good run with words of failure in names, a warning and a reason | 1487 | 77 | 357 | 372 → 19 |
+| `future_rust` | A good run with cargo's note about a future version of Rust | 1920 | 75 | 357 | 480 → 19 |
 | `failures` | 11 failures of many kinds in 3 test binaries and doctests | 4517 | 1874 | 3765 | 1129 → 468 |
 | `color` | The same with colors | 5169 | 1874 | 3765 | 1292 → 468 |
 | `verbose` | The same with `-v` | 7557 | 1835 | 3565 | 1889 → 459 |
@@ -243,6 +269,10 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `crash` | A test that aborts the process | 1089 | 205 | 509 | 272 → 51 |
 | `crash_one_thread` | The same with `--test-threads=1` | 511 | 276 | 515 | 128 → 69 |
 | `crash_quiet` | The same with `-q` | 620 | 164 | 497 | 155 → 41 |
+| `noisy_crash` | A failure behind other text, and then a crash | 549 | 330 | 679 | 137 → 82 |
+| `noisy_crash_quiet` | The same with `-q` | 296 | 322 | 630 | 74 → 80 |
+| `doctest_exit` | Doctests that end their process | 1045 | 460 | 1099 | 261 → 115 |
+| `verbose_filter` | `-v` and a filter with a hyphen | 2052 | 284 | 612 | 513 → 71 |
 | `stack_overflow` | A failure, and then a test that fills the stack | 615 | 480 | 787 | 154 → 120 |
 | `own_harness` | A binary with a harness of its own that panics | 649 | 364 | 585 | 162 → 91 |
 | `own_harness_verbose` | The same with `-v` | 2613 | 349 | 570 | 653 → 87 |

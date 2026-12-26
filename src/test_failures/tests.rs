@@ -6,9 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 
-use super::gates::{
-    IN_BUILD, IN_REASONS, MARKERS as SEARCHED, Why, no_trace_of_failure, only_known_lines,
-};
+use super::gates::{Doubt, Why, check, no_trace_of_failure, only_known_lines};
 use super::{Report, read};
 
 /// What cargo, libtest and Rust write when something failed.
@@ -396,13 +394,48 @@ fn changed(from: &str, to: &str) -> String {
     GOOD.replacen(from, to, 1)
 }
 
+#[test]
+fn both_gates_have_to_agree() {
+    assert_eq!(check(GOOD), Ok(()));
+    // Only the first one refuses this, and only the second one that.
+    let failed = changed("old v0.1.0", "failed v0.1.0");
+    assert_eq!(only_known_lines(&failed), Ok(()));
+    assert!(check(&failed).is_err());
+    let written = changed(
+        "test a::it_failed ... ok",
+        "hello\ntest a::it_failed ... ok",
+    );
+    assert_eq!(no_trace_of_failure(&written), Ok(()));
+    let line = "hello";
+    assert_eq!(
+        check(&written),
+        Err(Doubt {
+            why: Why::Written,
+            line
+        })
+    );
+}
+
 /// Each rule of the first gate alone. The second one and the parser do not get to see these.
 #[test]
 fn the_first_gate_finds_each_trace() {
     let why = |text: &str| no_trace_of_failure(text).map_err(|doubt| doubt.why);
     assert_eq!(why(GOOD), Ok(()));
     assert_eq!(why(GOOD.trim_end()), Err(Why::CutOff));
-    for marker in SEARCHED {
+    // Written out here, so that a piece that goes missing there is noticed.
+    for marker in [
+        "failed",
+        "failure",
+        "error:",
+        "error[",
+        "panicked",
+        "caused by",
+        "signal:",
+        "exit successfully",
+        "to rerun pass",
+        "aborting",
+        "overflowed its stack",
+    ] {
         for marker in [marker.to_owned(), marker.to_uppercase()] {
             let written = changed(
                 "\nrunning 0 tests",
@@ -415,11 +448,19 @@ fn the_first_gate_finds_each_trace() {
             assert!(why(&summary).is_err(), "{marker}");
         }
     }
-    for marker in IN_REASONS {
+    for marker in ["error:", "error[", "to rerun pass", "signal:", "caused by"] {
         let reason = changed("the server failed", &format!("the {marker} server"));
         assert_eq!(why(&reason), Err(Why::Odd), "{marker}");
     }
-    for marker in IN_BUILD {
+    for marker in [
+        "to rerun pass",
+        "could not compile",
+        "exit successfully",
+        "target failed:",
+        "targets failed:",
+        "... FAILED",
+        "test result:",
+    ] {
         let build = changed("unused variable", &format!("unused {marker} variable"));
         assert_eq!(why(&build), Err(Why::Build), "{marker}");
     }
@@ -482,6 +523,7 @@ fn the_second_gate_knows_each_line() {
     let doctests = "   Doc-tests x\n";
     let rustdoc = "   Doc-tests x\n     Running `rustdoc --test`\n";
     assert_eq!(why(&changed(doctests, rustdoc)), Ok(()));
+    assert_eq!(why(&changed("unused variable", "it is Finished")), Ok(()));
     let named =
         "     Running tests/failed_login.rs (target/debug/deps/failed_login-0123456789abcdef)\n";
     assert_eq!(why(&changed(named, "     Running `target/x-0`\n")), Ok(()));
@@ -633,6 +675,32 @@ fn the_second_gate_knows_each_line() {
             Why::Written,
         ),
         // The form of the lines.
+        (
+            "a header with only an end",
+            changed(named, "     Running tests/failed_login.rs)\n"),
+            Why::Odd,
+        ),
+        ("no crate", changed(doctests, "   Doc-tests \n"), Why::Odd),
+        (
+            "a reason without a comma",
+            changed("ignored, the", "ignored the"),
+            Why::Odd,
+        ),
+        (
+            "text before a summary",
+            changed(summary, &format!("hello {summary}")),
+            Why::Written,
+        ),
+        (
+            "text for seconds",
+            changed(summary, &summary.replace("0.00s", "x.00s")),
+            Why::Odd,
+        ),
+        (
+            "text for a part of them",
+            changed(summary, &summary.replace("0.00s", "0.xs")),
+            Why::Odd,
+        ),
         (
             "a header without its end",
             changed(

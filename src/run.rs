@@ -48,9 +48,12 @@ fn input() -> io::Result<Vec<u8>> {
     let read = stdin.read_to_end(&mut input);
     read.map_err(|e| io::Error::new(e.kind(), format!("cannot read the input: {e}")))?;
     if input.len() as u64 > LARGEST_INPUT {
+        // Else cargo could not write the rest, and would end with an error that is none of the tests.
+        let _ = io::copy(&mut stdin.into_inner(), &mut io::sink());
         let text = format!(
-            "the input is larger than {} MiB, so its end is not known",
-            LARGEST_INPUT >> 20
+            "the input is larger than {} MiB, and it reads no more than that{}",
+            LARGEST_INPUT >> 20,
+            test_failures::WAY_OUT
         );
         return Err(io::Error::other(text));
     }
