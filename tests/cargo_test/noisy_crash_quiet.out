@@ -1,0 +1,7 @@
+0 passed, 1 failed, 0 ignored in 1 test binary, 1 crashed
+In the binary of --lib:
+FAILED a_is_wrong
+    the binary crashed before it printed why
+CRASHED signal: 6, SIGABRT: process abort signal
+    how many tests have no result is not known
+Cargo stopped at the first binary that failed, so others may not have run
