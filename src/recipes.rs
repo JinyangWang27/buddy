@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use crate::events::clean;
 use crate::program::{can_run, on_path};
-use crate::recipe::{self, Approval, Approvals, LONGEST, Recipe, Reducer, quoted};
+use crate::recipe::{
+    self, Approval, Approvals, Found, LONGEST, Recipe, Reducer, quoted, shortened,
+};
 use crate::repository::Repository;
 use crate::stdio;
 use crate::store::Store;
@@ -16,6 +18,8 @@ use crate::store::Store;
 const FOLDER: [&str; 2] = [".buddy", "skills"];
 /// Files of that folder that are looked at.
 const MOST_FILES: usize = 1000;
+/// Of the terminal for which the question is laid out, with 24 lines.
+const COLUMNS: usize = 80;
 const NO_WINDOWS: &str = "recipes do not work on Windows yet";
 
 /// Why a recipe does not run. Nothing was started.
@@ -78,11 +82,21 @@ pub fn approved(id: &str) -> Result<Approved, Refusal> {
         (None, true) => in_repository(&repository, &recipe.command[0]).map_err(|e| {
             Refusal::NoProgram(format!("the program of {id} cannot be started: {e}"))
         })?,
-        (Some(path), false) => {
-            let path = PathBuf::from(path);
-            if !path.is_absolute() || !can_run(&path) {
+        (Some(found), false) => {
+            let path = PathBuf::from(&found.path);
+            let target = fs::canonicalize(&path);
+            if !path.is_absolute() || target.is_err() || !can_run(&path) {
                 return Err(Refusal::NoProgram(format!(
                     "the program of {id} is no longer where it was when the recipe was learned, at {}. {how}",
+                    clean(&path.display().to_string())
+                )));
+            }
+            // Also if a worktree was added since, where it is.
+            if target.is_ok_and(|target| {
+                target != Path::new(&found.leads_to) || repository.holds(&target)
+            }) {
+                return Err(Refusal::Changed(format!(
+                    "the program of {id} leads to another file than when the recipe was learned, at {}. {how}",
                     clean(&path.display().to_string())
                 )));
             }
@@ -144,8 +158,11 @@ pub fn learn(id: &str) -> io::Result<()> {
         text += "It was learned here before, as:\n";
         text += &match recipe::parse(id, &old.definition) {
             Ok(recipe) => {
-                let program = old.program.as_deref().unwrap_or(&recipe.command[0]);
-                shown(&recipe, &quoted(program))
+                let program = match &old.program {
+                    Some(found) => led(&found.path, &found.leads_to),
+                    None => quoted(&recipe.command[0]),
+                };
+                shown(&recipe, &program)
             }
             Err(_) => "  something that this version of Buddy does not understand\n".into(),
         };
@@ -153,22 +170,36 @@ pub fn learn(id: &str) -> io::Result<()> {
     }
     let path = |path: &Path| clean(&path.display().to_string());
     let target = fs::canonicalize(&program)?;
-    let mut place = quoted(&program.to_string_lossy());
-    if target != program {
-        place += &format!(", which leads to {}", quoted(&target.to_string_lossy()));
-    }
+    let place = led(&program.to_string_lossy(), &target.to_string_lossy());
     text += &shown(&recipe, &place);
     text += &format!(
-        "\nRepository  {}\nWork tree   {}\nDefinition  {}\n\n\
-         If you agree, `buddy run {id}` starts this program in this repository and its worktrees, whenever you or an \
-         agent calls it, with all your rights and the environment of the caller, and without asking again. What the \
-         program does depends on the code that is there that day. Nothing keeps it inside the repository. A changed \
-         definition asks again.",
+        "Repository  {}\nWork tree   {}\nDefinition  {}\n",
         path(&repository.common),
         path(&repository.root),
         file.display(),
     );
     stdio::say(&text)?;
+    // The rest fits on one screen with the question, whatever the definition holds. All of it is above.
+    let lines: usize = text
+        .lines()
+        .map(|line| line.chars().count().max(1).div_ceil(COLUMNS))
+        .sum();
+    let arguments = match recipe.command.len() - 1 {
+        0 => "none".into(),
+        n => format!("{n}, all shown above. Scroll up if you do not see {lines} lines there"),
+    };
+    let short = |text: &str| shortened(text, 2 * COLUMNS - 50);
+    stdio::say(&format!(
+        "In short:\nProgram     {}\nLeads to    {}\nArguments   {arguments}\nRepository  {}\n\n\
+         If you agree, `buddy run {id}` starts this program in this repository and its\n\
+         worktrees, whenever you or an agent calls it, with all your rights and the\n\
+         environment of the caller, and without asking again. What the program does\n\
+         depends on the code that is there that day. Nothing keeps it inside the\n\
+         repository. A changed definition asks again.",
+        short(&quoted(&program.to_string_lossy())),
+        short(&quoted(&target.to_string_lossy())),
+        short(&path(&repository.common)),
+    ))?;
     if !stdio::confirm(&format!("Teach {id}?"))? {
         return stdio::say("Nothing was learned.");
     }
@@ -380,33 +411,38 @@ fn open_no_link(path: &Path) -> io::Result<File> {
 }
 
 /// Finds the program of a recipe that is about to be learned: where it is, and what the approval keeps of that.
-fn resolve(repository: &Repository, name: &str) -> Result<(PathBuf, Option<String>), String> {
+fn resolve(repository: &Repository, name: &str) -> Result<(PathBuf, Option<Found>), String> {
     if name.contains('/') {
         return in_repository(repository, name).map(|path| (path, None));
     }
     let path =
         on_path(name).ok_or_else(|| format!("the program {} is not on your PATH", quoted(name)))?;
-    let folder = path
-        .parent()
-        .and_then(|folder| fs::canonicalize(folder).ok());
-    // It would be that of this work tree, also in the others.
-    if folder.is_none_or(|folder| repository.holds(&folder)) {
+    let real = |path: &Path| fs::canonicalize(path).map_err(|e| e.to_string());
+    let target = real(&path)?;
+    let folder = real(path.parent().unwrap_or(&path))?;
+    // It would be that of one work tree, also in the others.
+    if repository.holds(&folder) || repository.holds(&target) {
         return Err(format!(
             "your PATH leads into the repository for the program {}. Name it by its path from the root instead, \
              such as \"./bin/tool\"",
             quoted(name)
         ));
     }
-    let pinned = path
-        .to_str()
-        .ok_or("the path of the program is no valid UTF-8, so it cannot be remembered")?;
-    let pinned = pinned.to_owned();
-    Ok((path, Some(pinned)))
+    let text = |path: &Path| {
+        let text = path.to_str().map(str::to_owned);
+        text.ok_or("the path of the program is no valid UTF-8, so it cannot be remembered")
+    };
+    let found = Found {
+        path: text(&path)?,
+        leads_to: text(&target)?,
+    };
+    Ok((path, Some(found)))
 }
 
 /// A program that the definition names by its path from the root of the work tree.
 fn in_repository(repository: &Repository, name: &str) -> Result<PathBuf, String> {
-    let path = repository.root.join(name);
+    // Without `./`, so that it is shown as what it is.
+    let path: PathBuf = repository.root.join(name).components().collect();
     let real = fs::canonicalize(&path);
     if Path::new(name).is_absolute()
         || real
@@ -422,6 +458,15 @@ fn in_repository(repository: &Repository, name: &str) -> Result<PathBuf, String>
         ));
     }
     Ok(path)
+}
+
+/// A program and the file that it is, if it is a link or behind one.
+fn led(program: &str, target: &str) -> String {
+    if program == target {
+        quoted(program)
+    } else {
+        format!("{}, which leads to {}", quoted(program), quoted(target))
+    }
 }
 
 /// The command as it will be started, one argument in each line.

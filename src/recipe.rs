@@ -137,6 +137,33 @@ pub fn quoted(text: &str) -> String {
     shown + "\""
 }
 
+/// Cuts the middle out of a text that takes more than so many columns, and says how much is gone. Everything but
+/// ASCII counts as two columns, which is the most that a character takes.
+pub fn shortened(text: &str, columns: usize) -> String {
+    let width = |c: char| if c.is_ascii() { 1 } else { 2 };
+    if text.chars().map(width).sum::<usize>() <= columns {
+        return text.into();
+    }
+    let half = |characters: &mut dyn Iterator<Item = char>| {
+        let mut left = columns / 2;
+        let mut part = Vec::new();
+        for c in characters {
+            let Some(rest) = left.checked_sub(width(c)) else {
+                break;
+            };
+            left = rest;
+            part.push(c);
+        }
+        part
+    };
+    let start = half(&mut text.chars());
+    let end = half(&mut text.chars().rev());
+    let gone = text.chars().count() - start.len() - end.len();
+    let start: String = start.into_iter().collect();
+    let end: String = end.into_iter().rev().collect();
+    format!("{start} [{gone} characters left out] {end}")
+}
+
 /// The user's consent to one definition in one repository on this device.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -147,9 +174,18 @@ pub struct Approval {
     /// The definition as it was shown, whole. So it can be compared byte for byte, and shown again beside a new
     /// one.
     pub definition: String,
-    /// Where the program was found through `PATH`. `None` if the definition names it by its path in the
-    /// repository.
-    pub program: Option<String>,
+    /// The program that was found through `PATH`. `None` if the definition names it by its path in the repository.
+    pub program: Option<Found>,
+}
+
+/// A program outside the repository.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Found {
+    /// The absolute path that is started. Some programs look at the name under which they are.
+    pub path: String,
+    /// The file to which that path led, through all links.
+    pub leads_to: String,
 }
 
 /// All approvals of this device.
@@ -324,6 +360,13 @@ mod tests {
         ] {
             assert_eq!(quoted(text), shown);
         }
+    }
+
+    #[test]
+    fn a_shortened_text_says_how_much_is_gone() {
+        assert_eq!(shortened("abcdef", 6), "abcdef");
+        assert_eq!(shortened("abcdefg", 6), "abc [1 characters left out] efg");
+        assert_eq!(shortened("aééééé", 6), "aé [3 characters left out] é");
     }
 
     #[test]

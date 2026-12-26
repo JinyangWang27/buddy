@@ -335,14 +335,15 @@ fn the_question_shows_exactly_what_will_run() {
          Argument 4  \"c\\u{{430}}t\\u{{1b}}[2J\\u{{202e}}\\u{{a}}\"\n\
          Reducer     test-failures: picks the failures out of the output of `cargo test`\n\
          Time limit  60 seconds\n",
-        shop.join("./tool").display()
+        shop.join("tool").display()
     );
     assert!(shown.contains(&expected), "{shown}");
     for part in [
         format!("\nRepository  {}\n", shop.join(".git").display()),
         format!("\nWork tree   {}\n", shop.display()),
         "\nDefinition  .buddy/skills/unit-tests.json\n".into(),
-        "with all your rights and the environment of the caller".into(),
+        "with all your rights and the\nenvironment of the caller".into(),
+        "\nArguments   4, all shown above. ".into(),
         "\nTeach unit-tests? [y/N] ".into(),
     ] {
         assert!(shown.contains(&part), "{part}: {shown}");
@@ -384,6 +385,64 @@ fn one_changed_byte_needs_a_new_approval() {
     }
     world.define(&shop, "unit-tests", &good);
     assert_eq!(world.run(&shop).0, 0);
+}
+
+/// Rows of a terminal with 80 columns.
+fn rows(text: &str) -> usize {
+    let rows = |line: &str| line.chars().count().max(1).div_ceil(80);
+    text.split('\n').map(rows).sum()
+}
+
+/// Nobody may agree to something whose program they did not see, because its arguments pushed it away.
+#[test]
+fn the_question_and_what_it_is_about_fit_on_one_screen() {
+    let world = World::new();
+    let id = format!("a{}", "b".repeat(39));
+    let deep = (0..4).fold(world.path.clone(), |path, _| path.join("deep".repeat(30)));
+    fs::create_dir_all(&deep).unwrap();
+    let shop = world.repository(
+        deep.join("shop")
+            .strip_prefix(&world.path)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+    );
+    // The path of the program is long, and it leads to another long one.
+    fs::rename(shop.join("tool"), shop.join("x".repeat(200))).unwrap();
+    let link = "y".repeat(200);
+    symlink("x".repeat(200), shop.join(&link)).unwrap();
+    let mut command = vec![format!("./{link}")];
+    command.extend((1..100).map(|n| format!("argument {n} {}", "é".repeat(5))));
+    let command: Vec<&str> = command.iter().map(String::as_str).collect();
+    world.define(&shop, &id, &definition(&id, &command));
+    let (code, shown) = world.ask(&shop, &["learn", &id], "n\n");
+    assert_eq!(code, 0, "{shown}");
+    let (above, question) = shown.split_once("In short:\n").unwrap();
+    let (question, _) = question.split_once("[y/N] ").unwrap();
+    let question = format!("In short:\n{question}[y/N] ");
+    assert!(
+        rows(&question) <= 24,
+        "{} rows: {question}",
+        rows(&question)
+    );
+    for part in [
+        "Program     \"",
+        "Arguments   99, all shown above",
+        "characters left out] ",
+    ] {
+        assert!(question.contains(part), "{part}: {question}");
+    }
+    assert!(
+        question.contains(&format!("{}\"\nLeads to ", "y".repeat(50))),
+        "{question}"
+    );
+    // Nothing is missing above, and it says how much that is.
+    for n in 1..100 {
+        assert!(above.contains(&format!("\"argument {n} ")), "{n}");
+    }
+    assert!(above.contains(shop.join(&link).to_str().unwrap()));
+    let told = format!("if you do not see {} lines there", rows(above.trim_end()));
+    assert!(question.contains(&told), "{told}: {question}");
 }
 
 /// Whatever stands in the file at the moment of the start, only what was compared may run.
@@ -579,7 +638,13 @@ fn an_approval_that_arrives_from_elsewhere_has_no_effect() {
         path: world.path.clone(),
         _dir: tempdir().unwrap(),
     };
-    tree.refuses(&world.path.join("tree"), 3, "is inside this repository");
+    // For every work tree of the repository, also for one that is in none of the others.
+    world.git(&shop, &["worktree", "add", "--quiet", "../sibling"]);
+    fs::create_dir_all(&tree.data).unwrap();
+    fs::write(tree.data.join("recipes.json"), &approvals).unwrap();
+    for folder in ["tree", "shop", "sibling"] {
+        tree.refuses(&world.path.join(folder), 3, "is inside this repository");
+    }
     symlink(shop.join("recipes.json"), other.data.join("recipes.json")).unwrap();
     other.refuses(&shop, 3, "is inside this repository");
 }
@@ -690,6 +755,82 @@ fn a_program_from_the_path_stays_the_one_that_was_shown() {
         said(&on(one, &["run", "unit-tests"]).output().unwrap()).0,
         1
     );
+}
+
+/// A link can lead to another file later, or into the repository from the start.
+#[test]
+fn a_program_that_leads_elsewhere_needs_a_new_approval() {
+    let world = World::new();
+    let shop = world.shop();
+    world.commit(&shop);
+    world.git(&shop, &["worktree", "add", "--quiet", "../tree"]);
+    let (bin, good, tree) = (
+        world.path.join("bin"),
+        world.path.join("good"),
+        world.path.join("tree"),
+    );
+    for folder in [&bin, &good] {
+        fs::create_dir(folder).unwrap();
+    }
+    world.tool(&good, "pass.txt", 0);
+    world.define(&shop, "unit-tests", &definition("unit-tests", &["tool"]));
+    let on = |args: &[&str], path: &Path| {
+        let mut command = world.command(&shop, args);
+        command.env("PATH", format!("{}:/usr/bin:/bin", path.display()));
+        command
+    };
+    let link = bin.join("tool");
+    let lead = |target: &Path| {
+        let _ = fs::remove_file(&link);
+        symlink(target, &link).unwrap();
+    };
+    let learn = |path: &Path| world.ask_with(on(&["learn", "unit-tests"], path), "y\n");
+    // Into this work tree or a sibling, through a link or right on the PATH.
+    for target in [&shop, &tree] {
+        lead(&target.join("tool"));
+        for path in [&bin, target] {
+            let (code, shown) = learn(path);
+            assert!(
+                code == 1 && shown.contains("leads into the repository"),
+                "{shown}"
+            );
+        }
+    }
+    lead(&good.join("tool"));
+    let (code, shown) = learn(&bin);
+    let places = format!(
+        "\"{}\", which leads to \"{}\"",
+        link.display(),
+        good.join("tool").display()
+    );
+    assert!(code == 0 && shown.contains(&places), "{shown}");
+    let says = "pass.txt";
+    fs::write(good.join("says"), recorded(says)).unwrap();
+    // The tool looks beside the link for what to say.
+    fs::write(bin.join("says"), recorded(says)).unwrap();
+    fs::write(bin.join("code"), "0").unwrap();
+    assert_eq!(world.run(&shop).0, 0);
+    write_script(&world.path.join("other"), TOOL);
+    for target in [
+        shop.join("tool"),
+        tree.join("tool"),
+        world.path.join("other"),
+    ] {
+        lead(&target);
+        world.refuses(
+            &shop,
+            4,
+            "leads to another file than when the recipe was learned",
+        );
+    }
+    lead(&good.join("tool"));
+    assert_eq!(world.run(&shop).0, 0);
+    // A folder on the way can become a link too.
+    fs::rename(&good, world.path.join("moved")).unwrap();
+    symlink(&shop, &good).unwrap();
+    world.refuses(&shop, 4, "leads to another file");
+    fs::remove_file(&good).unwrap();
+    world.refuses(&shop, 6, "no longer where it was");
 }
 
 #[test]

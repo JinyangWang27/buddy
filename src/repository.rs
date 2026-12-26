@@ -2,7 +2,7 @@
 //! setting of the repository and no variable can start anything or point elsewhere.
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 /// Bytes of the small files in which git keeps a path.
@@ -15,6 +15,8 @@ pub struct Repository {
     /// The canonical path of the common git directory. All worktrees of a repository share it, and no other
     /// repository has it.
     pub common: PathBuf,
+    /// All folders whose content can come with the repository: its git directory and all of its work trees.
+    places: Vec<PathBuf>,
 }
 
 impl Repository {
@@ -43,22 +45,48 @@ impl Repository {
                 "the `.git` here is a link, so it can be that of another repository".into(),
             );
         };
+        let mut places = vec![root.to_owned(), common.clone()];
+        if let Some(main) = common.parent().filter(|_| common.ends_with(".git")) {
+            places.push(main.into());
+        }
+        places.extend(worktrees(&common)?);
         Ok(Self {
             root: root.into(),
             common,
+            places,
         })
     }
 
-    /// Whether this path is in the work tree, in the git directory, or in the main work tree beside that.
+    /// Whether this canonical path is in the git directory or in any work tree of the repository.
     pub fn holds(&self, path: &Path) -> bool {
-        let main = self
-            .common
-            .parent()
-            .filter(|_| self.common.ends_with(".git"));
-        path.starts_with(&self.root)
-            || path.starts_with(&self.common)
-            || main.is_some_and(|main| path.starts_with(main))
+        self.places.iter().any(|place| path.starts_with(place))
     }
+}
+
+/// The folders of all linked worktrees that the repository lists. If they cannot be told, nobody knows what is
+/// outside.
+fn worktrees(common: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = match fs::read_dir(common.join("worktrees")) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => {
+            return Err(format!(
+                "the worktrees of this repository cannot be read: {e}"
+            ));
+        }
+    };
+    let mut folders = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?.path();
+        // Git ignores an entry without this file too.
+        if let Some(git) = path_in(&entry.join("gitdir"), "") {
+            let git = entry.join(git);
+            let folder = git.parent().unwrap_or(&git);
+            // One that is gone holds nothing.
+            folders.extend(fs::canonicalize(folder).ok());
+        }
+    }
+    Ok(folders)
 }
 
 /// The common git directory of a linked worktree, if the repository itself lists the worktree. A `.git` file is
