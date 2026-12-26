@@ -719,6 +719,61 @@ fn coverage_is_told_with_the_slowest_tests_behind_it() {
     refused(&other);
 }
 
+/// A test can print such a section too, with whatever it wants in front of it.
+#[test]
+fn the_slowest_tests_are_told_line_by_line() {
+    let run = recorded("pass_durations.txt");
+    let (at, _) = run.match_indices("s call ").next().unwrap();
+    let end = at + run[at..].find('\n').unwrap();
+    refused(&format!(
+        "{}s call     words of a test{}",
+        &run[..at],
+        &run[end..]
+    ));
+
+    let printed = "FAIL Required test coverage of 90% not reached. Total coverage: 1.00%\n\
+                   === slowest 2 durations ===\nnot one of these";
+    let run = recorded("failures_few.txt");
+    let (before, list) = run
+        .split_once("=========================== short test summary info")
+        .unwrap();
+    let (code, said, _) = text(&format!(
+        "{before}{printed}\n=========================== short test summary info{list}"
+    ));
+    assert_eq!(code, 1);
+    assert!(!said.contains("TOO LOW"), "{said}");
+}
+
+/// Each of these runs in front of another one is noticed in only one way.
+#[test]
+fn each_rule_about_a_run_in_front_of_another_one_counts() {
+    let list = "=== short test summary info ===\nFAILED b.py::test_b - no\n";
+    let quiet = format!("F   [100%]\n{list}1 failed in 0.01s\n");
+    let framed = format!(
+        "=== test session starts ===\nplatform x\ncollected 1 item\n\nb.py F    [100%]\n\n{list}=== 1 failed in 0.01s ===\n"
+    );
+    assert_eq!((text(&quiet).0, text(&framed).0), (1, 1));
+    for (first, second, says) in [
+        ("..   [100%]\n", &framed, "several runs"),
+        ("text", &framed, "several runs"),
+        (
+            "=== short test summary info ===\nERROR a.py - no\n",
+            &quiet,
+            "several runs",
+        ),
+        (".E   [100%]\n", &quiet, "more tests failed"),
+        // The second one ran with `-s`, so a test printed something in the line of its letter.
+        (
+            "a.py::test_a FAILED   [100%]\n",
+            &quiet.replace("F   [100%]", "text F"),
+            "several runs",
+        ),
+    ] {
+        let said = refused(&format!("{first}{second}"));
+        assert!(said.contains(says), "{first}: {said}");
+    }
+}
+
 /// With `-qq`, a run ends without a last line. What the runs around it say must not hide its failures.
 #[test]
 fn a_run_without_a_last_line_beside_another_one_is_refused() {
