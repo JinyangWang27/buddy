@@ -447,11 +447,15 @@ fn coverage_is_told_with_the_counts() {
         );
     }
     // What a failed test printed is not that of the plugin.
-    let run = recorded("failures_few.txt").replace(
-        "weighing two apples",
+    for printed in [
         "FAIL Required test coverage of 90% not reached. Total coverage: 1.00%",
-    );
-    assert!(!text(&run).1.lines().next().unwrap().contains("coverage"));
+        "TOTAL       3      1    66%",
+    ] {
+        let run = recorded("failures_few.txt").replace("weighing two apples", printed);
+        assert!(run.contains(&format!("\n{printed}\n")));
+        let (_, said, _) = text(&run);
+        assert!(!said.lines().next().unwrap().contains("coverage"), "{said}");
+    }
 }
 
 /// A test can print titles as pytest writes them, and whole runs. The list at the end has the names, and each reason

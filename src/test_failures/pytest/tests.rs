@@ -990,7 +990,7 @@ fn the_table_of_coverage_is_read_strictly() {
     assert_eq!(known(without_table), Ok(()));
     // More digits than can be written.
     let row = format!("a.py 3 0 100.{}%", "0".repeat(70_000));
-    let head = format!("{:<1$}Cover", "Name Stmts Miss", row.len() - 5);
+    let head = format!("Name Stmts Miss{}Cover", " ".repeat(row.len() - 20));
     let wide = format!(
         "=== tests coverage ===\n__ coverage: platform linux, python 3.13.1 __\n\n{head}\n{}\n{row}\n",
         "-".repeat(head.len())
@@ -1084,6 +1084,14 @@ fn the_table_of_coverage_is_read_strictly() {
         "=== tests coverage ===\n".into(),
         "Required test coverage of 90% reached. Total coverage: 81.00%\n".into(),
         "Required test coverage of 80% reached. Total coverage: high\n".into(),
+        "Required test coverage of 80% reached. Total coverage: 81.0%\n".into(),
+        // With branches, both percentages are possible, but not both at once.
+        "=== tests coverage ===\n__ coverage: platform linux, python 3.13.1 __\n\n\
+         Name    Stmts   Miss Branch BrPart  Cover\n-----------------------------------------\n\
+         a.py       16      7      8      3    50%\n-----------------------------------------\n\
+         TOTAL      16      7      8      3    50%\n\
+         Required test coverage of 50% reached. Total coverage: 57.00%\n"
+            .into(),
     ];
     for text in bad {
         assert!(known(&text).is_err(), "{}", &text[..text.len().min(2000)]);
