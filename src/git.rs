@@ -1,6 +1,7 @@
 //! The git transport: a repository in which every device has one branch with one commit.
 //!
-//! Each device replaces only its own branch, so pushes never conflict and the history does not grow.
+//! Each device replaces only its own branch, so pushes never conflict and the history does not grow. An empty
+//! repository gets one branch more, which belongs to no device and is never read.
 //! Everything happens in a bare repository of Buddy's own. No work tree, no hooks and no shell.
 
 use std::env;
@@ -34,6 +35,18 @@ const SHOWN: usize = 300;
 const FILE: &str = "events.jsonl";
 const BRANCHES: &str = "refs/heads/device/";
 const FETCHED: &str = "refs/remotes/origin/device/";
+/// Hosts make the first branch the default one, which they refuse to delete and often protect. So this is the first.
+const DEFAULT_BRANCH: &str = "refs/heads/main";
+const DEFAULT_FILE: &str = "README.md";
+/// The same from every device, so that two of them can send it at the same time.
+const DEFAULT_TEXT: &str = "\
+# Event logs of Buddy
+
+This repository is written by [Buddy](https://crates.io/crates/buddy-cli), which uses it to sync.
+
+- Each branch `device/<ID>` holds the log of one device. Buddy replaces it as a whole, so do not edit it.
+- This branch is only here so that no device's branch is the default one. Buddy never reads it.
+";
 /// The commit is the same for the same log, and says nothing about the user or the machine.
 const NAME: &str = "Buddy";
 const EMAIL: &str = "buddy@localhost";
@@ -222,6 +235,37 @@ impl Git {
         })
     }
 
+    /// Makes a commit without a parent that holds one file.
+    fn commit(&self, file: &str, content: &[u8], message: &str) -> io::Result<String> {
+        let blob = self.local(&["hash-object", "-w", "--stdin"], content)?;
+        let entry = format!("100644 blob {blob}\t{file}\n");
+        let tree = self.local(&["mktree"], entry.as_bytes())?;
+        self.local(&["commit-tree", "--no-gpg-sign", "-m", message, &tree], b"")
+    }
+
+    fn push(&self, options: &[&str], branch: &str) -> io::Result<()> {
+        // A signature would carry the user's identity.
+        let push = ["push", "--quiet", "--no-follow-tags", "--no-signed"];
+        let args = [&push[..], options, &[&self.remote, branch]].concat();
+        self.run(&args, b"", (NETWORK, ANSWER)).map(drop)
+    }
+
+    /// Gives a repository without any branch one that belongs to no device. Costs nothing if `devices` saw the
+    /// branch of any.
+    fn send_default_branch(&self) -> io::Result<()> {
+        let any = ["for-each-ref", "--count=1", "--format=x", FETCHED];
+        if !self.local(&any, b"")?.is_empty() {
+            return Ok(());
+        }
+        let look = ["ls-remote", "--heads", &self.remote];
+        if !self.run(&look, b"", (NETWORK, ANSWER))?.is_empty() {
+            return Ok(());
+        }
+        let commit = self.commit(DEFAULT_FILE, DEFAULT_TEXT.as_bytes(), "Default branch")?;
+        // Without force and without a parent, it cannot take the place of one that appeared meanwhile.
+        self.push(&[], &format!("{commit}:{DEFAULT_BRANCH}"))
+    }
+
     /// Adds what helps if a fetch failed because of the commits that are here already.
     fn fetch_failure(&self, failure: io::Error) -> io::Error {
         let look = ["for-each-ref", "--format=%(objecttype)", FETCHED];
@@ -298,32 +342,26 @@ impl Transport for Git {
         log: &[u8],
         announce: &mut dyn FnMut(String) -> io::Result<()>,
     ) -> io::Result<bool> {
-        let blob = self.local(&["hash-object", "-w", "--stdin"], log)?;
-        let entry = format!("100644 blob {blob}\t{FILE}\n");
-        let tree = self.local(&["mktree"], entry.as_bytes())?;
-        let commit = ["commit-tree", "--no-gpg-sign", "-m", "Buddy events", &tree];
-        let commit = self.local(&commit, b"")?;
+        let commit = self.commit(FILE, log, "Buddy events")?;
         // What the remote held when `devices` looked.
         let current = self.mark(device)?.unwrap_or_default();
         if current == commit {
             return Ok(false);
+        }
+        if current.is_empty() {
+            match self.send_default_branch() {
+                // Another device was faster, or the host does not want it. It would only be of use, and if nothing
+                // can be sent at all, the push below says why.
+                Err(e) if e.kind() == ErrorKind::Other => {}
+                result => result?,
+            }
         }
         announce(commit.clone())?;
         let branch = format!("{commit}:{BRANCHES}{device}");
         // The commit has no parent, so it takes the place of the one before. The caller has compared the log
         // with that one. If the remote holds another by now, or one where there was none, the push fails.
         let lease = format!("--force-with-lease={BRANCHES}{device}:{current}");
-        let push = [
-            "push",
-            "--quiet",
-            &lease,
-            "--no-follow-tags",
-            // A signature would carry the user's identity.
-            "--no-signed",
-            &self.remote,
-            &branch,
-        ];
-        self.run(&push, b"", (NETWORK, ANSWER))?;
+        self.push(&[&lease], &branch)?;
         Ok(true)
     }
 }
