@@ -1,7 +1,0 @@
-name: Trial, called
-on:
-  workflow_call:
-    inputs: { tag: { type: string, required: true } }
-jobs:
-  works: { runs-on: ubuntu-latest, steps: [{ run: "true" }] }
-  skipped: { if: "inputs.tag == ''", needs: works, runs-on: ubuntu-latest, steps: [{ run: "true" }] }
