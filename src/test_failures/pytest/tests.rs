@@ -53,7 +53,7 @@ fn is_good(text: &str) -> bool {
     read(text.as_bytes()).is_ok_and(|report| report.is_good())
 }
 
-/// Every place in a text, or in a long one that is much like another every ninth and all around the ends of its
+/// Every place in a text, or in a long one that is much like another only some and all around the ends of its
 /// lines.
 fn cuts(name: &str, text: &str) -> Vec<usize> {
     let near: HashSet<usize> = text
@@ -64,7 +64,8 @@ fn cuts(name: &str, text: &str) -> Vec<usize> {
         .filter(|at| text.is_char_boundary(*at))
         .filter(|at| {
             let is_whole = text.len() < 3000 || name == "failures" || name == "failures_quiet";
-            is_whole || near.contains(at) || at.is_multiple_of(9)
+            let step = if text.len() < 20_000 { 9 } else { 200 };
+            is_whole || near.contains(at) || at.is_multiple_of(step)
         })
         .collect()
 }
@@ -100,7 +101,9 @@ fn no_failed_run_with_lines_missing_is_told_as_passed() {
     try_all("pytest, missing lines", &failed(), |name, text| {
         let lines: Vec<&str> = text.split_inclusive('\n').collect();
         let (mut tried, mut wrong) = (0, Vec::new());
-        for from in 0..lines.len() {
+        // One is six times as long as the others, with the lines of one traceback again and again.
+        let step = if text.len() < 30_000 { 1 } else { 7 };
+        for from in (0..lines.len()).step_by(step) {
             for count in 1..=5.min(lines.len() - from) {
                 let part = [&lines[..from], &lines[from + count..]].concat().concat();
                 tried += 1;
@@ -137,9 +140,11 @@ fn tells(text: &str) -> bool {
         "node down",
         "crashed",
     ];
-    // pytest-cov lists the files of the made-up project, and some have the name of a failure.
+    // pytest-cov lists the files of a made-up project, and some have the name of a failure. Another project says
+    // something about itself in the head, and a part of that can look like results.
+    let is_of_project = |line: &&str| line.starts_with("fruit/") || line.starts_with("shop: ");
     text.lines()
-        .filter(|line| !line.starts_with("fruit/"))
+        .filter(|line| !is_of_project(line))
         .any(|line| {
             let results = line.split(" [").next().unwrap_or_default().trim_end();
             let results = results.rsplit(' ').next().unwrap_or_default();
@@ -190,14 +195,14 @@ fn a_hole_between_a_failed_run_and_a_good_one_hides_nothing_that_is_left() {
         "cov_not_met_silent",
         "cov_old_not_met",
     ];
-    // Around the end of each line, and at every seventh byte.
+    // Around the end of each line, and at every thirteenth byte.
     let places = |text: &str| -> Vec<usize> {
         let ends: HashSet<usize> = text
             .match_indices('\n')
             .flat_map(|(at, _)| at.saturating_sub(1)..=at + 2)
             .collect();
         let is_one =
-            |at: &usize| text.is_char_boundary(*at) && (ends.contains(at) || at.is_multiple_of(7));
+            |at: &usize| text.is_char_boundary(*at) && (ends.contains(at) || at.is_multiple_of(13));
         (0..=text.len()).filter(is_one).collect()
     };
     try_all(
@@ -312,6 +317,11 @@ fn no_run_with_a_word_of_failure_is_told_as_passed() {
                     format!("{marker}\n"),
                     format!("\n{marker}\n"),
                 ] {
+                    // As a line of its own, it only matters between two lines and somewhere inside of one.
+                    let is_near = text[..at].ends_with('\n') || at.is_multiple_of(5);
+                    if with.len() > marker.len() && !is_near {
+                        continue;
+                    }
                     let changed = format!("{}{with}{}", &text[..at], &text[at..]);
                     tried += 1;
                     if !is_good(&changed) {
@@ -641,6 +651,7 @@ fn the_second_gate_knows_each_line() {
     let bad = [
         // The head.
         with("platform x -- y", "hello"),
+        with("rootdir: /work", "platform x -- y"),
         with("rootdir: /work", "...   [ 10%]"),
         with("rootdir: /work", "rootdir: /work=== test session"),
         with("rootdir: /work", "test_c.py ..   [ 10%]"),

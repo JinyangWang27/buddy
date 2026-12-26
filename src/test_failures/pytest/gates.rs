@@ -507,7 +507,7 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
                 || line.contains("::")
                 || line.contains(".py ")
                 || line.starts_with("collect")
-                || (count == 1 && !line.starts_with("platform "));
+                || (count == 1) != line.starts_with("platform ");
             if count > 40 || is_torn || end_of_run(line).is_some() || is_result {
                 return Err(unknown(line));
             }
