@@ -262,22 +262,26 @@ A failure that is longer than its share is cut in steps: first its other output 
 
 **An agent also cuts the answer itself.** In a measurement with 15 failures, 2 of 5 runs put `| tail -60` or `| tail -80` behind `buddy run unit-tests` and saw 8 and 11 of the failures, and no numbers, because these and the names stood at the top. So **the last 20 lines always hold the numbers and say how many lines stand above**, and all names that are listed at all, if the tests are of one binary. Each binary more can take two lines more, and one with many names a few.
 
-This is how many failing tests are still named after each cut, for made-up runs whose tests have names of 30 characters. 15 of them have messages of 3 lines and 12 other lines each, and 60 have 5 lines. A * means that the numbers are gone.
+This is how many failing tests are still named after each cut, for made-up runs whose tests have names of 30 characters. 15 of them have messages of 3 lines and 12 other lines each, and 60 have 5 lines, all in one test binary. In the last two rows, each failure is in a binary of its own. A * means that the numbers are gone.
 
-| Names | Failures | `tail -n 40` | `tail -60` | `tail -80` | `head -50` | `grep FAILED` |
-| --- | --- | --- | --- | --- | --- | --- |
-| At the top, one in a line, as before | 15 | 5 * | 7 * | 9 * | 15 | 15 * |
-| At the top, one in a line, as before | 60 | 7 * | 10 * | 14 * | 47 | 20 * |
-| At the top, one in a line, with a last line | 15 | 5 | 7 | 9 | 15 | 15 |
-| At the top, one in a line, with a last line | 60 | 7 | 11 | 15 | 47 | 20 |
-| At the top, many in a line, with a last line | 15 | 5 | 7 | 9 | 15 | 15 |
-| At the top, many in a line, with a last line | 60 | 7 | 11 | 15 | 60 | 60 |
-| At the end, one in a line, with a last line | 15 | 15 | 15 | 15 | 6 | 15 |
-| At the end, one in a line, with a last line | 60 | 39 | 59 | 60 | 10 | 20 |
-| **At the end, many in a line, with a last line** | 15 | 15 | 15 | 15 | 6 | 15 |
-| **At the end, many in a line, with a last line** | 60 | 60 | 60 | 60 | 10 | 60 |
+| Names | Failures | `tail -20` | `tail -n 40` | `tail -60` | `tail -80` | `head -20` | `head -50` | `grep FAILED` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| At the top, one in a line, as before | 15 | 2 * | 5 * | 7 * | 9 * | 15 | 15 | 15 * |
+| At the top, one in a line, as before | 60 | 4 * | 7 * | 10 * | 14 * | 17 | 47 | 20 * |
+| At the top, one in a line, with a last line | 15 | 3 | 5 | 7 | 9 | 15 | 15 | 15 |
+| At the top, one in a line, with a last line | 60 | 3 | 7 | 11 | 15 | 17 | 47 | 20 |
+| At the top, many in a line, with a last line | 15 | 3 | 5 | 7 | 9 | 15 | 15 | 15 |
+| At the top, many in a line, with a last line | 60 | 3 | 7 | 11 | 15 | 60 | 60 | 60 |
+| At the end, one in a line, with a last line | 15 | 15 | 15 | 15 | 15 | 3 | 6 | 15 |
+| At the end, one in a line, with a last line | 60 | 19 | 39 | 59 | 60 | 4 | 10 | 20 |
+| **At the end, many in a line, with a last line** | 15 | 15 | 15 | 15 | 15 | 3 | 6 | 15 |
+| **At the end, many in a line, with a last line** | 60 | 60 | 60 | 60 | 60 | 4 | 10 | 60 |
+| At the top, one in a line, as before | 60, each in a binary of its own | 4 * | 8 * | 12 * | 16 * | 9 | 24 | 20 * |
+| **At the end, many in a line, with a last line** | 60, each in a binary of its own | 10 | 20 | 30 | 40 | 4 | 10 | 60 |
 
-The last one was chosen, because it is the best in the worst case. It loses with `head -50`. The second line then says that the names are at the end, and the first has the numbers.
+The names at the end, many in a line, were chosen because agents were seen to use `tail`. **The worst cuts are now those with `head`**: after `head -20`, the names of 3 of 15 and 4 of 60 failures are left, and it was 15 and 17 before. The first line then has the numbers, and the second says that the names are at the end. **With many binaries, `tail` loses names too**, because each has a line of its own. Nothing is hidden by that: the last line still says how many failed, how many names stand above it, and in how many lines.
+
+**Call it alone, or as the last command of a call.** If the text of another command follows in the same call, the host may cut the middle out of both together, and the names can be in it: with 6,000 characters behind the answer and a cut to 10,000, 12 of 15 names were left in a made-up case. With the same text before the answer, all 15 were.
 
 `--json` stays as it is. It is one line, so `head` and `tail` keep all of it. If something else cuts it, it is no JSON any more, and its reader notices.
 
@@ -392,8 +396,8 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `verbose` | The same with `-v` | 7557 | 2354 | 3565 | 1889 → 588 |
 | `quiet` | The same with `-q` | 3873 | 2316 | 3519 | 968 → 579 |
 | `fail_fast` | The first binary of it, where cargo stopped | 2314 | 1539 | 2646 | 578 → 385 |
-| `nocapture` | `--nocapture` | 2097 | 1509 | 2570 | 524 → 377 |
-| `nocapture_backtrace` | The same with `--test-threads=1` and `RUST_BACKTRACE=1` | 9096 | 1605 | 2452 | 2274 → 401 |
+| `nocapture` | `--nocapture` | 2097 | 1512 | 2570 | 524 → 378 |
+| `nocapture_backtrace` | The same with `--test-threads=1` and `RUST_BACKTRACE=1` | 9096 | 1608 | 2452 | 2274 → 402 |
 | `show_output` | `--show-output` | 2365 | 1539 | 2646 | 591 → 385 |
 | `stdout_only` | Without `2>&1` | 2058 | 1409 | 2423 | 514 → 352 |
 | `backtrace` | One failure with `RUST_BACKTRACE=1` | 1826 | 653 | 675 | 456 → 163 |
@@ -403,11 +407,11 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `crash` | A test that aborts the process | 1089 | 322 | 509 | 272 → 80 |
 | `crash_one_thread` | The same with `--test-threads=1` | 511 | 406 | 515 | 128 → 102 |
 | `crash_quiet` | The same with `-q` | 620 | 253 | 497 | 155 → 63 |
-| `noisy_crash` | A failure behind other text, and then a crash | 549 | 633 | 679 | 137 → 158 |
-| `noisy_crash_quiet` | The same with `-q` | 296 | 598 | 630 | 74 → 150 |
+| `noisy_crash` | A failure behind other text, and then a crash | 549 | 638 | 679 | 137 → 160 |
+| `noisy_crash_quiet` | The same with `-q` | 296 | 603 | 630 | 74 → 151 |
 | `doctest_exit` | Doctests that end their process | 1045 | 805 | 1099 | 261 → 201 |
 | `verbose_filter` | `-v` and a filter with a hyphen | 2052 | 452 | 612 | 513 → 113 |
-| `stack_overflow` | A failure, and then a test that fills the stack | 615 | 775 | 787 | 154 → 194 |
+| `stack_overflow` | A failure, and then a test that fills the stack | 615 | 780 | 787 | 154 → 195 |
 | `worker` | A thread of a test that fills its stack | 602 | 558 | 667 | 150 → 140 |
 | `worker_one_thread` | The same with `--test-threads=1` | 623 | 594 | 682 | 156 → 148 |
 | `twins` | Three binaries of one name, the last of which crashes | 953 | 427 | 520 | 238 → 107 |
