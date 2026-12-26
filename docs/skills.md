@@ -300,7 +300,7 @@ pytest 2>&1 | buddy run test-failures
 - **Keep `2>&1`.** Wrong arguments and a crash of the interpreter go to stderr.
 - Do not add `-s`, `-qq`, `-rA`, `--no-summary` or `-x`. The table says why.
 
-**Seen with pytest 9.2.0, 8.4.2 and 7.4.4** in Python 3.13, with pytest-xdist 3.9.0, on macOS. All outputs come from [small made-up projects](../tests/pytest_output/README.md).
+**Seen with pytest 9.2.0, 8.4.2 and 7.4.4** in Python 3.13, with pytest-xdist 3.9.0 and pytest-cov 7.1.0 and 4.1.0, on macOS. All outputs come from [small made-up projects](../tests/pytest_output/README.md).
 
 | Invocation | Failures | A run without any |
 | --- | --- | --- |
@@ -310,6 +310,8 @@ pytest 2>&1 | buddy run test-failures
 | `--tb=line`, `--tb=no` | Read, with only the short reason of the list at the end | Read |
 | `-k`, `-m`, `--lf` | Read | Read, and the deselected ones are counted |
 | `-n 2` of xdist, also with `-v` and `-q` | Read | Read |
+| `--cov=…` of pytest-cov, [see below](#coverage) | Read | Read |
+| `--junitxml=…` | Read | Read |
 | `CI=true` | Read | Read |
 | `-x`, `--maxfail` | Read, and it says that pytest stopped | Read |
 | `-rN` | Read, without the file of each test | Read |
@@ -319,7 +321,31 @@ pytest 2>&1 | buddy run test-failures
 | `-qq` | Refused, because the last line is missing. stderr names none. | Refused |
 | `--collect-only`, `--version`, wrong arguments | — | Refused, because no test ran |
 
-**No plugin but xdist was tried.** One that adds a section to the output, such as pytest-cov, makes a run without failures refused, because a section can say that the run is not good after all. One that adds words to the last line, such as `2 rerun`, does too. Failures are read all the same. A test file with a space in its path is not known either.
+**No plugin but xdist and pytest-cov was tried.** A section that it does not know makes a run without failures refused, because a section can say that the run is not good after all. The refusal names the section. Then run pytest without the plugin, as with `-p no:NAME`, or without its options. Failures are read all the same. A test file with a space in its path is not known either.
+
+None of these was tried, and what they write is told from memory:
+
+| Plugin | A run without failures |
+| --- | --- |
+| pytest-randomly, pytest-asyncio, pytest-timeout | **Allowed by form, never recorded.** They add lines to the head, such as `Using --randomly-seed=1234567`, and there anything may stand that does not look like a result. |
+| pytest-benchmark, pytest-html | Refused, because of their sections |
+| pytest-rerunfailures | Refused as soon as a test ran twice: the last line has a word more, such as `2 rerun` |
+| pytest-sugar | Not known. Where it is active, it writes the whole output in its own way, and that is not read, also with failures. |
+
+#### Coverage
+
+**If the coverage is too low, the run failed**, although its last line says that all tests passed. pytest ends with 1 then, and so does the skill:
+
+```text
+2 passed, 0 failed, 0 skipped, coverage 56.25% (TOO LOW, required: 90%)
+FAILED: 2 passed, 0 failed, 0 skipped, coverage 56.25% (TOO LOW, required: 90%). Above this: 1 line
+```
+
+- **The answer has the total and the required figure**, and nothing else of the table. They stand with the counts, so that they are in the first and in the last line. Which lines did not run is a question of its own, and the table can be longer than all failures. For that, run pytest without the pipe.
+- **A table has to fit itself.** Each row has to be as wide as the head, each percentage has to follow from its numbers, and the rows have to add up to the total. The line about the required coverage has to fit that. Otherwise there is no answer. With `--cov-branch`, the table does not hold how many branches were missed, so the percentage only has to be possible.
+- **Read:** `--cov-report` with `term`, `term-missing`, `term:skip-covered`, `html`, `xml`, `json`, `lcov` and empty, `--cov-branch`, `--cov-precision`, `--cov-fail-under`, `--no-cov-on-fail`, and all with xdist. Other reports, such as `annotate` and `markdown`, and a table for several platforms are refused.
+- **Refused:** a run in which coverage found nothing, as with a wrong name behind `--cov`. Its warnings stand in the middle of the results. The refusal shows the first one.
+- **With pytest-cov 4, one line is all that tells of a coverage that is too low.** If that is missing from the input, the run looks good. Version 7 says it in two places.
 
 **When it says "passed".** The last line has to tell of no failure, and the whole output has to pass two gates that share nothing with the reader of failures:
 
@@ -329,9 +355,10 @@ pytest 2>&1 | buddy run test-failures
 **A failed run can be told as passed only if nothing in the input tells of the failure any more, and what is left fits together as one good run.** These are the ways to get there:
 
 - Two runs are in one input, and a piece is missing that begins before the first bad result of the first run and ends in the second one.
+- One line is missing, and it is that of pytest-cov 4 about a coverage that is too low.
 - The exit code is bad for a reason that the output does not hold: a hook of the project or a plugin changed it, or the process failed after the last line. With a plugin that says so in a section of its own, something has to take out all of that section.
 
-A [recipe](#recipes-in-the-terminal) closes both, because it knows the exit code.
+A [recipe](#recipes-in-the-terminal) closes the last two, because it knows the exit code.
 
 **What is refused, with the reason on stderr:** no test ran (pytest ends with 5), also if whole files skipped themselves. The run was stopped, as by Ctrl-C or `pytest.exit`, and nothing had failed. pytest or a plugin had an error of its own (`INTERNALERROR`). There is no last line, because the output was cut off or the process ended in the middle of a test, as with `os._exit`. The input holds several runs.
 
@@ -370,7 +397,7 @@ FAILED: 1 passed, 1 failed, 1 error, 0 skipped, 18 deselected. Above this: 23 li
 - With `--tb=no` or `--tb=line`, nothing tells where a name with ` - ` in its parameters ends. Then the name can have a part of the reason behind it.
 - A crash of the interpreter is `CRASHED`, with the test that ran and the innermost functions.
 
-In JSON, `format` is `pytest`, `ignored` are the skipped tests and `filtered_out` the deselected ones. `binary` and `rerun` are `null`, and what belongs to cargo is empty or 0. There are two keys more: `phase` at each failure that was not in the test itself, and `pytest` with `errors`, which are not in `failed`, `xfailed`, `xpassed`, `warnings`, `subtests_passed` and `stopped`, the reason why pytest stopped, or `null`.
+In JSON, `format` is `pytest`, `ignored` are the skipped tests and `filtered_out` the deselected ones. `binary` and `rerun` are `null`, and what belongs to cargo is empty or 0. There are two keys more: `phase` at each failure that was not in the test itself, and `pytest` with `errors`, which are not in `failed`, `xfailed`, `xpassed`, `warnings`, `subtests_passed`, `coverage` and `stopped`, the reason why pytest stopped, or `null`. `coverage` is `null` without pytest-cov, or has `total`, `required`, which can be `null`, and `is_too_low`.
 
 Sizes in bytes of some recorded outputs:
 

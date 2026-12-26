@@ -266,7 +266,7 @@ cargo test --no-fail-fast 2>&1 | buddy run test-failures
 pytest 2>&1 | buddy run test-failures
 ```
 
-Use it without `-x`, `-s`, `-qq` and `-rA`. With a plugin that adds a section to the output, such as pytest-cov, a run without failures gets no answer (exit code 2), and failures are read. [Skills](skills.md#the-output-of-pytest) says which options are read. This format is not measured with an agent.
+Use it without `-x`, `-s`, `-qq` and `-rA`. pytest-cov is read too, and a coverage below `--cov-fail-under` counts as a failure. With another plugin that adds a section to the output, a run without failures gets no answer (exit code 2), and failures are read. [Skills](skills.md#the-output-of-pytest) says which options are read. This format is not measured with an agent.
 
 ## A command for your agent
 
