@@ -428,8 +428,9 @@ impl Store {
         numbers.sort_unstable();
         for &number in &numbers {
             let path = path(number);
-            // They can be large, so only one that may be the same is read. One that cannot be read is another one.
-            let is_candidate = fs::metadata(&path)
+            // They can be large, so only one that may be the same is read. One that cannot be read is another one. So
+            // is a link: what it leads to belongs to somebody else, who may change or delete it.
+            let is_candidate = fs::symlink_metadata(&path)
                 .is_ok_and(|found| found.is_file() && found.len() == copy.len() as u64);
             if is_candidate && fs::read(&path).is_ok_and(|old| old == copy) {
                 return Ok(path);
@@ -2219,6 +2220,33 @@ mod tests {
             drop(lock);
             assert!(store.record_pane(&written, pane, PATIENCE).unwrap());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_no_saved_copy_and_nothing_is_written_through_it() {
+        use std::os::unix::fs::symlink;
+
+        let (dir, store) = store();
+        fs::create_dir_all(&store.home).unwrap();
+        let name = |number: u32| store.home.join(format!("copy-before-keep-{number}.jsonl"));
+        let (target, nowhere) = (dir.path().join("target"), dir.path().join("nowhere"));
+        fs::write(&target, "aa").unwrap();
+        symlink(&target, name(1)).unwrap();
+        symlink(&nowhere, name(2)).unwrap();
+        assert_eq!(store.save_copy(b"aa").unwrap(), name(3));
+        assert_eq!(store.save_copy(b"aa").unwrap(), name(3));
+        // Nor through one in the place of the draft.
+        symlink(&target, store.home.join("copy-before-keep.jsonl.new")).unwrap();
+        assert_eq!(store.save_copy(b"bb").unwrap(), name(4));
+        fs::write(&target, "changed").unwrap();
+        assert_eq!(fs::read(name(3)).unwrap(), b"aa");
+        assert!(fs::symlink_metadata(name(3)).unwrap().is_file());
+        assert!(!nowhere.exists());
+        // Another name of the same file is as good as the file.
+        fs::hard_link(name(4), name(5)).unwrap();
+        fs::remove_file(name(4)).unwrap();
+        assert_eq!(store.save_copy(b"bb").unwrap(), name(5));
     }
 
     #[test]
