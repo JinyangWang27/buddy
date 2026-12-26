@@ -1,12 +1,12 @@
 //! The proof that a run passed. Two gates look at the whole output, and a run only passed if both let it through.
 //!
-//! They share nothing with the parser beside them, and nothing with each other except the exact form of a
-//! result and of a summary. The parser looks for what failed. The gates look for anything that is not known
-//! to be good. So what the parser overlooks is a refusal here, and never good news.
+//! They share nothing with the parser beside them, and nothing with each other except the exact form of a few
+//! lines. The parser looks for what failed. The gates look for anything that is not known to be good. So what
+//! the parser overlooks is a refusal here, and never good news.
 
 /// Pieces of what cargo, rustc, libtest and Rust write when something went wrong, in small letters. They are
 /// short, so that a line that was cut or mixed with another one still holds one of them.
-const MARKERS: [&str; 11] = [
+pub(super) const MARKERS: [&str; 11] = [
     "failed",
     "failure",
     "error:",
@@ -20,44 +20,114 @@ const MARKERS: [&str; 11] = [
     "overflowed its stack",
 ];
 
+/// Of these, the ones that can be in a path without a space. The others hold a space or are words that a file
+/// may be named after.
+const IN_PATHS: [&str; 3] = ["error:", "error[", "signal:"];
+
+/// What is searched in the reason for which a test is ignored. That is a sentence of its author, and libtest
+/// ends the line right after it.
+pub(super) const IN_REASONS: [&str; 5] =
+    ["error:", "error[", "to rerun pass", "signal:", "caused by"];
+
+/// What is searched before cargo says that the build is finished. Warnings quote any code there, and no test
+/// has run yet. An error of the build is also at the start of its line.
+pub(super) const IN_BUILD: [&str; 7] = [
+    "to rerun pass",
+    "could not compile",
+    "exit successfully",
+    "target failed:",
+    "targets failed:",
+    "... failed",
+    "test result:",
+];
+
 /// Returns why the output does not show that all is well. Colors have to be taken out before.
 pub fn check(text: &str) -> Result<(), Doubt<'_>> {
     no_trace_of_failure(text)?;
     only_known_lines(text)
 }
 
-pub enum Doubt<'a> {
-    /// The last line has no end.
-    CutOff,
-    /// A line holds this marker.
-    Marker(&'static str, &'a str),
-    /// A line that a good run does not have there.
-    Unknown(&'a str),
-    /// A binary, its tests or its summary did not come.
-    Unfinished,
+/// What is in the way.
+#[derive(Debug, PartialEq)]
+pub struct Doubt<'a> {
+    pub why: Why,
+    /// The line, if it is one.
+    pub line: &'a str,
 }
 
-/// The first gate. It knows no order and no state.
-fn no_trace_of_failure(text: &str) -> Result<(), Doubt<'_>> {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Why {
+    /// The last line has no end.
+    CutOff,
+    /// A binary, its tests or its summary did not come.
+    Unfinished,
+    /// The tests of a binary without its header.
+    Unnamed,
+    /// A second run of cargo, or the rest of an earlier one.
+    SecondRun,
+    /// What `--show-output` repeats.
+    Repeated,
+    /// Something in the messages of the build.
+    Build,
+    /// A line of cargo or libtest that is not as it should be.
+    Odd,
+    /// Any other text among the results.
+    Written,
+}
+
+/// The first gate. It knows no order, except that a build comes before the tests.
+pub(super) fn no_trace_of_failure(text: &str) -> Result<(), Doubt<'_>> {
     if !text.ends_with('\n') {
-        return Err(Doubt::CutOff);
+        return Err(doubt(Why::CutOff, ""));
     }
+    let mut is_build = text.lines().any(is_built);
     for line in text.lines().filter(|line| !line.is_empty()) {
-        // These are the only places in which a good run has such words: `0 failed` and the name of a test.
-        if good_summary(line).is_some() {
+        if is_build && !is_built(line) {
+            let small = line.to_ascii_lowercase();
+            if small.starts_with("error") || holds(&small, &IN_BUILD) {
+                return Err(doubt(Why::Build, line));
+            }
             continue;
         }
-        let told = match result(line) {
-            Some(Outcome::Ok) => continue,
-            Some(Outcome::Ignored(reason)) => reason,
-            None => line,
+        is_build = false;
+        let is_trace = if good_summary(line).is_some() {
+            // `0 failed`, and all the rest of it are numbers.
+            false
+        } else if let Some(result) = result(line) {
+            holds(result.item, &MARKERS) || holds(result.reason, &IN_REASONS)
+        } else if is_named_binary(line) {
+            holds(line, &IN_PATHS)
+        } else {
+            holds(line, &MARKERS)
         };
-        let small = told.to_ascii_lowercase();
-        if let Some(marker) = MARKERS.iter().find(|marker| small.contains(*marker)) {
-            return Err(Doubt::Marker(marker, line));
+        if is_trace {
+            return Err(doubt(who_wrote(line), line));
         }
     }
     Ok(())
+}
+
+fn doubt(why: Why, line: &str) -> Doubt<'_> {
+    Doubt { why, line }
+}
+
+fn holds(text: &str, markers: &[&str]) -> bool {
+    let small = text.to_ascii_lowercase();
+    !text.is_empty() && markers.iter().any(|marker| small.contains(marker))
+}
+
+/// Why a line is in the way that is not known in its place.
+fn who_wrote(line: &str) -> Why {
+    let is_of_cargo = ["     Running ", "   Doc-tests ", "warning: ", "error"];
+    if matches!(line, "successes:" | "failures:") {
+        Why::Repeated
+    } else if is_built(line) || line.starts_with("   Compiling ") {
+        Why::SecondRun
+    } else if line.starts_with("test ") || is_of_cargo.iter().any(|start| line.starts_with(start)) {
+        Why::Odd
+    } else {
+        Why::Written
+    }
 }
 
 /// What has to come next.
@@ -65,6 +135,8 @@ fn no_trace_of_failure(text: &str) -> Result<(), Doubt<'_>> {
 enum Next {
     /// Cargo builds. Anything but the lines of a run can come.
     Build,
+    /// Right after the build, a notice of cargo or a header.
+    Start,
     /// A header, or the end if there was a run.
     Header,
     /// The tests of a binary.
@@ -78,20 +150,20 @@ enum Next {
 }
 
 /// The second gate. Every line after the build has to be known, in its place, and the numbers have to fit.
-fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
+pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
     // The output may begin after the build.
     let has_build = text.lines().any(is_built);
-    let mut next = if has_build { Next::Build } else { Next::Header };
+    let mut next = if has_build { Next::Build } else { Next::Start };
     let mut runs = 0_usize;
     let mut is_doc = false;
     // Announced, passed and ignored in this run.
     let (mut tests, mut passed, mut ignored) = (0_u64, 0_u64, 0_u64);
     for line in text.lines().filter(|line| !line.is_empty()) {
-        let is_header = matches!(next, Next::Header | Next::MoreDoctests);
+        let is_header = matches!(next, Next::Start | Next::Header | Next::MoreDoctests);
         next = match next {
-            Next::Build if is_built(line) => Next::Header,
+            Next::Build if is_built(line) => Next::Start,
             // The start of the output is that of another run.
-            Next::Build if is_of_run(line) => return Err(Doubt::Unknown(line)),
+            Next::Build if is_of_run(line) => return Err(doubt(Why::SecondRun, line)),
             Next::Build => Next::Build,
             _ if is_header && is_binary(line) => {
                 is_doc = false;
@@ -101,16 +173,20 @@ fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                 is_doc = true;
                 Next::Doctests
             }
+            Next::Start if is_notice(line) => Next::Start,
             Next::MoreDoctests if is_time_of_doctests(line) => Next::Header,
             Next::Doctests if command(line).is_some() => Next::Tests,
             Next::Tests | Next::Doctests | Next::MoreDoctests if announced(line).is_some() => {
                 (tests, passed, ignored) = (announced(line).unwrap_or_default(), 0, 0);
                 Next::Results
             }
+            Next::Start | Next::Header if announced(line).is_some() => {
+                return Err(doubt(Why::Unnamed, line));
+            }
             Next::Results => {
                 if let Some(counts) = good_summary(line) {
                     if counts != [passed, ignored, 0] || passed + ignored != tests {
-                        return Err(Doubt::Unknown(line));
+                        return Err(doubt(Why::Unfinished, line));
                     }
                     runs += 1;
                     if is_doc {
@@ -120,26 +196,35 @@ fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                     }
                 } else {
                     match result(line) {
-                        Some(Outcome::Ok) => passed += 1,
-                        Some(Outcome::Ignored(_)) => ignored += 1,
+                        Some(result) if result.is_ok => passed += 1,
+                        Some(_) => ignored += 1,
                         None if is_slow(line) => {}
-                        None => return Err(Doubt::Unknown(line)),
+                        None => return Err(doubt(who_wrote(line), line)),
                     }
                     Next::Results
                 }
             }
-            _ => return Err(Doubt::Unknown(line)),
+            _ => return Err(doubt(who_wrote(line), line)),
         };
     }
     if runs > 0 && matches!(next, Next::Header | Next::MoreDoctests) {
         Ok(())
     } else {
-        Err(Doubt::Unfinished)
+        Err(doubt(Why::Unfinished, ""))
     }
 }
 
 fn is_built(line: &str) -> bool {
     line.starts_with("    Finished `")
+}
+
+/// What cargo says after the build about dependencies that a later Rust refuses. The packages in the first line
+/// are searched for traces of a failure like any other text.
+fn is_notice(line: &str) -> bool {
+    let start = "warning: the following packages contain code that will be rejected by a future version of Rust: ";
+    let hint = "note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id ";
+    let id = line.strip_prefix(hint).and_then(|id| id.strip_suffix('`'));
+    line.starts_with(start) || id.is_some_and(|id| number(id).is_some())
 }
 
 /// Whether a line belongs to a run of tests, and never to a build.
@@ -153,6 +238,17 @@ fn is_binary(line: &str) -> bool {
     let binary = line.strip_prefix("     Running ");
     let is_named = binary.is_some_and(|binary| binary.contains(" (") && binary.ends_with(')'));
     is_named || command(line).is_some()
+}
+
+/// The same without the command, and with no space in either path. Every line about a failure has some.
+fn is_named_binary(line: &str) -> bool {
+    let Some(binary) = line.strip_prefix("     Running ") else {
+        return false;
+    };
+    let binary = binary.strip_prefix("unittests ").unwrap_or(binary);
+    binary.split_once(" (").is_some_and(|(source, file)| {
+        is_word(source) && file.strip_suffix(')').is_some_and(is_word)
+    })
 }
 
 fn command(line: &str) -> Option<&str> {
@@ -170,21 +266,30 @@ fn announced(line: &str) -> Option<u64> {
     (noun == if n == 1 { "test" } else { "tests" }).then_some(n)
 }
 
-enum Outcome<'a> {
-    Ok,
-    /// With the reason that the test gives.
-    Ignored(&'a str),
+/// The line of a test that is `ok` or `ignored`.
+struct TestResult<'a> {
+    is_ok: bool,
+    /// What a doctest belongs to, if that is more than a path of Rust, such as `Foo<T>::get`. This is where a
+    /// name can hold anything, so it is searched like any other text.
+    item: &'a str,
+    /// Why it is ignored.
+    reason: &'a str,
 }
 
 /// `test a::b ... ok` or `test a::b ... ignored, why`, and nothing else in the line.
-fn result(line: &str) -> Option<Outcome<'_>> {
+fn result(line: &str) -> Option<TestResult<'_>> {
     let (name, result) = line.strip_prefix("test ")?.split_once(" ... ")?;
-    let outcome = match result {
-        "ok" => Outcome::Ok,
-        "ignored" => Outcome::Ignored(""),
-        _ => Outcome::Ignored(result.strip_prefix("ignored, ")?),
+    let (is_ok, reason) = match result {
+        "ok" => (true, ""),
+        "ignored" => (false, ""),
+        _ => (false, result.strip_prefix("ignored, ")?),
     };
-    is_name(name).then_some(outcome)
+    let item = item_of(name)?;
+    Some(TestResult {
+        is_ok,
+        item,
+        reason,
+    })
 }
 
 /// `test a::b has been running for over 60 seconds`
@@ -194,25 +299,28 @@ fn is_slow(line: &str) -> bool {
     name.is_some_and(is_name)
 }
 
-/// The path of a test, or `src/lib.rs - a::b (line 3)` for a doctest, and how it is run.
+/// Whether this is the path of a test, or `src/lib.rs - a::b (line 3)` for a doctest, and how it is run.
 pub fn is_name(name: &str) -> bool {
+    item_of(name).is_some()
+}
+
+/// The part of such a name that can be any text, or nothing if it is only a path.
+fn item_of(name: &str) -> Option<&str> {
     let modes = [" - should panic", " - compile fail", " - compile"];
     let name = modes
         .iter()
         .find_map(|mode| name.strip_suffix(mode))
         .unwrap_or(name);
     let Some((file, item)) = name.split_once(" - ") else {
-        return is_path(name);
+        return is_path(name).then_some("");
     };
-    let line = item
-        .strip_suffix(')')
-        .and_then(|item| item.rsplit_once("(line "));
-    is_word(file)
-        && !file.contains([':', '['])
-        && line.is_some_and(|(item, line)| {
-            let item = item.strip_suffix(' ').unwrap_or(item);
-            number(line).is_some() && (item.is_empty() || is_path(item))
-        })
+    let (item, line) = item.strip_suffix(')')?.rsplit_once("(line ")?;
+    number(line)?;
+    if !is_word(file) || file.contains([':', '[']) || item.contains(char::is_control) {
+        return None;
+    }
+    let item = item.strip_suffix(' ').unwrap_or(item);
+    Some(if is_path(item) { "" } else { item })
 }
 
 /// Names of Rust with `::` between them. So neither `error:` nor `error[` can be in it.

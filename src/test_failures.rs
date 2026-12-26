@@ -20,7 +20,7 @@ use crate::events::clean;
 
 mod gates;
 
-use gates::Doubt;
+use gates::{Doubt, Why};
 
 /// Failures, crashes, compiler errors and targets that did not compile, each told in full up to this many.
 const IN_FULL: usize = 20;
@@ -138,16 +138,20 @@ impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.reason)?;
         if self.failed.is_empty() {
-            return Ok(());
+            return f.write_str(WAY_OUT);
         }
         write!(f, ". {} had failed by then: ", counted(self.count, "test"))?;
         f.write_str(&self.failed.join(", "))?;
         match self.count - self.failed.len() {
-            0 => Ok(()),
-            more => write!(f, " and {more} more"),
+            0 => {}
+            more => write!(f, " and {more} more")?,
         }
+        f.write_str(WAY_OUT)
     }
 }
+
+/// Cargo knows how it ended, and the shell too, until the next command.
+const WAY_OUT: &str = ". The exit code of cargo tells, without another run: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe";
 
 const LISTED: &str = "these tests were only listed, as with `--list`, and none of them ran";
 const BUILT: &str = "these tests were only built, as with `--no-run`, and none of them ran";
@@ -604,21 +608,29 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
     Ok(report)
 }
 
-/// Why it does not say that all is well, although it found nothing that failed.
+/// Why it does not say that all is well, although it found nothing that failed: what is in the way, who
+/// probably wrote it, and what helps.
 fn reason_of(doubt: &Doubt) -> String {
+    let why = match doubt.why {
+        Why::CutOff => "the last line has no end, so the output was cut off",
+        Why::Unfinished => {
+            "the results do not add up to a whole run, so the output was cut off or something is missing"
+        }
+        Why::Unnamed => {
+            "cargo does not name the binary of these tests, as with `-q` or without `2>&1`"
+        }
+        Why::SecondRun => "this belongs to another run of cargo, and it reads only one at a time",
+        Why::Repeated => {
+            "with `--show-output`, libtest repeats what the tests printed, and that can be anything"
+        }
+        Why::Build => "this stands in the messages of the build and could tell of an error",
+        Why::Odd => "cargo or libtest wrote this line in a form that a good run does not have",
+        Why::Written => "a test or a program it started wrote this among the results",
+    };
     let start = "it found no failure, but cannot tell whether all is well";
-    match doubt {
-        Doubt::CutOff => {
-            format!("{start}, because the last line has no end. The output was cut off")
-        }
-        Doubt::Marker(marker, line) => {
-            format!("{start}, because a line holds `{marker}`: {}", shown(line))
-        }
-        Doubt::Unknown(line) => format!(
-            "{start}, because a good run does not have this line there: {}. Use `cargo test 2>&1` for one run, without `-q`, `--nocapture` and `--show-output`",
-            shown(line)
-        ),
-        Doubt::Unfinished => format!("{start}, because the output ends too early"),
+    match doubt.line {
+        "" => format!("{start}: {why}"),
+        line => format!("{start}: {why}: {}", shown(line)),
     }
 }
 

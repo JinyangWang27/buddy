@@ -1,1 +1,0 @@
-buddy run: it found no failure, but cannot tell whether all is well, because a line holds `failed`: warning: unused variable: `failed`

@@ -1,1 +1,0 @@
-buddy run: it found no failure, but cannot tell whether all is well, because a good run does not have this line there: warning: the following packages contain code that will be rejected by a future version of Rust: old v0.1.0 (/work/future/old). Use `cargo test 2>&1` for one run, without `-q`, `--nocapture` and `--show-output`
