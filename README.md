@@ -168,6 +168,21 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 
 ## What else it does
 
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. In a pipe, it prints one line per unopened bottle. |
+| `buddy status`, `buddy level` | Who your Buddy is, and how it earns XP |
+| `buddy rename NAME` | Another name, on all your devices |
+| `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
+| `buddy sync`, `buddy strip` | [Sync](#on-several-devices) and [the strip](#a-strip-beside-your-sessions). `buddy sync status` says when it last worked. |
+| `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
+| `cargo test --no-fail-fast 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
+| `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
+
+In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
+
 ### A strip beside your sessions
 
 ![A low, wide strip of the beach: the dragon waves beside two bottles, one of them with a red letter, and one boat is out at sea.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/strip.png)
@@ -192,24 +207,9 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 
 Buddy can show a pet that you already have, such as one made in ChatGPT or Codex. Put its sprite sheet and a small `pet.json` into a [folder of its own](docs/agent-integration.md#your-own-pet).
 
-### Commands
-
-| Command | What it does |
-| --- | --- |
-| `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. In a pipe, it prints one line per unopened bottle. |
-| `buddy status`, `buddy level` | Who your Buddy is, and how it earns XP |
-| `buddy rename NAME` | Another name, on all your devices |
-| `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
-| `buddy sync`, `buddy strip` | [Sync](#on-several-devices) and [the strip](#a-strip-beside-your-sessions). `buddy sync status` says when it last worked. |
-| `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
-| `cargo test --no-fail-fast 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
-| `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
-
-In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
-
 ### Skills
 
-The last two rows of the table are for your agent. They give it the failures of a test run in a short form, and say "passed" only if that is sure. In a small [measurement](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way needed two test runs, and three or four on its own. Part of that came from `--no-fail-fast`.
+The last two rows of the [table of commands](#commands) are for your agent. They give it the failures of a test run in a short form, and say "passed" only if that is sure. In a small [measurement](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way needed two test runs, and three or four on its own. Part of that came from `--no-fail-fast`.
 
 [More skills are planned](docs/roadmap.md), which your Buddy learns one by one.
 
