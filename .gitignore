@@ -32,3 +32,4 @@ Desktop.ini
 
 # Local CodeGraph index
 .codegraph/
+__pycache__/
