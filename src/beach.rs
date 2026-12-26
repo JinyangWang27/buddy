@@ -58,7 +58,8 @@ const NAP: (i32, i32) = (12, 6);
 /// Columns at the right end that the level may take, with a gap.
 const LEVEL_COLUMNS: f32 = 17.0;
 
-/// Size of the Buddy alone, in pixels. The raised arm takes the last four columns.
+/// Size of the Buddy alone, in pixels. The raised arm takes the last four columns, and only
+/// what sits on the head may lean into them above it.
 pub const PORTRAIT: (usize, usize) = (20, 16);
 
 /// Room for a pet of the user's own per step in size, in pixels: four columns more on the left than the

@@ -25,9 +25,9 @@ use tempfile::tempdir;
 use sheet::{install, png, sheet_size};
 
 const LIMIT: Duration = Duration::from_secs(5);
-const SPECIES: [&str; 5] = ["glint", "sprout", "ripple", "ember", "pebble"];
-/// The body and what sits on it stay left of this column. Only the raised arm crosses it.
-const ARM: usize = 16;
+const SPECIES: [&str; 6] = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
+/// The first row and column of the raised arm. Nothing else is drawn there, but antlers can lean over it.
+const ARM: (usize, usize) = (6, 16);
 
 /// A pipe only closes once no process holds a copy of its end, so none may inherit it, not even one
 /// that another test starts between its creation and the flag that keeps it private.
@@ -120,9 +120,9 @@ fn decode(frame: &Value) -> Vec<Vec<[u8; 4]>> {
 
 fn is_waving(message: &Value) -> bool {
     message["type"] == "frame"
-        && decode(message)
+        && decode(message)[ARM.0..]
             .iter()
-            .any(|row| row[ARM..].iter().any(|pixel| pixel[3] > 0))
+            .any(|row| row[ARM.1..].iter().any(|pixel| pixel[3] > 0))
 }
 
 fn is_calm(message: &Value) -> bool {

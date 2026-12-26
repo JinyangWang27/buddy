@@ -90,7 +90,7 @@ The name of each session's working directory still travels with the log. Every d
 - **Nothing is lost.** They take in the log with the dragon like any other, and neither change it nor send it back. The sessions, the bottles and the level are right.
 - After the update, the dragon is the Buddy there too, because the earliest hatch counts. A second Buddy that was hatched later, and any name it got, count for nothing.
 
-Since the dragon, a species of a newer version is no such problem: the Buddy keeps its name, is [drawn as a sprout](domain-model.md#the-buddy), and `buddy status` says that an update is due.
+Since the dragon, a species of a newer version is no such problem: the Buddy keeps its name, is [drawn as a sprout](domain-model.md#the-buddy), and `buddy status` says that a newer version may know it.
 
 ## The contract of a transport
 

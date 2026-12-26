@@ -370,8 +370,13 @@ fn describe(
     };
     let unknown = buddy.filter(|buddy| Species::from_key(buddy.species).is_none());
     let unknown = unknown.map(|buddy| {
-        let (species, sprout) = (buddy.species, buddy.drawn_as().key());
-        format!("\nThis version of Buddy does not know the {species} and draws a {sprout} instead. Update it.")
+        // With a pet of the user's own, the line above says what is drawn.
+        let instead = match choice.own {
+            Some(_) => String::new(),
+            None => format!(" and draws a {} instead", buddy.drawn_as().key()),
+        };
+        let species = buddy.species;
+        format!("\nThis version of Buddy does not know the {species}{instead}. A newer version of Buddy may know it.")
     });
     let own_id = own.map(|own| own.id.as_str());
     let text = match buddy {

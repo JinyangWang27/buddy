@@ -45,7 +45,8 @@ A sixth species was different, see [below](#later-changes).
 
 **A sixth species, the dragon.** Until then a reader skipped a hatch of a species that it did not know, and could choose a later one. So devices with different versions could disagree on who the Buddy is, and a second one could be hatched.
 
-- **Now an unknown species counts.** It is drawn as a sprout, its key is shown as it was written, and `buddy status` says that an update is due. It must have 1 to 32 lowercase letters, so that a hatch from another device cannot bring in anything else.
+- **Now an unknown species counts.** It is drawn as a sprout, its key is shown as it was written, and `buddy status` says that a newer version may know it. It must have 1 to 32 lowercase letters, so that a hatch from another device cannot bring in anything else. This rule must stay, or devices would disagree on who the Buddy is.
+- **A hatch from elsewhere with an unknown species can now win** as the earliest one, as one with a known species always could.
 - **That helps with the next species, not with this one.** Versions before the dragon keep the old rule. Tried with a build of the version before: with a dragon in the logs, it says that there is no Buddy yet and hatches a second one. Its sync takes the dragon in and changes nothing about it. After an update, the dragon is the Buddy on both devices, because it hatched first. The second Buddy and its names count for nothing.
 - **A new schema version for such a hatch** would not have helped, because old versions skip that too.
 

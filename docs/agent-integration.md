@@ -284,7 +284,7 @@ Every Claude Code config directory needs its own install. To try a checkout with
 - The one line of the band starts with the name of the [hatched Buddy](domain-model.md#the-buddy), or `Buddy` without one. A long name is cut to at most 12 columns, and to 5 where the text needs the room. The pane has the whole name as its title, which Claude Code draws only while more than one pane is open.
 - Three options in `/config` set the program (`buddy`), the species (`hatched`) and the ID of [your own pet](#your-own-pet) (empty).
 
-**Which pet appears** Your own pet comes first, if the option names one. Then comes the species set in `/config`. The choice of `dragon` needs a program that knows it, so update Buddy first. With `hatched`, the default, it is [your own pet if there is exactly one](#your-own-pet), else the species of the hatched Buddy, or `sprout` without one.
+**Which pet appears** Your own pet comes first, if the option names one. Then comes the species set in `/config`. A program from before the dragon does not know that choice. Until you update it, the mod shows the pet as with `hatched`. With `hatched`, the default, it is [your own pet if there is exactly one](#your-own-pet), else the species of the hatched Buddy, or `sprout` without one.
 
 ### Update the mod
 

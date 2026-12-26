@@ -434,10 +434,16 @@ fn a_species_of_a_newer_version_is_no_reason_to_hatch_another() {
     let home = home.path();
     let said = ok(home, &["status"]);
     assert!(said.starts_with("Momo the unicorn\n"), "{said}");
-    let hint =
-        "This version of Buddy does not know the unicorn and draws a sprout instead. Update it.";
+    let hint = "This version of Buddy does not know the unicorn and draws a sprout instead. A newer version of Buddy may know it.";
     assert!(said.contains(hint), "{said}");
     assert_eq!(status(home)["buddy"]["species"], "unicorn");
+    // With a pet of the user's own, no sprout is drawn.
+    install(home, "mine", "sheet.png", &own_sheet());
+    let said = ok(home, &["status"]);
+    let end = "\nDrawn as your own pet mine, and as the sprout where that cannot be drawn\n\
+               This version of Buddy does not know the unicorn. A newer version of Buddy may know it.\n";
+    assert!(said.ends_with(end), "{said}");
+    fs::remove_dir_all(home.join("pets")).unwrap();
     let said = ok(home, &["hatch", "Second"]);
     assert!(
         said.starts_with("Momo the unicorn is already here"),

@@ -203,6 +203,29 @@ mod tests {
         assert_eq!(buddy.drawn_as(), Species::Sprout);
     }
 
+    /// If versions disagreed about this, devices would disagree on who the Buddy is. So it must never change.
+    #[test]
+    fn a_key_has_1_to_32_lowercase_letters() {
+        for key in ["a", "z", &"x".repeat(32)] {
+            assert!(is_species_key(key), "{key}");
+        }
+        for key in [
+            "",
+            &"x".repeat(33),
+            "a-b",
+            "a_b",
+            "a1",
+            "é",
+            "aB",
+            "a b",
+            "a\n",
+            "`",
+            "{",
+        ] {
+            assert!(!is_species_key(key), "{key}");
+        }
+    }
+
     #[test]
     fn every_species_has_a_key_that_counts() {
         for species in Species::value_variants() {
@@ -234,6 +257,9 @@ mod tests {
             with(|_, _, species| species.clear()),
             with(|_, _, species| *species = "x".repeat(33)),
             with(|_, _, species| *species = "a b".into()),
+            with(|_, _, species| *species = "a-b".into()),
+            with(|_, _, species| *species = "a1".into()),
+            with(|_, _, species| *species = "é".into()),
             with(|_, _, species| *species = "a\x1b[2Jb".into()),
             with(|buddy, _, _| *buddy = "../../x".into()),
             with(|buddy, _, _| *buddy = buddy.to_uppercase()),
