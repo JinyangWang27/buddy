@@ -134,9 +134,13 @@ export async function follow($: EngineInterface, stage: Stage): Promise<void> {
       for (const binary of binaries) {
         const start = await $.clock.now()
         stage.session = await sessionId($)
-        let end = await listen($, stage, binary, stage.session)
-        // A program from before `--from` still shows the pet, with this session's own bottle.
-        if (end === 'refused' && stage.session !== null) end = await listen($, stage, binary, null)
+        let end: End = 'refused'
+        // A program from before the chosen species still shows the pet, as if none had been chosen.
+        for (const species of new Set([stage.species, HATCHED])) {
+          if (end === 'refused') end = await listen($, stage, binary, species, stage.session)
+          // One from before `--from` does too, with this session's own bottle.
+          if (end === 'refused' && stage.session !== null) end = await listen($, stage, binary, species, null)
+        }
         if (end === 'moved') continue next
         if (end !== 'missing') link = 'failing'
         if (end !== 'ended') continue
@@ -173,7 +177,13 @@ export async function followSession($: EngineInterface, stage: Stage): Promise<v
 type End = 'missing' | 'refused' | 'silent' | 'ended' | 'moved'
 
 /** Runs one child until it ends and says how that went. Leaving the loop kills it. */
-async function listen($: EngineInterface, stage: Stage, binary: string, from: string | null): Promise<End> {
+async function listen(
+  $: EngineInterface,
+  stage: Stage,
+  binary: string,
+  species: string,
+  from: string | null,
+): Promise<End> {
   const stream = new Lines()
   /** Only from this child. The one on screen may still be from the child before it. */
   let picture: Picture | null = null
@@ -188,7 +198,7 @@ async function listen($: EngineInterface, stage: Stage, binary: string, from: st
   let isMoved = false
   let code: number | null = null
   const argv = [binary, 'frames']
-  if (stage.species !== HATCHED) argv.push('--species', stage.species)
+  if (species !== HATCHED) argv.push('--species', species)
   // One argument, so that nothing in it can be taken for another option.
   if (stage.ownPet !== '') argv.push(`--pet=${stage.ownPet}`)
   if (from !== null) argv.push(`--from=${from}`)

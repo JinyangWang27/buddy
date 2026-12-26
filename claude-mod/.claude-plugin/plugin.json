@@ -14,7 +14,7 @@
       "title": "Species",
       "description": "Which species to show. 'hatched' is that of the Buddy you hatched with `buddy hatch`, or sprout before that. Any other one also takes the place of a pet that is not named below.",
       "default": "hatched",
-      "options": ["hatched", "glint", "sprout", "ripple", "ember", "pebble"]
+      "options": ["hatched", "glint", "sprout", "ripple", "ember", "pebble", "dragon"]
     },
     "pet": {
       "type": "string",

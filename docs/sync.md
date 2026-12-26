@@ -82,6 +82,16 @@ On the device itself, `buddy watch`, `buddy open` and `buddy frames` follow the 
 
 The name of each session's working directory still travels with the log. Every device that receives the log can see it, and so can the provider of the transport. That is accepted for a private repository of the user's own.
 
+## A species that another device does not know
+
+**Update Buddy on every device before you hatch a dragon.** Versions before the dragon skip such a hatch:
+
+- They say that there is no Buddy yet, and show a sprout without a name. `buddy hatch` there hatches a second Buddy.
+- **Nothing is lost.** They take in the log with the dragon like any other, and neither change it nor send it back. The sessions, the bottles and the level are right.
+- After the update, the dragon is the Buddy there too, because the earliest hatch counts. A second Buddy that was hatched later, and any name it got, count for nothing.
+
+Since the dragon, a species of a newer version is no such problem: the Buddy keeps its name, is [drawn as a sprout](domain-model.md#the-buddy), and `buddy status` says that a newer version may know it.
+
 ## The contract of a transport
 
 A transport does three things. It **lists** the devices whose logs the other side holds, **reads one** of these logs, and **sends** a copy of this device's log. Of a log that cannot be read, it also hands over the file as it is, so that [`buddy sync keep`](#keep-the-log-of-this-device) can save it. Everything else is the same for all of them and happens in `exchange`.

@@ -1204,7 +1204,7 @@ describe('the hatched Buddy', () => {
     await ui.unmount()
   })
 
-  for (const species of ['sprout', 'pebble']) {
+  for (const species of ['sprout', 'pebble', 'dragon']) {
     test(`gives way to ${species} from the options`, { ...SLOW, options: { species } }, async ($, on) => {
       const { clock, latest } = engine(on)
       await $.session.start(START)
@@ -1972,6 +1972,28 @@ describe('the program', () => {
     await clock.settle()
     expect(children).toHaveLength(2)
     expect(latest().argv).toEqual(['buddy', 'frames'])
+    latest().write(...CALM)
+    await clock.settle()
+    const ui = await $.ui.mount(BAND)
+    expect(await ui.find({ type: 'Raster' })).toBeDefined()
+    await ui.unmount()
+  })
+
+  test('from before the chosen species still shows the pet', { ...SLOW, options: { species: 'dragon' } }, async ($, on) => {
+    const { clock, children, latest } = engine(on)
+    const session = '00000000-0000-4000-8000-0000000000aa'
+    on('session.id', () => ({ value: session }))
+    await $.session.start(START)
+    for (const argv of [
+      ['--species', 'dragon', `--from=${session}`],
+      ['--species', 'dragon'],
+    ]) {
+      expect(latest().argv).toEqual(['buddy', 'frames', ...argv])
+      latest().exit(2)
+      await clock.settle()
+    }
+    expect(children).toHaveLength(3)
+    expect(latest().argv).toEqual(['buddy', 'frames', `--from=${session}`])
     latest().write(...CALM)
     await clock.settle()
     const ui = await $.ui.mount(BAND)

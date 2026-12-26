@@ -367,7 +367,7 @@ fn a_wrong_species_or_name_writes_nothing() {
     let parent = tempdir().unwrap();
     let home = parent.path().join("home");
     for args in [
-        &["hatch", "Momo", "--species", "dragon"][..],
+        &["hatch", "Momo", "--species", "unicorn"][..],
         &["hatch", ""],
         &["hatch", "  "],
         &["hatch", &"x".repeat(33)],
@@ -407,7 +407,8 @@ fn an_invalid_hatch_is_skipped_and_never_shown() {
         ("name", json!("")),
         ("name", json!("x".repeat(33))),
         ("name", json!(7)),
-        ("species", json!("dragon")),
+        ("species", json!("Unicorn")),
+        ("species", json!("a\u{1b}[2Jb")),
         ("species", Value::Null),
         ("buddy", json!("../../etc")),
         ("at", json!(-1)),
@@ -423,6 +424,34 @@ fn an_invalid_hatch_is_skipped_and_never_shown() {
         ok(alone.path(), &["hatch", "Mine"]);
         assert_eq!(name(alone.path()), "Mine", "{bad}");
     }
+}
+
+#[test]
+fn a_species_of_a_newer_version_is_no_reason_to_hatch_another() {
+    let mut newer = hatched(A, "1", AT, "Momo");
+    newer["species"] = json!("unicorn");
+    let home = home(&[(A, &[newer])]);
+    let home = home.path();
+    let said = ok(home, &["status"]);
+    assert!(said.starts_with("Momo the unicorn\n"), "{said}");
+    let hint = "This version of Buddy does not know the unicorn and draws a sprout instead. A newer version of Buddy may know it.";
+    assert!(said.contains(hint), "{said}");
+    assert_eq!(status(home)["buddy"]["species"], "unicorn");
+    // With a pet of the user's own, no sprout is drawn.
+    install(home, "mine", "sheet.png", &own_sheet());
+    let said = ok(home, &["status"]);
+    let end = "\nDrawn as your own pet mine, and as the sprout where that cannot be drawn\n\
+               This version of Buddy does not know the unicorn. A newer version of Buddy may know it.\n";
+    assert!(said.ends_with(end), "{said}");
+    fs::remove_dir_all(home.join("pets")).unwrap();
+    let said = ok(home, &["hatch", "Second"]);
+    assert!(
+        said.starts_with("Momo the unicorn is already here"),
+        "{said}"
+    );
+    let said = ok(home, &["rename", "Kiki"]);
+    assert_eq!(said, "Momo the unicorn is now called Kiki.\n");
+    assert_eq!(name(home), "Kiki");
 }
 
 #[test]
