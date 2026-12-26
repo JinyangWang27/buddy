@@ -225,10 +225,22 @@ fn without_colors(text: Cow<str>) -> Cow<str> {
     Cow::Owned(plain + rest)
 }
 
+/// What a header is about.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    /// The doctests of this crate.
+    Doctests(&'a str),
+    /// `source` is what stands before the path, such as `unittests src/lib.rs`. With `-v`, there is none.
+    Binary {
+        source: Option<&'a str>,
+        file: &'a str,
+    },
+}
+
 /// What cargo or libtest says in one line.
-enum Line {
-    /// The binary that runs next, and the name of its file. Doctests have none.
-    Header(String, Option<String>),
+enum Line<'a> {
+    /// What runs next.
+    Header(Target<'a>),
     /// `running 3 tests`
     Running(u64),
     Summary(Summary),
@@ -251,8 +263,8 @@ impl Summary {
     }
 }
 
-impl Line {
-    fn of(line: &str) -> Self {
+impl<'a> Line<'a> {
+    fn of(line: &'a str) -> Self {
         let read = || {
             if let Some(tests) = line.strip_prefix("running ") {
                 let (n, word) = tests.split_once(' ')?;
@@ -264,17 +276,27 @@ impl Line {
             if line.starts_with("  ") {
                 let line = line.trim_start();
                 if let Some(name) = line.strip_prefix("Doc-tests ") {
-                    return Some(Self::Header(format!("doctests of {name}"), None));
+                    return Some(Self::Header(Target::Doctests(name)));
                 }
-                let (what, path) = line.strip_prefix("Running ")?.rsplit_once(" (")?;
-                let file = file_of(path.strip_suffix(')')?);
-                let name = file.rsplit_once('-').map_or(file, |(name, _)| name);
-                return Some(Self::Header(format!("{what} ({name})"), Some(file.into())));
+                let (source, path) = source_and_path(line.strip_prefix("Running ")?)?;
+                let (source, file) = (Some(source), file_of(path));
+                return Some(Self::Header(Target::Binary { source, file }));
             }
             None
         };
         read().unwrap_or(Self::Other)
     }
+}
+
+/// Takes `tests/a.rs (/work/a (copy)/a-0123456789abcdef)` apart. Either path can hold ` (`. A source ends with
+/// `.rs`, so the first ` (` behind that is the one of cargo, or else the first at all.
+fn source_and_path(text: &str) -> Option<(&str, &str)> {
+    let text = text.strip_suffix(')')?;
+    let end = text
+        .find(".rs (")
+        .map(|at| at + 3)
+        .or_else(|| text.find(" ("))?;
+    Some((&text[..end], &text[end + 2..]))
 }
 
 fn summary_of(text: &str) -> Option<Summary> {
@@ -333,42 +355,83 @@ fn command_of(line: &str) -> Option<&str> {
     command.strip_suffix('`')
 }
 
-/// The name of the binary in a command: its file without the hash.
-fn binary_of(command: &str) -> &str {
-    let file = file_of(program_of(command));
-    file.rsplit_once('-').map_or(file, |(name, _)| name)
-}
-
 /// The name of a binary with its hash, which no other one has.
 fn file_of(path: &str) -> &str {
     let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
     file.strip_suffix(".exe").unwrap_or(file)
 }
 
-/// The first word of a command that is no variable of the environment, which `-vv` shows before it. Cargo puts
-/// quotes around a word with spaces.
-fn program_of(command: &str) -> &str {
+/// The number of characters in the hash that cargo puts behind the name of a file.
+const HASH: usize = 16;
+
+/// The name of a target in that of its file, which has a hash behind it.
+fn name_of(file: &str) -> &str {
+    file.rsplit_once('-')
+        .filter(|(_, hash)| hash.len() == HASH && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map_or(file, |(name, _)| name)
+}
+
+/// The first word of a command, and the rest. Cargo puts quotes around a word with spaces, and writes a quote in
+/// it as `'\\''`.
+fn first_word(text: &str) -> (&str, &str) {
+    let mut quote = None;
+    let mut is_escaped = false;
+    let end = text.find(|c: char| {
+        match quote {
+            _ if is_escaped => {}
+            Some(open) if open == c => quote = None,
+            None if matches!(c, '\'' | '"') => quote = Some(c),
+            _ => {}
+        }
+        is_escaped = !is_escaped && quote.is_none() && c == '\\';
+        c == ' ' && quote.is_none()
+    });
+    end.map_or((text, ""), |end| (&text[..end], &text[end + 1..]))
+}
+
+/// The path of the program in a command, and its arguments.
+///
+/// Before it, `-vv` shows variables of the environment. Cargo puts quotes around these and the arguments, but
+/// not around the program. So its path can hold spaces and quotes, and only the hash shows where it ends.
+fn program_of(command: &str) -> (&str, &str) {
     let mut rest = command;
     loop {
-        let mut quote = None;
-        let end = rest.find(|c: char| {
-            match quote {
-                Some(open) if open == c => quote = None,
-                None if matches!(c, '\'' | '"') => quote = Some(c),
-                _ => {}
-            }
-            c == ' ' && quote.is_none()
-        });
-        let word = end.map_or(rest, |end| &rest[..end]);
+        let (word, more) = first_word(rest);
         let is_variable = word.split_once('=').is_some_and(|(name, _)| {
             let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
             !name.is_empty() && name.chars().all(is_part)
         });
-        match end {
-            Some(end) if is_variable => rest = &rest[end + 1..],
-            _ => return word.trim_matches(['\'', '"']),
+        if !is_variable || more.is_empty() {
+            break;
         }
+        rest = more;
     }
+    let end = rest.match_indices('-').find_map(|(at, _)| {
+        let hash = rest.as_bytes().get(at + 1..at + 1 + HASH)?;
+        let after = &rest.as_bytes()[at + 1 + HASH..];
+        let after = after.strip_prefix(b".exe").unwrap_or(after);
+        let is_end = matches!(after.first(), None | Some(b' ' | b'\'' | b'"'));
+        (is_end && hash.iter().all(u8::is_ascii_hexdigit)).then_some(rest.len() - after.len())
+    });
+    let (program, arguments) = end.map_or_else(|| first_word(rest), |end| rest.split_at(end));
+    let is_quote = |c: char| matches!(c, '\'' | '"');
+    (
+        program.trim_matches(is_quote),
+        arguments.trim_start_matches(is_quote).trim_start(),
+    )
+}
+
+/// Whether these arguments let libtest run one test after the other.
+fn is_one_thread(arguments: &str) -> bool {
+    let (mut word, mut rest) = first_word(arguments);
+    while !word.is_empty() {
+        let next = first_word(rest);
+        if word == "--test-threads=1" || (word == "--test-threads" && next.0 == "1") {
+            return true;
+        }
+        (word, rest) = next;
+    }
+    false
 }
 
 /// The results in a line of `cargo test -q`, such as `..i. 4/10`: how many passed and were ignored.
@@ -484,17 +547,20 @@ fn listed(reported: &str) -> impl Iterator<Item = &str> {
 }
 
 #[derive(Clone)]
-struct Binary {
+struct Binary<'a> {
     /// Which header it is. Doctests can have several runs below one.
     number: usize,
+    /// Only to be shown. It is cleaned and may be cut.
     label: Rc<str>,
-    is_doc: bool,
-    /// The name of the file with its hash. Doctests have none.
-    file: Rc<str>,
+    target: Target<'a>,
     has_run: bool,
 }
 
-impl Binary {
+impl Binary<'_> {
+    fn is_doc(&self) -> bool {
+        matches!(self.target, Target::Doctests(_))
+    }
+
     /// Whether these options of cargo can mean this binary. Only what surely does not fit is refused, because
     /// a library can have another name than its package.
     fn may_be(&self, options: &str, proof: Proof) -> bool {
@@ -507,20 +573,15 @@ impl Binary {
         let (Some(option), name) = (words.next(), words.next()) else {
             return true;
         };
-        if self.is_doc || option == "--doc" {
-            return self.is_doc && option == "--doc";
-        }
+        let Target::Binary { source, file } = self.target else {
+            return option == "--doc";
+        };
         // With `-v`, only the name of the file is known, and that is the same for all targets of one name.
-        let source = self.label.split_once(" (").map(|(source, _)| source);
-        if !source.is_none_or(|source| may_be_source(source, option, proof)) {
+        if option == "--doc" || !source.is_none_or(|source| may_be_source(source, option, proof)) {
             return false;
         }
-        name.filter(|_| option != "--lib").is_none_or(|name| {
-            let label = source.map_or(&*self.label, |source| {
-                self.label[source.len() + 2..].trim_end_matches(')')
-            });
-            label.replace('-', "_") == name.replace('-', "_")
-        })
+        name.filter(|_| option != "--lib")
+            .is_none_or(|name| name_of(file).replace('-', "_") == name.replace('-', "_"))
     }
 }
 
@@ -572,7 +633,7 @@ fn may_be_source(source: &str, option: &str, proof: Proof) -> bool {
 ///
 /// There can be many of these, so what they share is not copied. Only what is told in full is put together.
 struct Run<'a> {
-    binary: Option<Binary>,
+    binary: Option<Binary<'a>>,
     rerun: Option<&'a str>,
     counts: [u64; 5],
     /// All tests that failed.
@@ -606,7 +667,7 @@ impl Run<'_> {
 struct Parser<'a> {
     lines: Vec<&'a str>,
     at: usize,
-    header: Option<Binary>,
+    header: Option<Binary<'a>>,
     headers: usize,
     runs: Vec<Run<'a>>,
     /// How many more failures can be told in full.
@@ -685,6 +746,9 @@ fn problem_of(doubt: &Doubt) -> Problem {
         Why::Unfinished => {
             "the results do not add up to a whole run, so the output was cut off or something is missing"
         }
+        Why::Contradiction => {
+            "the lines about this test do not fit each other, so something is missing or mixed in"
+        }
         Why::Unnamed => {
             "cargo does not name the binary of these tests, as with `-q` or without `2>&1`"
         }
@@ -726,7 +790,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             match Line::of(line) {
-                Line::Header(label, file) => self.header(&label, file.as_deref())?,
+                Line::Header(target) => self.header(target)?,
                 Line::Running(tests) => {
                     self.run(tests)?;
                     self.end = self.at;
@@ -741,10 +805,10 @@ impl<'a> Parser<'a> {
                     if let Some(command) = command_of(line) {
                         // Before that, `-v` shows how the binaries are built, and below the header of
                         // doctests how rustdoc is run.
-                        let is_doc = |binary: &Binary| binary.is_doc && !binary.has_run;
+                        let is_doc = |binary: &Binary| binary.is_doc() && !binary.has_run;
                         if self.is_built && !self.header.as_ref().is_some_and(is_doc) {
-                            let file = file_of(program_of(command));
-                            self.header(binary_of(command), Some(file))?;
+                            let (source, file) = (None, file_of(program_of(command).0));
+                            self.header(Target::Binary { source, file })?;
                         }
                     } else {
                         self.other(line)?;
@@ -757,15 +821,22 @@ impl<'a> Parser<'a> {
         self.needs_no_run()
     }
 
-    fn header(&mut self, label: &str, file: Option<&str>) -> Result<(), Problem> {
+    fn header(&mut self, target: Target<'a>) -> Result<(), Problem> {
         self.needs_no_run()?;
         self.headers += 1;
         self.end = self.at + 1;
+        let label = match target {
+            Target::Doctests(name) => format!("doctests of {name}"),
+            Target::Binary {
+                source: Some(source),
+                file,
+            } => format!("{source} ({})", name_of(file)),
+            Target::Binary { file, .. } => name_of(file).into(),
+        };
         self.header = Some(Binary {
             number: self.headers,
-            label: shown(label).into(),
-            is_doc: file.is_none(),
-            file: file.unwrap_or_default().into(),
+            label: shown(&label).into(),
+            target,
             has_run: false,
         });
         Ok(())
@@ -807,10 +878,10 @@ impl<'a> Parser<'a> {
     }
 
     /// Counts the binary of what comes now. Only doctests can have several runs below one header.
-    fn begin(&mut self) -> Result<Option<Binary>, Problem> {
+    fn begin(&mut self) -> Result<Option<Binary<'a>>, Problem> {
         if let Some(binary) = &self.header
             && binary.has_run
-            && !binary.is_doc
+            && !binary.is_doc()
         {
             let reason = format!(
                 "after the tests of {} come others without the name of their binary, so something is missing",
@@ -823,7 +894,7 @@ impl<'a> Parser<'a> {
             binary.has_run = true;
         }
         if is_new {
-            if self.header.as_ref().is_some_and(|binary| binary.is_doc) {
+            if self.header.as_ref().is_some_and(|binary| binary.is_doc()) {
                 self.doctests += 1;
             } else {
                 self.binaries += 1;
@@ -840,36 +911,34 @@ impl<'a> Parser<'a> {
         (how, next)
     }
 
-    /// Whether the command that cargo shows after the line at `at` runs one test after the other.
-    fn is_one_thread(&self, at: usize) -> bool {
-        self.lines.get(at + 3).is_some_and(|command| {
-            command.contains(" --test-threads=1 ")
-                || command.contains(" --test-threads=1`")
-                || command.contains(" --test-threads 1 ")
-                || command.contains(" --test-threads 1`")
-        })
+    /// The command that cargo shows after the line at `at`, if it says why the process ended.
+    fn command_after(&self, at: usize) -> Option<&'a str> {
+        self.reason_after(at)?;
+        let (_, command) = self.lines[at + 3].split_once('`')?;
+        Some(command.rsplit_once("` (")?.0)
     }
 
     /// Checks that a command in the lines of cargo after the one at `at` is that of the last binary, and returns
     /// whether there is one.
     fn is_of_last(&self, at: usize) -> Result<bool, Problem> {
-        let command = self.reason_after(at).and_then(|_| {
-            let (_, command) = self.lines[at + 3].split_once('`')?;
-            let (command, _) = command.rsplit_once("` (")?;
-            Some(file_of(program_of(command)))
-        });
-        match (&self.header, command) {
-            (Some(binary), Some(file)) if !binary.is_doc && *binary.file != *file => {
-                let reason = format!(
-                    "cargo says that {} failed, and the last binary in the output is {} in {}, so something is missing",
-                    shown(file),
-                    binary.label,
-                    shown(&binary.file)
-                );
-                Err(self.problem(reason, &[]))
-            }
-            (header, file) => Ok(header.is_some() && file.is_some()),
+        let Some(binary) = &self.header else {
+            return Ok(false);
+        };
+        let (Target::Binary { file, .. }, Some(command)) = (binary.target, self.command_after(at))
+        else {
+            return Ok(false);
+        };
+        let failed = file_of(program_of(command).0);
+        if failed == file {
+            return Ok(true);
         }
+        let reason = format!(
+            "cargo says that {} failed, and the last binary in the output is {} in {}, so something is missing",
+            shown(failed),
+            binary.label,
+            shown(file)
+        );
+        Err(self.problem(reason, &[]))
     }
 
     fn reason_after(&self, at: usize) -> Option<String> {
@@ -934,7 +1003,7 @@ impl<'a> Parser<'a> {
         self.judge(options, is_same_file)
     }
 
-    fn push_crash(&mut self, binary: Option<Binary>, crash: Crash) {
+    fn push_crash(&mut self, binary: Option<Binary<'a>>, crash: Crash) {
         self.runs.push(Run {
             binary,
             rerun: None,
@@ -1210,7 +1279,10 @@ impl<'a> Parser<'a> {
                 // of a test that ended are written one after the other, and another test can end the process in
                 // between. Rust names a thread whose stack is full, but a test can give any name to a thread of
                 // its own.
-                let is_alone = tests == 1 || self.is_one_thread(at);
+                let is_alone = tests == 1
+                    || self
+                        .command_after(at)
+                        .is_some_and(|command| is_one_thread(program_of(command).1));
                 let thread = noise.iter().find_map(|line| overflowed(line));
                 let is_begun = |name: &&str| {
                     slow.contains(name)
@@ -1351,7 +1423,7 @@ impl<'a> Parser<'a> {
 
     fn finish(
         &mut self,
-        binary: Option<Binary>,
+        binary: Option<Binary<'a>>,
         summary: Summary,
         failed: Vec<&'a str>,
         failures: Vec<Failure>,

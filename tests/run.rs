@@ -888,6 +888,145 @@ fn a_binary_of_the_same_name_is_not_taken_for_another() {
     }
 }
 
+/// Cargo puts no quotes around the path of the program. All of these were seen in real runs, but for the names.
+#[test]
+fn a_path_can_hold_what_cargo_writes_around_it() {
+    let hash = "0123456789abcdef";
+    let whole = expected("placed_bin.txt");
+    let from = whole.find("     Running").unwrap();
+    let error = "error: test failed, to rerun pass `--test foo`\n";
+    let how = |command: &str| {
+        format!(
+            "\nCaused by:\n  process didn't exit successfully: `{command}` (signal: 6, SIGABRT: process abort signal)\n"
+        )
+    };
+    let folders = [
+        "/work/shop (copy)",
+        "/work/it's a -- dir",
+        "/work/a.rs (b)",
+        "/work/a-0123 b",
+        "/work/a-0123456789abcdef",
+        "/work/x (signal: 6)",
+        "/work/a` (b",
+        "C:\\my work",
+    ];
+    for folder in folders {
+        // From another folder, cargo writes the whole path. `placed_bin.txt` with this was the first report.
+        let input = whole.replace("(target/debug", &format!("({folder}/target/debug"));
+        let (code, answer) = json(input.as_bytes());
+        assert_eq!(
+            (code, &answer["crashed"][0]["binary"]),
+            (1, &"tests/bin/foo.rs (foo)".into()),
+            "{folder}"
+        );
+        let path = format!("{folder}/target/debug/deps/foo-{hash}");
+        let command = format!("{path} 'a -b' --test-threads=1");
+        let quoted = format!("A='it'\\''s one' B=/x {command}");
+        for (header, command, binary) in [
+            (
+                format!("tests/bin/foo.rs ({path})"),
+                &path,
+                "tests/bin/foo.rs (foo)",
+            ),
+            (
+                format!("tests/bin/foo.rs (target/debug/deps/foo-{hash})"),
+                &command,
+                "tests/bin/foo.rs (foo)",
+            ),
+            (format!("`{command}`"), &command, "foo"),
+            (format!("`{quoted}`"), &quoted, "foo"),
+        ] {
+            let input = format!(
+                "{}     Running {header}\n\nrunning 2 tests\ntest a ... {error}{}",
+                &whole[..from],
+                how(command)
+            );
+            let (code, answer) = json(input.as_bytes());
+            assert_eq!(
+                (code, &answer["crashed"][0]["binary"]),
+                (1, &binary.into()),
+                "{input}"
+            );
+            assert_eq!(
+                answer["crashed"][0]["test"] == "a",
+                command.ends_with("=1"),
+                "{input}"
+            );
+        }
+        let good =
+            expected("pass.txt").replace("(target/debug", &format!("({folder}/target/debug"));
+        // A piece of a failure is not let through there, because the path has a space.
+        let expected = if folder.contains("signal:") { 2 } else { 0 };
+        assert_eq!(text(good.as_bytes()).0, expected, "{folder}");
+    }
+    let run = |header: &str, options: &str| {
+        format!(
+            "     Running {header}\n\nrunning 1 test\nerror: test failed, to rerun pass `{options}`\n"
+        )
+    };
+    for (header, options, binary) in [
+        (
+            format!("tests/odd (x)/a -b.rs (target/odd-{hash})"),
+            "--test odd",
+            "tests/odd (x)/a -b.rs (odd)",
+        ),
+        (
+            format!("tests/my-cafe.rs (target/my_cafe-{hash})"),
+            "--test my-cafe",
+            "tests/my-cafe.rs (my_cafe)",
+        ),
+        // No hash, although it looks a bit like one.
+        (
+            "tests/my-cafe.rs (target/my-cafe)".into(),
+            "--test my-cafe",
+            "tests/my-cafe.rs (my-cafe)",
+        ),
+        (
+            format!("code/a.inc (/work (x)/odd-{hash})"),
+            "--test odd",
+            "code/a.inc (odd)",
+        ),
+    ] {
+        let (_, answer) = json(run(&header, options).as_bytes());
+        assert_eq!(answer["crashed"][0]["binary"], binary, "{header}");
+    }
+    // The name that is shown is cut, and the one that is compared is not.
+    let long = "a".repeat(400);
+    let header = format!("tests/{long}.rs (target/{long}-{hash})");
+    assert_eq!(
+        text(run(&header, &format!("--test {long}")).as_bytes()).0,
+        1
+    );
+    refused(run(&header, &format!("--test {long}b")).as_bytes());
+    // Only an argument of its own makes libtest run one test after the other.
+    for (arguments, is_told) in [
+        ("'x --test-threads=1 y'", false),
+        ("--test-threads=12", false),
+        ("--test-threads 1", true),
+        ("a --test-threads=1 b", true),
+    ] {
+        let input = format!(
+            "\nrunning 2 tests\ntest a ... {error}{}",
+            how(&format!(
+                "/work/x --test-threads=1 y/foo-{hash} {arguments}"
+            ))
+        );
+        assert_eq!(
+            json(input.as_bytes()).1["crashed"][0]["test"] == "a",
+            is_told,
+            "{arguments}"
+        );
+    }
+}
+
+/// The parser takes the summary for true. Only the gates see that a test has no result.
+#[test]
+fn a_slow_test_without_a_result_is_no_good_news() {
+    let input = expected("slow.txt").replace("test waits ... ok", "test other ... ok");
+    let errors = refused(input.as_bytes());
+    assert!(errors.contains("do not fit each other, so something is missing or mixed in: test waits has been running"), "{errors}");
+}
+
 /// A test can give any name to its threads. `worker.txt` and `worker_one_thread.txt` are real runs.
 #[test]
 fn a_thread_with_a_full_stack_is_not_taken_for_a_test() {
@@ -1198,9 +1337,9 @@ fn everything_from_the_input_is_cleaned() {
     let compiled = "error: could not compile `x` (lib) due to 1 previous error\n";
     let long = |what: &str| format!("test {what} has been running for over 60 seconds\n");
     let told = [
-        ("a header", format!("     Running unittests a@.rs (target/a-0)\n{run}{failed}")),
-        ("a binary", format!("     Running unittests a.rs (target/a@-0)\n{run}{failed}")),
-        ("a command", format!("    Finished x\n     Running `target/a@-0`\n{run}{failed}")),
+        ("a header", format!("     Running unittests a@.rs (target/a-0123456789abcdef)\n{run}{failed}")),
+        ("a binary", format!("     Running unittests a.rs (target/a@-0123456789abcdef)\n{run}{failed}")),
+        ("a command", format!("    Finished x\n     Running `target/a@-0123456789abcdef`\n{run}{failed}")),
         ("doctests", format!("   Doc-tests a@\n{run}{doc_failed}")),
         ("a reason", format!("{run}{failed}\nCaused by:\n  process didn't exit successfully: `x` (a@)\n")),
         ("the test that ran", format!("\nrunning 1 test\ntest a@ ... {failed}")),
@@ -1239,12 +1378,15 @@ fn everything_from_the_input_is_cleaned() {
     let not_told = [
         ("a name that failed", format!("{run}test a@ ... FAILED\n")),
         ("a slow name", format!("{run}{}", long("a@"))),
-        ("a header", "     Running tests/a@.rs (target/a-0)\n".into()),
+        (
+            "a header",
+            "     Running tests/a@.rs (target/a-0123456789abcdef)\n".into(),
+        ),
         ("an error of cargo", "error: a@\n".into()),
         (
             "an error after a run",
             format!(
-                "     Running tests/a.rs (target/a-0)\n{}error: a@\n",
+                "     Running tests/a.rs (target/a-0123456789abcdef)\n{}error: a@\n",
                 "\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
             ),
         ),

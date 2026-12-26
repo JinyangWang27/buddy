@@ -475,12 +475,13 @@ warning: the following packages contain code that will be rejected by a future v
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
      Running unittests src/lib.rs (target/debug/deps/x-0123456789abcdef)
 
-running 2 tests
+running 3 tests
 test a::it_failed ... ok
-test a::b has been running for over 60 seconds
 test a::b ... ignored, the server failed
+test a::c has been running for over 60 seconds
+test a::c - should panic ... ok
 
-test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 3 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 3 filtered out; finished in 0.00s
 
      Running tests/failed_login.rs (target/debug/deps/failed_login-0123456789abcdef)
 
@@ -614,11 +615,11 @@ fn the_first_gate_finds_each_trace() {
         }
     }
     for header in [
-        "     Running tests/failed login.rs (target/x-0)",
-        "     Running tests/failed_login.rs (target/my x-0)",
+        "     Running tests/failed login.rs (target/x-0123456789abcdef)",
+        "     Running tests/failed_login.rs (target/my x-0123456789abcdef)",
         "     Running tests/failed_login.rs (target/x-0",
         "     Running tests/failed_login.rs",
-        "    Running tests/failed_login.rs (target/x-0)",
+        "    Running tests/failed_login.rs (target/x-0123456789abcdef)",
     ] {
         let known =
             "     Running tests/failed_login.rs (target/debug/deps/failed_login-0123456789abcdef)";
@@ -716,13 +717,35 @@ fn the_second_gate_knows_each_line() {
     assert_eq!(why(&changed("unused variable", "it is Finished")), Ok(()));
     let named =
         "     Running tests/failed_login.rs (target/debug/deps/failed_login-0123456789abcdef)\n";
-    assert_eq!(why(&changed(named, "     Running `target/x-0`\n")), Ok(()));
-    let summary = "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 3 filtered out; finished in 0.00s";
+    assert_eq!(
+        why(&changed(
+            named,
+            "     Running `target/x-0123456789abcdef`\n"
+        )),
+        Ok(())
+    );
+    // A macro can make two doctests from one line. That was seen in a real run. Each run has tests of its own.
+    let doctest = "test src/lib.rs - A<'a,T>::x (line 3) - compile fail ... ok\n";
+    let two = changed("running 1 test\n", "running 2 tests\n").replace(doctest, &doctest.repeat(2));
+    let two = two.replace("ok. 1 passed", "ok. 2 passed");
+    assert_eq!(why(&two), Ok(()));
+    let noticed = "test src/lib.rs - A<'a,T>::x (line 3) has been running for over 60 seconds\n";
+    assert_eq!(
+        why(&two.replacen(doctest, &format!("{noticed}{doctest}"), 1)),
+        Ok(())
+    );
+    let again = format!(
+        "{named}\nrunning 1 test\ntest a::it_failed ... ok\n\n{}\n",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    );
+    assert_eq!(why(&changed(named, &format!("{again}{named}"))), Ok(()));
+    let summary = "test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 3 filtered out; finished in 0.00s";
     let passed = "test a::it_failed ... ok\n";
     let ignored = "test a::b ... ignored, the server failed\n";
     let built = "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s\n";
     let first = "     Running unittests src/lib.rs (target/debug/deps/x-0123456789abcdef)\n";
     let time = "all doctests ran in 0.41s; merged doctests compilation took 0.10s\n";
+    let slow = "test a::c has been running for over 60 seconds\n";
     let twice = |line: &str| changed(line, &line.repeat(2));
     let before = |line: &str, new: &str| changed(line, &format!("{new}{line}"));
     let end = |start: &str| GOOD[..GOOD.find(start).unwrap()].to_owned();
@@ -734,17 +757,63 @@ fn the_second_gate_knows_each_line() {
             changed(ignored, ""),
             Why::Unfinished,
         ),
-        ("a result too many", twice(passed), Why::Unfinished),
+        (
+            "a result too many",
+            before(passed, "test a::d ... ok\n"),
+            Why::Unfinished,
+        ),
+        // The lines about one test.
+        ("a result twice", twice(passed), Why::Contradiction),
+        (
+            "a name twice",
+            changed(
+                ignored,
+                "test a::it_failed ... ignored, the server failed\n",
+            ),
+            Why::Contradiction,
+        ),
+        (
+            "a name twice, once with its mode",
+            changed(ignored, "test a::it_failed - should panic ... ok\n"),
+            Why::Contradiction,
+        ),
+        (
+            "a slow test without a result",
+            changed("test a::c - should", "test a::d - should"),
+            Why::Contradiction,
+        ),
+        (
+            "a slow test that is ignored",
+            changed("- should panic ... ok", "... ignored"),
+            Why::Contradiction,
+        ),
+        (
+            "a slow test that had ended",
+            changed(
+                slow,
+                "test a::it_failed has been running for over 60 seconds\n",
+            ),
+            Why::Contradiction,
+        ),
+        ("a slow test twice", twice(slow), Why::Contradiction),
+        (
+            "a slow doctest without a result",
+            before(
+                "test src/lib.rs - A",
+                "test src/lib.rs - b (line 1) has been running for over 60 seconds\n",
+            ),
+            Why::Contradiction,
+        ),
         (
             "more announced",
-            changed("running 2 tests", "running 3 tests"),
+            changed("running 3 tests", "running 4 tests"),
             Why::Unfinished,
         ),
         (
             "passed for ignored",
             changed(
-                "1 passed; 0 failed; 1 ignored",
-                "2 passed; 0 failed; 0 ignored",
+                "2 passed; 0 failed; 1 ignored",
+                "3 passed; 0 failed; 0 ignored",
             ),
             Why::Unfinished,
         ),
@@ -757,8 +826,8 @@ fn the_second_gate_knows_each_line() {
         (
             "a failure",
             changed(
-                "1 passed; 0 failed; 1 ignored",
-                "1 passed; 1 failed; 1 ignored",
+                "2 passed; 0 failed; 1 ignored",
+                "2 passed; 1 failed; 1 ignored",
             ),
             Why::Odd,
         ),
@@ -784,7 +853,7 @@ fn the_second_gate_knows_each_line() {
         ),
         (
             "a sign",
-            changed("1 passed; 0 failed; 1", "+1 passed; 0 failed; 1"),
+            changed("2 passed; 0 failed; 1", "+2 passed; 0 failed; 1"),
             Why::Odd,
         ),
         (
@@ -803,7 +872,7 @@ fn the_second_gate_knows_each_line() {
         ("no result", end("test a::it_failed"), Why::Unfinished),
         (
             "no summary",
-            end("test result: ok. 1 passed; 0 failed; 1"),
+            end("test result: ok. 2 passed; 0 failed; 1"),
             Why::Unfinished,
         ),
         (
@@ -825,7 +894,10 @@ fn the_second_gate_knows_each_line() {
         ),
         (
             "a header in the build",
-            before(built, "     Running tests/a.rs (target/a-0)\n"),
+            before(
+                built,
+                "     Running tests/a.rs (target/a-0123456789abcdef)\n",
+            ),
             Why::SecondRun,
         ),
         (
@@ -916,12 +988,12 @@ fn the_second_gate_knows_each_line() {
         ),
         (
             "a number with a sign",
-            changed("running 2 tests", "running +2 tests"),
+            changed("running 3 tests", "running +3 tests"),
             Why::Written,
         ),
         (
             "a slow name",
-            changed("test a::b has been", "test a b has been"),
+            changed("test a::c has been", "test a c has been"),
             Why::Odd,
         ),
         (
@@ -975,4 +1047,93 @@ fn the_second_gate_knows_each_line() {
     ] {
         assert_eq!(why(&text), Err(expected), "{rule}");
     }
+}
+
+/// The one change of a result that nobody can notice. A new name contradicts nothing, unless libtest said that
+/// the test still ran. And two doctests can have the same name, if a macro makes both from the same line.
+fn is_possible_name(old: &str, new: &str, run: &str) -> bool {
+    let is_doctest = |name: &str| name.contains(" - ") && name.contains(" (line ");
+    let is_awaited = run.contains(&format!(
+        "test {old} has been running for over 60 seconds\n"
+    ));
+    let is_taken = run.contains(&format!("test {new} ... "));
+    !is_awaited && (!is_taken || is_doctest(new))
+}
+
+/// The lines of a run that passed have to fit each other. Each result is removed, repeated and given other
+/// names, and so are the notices after 60 seconds. The numbers are changed too.
+#[test]
+fn no_run_that_contradicts_itself_is_told_as_passed() {
+    try_all("contradictions", &fixtures(true), |_, text| {
+        let (mut tried, mut wrong) = (0, Vec::new());
+        if !is_good(text.as_bytes()) {
+            return (0, wrong);
+        }
+        let mut check = |from: usize, old: &str, new: &str| {
+            tried += 1;
+            let input = format!("{}{new}{}", &text[..from], &text[from + old.len()..]);
+            if is_good(input.as_bytes()) {
+                wrong.push(format!("{old:?} as {new:?}"));
+            }
+        };
+        let mut at = 0;
+        let mut run = "";
+        for line in text.split_inclusive('\n') {
+            let from = at;
+            at += line.len();
+            if line.starts_with("running ") {
+                let end = text[from..].find("\ntest result: ").unwrap();
+                run = &text[from..from + end + 1];
+            }
+            if line.starts_with("running ") || line.starts_with("test result: ") {
+                let end = line.find("filtered").unwrap_or(line.len());
+                let mut numbers = line[..end]
+                    .match_indices(|c: char| c.is_ascii_digit())
+                    .map(|(digit, _)| digit)
+                    .collect::<Vec<_>>();
+                // How many were filtered out is told nowhere else.
+                if end < line.len() {
+                    numbers.pop();
+                }
+                for digit in numbers {
+                    let n: u8 = line[digit..=digit].parse().unwrap();
+                    let new = format!("{}{}{}", &line[..digit], (n + 1) % 10, &line[digit + 1..]);
+                    check(from, line, &new);
+                }
+            } else if let Some((name, end)) = line
+                .strip_prefix("test ")
+                .and_then(|rest| rest.split_once(" ... "))
+            {
+                check(from, line, "");
+                check(from, line, &line.repeat(2));
+                let name = name.strip_suffix(" - should panic").unwrap_or(name);
+                let others = run
+                    .lines()
+                    .filter_map(|line| Some(line.strip_prefix("test ")?.split_once(" ... ")?.0));
+                for new in others
+                    .chain(["other", "src/other.rs - other (line 3)"])
+                    .filter(|new| new.strip_suffix(" - should panic").unwrap_or(new) != name)
+                {
+                    if !is_possible_name(name, new, run) {
+                        check(from, line, &format!("test {new} ... {end}"));
+                    }
+                }
+            } else if let Some(name) = line.strip_suffix(" has been running for over 60 seconds\n")
+            {
+                check(from, line, &line.repeat(2));
+                check(from, line, &line.replace(name, "test other"));
+                // It has already ended, or is told to have.
+                let result = run
+                    .lines()
+                    .find(|line| line.starts_with(name) && line.contains(" ... "))
+                    .unwrap();
+                let from = text.find(result).unwrap();
+                check(from, result, &result.replace(" ... ok", " ... ignored"));
+                let late = format!("{result}\n{line}");
+                let result = format!("{result}\n");
+                check(from, &result, &late);
+            }
+        }
+        (tried, wrong)
+    });
 }

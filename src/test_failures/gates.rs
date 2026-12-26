@@ -5,6 +5,8 @@
 //! lines. The parser looks for what failed. The gates look for anything that is not known to be good. So what
 //! the parser overlooks is a refusal here, and never good news.
 
+use std::collections::{HashMap, HashSet};
+
 /// Pieces of what cargo, rustc, libtest and Rust write when something went wrong, in small letters. They are
 /// short, so that a line that was cut or mixed with another one still holds one of them.
 const MARKERS: [&str; 11] = [
@@ -71,6 +73,8 @@ pub enum Why {
     CutOff,
     /// A binary, its tests or its summary did not come.
     Unfinished,
+    /// The lines about one test do not fit each other.
+    Contradiction,
     /// The tests of a binary without its header.
     Unnamed,
     /// A second run of cargo, or the rest of an earlier one.
@@ -201,6 +205,8 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
     let mut is_doc = false;
     // Announced, passed and ignored in this run.
     let (mut tests, mut passed, mut ignored) = (0_u64, 0_u64, 0_u64);
+    // The tests with a result in this run, and those that libtest called slow and that have none yet.
+    let (mut ended, mut slow) = (HashSet::new(), HashMap::new());
     for line in text.lines().filter(|line| !line.is_empty()) {
         let is_header = matches!(next, Next::Start | Next::Header | Next::MoreDoctests);
         next = match next {
@@ -221,6 +227,7 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
             Next::Doctests if command(line).is_some() => Next::Tests,
             Next::Tests | Next::Doctests | Next::MoreDoctests if announced(line).is_some() => {
                 (tests, passed, ignored) = (announced(line).unwrap_or_default(), 0, 0);
+                (ended, slow) = (HashSet::new(), HashMap::new());
                 Next::Results
             }
             Next::Start | Next::Header if announced(line).is_some() => {
@@ -231,17 +238,37 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                     if counts != [passed, ignored, 0] || passed + ignored != tests {
                         return Err(doubt(Why::Unfinished, line));
                     }
+                    // The one that comes first in the output, so that the answer is always the same.
+                    if let Some(line) = slow.into_values().min_by_key(|line: &&str| line.as_ptr()) {
+                        return Err(doubt(Why::Contradiction, line));
+                    }
+                    slow = HashMap::new();
                     if is_doc {
                         Next::MoreDoctests
                     } else {
                         Next::Header
                     }
                 } else {
-                    match result(line) {
-                        Some(result) if result.is_ok => passed += 1,
-                        Some(_) => ignored += 1,
-                        None if is_slow(line) => {}
-                        None => return Err(doubt(who_wrote(line), line)),
+                    if let Some(result) = result(line) {
+                        // A macro can make two doctests of the same name from one line, but never two tests.
+                        let is_new = ended.insert(result.name) || result.is_doc;
+                        // A test that is ignored never runs.
+                        let was_slow = slow.remove(result.name).is_some();
+                        if !is_new || (was_slow && !result.is_ok) {
+                            return Err(doubt(Why::Contradiction, line));
+                        }
+                        if result.is_ok {
+                            passed += 1;
+                        } else {
+                            ignored += 1;
+                        }
+                    } else if let Some((name, is_doc)) = slow_name(line) {
+                        // If it has already ended, it gets no other result, and the summary shows that.
+                        if slow.insert(name, line).is_some() && !is_doc {
+                            return Err(doubt(Why::Contradiction, line));
+                        }
+                    } else {
+                        return Err(doubt(who_wrote(line), line));
                     }
                     Next::Results
                 }
@@ -312,6 +339,9 @@ fn announced(line: &str) -> Option<u64> {
 /// The line of a test that is `ok` or `ignored`.
 struct TestResult<'a> {
     is_ok: bool,
+    /// Without how it is run, because the notice about a slow test leaves that out.
+    name: &'a str,
+    is_doc: bool,
     /// What a doctest belongs to, if that is more than a path of Rust, such as `Foo<T>::get`. This is where a
     /// name can hold anything, so it is searched like any other text.
     item: &'a str,
@@ -328,18 +358,28 @@ fn result(line: &str) -> Option<TestResult<'_>> {
         _ => (false, result.strip_prefix("ignored, ")?),
     };
     let item = item_of(name)?;
+    let name = without_mode(name);
     Some(TestResult {
         is_ok,
+        name,
+        is_doc: name.contains(" - "),
         item,
         reason,
     })
 }
 
-/// `test a::b has been running for over 60 seconds`
-fn is_slow(line: &str) -> bool {
-    let name = line.strip_prefix("test ");
-    let name = name.and_then(|name| name.strip_suffix(" has been running for over 60 seconds"));
-    name.is_some_and(is_name)
+/// The name in `test a::b has been running for over 60 seconds`, and whether it is a doctest.
+fn slow_name(line: &str) -> Option<(&str, bool)> {
+    let name = line.strip_prefix("test ")?;
+    let name = name.strip_suffix(" has been running for over 60 seconds")?;
+    is_name(name).then(|| (without_mode(name), name.contains(" - ")))
+}
+
+/// A name without what libtest writes behind it in a result.
+fn without_mode(name: &str) -> &str {
+    let modes = [" - should panic", " - compile fail", " - compile"];
+    let mut names = modes.iter().filter_map(|mode| name.strip_suffix(mode));
+    names.next().unwrap_or(name)
 }
 
 /// Whether this is the path of a test, or `src/lib.rs - a::b (line 3)` for a doctest, and how it is run.
@@ -349,11 +389,7 @@ pub fn is_name(name: &str) -> bool {
 
 /// The part of such a name that can be any text, or nothing if it is only a path.
 fn item_of(name: &str) -> Option<&str> {
-    let modes = [" - should panic", " - compile fail", " - compile"];
-    let name = modes
-        .iter()
-        .find_map(|mode| name.strip_suffix(mode))
-        .unwrap_or(name);
+    let name = without_mode(name);
     let Some((file, item)) = name.split_once(" - ") else {
         return is_path(name).then_some("");
     };
