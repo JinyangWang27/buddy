@@ -871,7 +871,7 @@ fn last_name(log: &[u8], device: &str) -> String {
     let fields = line.and_then(|line| lines_of(line, device).next());
     let label = fields.and_then(|(_, mut fields)| fields.remove("device_label"));
     label
-        .and_then(|label| value(&label).ok())
+        .and_then(|label| value(label).ok())
         .unwrap_or_default()
 }
 

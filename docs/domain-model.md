@@ -86,6 +86,16 @@ These are no gaps, and nothing is said:
 
 A log that could be read before stays as it was known until it can be read again. A running view also notices damage to what it has read already, as long as the log keeps its length and gets a new modification time. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
 
+### Large lines
+
+**No line is too long to count.** What a newer Buddy adds to an event is kept when the log is sent, whatever its size, and a limit would make versions disagree about what counts. So a line must not cost a view much more memory than its size, because whoever can write to the sync repository chooses what is in it:
+
+- A reader holds only the fields that an event can have. It checks the others and holds nothing of them, whether they are one long text, a list of a million numbers or a million fields.
+- What a sync compares is one text for each event, not a tree of its fields.
+- The [limits of a sync](sync.md#the-contract-of-a-transport) hold for a whole log, so for a single line too. They are checked before a log is read. Nothing limits a log that something else than Buddy puts into `events/`.
+
+Measured on a Mac mini with one line of 31 MiB in the log: `buddy status --json` took 34 to 65 MB, and `buddy sync restore` 190 to 790 MB. The most is for a line with three million fields.
+
 ### Interrupted writes
 
 A crash, a power cut or a full disk can stop a write in the middle of a line. Whoever adds the next event first closes that line with a line break, and changes nothing else in the log.
