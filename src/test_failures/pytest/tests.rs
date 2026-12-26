@@ -502,26 +502,44 @@ fn no_output_is_judged_by_the_grammar_of_the_other() {
             "{name}: {:?}",
             format_of(&text)
         );
-        // Two runs in one input are refused, whichever comes first, and also if one ran while the other did.
-        let lines: Vec<&str> = text.split_inclusive('\n').collect();
-        for (other, run) in &of_cargo {
-            let own: Vec<&str> = run.split_inclusive('\n').collect();
-            for (what, outer, inner) in [("in cargo", &own, &text), ("in pytest", &lines, run)] {
-                // A long one has nothing but more of the same.
-                for at in (0..=outer.len()).filter(|at| *at < 40 || *at == outer.len()) {
-                    let both = format!("{}{inner}{}", outer[..at].concat(), outer[at..].concat());
-                    // The version alone, or a text without any result, is no run.
-                    let is_run = inner.lines().any(super::is_sign) || what == "in pytest";
-                    assert!(
-                        !is_run || !is_good(&both),
-                        "{name} and {other}, {what}, line {at}"
-                    );
-                    count += 1;
-                }
-            }
-        }
     }
     println!("pytest and cargo: tried {count}, wrong 0");
+}
+
+/// Two runs in one input are never good, whichever comes first, and also if one ran while the other did: each output
+/// is put into each other one, in front of each line and behind the last.
+#[test]
+fn no_run_inside_of_another_one_is_told_as_passed() {
+    let mut of_cargo = super::super::tests::fixtures(true);
+    of_cargo.extend(super::super::tests::fixtures(false));
+    let all: Vec<_> = fixtures()
+        .into_iter()
+        .map(|(name, text, _)| (name, text))
+        .collect();
+    try_all("pytest and cargo in each other", &all, |_, text| {
+        let (mut tried, mut wrong) = (0, Vec::new());
+        let mut check = |outer: &str, inner: &str, what: &str| {
+            let mut start = 0;
+            for line in outer.split_inclusive('\n').chain([""]) {
+                let (before, after) = outer.split_at(start);
+                tried += 1;
+                if is_good(&format!("{before}{inner}{after}")) {
+                    wrong.push(format!("{what}, at {start}"));
+                }
+                start += line.len();
+            }
+        };
+        for (other, run) in &of_cargo {
+            // In a run that failed, there is nothing to miss.
+            if is_good(run) {
+                check(run, text, &format!("in {other}"));
+            }
+            if is_good(text) {
+                check(text, run, &format!("with {other} in it"));
+            }
+        }
+        (tried, wrong)
+    });
 }
 
 #[test]
