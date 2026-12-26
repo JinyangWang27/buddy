@@ -102,7 +102,7 @@ fn failing(tests: &[(&str, &str)]) -> String {
     )
 }
 
-const CASES: [(&str, i32); 42] = [
+const CASES: [(&str, i32); 48] = [
     ("pass", 0),
     ("awkward", 0),
     ("future_rust", 0),
@@ -139,6 +139,12 @@ const CASES: [(&str, i32); 42] = [
     ("crash_quiet", 1),
     ("stack_overflow", 1),
     ("own_harness", 1),
+    ("worker", 1),
+    ("worker_one_thread", 1),
+    ("twins", 1),
+    ("twins_verbose", 1),
+    ("twins_exit", 1),
+    ("twins_exit_main", 1),
     ("own_harness_quiet", 1),
     ("own_harness_quiet_all", 1),
     ("own_harness_verbose", 1),
@@ -530,7 +536,7 @@ fn a_target_that_cargo_calls_failed_is_never_good_news() {
         }
     }
     // The reason that cargo gives for other exit codes comes along.
-    let how = "error: test failed, to rerun pass `--lib`\n\nCaused by:\n  process didn't exit successfully: `/work/x (a)` (signal: 11, SIGSEGV: invalid memory reference)\n";
+    let how = "error: test failed, to rerun pass `--lib`\n\nCaused by:\n  process didn't exit successfully: `'/work/x (a)/x-0123456789abcdef'` (signal: 11, SIGSEGV: invalid memory reference)\n";
     let (_, answer) = json(format!("{header}{good}{how}").as_bytes());
     let crash = &answer["crashed"][0];
     assert_eq!(
@@ -767,6 +773,115 @@ fn a_message_may_begin_with_the_word_test() {
     }
 }
 
+/// `src/main.rs` and `tests/twins.rs` give binaries of the same name. `twins.txt` is a real run.
+#[test]
+fn a_binary_of_the_same_name_is_not_taken_for_another() {
+    let good = "\nrunning 1 test\ntest a ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
+    let input = |source: &str, options: &str| {
+        format!(
+            "     Running {source} (target/debug/deps/x-0123456789abcdef)\n{good}error: test failed, to rerun pass `{options}`\n"
+        )
+    };
+    for (source, fitting) in [
+        ("unittests src/lib.rs", "--lib"),
+        ("unittests one/src/lib.rs", "-p one --lib"),
+        ("unittests src/main.rs", "--bin x"),
+        ("unittests src/bin/x.rs", "--bin x"),
+        ("unittests src/bin/x/main.rs", "--bin x"),
+        ("tests/x.rs", "--test x"),
+        ("tests/x/main.rs", "--test x"),
+        ("tests\\x.rs", "--test x"),
+        ("benches/x.rs", "--bench x"),
+        ("unittests benches/x.rs", "--bench x"),
+        ("unittests examples/x.rs", "--example x"),
+        ("unittests examples/x/main.rs", "--example x"),
+    ] {
+        for options in [
+            "--lib",
+            "-p one --lib",
+            "--bin x",
+            "--test x",
+            "--bench x",
+            "--example x",
+            "--doc",
+        ] {
+            let input = input(source, options);
+            if options.ends_with(fitting) || fitting.ends_with(options) {
+                assert_eq!(text(input.as_bytes()).0, 1, "{source} {options}");
+            } else {
+                assert!(
+                    refused(input.as_bytes()).contains("something is missing"),
+                    "{source} {options}"
+                );
+            }
+        }
+    }
+    // A manifest can name any file.
+    for (source, options) in [
+        ("unittests x.rs", "--lib"),
+        ("unittests code/x.rs", "--bin x"),
+        ("code/x.rs", "--test x"),
+        ("code/x.rs", "--bench x"),
+        ("unittests tests/lib.rs", "--lib"),
+    ] {
+        assert_eq!(text(input(source, options).as_bytes()).0, 1, "{source}");
+    }
+    assert!(refused(input("code/x.rs", "--bin x").as_bytes()).contains("something is missing"));
+    // With `-v`, only the hash tells them apart.
+    for name in ["twins.txt", "twins_verbose.txt"] {
+        let whole = expected(name);
+        let from = whole
+            .find("     Running tests/twins.rs")
+            .or_else(|| whole.rfind("     Running `"))
+            .unwrap();
+        let to = whole.find("error: test failed").unwrap();
+        for part in [format!("{}{}", &whole[..from], &whole[to..]), {
+            let run = from + whole[from..].find("running").unwrap();
+            let before = whole[..from].rfind("\nrunning").unwrap() + 1;
+            format!("{}{}", &whole[..before], &whole[run..])
+        }] {
+            assert!(
+                refused(part.as_bytes()).contains("something is missing"),
+                "{name}: {part}"
+            );
+        }
+    }
+}
+
+/// A test can give any name to its threads. `worker.txt` and `worker_one_thread.txt` are real runs.
+#[test]
+fn a_thread_with_a_full_stack_is_not_taken_for_a_test() {
+    let crash = |tests: usize, arguments: &str, between: &str| {
+        let input = format!(
+            "\nrunning {tests} tests\n{between}\nthread 'b' (7) has overflowed its stack\nerror: test failed, to rerun pass `--lib`\n\n\
+             Caused by:\n  process didn't exit successfully: `/work/x{arguments}` (signal: 6, SIGABRT: process abort signal)\n"
+        );
+        let answer = json(
+            input
+                .replace("running 1 tests", "running 1 test")
+                .as_bytes(),
+        )
+        .1;
+        let crash = &answer["crashed"][0];
+        let is_told = crash["how"]
+            .as_str()
+            .unwrap()
+            .ends_with(", after the stack of the thread b was full");
+        assert_eq!(is_told, crash["test"] != "b");
+        crash["test"].clone()
+    };
+    let slow = "test b has been running for over 60 seconds\n";
+    assert_eq!(crash(9, "", ""), Value::Null);
+    assert_eq!(crash(9, "", "test b ... ok\n"), Value::Null);
+    assert_eq!(crash(9, "", "test a ... "), Value::Null);
+    assert_eq!(crash(9, "", "test b ... "), "b");
+    assert_eq!(crash(9, "", slow), "b");
+    assert_eq!(crash(9, " --test-threads=1", "test a ... "), "a");
+    assert_eq!(crash(9, " --test-threads=1", "test b ... "), "b");
+    assert_eq!(crash(1, "", "test a ... "), "a");
+    assert_eq!(crash(1, "", ""), Value::Null);
+}
+
 /// Numbers in the input can be as large as the type that holds them.
 #[test]
 fn huge_numbers_do_not_overflow() {
@@ -870,8 +985,6 @@ fn the_test_that_ran_is_only_named_if_it_is_sure() {
     assert_eq!(crash(9, " --test-threads=1", ""), "a");
     assert_eq!(crash(9, " x --test-threads 1 --nocapture", ""), "a");
     assert_eq!(crash(1, "", ""), "a");
-    let full = "\nthread 'b' (7) has overflowed its stack\n";
-    assert_eq!(crash(9, "", full), "b");
 }
 
 #[test]

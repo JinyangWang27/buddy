@@ -83,6 +83,8 @@ If no failed test explains such a line, the target is told as crashed. That happ
 
 libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names, none of them twice, and every test that was seen to fail. A summary that is left over means no answer. So does a header, `running 3 tests` or one of the lines above within that text. Either a test printed it, or the binary ended there and the rest is that of another one. A failure is never given to a binary or a target by guess. If a header is missing, so that tests follow without the name of their binary, or if cargo names another target than the last header does, there is no answer.
 
+`src/main.rs` and `tests/shop.rs` can both give a binary called `shop`. So the kind of target counts too: the header shows the source, as in `unittests src/main.rs` or `tests/shop.rs`, and `--test shop` does not fit the first. The file with its hash, which cargo repeats under `Caused by:`, must be that of the header. With `-v`, the header shows only this file. If the exit code was 101 as well, cargo does not repeat it, and nothing tells two binaries of one name apart when a header is missing.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The tests ran, and none failed. Also if no test fitted the filter, and then the text says `No test ran`. |
@@ -139,7 +141,8 @@ FAILED tests::in_a_thread at src/lib.rs:71:38 in thread cashier
 - With `-q`, cargo does not name the binaries. The heading is then `In the binary of --lib:`, or `In a binary that cargo did not name:` without that line of cargo.
 - **`Cargo stopped at the first binary that failed, so others may not have run`** is the last line without `--no-fail-fast`.
 - A binary that cargo calls failed without a failed test to explain it is `CRASHED`, with the reason that cargo gives, the last lines before the end, and the number of tests without a result. If text of the tests got between the results, that number is not known, and the answer says so. The counts then hold only the results that were recognized.
-- **The test that crashed** is named only if that is sure: its stack was full, because Rust names the thread then, or only one test could run. That is so if the run has one test, or if the command that cargo shows under `Caused by:` holds `--test-threads=1`. Cargo shows none if the exit code was 101. With several threads, libtest writes the name and the result of a test one after the other, so the last name can be that of a test that had just ended.
+- **The test that crashed** is named only if that is sure, because only one test could run. That is so if the run has one test, or if the command that cargo shows under `Caused by:` holds `--test-threads=1`. Cargo shows none if the exit code was 101. With several threads, libtest writes the name and the result of a test one after the other, so the last name can be that of a test that had just ended.
+- **If a stack was full**, Rust names the thread, and a test can give any name to a thread of its own. So with several threads, that name is given as the test only if libtest had named such a test without a result. Else the reason says `after the stack of the thread worker was full`.
 - A test that failed before the crash is listed, with `the binary crashed before it printed why` if its message is missing. Its line may be mixed with text of a test, as in `noise test a ... FAILED`. If the name cannot be told from such a line, there is no answer. With `-q`, text right before the name, without a space, is taken for a part of it.
 - If cargo counts more failed targets than its list or the output shows, each of the others is a `CRASHED` too.
 - A doctest that ended without a panic has the line of rustdoc as its message, such as `Test executable failed (exit status: 3).`
@@ -280,6 +283,12 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `doctest_exit` | Doctests that end their process | 1045 | 460 | 1099 | 261 → 115 |
 | `verbose_filter` | `-v` and a filter with a hyphen | 2052 | 284 | 612 | 513 → 71 |
 | `stack_overflow` | A failure, and then a test that fills the stack | 615 | 480 | 787 | 154 → 120 |
+| `worker` | A thread of a test that fills its stack | 602 | 428 | 667 | 150 → 107 |
+| `worker_one_thread` | The same with `--test-threads=1` | 623 | 464 | 682 | 156 → 116 |
+| `twins` | Three binaries of one name, the last of which crashes | 953 | 279 | 520 | 238 → 70 |
+| `twins_verbose` | The same with `-v` | 4403 | 262 | 503 | 1101 → 66 |
+| `twins_exit` | The same with the exit code 101 | 766 | 265 | 506 | 192 → 66 |
+| `twins_exit_main` | The second of them ends with 101 | 528 | 256 | 512 | 132 → 64 |
 | `own_harness` | A binary with a harness of its own that panics | 649 | 364 | 585 | 162 → 91 |
 | `own_harness_verbose` | The same with `-v` | 2613 | 349 | 570 | 653 → 87 |
 | `own_harness_quiet` | The same with `-q` | 318 | 364 | 588 | 80 → 91 |

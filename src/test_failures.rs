@@ -227,8 +227,8 @@ fn without_colors(text: Cow<str>) -> Cow<str> {
 
 /// What cargo or libtest says in one line.
 enum Line {
-    /// The binary that runs next, and whether these are doctests.
-    Header(String, bool),
+    /// The binary that runs next, and the name of its file. Doctests have none.
+    Header(String, Option<String>),
     /// `running 3 tests`
     Running(u64),
     Summary(Summary),
@@ -264,13 +264,12 @@ impl Line {
             if line.starts_with("  ") {
                 let line = line.trim_start();
                 if let Some(name) = line.strip_prefix("Doc-tests ") {
-                    return Some(Self::Header(format!("doctests of {name}"), true));
+                    return Some(Self::Header(format!("doctests of {name}"), None));
                 }
                 let (what, path) = line.strip_prefix("Running ")?.rsplit_once(" (")?;
-                let file = path.strip_suffix(')')?.rsplit(['/', '\\']).next()?;
-                let file = file.strip_suffix(".exe").unwrap_or(file);
+                let file = file_of(path.strip_suffix(')')?);
                 let name = file.rsplit_once('-').map_or(file, |(name, _)| name);
-                return Some(Self::Header(format!("{what} ({name})"), false));
+                return Some(Self::Header(format!("{what} ({name})"), Some(file.into())));
             }
             None
         };
@@ -336,10 +335,14 @@ fn command_of(line: &str) -> Option<&str> {
 
 /// The name of the binary in a command: its file without the hash.
 fn binary_of(command: &str) -> &str {
-    let path = program_of(command);
-    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let file = file.strip_suffix(".exe").unwrap_or(file);
+    let file = file_of(program_of(command));
     file.rsplit_once('-').map_or(file, |(name, _)| name)
+}
+
+/// The name of a binary with its hash, which no other one has.
+fn file_of(path: &str) -> &str {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    file.strip_suffix(".exe").unwrap_or(file)
 }
 
 /// The first word of a command that is no variable of the environment, which `-vv` shows before it. Cargo puts
@@ -486,6 +489,8 @@ struct Binary {
     number: usize,
     label: Rc<str>,
     is_doc: bool,
+    /// The name of the file with its hash. Doctests have none.
+    file: Rc<str>,
     has_run: bool,
 }
 
@@ -499,23 +504,54 @@ impl Binary {
                 "--lib" | "--doc" | "--bin" | "--test" | "--example" | "--bench"
             )
         });
-        let kind = words.next();
-        // With `-v`, only the name of the file is known.
-        let file = self.label.split_once(" (").map(|(file, _)| file);
-        let is_unit = file.is_none_or(|file| file.starts_with("unittests "));
-        match (kind, words.next()) {
-            (None, _) => true,
-            (Some("--doc"), _) => self.is_doc,
-            (Some("--lib"), _) => !self.is_doc && is_unit,
-            (_, None) => !self.is_doc,
-            (_, Some(name)) => {
-                let label = file.map_or(&*self.label, |file| {
-                    self.label[file.len() + 2..].trim_end_matches(')')
-                });
-                !self.is_doc && label.replace('-', "_") == name.replace('-', "_")
-            }
+        let (Some(option), name) = (words.next(), words.next()) else {
+            return true;
+        };
+        if self.is_doc || option == "--doc" {
+            return self.is_doc && option == "--doc";
         }
+        // With `-v`, only the name of the file is known, and that is the same for all targets of one name.
+        let source = self.label.split_once(" (").map(|(source, _)| source);
+        if !source.is_none_or(|source| may_be_source(source, option)) {
+            return false;
+        }
+        name.filter(|_| option != "--lib").is_none_or(|name| {
+            let label = source.map_or(&*self.label, |source| {
+                self.label[source.len() + 2..].trim_end_matches(')')
+            });
+            label.replace('-', "_") == name.replace('-', "_")
+        })
     }
+}
+
+/// Whether cargo can write this before the file of a binary, such as `unittests src/main.rs` or `tests/a.rs`, if
+/// the target is of this kind. The folder only counts where cargo itself looks for targets, because a manifest
+/// can name any other file.
+fn may_be_source(source: &str, option: &str) -> bool {
+    let unit = source.strip_prefix("unittests ");
+    let is_expected = match option {
+        "--test" => unit.is_none(),
+        // Not all versions write that for a benchmark.
+        "--bench" => true,
+        _ => unit.is_some(),
+    };
+    let path = unit.unwrap_or(source).replace('\\', "/");
+    let mut parts = path.rsplit('/');
+    let file = parts.next().unwrap_or_default();
+    let mut folder = parts.next().unwrap_or_default();
+    if file == "main.rs" && folder != "src" {
+        // `tests/a/main.rs`
+        folder = parts.next().unwrap_or_default();
+    }
+    let known = match (folder, file) {
+        ("src", "lib.rs") => "--lib",
+        ("src", "main.rs") | ("bin", _) => "--bin",
+        ("tests", _) if unit.is_none() => "--test",
+        ("examples", _) => "--example",
+        ("benches", _) => "--bench",
+        _ => option,
+    };
+    is_expected && known == option
 }
 
 /// One `running N tests` with all that follows from it.
@@ -666,7 +702,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             match Line::of(line) {
-                Line::Header(label, is_doc) => self.header(&label, is_doc)?,
+                Line::Header(label, file) => self.header(&label, file.as_deref())?,
                 Line::Running(tests) => {
                     self.run(tests)?;
                     self.end = self.at;
@@ -683,7 +719,8 @@ impl<'a> Parser<'a> {
                         // doctests how rustdoc is run.
                         let is_doc = |binary: &Binary| binary.is_doc && !binary.has_run;
                         if self.is_built && !self.header.as_ref().is_some_and(is_doc) {
-                            self.header(binary_of(command), false)?;
+                            let file = file_of(program_of(command));
+                            self.header(binary_of(command), Some(file))?;
                         }
                     } else {
                         self.other(line)?;
@@ -696,14 +733,15 @@ impl<'a> Parser<'a> {
         self.needs_no_run()
     }
 
-    fn header(&mut self, label: &str, is_doc: bool) -> Result<(), Problem> {
+    fn header(&mut self, label: &str, file: Option<&str>) -> Result<(), Problem> {
         self.needs_no_run()?;
         self.headers += 1;
         self.end = self.at + 1;
         self.header = Some(Binary {
             number: self.headers,
             label: shown(label).into(),
-            is_doc,
+            is_doc: file.is_none(),
+            file: file.unwrap_or_default().into(),
             has_run: false,
         });
         Ok(())
@@ -788,6 +826,27 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Checks that a command in the lines of cargo after the one at `at` is that of the last binary.
+    fn is_of_last(&self, at: usize) -> Result<(), Problem> {
+        let command = self.reason_after(at).and_then(|_| {
+            let (_, command) = self.lines[at + 3].split_once('`')?;
+            let (command, _) = command.rsplit_once("` (")?;
+            Some(file_of(program_of(command)))
+        });
+        match (&self.header, command) {
+            (Some(binary), Some(file)) if !binary.is_doc && *binary.file != *file => {
+                let reason = format!(
+                    "cargo says that {} failed, and the last binary in the output is {} in {}, so something is missing",
+                    shown(file),
+                    binary.label,
+                    shown(&binary.file)
+                );
+                Err(self.problem(reason, &[]))
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn reason_after(&self, at: usize) -> Option<String> {
         let after = self.lines.get(at + 1..)?;
         let [blank, caused, reason, ..] = after else {
@@ -810,6 +869,7 @@ impl<'a> Parser<'a> {
     fn target_failed(&mut self, before: &'a str, options: &'a str) -> Result<(), Problem> {
         let output = self.lines[self.end.min(self.at)..self.at].iter().copied();
         let (output, lines_cut) = last_lines(output.chain([before]));
+        self.is_of_last(self.at)?;
         let how;
         (how, self.at) = self.how(self.at);
         let crash = |how: Option<String>, otherwise: &str, without_result| Crash {
@@ -1087,6 +1147,7 @@ impl<'a> Parser<'a> {
             }
             let mut is_result = true;
             if let Some((before, options)) = target {
+                self.is_of_last(at)?;
                 // The process can also end right after a result.
                 let told = result_of(before).or_else(|| result_behind_noise(before));
                 match told {
@@ -1120,12 +1181,21 @@ impl<'a> Parser<'a> {
                 is_unsure |= !has_lines && begun_first.is_none() && (has_noise || is_text);
                 // More than one line without a result: one of them got mixed with something else.
                 is_unsure |= begun.next().is_some();
-                // Rust names the thread if its stack is full. Else, only one test may have been able to run,
-                // because with several threads the name and the result of a test that ended are written one
-                // after the other, and another test can end the process in between.
+                // Only one test may have been able to run, because with several threads the name and the result
+                // of a test that ended are written one after the other, and another test can end the process in
+                // between. Rust names a thread whose stack is full, but a test can give any name to a thread of
+                // its own.
                 let is_alone = tests == 1 || self.is_one_thread(at);
-                let test = noise.iter().find_map(|line| overflowed(line));
-                let test = test.or(begun_first.filter(|_| is_alone));
+                let thread = noise.iter().find_map(|line| overflowed(line));
+                let is_begun = |name: &&str| {
+                    slow.contains(name)
+                        || noise
+                            .iter()
+                            .filter_map(|line| started(line))
+                            .any(|begun| begun == *name)
+                };
+                let test = begun_first.filter(|_| is_alone);
+                let test = test.or(thread.filter(|name| !is_alone && is_begun(name)));
                 let seen = passed + ignored + failed.len() as u64;
                 let missing = tests.checked_sub(seen).filter(|_| !is_unsure);
                 // Without what is only the beginning of a line of libtest.
@@ -1136,10 +1206,14 @@ impl<'a> Parser<'a> {
                 let noise = noise.iter().copied().chain([before]).filter(is_text);
                 let (output, lines_cut) = last_lines(noise);
                 let (how, next) = self.how(at);
+                let mut how = how.unwrap_or_else(|| "it ended without a summary".into());
+                if let Some(thread) = thread.filter(|thread| test != Some(thread)) {
+                    how += &format!(", after the stack of the thread {} was full", shown(thread));
+                }
                 let crash = Crash {
                     binary: None,
                     rerun: None,
-                    how: how.unwrap_or_else(|| "it ended without a summary".into()),
+                    how,
                     test: test.map(shown),
                     without_result: missing,
                     output,
@@ -1520,7 +1594,7 @@ fn not_found(lines: &[&str]) -> Option<String> {
     Some(format!("undefined: {}{more}", shown(&names.join(", "))))
 }
 
-/// The test in the line that Rust writes when a stack is full.
+/// The thread in the line that Rust writes when a stack is full. libtest gives the name of a test to its thread.
 fn overflowed(line: &str) -> Option<&str> {
     let (thread, rest) = line.strip_prefix("thread '")?.split_once('\'')?;
     (rest.ends_with(" has overflowed its stack") && !matches!(thread, "main" | "<unknown>"))

@@ -1,0 +1,9 @@
+1 passed, 0 failed, 0 ignored in 1 test binary, 1 crashed
+In unittests src/lib.rs (worker), rerun with --lib:
+CRASHED signal: 6, SIGABRT: process abort signal, after the stack of the thread worker was full
+    while it ran b_starts_a_worker
+    2 tests without a result
+  last output:
+    thread 'worker' (5578758) has overflowed its stack
+    fatal runtime error: stack overflow, aborting
+Cargo stopped at the first binary that failed, so others may not have run
