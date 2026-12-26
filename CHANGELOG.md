@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0](https://github.com/JinyangWang27/buddy/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* a little Chinese dragon as a sixth species ([#34](https://github.com/JinyangWang27/buddy/issues/34)) ([2dc8b2e](https://github.com/JinyangWang27/buddy/commit/2dc8b2e84dee14837e0148707a77aaad83020885))
+* count XP by rule set 2, which is harder to farm ([#25](https://github.com/JinyangWang27/buddy/issues/25)) ([38cc05a](https://github.com/JinyangWang27/buddy/commit/38cc05a556c8dc3b71ef46f11750bb646a7169e9))
+* learn a recipe of a repository and let Buddy run it ([#33](https://github.com/JinyangWang27/buddy/issues/33)) ([cc58487](https://github.com/JinyangWang27/buddy/commit/cc58487054f5b4acc8353afb3f3891615d2f7ff9))
+* let a device keep its own log, and ask before a restore takes over a copy that differs ([#29](https://github.com/JinyangWang27/buddy/issues/29)) ([bb0d552](https://github.com/JinyangWang27/buddy/commit/bb0d55218ff54ee6a08b972b91daca70fa0a60b4))
+* notice when the log of another device was rewritten ([#27](https://github.com/JinyangWang27/buddy/issues/27)) ([21645cd](https://github.com/JinyangWang27/buddy/commit/21645cd8033af7100afa86bb8273203d18bdfa94))
+* pick the failures out of the output of cargo test ([#26](https://github.com/JinyangWang27/buddy/issues/26)) ([9041c90](https://github.com/JinyangWang27/buddy/commit/9041c90b2ecd9ed88fd748f2abb6bde646ef8c87))
+* print the counts in one line for a status line ([#21](https://github.com/JinyangWang27/buddy/issues/21)) ([90b2366](https://github.com/JinyangWang27/buddy/commit/90b23664db694af03187acc50c634e6d649f101e))
+
+
+### Bug Fixes
+
+* end a skill's answer so that a reader of only its last lines knows what is above ([#36](https://github.com/JinyangWang27/buddy/issues/36)) ([c91686f](https://github.com/JinyangWang27/buddy/commit/c91686ff0f5710018f1d26553865a3d20bc86280))
+* give an empty repository a neutral default branch, so that no device's branch becomes it ([#30](https://github.com/JinyangWang27/buddy/issues/30)) ([db9c8ef](https://github.com/JinyangWang27/buddy/commit/db9c8ef896480c1610fad49d6edb807a163174c2))
+* read an event without a tree of the fields it does not know ([#31](https://github.com/JinyangWang27/buddy/issues/31)) ([78dfd9d](https://github.com/JinyangWang27/buddy/commit/78dfd9db1eb88080c0acc3fd30dc228a35af1944))
+* say that a data directory behind a dead link cannot be read ([#24](https://github.com/JinyangWang27/buddy/issues/24)) ([f2526ba](https://github.com/JinyangWang27/buddy/commit/f2526ba80c5977e888658c4d0b50d95db2a33206))
+* say when the repository's copy of this device's log was changed, not lost here ([#28](https://github.com/JinyangWang27/buddy/issues/28)) ([dec85f4](https://github.com/JinyangWang27/buddy/commit/dec85f43a092ff9f7f9a675204d09de489a79bfb))
+
 ## 0.1.0 — 2026-12-25
 
 The first version.
