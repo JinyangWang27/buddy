@@ -1,0 +1,35 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/covered
+plugins: cov-7.1.0
+collected 3 items
+
+tests/test_good.py ..                                                    [ 66%]
+tests/test_bad.py F
+ERROR: Coverage failure: total of 56 is less than fail-under=90
+                                                                         [100%]
+
+=================================== FAILURES ===================================
+_______________________________ test_wrong_price _______________________________
+
+    def test_wrong_price() -> None:
+>       assert price(2) == 7
+E       assert 6 == 7
+E        +  where 6 = price(2)
+
+tests/test_bad.py:5: AssertionError
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.13.18-final-0 _______________
+
+Name                      Stmts   Miss  Cover
+---------------------------------------------
+fruit/__init__.py             0      0   100%
+fruit/error 1 failed.py       1      1     0%
+fruit/failed.py               2      0   100%
+fruit/prices.py              13      6    54%
+---------------------------------------------
+TOTAL                        16      7    56%
+FAIL Required test coverage of 90% not reached. Total coverage: 56.25%
+=========================== short test summary info ============================
+FAILED tests/test_bad.py::test_wrong_price - assert 6 == 7
+========================= 1 failed, 2 passed in 0.04s ==========================

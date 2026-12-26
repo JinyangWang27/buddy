@@ -1,0 +1,20 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-8.4.2, pluggy-1.7.0
+rootdir: /work/covered
+plugins: cov-4.1.0
+collected 2 items
+
+tests/test_good.py ..                                                    [100%]
+
+--------- coverage: platform darwin, python 3.13.18-final-0 ----------
+Name                      Stmts   Miss  Cover
+---------------------------------------------
+fruit/__init__.py             0      0   100%
+fruit/error 1 failed.py       1      1     0%
+fruit/failed.py               2      0   100%
+fruit/prices.py              13      6    54%
+---------------------------------------------
+TOTAL                        16      7    56%
+
+
+============================== 2 passed in 0.02s ===============================

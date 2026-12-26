@@ -1,0 +1,20 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/covered
+plugins: cov-7.1.0
+collected 2 items
+
+tests/test_good.py ..                                                    [100%]
+
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.13.18-final-0 _______________
+
+Name                      Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------------------------
+fruit/__init__.py             0      0      0      0   100%
+fruit/error 1 failed.py       1      1      0      0     0%   1
+fruit/failed.py               2      0      0      0   100%
+fruit/prices.py              13      6      8      3    48%   3, 5, 9, 14-16
+---------------------------------------------------------------------
+TOTAL                        16      7      8      3    50%
+============================== 2 passed in 0.03s ===============================

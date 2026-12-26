@@ -21,6 +21,12 @@ PYTHON = "3.13"
 NEWEST = "9.2.0"
 XDIST = "3.9.0"
 TWICE = {"TWICE": "1"}
+# pytest-cov and coverage, the newest and older ones with an older pytest.
+COV = ("7.1.0", "7.18.0")
+OLD_COV = ("4.1.0", "7.6.0")
+GOOD = "tests/test_good.py"
+BAD = "tests/test_bad.py"
+FILES = ("term", "html", "xml", "json", "lcov")
 
 # The name of the output, the project, the arguments of pytest, more variables of the environment, and the version of
 # pytest if it is not the newest.
@@ -61,6 +67,39 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("pass_last_failed", "calm", ["--lf"], {}, NEWEST),
     # With an environment that uv makes for the project.
     ("pass_uv", "managed", [], {}, "of the project"),
+    ("cov", "covered", [GOOD, "--cov=fruit"], {}, NEWEST),
+    ("cov_missing", "covered", [GOOD, "--cov=fruit", "--cov-report=term-missing"], {}, NEWEST),
+    ("cov_quiet", "covered", [GOOD, "--cov=fruit", "-q"], {}, NEWEST),
+    ("cov_verbose", "covered", [GOOD, "--cov=fruit", "-v", "-ra"], {}, NEWEST),
+    ("cov_silent", "covered", [GOOD, "--cov=fruit", "--cov-report="], {}, NEWEST),
+    ("cov_branch", "covered", [GOOD, "--cov=fruit", "--cov-branch", "--cov-report=term-missing"], {}, NEWEST),
+    ("cov_skip_covered", "covered", [GOOD, "--cov=fruit", "--cov-report=term:skip-covered"], {}, NEWEST),
+    ("cov_precision", "covered", [GOOD, "--cov=fruit", "--cov-precision=2"], {}, NEWEST),
+    ("cov_files", "covered", [GOOD, "--cov=fruit", *(f"--cov-report={k}" for k in FILES)], {}, NEWEST),
+    ("cov_met", "covered", ["tests/test_all.py", "--cov=fruit", "--cov-fail-under=80"], {}, NEWEST),
+    ("cov_met_silent", "covered", [GOOD, "--cov=fruit", "--cov-report=", "--cov-fail-under=20"], {}, NEWEST),
+    ("cov_not_met", "covered", [GOOD, "--cov=fruit", "--cov-fail-under=90"], {}, NEWEST),
+    ("cov_not_met_quiet", "covered", [GOOD, "--cov=fruit", "--cov-fail-under=90", "-q"], {}, NEWEST),
+    ("cov_not_met_silent", "covered", [GOOD, "--cov=fruit", "--cov-report=", "--cov-fail-under=90"], {}, NEWEST),
+    ("cov_not_met_precise", "covered", [GOOD, "--cov=fruit", "--cov-fail-under=99.5"], {}, NEWEST),
+    ("cov_not_met_and_failed", "covered", [GOOD, BAD, "--cov=fruit", "--cov-fail-under=90"], {}, NEWEST),
+    ("cov_not_met_xdist", "covered", [GOOD, "--cov=fruit", "--cov-fail-under=90", "-n", "2"], {}, NEWEST),
+    ("cov_xdist", "covered", [GOOD, "--cov=fruit", "-n", "2"], {}, NEWEST),
+    ("cov_failed", "covered", [GOOD, BAD, "--cov=fruit"], {}, NEWEST),
+    ("cov_failed_no_report", "covered", [GOOD, BAD, "--cov=fruit", "--no-cov-on-fail"], {}, NEWEST),
+    ("cov_not_collected", "covered", [GOOD, "tests/test_torn.py", "--cov=fruit"], {}, NEWEST),
+    ("cov_no_data", "covered", [GOOD, "--cov=nothing_here"], {}, NEWEST),
+    ("cov_no_data_not_met", "covered", [GOOD, "--cov=nothing_here", "--cov-fail-under=90"], {}, NEWEST),
+    ("cov_off", "covered", [GOOD, "--cov=fruit", "--no-cov"], {}, NEWEST),
+    ("cov_unused", "covered", [GOOD], {"PLUGIN": "cov"}, NEWEST),
+    ("cov_old", "covered", [GOOD, "--cov=fruit"], {}, "8.4.2"),
+    ("cov_old_quiet", "covered", [GOOD, "--cov=fruit", "-q"], {}, "8.4.2"),
+    ("cov_old_xdist", "covered", [GOOD, "--cov=fruit", "-n", "2"], {}, "8.4.2"),
+    ("cov_old_met", "covered", ["tests/test_all.py", "--cov=fruit", "--cov-fail-under=80"], {}, "8.4.2"),
+    ("cov_old_not_met", "covered", [GOOD, "--cov=fruit", "--cov-fail-under=90"], {}, "8.4.2"),
+    ("cov_old_not_met_silent", "covered", [GOOD, "--cov=fruit", "--cov-report=", "--cov-fail-under=90"], {}, "8.4.2"),
+    ("cov_old_failed", "covered", [GOOD, BAD, "--cov=fruit"], {}, "8.4.2"),
+    ("cov_old_no_data", "covered", [GOOD, "--cov=nothing_here"], {}, "8.4.2"),
     ("late_exit_code", "late", [], {}, NEWEST),
     ("after_the_end", "noisy_exit", [], {}, NEWEST),
     ("all_skipped", "skipped", [], {}, NEWEST),
@@ -161,6 +200,9 @@ def record(names: list[str]) -> None:
             command = ["uv", "run", "--quiet", "--no-project", "--python", PYTHON, "--with", f"pytest=={version}"]
             if "-n" in arguments:
                 command += ["--with", f"pytest-xdist=={XDIST}"]
+            if case.startswith("cov"):
+                plugin, coverage = COV if version == NEWEST else OLD_COV
+                command += ["--with", f"pytest-cov=={plugin}", "--with", f"coverage=={coverage}"]
             command += ["python", "-m", "pytest", *arguments]
             if version == "of the project":
                 command = ["uv", "run", "--python", PYTHON, "pytest", *arguments]
