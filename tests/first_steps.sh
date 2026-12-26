@@ -30,7 +30,9 @@ holds() {
     esac
 }
 
-# The code blocks of the section "Install", with a line `---` after each.
+# The code blocks of the section "Install", with a line `---` after each. Of the ways to install, only the commands
+# with `curl` are run from here. `cargo install` and `brew install` would fetch what is released, not what is to be
+# tried. So archives.yml installs the package and the formula itself, and walks only the steps after that.
 blocks() {
     awk '
         /^## / { is_install = ($0 == "## Install") }
