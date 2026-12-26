@@ -6,7 +6,7 @@
 
 mod settle;
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
@@ -401,8 +401,8 @@ fn extends(log: &[u8], copy: &[u8], own: &str) -> bool {
     if log.starts_with(copy) {
         return true;
     }
-    let mut lines = lines_of(log, own).map(|(_, fields)| content(fields));
-    lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(fields)))
+    let mut lines = lines_of(log, own).map(|(_, fields)| content(&fields));
+    lines_of(copy, own).all(|(_, fields)| lines.next() == Some(content(&fields)))
 }
 
 /// The way in which `Print` is worked out. Another one makes all that are on record useless, so it needs another
@@ -459,7 +459,7 @@ impl Hash {
     /// Of what `content` returns.
     fn of_content(fields: &Fields) -> u64 {
         let mut hash = Self::new();
-        for (name, raw) in fields.iter().filter(|(name, _)| *name != "device_label") {
+        for (Name(name), raw) in fields.iter().filter(|(name, _)| name.0 != "device_label") {
             hash.add_text(name);
             hash.add_value(raw);
         }
@@ -567,24 +567,46 @@ impl Seen {
 /// A value in JSON. A text is what it says, however it is spelled, because readers take it that way too.
 /// Anything else is as it was written.
 type Value = Result<String, String>;
-type Content = Vec<(String, Value)>;
+
+/// What an event says, or its ID, as one text. Whoever writes a line can give it very many fields, and a tree of
+/// them would take many times the memory. Two are the same only if all names and values are.
+type Content = Vec<u8>;
 
 fn value(raw: &RawValue) -> Value {
     serde_json::from_str(raw.get()).map_err(|_| raw.get().into())
 }
 
 /// What an event says, without the name its device had.
-fn content(mut fields: Fields) -> Content {
-    fields.remove("device_label");
-    let values = fields.into_iter().map(|(name, raw)| (name, value(&raw)));
-    values.collect()
+fn content(fields: &Fields) -> Content {
+    let mut content = Vec::new();
+    for (Name(name), raw) in fields.iter().filter(|(name, _)| name.0 != "device_label") {
+        add_field(&mut content, name, raw);
+    }
+    content.shrink_to_fit();
+    content
+}
+
+fn add_field(content: &mut Content, name: &str, raw: &RawValue) {
+    let (kind, text) = match value(raw) {
+        Ok(text) => (b't', text),
+        Err(written) => (b'r', written),
+    };
+    // With the lengths, no field can pass for the end of another one.
+    let _ = write!(content, "{} {} ", name.len(), text.len());
+    content.push(kind);
+    content.extend_from_slice(name.as_bytes());
+    content.extend_from_slice(text.as_bytes());
 }
 
 /// What tells an event from all others: its ID, or everything it says if it has none.
 fn key(fields: &Fields) -> Content {
     match fields.get("id") {
-        Some(id) => vec![("id".into(), value(id))],
-        None => content(fields.clone()),
+        Some(id) => {
+            let mut key = Vec::new();
+            add_field(&mut key, "id", id);
+            key
+        }
+        None => content(fields),
     }
 }
 
@@ -626,11 +648,11 @@ impl<'a> Merge<'a> {
             // Of several with the same ID, readers count the first that they understand.
             match events.entry(key(&fields)) {
                 Entry::Vacant(entry) => {
-                    entry.insert((content(fields), read));
+                    entry.insert((content(&fields), read));
                 }
                 Entry::Occupied(mut entry) if entry.get().1 == Read::Nobody => {
                     if read == Read::Everybody {
-                        entry.insert((content(fields), read));
+                        entry.insert((content(&fields), read));
                     }
                 }
                 Entry::Occupied(_) => {}
@@ -667,14 +689,14 @@ impl<'a> Merge<'a> {
                 self.kept += usize::from(*read == Read::Nobody);
                 kept.extend_from_slice(line);
                 if *read == Read::Nobody {
-                    *event = content(fields);
+                    *event = content(&fields);
                 }
                 *read = now;
                 self.changed.remove(&key);
                 self.understood.insert(key);
                 continue;
             }
-            let is_same = *event == content(fields) && (*read != Read::Everybody || now == *read);
+            let is_same = *event == content(&fields) && (*read != Read::Everybody || now == *read);
             let is_first_understood = now == Read::Everybody && self.understood.insert(key.clone());
             if is_first && !is_same {
                 self.changed.insert(key);
@@ -777,7 +799,7 @@ fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite> {
 /// Whether two lines are the same to every reader, apart from the name of the device. `extends` need not ask
 /// whether they are understood: all that this device sends has one name in each line and no field twice.
 fn is_same((old, before): (&[u8], Fields), (new, now): (&[u8], Fields)) -> bool {
-    old == new || content(before) == content(now) && is_understood(old) == is_understood(new)
+    old == new || content(&before) == content(&now) && is_understood(old) == is_understood(new)
 }
 
 /// Whether readers of this version count a line. Without a name of the device or with a field that is there
@@ -849,16 +871,27 @@ fn last_name(log: &[u8], device: &str) -> String {
     let fields = line.and_then(|line| lines_of(line, device).next());
     let label = fields.and_then(|(_, mut fields)| fields.remove("device_label"));
     label
-        .and_then(|label| value(&label).ok())
+        .and_then(|label| value(label).ok())
         .unwrap_or_default()
 }
 
 /// The fields of a line in a fixed order, each value as it was written. Of a repeated field, the last
 /// one counts.
-type Fields = BTreeMap<String, Box<RawValue>>;
+type Fields<'a> = BTreeMap<Name<'a>, &'a RawValue>;
+
+/// The name of a field. It is only copied if it is spelled in another way than it reads.
+#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
+
+impl Borrow<str> for Name<'_> {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
 
 /// The complete lines of a log that are JSON objects written by `device`, as they are and parsed.
-fn lines_of<'a>(log: &'a [u8], device: &'a str) -> impl Iterator<Item = (&'a [u8], Fields)> {
+fn lines_of<'a>(log: &'a [u8], device: &'a str) -> impl Iterator<Item = (&'a [u8], Fields<'a>)> {
     let is_own = move |fields: &Fields| {
         let written = fields.get("device").map(|value| value.get());
         written
@@ -878,7 +911,7 @@ fn outgoing_copy(log: &[u8], device: &str, name: &str) -> io::Result<Vec<u8>> {
     let name = to_raw_value(name)?;
     let mut copy = Vec::new();
     for (_, mut fields) in lines_of(log, device) {
-        fields.insert("device_label".into(), name.clone());
+        fields.insert(Name("device_label".into()), &name);
         serde_json::to_writer(&mut copy, &fields)?;
         copy.push(b'\n');
     }
@@ -2135,6 +2168,88 @@ mod tests {
         }
     }
 
+    /// `sync-status.json` holds such numbers from earlier runs. If this test needs others, `PRINTS` must be raised, or
+    /// the ones on record are taken for those of another log.
+    #[test]
+    fn the_checksums_on_record_stay_the_same() {
+        assert_eq!(PRINTS, 1);
+        // Texts with and without an escape, another value, more than eight bytes, and a name that does not count.
+        let line = event("1").replace("\"v\":1", r#""v":1,"x":[1, 2.50],"y":"\u0061bcdefghijk""#);
+        let seen = Seen::of((line + &event("2")).as_bytes(), OTHER);
+        let print = Print {
+            count: 2,
+            digest: 439_122_113_832_755_666,
+        };
+        assert_eq!((seen.lines, seen.events), (print, print));
+    }
+
+    #[test]
+    fn what_is_compared_tells_all_fields_apart_and_stays_small() {
+        // As pairs, which is what the text has to be as good as.
+        let pairs = |fields: &Fields| -> Vec<(String, super::Value)> {
+            let fields = fields.iter().filter(|(name, _)| name.0 != "device_label");
+            fields
+                .map(|(Name(name), raw)| (name.to_string(), value(raw)))
+                .collect()
+        };
+        let mut lines = vec![String::new()];
+        for name in ["a", "a1", "", r"\u0061", "1 1 ta", "device_label"] {
+            for value in [
+                "1",
+                "11",
+                "\"1\"",
+                "\"\"",
+                r#""\u0031""#,
+                r#""\ud800""#,
+                "\"1 1 ta\"",
+                "[1]",
+                "null",
+            ] {
+                lines.push(format!("\"{name}\":{value}"));
+            }
+        }
+        lines.extend([
+            r#""a":"1","b":"2""#.into(),
+            r#""b":"2","a":"1""#.into(),
+            r#""a":"11 1 tb2""#.into(),
+            r#""a":"1","a":"2""#.into(),
+            r#""a":"2""#.into(),
+        ]);
+        let lines = lines.iter().map(|line| format!("{{{line}}}"));
+        let lines: Vec<String> = lines.collect();
+        let parsed: Vec<Fields> = lines
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let mut same = 0;
+        for (one, first) in parsed.iter().zip(&lines) {
+            for (other, second) in parsed.iter().zip(&lines) {
+                let is_same = pairs(one) == pairs(other);
+                same += usize::from(is_same);
+                assert_eq!(content(one) == content(other), is_same, "{first} {second}");
+            }
+        }
+        // Some are the same as another one, and most are not.
+        assert!(
+            same > lines.len() && same < lines.len() * lines.len() / 2,
+            "{same}"
+        );
+        let fields: String = (0..10_000).map(|n| format!(",\"{n}\":0")).collect();
+        let line = event("1").replace("}\n", &(fields + "}"));
+        let fields: Fields = serde_json::from_str(&line).unwrap();
+        let content = content(&fields);
+        assert!(
+            content.capacity() < 2 * line.len(),
+            "{}",
+            content.capacity()
+        );
+        assert!(
+            fields
+                .keys()
+                .all(|Name(name)| matches!(name, Cow::Borrowed(_)))
+        );
+    }
+
     #[test]
     fn no_log_makes_the_comparison_take_long() {
         const SIZE: usize = 1024 * 1024;
@@ -2967,7 +3082,7 @@ mod tests {
         for (line, fields) in lines_of(log, OTHER) {
             let id = key(&fields);
             if is_understood(line) && !shown.iter().any(|(other, _)| *other == id) {
-                shown.push((id, content(fields)));
+                shown.push((id, content(&fields)));
             }
         }
         shown
