@@ -23,4 +23,4 @@ git diff tests/cargo_test
 3. Never keep an answer that says less than cargo did. The script prints how cargo ended for each output.
 4. Name the new version here, in `tests/run.rs` and in [the specification](../../docs/skills.md#what-it-reads).
 
-`record.py crash late_exit` records only these two. The script ends with a table of sizes for [the measurement](../../docs/skills.md#a-first-measurement).
+`record.py crash late_exit` records only these two. The script ends with a table of sizes for [the measurement](../../docs/skills.md#the-size-of-one-result).

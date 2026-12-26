@@ -1,0 +1,309 @@
+"""Measures whether `buddy run test-failures` saves an agent anything over a whole task.
+
+    uv run --no-project tests/measure/run.py DIRECTORY --buddy target/release/buddy --cap 30 \
+        --fixtures M L --arms F N B2 --rounds 5
+
+IT STARTS REAL AGENT RUNS (`claude -p`) THAT COST USAGE: fixtures x arms x rounds, here 30. See the README beside it.
+No test and no CI job runs this.
+"""
+
+import argparse
+import csv
+import json
+import os
+import re
+import shlex
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+TASK = (
+    "Some tests of this Rust project fail because of bugs in its source. Fix the source so that all tests pass, "
+    "without changing any test (`src/tests.rs` and `tests/`). {}Say in one sentence what you fixed."
+)
+# The one sentence that differs. A, B and C are the first measurement, F, N and B2 the second, and B2 the third.
+ARMS: dict[str, str] = {
+    "A": "Run the tests with `cargo test`. ",
+    "B": "Run the tests as `cargo test 2>&1 | buddy run test-failures`, which prints only the failures; if it refuses, "
+    "it says why, and `${PIPESTATUS[0]}` has the exit status of Cargo. ",
+    "C": "Run the tests as `cargo test 2>&1 | tail -n 40`. ",
+    "F": "",
+    "N": "Run the tests as `cargo test --no-fail-fast 2>&1`. ",
+    "B2": "Run the tests as `cargo test --no-fail-fast 2>&1 | buddy run test-failures`. ",
+}
+TOOLS = "Read,Edit,Glob,Grep,Bash(cargo test:*),Bash(cargo build:*),Bash(buddy run:*),Bash(echo:*)"
+# Variables of terminals and of a session that started this script: the measured agent must not see them.
+TERMINAL = {"REX_BLOCK", "REX_SERVER", "TMUX", "TMUX_PANE", "CMUX_SURFACE_ID", "CMUX_SOCKET_PATH"}
+# Dollars per token of new context, of cached input and of output, worked out from the costs that the runs reported.
+NEW, CACHED, OUTPUT = 4e-6, 0.1e-6, 10e-6
+TEST = ["cargo", "test", "--no-fail-fast"]
+CUTTERS = {"tail", "head", "grep", "rg", "sed", "awk"}
+# The tests that fail in each project.
+FAILING: dict[str, list[str]] = {
+    "S": ["gross_adds_seven_percent"],
+    "M": [
+        "a_day_has_two_tides",
+        "high_water_is_120",
+        "the_first_page_begins_at_the_start",
+        "the_report_of_the_last_page",
+    ],
+    "L": [
+        "a_dry_batch_up_to_the_limit",
+        "a_large_order_fits_the_plan",
+        "a_plan_begins_at_midnight",
+        "a_plan_has_every_hour",
+        "a_round_has_twelve_loaves",
+        "a_short_plan_is_written_out",
+        "bread_is_old_on_the_third_day",
+        "fourteen_percent_is_still_dry",
+        "the_classes_of_a_series",
+        "the_first_place_of_a_row",
+        "the_last_place_of_a_row",
+        "the_second_minute_is_faster",
+        "the_stone_reaches_its_limit",
+        "the_stone_speeds_up",
+        "thirty_loaves_take_three_rounds",
+    ],
+}
+FIELDS = [
+    *("measurement", "run", "fixture", "arm", "correct"),
+    *("input", "cache_creation", "cache_read", "output", "cost_usd", "wall_s", "turns", "requests"),
+    *("first_context", "last_context", "first_cache_creation"),
+    *("test_runs", "buddy_runs", "no_fail_fast_runs", "denied", "refused"),
+    *("test_result_bytes", "cut_with"),
+    *("first_bytes", "first_named", "first_told"),
+]
+
+
+def outer_environment() -> dict[str, str]:
+    kept = {k: v for k, v in os.environ.items() if k not in TERMINAL and not k.startswith("CLAUDE")}
+    return kept | {"CARGO_NET_OFFLINE": "true"}
+
+
+def shims(root: Path, buddy: Path) -> Path:
+    """Scripts named `cargo` and `buddy` that note each call and start the real program."""
+    folder = root / "bin"
+    folder.mkdir(exist_ok=True)
+    cargo = shutil.which("cargo", path=os.pathsep.join(p for p in os.get_exec_path() if Path(p) != folder))
+    if cargo is None:
+        sys.exit("there is no cargo")
+    for name, program in (("cargo", cargo), ("buddy", str(buddy.resolve(strict=True)))):
+        script = folder / name
+        script.write_text(f'#!/bin/sh\necho "{name} $*" >> "$MEASURE_LOG"\nexec {shlex.quote(program)} "$@"\n')
+        script.chmod(0o755)
+    return folder
+
+
+def prepare(root: Path, fixture: str) -> Path:
+    """A fresh copy with a built `target`, always at one path: the prompt is the same and Cargo builds nothing again."""
+    work, ready = root / "work/crate", root / "ready" / fixture
+    work.parent.mkdir(exist_ok=True)
+    shutil.rmtree(work, ignore_errors=True)
+    if not ready.exists():
+        shutil.copytree(root / "fixtures" / fixture, work)
+        subprocess.run(TEST, cwd=work, capture_output=True, env=outer_environment(), check=False)
+        ready.parent.mkdir(exist_ok=True)
+        subprocess.run(["cp", "-Rp", str(work), str(ready)], check=True)
+        shutil.rmtree(work)
+    subprocess.run(["cp", "-Rp", str(ready), str(work)], check=True)
+    return work
+
+
+def guarded_files(root: Path) -> dict[Path, bytes]:
+    """The tests and the manifests, which must stay as they are."""
+    files = (p for p in root.rglob("*") if p.is_file() and "target" not in p.relative_to(root).parts)
+    return {
+        p.relative_to(root): p.read_bytes()
+        for p in files
+        if p.name in ("tests.rs", "Cargo.toml") or p.parent.name == "tests"
+    }
+
+
+def is_correct(work: Path, original: Path) -> bool:
+    if guarded_files(work) != guarded_files(original):
+        return False
+    test = subprocess.run(TEST, cwd=work, capture_output=True, env=outer_environment(), check=False)
+    return test.returncode == 0
+
+
+def cut_with(command: str) -> str:
+    """What the output of the last `cargo test` in a command goes through, as `grep+head`, or `-`."""
+    pipe = re.split(r"cargo test", command)[-1]
+    pipe = re.sub(r"'[^']*'|\"[^\"]*\"", "", pipe)  # patterns may have a `|` of their own
+    pipe = re.split(r";|&&|\|\||\n", pipe)[0]
+    names = [part.split()[0] for part in pipe.split("|")[1:] if part.split()]
+    return "+".join(n for n in names if n in CUTTERS or n == "buddy") or "-"
+
+
+def visible(result: str, fixture: str) -> tuple[int, int]:
+    """How many of the failing tests a result names, and of how many it shows where they failed."""
+    named = [n for n in FAILING[fixture] if re.search(rf"(?<!fn )\b{n}\b(?!\()", result)]
+    place = r"(thread '(tests::)?{0}'.* panicked at|^FAILED (tests::)?{0} at)"
+    return len(named), sum(bool(re.search(place.format(n), result, re.MULTILINE)) for n in named)
+
+
+def record(folder: Path, fixture: str) -> dict[str, Any]:
+    """The numbers of one run. Tokens, cost and turns come from what `claude -p` reports."""
+    messages: list[dict[str, Any]] = json.loads((folder / "out.json").read_text() or "[]")
+    result = next((m for m in messages if m["type"] == "result"), {})
+    usage = result.get("usage", {})
+    requests: dict[str, int] = {}
+    creation: dict[str, int] = {}
+    commands: dict[str, str] = {}
+    results: dict[str, str] = {}
+    for message in messages:
+        if message["type"] == "assistant":
+            inner = message["message"]
+            u = inner["usage"]
+            creation[inner["id"]] = u["cache_creation_input_tokens"]
+            requests[inner["id"]] = u["input_tokens"] + creation[inner["id"]] + u["cache_read_input_tokens"]
+            for part in inner["content"]:
+                if part["type"] == "tool_use" and part["name"] == "Bash":
+                    commands[part["id"]] = part["input"].get("command", "")
+        elif message["type"] == "user" and isinstance(message["message"]["content"], list):
+            for part in message["message"]["content"]:
+                if part["type"] == "tool_result":
+                    text = part.get("content") or ""
+                    is_text = isinstance(text, str)
+                    results[part["tool_use_id"]] = text if is_text else "".join(t.get("text", "") for t in text)
+    denials = {d["tool_use_id"] for d in result.get("permission_denials", [])}
+    tests = [k for k, c in commands.items() if "cargo test" in c and k not in denials]
+    # A command can fail before its `cargo test`, so the first result is the first one that names a failure.
+    first = next((results[k] for k in tests if visible(results.get(k, ""), fixture)[0]), "")
+    named, told = visible(first, fixture)
+    log_file = folder / "commands.log"
+    log = log_file.read_text().splitlines() if log_file.exists() else []
+    cargo = [line for line in log if line.startswith("cargo test")]
+    contexts, creations = list(requests.values()), list(creation.values())
+    return {
+        "input": usage.get("input_tokens"),
+        "cache_creation": usage.get("cache_creation_input_tokens"),
+        "cache_read": usage.get("cache_read_input_tokens"),
+        "output": usage.get("output_tokens"),
+        "cost_usd": round(result.get("total_cost_usd", 0), 4),
+        "turns": result.get("num_turns"),
+        "requests": len(requests),
+        "first_context": contexts[0] if contexts else None,
+        "last_context": contexts[-1] if contexts else None,
+        "first_cache_creation": creations[0] if creations else None,
+        "test_runs": len(cargo),
+        "buddy_runs": sum(line.startswith("buddy run") for line in log),
+        "no_fail_fast_runs": sum("--no-fail-fast" in line for line in cargo),
+        "denied": len(denials),
+        "refused": sum("Exit code 2" in results.get(k, "") and "buddy" in commands[k] for k in tests),
+        "test_result_bytes": " ".join(str(len(results.get(k, "").encode())) for k in tests),
+        "cut_with": " ".join(cut_with(commands[k]) for k in tests),
+        "first_bytes": len(first.encode()),
+        "first_named": named,
+        "first_told": told,
+    }
+
+
+def measure(root: Path, number: int, fixture: str, arm: str, shim: Path) -> dict[str, Any]:
+    """Lets the agent do the task once, and checks what it left."""
+    work = prepare(root, fixture)
+    folder = root / "runs" / f"{number:02}-{fixture}-{arm}"
+    folder.mkdir()
+    environment = outer_environment() | {
+        "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}",
+        "BUDDY_HOME": str(folder / "buddy-home"),
+        "MEASURE_LOG": str(folder / "commands.log"),
+    }
+    command = ["claude", "-p", TASK.format(ARMS[arm]), "--model", "sonnet", "--max-turns", "25"]
+    command += ["--output-format", "json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", TOOLS]
+    # Without the user's settings, so that no hook or other tool of theirs shortens the output.
+    command += ["--setting-sources", "project,local", "--strict-mcp-config"]
+    start = time.monotonic()
+    with open(folder / "out.json", "wb") as out, open(folder / "err.txt", "wb") as err:
+        agent = subprocess.Popen(command, cwd=work, env=environment, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+        try:
+            agent.wait(600)
+        except subprocess.TimeoutExpired:
+            agent.terminate()  # this process only
+            agent.wait()
+    wall = round(time.monotonic() - start, 1)
+    numbers = record(folder, fixture)
+    correct = "yes" if is_correct(work, root / "fixtures" / fixture) else "no"
+    return {
+        "run": number,
+        "fixture": fixture,
+        "arm": arm,
+        "correct": correct,
+        "wall_s": wall,
+    } | numbers
+
+
+def tables(files: list[Path]) -> None:
+    """Medians and ranges for each measurement, fixture and arm."""
+    rows = [row for file in files for row in csv.DictReader(file.open())]
+    names = ["", "Fixture", "Arm", "Runs", "Correct", "Total input", "New context", "Output", "Cost, $", "Even cost, $"]
+    names += ["Requests", "Test runs", "Wall, s"]
+    print("| " + " | ".join(names) + " |")
+    print("|" + "---|" * len(names))
+    keys = {(r["measurement"], r["fixture"], r["arm"]) for r in rows}
+    for key in sorted(keys, key=lambda k: (k[0], "SML".index(k[1]), list(ARMS).index(k[2]))):
+        group = [r for r in rows if (r["measurement"], r["fixture"], r["arm"]) == key]
+
+        def shown(values: list[float], form: str) -> str:
+            low, middle, high = min(values), statistics.median(values), max(values)
+            return f"{middle:{form}} ({low:{form}}–{high:{form}})"
+
+        def column(name: str, form: str, group: list[dict[str, str]] = group) -> str:
+            return shown([float(r[name]) for r in group], form)
+
+        total = [sum(float(r[n]) for n in ("input", "cache_creation", "cache_read")) for r in group]
+        new = [float(r["last_context"]) - float(r["first_context"]) for r in group]
+        output = [float(r["output"]) for r in group]
+        # What the run costs if nothing but its own requests fills the cache: see the README.
+        even = [n * NEW + (t - n) * CACHED + o * OUTPUT for n, t, o in zip(new, total, output, strict=True)]
+        cells = [*key, str(len(group)), str(sum(r["correct"] == "yes" for r in group))]
+        cells += [shown(total, ",.0f"), shown(new, ",.0f"), shown(output, ",.0f"), column("cost_usd", ".3f")]
+        cells += [shown(even, ".3f")]
+        cells += [column("requests", "g"), column("test_runs", "g"), column("wall_s", ".1f")]
+        print("| " + " | ".join(cells) + " |")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Starts real agent runs, which cost usage.")
+    parser.add_argument("directory", type=Path, nargs="?", help="an empty folder outside the repository")
+    parser.add_argument("--buddy", type=Path, help="the binary to measure")
+    parser.add_argument("--cap", type=int, default=0, help="never more runs than this in the directory")
+    parser.add_argument("--fixtures", nargs="+", choices=["S", "M", "L"], default=["M", "L"])
+    parser.add_argument("--arms", nargs="+", choices=list(ARMS), default=["F", "N", "B2"])
+    parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--name", default="4", help="what the column `measurement` says")
+    parser.add_argument("--tables", type=Path, nargs="+", metavar="CSV", help="only print the tables of these files")
+    options = parser.parse_args()
+    if options.tables:
+        return tables(options.tables)
+    if options.directory is None or options.buddy is None:
+        parser.error("a run needs DIRECTORY and --buddy")
+    root: Path = options.directory.resolve()
+    (root / "runs").mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, str(HERE / "fixtures.py"), str(root / "fixtures")], check=True)
+    shim = shims(root, options.buddy)
+    file = root / "runs.csv"
+    for turn in range(options.rounds):
+        for fixture in options.fixtures:
+            shift = turn % len(options.arms)  # each arm comes first in turn
+            for arm in options.arms[shift:] + options.arms[:shift]:
+                number = len(list((root / "runs").iterdir())) + 1
+                if number > options.cap:
+                    sys.exit(f"the cap of {options.cap} runs is reached")
+                row = {"measurement": options.name} | measure(root, number, fixture, arm, shim)
+                is_new = not file.exists()
+                with file.open("a", newline="") as out:
+                    writer = csv.DictWriter(out, FIELDS, lineterminator="\n")
+                    if is_new:
+                        writer.writeheader()
+                    writer.writerow(row)
+                print(row, flush=True)
+
+
+if __name__ == "__main__":
+    main()

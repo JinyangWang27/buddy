@@ -249,14 +249,15 @@ cargo test --no-fail-fast 2>&1 | buddy run test-failures
 
 - **`set -o pipefail`** makes bash and zsh report a failure of cargo too. Without it, the shell only sees the exit code of Buddy.
 - Keep `2>&1`. Cargo writes compiler errors, the names of the test binaries and its own word that a target failed to stderr. Without them, a run without failures gets no answer. The same holds with `-q`, `--show-output` or `--nocapture`.
-- **`--no-fail-fast`** shows the failures of all binaries at once. Without it, cargo stops at the first one that has any, and the answer says so.
+- **Keep `--no-fail-fast`.** It shows the failures of all binaries at once. Without it, cargo stops at the first one that has any, and the answer says so. An agent then [needed about twice as many requests](skills.md#whole-tasks) in a project with failures in several binaries.
 - The exit code is 0 if nothing failed, 1 if something failed or did not compile, and 2 if there is no answer, for example because the output was cut off or holds a line that a good run does not have.
-- **On exit code 2**, stderr says why there is no answer. `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe, is the exit code of cargo and tells whether the tests passed, if only one cargo ran in the pipe. Give each `cargo test` a pipe of its own, because of several only the last one counts. `pipefail` alone shows 2 for a good and for a failed run then. If a command may not read these variables, as in a trial with Claude Code, run the tests once more without the pipe and read the exit code of that command.
+- **On exit code 2**, stderr says why there is no answer. `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe, is the exit code of cargo and tells whether the tests passed, if only one cargo ran in the pipe. Give each `cargo test` a pipe of its own, because of several only the last one counts. `pipefail` alone shows 2 for a good and for a failed run then. If a command may not read these variables, run the tests once more without the pipe and read the exit code of that command. Claude Code 2.1.358 [denied an agent](skills.md#when-it-refuses) every command that read them, also with `echo` allowed.
 - `--json` gives the same for a program.
 - **What is left out is gone**, because Buddy keeps nothing. Run the test again without the pipe to see all it printed.
-- It works without hooks, without a Buddy and in any directory. No agent is told about it. If yours should use it, say so in its instructions.
+- It works without hooks, without a Buddy and in any directory. No agent is told about it. If yours should use it, give it the command above in its instructions. In Claude Code, allowing `Bash(cargo test:*)` and `Bash(buddy run:*)` was enough for the pipe, tried without `set -o pipefail`.
+- **What it brings an agent** is a short answer with every failure named, or a refusal. [Measured over whole tasks](skills.md#whole-tasks), that meant fewer test runs than the agent needed on its own, and a smaller context. The answer has at most 8000 bytes, because Claude Code shows about 10,000 characters of a command and leaves out the middle.
 
-[Skills](skills.md#first-skill--test-failures) has the format, the limits and what it does not understand. Tried on macOS with zsh 5.9 and bash 3.2, and not yet by an agent.
+[Skills](skills.md#first-skill--test-failures) has the format, the limits and what it does not understand. Tried on macOS with zsh 5.9 and bash 3.2, and by an agent in Claude Code.
 
 ## Inside Claude Code
 

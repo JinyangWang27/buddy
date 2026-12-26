@@ -4,14 +4,14 @@
 
 > The first skill is implemented, and the rest is not. It extends [decision 003](003-deterministic-runtime.md).
 
-A Buddy should do work for the main agent and save tokens. The user and the agent can both call a skill. Skills can be bundled, the user's own or a project's, but Buddy must not pick them up because they are there.
+A Buddy should do work for the main agent. The first aim was to save tokens. Since the measurement of 2026-12-26, the claim is [a short answer that an agent can trust](../skills.md#whole-tasks), and tokens are only reported. The user and the agent can both call a skill. Skills can be bundled, the user's own or a project's, but Buddy must not pick them up because they are there.
 
 ## Who decided
 
 **The owner, on 2026-12-25:**
 
 - Skills of the user and of a project are Buddy's own recipes. Buddy does not read, list or learn the skills and commands of the host.
-- If the first skill saves nothing when it is measured, the stage with learning, sources and callers waits.
+- If the first skill saves nothing when it is measured, the stage with learning, sources and callers waits. It [was measured](../skills.md#whole-tasks) on 2026-12-26. [Another wording of this condition](../roadmap.md#decisions-still-open) is proposed and awaits the owner's word.
 
 **On the owner's behalf on 2026-12-25, and the owner may overrule it:** everything else on this page, and the details in the specification. Three of them have [a cost worth knowing](#what-was-traded).
 
@@ -24,7 +24,7 @@ A Buddy should do work for the main agent and save tokens. The user and the agen
 - **Only a skill that runs by itself gets a tool, and that means a recipe.** A reducer needs input, so an agent uses it with a pipe in its own shell, under the permission of the host for that command.
 - **Each learned recipe has a tool of its own**, so that the permission of the host is given one by one and does not cover what is learned later. The name of the tool for a recipe of a project carries a random mark of the repository, made on this device, so that two repositories never share a permission. The tools stay behind the tool search by default, and what they cost is measured.
 - One handler serves the command line, the slash command and the tools of the agent.
-- Savings are measured before they are claimed.
+- What a skill brings is measured before it is claimed.
 
 The [specification](../skills.md) has the details.
 
