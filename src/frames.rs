@@ -209,7 +209,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             let buddy = Buddy::find(reader.logs());
             name = buddy.as_ref().map(Buddy::shown_name);
             if let Figure::Species { look, .. } = &mut figure {
-                let hatched = buddy.map(|buddy| buddy.species);
+                let hatched = buddy.map(|buddy| buddy.drawn_as());
                 *look = species.or(hatched).unwrap_or_default().look();
             }
             // Without an ID, this device has not written any event yet. The first hook creates it.
