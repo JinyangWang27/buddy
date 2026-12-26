@@ -496,6 +496,85 @@ fn what_a_test_of_a_plugin_printed_is_not_taken_for_the_truth() {
     assert!(refused(&recorded("inner_quiet_twice.txt")).contains("behind the last line"));
 }
 
+/// Without a list, the only list is that of the run inside, and it has the right number of names.
+#[test]
+fn the_list_of_a_printed_run_is_not_that_of_the_real_one() {
+    let input = "=== test session starts ===\ncollected 1 item\n\na.py F  [100%]\n\n=== FAILURES ===\n____ test_outer ____\n\
+                 E   outer\n--- Captured stdout call ---\n=== FAILURES ===\n____ test_inside ____\nE   inside\n\
+                 === short test summary info ===\nFAILED b.py::test_inside - inside\n=== 1 failed in 0.01s ===\n\
+                 --- Captured stderr call ---\ntext\n=== 1 failed in 0.02s ===\n";
+    let answer = json(input);
+    assert_eq!(answer["failed"], 1);
+    assert!(
+        !answer["failures"].to_string().contains("test_inside"),
+        "{answer}"
+    );
+}
+
+/// The end of a run stands in front of a title, but nothing says that a test printed it.
+#[test]
+fn a_run_before_the_title_of_a_section_is_refused() {
+    let input = "=== test session starts ===\ncollected 1 item\n\na.py F  [100%]\n\n=== 1 failed in 0.01s ===\n\
+                 === FAILURES ===\n____ test_b ____\nE   no\n=== short test summary info ===\nFAILED b.py::test_b - no\n\
+                 === 1 failed in 0.02s ===\n";
+    assert!(refused(input).contains("several runs"));
+}
+
+#[test]
+fn a_line_of_cargo_in_a_run_of_pytest_is_refused() {
+    let failed = "error: could not compile `shop` (lib) due to 1 previous error";
+    let good = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s";
+    for (name, line, says) in [
+        ("failures_few.txt", failed, "several runs"),
+        ("pass.txt", failed, "several runs"),
+        ("pass.txt", good, "cargo writes such a line"),
+    ] {
+        let run = recorded(name);
+        let (first, rest) = run.split_once('\n').unwrap();
+        let both = format!("{first}\n{line}\n{rest}");
+        assert!(refused(&both).contains(says), "{name}");
+    }
+}
+
+/// Between two failures there is no other section, so a title there is something that a test printed.
+#[test]
+fn a_printed_title_of_a_section_does_not_end_what_a_test_printed() {
+    let input = "=== test session starts ===\ncollected 2 items\n\na.py FF  [100%]\n\n=== FAILURES ===\n____ test_a ____\n\
+                 E   first\n--- Captured stdout call ---\n=== warnings summary ===\nstill printed\n____ test_b ____\n\
+                 E   second\n=== short test summary info ===\nFAILED a.py::test_a - first\nFAILED a.py::test_b - second\n\
+                 === 2 failed in 0.01s ===\n";
+    let (code, said, _) = text(input);
+    assert_eq!(code, 1);
+    assert!(said.contains("still printed"), "{said}");
+}
+
+/// The first test printed the title of the third, and the list has no reasons that could tell them apart.
+#[test]
+fn a_printed_title_before_the_failure_in_front_is_passed_over() {
+    let input = "=== test session starts ===\ncollected 3 items\n\na.py FFF  [100%]\n\n=== FAILURES ===\n____ test_a ____\n\
+                 E   first\n--- Captured stdout call ---\n____ test_c ____\nE   printed\n____ test_b ____\nE   second\n\
+                 ____ test_c ____\nE   third\n=== short test summary info ===\nFAILED a.py::test_a\nFAILED a.py::test_b\n\
+                 FAILED a.py::test_c\n=== 3 failed in 0.01s ===\n";
+    let answer = json(input);
+    let messages = [0, 1, 2].map(|n| answer["failures"][n]["causes"][0]["message"].clone());
+    assert_eq!(messages, ["first", "second", "third"]);
+}
+
+/// The line about the required coverage has to agree with itself and with the table.
+#[test]
+fn a_line_about_coverage_that_does_not_fit_is_not_told() {
+    let run = recorded("cov_not_met.txt");
+    let other = run.replace("coverage of 90% not", "coverage of 50% not");
+    assert_ne!(run, other);
+    assert!(refused(&other).contains("coverage"));
+    let run = recorded("cov_not_met_and_failed.txt");
+    let other = run.replace("Total coverage: 56.25%", "Total coverage: 80.25%");
+    assert_ne!(run, other);
+    let counts = |input: &str| text(input).1.lines().next().unwrap().to_owned();
+    assert!(counts(&run).contains("coverage 56.25%"));
+    assert!(!counts(&other).contains("coverage"));
+}
+
 /// The list has one name more than the last line counts, and all of them have a traceback.
 #[test]
 fn a_list_with_more_names_than_failures_is_refused() {
