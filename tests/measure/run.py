@@ -30,7 +30,7 @@ TASK = (
     "without changing any test (`src/tests.rs` and `tests/`). {}Say in one sentence what you fixed."
 )
 # The one sentence that differs. A, B and C are the first measurement, F, N and B2 the second, and B2 the third.
-# P and R are the fourth. P is B2 again, in a git repository.
+# P and R are the fourth. P is B2 again, in a git repository. R and R2 are the fifth.
 ARMS: dict[str, str] = {
     "A": "Run the tests with `cargo test`. ",
     "B": "Run the tests as `cargo test 2>&1 | buddy run test-failures`, which prints only the failures; if it refuses, "
@@ -41,6 +41,8 @@ ARMS: dict[str, str] = {
     "B2": "Run the tests as `cargo test --no-fail-fast 2>&1 | buddy run test-failures`. ",
     "P": "Run the tests as `cargo test --no-fail-fast 2>&1 | buddy run test-failures`. ",
     "R": "Run the tests as `buddy run unit-tests`. ",
+    "R2": "Run the tests as `buddy run unit-tests`. The answer is short already, so read all of it, without `tail` or "
+    "`head`. ",
 }
 TOOLS = "Read,Edit,Glob,Grep,Bash(cargo test:*),Bash(cargo build:*),Bash(buddy run:*),Bash(echo:*)"
 # With a recipe, one exact command is enough.
@@ -85,6 +87,7 @@ MODEL = "claude-sonnet-5-6"
 # Stands in a folder that this script made, and that it may empty.
 MARK = ".buddy-measure"
 RECIPE = "buddy run unit-tests"
+RECIPE_ARMS = {"R", "R2"}
 # How the question of `buddy learn` ends.
 QUESTION = b"[y/N] "
 # Always the same, so that the state of the repository, which the host tells the agent, is too.
@@ -97,7 +100,7 @@ FIELDS = [
     *("denied", "denied_status", "denied_edit"),
     *("test_result_bytes", "cut_with", "test_failed", "host_cut"),
     *("first_bytes", "first_named", "first_told"),
-    *("buddy_exits", "asked_status", "around"),
+    *("buddy_exits", "asked_status", "around", "first_counts"),
 ]
 
 
@@ -254,7 +257,7 @@ def record(folder: Path, fixture: str, arm: str) -> dict[str, Any]:
     denied = {d["tool_use_id"]: d["tool_input"].get("command", "") for d in result.get("permission_denials", [])}
     host_cut = {k: re.search(r"\[(\d+) characters truncated\]", text) for k, text in results.items()}
     tests = [k for k, c in commands.items() if ("cargo test" in c or RECIPE in c) and k not in denied]
-    told = RECIPE if arm == "R" else "buddy run test-failures" if "buddy" in ARMS[arm] else "cargo test"
+    told = RECIPE if arm in RECIPE_ARMS else "buddy run test-failures" if "buddy" in ARMS[arm] else "cargo test"
     # A command can fail before its `cargo test`, so the first result is the first one that names a failure.
     first = next((results[k] for k in tests if visible(results.get(k, ""), fixture)[0]), "")
     named, placed = visible(first, fixture)
@@ -289,6 +292,7 @@ def record(folder: Path, fixture: str, arm: str) -> dict[str, Any]:
         "first_told": placed,
         "buddy_exits": " ".join(line.split()[-1] for line in log if line.startswith("buddy ended with ")),
         "asked_status": sum("$?" in c or "pipestatus" in c.lower() for c in commands.values()),
+        "first_counts": "yes" if re.search(r"\b\d+ passed[,;] \d+ failed", first) else "no",
         "around": sum(("cargo test" in c or "buddy " in c) and told not in c for c in commands.values()),
     }
 
@@ -303,9 +307,9 @@ def measure(root: Path, number: int, fixture: str, arm: str, shim: Path, buddy: 
         "BUDDY_HOME": str(folder / "buddy-home"),
         "MEASURE_LOG": str(folder / "commands.log"),
     }
-    if arm == "R":
+    if arm in RECIPE_ARMS:
         teach(buddy, work, environment)
-    tools = RECIPE_TOOLS if arm == "R" else TOOLS
+    tools = RECIPE_TOOLS if arm in RECIPE_ARMS else TOOLS
     command = ["claude", "-p", TASK.format(ARMS[arm]), "--model", MODEL, "--max-turns", "25"]
     command += ["--output-format", "json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", tools]
     # Without the user's settings, so that no hook or other tool of theirs shortens the output.
@@ -368,7 +372,7 @@ def main() -> None:
     parser.add_argument("--fixtures", nargs="+", choices=["S", "M", "L"], default=["M", "L"])
     parser.add_argument("--arms", nargs="+", choices=list(ARMS), default=["F", "N", "B2"])
     parser.add_argument("--rounds", type=int, default=5)
-    parser.add_argument("--name", default="5", help="what the column `measurement` says")
+    parser.add_argument("--name", default="6", help="what the column `measurement` says")
     parser.add_argument("--tables", type=Path, nargs="+", metavar="CSV", help="only print the tables of these files")
     options = parser.parse_args()
     if options.tables:

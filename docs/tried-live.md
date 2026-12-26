@@ -82,6 +82,7 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 | --- | --- |
 | A made-up crate with `cargo test` 1.100.1, on macOS | Works, with `buddy learn` in a terminal that a script drove. A failed and a good run, a changed byte, a second clone, a linked worktree and a folder that only claimed to be one. |
 | Called by an agent, 2026-12-26: Claude Code 2.1.358 with `claude-sonnet-5-6`, macOS 27.2.1 | Works. In 10 of 20 runs the agent was told to run the tests as `buddy run unit-tests`, and it did each time. Allowed were that one command, `Read`, `Glob`, `Grep` and `Edit`. Claude Code also lets commands through that only read, such as `cat`. A script had approved the recipe. In 2 runs the agent [cut the answer with `tail`](skills.md#recipe-against-pipe) and missed failures. |
+| Called by an agent, with the names and counts at the end of the answer, on the same day and with the same versions | Works. In 3 of 5 runs the agent cut the answer with `tail` and still [saw all 15 names](skills.md#after-the-fix). In 5 runs with a sentence that told it to read all, it cut nothing. |
 | The exit codes 2 to 8, met by an agent | Not seen |
 | A person in a real terminal | Not tried |
 | Linux | Not tried. The tests run there in CI. |
