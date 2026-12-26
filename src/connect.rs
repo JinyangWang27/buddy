@@ -3,7 +3,7 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, Write};
 use std::path::{self, PathBuf};
 
 use clap::{Args, ValueEnum};
@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 use crate::config_file::ConfigFile;
 use crate::entries::{self, Change, Entry};
 use crate::json::{self, Numbers};
+use crate::stdio;
 
 /// An agent host whose settings Buddy can change. All that is particular to one is in its `impl`.
 #[derive(Clone, Copy, ValueEnum)]
@@ -269,22 +270,8 @@ fn change(
     for caution in request.host.cautions(&changes, &moved) {
         writeln!(out, "{caution}")?;
     }
-    if !request.yes {
-        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-            return Err(io::Error::other(
-                "nothing was changed, because there is no terminal to ask in. Run this in a terminal, \
-                 or add --yes to agree to the changes above",
-            ));
-        }
-        write!(out, "\nChange this file? [y/N] ")?;
-        out.flush()?;
-        let mut answer = String::new();
-        if io::stdin().read_line(&mut answer)? == 0 {
-            writeln!(out)?;
-        }
-        if !["y", "yes"].contains(&answer.trim().to_ascii_lowercase().as_str()) {
-            return writeln!(out, "Nothing was changed.");
-        }
+    if !request.yes && !stdio::confirm("Change this file?")? {
+        return writeln!(out, "Nothing was changed.");
     }
     file.replace(new.as_bytes()).map_err(about)?;
 

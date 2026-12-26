@@ -158,11 +158,10 @@ pub fn hint(findings: &[Finding], now: u64) -> Option<&'static str> {
 
 /// The likely causes, and what not to do. The device itself may suggest the restore.
 const ADVICE: &str = "\
-Likely causes: you deleted the branch of that device, the repository went back or you set up an older one, or \
+Likely causes: you ran `buddy sync keep` on that device, or deleted its branch, the repository went back or you set up an older one, or \
 somebody wrote the branch by hand.
 If you did not want this, do not run `buddy sync restore` on that device, even if Buddy suggests it there: its \
-own log would take over the changes. If its own log is right, delete its branch in the sync repository, and its \
-next sync sends that log again.";
+own log would take over the changes. If its own log is right, run `buddy sync keep` there.";
 
 /// What `buddy status` says about the findings of the last 30 days: a line for each device with the latest of
 /// them, and what to do. Empty if there are none.

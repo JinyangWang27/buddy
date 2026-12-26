@@ -405,20 +405,79 @@ impl Store {
         Err(io::Error::new(e.kind(), text))
     }
 
+    /// Keeps a copy of this device's log that is about to disappear from the other side. Returns its path. If one of
+    /// those that are there says the same, that one stays the only one. Otherwise the number after the highest one is
+    /// next, so none is ever replaced, and later ones have higher numbers whatever was deleted before them. The
+    /// caller holds the lock from `lock_sync`.
+    pub fn save_copy(&self, copy: &[u8]) -> io::Result<PathBuf> {
+        // Outside `events/`, where it would count as a log.
+        let path = |number: u64| self.home.join(format!("copy-before-keep-{number}.jsonl"));
+        // Without a number, so that the next run finds one that was cut short and is as large as a copy.
+        let draft = self.home.join("copy-before-keep.jsonl.new");
+        let _ = fs::remove_file(&draft);
+        let mut numbers = Vec::new();
+        for entry in fs::read_dir(&self.home)? {
+            let name = entry?.file_name();
+            let number = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("copy-before-keep-"))
+                .and_then(|name| name.strip_suffix(".jsonl"))
+                .and_then(|number| number.parse::<u64>().ok());
+            numbers.extend(number);
+        }
+        numbers.sort_unstable();
+        for &number in &numbers {
+            let path = path(number);
+            // They can be large, so only one that may be the same is read. One that cannot be read is another one. So
+            // is a link: what it leads to belongs to somebody else, who may change or delete it.
+            let is_candidate = fs::symlink_metadata(&path)
+                .is_ok_and(|found| found.is_file() && found.len() == copy.len() as u64);
+            if is_candidate && fs::read(&path).is_ok_and(|old| old == copy) {
+                return Ok(path);
+            }
+        }
+        let result = create_private(&draft)
+            .and_then(|mut file| file.write_all(copy).and_then(|()| file.sync_all()))
+            .and_then(|()| {
+                let mut last = numbers.last().copied().unwrap_or(0);
+                loop {
+                    last = last.checked_add(1).ok_or_else(|| {
+                        let text = "cannot save the repository's copy, because there is no number after that of \
+                                    copy-before-keep-18446744073709551615.jsonl. Give that file another name";
+                        io::Error::other(text)
+                    })?;
+                    let path = path(last);
+                    // Unlike a rename, a link never takes the place of anything, whatever the scan has missed.
+                    match fs::hard_link(&draft, &path) {
+                        Ok(()) => return Ok(path),
+                        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+            });
+        let _ = fs::remove_file(&draft);
+        result
+    }
+
     /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets
     /// that in pieces of whole lines, because events may be added all the time and none may get lost. The log
     /// from before is kept too, and its path is returned if there was one. `confirm` is asked right before
-    /// anything is replaced, and if it fails, everything stays as it was. The caller holds the lock from
+    /// anything is replaced, and if it fails, everything stays as it was. So it does if the log does not begin with
+    /// `seen` any more, which is what the caller decided by. The caller holds the lock from
     /// `lock_sync`.
     pub fn rebuild_log(
         &self,
         device: &str,
+        seen: &[u8],
         head: &[u8],
         mut keep: impl FnMut(&[u8]) -> Vec<u8>,
         confirm: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<Option<PathBuf>> {
         self.prepare_events()?;
         let old = self.read_log(device)?;
+        if !old.starts_with(seen) {
+            return Err(changed_meanwhile());
+        }
         let draft = self.events().join(format!(".{device}.new"));
         // Outside `events/`, where it would count as a log.
         let backup = self.home.join("log-before-restore.jsonl");
@@ -464,9 +523,7 @@ impl Store {
         let mut log = Vec::new();
         file.read_to_end(&mut log)?;
         if !log.starts_with(old) {
-            let text =
-                "this device's log was changed meanwhile, so it was left as it is. Try again";
-            return Err(io::Error::other(text));
+            return Err(changed_meanwhile());
         }
         let end = complete(&log);
         new.write_all(&keep(&log[start..end]))?;
@@ -1219,6 +1276,10 @@ fn states_of(log: &[u8], host: &str, session: &str) -> impl Iterator<Item = Even
         .filter(move |e| seen.insert(e.id.clone()))
 }
 
+fn changed_meanwhile() -> io::Error {
+    io::Error::other("this device's log was changed meanwhile, so it was left as it is. Try again")
+}
+
 fn unreadable(device: &str, e: &io::Error) -> io::Error {
     let text = format!("cannot read the event log \"{device}.jsonl\": {e}");
     io::Error::new(e.kind(), text)
@@ -1888,6 +1949,7 @@ mod tests {
             let mut step = 0;
             let backup = store.rebuild_log(
                 &device,
+                b"",
                 head.as_bytes(),
                 |log| {
                     step += 1;
@@ -1951,7 +2013,7 @@ mod tests {
             }
             for _ in 0..20 {
                 store
-                    .rebuild_log(&device, b"", <[u8]>::to_vec, || Ok(()))
+                    .rebuild_log(&device, b"", b"", <[u8]>::to_vec, || Ok(()))
                     .unwrap();
             }
         });
@@ -1971,7 +2033,7 @@ mod tests {
         let old = store.read_log(&device).unwrap();
         assert!(
             store
-                .rebuild_log(&device, b"", |_| Vec::new(), || Ok(()))
+                .rebuild_log(&device, b"", b"", |_| Vec::new(), || Ok(()))
                 .is_err()
         );
         assert_eq!(store.read_log(&device).unwrap(), old);
@@ -1988,7 +2050,14 @@ mod tests {
         fs::write(&backup, "from an earlier time").unwrap();
         let old = store.read_log(&device).unwrap();
         let stop = || Err(ErrorKind::Interrupted.into());
-        let result = store.rebuild_log(&device, b"", |_| Vec::new(), stop);
+        // Nor if somebody edited it since the caller looked.
+        let seen = [&old[..], b"more"].concat();
+        let result = store.rebuild_log(&device, &seen, b"", |_| panic!(), || panic!());
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            changed_meanwhile().to_string()
+        );
+        let result = store.rebuild_log(&device, &old, b"", |_| Vec::new(), stop);
         assert_eq!(result.unwrap_err().kind(), ErrorKind::Interrupted);
         assert_eq!(store.read_log(&device).unwrap(), old);
         assert_eq!(fs::read(&backup).unwrap(), b"from an earlier time");
@@ -2016,6 +2085,7 @@ mod tests {
         store.append(&event(&device, "1", Kind::Working)).unwrap();
         let error = store.rebuild_log(
             &device,
+            b"",
             b"",
             |log| {
                 fs::write(store.log(&device), "edited\n").unwrap();
@@ -2150,6 +2220,92 @@ mod tests {
             drop(lock);
             assert!(store.record_pane(&written, pane, PATIENCE).unwrap());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_no_saved_copy_and_nothing_is_written_through_it() {
+        use std::os::unix::fs::symlink;
+
+        let (dir, store) = store();
+        fs::create_dir_all(&store.home).unwrap();
+        let name = |number: u32| store.home.join(format!("copy-before-keep-{number}.jsonl"));
+        let (target, nowhere) = (dir.path().join("target"), dir.path().join("nowhere"));
+        fs::write(&target, "aa").unwrap();
+        symlink(&target, name(1)).unwrap();
+        symlink(&nowhere, name(2)).unwrap();
+        assert_eq!(store.save_copy(b"aa").unwrap(), name(3));
+        assert_eq!(store.save_copy(b"aa").unwrap(), name(3));
+        // Nor through one in the place of the draft.
+        symlink(&target, store.home.join("copy-before-keep.jsonl.new")).unwrap();
+        assert_eq!(store.save_copy(b"bb").unwrap(), name(4));
+        fs::write(&target, "changed").unwrap();
+        assert_eq!(fs::read(name(3)).unwrap(), b"aa");
+        assert!(fs::symlink_metadata(name(3)).unwrap().is_file());
+        assert!(!nowhere.exists());
+        // Another name of the same file is as good as the file.
+        fs::hard_link(name(4), name(5)).unwrap();
+        fs::remove_file(name(4)).unwrap();
+        assert_eq!(store.save_copy(b"bb").unwrap(), name(5));
+    }
+
+    #[test]
+    fn a_copy_is_saved_once_and_under_a_number_that_was_not_there() {
+        let (dir, store) = store();
+        let home = &store.home;
+        fs::create_dir_all(home).unwrap();
+        let name = |number: &str| home.join(format!("copy-before-keep-{number}.jsonl"));
+        let save = |copy: &str| store.save_copy(copy.as_bytes()).unwrap();
+        for (number, copy) in [("1", "aa"), ("2", "bb"), ("3", "cc")] {
+            assert_eq!(save(copy), name(number));
+        }
+        fs::remove_file(name("1")).unwrap();
+        assert_eq!(save("cc"), name("3"));
+        assert_eq!(save("bb"), name("2"));
+        assert!(!name("1").exists());
+        assert_eq!(save("aa"), name("4"));
+        // Whatever else has such a name stays, and nothing waits for it.
+        fs::create_dir(name("6")).unwrap();
+        for other in ["x", "", "-9", "99999999999999999999", "8.jsonl"] {
+            fs::write(name(other), "dd").unwrap();
+        }
+        // A run was ended while it wrote.
+        let draft = home.join("copy-before-keep.jsonl.new");
+        fs::write(&draft, "half").unwrap();
+        assert_eq!(save("dd"), name("7"));
+        assert!(!draft.exists());
+        fs::write(&draft, "half").unwrap();
+        assert_eq!(save("dd"), name("7"));
+        assert!(!draft.exists());
+        assert_eq!(fs::read(name("3")).unwrap(), b"cc");
+
+        // Numbers have no end that a copy could fall behind.
+        let high = u64::from(u32::MAX);
+        fs::write(name(&high.to_string()), "ee").unwrap();
+        for (n, copy) in ["ff", "gg", "ee", "ff"].into_iter().enumerate() {
+            let number = [1, 2, 0, 1][n];
+            assert_eq!(save(copy), name(&(high + number).to_string()));
+        }
+        // But there is a last one.
+        fs::write(name(&(u64::MAX - 1).to_string()), "hh").unwrap();
+        assert_eq!(save("ii"), name(&u64::MAX.to_string()));
+        assert_eq!(save("ii"), name(&u64::MAX.to_string()));
+        let error = store.save_copy(b"jj").unwrap_err().to_string();
+        assert!(error.contains(&u64::MAX.to_string()), "{error}");
+        assert!(!draft.exists());
+        assert_eq!(fs::read(name(&u64::MAX.to_string())).unwrap(), b"ii");
+        fs::remove_file(name(&u64::MAX.to_string())).unwrap();
+        fs::remove_file(name(&(u64::MAX - 1).to_string())).unwrap();
+        // What the scan takes for no number can still be in the way, if the disk makes no difference between
+        // small and capital letters.
+        let next = name(&(high + 3).to_string());
+        let shouted = home.join(format!("COPY-before-keep-{}.jsonl", high + 3));
+        fs::write(&shouted, "kk").unwrap();
+        let is_in_the_way = next.exists();
+        let number = high + 3 + u64::from(is_in_the_way);
+        assert_eq!(save("ll"), name(&number.to_string()));
+        assert_eq!(fs::read(&shouted).unwrap(), b"kk");
+        drop(dir);
     }
 
     #[test]

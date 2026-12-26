@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::files::private_dir;
 use crate::store::new_id;
-use crate::transport::{LARGEST_LOG, Refusal, Transport};
+use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 
 /// How long a command may take that only touches this device's disk.
 const LOCAL: Duration = Duration::from_secs(30);
@@ -268,19 +268,47 @@ impl Transport for Git {
             .map_err(|e| self.refusal(&branch, e))
     }
 
-    fn send(&mut self, device: &str, log: &[u8]) -> io::Result<bool> {
+    fn refused(&mut self, device: &str) -> io::Result<Option<Vec<u8>>> {
+        let branch = format!("{FETCHED}{device}");
+        let entry = self.local(&["ls-tree", &branch, "--", FILE], b"")?;
+        if entry.split(' ').nth(1) != Some("blob") {
+            return Ok(None);
+        }
+        let file = format!("{branch}:{FILE}");
+        let size = self.local(&["cat-file", "-s", &file], b"")?;
+        if size.parse().map_or(true, |size: u64| size > LARGEST_SAVED) {
+            return Ok(None);
+        }
+        let limits = (LOCAL, LARGEST_SAVED);
+        self.run(&["cat-file", "blob", &file], b"", limits)
+            .map(Some)
+    }
+
+    /// The commit. It has a fixed author and date, so the same log always gives the same one.
+    fn mark(&mut self, device: &str) -> io::Result<Option<String>> {
+        let fetched = format!("{FETCHED}{device}");
+        let commit = ["for-each-ref", "--format=%(objectname)", &fetched];
+        let commit = self.local(&commit, b"")?;
+        Ok(Some(commit).filter(|commit| !commit.is_empty()))
+    }
+
+    fn send(
+        &mut self,
+        device: &str,
+        log: &[u8],
+        announce: &mut dyn FnMut(String) -> io::Result<()>,
+    ) -> io::Result<bool> {
         let blob = self.local(&["hash-object", "-w", "--stdin"], log)?;
         let entry = format!("100644 blob {blob}\t{FILE}\n");
         let tree = self.local(&["mktree"], entry.as_bytes())?;
         let commit = ["commit-tree", "--no-gpg-sign", "-m", "Buddy events", &tree];
         let commit = self.local(&commit, b"")?;
         // What the remote held when `devices` looked.
-        let fetched = format!("{FETCHED}{device}");
-        let current = ["for-each-ref", "--format=%(objectname)", &fetched];
-        let current = self.local(&current, b"")?;
+        let current = self.mark(device)?.unwrap_or_default();
         if current == commit {
             return Ok(false);
         }
+        announce(commit.clone())?;
         let branch = format!("{commit}:{BRANCHES}{device}");
         // The commit has no parent, so it takes the place of the one before. The caller has compared the log
         // with that one. If the remote holds another by now, or one where there was none, the push fails.

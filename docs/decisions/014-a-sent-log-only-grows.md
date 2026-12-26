@@ -1,6 +1,6 @@
 # 014 — A sent log only grows
 
-**Status** Accepted
+**Status** Accepted, extended by [018](018-an-owner-may-replace-the-copy.md): the owner of a log may replace the copy on purpose
 
 A device has one writer for its log, and the [git transport](007-sync-transports.md) replaced the copy of it with every send. So a log that had lost something, for example because the file was deleted, replaced a longer copy that may have been the last one.
 
@@ -12,7 +12,7 @@ A device has one writer for its log, and the [git transport](007-sync-transports
 - The same content is no change, and nothing is sent.
 - A copy that is there but cannot be read is not replaced either.
 
-If the log lacks something, the copy stays, and `buddy sync` and `buddy sync status` say so. This is no failure of the transport, so the logs of other devices arrive as often as before.
+If the log lacks something, the copy stays, and `buddy sync` and `buddy sync status` say so. They also say if [the copy is not the one this device sent](../sync.md#a-copy-that-is-not-what-this-device-sent), because then the way back below may be the wrong one. This is no failure of the transport, so the logs of other devices arrive as often as before.
 
 ## The way back
 
@@ -20,7 +20,7 @@ If the log lacks something, the copy stays, and `buddy sync` and `buddy sync sta
 
 Nobody has to choose which side wins, because every event of both stays. Only of one that was edited, the version of the copy wins, and the other is in the kept file. The user has to ask for it, because this is the one time that a device takes its own log from the repository, and [whoever can write there](../sync.md#open-questions) could have changed it.
 
-There is no command that gives up what the repository holds. Who wants that deletes the device's branch in the repository.
+This decision had no command that gives up what the repository holds. Who wanted that had to delete the device's branch. Since [decision 018](018-an-owner-may-replace-the-copy.md) there is `buddy sync keep`, and a restore asks first if more differs than missing events or the copy is known to be another one.
 
 **A signal** stops it before the log is replaced, and then the log and the kept file are as they were. Or it comes after that, and then the log is whole again and the next sync sends it. The message says which. Either way, the restore begins no other exchange.
 
@@ -35,7 +35,7 @@ Hooks go on recording while the log is rebuilt. A hook must not hang, and no eve
 
 So whichever of the two comes last finds the event. If both do, it is in the log twice. The hook looks for the ID of the event and not for a replaced file, because Windows has no reliable sign of one.
 
-**An event that is there twice counts once**, where it came first. All folds read the logs through `in_order`, which sees to that, and so does the search for the last state of a session. The comparison before a send goes line by line, so a repeated line is a line like any other. The way back keeps the lines of the copy as they are, and adds no event the copy has.
+**An event that is there twice counts once**, where it came first. All folds read the logs through `in_order`, which sees to that, and so does the search for the last state of a session. The comparison before a send goes line by line, so a repeated line is a line like any other. That can hold back a log that lacks nothing, after somebody edited it by hand, and then [Buddy says so](../sync.md#lines-that-only-repeat-an-event). The way back keeps the lines of the copy as they would be sent, and adds no event the copy has. The one exception is an event that readers understand here but not in the copy: its line is added, because it is the only one that counts.
 
 ## Still one replaced commit
 
