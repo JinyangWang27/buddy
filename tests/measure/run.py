@@ -70,18 +70,29 @@ FAILING: dict[str, list[str]] = {
         "thirty_loaves_take_three_rounds",
     ],
 }
+# How many tests each project has. All of them pass once the bugs are gone.
+TESTS = {"S": 8, "M": 54, "L": 286}
+MODEL = "claude-sonnet-5-6"
+# Stands in a folder that this script made, and that it may empty.
+MARK = ".buddy-measure"
 FIELDS = [
     *("measurement", "run", "fixture", "arm", "correct"),
     *("input", "cache_creation", "cache_read", "output", "cost_usd", "wall_s", "turns", "requests"),
     *("first_context", "last_context", "first_cache_creation"),
-    *("test_runs", "buddy_runs", "no_fail_fast_runs", "denied", "refused"),
-    *("test_result_bytes", "cut_with"),
+    *("test_runs", "buddy_runs", "no_fail_fast_runs", "refused"),
+    *("denied", "denied_status", "denied_edit"),
+    *("test_result_bytes", "cut_with", "test_failed", "host_cut"),
     *("first_bytes", "first_named", "first_told"),
 ]
 
 
 def outer_environment() -> dict[str, str]:
-    kept = {k: v for k, v in os.environ.items() if k not in TERMINAL and not k.startswith("CLAUDE")}
+    """Without what a session of Claude Code leaves there, but with the choice of the account."""
+
+    def is_kept(name: str) -> bool:
+        return name not in TERMINAL and (name == "CLAUDE_CONFIG_DIR" or not name.startswith("CLAUDE"))
+
+    kept = {k: v for k, v in os.environ.items() if is_kept(k)}
     return kept | {"CARGO_NET_OFFLINE": "true"}
 
 
@@ -125,10 +136,12 @@ def guarded_files(root: Path) -> dict[Path, bytes]:
 
 
 def is_correct(work: Path, original: Path) -> bool:
+    """Whether the tests are unchanged, and all of them ran and passed. `original` has the name of the project."""
     if guarded_files(work) != guarded_files(original):
         return False
-    test = subprocess.run(TEST, cwd=work, capture_output=True, env=outer_environment(), check=False)
-    return test.returncode == 0
+    test = subprocess.run(TEST, cwd=work, capture_output=True, text=True, env=outer_environment(), check=False)
+    passed = sum(int(n) for n in re.findall(r"^test result: ok\. (\d+) passed", test.stdout, re.MULTILINE))
+    return test.returncode == 0 and passed == TESTS[original.name]
 
 
 def cut_with(command: str) -> str:
@@ -156,6 +169,7 @@ def record(folder: Path, fixture: str) -> dict[str, Any]:
     creation: dict[str, int] = {}
     commands: dict[str, str] = {}
     results: dict[str, str] = {}
+    failed: set[str] = set()
     for message in messages:
         if message["type"] == "assistant":
             inner = message["message"]
@@ -168,11 +182,14 @@ def record(folder: Path, fixture: str) -> dict[str, Any]:
         elif message["type"] == "user" and isinstance(message["message"]["content"], list):
             for part in message["message"]["content"]:
                 if part["type"] == "tool_result":
+                    if part.get("is_error"):
+                        failed.add(part["tool_use_id"])
                     text = part.get("content") or ""
                     is_text = isinstance(text, str)
                     results[part["tool_use_id"]] = text if is_text else "".join(t.get("text", "") for t in text)
-    denials = {d["tool_use_id"] for d in result.get("permission_denials", [])}
-    tests = [k for k, c in commands.items() if "cargo test" in c and k not in denials]
+    denied = {d["tool_use_id"]: d["tool_input"].get("command", "") for d in result.get("permission_denials", [])}
+    host_cut = {k: re.search(r"\[(\d+) characters truncated\]", text) for k, text in results.items()}
+    tests = [k for k, c in commands.items() if "cargo test" in c and k not in denied]
     # A command can fail before its `cargo test`, so the first result is the first one that names a failure.
     first = next((results[k] for k in tests if visible(results.get(k, ""), fixture)[0]), "")
     named, told = visible(first, fixture)
@@ -194,10 +211,14 @@ def record(folder: Path, fixture: str) -> dict[str, Any]:
         "test_runs": len(cargo),
         "buddy_runs": sum(line.startswith("buddy run") for line in log),
         "no_fail_fast_runs": sum("--no-fail-fast" in line for line in cargo),
-        "denied": len(denials),
+        "denied": len(denied),
+        "denied_status": sum("pipestatus" in c.lower() for c in denied.values()),
+        "denied_edit": sum(bool(re.search(r"\b(sed|perl) -\w*i", c)) for c in denied.values()),
         "refused": sum("Exit code 2" in results.get(k, "") and "buddy" in commands[k] for k in tests),
         "test_result_bytes": " ".join(str(len(results.get(k, "").encode())) for k in tests),
         "cut_with": " ".join(cut_with(commands[k]) for k in tests),
+        "test_failed": " ".join("yes" if k in failed else "no" for k in tests),
+        "host_cut": " ".join(cut[1] if (cut := host_cut.get(k)) else "0" for k in tests),
         "first_bytes": len(first.encode()),
         "first_named": named,
         "first_told": told,
@@ -214,7 +235,7 @@ def measure(root: Path, number: int, fixture: str, arm: str, shim: Path) -> dict
         "BUDDY_HOME": str(folder / "buddy-home"),
         "MEASURE_LOG": str(folder / "commands.log"),
     }
-    command = ["claude", "-p", TASK.format(ARMS[arm]), "--model", "sonnet", "--max-turns", "25"]
+    command = ["claude", "-p", TASK.format(ARMS[arm]), "--model", MODEL, "--max-turns", "25"]
     command += ["--output-format", "json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", TOOLS]
     # Without the user's settings, so that no hook or other tool of theirs shortens the output.
     command += ["--setting-sources", "project,local", "--strict-mcp-config"]
@@ -270,7 +291,7 @@ def tables(files: list[Path]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Starts real agent runs, which cost usage.")
-    parser.add_argument("directory", type=Path, nargs="?", help="an empty folder outside the repository")
+    parser.add_argument("directory", type=Path, nargs="?", help="a new or empty folder outside the repository")
     parser.add_argument("--buddy", type=Path, help="the binary to measure")
     parser.add_argument("--cap", type=int, default=0, help="never more runs than this in the directory")
     parser.add_argument("--fixtures", nargs="+", choices=["S", "M", "L"], default=["M", "L"])
@@ -284,7 +305,10 @@ def main() -> None:
     if options.directory is None or options.buddy is None:
         parser.error("a run needs DIRECTORY and --buddy")
     root: Path = options.directory.resolve()
+    if root.exists() and any(root.iterdir()) and not (root / MARK).exists():
+        sys.exit(f"{root} is not empty, and this script did not make it")
     (root / "runs").mkdir(parents=True, exist_ok=True)
+    (root / MARK).touch()
     subprocess.run([sys.executable, str(HERE / "fixtures.py"), str(root / "fixtures")], check=True)
     shim = shims(root, options.buddy)
     file = root / "runs.csv"
