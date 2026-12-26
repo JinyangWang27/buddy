@@ -107,10 +107,14 @@ done < "$work/steps"
 for agent in claude codex; do
     holds "$(clean buddy connect $agent < /dev/null)" "already connected"
 done
+# The patch of color that shows whether the terminal can do it. Here, only that the command works.
+blocks | grep '^printf ' | sh > /dev/null || fail "the color test"
 name=$(sed -n 's/^buddy hatch \([^ ]*\).*/\1/p' "$work/steps" | head -n 1)
 said=$(clean buddy status)
 holds "$said" "$name the "
 holds "$said" "Level 1"
+# The README says that this can be done only once.
+holds "$(clean buddy hatch Another --species ember)" "$name the "
 
 echo "== A dragon and one session"
 rm -rf "$work/home"
