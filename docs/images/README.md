@@ -1,6 +1,6 @@
 # The pictures
 
-**These are pictures of made-up work, not recordings of a real session.** `make.py` runs the real program against an event log that it invents, and writes down what the program draws. Nothing is drawn by hand but the letters.
+**These are pictures of made-up work, not recordings of a real session.** Two of them are [captures of Claude Code](#captured-in-claude-code), also with made-up events. All others are generated: `make.py` runs the real program against an event log that it invents, and writes down what the program draws. Nothing is drawn by hand but the letters.
 
 ```sh
 cargo build --release
@@ -18,8 +18,18 @@ It takes about half a minute and needs only Python and the program. It runs on m
 | `species.png` | The dragon, and the five species of the elements |
 | `band-picture.png` | The picture that the mod for Claude Code gets for the band above the prompt: 20 by 16 pixels, which fill 20 columns and 8 rows. It is only the pet. What Claude Code draws around it is not shown. |
 | `beach.png` | An older picture with the sprout. `make.py` does not make it. |
+| `claude-code-band.gif`, `claude-code-band.png` | The band above the prompt [in a real Claude Code](#captured-in-claude-code). `make.py` cannot make them. |
 
-## How they are made
+## Captured in Claude Code
+
+`claude-code-band.gif` (8 seconds) and `claude-code-band.png` are real captures of Claude Code 2.1.358 in Rex on macOS. The script cannot make them again.
+
+- **The program, the mod and the window are real, and the work is not.** Claude Code was started with a temporary data directory of Buddy, and the mod was loaded from the checkout. The Buddy was hatched as the dragon and named Long, and the device was named `studio`.
+- **The events are made up:** `harbor` needs you, `kite` has finished, and `atlas` and `meadow` work.
+- **They are cropped** to the band and the prompt. The sidebar of the terminal program, the header of Claude Code and its status line are left out.
+- In the first seconds the band says "Level 2!", because the made-up events earned XP.
+
+## How the generated ones are made
 
 - **The log is made up:** a Buddy called Long, a device called `studio`, and the sessions `harbor`, `kite` and `lantern`. A week of finished turns is written into the log, for the shells, the sandcastle and the level. What happens in the pictures goes through `buddy hook`, with the input that Claude Code would send.
 - **Nothing of yours is used.** The data directory and the home directory are temporary, and the program gets none of the variables of your shell.
@@ -29,7 +39,7 @@ It takes about half a minute and needs only Python and the program. It runs on m
 
 ## The film
 
-- **It shows real time until the day begins to pass.** What happens is in `STORY` in `make.py`: a session finishes, another one needs you, its bottle is opened, both go on working.
+- **It shows real time until the day begins to pass.** What happens is in `STORY` in `make.py`: a session needs you, its bottle is opened, and it goes on working. Then another one finishes, its bottle is opened too, and it starts again.
 - **The day at the end is put together.** `BUDDY_TIME` sets the light and cannot change while a view is open. So one view for each time of day is opened at the same moment, all on the same log, and the film goes from one to the next.
 - A GIF has at most 256 colors in a frame, so some shades of the sky are a little off. `--apng` also writes `demo.png`, an animated PNG with all colors.
 

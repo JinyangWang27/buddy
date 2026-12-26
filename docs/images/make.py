@@ -44,6 +44,8 @@ AFTERNOON = "15:00"
 # Dots in a cell: a pixel of the beach is 5 by 5, and a letter with its gaps 5 by 10. Each dot is 2 by 2 in the file.
 DOTS = 5
 SCALE = 2
+# Seconds that anything of the program may take before the script gives up.
+PATIENCE = 10.0
 
 
 # ---- the made-up log
@@ -86,7 +88,14 @@ class Home:
 
     def run(self, *arguments: str, given: str = "") -> str:
         command = [str(self.buddy), *arguments]
-        done = subprocess.run(command, input=given, env=self.environment(), capture_output=True, text=True, check=True)
+        try:
+            done = subprocess.run(
+                command, input=given, env=self.environment(), capture_output=True, text=True, timeout=PATIENCE
+            )
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"waited {PATIENCE:.0f} s for `buddy {' '.join(arguments)}` to end") from None
+        if done.returncode != 0:
+            raise SystemExit(f"`buddy {' '.join(arguments)}` ended with {done.returncode}: {done.stderr.strip()}")
         return done.stdout
 
     def write(self, events: list[dict[str, Any]]) -> None:
@@ -237,14 +246,27 @@ class Watch:
     def stop(self) -> None:
         """Ends this process and no other."""
         os.kill(self.pid, signal.SIGTERM)
-        while select.select([self.terminal], [], [], 2)[0]:
-            try:
-                if not os.read(self.terminal, 65536):
-                    break
-            except OSError:
+        until = time.monotonic() + PATIENCE
+        is_open = True
+        while os.waitpid(self.pid, os.WNOHANG)[0] == 0:
+            if time.monotonic() > until:
+                # It is still a child of this script, so the number is that of no other process.
+                os.kill(self.pid, signal.SIGKILL)
+                os.waitpid(self.pid, 0)
                 break
-        os.waitpid(self.pid, 0)
+            # What it writes last has to be read, or it could wait for that.
+            if is_open and select.select([self.terminal], [], [], 0.02)[0]:
+                is_open = bool(self.read())
+            elif not is_open:
+                time.sleep(0.02)
         os.close(self.terminal)
+
+    def read(self) -> bytes:
+        """What it wrote. Nothing if it has ended."""
+        try:
+            return os.read(self.terminal, 1 << 20)
+        except OSError:  # Linux says so when the other end is closed
+            return b""
 
 
 def follow(watches: list[Watch], seconds: float) -> None:
@@ -253,16 +275,36 @@ def follow(watches: list[Watch], seconds: float) -> None:
     while (left := until - time.monotonic()) > 0:
         for ready in select.select([w.terminal for w in watches], [], [], left)[0]:
             watch = next(w for w in watches if w.terminal == ready)
-            watch.screen.feed(os.read(ready, 1 << 20))
+            written = watch.read()
+            if not written:
+                raise SystemExit("`buddy watch` ended by itself, before its pictures were taken")
+            watch.screen.feed(written)
             watch.seen = time.monotonic()
+
+
+def await_pictures(watches: list[Watch]) -> None:
+    """Until each view has written something."""
+    until = time.monotonic() + PATIENCE
+    while not all(watch.seen for watch in watches):
+        if time.monotonic() > until:
+            late = sum(not watch.seen for watch in watches)
+            raise SystemExit(f"waited {PATIENCE:.0f} s for the first picture of {late} of {len(watches)} `buddy watch`")
+        follow(watches, 0.01)
+
+
+def rest(watch: Watch, watches: list[Watch], pause: float) -> None:
+    """Until a view has written nothing for `pause` seconds, so that its picture is whole."""
+    until = time.monotonic() + PATIENCE
+    while time.monotonic() - watch.seen < pause:
+        if time.monotonic() > until:
+            raise SystemExit(f"waited {PATIENCE:.0f} s for `buddy watch` to finish a picture")
+        follow(watches, 0.005)
 
 
 def settle(watch: Watch) -> Pixels:
     """The first whole picture. A view writes one at once, and then nothing for 100 ms or more."""
-    while not watch.seen:
-        follow([watch], 0.01)
-    while time.monotonic() - watch.seen < 0.04:
-        follow([watch], 0.01)
+    await_pictures([watch])
+    rest(watch, [watch], 0.04)
     return watch.screen.picture()
 
 
@@ -280,19 +322,32 @@ def still(home: Home, columns: int, rows: int, time_of_day: str) -> Pixels:
 def portraits(home: Home, *arguments: str) -> Iterator[Pixels]:
     """The pictures of `buddy frames`, which are what the mod for Claude Code gets."""
     command = [str(home.buddy), "frames", *arguments]
-    child = subprocess.Popen(command, env=home.environment(), stdout=subprocess.PIPE, text=True)
+    child = subprocess.Popen(command, env=home.environment(), stdout=subprocess.PIPE)
     assert child.stdout
+    rest_of_line = b""
     try:
-        for line in child.stdout:
-            message = json.loads(line)
-            if message["type"] == "frame":
-                rgba = base64.b64decode(message["pixels"])
-                dots = [(rgba[i], rgba[i + 1], rgba[i + 2]) if rgba[i + 3] else None for i in range(0, len(rgba), 4)]
-                width = message["width"]
-                yield [dots[i : i + width] for i in range(0, len(dots), width)]
+        while True:
+            if not select.select([child.stdout], [], [], PATIENCE)[0]:
+                raise SystemExit(f"waited {PATIENCE:.0f} s for a line of `buddy {' '.join(command[1:])}`")
+            written = os.read(child.stdout.fileno(), 1 << 20)
+            if not written:
+                raise SystemExit(f"`buddy {' '.join(command[1:])}` ended before its pictures were taken")
+            *lines, rest_of_line = (rest_of_line + written).split(b"\n")
+            yield from frames_in(lines)
     finally:
         child.kill()
         child.wait()
+
+
+def frames_in(lines: list[bytes]) -> Iterator[Pixels]:
+    """The pictures among the messages of the stream."""
+    for line in lines:
+        message = json.loads(line)
+        if message["type"] == "frame":
+            rgba = base64.b64decode(message["pixels"])
+            dots = [(rgba[i], rgba[i + 1], rgba[i + 2]) if rgba[i + 3] else None for i in range(0, len(rgba), 4)]
+            width = message["width"]
+            yield [dots[i : i + width] for i in range(0, len(dots), width)]
 
 
 def row_of(pictures: list[Pixels], gap: int) -> Pixels:
@@ -338,11 +393,12 @@ def day_and_night() -> list[str]:
 FRAME = 0.12
 # What happens, in seconds after the view has opened.
 STORY = [
-    (1.5, "finishes", "kite"),
-    (4.8, "needs_you", "harbor"),
-    (8.8, "press", "\r"),
-    (11.0, "starts", "harbor"),
-    (11.4, "press", "\r"),
+    (0.6, "needs_you", "harbor"),
+    (4.0, "press", "\r"),
+    (6.6, "starts", "harbor"),
+    (7.2, "press", " "),
+    (7.4, "finishes", "kite"),
+    (11.0, "press", "\r"),
     (13.3, "press", " "),
     (13.4, "starts", "kite"),
 ]
@@ -357,10 +413,11 @@ def film(home: Home) -> tuple[list[Pixels], int]:
     Whatever moves is at the same place in all of them, and the film goes from one to the next.
     """
     times = day_and_night()
-    views = [Watch(home, 80, 24, at) for at in [AFTERNOON, *times]]
+    views: list[Watch] = []
     try:
-        while not all(view.seen for view in views):
-            follow(views, 0.01)
+        for at in [AFTERNOON, *times]:
+            views.append(Watch(home, 80, 24, at))
+        await_pictures(views)
         start = time.monotonic()
         story = list(STORY)
         frames: list[Pixels] = []
@@ -376,8 +433,7 @@ def film(home: Home) -> tuple[list[Pixels], int]:
             view = views[0] if number < count else views[1 + (number - count) // 2]
             follow(views, max(until - time.monotonic(), 0.001))
             # Not in the middle of a picture.
-            while time.monotonic() - view.seen < 0.015:
-                follow(views, 0.005)
+            rest(view, views, 0.015)
             frames.append(view.screen.picture())
         return frames, count
     finally:
@@ -424,8 +480,8 @@ def main() -> None:
             if options.apng:
                 write_apng(into / "demo.png", frames, delays, SCALE)
             # One palette for the afternoon, and one for each time of day.
-            rest = [frames[i : i + 2] for i in range(afternoon, len(frames), 2)]
-            write_gif(into / "demo.gif", [frames[:afternoon], *rest], delays, SCALE)
+            later = [frames[i : i + 2] for i in range(afternoon, len(frames), 2)]
+            write_gif(into / "demo.gif", [frames[:afternoon], *later], delays, SCALE)
     for file in sorted(into.glob("*.png")) + sorted(into.glob("*.gif")):
         print(f"{file.name}: {file.stat().st_size / 1000:.0f} kB")
 
