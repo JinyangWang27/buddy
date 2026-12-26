@@ -226,6 +226,23 @@ fn what_a_test_printed_is_no_line_of_pytest() {
     assert_eq!(answer["failures"][0]["name"], "test_a.py::test_a");
 }
 
+/// Not recorded on Windows: this only puts its line ends and its paths into the output of macOS.
+#[test]
+fn line_ends_and_paths_of_windows_change_nothing_else() {
+    let on_windows = |name: &str| {
+        let text = recorded(name).replace('\n', "\r\n");
+        // IDs have slashes there too.
+        let text = text.replace("deep/test_price.py ", "deep\\test_price.py ");
+        text.replace("more/test_store.py ", "more\\test_store.py ")
+            .replace("more/test_store.py:", "more\\test_store.py:")
+    };
+    let (code, said, _) = text(&on_windows("pass.txt"));
+    assert_eq!((code, said), (0, recorded("pass.out")));
+    let (code, said, _) = text(&on_windows("failures.txt"));
+    let expected = recorded("failures.out").replace("at more/", "at more\\");
+    assert_eq!((code, said), (1, expected));
+}
+
 /// It is meant for a shell, and the parameters of a test can hold anything.
 #[test]
 fn the_command_for_one_test_is_harmless() {
