@@ -8,7 +8,8 @@
 //! and a last line with the counts that says how much is above it. The counts are at the top too, for `head`.
 
 use super::{
-    CAUSES, Cause, CompileError, Crash, Cut, Failure, Message, Name, Outcome, Report, counted,
+    CAUSES, Cause, CompileError, Crash, Cut, Failure, Format, Message, Name, Outcome, Report,
+    counted,
 };
 
 /// Bytes of the whole answer. A character has at least one.
@@ -136,11 +137,7 @@ impl Report {
         }
         lines.extend(why.command);
         if self.stopped_early {
-            lines.push(
-                "Cargo stopped at the first binary that failed, so others may not have run. \
-                 `cargo test --no-fail-fast` runs them all"
-                    .into(),
-            );
+            lines.push(self.stop());
         }
         lines.push(self.last_line(lines.len(), why.told, listed, failed));
         lines.join("\n")
@@ -194,7 +191,42 @@ impl Report {
         text
     }
 
+    /// Why there may be more tests than this tells of.
+    fn stop(&self) -> String {
+        match self
+            .pytest
+            .as_ref()
+            .and_then(|pytest| pytest.stopped.as_deref())
+        {
+            Some(why) => {
+                format!("pytest stopped before the end, so others may not have run. It says: {why}")
+            }
+            None => "Cargo stopped at the first binary that failed, so others may not have run. \
+                     `cargo test --no-fail-fast` runs them all"
+                .into(),
+        }
+    }
+
     fn counts(&self) -> String {
+        if let Some(pytest) = &self.pytest {
+            let mut text = format!("{} passed, {} failed", self.passed, self.failed);
+            if pytest.errors > 0 {
+                text += &format!(" ({} outside of a test)", pytest.errors);
+            }
+            text += &format!(", {} skipped", self.ignored);
+            for (n, what) in [
+                (self.filtered_out, "deselected"),
+                (pytest.xfailed, "xfailed"),
+                (pytest.xpassed, "xpassed"),
+                (pytest.subtests_passed, "subtests passed"),
+                (self.crashed.len() as u64, "crashed"),
+            ] {
+                if n > 0 {
+                    text += &format!(", {n} {what}");
+                }
+            }
+            return text;
+        }
         let mut text = format!(
             "{} passed, {} failed, {} ignored",
             self.passed, self.failed, self.ignored
@@ -249,14 +281,16 @@ impl Report {
         let mut last_binary = None;
         let mut listed = 0;
         for name in self.failed_names() {
+            // pytest has no binaries, and its names hold the file.
             let is_new = last_binary.replace(name.binary()) != Some(name.binary());
-            let more = format!("{BETWEEN}{}", name.name);
+            let is_new = is_new && self.format == Format::Cargo;
+            let more = format!("{BETWEEN}{}", name.label());
             let line = lines
                 .last_mut()
                 .filter(|line| !is_new && line.len() + more.len() <= NAMES_LINE);
             let mut new = Vec::from_iter(is_new.then(|| heading(name.binary())));
             if line.is_none() {
-                new.push(format!("  FAILED {}", name.name));
+                new.push(format!("  FAILED {}", name.label()));
             }
             let needed = if line.is_some() {
                 more.len()
@@ -323,8 +357,9 @@ impl Report {
             let binary = (crash.binary.as_deref(), crash.rerun.as_deref());
             let is_new = before
                 .is_none_or(|crash| (crash.binary.as_deref(), crash.rerun.as_deref()) != binary);
+            let is_new = is_new && self.format == Format::Cargo;
             let mut lines = Vec::from_iter(is_new.then(|| heading(binary)));
-            lines.extend(crash.text(level));
+            lines.extend(crash.text(level, self.format));
             lines
         });
         let mut lines: Vec<_> = shared
@@ -349,6 +384,7 @@ impl Report {
             let binary = failure.name.binary();
             let is_new = before.is_none_or(|before| before.name.binary() != binary);
             let heading = match binary {
+                _ if self.format == Format::Pytest => None,
                 _ if is_alone => Some(heading(binary)),
                 _ if is_one_binary || !is_new => None,
                 // The options stand above the names, at the end.
@@ -376,9 +412,13 @@ impl Report {
             })
         };
         let first = (0..names.len()).find(|at| is_cut(*at));
-        let command = first.map(|first| match names[first].command() {
+        let command = first.map(|first| match names[first].command(self.format) {
             Some(command) => {
                 format!("To see all of a test, run it without the pipe, as with: {command}")
+            }
+            None if self.format == Format::Pytest => {
+                "To see all of a test, run it without the pipe: pytest and its name in quotes"
+                    .into()
             }
             None => {
                 "To see all of a test, run it without the pipe: cargo test -- --exact and its name"
@@ -484,7 +524,10 @@ impl Name {
     /// The command that runs only this test, or all doctests of its crate. rustdoc splits a name at its spaces, so
     /// no command runs a single doctest. The name comes from the input and somebody may copy the command into a
     /// shell, so it is only given for a name that is harmless there.
-    fn command(&self) -> Option<String> {
+    fn command(&self, format: Format) -> Option<String> {
+        if format == Format::Pytest {
+            return self.pytest_command();
+        }
         let rerun = self.rerun.as_deref();
         if rerun.is_some_and(|options| options.split(' ').any(|option| option == "--doc")) {
             return rerun.map(|options| format!("cargo test {options}"));
@@ -494,6 +537,39 @@ impl Name {
         let is_told =
             self.name.chars().all(is_harmless) && self.name.len() + options.len() <= COMMAND;
         is_told.then(|| format!("cargo test{options} -- --exact {}", self.name))
+    }
+}
+
+impl Name {
+    /// The name, and when it failed if that was not in the test itself.
+    fn label(&self) -> String {
+        match &self.phase {
+            Some(phase) => format!("{} ({phase})", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    /// The command that runs only this test. Its parameters can hold anything, also what a shell reads in quotes or
+    /// what was shortened. Then the command runs the test with all of its parameters.
+    fn pytest_command(&self) -> Option<String> {
+        let is_plain = |c: char| c.is_ascii_alphanumeric() || "_:/.-".contains(c);
+        let is_harmless = |c: char| is_plain(c) || "[] ,=+@%".contains(c);
+        let (test, parameters) = match self.name.find('[') {
+            Some(at) => self.name.split_at(at),
+            None => (self.name.as_str(), ""),
+        };
+        let is_test = test.chars().all(is_plain) && !test.starts_with('-') && !test.is_empty();
+        if !is_test || test.len() > COMMAND {
+            return None;
+        }
+        let is_whole = parameters.chars().all(is_harmless)
+            && (parameters.is_empty() || parameters.ends_with(']'))
+            && self.name.len() <= COMMAND;
+        Some(match parameters {
+            "" => format!("pytest {test}"),
+            _ if is_whole => format!("pytest '{}'", self.name),
+            _ => format!("pytest {test}"),
+        })
     }
 }
 
@@ -512,7 +588,7 @@ impl CompileError {
 }
 
 impl Crash {
-    fn text(&self, level: &Level) -> Vec<String> {
+    fn text(&self, level: &Level, format: Format) -> Vec<String> {
         let mut lines = vec![format!("CRASHED {}", self.how)];
         if let Some(test) = &self.test {
             lines.push(format!("    while it ran {test}"));
@@ -527,7 +603,10 @@ impl Crash {
         }
         let (output, gone) = end_of(&self.output, level);
         if !output.is_empty() {
-            lines.push("  last output:".into());
+            lines.push(match format {
+                Format::Cargo => "  last output:".into(),
+                Format::Pytest => "  what was running, the innermost first:".into(),
+            });
             lines.extend(output.iter().map(indented));
         }
         if self.lines_cut + gone > 0 {
@@ -557,7 +636,7 @@ impl Failure {
                 .map(|thread| format!(" in thread {thread}"));
             place.chain(thread).collect::<String>()
         };
-        let mut lines = vec![format!("FAILED {}", self.name.name)];
+        let mut lines = vec![format!("FAILED {}", self.name.label())];
         let mut lines_cut = self.lines_cut;
         let mut characters_cut = 0;
         let mut left = level.message;

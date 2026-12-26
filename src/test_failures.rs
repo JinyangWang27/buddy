@@ -1,4 +1,5 @@
-//! The skill `test-failures`: what the output of `cargo test` says about the tests that failed.
+//! The skill `test-failures`: what the output of `cargo test` says about the tests that failed. That of `pytest` has
+//! a grammar and gates of its own in `pytest`. Both give the same kind of report.
 //!
 //! Everything here is a pure function of that output. It comes from the code under test, so nothing in it is
 //! trusted: it is only shown, cleaned and within limits, and never decides anything outside this report. The
@@ -20,6 +21,7 @@ use crate::events::clean;
 
 mod answer;
 mod gates;
+mod pytest;
 
 use answer::share_of;
 use gates::{Doubt, Why};
@@ -43,7 +45,7 @@ const LINE: usize = 300;
 pub struct Report {
     v: u32,
     skill: &'static str,
-    format: &'static str,
+    format: Format,
     result: Outcome,
     passed: u64,
     failed: u64,
@@ -64,6 +66,19 @@ pub struct Report {
     not_compiled_not_listed: usize,
     errors: Vec<CompileError>,
     errors_not_listed: usize,
+    /// What only pytest counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pytest: Option<pytest::Counts>,
+}
+
+/// The program whose output this is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+enum Format {
+    #[default]
+    #[serde(rename = "cargo test")]
+    Cargo,
+    #[serde(rename = "pytest")]
+    Pytest,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -94,6 +109,9 @@ struct Name {
     binary: Option<String>,
     /// The options with which cargo runs only this binary, as it said itself.
     rerun: Option<String>,
+    /// When it failed in pytest, if that was not in the test itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phase: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -792,9 +810,12 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
     let text = without_colors(String::from_utf8_lossy(output));
     if text.trim().is_empty() {
         return Err(
-            "the input is empty. Cargo writes compiler errors to stderr, so use `cargo test 2>&1`"
+            "the input is empty. Cargo writes compiler errors to stderr, so use `cargo test 2>&1`. pytest writes nothing if its process was ended before its output was sent"
                 .into(),
         );
+    }
+    if format_of(&text)? == Format::Pytest {
+        return pytest::read(&text);
     }
     let mut lines = Vec::with_capacity(text.bytes().filter(|b| *b == b'\n').count() + 1);
     lines.extend(
@@ -828,6 +849,50 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
         gates::check(&text).map_err(|doubt| problem_of(&doubt))?;
     }
     Ok(report)
+}
+
+/// Which program wrote this: the first line that only one of them writes decides. What a test printed can hold lines
+/// of the other. This only picks the grammar, and each refuses to call the output of the other good.
+fn format_of(text: &str) -> Result<Format, Problem> {
+    let mut lines = text.lines();
+    let first = lines.find_map(|line| {
+        if is_sign_of_cargo(line) {
+            Some(Format::Cargo)
+        } else {
+            pytest::is_sign(line).then_some(Format::Pytest)
+        }
+    });
+    // Cargo's own words come after everything that a test printed. So this is a run behind another one.
+    let last = text.lines().rev().find(|line| !line.trim().is_empty());
+    if first == Some(Format::Cargo) && last.is_some_and(pytest::is_sign) {
+        return Err(Problem {
+            way_out: ONE_BY_ONE,
+            ..Problem::from("the input seems to hold a run of cargo and one of pytest")
+        });
+    }
+    Ok(first.unwrap_or_default())
+}
+
+/// Whether cargo or libtest writes such a line, and pytest does not.
+fn is_sign_of_cargo(line: &str) -> bool {
+    const STARTS: [&str; 10] = [
+        "   Compiling ",
+        "    Finished ",
+        "     Running ",
+        "   Doc-tests ",
+        "    Blocking ",
+        "test result: ",
+        "error: could not compile ",
+        "error: test failed, ",
+        "error: doctest failed, ",
+        "error: no test target",
+    ];
+    STARTS.iter().any(|start| line.starts_with(start))
+        || targets_failed(line).is_some()
+        || line
+            .strip_prefix("running ")
+            .and_then(|rest| rest.split_once(' '))
+            .is_some_and(|(n, word)| n.parse::<u64>().is_ok() && matches!(word, "test" | "tests"))
 }
 
 /// Why it does not say that all is well, although it found nothing that failed: what is in the way, who
@@ -1641,7 +1706,7 @@ impl<'a> Parser<'a> {
         let mut report = Report {
             v: 1,
             skill: "test-failures",
-            format: "cargo test",
+            format: Format::Cargo,
             binaries: self.binaries,
             doctests: self.doctests,
             stopped_early: self.stopped_early,
@@ -1671,6 +1736,7 @@ impl<'a> Parser<'a> {
                     name: shown(name),
                     binary: binary(),
                     rerun: rerun(),
+                    phase: None,
                 }));
             report.failures_not_listed = report.failures_not_listed.saturating_add(others.count());
             if let Some(crash) = run.crash {
@@ -2026,6 +2092,7 @@ impl<'a> Parts<'a> {
                 name: shown(name),
                 binary: None,
                 rerun: None,
+                phase: None,
             },
             causes,
             output,
