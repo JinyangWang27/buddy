@@ -553,7 +553,7 @@ fn a_run_of_pytest_in_a_failed_one_of_cargo_counts_only_if_a_test_printed_it() {
 /// Of xdist, the last line can count more skipped tests than there are characters, but never fewer.
 #[test]
 fn xdist_shows_no_more_skipped_tests_than_it_counts() {
-    let run = recorded("pass_xdist_skipped_file.txt");
+    let run = recorded("pass_xdist_skipped_file_quiet.txt");
     let more = run.replace("\n..s ", "\n..sss ");
     assert_ne!(run, more);
     assert!(refused(&more).contains("do not fit"));
