@@ -1,0 +1,16 @@
+1 passed, 2 failed, 0 skipped
+The names of all that failed are at the end
+FAILED more/test_store.py::StoreTest::test_counts (subtest (number=1)) at more/test_store.py:16
+    AssertionError: 1 == 1
+  left out: 5 lines
+FAILED more/test_store.py::StoreTest::test_is_closed at more/test_store.py:11
+    AssertionError: 'open' != 'closed'
+    - open
+    + closed
+     : at night
+  left out: 4 lines
+All that failed:
+  FAILED more/test_store.py::StoreTest::test_counts (subtest (number=1)) | more/test_store.py::StoreTest::test_is_closed
+To see all of a test, run it without the pipe, as with: pytest more/test_store.py::StoreTest::test_counts
+pytest stopped before the end, so others may not have run. It says: stopping after 2 failures
+FAILED: 1 passed, 2 failed, 0 skipped. Above this: 15 lines, with the names of all and why all failed

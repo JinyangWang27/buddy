@@ -24,7 +24,8 @@ use tempfile::tempdir;
 
 use sheet::{install, png, sheet_size};
 
-const LIMIT: Duration = Duration::from_secs(5);
+/// When to give up. Nothing should come near it, but a machine that is busy enough can take seconds to start a program.
+const LIMIT: Duration = Duration::from_secs(30);
 const SPECIES: [&str; 6] = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
 /// The first row and column of the raised arm. Nothing else is drawn there, but antlers can lean over it.
 const ARM: (usize, usize) = (6, 16);
@@ -624,17 +625,31 @@ fn signals_end_the_stream_even_when_nobody_reads() {
     for signal in [Signal::TERM, Signal::INT, Signal::HUP] {
         for is_full in [false, true] {
             let alone = alone();
-            let (reader, mut writer) = io::pipe().unwrap();
+            let (mut reader, mut writer) = io::pipe().unwrap();
+            let held = |reader: &io::PipeReader| rustix::io::ioctl_fionread(reader).unwrap();
+            let mut before = 0;
             if is_full {
-                // Fill the pipe, so that the first write blocks.
+                // Fill the pipe up to a few messages, so that a write blocks soon.
                 rustix::io::ioctl_fionbio(&writer, true).unwrap();
                 while writer.write(&[b' '; 512]).is_ok() {}
                 rustix::io::ioctl_fionbio(&writer, false).unwrap();
+                reader.read_exact(&mut [0; 4096]).unwrap();
+                before = held(&reader);
             }
             let mut child = frames(home.path(), &[]).stdout(writer).spawn().unwrap();
             drop(alone);
             if is_full {
-                thread::sleep(Duration::from_millis(300));
+                // It listens to signals before it writes anything.
+                let asked = Instant::now();
+                while held(&reader) == before {
+                    assert!(asked.elapsed() < LIMIT, "never wrote anything");
+                    thread::sleep(Duration::from_millis(5));
+                }
+                // Until nothing more fits in. If the machine is so busy that it only paused, it ends all the same.
+                while before < held(&reader) {
+                    before = held(&reader);
+                    thread::sleep(Duration::from_millis(400));
+                }
                 assert!(child.try_wait().unwrap().is_none());
             } else {
                 (&reader).read_exact(&mut [0]).unwrap();
@@ -751,13 +766,24 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
         install(home, "own-pet", name, &file);
         let stream = Stream::start(home, &["--pet=own-pet"]);
         let mut known = HashMap::new();
-        // Shown frames in order, until the wanted number of a row has appeared.
-        let mut play = |row: u8, count: usize| {
+        // Reads until each of these frames of a row was followed by the next one, wherever that was. A frame stays for
+        // 250 ms. If the machine is too busy to look in that time, the stream goes on with the one after it, as it
+        // should. Then it comes again with the next round, which for the idle row is after almost five seconds.
+        let mut play = |row: u8, wanted: &[u8]| {
             let mut columns = Vec::new();
-            let deadline = Instant::now() + LIMIT;
-            while columns.len() < count {
-                assert!(Instant::now() < deadline, "{name}: row {row} never played");
-                let message = stream.next();
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let is_seen = |columns: &[u8]| {
+                let steps = wanted.windows(2);
+                !columns.is_empty()
+                    && steps
+                        .into_iter()
+                        .all(|step| columns.windows(2).any(|w| w == step))
+            };
+            while !is_seen(&columns) {
+                let left = deadline.saturating_duration_since(Instant::now());
+                let message = stream.messages.recv_timeout(left).unwrap_or_else(|_| {
+                    panic!("{name}: row {row} never played {wanted:?}, but {columns:?}")
+                });
                 assert_eq!(message["v"], 1);
                 match message["type"].as_str().unwrap() {
                     "picture" => {
@@ -769,6 +795,7 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
                         let id = message["picture"].as_u64().unwrap();
                         let (from, column) = known[&id];
                         if from == row {
+                            assert_ne!(columns.last(), Some(&column), "shown again");
                             columns.push(column);
                         }
                     }
@@ -776,15 +803,15 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
                     other => panic!("{name}: unexpected {other}"),
                 }
             }
-            columns
+            assert_eq!(columns[0], 0, "{name}: row {row} starts elsewhere");
         };
-        assert_eq!(play(0, 4), [0, 1, 2, 0]);
+        play(0, &[0, 1, 2, 0]);
         record(home, "own", "busy", "working", now());
-        assert_eq!(play(7, 5), [0, 1, 2, 3, 0]);
+        play(7, &[0, 1, 2, 3, 0]);
         record(home, "own", "done", "finished", now());
-        assert_eq!(play(8, 1), [0]);
+        play(8, &[0]);
         record(home, "own", "stuck", "needs_you", now());
-        assert_eq!(play(6, 3), [0, 1, 0]);
+        play(6, &[0, 1, 0]);
     }
 }
 

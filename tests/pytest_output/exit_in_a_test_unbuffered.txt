@@ -1,0 +1,9 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmpVvXNHt/bin/python
+cachedir: .pytest_cache
+rootdir: /work/crash
+collecting ... collected 5 items / 2 deselected / 3 selected
+
+test_crash.py::test_before PASSED                                        [ 33%]
+test_crash.py::test_fails_before FAILED                                  [ 66%]
+test_crash.py::test_leaves 

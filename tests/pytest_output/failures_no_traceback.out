@@ -1,0 +1,48 @@
+4 passed, 21 failed, 3 errors, 0 skipped
+The names of all that failed are at the end
+FAILED more/test_store.py::StoreTest::test_counts (subtest (number=1))
+    AssertionErr...
+FAILED more/test_store.py::StoreTest::test_is_closed
+    AssertionError: 'open'...
+FAILED more/test_store.py::TestShelf::TestTop::test_reach
+    assert [1, 2, 3] ...
+FAILED test_cart.py::test_two_apples
+    AssertionError: with tax
+FAILED test_cart.py::test_long_comparison
+    AssertionError: assert 'one\ntwo\...
+FAILED test_cart.py::test_dictionary
+    AssertionError: assert {'apple': 1, .....
+FAILED test_cart.py::test_deep_error
+    ValueError: no price for -1 apples
+FAILED test_cart.py::test_chained
+    RuntimeError: no price today
+FAILED test_cart.py::test_nothing_raised
+    Failed: DID NOT RAISE ValueError
+FAILED test_cart.py::test_odd_ids[1 - 2]
+    AssertionError: assert not '1 - 2'
+FAILED test_cart.py::test_odd_ids[x] - y]
+    AssertionError: assert not 'x] - y'
+FAILED test_cart.py::test_odd_ids[[z]
+    AssertionError: assert not '[z'
+FAILED test_cart.py::test_odd_ids[\n]
+    AssertionError: assert not '\n'
+FAILED test_cart.py::test_odd_ids[\xe9]
+    AssertionError: assert not 'é'
+FAILED test_cart.py::test_odd_ids[a b]
+    AssertionError: assert not 'a b'
+FAILED test_cart.py::test_odd_ids[p::q]
+    AssertionError: assert not 'p::q'
+FAILED test_cart.py::test_odd_ids[$(id)]
+    AssertionError: assert not '$(id)'
+FAILED test_cart.py::test_odd_ids['; ls; ']
+    assert not "'; ls; '"
+FAILED test_cart.py::test_leaves_till_and_fails
+    assert not 1
+FAILED test_cart.py::test_strict
+    [XPASS(strict)] was broken in spring
+4 more failed, of which only the names are below
+All that failed:
+  FAILED more/test_store.py::StoreTest::test_counts (subtest (number=1)) | more/test_store.py::StoreTest::test_is_closed | more/test_store.py::TestShelf::TestTop::test_reach | test_cart.py::test_two_apples | test_cart.py::test_long_comparison | test_cart.py::test_dictionary | test_cart.py::test_deep_error | test_cart.py::test_chained | test_cart.py::test_nothing_raised | test_cart.py::test_odd_ids[1 - 2] | test_cart.py::test_odd_ids[x] - y] | test_cart.py::test_odd_ids[[z] | test_cart.py::test_odd_ids[\n] | test_cart.py::test_odd_ids[\xe9] | test_cart.py::test_odd_ids[a b] | test_cart.py::test_odd_ids[p::q] | test_cart.py::test_odd_ids[$(id)] | test_cart.py::test_odd_ids['; ls; '] | test_cart.py::test_leaves_till_and_fails | test_cart.py::test_strict | test_cart.py::test_explicit
+  FAILED test_cart.py::test_needs_till (setup or teardown) | test_cart.py::test_leaves_till (setup or teardown) | test_cart.py::test_leaves_till_and_fails (setup or teardown)
+To see all of a test, run it without the pipe, as with: pytest test_cart.py::test_explicit
+FAILED: 4 passed, 21 failed, 3 errors, 0 skipped. Above this: 47 lines, with the names of all and why 20 of 24 failed

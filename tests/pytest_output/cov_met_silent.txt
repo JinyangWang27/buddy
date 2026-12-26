@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/covered
+plugins: cov-7.1.0
+collected 2 items
+
+tests/test_good.py ..                                                    [100%]
+
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.13.18-final-0 _______________
+
+Required test coverage of 20% reached. Total coverage: 56.25%
+============================== 2 passed in 0.03s ===============================

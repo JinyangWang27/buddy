@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/covered
+plugins: cov-7.1.0
+collected 3 items
+
+tests/test_good.py ..                                                    [ 66%]
+tests/test_bad.py F                                                      [100%]
+
+=================================== FAILURES ===================================
+_______________________________ test_wrong_price _______________________________
+
+    def test_wrong_price() -> None:
+>       assert price(2) == 7
+E       assert 6 == 7
+E        +  where 6 = price(2)
+
+tests/test_bad.py:5: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_bad.py::test_wrong_price - assert 6 == 7
+========================= 1 failed, 2 passed in 0.03s ==========================

@@ -1,0 +1,50 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/torn
+collected 1 item / 2 errors
+
+test_fine.py .                                                           [100%]
+
+==================================== ERRORS ====================================
+_______________________ ERROR collecting test_import.py ________________________
+ImportError while importing test module '/work/torn/test_import.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_import.py:1: in <module>
+    import a_module_that_does_not_exist
+E   ModuleNotFoundError: No module named 'a_module_that_does_not_exist'
+_______________________ ERROR collecting test_syntax.py ________________________
+/home/dev/env/lib/python3.13/site-packages/_pytest/python.py:528: in importtestmodule
+    mod = import_path(
+/home/dev/env/lib/python3.13/site-packages/_pytest/pathlib.py:640: in import_path
+    importlib.import_module(module_name)
+/home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1404: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1369: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1340: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+/home/dev/env/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:176: in exec_module
+    source_hash, co = _rewrite_test(fn, self.config)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/dev/env/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test
+    tree = ast.parse(source, filename=strfn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/ast.py:50: in parse
+    return compile(source, filename, mode, flags,
+E     File "/work/torn/test_syntax.py", line 2
+E       assert (1
+E              ^
+E   SyntaxError: '(' was never closed
+=========================== short test summary info ============================
+ERROR test_import.py
+ERROR test_syntax.py
+========================= 1 passed, 2 errors in 0.03s ==========================

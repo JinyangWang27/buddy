@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmptgborQ/bin/python
+cachedir: .pytest_cache
+rootdir: /work/covered
+plugins: cov-7.1.0
+collecting ... collected 2 items
+
+tests/test_good.py::test_price PASSED                                    [ 50%]
+tests/test_good.py::test_retries PASSED                                  [100%]
+
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.13.18-final-0 _______________
+
+Name                      Stmts   Miss  Cover
+---------------------------------------------
+fruit/__init__.py             0      0   100%
+fruit/error 1 failed.py       1      1     0%
+fruit/failed.py               2      0   100%
+fruit/prices.py              13      6    54%
+---------------------------------------------
+TOTAL                        16      7    56%
+============================== 2 passed in 0.03s ===============================

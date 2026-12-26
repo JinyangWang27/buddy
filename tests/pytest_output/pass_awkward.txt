@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/awkward
+collected 12 items
+
+test_failed_names.py ...........s                                        [100%]
+
+=============================== warnings summary ===============================
+test_failed_names.py::test_error_is_handled
+  /work/awkward/test_failed_names.py:12: UserWarning: 3 failed attempts, ERROR is only a word here
+    warnings.warn("3 failed attempts, ERROR is only a word here", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] test_failed_names.py:15: FAILED before, 1 failed - see the error
+=================== 11 passed, 1 skipped, 1 warning in 0.01s ===================
