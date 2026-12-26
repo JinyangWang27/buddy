@@ -1677,4 +1677,17 @@ fn a_reason_that_found_no_room_is_not_promised() {
             .text()
             .ends_with(", with its name, but not why it failed")
     );
+    // The same alone, if even its shortest form is too long. Then its name still has to be in a list.
+    let panics: String = (0..3)
+        .map(|n| format!("thread 'other{n}{long}' (1) panicked at {n}{long}:1:1:\nboom\n\n"))
+        .collect();
+    let input = format!(
+        "     Running tests/{long}.rs (target/debug/deps/a-0123456789abcdef)\n\nrunning 1 test\n\
+         test {long} ... FAILED\n\nfailures:\n\n---- {long} stdout ----\n{panics}\nfailures:\n    {long}\n\n\
+         test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
+    );
+    let report = read(input.as_bytes()).unwrap();
+    let room = check_text(&report);
+    assert_eq!((room.listed, room.in_full), (1, 0));
+    assert!(report.text().contains(&format!("\n  FAILED {long}\n")));
 }
