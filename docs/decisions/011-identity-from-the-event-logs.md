@@ -18,13 +18,13 @@ The time of an event otherwise never orders events of [different devices](004-ev
 
 ## Checked when read
 
-A log can come from another device, so what `buddy hatch` accepts proves nothing about it. Every reader checks the event: the ID must be a UUID in lowercase, the name must have 1 to 32 characters without control characters and no space around it, and the species must be one of the five. Otherwise the event does not count, and the next valid one does. The name never becomes a path or a command.
+A log can come from another device, so what `buddy hatch` accepts proves nothing about it. Every reader checks the event: the ID must be a UUID in lowercase, the name must have 1 to 32 characters without control characters and no space around it, and the species must have 1 to 32 lowercase letters. At first it had to be [one of the five](#later-changes). Otherwise the event does not count, and the next valid one does. The name never becomes a path or a command.
 
 ## Versions that do not know it
 
 The schema version stays 1. A Buddy from before this change skips a line of a kind it does not know, in every command. It was tried with a build of the version before: with a hatch in the logs, `buddy level`, `buddy watch`, `buddy frames` and `buddy open` work as without it. Its sync takes the line in from others and sends it on unchanged. After an update the Buddy is there.
 
-A sixth species would be different. Versions that do not know it would skip that hatch and could choose a later one. So a new species needs more than a new entry in the list.
+A sixth species was different, see [below](#later-changes).
 
 ## Alternatives
 
@@ -42,6 +42,12 @@ A sixth species would be different. Versions that do not know it would skip that
 - Compacting must also keep the rename that counts.
 
 ## Later changes
+
+**A sixth species, the dragon.** Until then a reader skipped a hatch of a species that it did not know, and could choose a later one. So devices with different versions could disagree on who the Buddy is, and a second one could be hatched.
+
+- **Now an unknown species counts.** It is drawn as a sprout, its key is shown as it was written, and `buddy status` says that an update is due. It must have 1 to 32 lowercase letters, so that a hatch from another device cannot bring in anything else.
+- **That helps with the next species, not with this one.** Versions before the dragon keep the old rule. Tried with a build of the version before: with a dragon in the logs, it says that there is no Buddy yet and hatches a second one. Its sync takes the dragon in and changes nothing about it. After an update, the dragon is the Buddy on both devices, because it hatched first. The second Buddy and its names count for nothing.
+- **A new schema version for such a hatch** would not have helped, because old versions skip that too.
 
 **Renaming.** `buddy rename` adds an event of the kind `renamed` with the Buddy ID and the new name. The hatch stays as it is. Of the valid renames of the Buddy that counts, the latest by its time gives the name, and the higher event ID if two times are equal. Without one, it is the name it hatched with.
 

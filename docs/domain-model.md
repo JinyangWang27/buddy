@@ -28,13 +28,17 @@
 | `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched` or `renamed`. Readers skip kinds they do not know. |
 | `bottle` | Only for `opened`, the ID of the event whose bottle was opened |
 | `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed`, the ID of the Buddy that gets the name. The name has 1 to 32 characters without control characters. |
-| `species` | Only for `hatched`, one of the five species. A reader ignores a hatch or a rename that breaks these rules. |
+| `species` | Only for `hatched`: `glint`, `sprout`, `ripple`, `ember`, `pebble` or `dragon`. A newer version may write another one, of 1 to 32 lowercase letters. A reader ignores a hatch or a rename that breaks these rules. |
 
 Host, project, device names and the Buddy's name may come from another device. Where Buddy shows them, also in its JSON output, a `?` stands for each control character and for each character that sets the direction of the text: U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. Other invisible characters stay, such as the U+200D that joins the parts of an emoji. The event keeps the text as it was written, and a Buddy whose name holds direction characters counts, so that all versions agree on who it is.
 
 An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched or renamed event belongs to no session, so its host, session and project are empty.
 
 ### The Buddy
+
+It has one of six species. Five stand for the five elements: glint for metal, sprout for wood, ripple for water, ember for fire and pebble for earth. The dragon belongs to none of them. A species is only a look and changes nothing else.
+
+**A species is never picked by itself.** It is the one that `--species` names at the hatch, else the sprout. If the logs hold a Buddy of a species that only a newer version knows, it is still the Buddy: it is drawn as a sprout, no second one can be hatched, and `buddy status` says that an update is due. [Versions before the dragon](sync.md#a-species-that-another-device-does-not-know) do not do that yet.
 
 `buddy hatch [NAME] [--species S]` hatches one, by default Levey the sprout. If the views draw [a pet of the user's own](agent-integration.md#your-own-pet), the answers of `buddy hatch` and `buddy status` leave the species out of the name: `Levey has hatched. It is drawn as your own pet dragon.` The species then only stands in for that pet, for example on a device without it. `buddy status` says so in its last line, `Drawn as your own pet dragon, and as the sprout where that cannot be drawn`, and `buddy hatch` if `--species` was given. If the logs hold a Buddy already, it writes nothing. If [part of the logs cannot be read](#what-cannot-be-read), it fails and writes nothing, because that part may hold one. The same goes for a log that [has lost events](sync.md#a-log-that-lost-something) which the sync repository still holds: an older hatch in them would win once they are back. After hatching it reads the logs again, and says so if an older hatch counts instead.
 
@@ -66,7 +70,7 @@ Every command that shows what the logs hold says so if it could not read all of 
 These are no gaps, and nothing is said:
 
 - An object of an unknown kind or schema version, which a newer Buddy wrote
-- An event that breaks a rule, such as a hatch with an unknown species or a missing field. It counts for nothing on every device.
+- An event that breaks a rule, such as a hatch without a name or with a species that is no word in lowercase letters. It counts for nothing on every device.
 - A line that starts like an object and stops before its end, and empty lines. As the last line, it may still be arriving. Anywhere else, [a write was interrupted](#interrupted-writes).
 - A log that is not there. The same goes for the folder `events/` and the data directory, as before the first event.
 

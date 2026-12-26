@@ -1204,7 +1204,7 @@ describe('the hatched Buddy', () => {
     await ui.unmount()
   })
 
-  for (const species of ['sprout', 'pebble']) {
+  for (const species of ['sprout', 'pebble', 'dragon']) {
     test(`gives way to ${species} from the options`, { ...SLOW, options: { species } }, async ($, on) => {
       const { clock, latest } = engine(on)
       await $.session.start(START)
