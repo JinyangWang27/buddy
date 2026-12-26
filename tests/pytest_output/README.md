@@ -5,6 +5,7 @@
 - **Recorded with pytest 9.2.0**, and some with 8.4.2 and 7.4.4, in Python 3.13 on macOS (arm64). Those with `-n` have pytest-xdist 3.9.0. Those that begin with `cov` have pytest-cov 7.1.0 with coverage 7.18.0, or in pytest 8.4.2 the older 4.1.0 with 7.6.0. All of them come from the small made-up projects in `projects/`, and most of these fail on purpose.
 - `record.py` has the list of outputs, each with its project, its arguments and its version of pytest.
 - pytest runs in copies of the projects in a temporary folder. In the outputs, that folder is `/work`, the home folder is `/home/dev`, the environments of uv are in `/home/dev/env` and the folder for temporary files is `/tmp`. The script stops if a user name or another such path is left.
+- `inner` has tests that print whole runs of pytest, as those of a plugin do. `stops_late` and `stops_after` call `pytest.exit` at the end.
 - **Do not tidy the outputs.** pytest writes spaces at the ends of some lines. `.gitattributes` keeps git from complaining about them and from changing line ends.
 - Nothing in this folder is in the published package.
 

@@ -104,6 +104,7 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 
 - **An agent may not be allowed to read it.** In the 10 runs of [the measurement](#whole-tasks) whose prompt spoke of it, the agent tried once each to read one of these variables behind the pipe, and Claude Code 2.1.358 denied it each time, in 9 of them with `echo` allowed. Its reason was that a variable in braces cannot be checked before the command runs, so it was not about these variables in particular.† Nobody was there whom the host could have asked. The pipe alone ran with only `cargo test` and `buddy run` allowed. If Buddy started the command itself, it could give the exit code without a variable of the shell. That is only an observation for the stage "Skills where you work": this skill starts nothing.
 - **With several cargo in the pipe**, as in `(cargo test --lib; cargo test --doc) 2>&1 | …`, that code is only that of the last one, and can be 0 although the first one failed. So run each `cargo test` in a pipe of its own. A refusal says that instead if it sees a second run or an error in the messages of the build.
+- **With pytest beside cargo**, as if `make -j` ran both, there is no answer either: a run is never called good if a line of the other program is in it.
 - **`pipefail` alone does not tell the two apart.** The shell then shows the code of the last command that failed. That is the 2 of Buddy after a refusal, for a good run and for a failed one.
 - In a pipe, the exit code is that of the skill, and that of `cargo test` is lost without `pipefail`. So the result says what the output shows, and never more.
 
@@ -298,7 +299,8 @@ pytest 2>&1 | buddy run test-failures
 
 - **Use it without options.** pytest goes on after a failure by itself. Its usual output has the number of collected tests, which is one check more than with `-q`. `python -m pytest` and `uv run pytest` write the same.
 - **Keep `2>&1`.** Wrong arguments and a crash of the interpreter go to stderr.
-- Do not add `-s`, `-qq`, `-rA`, `--no-summary` or `-x`. The table says why.
+- Do not add `-s`, `-qq`, `-rA`, `-rN`, `--no-summary` or `-x`. The table says why.
+- **One run in one pipe.** With two, as in `(pytest -q a; pytest -q b) 2>&1 | …`, there is no answer, also if cargo runs before, behind or beside it.
 
 **Seen with pytest 9.2.0, 8.4.2 and 7.4.4** in Python 3.13, with pytest-xdist 3.9.0 and pytest-cov 7.1.0 and 4.1.0, on macOS. All outputs come from [small made-up projects](../tests/pytest_output/README.md).
 
@@ -314,10 +316,12 @@ pytest 2>&1 | buddy run test-failures
 | `--junitxml=…` | Read | Read |
 | `CI=true` | Read | Read |
 | `-x`, `--maxfail` | Read, and it says that pytest stopped | Read |
-| `-rN` | Read, without the file of each test | Read |
+| `-rN` | Read, without the file of each test. Refused if the last failed test printed a whole run of pytest. | Read |
 | `--no-summary` | Only their number | Read |
 | `-rA`, `-rP` | Read | Refused if a passed test printed something: that text can be anything |
-| `-s` | Read, if tests print nothing that looks like a run | Refused as soon as a test printed something |
+| `-s`, `console_output_style` with `classic` or `times` | Read, if tests print nothing that looks like a run | Refused, because no line says how far the run was. A run that a test ended before the others looks the same. |
+| `--stepwise` | Read | Read if it says that nothing had failed before, else refused |
+| `--setup-show`, `log_cli=true` once a test logs something, a reason for a skip with a line break | Read | Refused, because of lines that it does not know |
 | `-qq` | Refused, because the last line is missing. stderr names none. | Refused |
 | `--collect-only`, `--version`, wrong arguments | — | Refused, because no test ran |
 
@@ -356,11 +360,12 @@ FAILED: 2 passed, 0 failed, 0 skipped, coverage 56.25% (TOO LOW, required: 90%).
 
 - Two runs are in one input, and a piece is missing that begins before the first bad result of the first run and ends in the second one.
 - One line is missing, and it is that of pytest-cov 4 about a coverage that is too low.
-- The exit code is bad for a reason that the output does not hold: a hook of the project or a plugin changed it, or the process failed after the last line. With a plugin that says so in a section of its own, something has to take out all of that section.
+- The output is cut off right behind the last line of pytest, and `pytest.exit` was called at the very end, as in the teardown of a fixture for the session. pytest writes `2 passed in 0.05s` first and `!!! … Exit: … !!!` behind it. That is only so with `-v`, because the other ways to write results leave out `[100%]` then.
+- The exit code is bad for a reason that the output does not hold: a hook of the project or a plugin changed it, or the process failed after the last line. With `-q -s`, that is also so for a test that runs another pytest, which goes well, and then calls `os._exit(1)`: the output is that of the inner run, and nothing else. With a plugin that says so in a section of its own, something has to take out all of that section.
 
-A [recipe](#recipes-in-the-terminal) closes the last two, because it knows the exit code.
+A [recipe](#recipes-in-the-terminal) closes all but the first, because it knows the exit code. The first cannot happen there, unless its command runs pytest twice.
 
-**What is refused, with the reason on stderr:** no test ran (pytest ends with 5), also if whole files skipped themselves. The run was stopped, as by Ctrl-C or `pytest.exit`, and nothing had failed. pytest or a plugin had an error of its own (`INTERNALERROR`). There is no last line, because the output was cut off or the process ended in the middle of a test, as with `os._exit`. The input holds several runs.
+**What is refused, with the reason on stderr:** no test ran (pytest ends with 5), also if whole files skipped themselves. The run was stopped, as by Ctrl-C or `pytest.exit`, and nothing had failed. pytest or a plugin had an error of its own (`INTERNALERROR`). There is no last line, because the output was cut off or the process ended in the middle of a test, as with `os._exit`. The input holds several runs, or something stands behind the last line that pytest does not write there, as from a second program.
 
 **The answer** has the same layout and limits as that for cargo, with these differences:
 
@@ -395,6 +400,7 @@ FAILED: 1 passed, 1 failed, 1 error, 0 skipped, 18 deselected. Above this: 23 li
 - The message is what pytest marks with `E`, and the place is where the error was raised. The lines of code are left out and counted.
 - **The command for one test** is in quotes if it has parameters. If these hold anything but letters, digits and `_:/.-[] ,=+@%`, it runs the test with all of its parameters. If the file or the name of the test itself holds such a character, there is no command.
 - With `--tb=no` or `--tb=line`, nothing tells where a name with ` - ` in its parameters ends. Then the name can have a part of the reason behind it.
+- **Tests can print what pytest writes**, as those of a plugin do. The names are those of the list at the end. A traceback counts only if it has the reason of that list below its title. If none has, only that reason is told.
 - A crash of the interpreter is `CRASHED`, with the test that ran and the innermost functions.
 
 In JSON, `format` is `pytest`, `ignored` are the skipped tests and `filtered_out` the deselected ones. `binary` and `rerun` are `null`, and what belongs to cargo is empty or 0. There are two keys more: `phase` at each failure that was not in the test itself, and `pytest` with `errors`, which are not in `failed`, `xfailed`, `xpassed`, `warnings`, `subtests_passed`, `coverage` and `stopped`, the reason why pytest stopped, or `null`. `coverage` is `null` without pytest-cov, or has `total`, `required`, which can be `null`, and `is_too_low`.
@@ -729,7 +735,7 @@ From 2 on, stdout is empty and stderr holds the reason, for 3 and 4 with the com
 - **What the program leaves running when it ends by itself**, with any exit code, such as a build server, goes on as it would without Buddy. If it holds the pipe open, Buddy waits 2 seconds and then answers with what was written.
 - There is always a time limit, because an agent that waits for a hanging test has no other way to learn of it. The host may have a shorter one of its own.
 - **On Windows, `learn` and `run` refuse recipes.** Ending all that a command started needs a job object there.
-- In an answer that left something out, the hint says "run it without the pipe", as for the reducer alone. The command it names is right here too.
+- In an answer that left something out, the hint names a command for one test. It begins as that of the recipe does, up to `pytest` or `cargo test`. If the recipe runs neither by name, as with a script, the hint has only the name of the tool.
 
 ## Learning
 
