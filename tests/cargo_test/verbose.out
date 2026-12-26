@@ -1,19 +1,5 @@
 4 passed, 11 failed, 1 ignored in 3 test binaries and the doctests of 1 crate
-All that failed:
-In shop, rerun with --lib:
-  tests::explodes
-  tests::in_a_thread
-  tests::is_cheap
-  tests::many_lines
-  tests::reads_a_number
-  tests::refuses_many
-  tests::refuses_none
-  tests::two_apples
-In cart, rerun with --test cart:
-  checkout::two_apples
-In doctests of shop, rerun with --doc:
-  src/lib.rs - price (line 3)
-  src/lib.rs - price (line 7)
+The names of all that failed are at the end
 In shop:
 FAILED tests::explodes at src/lib.rs:46:9
     no more apples
@@ -67,3 +53,11 @@ FAILED src/lib.rs - price (line 7) at src/lib.rs:9:21
       |
     9 | let price: String = shop::price(2).to_string();
       |                                   ++++++++++++
+All that failed:
+In shop, rerun with --lib:
+  FAILED tests::explodes | tests::in_a_thread | tests::is_cheap | tests::many_lines | tests::reads_a_number | tests::refuses_many | tests::refuses_none | tests::two_apples
+In cart, rerun with --test cart:
+  FAILED checkout::two_apples
+In doctests of shop, rerun with --doc:
+  FAILED src/lib.rs - price (line 3) | src/lib.rs - price (line 7)
+FAILED: 4 passed, 11 failed, 1 ignored in 3 test binaries and the doctests of 1 crate. Above this: 62 lines, with the names of all and why all failed

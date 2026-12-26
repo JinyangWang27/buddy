@@ -327,15 +327,15 @@ fn no_failure_is_dropped_beyond_the_limits() {
     assert_eq!(answer["more_failures"][0]["name"], names[20]);
     let (_, said, _) = text(&input(230));
     assert!(
-        said.contains("\nThe first 220 that failed:\nIn a binary that cargo did not name:\n  tests::number_000\n"),
+        said.contains("\nThe first 220 that failed:\nIn a binary that cargo did not name:\n  FAILED tests::number_000 | tests::number_001 | "),
         "{said}"
     );
-    let is_line = |line: &str| said.lines().any(|other| other == line);
-    assert!(
-        names[..220]
-            .iter()
-            .all(|name| is_line(&format!("  {name}")))
-    );
+    let told: Vec<_> = said
+        .lines()
+        .filter_map(|line| line.strip_prefix("  FAILED "))
+        .flat_map(|line| line.split(" | "))
+        .collect();
+    assert_eq!(told, names[..220]);
     assert!(!said.contains(&names[220]));
     assert!(
         said.contains("\n10 more failed and are not listed\n"),
@@ -420,6 +420,43 @@ fn a_long_answer_stays_below_what_a_host_cuts() {
     let (_, said, _) = text(fifteen(200).as_bytes());
     assert!((6000..=8000).contains(&said.len()), "{}", said.len());
     assert_eq!(blocks(&said, "FAILED ").len(), 15);
+}
+
+/// Agents cut the answer with `tail` by themselves. In a measurement, some saw 8 and 11 of 15 failures that way, and
+/// no counts. The numbers here are written out on purpose.
+#[test]
+fn the_last_twenty_lines_hold_the_counts_and_the_names() {
+    for input in [fifteen(200), fifteen(1)] {
+        let (_, said, _) = text(input.as_bytes());
+        let lines: Vec<_> = said.lines().collect();
+        assert!(lines.len() > 30, "{said}");
+        let end = &lines[lines.len() - 20..];
+        for n in 0..15 {
+            let name = format!("tests::number_{n:02}");
+            let is_there = end.iter().any(|line| line.contains(&name));
+            assert!(is_there, "{name}: {end:?}");
+        }
+        let last = format!(
+            "FAILED: 0 passed, 15 failed, 0 ignored in 1 test binary. Above this: {} lines, with the names of all and \
+             why all failed",
+            lines.len() - 1
+        );
+        assert_eq!(end[19], last);
+    }
+    // One that failed alone keeps its name there too, however long its message is.
+    for count in 0..=40 {
+        let long: String = (0..count).map(|n| format!("line {n}\n")).collect();
+        let run = failing(&[("a b", &format!("Error: {long}"))]);
+        let input = format!("{run}error: test failed, to rerun pass `--lib`\n");
+        let (_, said, _) = text(input.as_bytes());
+        let lines: Vec<_> = said.lines().collect();
+        let end = &lines[lines.len().saturating_sub(20)..];
+        let is_there = end.iter().any(|line| line.trim_start() == "FAILED a b");
+        assert!(is_there, "{count}: {said}");
+    }
+    // Good news stays as short as it was.
+    let (_, said, _) = text(expected("pass.txt").as_bytes());
+    assert_eq!(said.lines().count(), 1);
 }
 
 /// The report holds 20 lines of a message, and the text has room for fewer.
@@ -565,7 +602,7 @@ fn it_names_the_option_only_if_cargo_stopped() {
     let run = failing(&[("a", "")]);
     let hint = "\nCargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all\n";
     let stopped = format!("{run}error: test failed, to rerun pass `--lib`\n");
-    assert!(text(stopped.as_bytes()).1.ends_with(hint));
+    assert!(text(stopped.as_bytes()).1.contains(hint));
     let went_on = format!("{stopped}error: 1 target failed:\n    `--lib`\n");
     assert!(!text(went_on.as_bytes()).1.contains("no-fail-fast"));
 }
@@ -603,7 +640,7 @@ fn long_messages_and_output_are_cut_and_it_says_how_much() {
     );
     let (_, text, _) = text(failing(&[("a", &said)]).as_bytes());
     assert!(
-        text.contains("\n  left out: 54 lines and 1 character\nTo see all of a test, "),
+        text.contains("\n  left out: 54 lines and 1 character\nAll that failed:\n"),
         "{text}"
     );
 
@@ -645,10 +682,14 @@ fn text_from_the_tests_controls_nothing() {
         .lines()
         .filter(|line| !line.starts_with(' '))
         .collect();
-    assert_eq!(own.len(), 3, "{own:?}");
+    assert_eq!(own.len(), 4, "{own:?}");
     assert_eq!(own[0], "0 passed, 1 failed, 0 ignored in 1 test binary");
     assert_eq!(own[1], "In a binary that cargo did not name:");
     assert!(own[2].starts_with("FAILED a at /etc/passwd"), "{own:?}");
+    assert_eq!(
+        own[3],
+        "FAILED: 0 passed, 1 failed, 0 ignored in 1 test binary. Above this: 8 lines, with its name and why it failed"
+    );
     let (_, answer) = json(&input);
     let failure = &answer["failures"][0];
     let strings = [

@@ -2,3 +2,4 @@ Did not compile: odd (lib test), odd (lib)
 1 error, without its code and help
 ERROR at src/lib.rs:2:14
     expected `;`, found keyword `let`: help: add `;` here
+NOT COMPILED: 2 targets, 1 error. Above this: 4 lines

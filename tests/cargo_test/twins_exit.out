@@ -3,3 +3,4 @@ In tests/twins.rs (twins), rerun with --test twins:
 CRASHED it ended without a summary
     1 test without a result
 Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all
+FAILED: 2 passed, 0 failed, 0 ignored, 1 filtered out in 3 test binaries, 1 crashed. Above this: 5 lines

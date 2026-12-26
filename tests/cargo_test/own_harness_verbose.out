@@ -6,3 +6,4 @@ CRASHED it failed without a result
     thread 'main' (26518631) panicked at tests/own.rs:2:5:
     this harness is its own
 Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all
+FAILED: 1 passed, 0 failed, 0 ignored in 2 test binaries, 1 crashed. Above this: 8 lines
