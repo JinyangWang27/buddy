@@ -58,7 +58,8 @@ const NAP: (i32, i32) = (12, 6);
 /// Columns at the right end that the level may take, with a gap.
 const LEVEL_COLUMNS: f32 = 17.0;
 
-/// Size of the Buddy alone, in pixels. The raised arm takes the last four columns.
+/// Size of the Buddy alone, in pixels. The raised arm takes the last four columns, and only
+/// what sits on the head may lean into them above it.
 pub const PORTRAIT: (usize, usize) = (20, 16);
 
 /// Room for a pet of the user's own per step in size, in pixels: four columns more on the left than the
@@ -1051,9 +1052,9 @@ fn figure(px: f32, up: f32, t: f32, look: &Look, mood: Mood) -> Option<Rgb> {
         return look.color(key_at(row, px - lean)?, peeking);
     }
 
-    // Breathing out drops the plain forehead row and lets everything settle.
+    // Breathing out drops one plain row and lets everything above it settle.
     let mut row = 10 - up as usize;
-    if !breath_in && row <= 3 {
+    if !breath_in && row <= look.fold {
         row -= 1;
     }
     let key = key_at(look.body[row], px).unwrap_or(b'.');
@@ -1085,7 +1086,12 @@ fn turned(row: &str, px: f32, key: u8) -> u8 {
     let is_face = |key: &u8| matches!(key, b'o' | b'K' | b'P');
     match key_at(row, px - 2.0).filter(is_face) {
         Some(face) if key != b'.' => face,
-        _ if is_face(&key) => b'G',
+        // The face may lie on the belly color, as on a pale snout. Else it leaves skin behind.
+        _ if is_face(&key) => {
+            let mut beside = (1..4).filter_map(|n| key_at(row, px - n as f32));
+            let beside = beside.find(|key| !is_face(key));
+            beside.filter(|&key| key == b'C').unwrap_or(b'G')
+        }
         _ => key,
     }
 }
@@ -1286,6 +1292,109 @@ mod tests {
                 let moved = |p: (u16, u16)| (p.0 + 2, p.1);
                 let expected: Vec<_> = find(&idle, eyes).into_iter().map(moved).collect();
                 assert_eq!(find(&wave(0.2), eyes), expected, "{species:?}");
+            }
+        }
+    }
+
+    /// A number for how a species looks alone, in every pose over four minutes.
+    fn looks(species: Species) -> u64 {
+        let mut number = 0xcbf2_9ce4_8422_2325_u64;
+        for step in 0..2000 {
+            for mood in [Mood::Idle, Mood::Waiting, Mood::Napping] {
+                for pixel in portrait(step as f32 * 0.12, species.look(), mood) {
+                    // Nothing drawn is no color either.
+                    let color = pixel.map_or(1 << 24, |[r, g, b]| u32::from_be_bytes([0, r, g, b]));
+                    number = (number ^ u64::from(color)).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+        }
+        number
+    }
+
+    /// The numbers are from the version before the dragon. Whoever has hatched one of these knows how it looks.
+    #[test]
+    fn the_first_five_species_look_as_they_always_did() {
+        for (species, number) in [
+            (Species::Glint, 0xa4a3_43d2_fe83_0d6b),
+            (Species::Sprout, 0x7249_0d7b_0707_ae03),
+            (Species::Ripple, 0x03cb_caeb_0968_b5d9),
+            (Species::Ember, 0xa2e4_aa2f_cfee_8f4d),
+            (Species::Pebble, 0x8a98_9d79_a4f3_2757),
+        ] {
+            assert_eq!(looks(species), number, "{species:?}");
+        }
+    }
+
+    #[test]
+    fn breathing_out_hides_one_plain_row_and_nothing_else_of_the_body() {
+        // Both with the same wind, as far as the body goes.
+        let (breath_in, breath_out) = (1.0, 3.0);
+        for &species in Species::value_variants() {
+            let look = species.look();
+            let hidden = look.body[look.fold];
+            assert!(!hidden.contains(['o', 'K', 'P']), "{species:?}: {hidden}");
+            let row = |up: usize, t| -> Vec<_> {
+                let pixel = |px: usize| figure(px as f32, up as f32, t, look, Mood::Idle);
+                (0..PORTRAIT.0).map(pixel).collect()
+            };
+            // Counted from the feet.
+            let fold = look.body.len() - 1 - look.fold;
+            for up in 0..look.body.len() - 1 {
+                let before = if up < fold { up } else { up + 1 };
+                assert_eq!(
+                    row(up, breath_out),
+                    row(before, breath_in),
+                    "{species:?} {up}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_waving_dragon_turns_its_face_and_its_snout_stays_pale() {
+        let look = Species::Dragon.look();
+        let [skin, belly, eyes] = b"GCK".map(|key| look.color(key, false));
+        let row = look.body.iter().position(|row| row.contains("CKKC"));
+        let up = (look.body.len() - 1 - row.unwrap()) as f32;
+        // Breathing in, so that every row is in its place.
+        let at = |px: usize, mood| figure(px as f32, up, 0.2, look, mood);
+        let mouth = |mood| {
+            (0..16)
+                .filter(|&px| at(px, mood) == eyes)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            (mouth(Mood::Idle), mouth(Mood::Waiting)),
+            (vec![9, 10], vec![11, 12])
+        );
+        for px in mouth(Mood::Idle) {
+            assert_eq!(at(px, Mood::Waiting), belly);
+        }
+        assert!((6..14).all(|px| at(px, Mood::Waiting) != skin));
+    }
+
+    #[test]
+    fn the_dragon_shows_its_antlers_and_its_tail_awake_and_asleep() {
+        let look = Species::Dragon.look();
+        let [antlers, tail] = b"TD".map(|key| look.color(key, false));
+        for mood in [Mood::Idle, Mood::Waiting, Mood::Napping] {
+            for step in 0..200 {
+                let pixels = portrait(step as f32 * 0.13, look, mood);
+                let columns = |color: Option<Rgb>, rows: std::ops::Range<usize>| {
+                    let color = color.map(|c| c.map(|v| v as u8));
+                    let found = rows.flat_map(|y| (0..PORTRAIT.0).map(move |x| (x, y)));
+                    let found = found.filter(|(x, y)| pixels[y * PORTRAIT.0 + x] == color);
+                    found.map(|(x, _)| x).collect::<Vec<_>>()
+                };
+                let is_nap = mood == Mood::Napping;
+                let top = columns(antlers, if is_nap { 5..9 } else { 0..4 });
+                let middle = if is_nap { 7 } else { 10 };
+                let (left, right) = top.into_iter().partition::<Vec<_>, _>(|&x| x < middle);
+                assert!(left.len() >= 4 && right.len() >= 4, "{mood:?} at {step}");
+                // Apart from the mane, on the left when it sits and on the right when it lies.
+                let tail = columns(tail, 4..16);
+                let is_tail = |x: &usize| if is_nap { *x > 12 } else { *x < 3 };
+                assert!(tail.iter().any(is_tail), "{mood:?} at {step}");
             }
         }
     }

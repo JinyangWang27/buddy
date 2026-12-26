@@ -12,7 +12,8 @@ pub struct Buddy<'a> {
     pub id: &'a str,
     /// As the event has it, for comparing. `shown_name` is the one to show.
     pub name: &'a str,
-    pub species: Species,
+    /// As the event has it. It can be one that only a newer version knows, see `drawn_as`.
+    pub species: &'a str,
     pub hatched: &'a Event,
     /// `None` if it still has the name it hatched with.
     pub renamed: Option<&'a Event>,
@@ -38,6 +39,11 @@ impl<'a> Buddy<'a> {
         clean(self.name)
     }
 
+    /// A species that this version does not know is drawn as a sprout. The Buddy is still the same one.
+    pub fn drawn_as(&self) -> Species {
+        Species::from_key(self.species).unwrap_or_default()
+    }
+
     /// Checks everything, because the event may come from another device.
     fn from_event(event: &'a Event) -> Option<Self> {
         let Kind::Hatched {
@@ -48,11 +54,11 @@ impl<'a> Buddy<'a> {
         else {
             return None;
         };
-        let is_valid = is_canonical_id(buddy) && is_name(name);
-        Some(Self {
+        let is_valid = is_canonical_id(buddy) && is_name(name) && is_species_key(species);
+        is_valid.then_some(Self {
             id: buddy,
             name,
-            species: Species::from_key(species).filter(|_| is_valid)?,
+            species,
             hatched: event,
             renamed: None,
         })
@@ -67,6 +73,12 @@ fn new_name<'a>(event: &'a Event, id: &str) -> Option<&'a str> {
     }
 }
 
+/// Whether this can be the key of a species, of this version or a newer one. All keys have only these letters, so
+/// one can be shown as it is.
+fn is_species_key(key: &str) -> bool {
+    (1..=32).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_lowercase())
+}
+
 /// Whether a name is as `parse_name` returns it.
 fn is_name(name: &String) -> bool {
     parse_name(name).as_ref() == Ok(name)
@@ -76,6 +88,7 @@ fn is_name(name: &String) -> bool {
 mod tests {
     use super::*;
     use crate::events::SCHEMA;
+    use clap::ValueEnum;
 
     const BUDDY: &str = "00000000-0000-4000-8000-00000000000a";
 
@@ -178,6 +191,49 @@ mod tests {
     }
 
     #[test]
+    fn a_species_of_a_newer_version_counts_and_is_drawn_as_a_sprout() {
+        let mut newer = hatch("a", "1", 1, "Newer");
+        if let Kind::Hatched { species, .. } = &mut newer.kind {
+            *species = "unicorn".into();
+        }
+        let later = hatch("b", "2", 2, "Later");
+        let logs = Logs::from_iter([("a".into(), vec![newer]), ("b".into(), vec![later])]);
+        let buddy = Buddy::find(&logs).unwrap();
+        assert_eq!((buddy.name, buddy.species), ("Newer", "unicorn"));
+        assert_eq!(buddy.drawn_as(), Species::Sprout);
+    }
+
+    /// If versions disagreed about this, devices would disagree on who the Buddy is. So it must never change.
+    #[test]
+    fn a_key_has_1_to_32_lowercase_letters() {
+        for key in ["a", "z", &"x".repeat(32)] {
+            assert!(is_species_key(key), "{key}");
+        }
+        for key in [
+            "",
+            &"x".repeat(33),
+            "a-b",
+            "a_b",
+            "a1",
+            "é",
+            "aB",
+            "a b",
+            "a\n",
+            "`",
+            "{",
+        ] {
+            assert!(!is_species_key(key), "{key}");
+        }
+    }
+
+    #[test]
+    fn every_species_has_a_key_that_counts() {
+        for species in Species::value_variants() {
+            assert!(is_species_key(&species.key()), "{species:?}");
+        }
+    }
+
+    #[test]
     fn a_hatch_that_breaks_a_rule_is_none() {
         let with = |change: fn(&mut String, &mut String, &mut String)| {
             let mut event = hatch("a", "1", 1, "Bad");
@@ -197,8 +253,14 @@ mod tests {
             with(|_, name, _| *name = "x".repeat(33)),
             with(|_, name, _| *name = "a\x1b[2Jb".into()),
             with(|_, name, _| *name = "a\u{9b}2Jb".into()),
-            with(|_, _, species| *species = "dragon".into()),
             with(|_, _, species| *species = "Ember".into()),
+            with(|_, _, species| species.clear()),
+            with(|_, _, species| *species = "x".repeat(33)),
+            with(|_, _, species| *species = "a b".into()),
+            with(|_, _, species| *species = "a-b".into()),
+            with(|_, _, species| *species = "a1".into()),
+            with(|_, _, species| *species = "é".into()),
+            with(|_, _, species| *species = "a\x1b[2Jb".into()),
             with(|buddy, _, _| *buddy = "../../x".into()),
             with(|buddy, _, _| *buddy = buddy.to_uppercase()),
         ] {

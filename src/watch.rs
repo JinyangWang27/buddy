@@ -299,7 +299,7 @@ impl Watch {
         if let Some(reader) = &mut self.reader {
             let is_new = reader.poll();
             if is_new {
-                self.hatched = Buddy::find(reader.logs()).map(|buddy| buddy.species);
+                self.hatched = Buddy::find(reader.logs()).map(|buddy| buddy.drawn_as());
                 self.state = State::fold(reader.logs());
                 self.progress = Progress::fold(reader.logs());
             }

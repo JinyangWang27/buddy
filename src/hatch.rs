@@ -87,7 +87,7 @@ fn after_hatch(
     let choice = choose(Some(store), None, None);
     let hatched = format!(
         "{} has hatched.",
-        title(name, asked.unwrap_or_default(), &choice)
+        title(name, &asked.unwrap_or_default().key(), &choice)
     );
     match &choice.own {
         Some((id, _)) => format!("{hatched} It is drawn {}.", own_text(id, asked)),
@@ -208,11 +208,11 @@ fn present(store: &Store) -> io::Result<Option<String>> {
 
 /// The name, with the species only if that is what the views draw. Beside a pet of the user's own, it would
 /// seem to say what that is.
-fn title(name: &str, species: Species, choice: &Choice) -> String {
+fn title(name: &str, species: &str, choice: &Choice) -> String {
     let name = clean(name);
     match choice.own {
         Some(_) => name,
-        None => format!("{name} the {}", species.key()),
+        None => format!("{name} the {species}"),
     }
 }
 
@@ -288,7 +288,7 @@ struct OwnPet<'a> {
 struct Identity<'a> {
     id: &'a str,
     name: String,
-    species: String,
+    species: &'a str,
     /// Milliseconds since the Unix epoch.
     hatched_at: u64,
     /// The name of the device it hatched on.
@@ -332,7 +332,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     let buddy = buddy.map(|buddy| Identity {
         id: buddy.id,
         name: buddy.shown_name(),
-        species: buddy.species.key(),
+        species: buddy.species,
         hatched_at: buddy.hatched.at,
         hatched_on: buddy.hatched.device_name(own.as_ref()),
     });
@@ -362,12 +362,22 @@ fn describe(
     let level = format!("Level {}, {} XP", progress.level, progress.xp);
     let drawn = match (&choice.own, &choice.why) {
         (Some((id, _)), _) => {
-            let species = buddy.map(|buddy| buddy.species);
+            let species = buddy.map(Buddy::drawn_as);
             format!("\nDrawn {}", own_text(id, species))
         }
         (None, Some(why)) => format!("\nDrawn as a species: {why}"),
         (None, None) => String::new(),
     };
+    let unknown = buddy.filter(|buddy| Species::from_key(buddy.species).is_none());
+    let unknown = unknown.map(|buddy| {
+        // With a pet of the user's own, the line above says what is drawn.
+        let instead = match choice.own {
+            Some(_) => String::new(),
+            None => format!(" and draws a {} instead", buddy.drawn_as().key()),
+        };
+        let species = buddy.species;
+        format!("\nThis version of Buddy does not know the {species}{instead}. A newer version of Buddy may know it.")
+    });
     let own_id = own.map(|own| own.id.as_str());
     let text = match buddy {
         Some(buddy) => format!(
@@ -389,7 +399,7 @@ fn describe(
         held_back.filter(|why| why.is_notable() && (!is_told || !why.may_hide_events()));
     let held_back =
         held_back.map(|why| format!("\nThis device's log cannot be sent: {}.", why.text(own_id)));
-    text + &drawn + &held_back.unwrap_or_default()
+    text + &drawn + &unknown.unwrap_or_default() + &held_back.unwrap_or_default()
 }
 
 /// When and where it hatched.

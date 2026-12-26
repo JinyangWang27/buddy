@@ -59,7 +59,7 @@ buddy watch
 buddy hatch Pip --species ember
 ```
 
-Without a name, it is called Levey. A Buddy hatches once. You can change its name later with `buddy rename`, but not its species.
+Without a name, it is called Levey. A Buddy hatches once. You can change its name later with `buddy rename`, but not its species. If you use several devices, [update Buddy on all of them](docs/sync.md#a-species-that-another-device-does-not-know) before you hatch a dragon.
 
 *Check:* `buddy status` prints its name and level.
 
@@ -114,7 +114,7 @@ For a Codex session, the pane is usually that of [the one Codex in its folder](d
 
 ### Species and sizes
 
-There are five species: `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). Preview one with `buddy watch --species ember`, or choose one for Claude Code in `/config`. Small panes show a quiet strip, those of at least 80×24 the full beach. In a pipe, `buddy watch` prints one line per unopened bottle.
+There are five species for the five elements: `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). Beyond them there is `dragon`, a little Chinese dragon without an element. Preview one with `buddy watch --species ember`, or choose one for Claude Code in `/config`. Small panes show a quiet strip, those of at least 80×24 the full beach. In a pipe, `buddy watch` prints one line per unopened bottle.
 
 ### A strip beside your sessions
 
