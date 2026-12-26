@@ -1115,7 +1115,12 @@ fn a_recipe_reads_pytest_and_its_exit_codes() {
         assert!(!errors.contains("PIPESTATUS"), "{errors}");
         if expected == 1 {
             let told = fs::read_to_string(folder.join(format!("{says}.out"))).unwrap();
-            assert_eq!(out, told, "{says}");
+            // Only the advice how to run one test is another one.
+            let without_advice = |text: &str| -> Vec<String> {
+                let lines = text.lines().filter(|line| !line.starts_with("To see all"));
+                lines.map(Into::into).collect()
+            };
+            assert_eq!(without_advice(&out), without_advice(&told), "{says}");
         }
     }
 }

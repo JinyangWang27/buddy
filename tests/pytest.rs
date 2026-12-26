@@ -352,7 +352,8 @@ fn a_refusal_says_what_is_in_the_way() {
         format!("{bad}{cargo}"),
     ] {
         assert!(
-            refused(&both).contains("seems to hold"),
+            refused(&both).contains("each of them in a pipe of its own")
+                || refused(&both).contains("in a pipe of its own"),
             "{}",
             refused(&both)
         );
