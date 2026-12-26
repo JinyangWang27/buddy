@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 
-use super::gates::{Doubt, Why, check, no_trace_of_failure, only_known_lines};
+use super::gates::{Doubt, Why, begins_as_cargo, check, no_trace_of_failure, only_known_lines};
 use super::{Report, read};
 
 /// What cargo, libtest and Rust write when something failed.
@@ -167,19 +167,81 @@ fn a_failed_run_before_a_good_one_is_never_taken_for_its_build() {
     let good = fixtures(true).into_iter().find(|(name, _)| name == "pass");
     let good = good.map_or_else(String::new, |(_, text)| text);
     try_all("earlier runs", &fixtures(false), |_, text| {
-        let lines: Vec<&str> = text.split_inclusive('\n').collect();
         let (mut tried, mut wrong) = (0, Vec::new());
-        let mut check = |rest: &str, what: &dyn Fn() -> String| {
+        let mut check = |input: &[u8], is_wrong: bool, what: &dyn Fn() -> String| {
             tried += 1;
-            if is_good(format!("{rest}{good}").as_bytes()) && rest.lines().any(is_trace) {
+            if is_wrong && is_good(input) {
                 wrong.push(what());
             }
         };
+        let with_good = |rest: &[u8]| [rest, good.as_bytes()].concat();
+        // Cut off at the start, also in the middle of a line or a letter. Whatever is left is of a run that
+        // failed, so only empty lines may pass.
+        for from in 0..=text.len() {
+            let rest = &text.as_bytes()[from..];
+            let is_empty = rest.iter().all(|byte| *byte == b'\n');
+            let what = || format!("from {from}");
+            check(&with_good(rest), !is_empty, &what);
+            check(rest, true, &what);
+        }
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
         for from in 0..lines.len() {
-            check(&lines[from..].concat(), &|| format!("from line {from}"));
             for to in from + 1..=lines.len().min(from + BLOCK) {
                 let rest = [&lines[..from], &lines[to..]].concat().concat();
-                check(&rest, &|| format!("without {:?}", &lines[from..to]));
+                let is_wrong = rest.lines().any(is_trace);
+                let what = || format!("without {:?}", &lines[from..to]);
+                check(&with_good(rest.as_bytes()), is_wrong, &what);
+            }
+        }
+        for w in &wrong {
+            println!("E {w}");
+        }
+        (tried, wrong)
+    });
+}
+
+/// The one rest of a failure that can pass for messages of a build. `text` is all of the failed run, and
+/// `from` is where it goes on after a hole.
+///
+/// The hole ends within the last thing that cargo said, so its beginning with `error: ` is gone. What is left
+/// is too short to hold a piece that is searched for in a build.
+fn is_rest_of_the_last_word(text: &str, from: usize) -> bool {
+    let last = text.rfind("error: ").or_else(|| text.rfind("error\u{1b}"));
+    let rest = String::from_utf8_lossy(&text.as_bytes()[from..]).to_lowercase();
+    let pieces = [
+        "panicked at",
+        "to rerun pass",
+        "could not compile",
+        "exit successfully",
+        "target failed:",
+        "targets failed:",
+        "... failed",
+        "test result:",
+    ];
+    last.is_some_and(|last| from > last) && !pieces.iter().any(|piece| rest.contains(piece))
+}
+
+/// A hole in the middle of the input leaves the first line as it was. This says exactly what can pass then.
+#[test]
+fn a_hole_in_a_failed_run_before_a_good_one_hides_only_its_last_word() {
+    let good = fixtures(true).into_iter().find(|(name, _)| name == "pass");
+    let good = good.map_or_else(String::new, |(_, text)| text);
+    try_all("holes", &fixtures(false), |_, text| {
+        let (mut tried, mut wrong) = (0, Vec::new());
+        let line = text.find('\n').unwrap_or(0);
+        // The hole begins within the first line and right after it.
+        for end in [line / 2, line + 1] {
+            for from in end..=text.len() {
+                let rest = &text.as_bytes()[from..];
+                let is_empty = rest.iter().all(|byte| *byte == b'\n');
+                tried += 1;
+                let input = [&text.as_bytes()[..end], rest, good.as_bytes()].concat();
+                if is_good(&input) && !is_empty && !is_rest_of_the_last_word(text, from) {
+                    wrong.push(format!(
+                        "{end}..{from}: {:?}",
+                        String::from_utf8_lossy(rest)
+                    ));
+                }
             }
         }
         (tried, wrong)
@@ -425,7 +487,7 @@ fn changed(from: &str, to: &str) -> String {
 }
 
 #[test]
-fn both_gates_have_to_agree() {
+fn all_gates_have_to_agree() {
     assert_eq!(check(GOOD), Ok(()));
     // Only the first one refuses this, and only the second one that.
     let failed = changed("old v0.1.0", "failed v0.1.0");
@@ -544,6 +606,64 @@ fn the_first_gate_finds_each_trace() {
             "{result}"
         );
     }
+}
+
+/// The rule about the first line alone. A run whose start was cut off must not hide behind a good one.
+#[test]
+fn the_input_begins_as_the_output_of_cargo() {
+    let first = |line: &str| {
+        begins_as_cargo(&format!("\n{line}\nerror\n"))
+            .map_err(|doubt| (doubt.why, doubt.line.to_owned()))
+    };
+    for line in [
+        "    Blocking waiting for file lock on package cache",
+        "   Compiling x v0.1.0 (/work/x)",
+        "       Dirty x v0.1.0 (/work/x): the file `src/lib.rs` has changed",
+        "   Doc-tests x",
+        "  Downloaded x v0.1.0",
+        " Downloading crates ...",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s",
+        "       Fresh x v0.1.0 (/work/x)",
+        "     Locking 1 package to highest Rust 1.100.1 compatible version",
+        "     Running unittests src/lib.rs (target/debug/deps/x-0123456789abcdef)",
+        "      Timing report saved to /work/x/target/cargo-timings/cargo-timing.html",
+        "    Updating git repository `file:///work/x`",
+        "warning: unused variable: `failed`",
+        "running 2 tests",
+    ] {
+        assert_eq!(first(line), Ok(()), "{line}");
+    }
+    for line in [
+        "s failed:",
+        "    `--lib`",
+        "6, SIGABRT: process abort signal)",
+        "Caused by:",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "error: x",
+        "Compiling x v0.1.0 (/work/x)",
+        "    Compiling x v0.1.0 (/work/x)",
+        "   Compilingx",
+        "x    Compiling x v0.1.0 (/work/x)",
+        "a warning: x",
+        "warning",
+        "running",
+        "test a ... ok",
+        "+ cargo test",
+        "info: syncing channel updates",
+    ] {
+        assert_eq!(first(line), Err((Why::Start, line.to_owned())), "{line}");
+    }
+    // It is one of the gates, and the others let this through.
+    let cut = format!("s failed:\n    `--lib`\n{GOOD}");
+    assert_eq!(no_trace_of_failure(&cut), Ok(()));
+    assert_eq!(only_known_lines(&cut), Ok(()));
+    assert_eq!(
+        check(&cut),
+        Err(Doubt {
+            why: Why::Start,
+            line: "s failed:"
+        })
+    );
 }
 
 /// Each rule of the second gate alone.

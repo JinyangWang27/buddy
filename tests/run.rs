@@ -664,6 +664,10 @@ fn a_refusal_says_what_is_in_the_way() {
             "in the messages of the build and could tell of an error: Error: x.",
         ),
         (
+            format!("+ cargo test\n{built}{good}"),
+            "so something was printed before it or the beginning was cut off: + cargo test.",
+        ),
+        (
             good.trim_end().into(),
             "the last line has no end, so the output was cut off.",
         ),

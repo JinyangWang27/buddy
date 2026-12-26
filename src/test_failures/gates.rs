@@ -1,4 +1,5 @@
-//! The proof that a run passed. Two gates look at the whole output, and a run only passed if both let it through.
+//! The proof that a run passed. Two gates look at the whole output and one at its first line, and a run only
+//! passed if all let it through.
 //!
 //! They share nothing with the parser beside them, and nothing with each other except the exact form of a few
 //! lines. The parser looks for what failed. The gates look for anything that is not known to be good. So what
@@ -44,6 +45,7 @@ const IN_BUILD: [&str; 8] = [
 /// Returns why the output does not show that all is well. Colors have to be taken out before.
 pub fn check(text: &str) -> Result<(), Doubt<'_>> {
     no_trace_of_failure(text)?;
+    begins_as_cargo(text)?;
     only_known_lines(text)
 }
 
@@ -57,6 +59,8 @@ pub struct Doubt<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Why {
+    /// The first line is not one that cargo begins with.
+    Start,
     /// The last line has no end.
     CutOff,
     /// A binary, its tests or its summary did not come.
@@ -147,6 +151,36 @@ enum Next {
     Results,
     /// More doctests of the same crate, a header or the end.
     MoreDoctests,
+}
+
+/// What cargo can say first before tests. It puts the end of the verb in column 12. A run never began with
+/// `note: `, but one that failed can hold such a line.
+const FIRST: [&str; 13] = [
+    "    Blocking ",
+    "   Compiling ",
+    "       Dirty ",
+    "   Doc-tests ",
+    "  Downloaded ",
+    " Downloading ",
+    "    Finished ",
+    "       Fresh ",
+    "     Locking ",
+    "     Running ",
+    "      Timing ",
+    "    Updating ",
+    "warning: ",
+];
+
+/// The gate at the start. If the beginning was cut off, the rest of a line about a failure can stand there, too
+/// short for the first gate, and a good run of cargo can follow.
+pub(super) fn begins_as_cargo(text: &str) -> Result<(), Doubt<'_>> {
+    let first = text.lines().find(|line| !line.is_empty()).unwrap_or("");
+    // Without the lines of cargo, `running 3 tests` is the first. The second gate knows a better reason then.
+    if FIRST.iter().any(|start| first.starts_with(start)) || announced(first).is_some() {
+        Ok(())
+    } else {
+        Err(doubt(Why::Start, first))
+    }
 }
 
 /// The second gate. Every line after the build has to be known, in its place, and the numbers have to fit.

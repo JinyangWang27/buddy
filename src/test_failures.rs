@@ -612,6 +612,9 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
 /// probably wrote it, and what helps.
 fn reason_of(doubt: &Doubt) -> String {
     let why = match doubt.why {
+        Why::Start => {
+            "the input does not begin as cargo's output does, with a line such as `Compiling …` or `warning: …`, so something was printed before it or the beginning was cut off"
+        }
         Why::CutOff => "the last line has no end, so the output was cut off",
         Why::Unfinished => {
             "the results do not add up to a whole run, so the output was cut off or something is missing"
