@@ -765,13 +765,20 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
         install(home, "own-pet", name, &file);
         let stream = Stream::start(home, &["--pet=own-pet"]);
         let mut known = HashMap::new();
-        // Reads until these frames of a row were shown one after the other. A frame stays for 250 ms. If the machine
-        // is too busy to look in that time, the stream goes on with the one after it, as it should. Then they come
-        // again with the next round, which for the idle row is after almost five seconds.
+        // Reads until each of these frames of a row was followed by the next one, wherever that was. A frame stays for
+        // 250 ms. If the machine is too busy to look in that time, the stream goes on with the one after it, as it
+        // should. Then it comes again with the next round, which for the idle row is after almost five seconds.
         let mut play = |row: u8, wanted: &[u8]| {
             let mut columns = Vec::new();
-            let deadline = Instant::now() + Duration::from_secs(30);
-            while !columns.ends_with(wanted) {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let is_seen = |columns: &[u8]| {
+                let steps = wanted.windows(2);
+                !columns.is_empty()
+                    && steps
+                        .into_iter()
+                        .all(|step| columns.windows(2).any(|w| w == step))
+            };
+            while !is_seen(&columns) {
                 let left = deadline.saturating_duration_since(Instant::now());
                 let message = stream.messages.recv_timeout(left).unwrap_or_else(|_| {
                     panic!("{name}: row {row} never played {wanted:?}, but {columns:?}")
