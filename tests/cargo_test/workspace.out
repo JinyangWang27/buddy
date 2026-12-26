@@ -1,12 +1,14 @@
 0 passed, 2 failed, 0 ignored in 2 test binaries and the doctests of 2 crates
-All that failed:
-In unittests src/lib.rs (one), rerun with -p one --lib:
-  works
-In unittests src/lib.rs (two), rerun with -p two --lib:
-  works
+The names of all that failed are at the end
 In unittests src/lib.rs (one):
 FAILED works at one/src/lib.rs:3:5
     one
 In unittests src/lib.rs (two):
 FAILED works at two/src/lib.rs:3:5
     two
+All that failed:
+In unittests src/lib.rs (one), rerun with -p one --lib:
+  FAILED works
+In unittests src/lib.rs (two), rerun with -p two --lib:
+  FAILED works
+FAILED: 0 passed, 2 failed, 0 ignored in 2 test binaries and the doctests of 2 crates. Above this: 13 lines, with the names of all and why all failed

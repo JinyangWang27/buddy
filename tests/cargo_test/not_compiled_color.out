@@ -8,3 +8,4 @@ ERROR E0308 at src/lib.rs:10:5
     mismatched types: expected `&str`, found integer
 ERROR E0308 at src/lib.rs:14:5
     mismatched types: expected `u32`, found `&str`
+NOT COMPILED: 2 targets, 4 errors. Above this: 10 lines

@@ -2,7 +2,10 @@
 //!
 //! Claude Code cuts the middle out of the result of a tool that has more than about 10,000 characters, and what
 //! stood there is lost without the agent knowing which failure it was. So the whole answer has a budget. The
-//! names of the tests that failed come first, and everything else gets shorter when there is much of it.
+//! names of the tests that failed get their room first, and everything else gets shorter when there is much of it.
+//!
+//! Agents also cut it themselves, mostly with `tail`. So the end stands on its own: the names in few long lines,
+//! and a last line with the counts that says how much is above it. The counts are at the top too, for `head`.
 
 use super::{
     CAUSES, Cause, CompileError, Crash, Cut, Failure, Message, Name, Outcome, Report, counted,
@@ -12,10 +15,31 @@ use super::{
 pub(super) const BUDGET: usize = 8000;
 /// Bytes of the list of names, at most.
 const NAMES: usize = 5500;
+/// Bytes of one line of that list, unless a single name is longer. Two lines in a row always have more than that
+/// together. So the list and all that follows it fit into 20 lines, if the tests are of one binary.
+const NAMES_LINE: usize = 800;
 /// Kept free for the lines that say what is missing.
 const RESERVED: usize = 700;
+/// Bytes of the last line besides the counts.
+const LAST: usize = 200;
+/// A single failure with at most this many lines needs no list of names below it.
+const SHORT: usize = 15;
 /// Bytes of the options and the name in the command that shows one test, at most.
 const COMMAND: usize = 250;
+
+/// What stands between two names in a line.
+pub(super) const BETWEEN: &str = " | ";
+
+/// Why tests failed.
+struct Why {
+    lines: Vec<String>,
+    /// Failures that are shown here, with or without a reason.
+    shown: usize,
+    /// Those of them with a reason. A crash can come before it.
+    told: usize,
+    /// The line that says how to see the rest, if anything is missing.
+    command: Option<String>,
+}
 
 /// How much of one failure, crash or error is told.
 struct Level {
@@ -62,7 +86,11 @@ impl Report {
                 counts.push("No test ran".into());
             }
         }
-        let mut room = BUDGET - RESERVED;
+        if self.is_good() {
+            return counts.join("\n");
+        }
+        // The last line holds the counts again.
+        let mut room = BUDGET - RESERVED - LAST - size(&counts);
         let mut spend = |lines: &[String]| {
             room = room.saturating_sub(size(lines));
             room
@@ -71,16 +99,11 @@ impl Report {
 
         let held = self.failures.len() + self.more_failures.len();
         let failed = held.saturating_add(self.failures_not_listed);
-        // A single failure needs no list of names, unless there is no room for more than its name.
-        let is_alone = failed == 1
-            && self.crashed.is_empty()
-            && self.not_compiled.is_empty()
-            && self.failures.iter().any(|failure| {
-                let mut lines = failure.text(&LEVELS[LEVELS.len() - 1]);
-                lines.push(heading(failure.name.binary()));
-                size(&lines) <= room
-            });
-        let (names, listed) = if is_alone {
+        let is_alone =
+            failed == 1 && self.crashed.is_empty() && self.not_compiled.is_empty() && held == 1;
+        let alone = is_alone.then(|| self.details(held, true, room));
+        let alone = alone.filter(|why| why.shown == 1 && why.lines.len() <= SHORT);
+        let (names, listed) = if alone.is_some() {
             (Vec::new(), held)
         } else {
             self.names(room.min(NAMES))
@@ -91,9 +114,19 @@ impl Report {
         let room = spend(&errors);
         let crashes = self.crashes(if failed > 0 { room / 3 * 2 } else { room });
         let room = spend(&crashes);
+        let why = alone.unwrap_or_else(|| self.details(listed, false, room));
 
         let mut lines = errors;
         lines.extend(counts);
+        // For whoever sees only the beginning.
+        if !names.is_empty() {
+            lines.push(match failed - listed {
+                0 => "The names of all that failed are at the end".into(),
+                _ => format!("The names of {listed} that failed are at the end"),
+            });
+        }
+        lines.extend(why.lines);
+        lines.extend(crashes);
         lines.extend(names);
         if listed < failed {
             lines.push(format!(
@@ -101,8 +134,7 @@ impl Report {
                 failed - listed
             ));
         }
-        lines.extend(crashes);
-        lines.extend(self.details(listed, is_alone, room));
+        lines.extend(why.command);
         if self.stopped_early {
             lines.push(
                 "Cargo stopped at the first binary that failed, so others may not have run. \
@@ -110,7 +142,56 @@ impl Report {
                     .into(),
             );
         }
+        lines.push(self.last_line(lines.len(), why.told, listed, failed));
         lines.join("\n")
+    }
+
+    /// For whoever sees only the end: what the first line says, and what is above.
+    fn last_line(&self, above: usize, told: usize, listed: usize, failed: usize) -> String {
+        let targets = self
+            .not_compiled
+            .len()
+            .saturating_add(self.not_compiled_not_listed);
+        let mut text = if self.result == Outcome::NotCompiled {
+            let errors = self.errors.len().saturating_add(self.errors_not_listed);
+            format!(
+                "NOT COMPILED: {}, {}",
+                counted(targets, "target"),
+                counted(errors, "error")
+            )
+        } else {
+            format!("FAILED: {}", self.counts())
+        };
+        if targets > 0 && self.result != Outcome::NotCompiled {
+            text += &format!(", {} not compiled", counted(targets, "target"));
+        }
+        text += &format!(". Above this: {}", counted(above, "line"));
+        let all = |n: usize| {
+            if n == failed {
+                "all".into()
+            } else {
+                format!("{n} of {failed}")
+            }
+        };
+        match failed {
+            0 => {}
+            1 if (told, listed) == (1, 1) => text += ", with its name and why it failed",
+            1 if listed == 1 => text += ", with its name, but not why it failed",
+            _ if told == 0 => {
+                text += &format!(
+                    ", with the names of {}, but not why they failed",
+                    all(listed)
+                );
+            }
+            _ => {
+                text += &format!(
+                    ", with the names of {} and why {} failed",
+                    all(listed),
+                    all(told)
+                )
+            }
+        }
+        text
     }
 
     fn counts(&self) -> String {
@@ -152,7 +233,8 @@ impl Report {
         told.chain(&self.more_failures)
     }
 
-    /// The names of the tests that failed, under their binaries, and how many of them found room.
+    /// The names of the tests that failed, under their binaries, and how many of them found room. Several share a
+    /// line, so that few lines from the end hold all of them, and each line can be found by the word `FAILED`.
     fn names(&self, room: usize) -> (Vec<String>, usize) {
         let title = |n: usize| {
             if n == self.failures.len() + self.more_failures.len() && self.failures_not_listed == 0
@@ -163,20 +245,32 @@ impl Report {
             }
         };
         let mut left = room.saturating_sub(title(usize::MAX).len() + 1);
-        let mut lines = Vec::new();
-        let mut last = None;
+        let mut lines: Vec<String> = Vec::new();
+        let mut last_binary = None;
         let mut listed = 0;
         for name in self.failed_names() {
-            let mut new = Vec::new();
-            if last.replace(name.binary()) != Some(name.binary()) {
-                new.push(heading(name.binary()));
+            let is_new = last_binary.replace(name.binary()) != Some(name.binary());
+            let more = format!("{BETWEEN}{}", name.name);
+            let line = lines
+                .last_mut()
+                .filter(|line| !is_new && line.len() + more.len() <= NAMES_LINE);
+            let mut new = Vec::from_iter(is_new.then(|| heading(name.binary())));
+            if line.is_none() {
+                new.push(format!("  FAILED {}", name.name));
             }
-            new.push(format!("  {}", name.name));
-            let Some(rest) = left.checked_sub(size(&new)) else {
+            let needed = if line.is_some() {
+                more.len()
+            } else {
+                size(&new)
+            };
+            let Some(rest) = left.checked_sub(needed) else {
                 break;
             };
             left = rest;
-            lines.extend(new);
+            match line {
+                Some(line) => *line += &more,
+                None => lines.extend(new),
+            }
             listed += 1;
         }
         if listed > 0 {
@@ -245,7 +339,7 @@ impl Report {
     }
 
     /// Why the tests failed, of those that are listed.
-    fn details(&self, listed: usize, is_alone: bool, room: usize) -> Vec<String> {
+    fn details(&self, listed: usize, is_alone: bool, room: usize) -> Why {
         let names: Vec<_> = self.failed_names().take(listed).collect();
         let failures = &self.failures[..listed.min(self.failures.len())];
         let is_one_binary = names
@@ -257,7 +351,7 @@ impl Report {
             let heading = match binary {
                 _ if is_alone => Some(heading(binary)),
                 _ if is_one_binary || !is_new => None,
-                // The options stand above the names.
+                // The options stand above the names, at the end.
                 (Some(label), _) => Some(heading((Some(label), None))),
                 _ => Some(heading(binary)),
             };
@@ -271,7 +365,9 @@ impl Report {
             .collect();
         let more = names.len() - shared.len();
         if more > 0 {
-            lines.push(format!("{more} of them only by name, without the reason"));
+            lines.push(format!(
+                "{more} more failed, of which only the names are below"
+            ));
         }
         let is_cut = |at: usize| {
             let part = shared.iter().find(|part| part.at == at);
@@ -279,15 +375,25 @@ impl Report {
                 part.is_short || failures[at].lines_cut > 0 || failures[at].characters_cut > 0
             })
         };
-        if let Some(first) = (0..names.len()).find(|at| is_cut(*at)) {
-            lines.push(match names[first].command() {
-                Some(command) => format!("To see all of a test, run it without the pipe, as with: {command}"),
-                None => {
-                    "To see all of a test, run it without the pipe: cargo test -- --exact and its name".into()
-                }
-            });
+        let first = (0..names.len()).find(|at| is_cut(*at));
+        let command = first.map(|first| match names[first].command() {
+            Some(command) => {
+                format!("To see all of a test, run it without the pipe, as with: {command}")
+            }
+            None => {
+                "To see all of a test, run it without the pipe: cargo test -- --exact and its name"
+                    .into()
+            }
+        });
+        Why {
+            shown: shared.len(),
+            told: shared
+                .iter()
+                .filter(|part| failures[part.at].is_explained_by(&part.lines))
+                .count(),
+            lines,
+            command,
         }
-        lines
     }
 }
 
@@ -435,6 +541,13 @@ impl Crash {
 }
 
 impl Failure {
+    /// Whether these lines say why it failed. Without a panic or an error, what else was printed is all there is,
+    /// such as the word of rustdoc that a doctest should have panicked.
+    fn is_explained_by(&self, lines: &[String]) -> bool {
+        let is_text = |line: &String| line.starts_with("    ");
+        !self.reason_lost && (!self.causes.is_empty() || lines.iter().any(is_text))
+    }
+
     fn text(&self, level: &Level) -> Vec<String> {
         let place = |cause: &Cause| {
             let place = cause.place.iter().map(|place| format!(" at {place}"));

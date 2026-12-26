@@ -136,7 +136,9 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
     let run = run_joined(&command, &limits, asked).map_err(|e| {
         Failure::new(
             NOT_STARTED,
-            format!("the program of {id} could not be started: {e}"),
+            format!(
+                "the program of {id} could not be started: {e}. See whether the file is whole, or tell the user"
+            ),
         )
     })?;
     // Its advice is about a pipe, and here the exit code is known.
@@ -158,6 +160,8 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
             if let Err(reason) = report() {
                 text += &format!(". About its output until then: {reason}");
             }
+            text += ". The same call would take as long again. Run the command of the definition itself for fewer \
+                     tests, or tell the user, who can approve a longer limit";
             return Err(Failure::new(TIMED_OUT, text));
         }
         Outcome::Ended(end) => end,
@@ -166,7 +170,8 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
         End::Code(code) => code,
         End::Signal(signal) => {
             let text = format!(
-                "the program of {id} was ended by the signal {signal}, so it gave no result"
+                "the program of {id} was ended by the signal {signal}, so it gave no result. Run it once more, or tell \
+                 the user"
             );
             return Err(Failure::new(ENDED_BY_SIGNAL, text));
         }

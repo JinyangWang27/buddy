@@ -1,14 +1,5 @@
 1 passed, 8 failed, 1 ignored in 1 test binary
-All that failed:
-In a binary that cargo did not name:
-  tests::explodes
-  tests::in_a_thread
-  tests::is_cheap
-  tests::many_lines
-  tests::reads_a_number
-  tests::refuses_many
-  tests::refuses_none
-  tests::two_apples
+The names of all that failed are at the end
 FAILED tests::explodes at src/lib.rs:46:9
     no more apples
     please wait
@@ -38,3 +29,7 @@ FAILED tests::two_apples at src/lib.rs:31:9
   output:
     weighing two apples
     the scale is old
+All that failed:
+In a binary that cargo did not name:
+  FAILED tests::explodes | tests::in_a_thread | tests::is_cheap | tests::many_lines | tests::reads_a_number | tests::refuses_many | tests::refuses_none | tests::two_apples
+FAILED: 1 passed, 8 failed, 1 ignored in 1 test binary. Above this: 34 lines, with the names of all and why all failed

@@ -255,6 +255,11 @@ impl World {
             "{errors}"
         );
         assert_eq!(errors.lines().count(), 1, "{errors}");
+        // An agent reads this, and has to know what it can do.
+        assert!(errors.contains(" tell the user"), "{errors}");
+        if errors.contains("`buddy learn") {
+            assert!(errors.contains("do not try it yourself: it needs a person at a terminal"));
+        }
         assert_eq!(self.ran(), before, "it ran");
     }
 
@@ -1076,6 +1081,7 @@ fn a_program_that_hangs_ends_at_its_limit_with_all_it_started() {
         errors.contains("still ran after 1 second and was ended"),
         "{errors}"
     );
+    assert!(errors.contains("Run the command of the definition itself for fewer tests"));
     // The reducer can still name the test that hangs.
     assert!(
         errors.contains("Still running after 60 seconds: "),
@@ -1240,6 +1246,10 @@ fn a_program_that_a_signal_ended_gives_no_result() {
     let (code, out, errors) = world.run(&shop);
     assert_eq!((code, out.as_str()), (7, ""), "{errors}");
     assert!(errors.contains("was ended by the signal 9"), "{errors}");
+    assert!(
+        errors.contains("Run it once more, or tell the user"),
+        "{errors}"
+    );
     // Such as a test binary, if the system killed cargo for lack of memory.
     write_script(
         &shop.join("tool"),

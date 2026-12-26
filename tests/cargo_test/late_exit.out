@@ -2,3 +2,4 @@
 In unittests src/lib.rs (late), rerun with --lib:
 CRASHED it failed after its tests
 Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all
+FAILED: 1 passed, 0 failed, 0 ignored in 1 test binary, 1 crashed. Above this: 4 lines

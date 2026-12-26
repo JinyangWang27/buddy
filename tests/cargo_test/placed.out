@@ -1,17 +1,5 @@
 0 passed, 6 failed, 0 ignored, 6 filtered out in 6 test binaries and the doctests of 1 crate
-All that failed:
-In unittests code/placed.rs (placed), rerun with --lib:
-  is_wrong
-In unittests tests/tool.rs (tool), rerun with --bin tool:
-  is_wrong
-In tests/bin/foo.rs (foo), rerun with --test foo:
-  is_wrong
-In benches/speed.rs (speed), rerun with --test speed:
-  is_wrong
-In tests/slow.rs (slow), rerun with --bench slow:
-  is_wrong
-In unittests src/bin/demo.rs (demo), rerun with --example demo:
-  is_wrong
+The names of all that failed are at the end
 In unittests code/placed.rs (placed):
 FAILED is_wrong at code/placed.rs:3:5
     assertion `left == right` failed
@@ -42,3 +30,17 @@ FAILED is_wrong at src/bin/demo.rs:5:5
     assertion `left == right` failed
       left: 1
      right: 2
+All that failed:
+In unittests code/placed.rs (placed), rerun with --lib:
+  FAILED is_wrong
+In unittests tests/tool.rs (tool), rerun with --bin tool:
+  FAILED is_wrong
+In tests/bin/foo.rs (foo), rerun with --test foo:
+  FAILED is_wrong
+In benches/speed.rs (speed), rerun with --test speed:
+  FAILED is_wrong
+In tests/slow.rs (slow), rerun with --bench slow:
+  FAILED is_wrong
+In unittests src/bin/demo.rs (demo), rerun with --example demo:
+  FAILED is_wrong
+FAILED: 0 passed, 6 failed, 0 ignored, 6 filtered out in 6 test binaries and the doctests of 1 crate. Above this: 45 lines, with the names of all and why all failed
