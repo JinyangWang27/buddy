@@ -640,6 +640,24 @@ fn an_approval_that_arrives_from_elsewhere_has_no_effect() {
         path: world.path.clone(),
         _dir: tempdir().unwrap(),
     };
+    let main = World {
+        data: shop.join("data"),
+        path: world.path.clone(),
+        _dir: tempdir().unwrap(),
+    };
+    main.refuses(&world.path.join("tree"), 3, "is inside this repository");
+    // A bare repository has only worktrees, and its folder is no part of any.
+    world.git(&world.path, &["clone", "--quiet", "--bare", "shop", "bare"]);
+    world.git(
+        &world.path.join("bare"),
+        &["worktree", "add", "--quiet", "../of-bare"],
+    );
+    let bare = World {
+        data: world.path.join("bare/data"),
+        path: world.path.clone(),
+        _dir: tempdir().unwrap(),
+    };
+    bare.refuses(&world.path.join("of-bare"), 3, "is inside this repository");
     // For every work tree of the repository, also for one that is in none of the others.
     world.git(&shop, &["worktree", "add", "--quiet", "../sibling"]);
     fs::create_dir_all(&tree.data).unwrap();
@@ -798,6 +816,14 @@ fn a_program_that_leads_elsewhere_needs_a_new_approval() {
             );
         }
     }
+    // Nor a link in the repository that leads out of it.
+    fs::create_dir(shop.join("links")).unwrap();
+    symlink(good.join("tool"), shop.join("links/tool")).unwrap();
+    let (code, shown) = learn(&shop.join("links"));
+    assert!(
+        code == 1 && shown.contains("leads into the repository"),
+        "{shown}"
+    );
     lead(&good.join("tool"));
     let (code, shown) = learn(&bin);
     let places = format!(
@@ -826,6 +852,13 @@ fn a_program_that_leads_elsewhere_needs_a_new_approval() {
         );
     }
     lead(&good.join("tool"));
+    assert_eq!(world.run(&shop).0, 0);
+    // The folder of the program can become a worktree later.
+    let entry = shop.join(".git/worktrees/late");
+    fs::create_dir(&entry).unwrap();
+    fs::write(entry.join("gitdir"), good.join(".git").to_str().unwrap()).unwrap();
+    world.refuses(&shop, 4, "leads to another file");
+    fs::remove_dir_all(&entry).unwrap();
     assert_eq!(world.run(&shop).0, 0);
     // A folder on the way can become a link too.
     fs::rename(&good, world.path.join("moved")).unwrap();
@@ -1004,7 +1037,8 @@ fn a_signal_ends_the_program_first() {
 fn a_program_that_is_stopped_has_not_ended() {
     let world = World::new();
     let shop = world.shop();
-    let script = "#!/bin/sh\necho $$ > own\nkill -STOP $$\n/bin/cat says\n";
+    let script = "#!/bin/sh\ntrap 'echo > clean; exit 1' TERM\necho $$ > own\nkill -STOP $$\n\
+                  /bin/cat says\n";
     write_script(&shop.join("tool"), script);
     let limited = definition("unit-tests", &["./tool"]).replace("60", "1");
     world.define(&shop, "unit-tests", &limited);
@@ -1034,6 +1068,7 @@ fn a_program_that_is_stopped_has_not_ended() {
     let (code, _, errors) = said(&child.wait_with_output().unwrap());
     assert_eq!(code, 143, "{errors}");
     assert!(is_gone() && start.elapsed() < Duration::from_secs(1));
+    assert!(shop.join("clean").exists(), "it could not clean up");
 
     // One that goes on is as good as any other.
     let child = started();

@@ -96,7 +96,7 @@ pub fn approved(id: &str) -> Result<Approved, Refusal> {
                 target != Path::new(&found.leads_to) || repository.holds(&target)
             }) {
                 return Err(Refusal::Changed(format!(
-                    "the program of {id} leads to another file than when the recipe was learned, at {}. {how}",
+                    "the program of {id} leads to another file than when the recipe was learned, or that file is in the repository by now, at {}. {how}",
                     clean(&path.display().to_string())
                 )));
             }
