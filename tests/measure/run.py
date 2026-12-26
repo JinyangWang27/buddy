@@ -13,8 +13,10 @@ import json
 import os
 import pty
 import re
+import select
 import shlex
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -45,6 +47,7 @@ TOOLS = "Read,Edit,Glob,Grep,Bash(cargo test:*),Bash(cargo build:*),Bash(buddy r
 RECIPE_TOOLS = "Read,Edit,Glob,Grep,Bash(buddy run unit-tests)"
 # Variables of terminals and of a session that started this script: the measured agent must not see them.
 TERMINAL = {"REX_BLOCK", "REX_SERVER", "TMUX", "TMUX_PANE", "CMUX_SURFACE_ID", "CMUX_SOCKET_PATH"}
+KEPT = {"CLAUDE_CONFIG_DIR", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"}
 # Dollars per token of new context, of cached input and of output, worked out from the costs that the runs reported.
 NEW, CACHED, OUTPUT = 4e-6, 0.1e-6, 10e-6
 TEST = ["cargo", "test", "--no-fail-fast"]
@@ -99,10 +102,15 @@ FIELDS = [
 
 
 def outer_environment() -> dict[str, str]:
-    """Without what a session of Claude Code leaves there, but with the choice of the account."""
+    """What git, cargo and the agent get, without what could lead them elsewhere or change what they print.
+
+    With `GIT_DIR`, as in a hook, git would commit into the repository of the caller. With `CARGO_TARGET_DIR`, cargo
+    would build outside of the copy, and `RUSTC_WRAPPER` or `RUSTFLAGS` change the build. What a session of Claude
+    Code leaves there goes too. `KEPT` says where cargo, the toolchain and the account are.
+    """
 
     def is_kept(name: str) -> bool:
-        return name not in TERMINAL and (name == "CLAUDE_CONFIG_DIR" or not name.startswith("CLAUDE"))
+        return name in KEPT or not (name in TERMINAL or name.startswith(("CLAUDE", "GIT_", "CARGO", "RUST")))
 
     kept = {k: v for k, v in os.environ.items() if is_kept(k)}
     return kept | {"CARGO_NET_OFFLINE": "true"}
@@ -144,7 +152,12 @@ def teach(buddy: Path, work: Path, environment: dict[str, str]) -> None:
         os.execve(buddy, [str(buddy), "learn", "unit-tests"], environment)
     said = b""
     is_answered = False
+    end = time.monotonic() + 30
     while True:
+        if not select.select([terminal], [], [], max(0, end - time.monotonic()))[0]:
+            os.kill(pid, signal.SIGKILL)  # this process only
+            os.waitpid(pid, 0)
+            sys.exit(f"`buddy learn` took too long: {said.decode(errors='replace')}")
         try:
             more = os.read(terminal, 4096)
         except OSError:  # Linux says so when the other end is closed

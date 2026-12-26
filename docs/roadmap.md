@@ -81,7 +81,7 @@ No question of direction about the stages after v0.1 is open.
 | No more new context | Met: 8.2k tokens instead of 8.6k | **Not shown:** 11.4k instead of 10.4k at the median, and the ranges overlap widely |
 | No failure lost | Met: 4 of 4 seen | **Not met:** 2 of 5 agents cut the answer with `tail` and saw 8 and 11 of 15. Through the pipe, all 5 saw all. |
 
-- **By these numbers, the recipe is at least as good as the pipe in the smaller project and not in the larger one.**
+- **By these numbers, the recipe is at least as good as the pipe in the smaller project, and this was not shown for the larger one.** 2 of 5 against 0 of 5 can be chance. A fix is in work, and the runs with the recipe in the larger project will be repeated with it.
 - **What it removes:** the long command, and one of two permissions. The denied commands of the first measurement came from a sentence about the exit code, which this prompt did not have. So neither form had them, and the recipe could not remove any.
 - Whether slice 3 starts is not decided here.
 

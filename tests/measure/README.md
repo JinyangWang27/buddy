@@ -2,7 +2,7 @@
 
 `run.py` gives a coding agent the same small task again and again, "make the tests pass", and tells it in one sentence how to run them. It counts what each whole task takes, with and without `buddy run test-failures`. [The specification](../../docs/skills.md#a-first-measurement) has the results and what they do not show.
 
-**It starts real agent runs, and they cost usage of your account.** One run costs about 0.03 to 0.13 dollars at list prices. The four measurements took 24, 30, 5 and 20 runs, 79 with the dry run, and about 2.01, 2.79, 0.41 and 1.58 dollars. `--cap` is the most runs a directory will ever get, and without it none starts. No test and no CI job runs this.
+**It starts real agent runs, and they cost usage of your account.** One run costs about 0.03 to 0.14 dollars at list prices. The four measurements took 24, 30, 5 and 20 runs, 79 with the dry run, and about 2.01, 2.79, 0.41 and 1.58 dollars. `--cap` is the most runs a directory will ever get, and without it none starts. No test and no CI job runs this.
 
 | File | What it is |
 | --- | --- |
@@ -33,6 +33,7 @@ The fourth measurement compares a [recipe](../../docs/skills.md#recipes-in-the-t
 - **The settings of the user are off.** With them, a hook that shortens output rewrote the commands of the agent in the dry run. That run is in `runs.csv` as `1 (dry)` and in no table of the specification.
 - **With a recipe (`R`), the agent may run only `buddy run unit-tests`** beside reading and editing. The script approves the recipe before each run: it starts `buddy learn` in a terminal of its own and answers yes. That approval is in the data directory of this one run, for the repository at the path that every copy has. Do not do this with your own data directory, because the question is meant for you.
 - Since the fourth measurement, each project is a git repository with the definition of the recipe in it, for all arms. So a new run of the older arms is not quite the same as before.
+- Variables that could lead git or cargo elsewhere are not passed on: all that begin with `GIT_`, `CARGO` or `RUST`, such as `GIT_DIR`, `CARGO_TARGET_DIR`, `RUSTC_WRAPPER` and `RUSTFLAGS`. Only `CARGO_HOME`, `RUSTUP_HOME` and `RUSTUP_TOOLCHAIN` stay, because they say where cargo and the toolchain are. So the `config.toml` in your `CARGO_HOME` still counts.
 - After each run, the script compares the tests and manifests with the originals and runs `cargo test` itself. A run is `correct` if that ends well and the project's 8, 54 or 286 tests have passed.
 - **The script did not compare the number of tests when the first 59 runs were made**, only the exit code and the files. For the first 24, the number had been noted and was right. For all 59, the edits in the transcripts were later made again on fresh copies: each time all 8, 54 or 286 tests passed, and no edit had touched a test.
 - The first two measurements used one build of Buddy, from before the text answer was limited to 8000 bytes. The third used the first build with that limit, and the fourth the first one with recipes.
