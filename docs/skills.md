@@ -45,10 +45,11 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 
 ### When it refuses
 
-**That a run passed has to be proven.** Finding no failure is not enough. The whole output has to pass two gates, which know nothing of how the skill looks for failures. If one of them does not let it through, there is no answer.
+**That a run passed has to be proven.** Finding no failure is not enough. The output has to pass three gates, which know nothing of how the skill looks for failures. If one of them does not let it through, there is no answer.
 
 1. **No trace of a failure.** The last line has an end, and no line holds one of these pieces, in small or capital letters: `failed`, `failure`, `error:`, `error[`, `panicked`, `caused by`, `signal:`, `exit successfully`, `to rerun pass`, `aborting`, `overflowed its stack`. They are short, so that a line that was cut or mixed with another one still holds one. A few places are searched for less, as the table below says.
 2. **Only known lines.** After cargo's line `Finished`, every line must be one of these, in this order: the header of a binary or of doctests, `running 3 tests`, a result for each test, and the summary. Its numbers must be those of the results. Empty lines, the notice after 60 seconds, the command with `-v` and the time of the doctests are known too. So are cargo's two lines about code that a future version of Rust will reject, right after `Finished`. The last line must be a summary or the time of the doctests.
+3. **It begins as cargo begins.** The first line that is not empty must start with `warning: `, with rustup's `info: syncing channel updates for `, or with one of these words, moved to the right so that it ends in column 12: `Blocking`, `Compiling`, `Dirty`, `Doc-tests`, `Downloaded`, `Downloading`, `Finished`, `Fresh`, `Locking`, `Running`, `Timing`, `Updating`. If the beginning was cut off, the rest of a line about a failure can stand there, too short for the first gate, and a good run can follow.
 
 **Where a word of failure is let through.** Each place has an exact form, and a line that differs from it is searched in full.
 
@@ -67,6 +68,8 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 - **`-q` or no `2>&1`.** Nothing then shows which binaries ran and what cargo said.
 - **A binary with a harness of its own.** Nobody knows what its lines mean.
 - **Several `cargo test` in one pipe.** The end of the first could be missing.
+- **Something was printed before cargo's first line**, such as the command itself by `make` or `bash -x`, or a line of a script. It looks the same as the rest of a line that was cut off. Pipe only cargo into the skill, as in `make -s test`.
+- **The progress bar**, if `CARGO_TERM_PROGRESS_WHEN=always` forces it into a pipe.
 - **A word of failure in a place that is not in the table**: the command that `-v` shows, a path with a space, the name of a crate with doctests such as `failure`, a doctest of something like `Failed<T>`, or a package that cargo names in its note about a future version of Rust.
 - **Any other note of cargo between the build and the tests.**
 - **A result with a time or a measurement**, as with the options of nightly Rust.
@@ -98,16 +101,16 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 - **`pipefail` alone does not tell the two apart.** The shell then shows the code of the last command that failed. That is the 2 of Buddy after a refusal, for a good run and for a failed one.
 - In a pipe, the exit code is that of the skill, and that of `cargo test` is lost without `pipefail`. So the result says what the output shows, and never more.
 
-**A failed run can still be told as passed only if the input holds no trace of the failure, or no more than a rest of one in front of a good run.** No other case is known. These are the ways to get there:
+**A failed run can still be told as passed only if nothing of the failure is left in the input, or no more than the end of the last thing that cargo said about it, behind a hole in the middle and in front of a good run.** No other case is known. These are the ways to get there:
 
 - The output ends right after the summary of a binary without failures, because it was cut off there or because cargo was killed. Cargo writes no last line after a good run.
 - Something between cargo and Buddy took out everything that tells of the failure, for example `grep`.
 - A test ends its process with the exit code 0 before the others ran, and writes the results and a summary that fit. Cargo then takes the run for good too.
-- Two runs are in one input, and the start of the first is cut off in the middle of cargo's word about its failure. The rest, such as `s failed:`, then stands where the messages of the build are, and those are searched for less. Cut off between two lines, it is refused.
+- Two runs are in one input, and a piece is missing from the middle of the first one, behind its first line. It has to take all of the failure with it except an end of the last thing that cargo said, such as `s failed:`. That end then stands where the messages of the build are, and those are searched for less. If the beginning of the input is missing instead, it is refused.
 
-`pipefail` helps with the first two, if cargo itself ends with an error, and not with the others.
+`pipefail` helps with the first two, if cargo itself ends with an error, and not with the others. For two runs, the shell knows only how the second one ended.
 
-The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run, except where the table above lets it through. They also put each failed run before a good one, without its first lines or without a block of up to five, because the first gate lets most words through before cargo's line `Finished`. Each rule of the two gates has an input of its own. Only the first two ways above may then be told as passed, and no failure may be told of another binary.
+The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run, except where the table above lets it through. They also put each failed run before a good one, because the first gate lets most words through before cargo's line `Finished`: cut off at the start at every byte, without a block of up to five lines, and with a hole that ends at every byte. Each rule of the gates has an input of its own. Only the ways above may then be told as passed, and no failure may be told of another binary.
 
 ### The answer as text
 

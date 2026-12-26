@@ -155,7 +155,7 @@ enum Next {
 
 /// What cargo can say first before tests. It puts the end of the verb in column 12. A run never began with
 /// `note: `, but one that failed can hold such a line.
-const FIRST: [&str; 13] = [
+const FIRST: [&str; 14] = [
     "    Blocking ",
     "   Compiling ",
     "       Dirty ",
@@ -169,6 +169,8 @@ const FIRST: [&str; 13] = [
     "      Timing ",
     "    Updating ",
     "warning: ",
+    // Rustup, if it first has to install the toolchain.
+    "info: syncing channel updates for ",
 ];
 
 /// The gate at the start. If the beginning was cut off, the rest of a line about a failure can stand there, too

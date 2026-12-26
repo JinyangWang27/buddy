@@ -629,6 +629,7 @@ fn the_input_begins_as_the_output_of_cargo() {
         "      Timing report saved to /work/x/target/cargo-timings/cargo-timing.html",
         "    Updating git repository `file:///work/x`",
         "warning: unused variable: `failed`",
+        "info: syncing channel updates for nightly-aarch64-apple-darwin",
         "running 2 tests",
     ] {
         assert_eq!(first(line), Ok(()), "{line}");
@@ -649,7 +650,7 @@ fn the_input_begins_as_the_output_of_cargo() {
         "running",
         "test a ... ok",
         "+ cargo test",
-        "info: syncing channel updates",
+        "info: x",
     ] {
         assert_eq!(first(line), Err((Why::Start, line.to_owned())), "{line}");
     }
