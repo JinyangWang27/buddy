@@ -4700,7 +4700,8 @@ fn the_first_branch_in_an_empty_repository_belongs_to_no_device() {
     assert_eq!(names, "README.md");
     let text = world.on_remote(&["show", "main:README.md"], b"");
     assert!(text.contains("written by [Buddy]") && text.contains("`device/<ID>`"));
-    assert!(!text.contains(&a.id()) && !text.contains(&a.id()[..4]));
+    // Not the bare beginning of the ID: four hex digits such as "defa" stand in ordinary words of the text.
+    assert!(!text.contains(&a.id()) && !text.contains(&format!("device-{}", &a.id()[..4])));
     let format = "--format=%an <%ae> %at %cn <%ce> %ct [%P] %B";
     let who = "Buddy <buddy@localhost> 946684800";
     let commit = world.on_remote(&["log", format, "main"], b"");
