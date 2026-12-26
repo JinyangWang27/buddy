@@ -1,0 +1,24 @@
+1 passed, 1 failed, 1 error, 0 skipped, 18 deselected
+The names of all that failed are at the end
+FAILED test_cart.py::test_two_apples at test_cart.py:17
+    AssertionError: with tax
+    assert 6 == 7
+     +  where 6 = price(2)
+  output:
+    Captured stdout call
+    weighing two apples
+    Captured stderr call
+    the scale is old
+    Captured log call
+    WARNING  shop:test_cart.py:16 the scale is not calibrated
+  left out: 5 lines
+FAILED test_cart.py::test_needs_till (setup) at conftest.py:11
+    RuntimeError: the till is stuck
+  output:
+    Captured stdout setup
+    opening the till
+  left out: 4 lines
+All that failed:
+  FAILED test_cart.py::test_two_apples | test_cart.py::test_needs_till (setup)
+To see all of a test, run it without the pipe, as with: pytest test_cart.py::test_two_apples
+FAILED: 1 passed, 1 failed, 1 error, 0 skipped, 18 deselected. Above this: 23 lines, with the names of all and why all failed

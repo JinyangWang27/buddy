@@ -1,0 +1,43 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+shop: made up for a recording
+rootdir: /work/shop
+collected 21 items / 18 deselected / 3 selected
+
+test_cart.py .FE                                                         [100%]
+
+==================================== ERRORS ====================================
+______________________ ERROR at setup of test_needs_till _______________________
+
+    @pytest.fixture
+    def broken_till() -> int:
+        print("opening the till")
+>       raise RuntimeError("the till is stuck")
+E       RuntimeError: the till is stuck
+
+conftest.py:11: RuntimeError
+---------------------------- Captured stdout setup -----------------------------
+opening the till
+=================================== FAILURES ===================================
+_______________________________ test_two_apples ________________________________
+
+    def test_two_apples() -> None:
+        print("weighing two apples")
+        print("the scale is old", file=sys.stderr)
+        logging.getLogger("shop").warning("the scale is not calibrated")
+>       assert price(2) == 7, "with tax"
+E       AssertionError: with tax
+E       assert 6 == 7
+E        +  where 6 = price(2)
+
+test_cart.py:17: AssertionError
+----------------------------- Captured stdout call -----------------------------
+weighing two apples
+----------------------------- Captured stderr call -----------------------------
+the scale is old
+------------------------------ Captured log call -------------------------------
+WARNING  shop:test_cart.py:16 the scale is not calibrated
+=========================== short test summary info ============================
+FAILED test_cart.py::test_two_apples - AssertionError: with tax
+ERROR test_cart.py::test_needs_till - RuntimeError: the till is stuck
+============= 1 failed, 1 passed, 18 deselected, 1 error in 0.01s ==============

@@ -260,6 +260,14 @@ cargo test --no-fail-fast 2>&1 | buddy run test-failures
 
 [Skills](skills.md#first-skill--test-failures) has the format, the limits and what it does not understand. Tried on macOS with zsh 5.9 and bash 3.2, and by an agent in Claude Code.
 
+**For Python**, the same command reads the output of pytest:
+
+```sh
+pytest 2>&1 | buddy run test-failures
+```
+
+Use it without `-x`, `-s`, `-qq` and `-rA`. With a plugin that adds a section to the output, such as pytest-cov, a run without failures gets no answer (exit code 2), and failures are read. [Skills](skills.md#the-output-of-pytest) says which options are read. This format is not measured with an agent.
+
 ## A command for your agent
 
 If a repository has a [recipe](skills.md#recipes-in-the-terminal) and you have learned it, an agent needs one short command, without a pipe and without a shell variable:
@@ -283,6 +291,7 @@ buddy run unit-tests
 3. Tell the agent in its instructions, for example: "Run the tests with `buddy run unit-tests`. Exit code 0 means that all passed, 1 that something failed, and anything else that there is no result: read stderr. The answer is short already, so read all of it, without `tail` or `head`."
 
 - **The last sentence is there because** 2 of 5 agents [cut the answer with `tail`](skills.md#recipe-against-pipe) in a trial without it, and lost the list of names at the top. Whether the sentence helps was not tried.
+- For Python, the command can be `["uv", "run", "pytest"]` or `["./.venv/bin/pytest"]`. [Others are refused](skills.md#what-an-approval-is).
 - The [exit codes](skills.md#what-a-run-does) are there without `pipefail`, and 0 also needs the exit code 0 of the command itself.
 - **Allowing `buddy run` for good in your agent allows every recipe you have learned or will learn**, wherever it is called, and the environment the agent gives it. Allow the whole command with its name instead, such as `Bash(buddy run unit-tests)` in Claude Code. In [10 trials](skills.md#recipe-against-pipe) that rule was enough for the tests.
 - **Its time limit is 10 minutes** if the definition names none. A host can have a shorter one for a command.

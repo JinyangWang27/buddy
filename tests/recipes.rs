@@ -1055,6 +1055,71 @@ fn good_news_needs_the_reducer_and_the_exit_code() {
     }
 }
 
+/// The same for pytest, which has a meaning of its own for each exit code.
+#[test]
+fn a_recipe_reads_pytest_and_its_exit_codes() {
+    let world = World::new();
+    let shop = world.shop();
+    world.learn(&shop);
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/pytest_output");
+    for (says, code, expected, reason) in [
+        ("pass", 0, 0, ""),
+        ("failures", 1, 1, ""),
+        ("not_collected", 2, 1, ""),
+        ("interrupted_after_a_failure", 2, 1, ""),
+        ("segfault", 139, 1, ""),
+        ("pass", 1, 2, "the command ended with the exit code 1."),
+        ("pass", 5, 2, "the command ended with the exit code 5."),
+        ("failures", 0, 2, "the command ended with the exit code 0."),
+        (
+            "failures",
+            4,
+            2,
+            "that exit code means that pytest did not understand its arguments",
+        ),
+        (
+            "failures",
+            5,
+            2,
+            "that exit code means that pytest found no test",
+        ),
+        (
+            "nothing_collected",
+            5,
+            2,
+            "no test ran. The program of unit-tests ended with the exit code 5",
+        ),
+        (
+            "interrupted",
+            2,
+            2,
+            "was stopped before its end: KeyboardInterrupt",
+        ),
+        ("internal_error", 3, 2, "had an error of its own"),
+        (
+            "late_exit_code",
+            7,
+            2,
+            "the section `a section of a plugin`",
+        ),
+    ] {
+        let text = fs::read_to_string(folder.join(format!("{says}.txt"))).unwrap();
+        world.says(&shop, &text, code);
+        let (ended, out, errors) = world.run(&shop);
+        assert_eq!(
+            (ended, out.is_empty()),
+            (expected, expected == 2),
+            "{says} {code}: {errors}"
+        );
+        assert!(errors.contains(reason), "{says} {code}: {errors}");
+        assert!(!errors.contains("PIPESTATUS"), "{errors}");
+        if expected == 1 {
+            let told = fs::read_to_string(folder.join(format!("{says}.out"))).unwrap();
+            assert_eq!(out, told, "{says}");
+        }
+    }
+}
+
 /// Starts a program that ignores SIGTERM and keeps the output open.
 const STUBBORN: &str = r#"/bin/sh -c 'trap "" TERM; echo $$ > stubborn; exec /bin/sleep 60' &
 until [ -s stubborn ]; do /bin/sleep 0.01; done"#;

@@ -20,6 +20,7 @@ BUDDY = HERE.parents[1] / "target/debug/buddy"
 PYTHON = "3.13"
 NEWEST = "9.2.0"
 XDIST = "3.9.0"
+TWICE = {"TWICE": "1"}
 
 # The name of the output, the project, the arguments of pytest, more variables of the environment, and the version of
 # pytest if it is not the newest.
@@ -56,6 +57,7 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("pass_xdist", "calm", ["-n", "2"], {}, NEWEST),
     ("pass_xdist_verbose", "calm", ["-n", "2", "-v"], {}, NEWEST),
     ("pass_xdist_quiet", "calm", ["-n", "2", "-q"], {}, NEWEST),
+    ("pass_ci", "calm", ["-ra"], {"CI": "true"}, NEWEST),
     ("pass_last_failed", "calm", ["--lf"], {}, NEWEST),
     # With an environment that uv makes for the project.
     ("pass_uv", "managed", [], {}, "of the project"),
@@ -92,6 +94,9 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("failures_seven", "shop", [], {}, "7.4.4"),
     ("failures_xdist", "shop", ["-n", "2"], {}, NEWEST),
     ("failures_xdist_verbose", "shop", ["-n", "2", "-v"], {}, NEWEST),
+    ("failures_few", "shop", ["test_cart.py", "-k", "adds or two_apples or needs_till"], {}, NEWEST),
+    # The second of two runs.
+    ("failures_last_failed", "small", ["--lf"], TWICE, NEWEST),
     ("first_only", "shop", ["-x"], {}, NEWEST),
     ("first_two", "shop", ["--maxfail=2"], {}, NEWEST),
     ("many", "many", [], {}, NEWEST),
@@ -116,8 +121,19 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
 
 def environment(more: dict[str, str]) -> dict[str, str]:
     """The environment without anything that changes what pytest writes."""
-    names = ("PYTEST", "PY_COLORS", "PYTHON", "FORCE_COLOR", "NO_COLOR", "TERM", "CI", "BUILD_NUMBER", "COLUMNS", "VIRTUAL")
-    kept = {k: v for k, v in os.environ.items() if not k.startswith(names)}
+    names = (
+        "PYTEST",
+        "PY_COLORS",
+        "PYTHON",
+        "FORCE_COLOR",
+        "NO_COLOR",
+        "TERM",
+        "CI",
+        "BUILD_NUMBER",
+        "COLUMNS",
+        "VIRTUAL",
+    )
+    kept = {k: v for k, v in os.environ.items() if not k.startswith((*names, "VIRTUAL"))}
     return {**kept, "PYTHONDONTWRITEBYTECODE": "1", "UV_OFFLINE": "1", **more}
 
 
@@ -148,16 +164,17 @@ def record(names: list[str]) -> None:
             command += ["python", "-m", "pytest", *arguments]
             if version == "of the project":
                 command = ["uv", "run", "--python", PYTHON, "pytest", *arguments]
-            done = subprocess.run(
-                command,
-                check=False,
-                cwd=folder / project,
-                env=environment(more),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                timeout=120,
-            )
+            for _ in range(2 if more is TWICE else 1):
+                done = subprocess.run(
+                    command,
+                    check=False,
+                    cwd=folder / project,
+                    env=environment(more),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    timeout=120,
+                )
             (HERE / f"{case}.txt").write_bytes(without_paths(done.stdout, folder))
             (HERE / f"{case}.code").write_text(f"{done.returncode}\n")
             print(f"{case}: pytest ended with {done.returncode}")

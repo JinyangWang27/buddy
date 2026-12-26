@@ -17,7 +17,7 @@ A Buddy should do work for the main agent. The first aim was to save tokens. Sin
 
 ## Decision
 
-- **The first skill reads `cargo test`.** Buddy's own repository gives a real suite to measure on, and fixtures are at hand. `pytest` is the second format. A measurement holds only for its format.
+- **The first skill reads `cargo test`.** Buddy's own repository gives a real suite to measure on, and fixtures are at hand. `pytest` is the second format, and [implemented](../skills.md#the-output-of-pytest) as a part of the same skill. A measurement holds only for its format.
 - **Nothing is active by being present.** The user teaches each skill with `buddy learn`.
 - **Learning travels, permission does not.** Each device confirms a skill before it runs or is offered to an agent, also a bundled one that arrived by sync.
 - **A recipe is a fixed command and a bundled reducer for its output.** An approval holds for the exact definition, one repository and one device. It is never given for all repositories at once, because an agent could then run code the user never looked at.

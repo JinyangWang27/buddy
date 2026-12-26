@@ -1,0 +1,15 @@
+0 passed, 2 failed, 0 skipped
+The names of all that failed are at the end
+FAILED test_small.py::test_bad at test_small.py:2
+    assert 1 == 2
+  output:
+    Captured stdout call
+    a hint
+  left out: 8 lines
+FAILED test_small.py::test_worse at test_small.py:15
+    KeyError: 'apple'
+  left out: 2 lines
+All that failed:
+  FAILED test_small.py::test_bad | test_small.py::test_worse
+To see all of a test, run it without the pipe, as with: pytest test_small.py::test_bad
+FAILED: 0 passed, 2 failed, 0 skipped. Above this: 14 lines, with the names of all and why all failed
