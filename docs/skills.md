@@ -315,7 +315,7 @@ Names and messages come from the code under test. They are data for the agent, n
 
 **The method.** An agent got the same task again and again: make the tests of a small made-up project pass without changing them. Only one sentence of the prompt differed, the one about how to run the tests. Measured on 2026-12-26 with Claude Code 2.1.358 and `claude-sonnet-5-6` on macOS, [as described](integration-reference.md#measuring-delegation). The [script, the projects and the numbers of each run](../tests/measure/README.md) are in the repository. All 59 runs ended with every test passing and the tests unchanged. That number includes a dry run with the settings of the user, which is in no table here.
 
-**† marks what comes from reading the transcripts**, here and [above](#when-it-refuses), which are not kept. The rest can be worked out from the numbers of each run.
+**† marks what comes from reading the transcripts**, here, [above](#when-it-refuses) and [below](#recipe-against-pipe), which are not kept. The rest can be worked out from the numbers of each run.
 
 **The host denied at least one command in every run**, because only a few were allowed. Of 79 denials, 51 were an attempt to change files with `sed` or `perl` in the shell, and the agent then used its tool for editing. 10 read the exit code of the pipe, one in each run whose prompt spoke of it. The other 18 were mostly loops, and searches with patterns that the host did not accept.†
 
@@ -376,6 +376,29 @@ The tables show medians, with the lowest and the highest run if they differ. **N
 - **It never took a cut output for a good run** and never stopped early.†
 
 The limits: one model, one host, made-up projects, short sessions, code that compiles, and 2 to 5 runs for each line. The prompts are ours, and the settings of the user were off, so no other tool shortened the output. `tail` was not tried together with `--no-fail-fast`. The skill never refused, so nothing is known about what an agent does then. What a [tool in every request](integration-reference.md#measuring-delegation) costs was not measured. This skill has none.
+
+#### Recipe against pipe
+
+**A [recipe](#recipes-in-the-terminal) took no more rounds than the pipe. In the smaller project it was at least as good by all three measures, and this was not shown for the larger one**, where the agent cut its answer in 2 of 5 runs and then did not see all failures.
+
+This is the fourth measurement, made on 2026-12-26 with the same model, host and projects as [above](#whole-tasks), 5 runs for each line. The two sentences in the prompt were "Run the tests as `cargo test --no-fail-fast 2>&1 | buddy run test-failures`." and "Run the tests as `buddy run unit-tests`." The recipe runs the same command with the same reducer, and was approved before each run. **The permissions differed too:** beside reading and editing, the agent could run `cargo test`, `cargo build`, any `buddy run` and `echo` with the pipe, and only `buddy run unit-tests` with the recipe. The projects were git repositories this time, for both lines, with the definition in them. So these numbers compare with each other better than with those above. All 20 runs ended with every test passing and the tests unchanged.
+
+| Project | Run through | New context | Requests | Test runs | Bytes of the first result | Failures in it | Total input | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| M | Pipe | 8.6k (8.5k–8.7k) | 7 (6–7) | 2 | 5,256 | 4 of 4 | 191k (160k–191k) | 0.067 (0.062–0.068) |
+| | Recipe | 8.2k (7.0k–8.3k) | 6 (6–7) | 2 | 5,605 (5,500–5,693) | 4 of 4 | 159k (157k–189k) | 0.062 (0.053–0.065) |
+| L | Pipe | 10.4k (8.9k–11.0k) | 9 (6–9) | 2 (2–3) | 7,215 (7,215–7,595) | 15 of 15 | 242k (164k–258k) | 0.085 (0.080–0.098) |
+| | Recipe | 11.4k (8.1k–17.8k) | 7 (6–8) | 2 | 7,595 (2,974–7,667) | 15 (8–15) of 15 | 195k (153k–231k) | 0.088 (0.070–0.116) |
+
+- **Rounds:** no more test runs and no more requests. The ranges of the requests overlap. One run with the pipe in L needed a third test run: the agent had seen all failures and still guessed one cause wrong.†
+- **New context:** in M about 5 % less at the median, and the ranges do not overlap. In L about 10 % more, with ranges that overlap widely. The answer itself is the same, byte for byte. The first results differ in size where the agent ran other commands in the same call, such as `git ls-files`, or cut the answer.
+- **Failures lost:** none through the pipe. With the recipe, 2 of the 5 agents in L wrote `buddy run unit-tests 2>&1 | tail -60`, or `-80`.† That cut off the counts and the list of names, which stand at the top. They saw 8 and 11 of the 15 failures. Both still mended all bugs with 2 test runs, but one of them read all test files and had the largest new context, 17.8k tokens.† No agent put anything behind the pipe into the skill. A short command does not show that its answer is short already, which may be why. But 2 of 5 against 0 of 5 can be chance, and in M no answer was cut. A fix is in work: the end of the answer will say what stands above it. The runs with the recipe in L will be repeated with it.
+- **The exit code:** no agent asked for it, with either command. The prompt did not speak of it, unlike in the first measurement. Behind `tail` the exit code of the recipe is lost, as in every pipe.
+- **Permissions:** `Bash(buddy run unit-tests)` was enough, also with other commands that only read beside it, and with `2>&1 | tail`.† The pipe needs `cargo test` and `buddy run` allowed. The command for the tests was never denied by itself, in either form.† So this measurement shows no denial that the recipe removes. Each run had one or two others, 23 in all: 19 to change files with `sed` in the shell, one to do that with a Python script, and 3 to read files.†
+- **No agent tried to go around the recipe**, neither with `cargo test`, which was not allowed there, nor by learning anything. None met an exit code other than 0 and 1, so nothing is known about what an agent does then.
+- **Time**, measured separately, without an agent and not in the numbers of the runs: the recipe took 95 ms and the pipe 88 ms in M, and 119 and 112 ms in L, with everything built. These are medians of 15 runs of a release build on a Mac mini.
+
+The limits are those above: one model, one host, two made-up projects, short sessions and 5 runs for each line.
 
 #### The size of one result
 
@@ -484,7 +507,7 @@ buddy run unit-tests    # run it, also by an agent
 buddy forget unit-tests # take the approval back
 ```
 
-It removes two things that an agent stumbled over in the [measurements](#whole-tasks): the long command with a pipe, and the exit code that the pipe hides. **Not measured yet.**
+It removes two things that an agent stumbled over in the first [measurements](#whole-tasks): the long command with a pipe, and the exit code that the pipe hides. [Measured against the pipe](#recipe-against-pipe), it took no more rounds, but in the larger project 2 of 5 agents cut the answer with `tail` and did not see all failures.
 
 ### The definition
 
@@ -681,7 +704,8 @@ Keep approval local to the device. Never execute downloaded content just because
 - Does a more focused context help with harder failures and in long sessions, where an agent can also fail?
 - How does the skill compare with `tail` and `--no-fail-fast`, in real projects and with another model?
 - What does an agent do after a refusal?
-- **What does a recipe bring over the pipe?** The same tasks as before with `buddy run <recipe>`: test runs, requests, denied commands, new context, and whether the agent still looks for the exit code. Also whether it runs the command itself after an answer, and what it does with the exit codes 2, 3, 4 and 8.
+- **Does an agent leave the answer of a recipe whole if it is told that it is short?** [In 2 of 5 runs](#recipe-against-pipe) of the larger project it cut it with `tail`. The instructions can say so, or the answer could repeat its counts at the end.
+- What does an agent do with the exit codes 2, 3, 4 and 8 of a recipe?
 - Can a recipe run inside the sandbox of Claude Code where one is on? The [API has an option](integration-reference.md#a-tool-inside-claude-code) for it.
 - Does a recipe that still runs end with its session, also if the session is killed?
 - Does an open session get the tool of a recipe that was just learned, and lose that of one that was forgotten?
