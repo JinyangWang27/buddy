@@ -134,20 +134,6 @@ fn holds_no_trace(text: &str) -> bool {
         })
         .sum();
     let results = count(&|line| line.starts_with("test ") && line.contains(" ... "));
-    let is_trace = |line: &str| {
-        let line = line.to_lowercase();
-        let words = [
-            "fail",
-            "error:",
-            "error[",
-            "panicked",
-            "caused by",
-            "signal:",
-            "exit",
-            "abort",
-        ];
-        words.iter().any(|word| line.contains(word))
-    };
     let last = text.lines().rfind(|line| !line.is_empty());
     text.ends_with('\n')
         && last.is_some_and(|line| is_summary(line) || line.starts_with("all doctests ran in "))
@@ -155,6 +141,49 @@ fn holds_no_trace(text: &str) -> bool {
         && headers + commands + doctests <= summaries
         && announced == results
         && !text.lines().any(|line| !is_summary(line) && is_trace(line))
+}
+
+/// Whether a line tells of a failure, by a wider choice of words than that of the gates.
+fn is_trace(line: &str) -> bool {
+    let line = line.to_lowercase();
+    let words = [
+        "fail",
+        "error:",
+        "error[",
+        "panicked",
+        "caused by",
+        "signal:",
+        "exit",
+        "abort",
+    ];
+    words.iter().any(|word| line.contains(word))
+}
+
+/// The messages of a build may hold most words of failure. So a run that failed must not pass for them, also
+/// if its start or some of its lines are missing.
+#[test]
+fn a_failed_run_before_a_good_one_is_never_taken_for_its_build() {
+    const BLOCK: usize = 5;
+    let good = fixtures(true).into_iter().find(|(name, _)| name == "pass");
+    let good = good.map_or_else(String::new, |(_, text)| text);
+    try_all("earlier runs", &fixtures(false), |_, text| {
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
+        let (mut tried, mut wrong) = (0, Vec::new());
+        let mut check = |rest: &str, what: &dyn Fn() -> String| {
+            tried += 1;
+            if is_good(format!("{rest}{good}").as_bytes()) && rest.lines().any(is_trace) {
+                wrong.push(what());
+            }
+        };
+        for from in 0..lines.len() {
+            check(&lines[from..].concat(), &|| format!("from line {from}"));
+            for to in from + 1..=lines.len().min(from + BLOCK) {
+                let rest = [&lines[..from], &lines[to..]].concat().concat();
+                check(&rest, &|| format!("without {:?}", &lines[from..to]));
+            }
+        }
+        (tried, wrong)
+    });
 }
 
 #[test]
@@ -204,6 +233,7 @@ fn may_hold(marker: &str, line: &str, at: usize, is_build: bool) -> bool {
         // error of the build stands at the start of its line, and the lines of a run have no place here.
         let small = line.to_lowercase();
         let words = [
+            "panicked at",
             "to rerun pass",
             "could not compile",
             "exit successfully",
@@ -453,6 +483,7 @@ fn the_first_gate_finds_each_trace() {
         assert_eq!(why(&reason), Err(Why::Odd), "{marker}");
     }
     for marker in [
+        "panicked at",
         "to rerun pass",
         "could not compile",
         "exit successfully",

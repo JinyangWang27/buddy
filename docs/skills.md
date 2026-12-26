@@ -59,7 +59,7 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 | What a doctest belongs to, such as `Foo<T>::get` | Every piece | It can be any text, so nothing is let through |
 | The reason of an ignored test | `error:`, `error[`, `to rerun pass`, `signal:`, `caused by` | Cargo's own lines hold one of them. A result of another test that got into it is missing in the numbers. |
 | The header of a binary, if neither of its paths has a space | `error:`, `error[`, `signal:`, `failed:`, `failures:` | Every line about a failure has spaces |
-| Everything before cargo's line `Finished` | A line that begins with `error`, and `to rerun pass`, `could not compile`, `exit successfully`, `target failed:`, `targets failed:`, `... failed`, `test result:` | No test has run yet. An earlier run in the same input is known by these pieces, and the second gate refuses its lines there. |
+| Everything before cargo's line `Finished` | A line that begins with `error`, and `panicked at`, `to rerun pass`, `could not compile`, `exit successfully`, `target failed:`, `targets failed:`, `... failed`, `test result:` | No test has run yet. An earlier run in the same input is known by these pieces, and the second gate refuses its lines there. |
 
 **Some good runs still get no answer**, and stderr says what is in the way:
 
@@ -106,7 +106,7 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 
 `pipefail` helps with the first two, if cargo itself ends with an error, and not with the last.
 
-The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run, except where the table above lets it through. Each rule of the two gates also has an input of its own. Only the first two ways above may then be told as passed, and no failure may be told of another binary.
+The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run, except where the table above lets it through. They also put each failed run before a good one, without its first lines or without a block of up to five, because the first gate lets most words through before cargo's line `Finished`. Each rule of the two gates has an input of its own. Only the first two ways above may then be told as passed, and no failure may be told of another binary.
 
 ### The answer as text
 

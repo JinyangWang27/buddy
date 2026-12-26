@@ -30,7 +30,8 @@ const IN_REASONS: [&str; 5] = ["error:", "error[", "to rerun pass", "signal:", "
 
 /// What is searched before cargo says that the build is finished. Warnings quote any code there, and no test
 /// has run yet. An error of the build is also at the start of its line.
-const IN_BUILD: [&str; 7] = [
+const IN_BUILD: [&str; 8] = [
+    "panicked at",
     "to rerun pass",
     "could not compile",
     "exit successfully",
