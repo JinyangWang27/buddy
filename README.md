@@ -20,17 +20,53 @@ Buddy is a triage tool for people who run several coding agents at once, and it 
 
 ## Install
 
-You need macOS or Linux ([Windows is not supported yet](#platforms)), Rust 1.97 or later, a truecolor terminal, and Claude Code or Codex.
+You need macOS or Linux ([Windows is not supported yet](#platforms)), a truecolor terminal, and Claude Code or Codex.
 
-**1. Install the program.**
+**1. Install the program**, in one of these ways. The command is `buddy`, whichever you take.
+
+**With Rust** 1.97 or later. The package is called `buddy-cli`.
 
 ```sh
 cargo install buddy-cli
 ```
 
-The package is called `buddy-cli`, the command is `buddy`. For the newest commit in place of the release, use `cargo install --git https://github.com/JinyangWang27/buddy`, or `cargo install --path .` from a checkout.
+For the newest commit in place of the release, use `cargo install --git https://github.com/JinyangWang27/buddy`, or `cargo install --path .` from a checkout.
 
-*Check:* `buddy --version` prints `buddy 0.1.0`. If the command is not found, add `~/.cargo/bin` to your `PATH`. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
+**Without Rust**, from version 0.2.0 on: download the program, check that it arrived whole, and move it to `/usr/local/bin`. That needs an administrator's password. On macOS, with Apple silicon or Intel:
+
+<!-- x-release-please-start-version -->
+
+```sh
+version=0.2.0
+target=$(uname -m | sed s/arm64/aarch64/)-apple-darwin
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
+shasum -a 256 -c "buddy-$version-$target.tar.gz.sha256" &&
+    tar -xzf "buddy-$version-$target.tar.gz" &&
+    sudo mkdir -p /usr/local/bin &&
+    sudo install "buddy-$version-$target/buddy" /usr/local/bin/
+```
+
+On Linux, with x86-64 or 64-bit ARM:
+
+```sh
+version=0.2.0
+target=$(uname -m)-unknown-linux-musl
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
+sha256sum -c "buddy-$version-$target.tar.gz.sha256" &&
+    tar -xzf "buddy-$version-$target.tar.gz" &&
+    sudo mkdir -p /usr/local/bin &&
+    sudo install "buddy-$version-$target/buddy" /usr/local/bin/
+```
+
+<!-- x-release-please-end -->
+
+The program is not notarized by Apple. That does not matter for a file that `curl` downloaded. A browser marks what it downloads as quarantined, and macOS may then refuse to start the program. `xattr -d com.apple.quarantine` and the path of the program takes the mark off. This was not tried yet.
+
+**With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall)**, if you have it: `cargo binstall buddy-cli` downloads the same archive. Also from 0.2.0 on, and not tried yet.
+
+*Check:* `buddy --version` prints `buddy` and the version. If the command is not found, add `~/.cargo/bin`, or `/usr/local/bin`, to your `PATH`. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
 
 **2. Connect your agents**, one or both.
 
