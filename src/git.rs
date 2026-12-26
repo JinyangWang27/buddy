@@ -688,6 +688,18 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(10));
     }
 
+    /// macOS tells of a stopped command as of one that ended.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_is_stopped_has_not_ended() {
+        let start = Instant::now();
+        let error = shell("kill -STOP $$", b"", Duration::from_millis(200)).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::TimedOut, "{error}");
+        let script = "(/bin/sleep 0.2; kill -CONT $$) & kill -STOP $$; echo on";
+        assert_eq!(shell(script, b"", LOCAL).unwrap(), b"on\n");
+        assert!(start.elapsed() < Duration::from_secs(10));
+    }
+
     #[cfg(unix)]
     #[test]
     fn long_input_and_a_stderr_that_stays_open_do_not_hold_it_up() {

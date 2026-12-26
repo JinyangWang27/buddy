@@ -2,7 +2,9 @@
 
 use std::io;
 use std::process::Child;
+#[cfg(unix)]
 use std::thread;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 /// How long killed processes may take to vanish. Usually milliseconds, and longer on a busy machine.
@@ -21,15 +23,17 @@ pub enum End {
 }
 
 /// How a child ended, if it did. It is not collected yet, so its ID cannot pass to another process.
+///
+/// One that is only stopped has not ended. macOS reports it all the same, although only ended ones are asked for.
 #[cfg(unix)]
 pub fn end_of(child: &mut Child) -> io::Result<Option<End>> {
     use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
     let id = Pid::from_child(child);
     let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
     let status = rustix::io::retry_on_intr(|| waitid(WaitId::Pid(id), options))?;
-    Ok(status.map(|status| match status.exit_status() {
-        Some(code) => End::Code(code),
-        None => End::Signal(status.terminating_signal().unwrap_or_default()),
+    Ok(status.and_then(|status| {
+        let code = status.exit_status().map(End::Code);
+        code.or_else(|| status.terminating_signal().map(End::Signal))
     }))
 }
 
@@ -48,11 +52,14 @@ pub fn stop(child: &mut Child, is_apart: bool) {
     let id = Pid::from_child(child);
     if matches!(end_of(child), Ok(None)) {
         // Asked first, a program can remove its lock files.
-        let _ = if is_apart {
-            kill_process_group(id, Signal::TERM)
-        } else {
-            kill_process(id, Signal::TERM)
-        };
+        // One that is stopped only hears it when it goes on.
+        for signal in [Signal::TERM, Signal::CONT] {
+            let _ = if is_apart {
+                kill_process_group(id, signal)
+            } else {
+                kill_process(id, signal)
+            };
+        }
         let moment = Instant::now() + CLEAN_UP;
         while matches!(end_of(child), Ok(None)) && Instant::now() < moment {
             thread::sleep(Duration::from_millis(5));
@@ -79,25 +86,88 @@ pub fn stop(child: &mut Child, _is_apart: bool) {
 }
 
 #[cfg(unix)]
-pub use joined::{Limits, Outcome, run_joined};
+pub use joined::{Limits, Outcome, Start, exec_if_apart, run_joined};
 
 /// Runs a command whose stdout and stderr are one pipe. Only for Unix, where a group holds all that the command
 /// started, so that all of it can be ended.
+///
+/// The command gets a session of its own, without a terminal. In that of Buddy, it could ask something at
+/// `/dev/tty`, and the system would stop it there for ever, because it is in the background. Now such a question
+/// fails at once. Only the process itself can move to a session, so this binary is started a second time, moves,
+/// and becomes the program.
 #[cfg(unix)]
 mod joined {
-    use std::io::{self, Read};
+    use std::env;
+    use std::io::{self, PipeReader, Read};
     use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::path::Path;
+    use std::process::{self, Child, Command, Stdio};
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
     use std::time::{Duration, Instant};
 
     use super::{End, end_of, stop};
+    use crate::background::leave_terminal;
 
+    /// The name under which this binary is started to become a program. It is no command of `buddy`: whoever
+    /// allowed an agent all of those did not allow it to start anything.
+    const APART: &str = "buddy-apart";
     const LOOK: Duration = Duration::from_millis(5);
     /// How long the output may stay open after the command itself has ended, because something that it started
     /// holds it. All that the command wrote is in the pipe by then.
     const LEFT_OPEN: Duration = Duration::from_secs(2);
+
+    pub struct Start<'a> {
+        /// An absolute path.
+        pub program: &'a Path,
+        pub arguments: &'a [String],
+        pub folder: &'a Path,
+    }
+
+    /// If this process was started as the command of a recipe, becomes that and never returns.
+    pub fn exec_if_apart() {
+        let mut arguments = env::args_os();
+        if arguments.next().is_none_or(|name| name != APART) {
+            return;
+        }
+        // Stdin is a pipe to Buddy. This copy of it closes when the program takes over. Anything written to it says
+        // why that did not happen.
+        let Ok(report) = rustix::io::fcntl_dupfd_cloexec(io::stdin(), 3) else {
+            process::exit(1);
+        };
+        let error = match arguments.next() {
+            Some(program) if leave_terminal() => {
+                let mut command = Command::new(program);
+                command.args(arguments).stdin(Stdio::null()).exec()
+            }
+            _ => io::Error::other("it could not leave the terminal"),
+        };
+        let _ = rustix::io::write(&report, error.to_string().as_bytes());
+        process::exit(1);
+    }
+
+    /// Starts the program in a session of its own, which is also a group. Returns once it runs.
+    fn start(start: &Start) -> io::Result<(Child, PipeReader)> {
+        let (reader, writer) = io::pipe()?;
+        let (mut report, reporter) = io::pipe()?;
+        // The command holds this process's ends of the pipes, which would never close. So it goes at the end of this.
+        let mut child = Command::new(env::current_exe()?)
+            .arg0(APART)
+            .arg(start.program)
+            .args(start.arguments)
+            .current_dir(start.folder)
+            .stdin(reporter)
+            .stdout(writer.try_clone()?)
+            .stderr(writer)
+            .spawn()?;
+        let mut reason = String::new();
+        let heard = report.read_to_string(&mut reason);
+        if heard.is_err() || !reason.is_empty() {
+            stop(&mut child, true);
+            return Err(heard.err().unwrap_or_else(|| io::Error::other(reason)));
+        }
+        Ok((child, reader))
+    }
 
     pub struct Limits {
         pub patience: Duration,
@@ -128,20 +198,12 @@ mod joined {
     /// `asked` tells the signal with which somebody wants this to end. It is asked again and again. Fails only
     /// if the command could not be started or watched.
     pub fn run_joined(
-        mut command: Command,
+        command: &Start,
         limits: &Limits,
         asked: impl Fn() -> Option<i32>,
     ) -> io::Result<Joined> {
         let deadline = Instant::now() + limits.patience;
-        let (mut reader, writer) = io::pipe()?;
-        let mut child = command
-            .stdin(Stdio::null())
-            .stdout(writer.try_clone()?)
-            .stderr(writer)
-            .process_group(0)
-            .spawn()?;
-        // It holds this process's ends of the pipe, which would never close.
-        drop(command);
+        let (mut child, mut reader) = start(command)?;
         let heard = Arc::new(Mutex::new(Heard::default()));
         let shared = Arc::clone(&heard);
         let longest = usize::try_from(limits.longest).unwrap_or(usize::MAX);

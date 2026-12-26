@@ -856,6 +856,83 @@ fn a_signal_ends_the_program_first() {
     }
 }
 
+/// macOS tells of a stopped program as of one that ended.
+#[test]
+fn a_program_that_is_stopped_has_not_ended() {
+    let world = World::new();
+    let shop = world.shop();
+    let script = "#!/bin/sh\necho $$ > own\nkill -STOP $$\n/bin/cat says\n";
+    write_script(&shop.join("tool"), script);
+    let limited = definition("unit-tests", &["./tool"]).replace("60", "1");
+    world.define(&shop, "unit-tests", &limited);
+    world.learn(&shop);
+    let own = shop.join("own");
+    let is_gone = || !is_running(&fs::read_to_string(&own).unwrap());
+    let start = Instant::now();
+    let (code, out, errors) = world.run(&shop);
+    assert_eq!((code, out.as_str()), (8, ""), "{errors}");
+    assert!(is_gone() && start.elapsed() < LIMIT);
+
+    // A signal does not wait for the limit.
+    world.define(&shop, "unit-tests", &definition("unit-tests", &["./tool"]));
+    world.learn(&shop);
+    let started = || {
+        fs::remove_file(&own).unwrap();
+        let child = world.start(&shop);
+        wait_until("the program", || {
+            fs::read(&own).is_ok_and(|id| !id.is_empty())
+        });
+        thread::sleep(Duration::from_millis(200));
+        child
+    };
+    let child = started();
+    let start = Instant::now();
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    let (code, _, errors) = said(&child.wait_with_output().unwrap());
+    assert_eq!(code, 143, "{errors}");
+    assert!(is_gone() && start.elapsed() < Duration::from_secs(1));
+
+    // One that goes on is as good as any other.
+    let child = started();
+    let id = fs::read_to_string(&own).unwrap();
+    let id = Pid::from_raw(id.trim().parse().unwrap()).unwrap();
+    kill_process(id, Signal::CONT).unwrap();
+    let output = said(&child.wait_with_output().unwrap());
+    assert_eq!(output, (0, recorded("pass.out"), String::new()));
+}
+
+/// A program that asks something fails at once, also if somebody sits at the terminal in which Buddy runs.
+#[test]
+fn a_program_has_no_terminal_to_ask_in() {
+    let world = World::new();
+    let shop = world.shop();
+    let script = "#!/bin/sh\nif { read -r answer < /dev/tty; } 2> /dev/null; then echo \"$answer\"; else echo none; \
+                  fi > asked\nif read -r line; then echo \"$line\"; else echo none; fi >> asked\n/bin/cat says\n";
+    write_script(&shop.join("tool"), script);
+    world.learn(&shop);
+    let (code, shown) = world.ask(&shop, &["run", "unit-tests"], "");
+    assert!(code == 0 && shown.contains("4 passed, 0 failed"), "{shown}");
+    assert_eq!(
+        fs::read_to_string(shop.join("asked")).unwrap(),
+        "none\nnone\n"
+    );
+}
+
+/// The way in which Buddy starts a program is no command that an agent could be allowed by accident.
+#[test]
+fn no_command_of_buddy_starts_just_any_program() {
+    let world = World::new();
+    let shop = world.shop();
+    let tool = shop.join("tool");
+    for args in [
+        &["buddy-apart", tool.to_str().unwrap()][..],
+        &[tool.to_str().unwrap()],
+    ] {
+        assert_eq!(world.buddy(&shop, args).0, 2);
+    }
+    assert!(world.ran().is_empty());
+}
+
 /// An agent's shell can be ended without a word to what it started.
 #[test]
 fn a_program_ends_when_the_caller_is_gone() {

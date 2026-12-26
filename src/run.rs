@@ -100,7 +100,6 @@ fn answer(report: &test_failures::Report, json: bool) -> io::Result<()> {
 /// Runs a recipe and gives the answer of its reducer. The exit code of the command has to agree with it.
 #[cfg(unix)]
 fn start(id: &str, json: bool) -> Result<bool, Failure> {
-    use std::process::Command;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -108,7 +107,7 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
     use signal_hook::flag;
 
     use crate::background::{STOPPING, parent};
-    use crate::child::{End, Limits, Outcome, run_joined};
+    use crate::child::{End, Limits, Outcome, Start, run_joined};
 
     // Before anything is started, so that no signal is missed.
     let parent_before = parent();
@@ -125,15 +124,16 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
 
     let approved = recipes::approved(id)?;
     let recipe = &approved.recipe;
-    let mut command = Command::new(&approved.program);
-    command
-        .args(&recipe.command[1..])
-        .current_dir(&approved.root);
+    let command = Start {
+        program: &approved.program,
+        arguments: &recipe.command[1..],
+        folder: &approved.root,
+    };
     let limits = Limits {
         patience: recipe.patience,
         longest: LARGEST_INPUT,
     };
-    let run = run_joined(command, &limits, asked).map_err(|e| {
+    let run = run_joined(&command, &limits, asked).map_err(|e| {
         Failure::new(
             NOT_STARTED,
             format!("the program of {id} could not be started: {e}"),

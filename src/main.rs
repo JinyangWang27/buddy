@@ -326,6 +326,8 @@ fn run(skill: &run::Skill, json: bool) {
 }
 
 fn main() {
+    #[cfg(unix)]
+    child::exec_if_apart();
     match Cli::parse().command {
         Command::Watch { wish, strip } => {
             finish(
