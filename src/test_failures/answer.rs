@@ -9,7 +9,7 @@
 
 use super::{
     CAUSES, Cause, CompileError, Crash, Cut, Failure, Format, Message, Name, Outcome, Report,
-    counted,
+    Runner, counted,
 };
 
 /// Bytes of the whole answer. A character has at least one.
@@ -423,17 +423,29 @@ impl Report {
             })
         };
         let first = (0..names.len()).find(|at| is_cut(*at));
-        let command = first.map(|first| match names[first].command(self.format) {
-            Some(command) => {
-                format!("To see all of a test, run it without the pipe, as with: {command}")
-            }
-            None if self.format == Format::Pytest => {
-                "To see all of a test, run it without the pipe: pytest and its name in quotes"
-                    .into()
-            }
-            None => {
-                "To see all of a test, run it without the pipe: cargo test -- --exact and its name"
-                    .into()
+        let command = first.map(|first| {
+            let (how, tool) = match &self.runner {
+                Runner::Pipe => ("run it without the pipe", None),
+                Runner::Recipe(tool) => ("run only that one", Some(tool.as_deref())),
+            };
+            let usual = match self.format {
+                Format::Cargo => "cargo test",
+                Format::Pytest => "pytest",
+            };
+            let command = match tool {
+                // Its own command does not say what runs a test, as with a script.
+                Some(None) => None,
+                Some(Some(tool)) => names[first].command(self.format, tool),
+                None => names[first].command(self.format, usual),
+            };
+            match (command, self.format) {
+                (Some(command), _) => format!("To see all of a test, {how}, as with: {command}"),
+                (None, Format::Pytest) => {
+                    format!("To see all of a test, {how}: {usual} and its name in quotes")
+                }
+                (None, Format::Cargo) => {
+                    format!("To see all of a test, {how}: {usual} -- --exact and its name")
+                }
             }
         });
         Why {
@@ -535,19 +547,19 @@ impl Name {
     /// The command that runs only this test, or all doctests of its crate. rustdoc splits a name at its spaces, so
     /// no command runs a single doctest. The name comes from the input and somebody may copy the command into a
     /// shell, so it is only given for a name that is harmless there.
-    fn command(&self, format: Format) -> Option<String> {
+    fn command(&self, format: Format, tool: &str) -> Option<String> {
         if format == Format::Pytest {
-            return self.pytest_command();
+            return self.pytest_command(tool);
         }
         let rerun = self.rerun.as_deref();
         if rerun.is_some_and(|options| options.split(' ').any(|option| option == "--doc")) {
-            return rerun.map(|options| format!("cargo test {options}"));
+            return rerun.map(|options| format!("{tool} {options}"));
         }
         let is_harmless = |c: char| c.is_ascii_alphanumeric() || "_:".contains(c);
         let options = rerun.map_or(String::new(), |options| format!(" {options}"));
         let is_told =
             self.name.chars().all(is_harmless) && self.name.len() + options.len() <= COMMAND;
-        is_told.then(|| format!("cargo test{options} -- --exact {}", self.name))
+        is_told.then(|| format!("{tool}{options} -- --exact {}", self.name))
     }
 }
 
@@ -562,7 +574,7 @@ impl Name {
 
     /// The command that runs only this test. Its parameters can hold anything, also what a shell reads in quotes or
     /// what was shortened. Then the command runs the test with all of its parameters.
-    fn pytest_command(&self) -> Option<String> {
+    fn pytest_command(&self, tool: &str) -> Option<String> {
         let is_plain = |c: char| c.is_ascii_alphanumeric() || "_:/.-".contains(c);
         let is_harmless = |c: char| is_plain(c) || "[] ,=+@%".contains(c);
         let (test, parameters) = match self.name.find('[') {
@@ -577,9 +589,9 @@ impl Name {
             && (parameters.is_empty() || parameters.ends_with(']'))
             && self.name.len() <= COMMAND;
         Some(match parameters {
-            "" => format!("pytest {test}"),
-            _ if is_whole => format!("pytest '{}'", self.name),
-            _ => format!("pytest {test}"),
+            "" => format!("{tool} {test}"),
+            _ if is_whole => format!("{tool} '{}'", self.name),
+            _ => format!("{tool} {test}"),
         })
     }
 }

@@ -261,6 +261,13 @@ fn the_command_for_one_test_is_harmless() {
             .unwrap();
         line.split_once("without the pipe").unwrap().1.to_owned()
     };
+    // Two failures of one name have two tracebacks, and the second belongs to the second.
+    let twice = "=== test session starts ===\ncollected 1 item\n\na.py FE  [100%]\n\n=== FAILURES ===\n____ test_a ____\n\
+                 E   first\n____ test_a ____\nE   second\n=== short test summary info ===\nFAILED a.py::test_a\n\
+                 FAILED b.py::test_a\n=== 2 failed in 0.01s ===\n";
+    let answer = json(twice);
+    let message = |n: usize| answer["failures"][n]["causes"][0]["message"].clone();
+    assert_eq!([message(0), message(1)], ["first", "second"]);
     for (id, wanted) in [
         ("a.py::test_a", ", as with: pytest a.py::test_a"),
         ("a.py::test_a[1-x]", ", as with: pytest 'a.py::test_a[1-x]'"),
@@ -444,6 +451,65 @@ fn coverage_is_told_with_the_counts() {
         "FAIL Required test coverage of 90% not reached. Total coverage: 1.00%",
     );
     assert!(!text(&run).1.lines().next().unwrap().contains("coverage"));
+}
+
+/// A test can print titles as pytest writes them, and whole runs. The list at the end has the names, and each reason
+/// tells which traceback belongs to it.
+#[test]
+fn what_a_test_of_a_plugin_printed_is_not_taken_for_the_truth() {
+    let reasons = [
+        ("test_a_prints_a_title", "ValueError: the first"),
+        ("test_b_has_its_own_reason", "KeyError: 'the second'"),
+        ("test_c_runs_pytest", "ValueError: the third"),
+        ("test_d_runs_pytest_quietly", "ValueError: the fourth"),
+    ];
+    for name in ["inner", "inner_quiet", "inner_verbose_twice"] {
+        let input = recorded(&format!("{name}.txt"));
+        let answer = json(&input);
+        let failures = answer["failures"].as_array().unwrap();
+        assert_eq!(failures.len(), 4, "{name}");
+        for (failure, (test, reason)) in failures.iter().zip(reasons) {
+            assert_eq!(failure["name"], format!("test_plugin.py::{test}"), "{name}");
+            assert_eq!(failure["causes"][0]["message"], reason, "{name}");
+        }
+        // Cut right behind a run that a test printed, its last line would be the last one.
+        for (at, _) in input.match_indices(" failed in 0.0") {
+            let end = at + input[at..].find('\n').unwrap() + 1;
+            assert!(refused(&input[..end]).contains("cut off"), "{name}");
+        }
+        // If no traceback fits, only the reason in the list is told.
+        let other = input.replace("E       KeyError: 'the second'", "E       OSError: another");
+        let failure = json(&other)["failures"][1].clone();
+        assert_eq!(
+            failure["causes"][0]["message"], "KeyError: 'the second'",
+            "{name}"
+        );
+        assert_eq!(failure["causes"][0]["place"], Value::Null, "{name}");
+    }
+    // Without a list, nobody can tell a run that a test printed from the real one.
+    assert!(refused(&recorded("inner_no_list.txt")).contains("several runs"));
+    assert!(refused(&recorded("inner_quiet_twice.txt")).contains("behind the last line"));
+}
+
+/// The list has one name more than the last line counts, and all of them have a traceback.
+#[test]
+fn a_list_with_more_names_than_failures_is_refused() {
+    let run = |count: usize| {
+        let mut text = String::from(
+            "=== test session starts ===\ncollected 2 items\n\na.py FF  [100%]\n\n=== FAILURES ===\n",
+        );
+        for name in ["test_a", "test_b"] {
+            text += &format!("____ {name} ____\nE   no\n\na.py:1: E\n");
+        }
+        text +=
+            "=== short test summary info ===\nFAILED a.py::test_a - no\nFAILED a.py::test_b - no\n";
+        text + &format!("=== {count} failed in 0.01s ===\n")
+    };
+    assert_eq!(text(&run(2)).0, 1);
+    assert!(
+        refused(&run(1))
+            .contains("the last line counts 1 failure, and the list above it names more")
+    );
 }
 
 /// The interpreter died in a test, and its last words name it.

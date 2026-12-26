@@ -8,7 +8,7 @@ FAILED test_small.py::test_bad at test_small.py:2
   left out: 8 lines
 FAILED test_small.py::test_worse at test_small.py:15
     KeyError: 'apple'
-  left out: 3 lines
+  left out: 2 lines
 All that failed:
   FAILED test_small.py::test_bad | test_small.py::test_worse
 To see all of a test, run it without the pipe, as with: pytest test_small.py::test_bad

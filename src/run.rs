@@ -184,7 +184,8 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
         );
         return Err(Failure::new(NO_ANSWER, text));
     }
-    let report = report().map_err(|e| Failure::new(NO_ANSWER, format!("{e}. {ended}")))?;
+    let mut report = report().map_err(|e| Failure::new(NO_ANSWER, format!("{e}. {ended}")))?;
+    report.set_command(&recipe.command);
     if let Some(meaning) = report.is_contradicted_by(code) {
         let text = format!(
             "the output tells of a failure, but that exit code means that {meaning}. {ended}"

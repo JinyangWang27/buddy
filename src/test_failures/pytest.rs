@@ -110,6 +110,11 @@ pub fn is_sign(line: &str) -> bool {
     is_progress || end_of(line, 0).is_some()
 }
 
+/// Whether pytest ends with such a line.
+pub fn is_end(line: &str) -> bool {
+    end_of(line, 0).is_some()
+}
+
 /// Reads `=== 1 failed, 2 passed in 0.01s ===`, with or without the frame.
 fn end_of(line: &str, at: usize) -> Option<End> {
     let inner = if line.starts_with('=') {
@@ -206,7 +211,7 @@ pub fn read(text: &str) -> Result<Report, Problem> {
     else {
         return without_end(&lines);
     };
-    one_run(&lines, end.at)?;
+    let inner = one_run(&lines, end.at)?;
     // pytest says that it gave up right behind the last line of tracebacks, or behind the last line of all.
     let from = lines[..end.at]
         .iter()
@@ -226,6 +231,7 @@ pub fn read(text: &str) -> Result<Report, Problem> {
     if end.failed.saturating_add(end.errors) == 0 {
         return good_or_nothing(text, &lines, &end, coverage, stop, internal);
     }
+    check_behind(&lines[end.at + 1..])?;
     let mut report = report_of(&end, Outcome::Failed);
     if let Some(pytest) = &mut report.pytest {
         pytest.coverage = coverage.0.filter(|_| coverage.1);
@@ -234,7 +240,7 @@ pub fn read(text: &str) -> Result<Report, Problem> {
         });
         report.stopped_early = pytest.stopped.is_some();
     }
-    name_failures(&lines, &end, &mut report)?;
+    name_failures(&lines, inner, &end, &mut report)?;
     Ok(report)
 }
 
@@ -293,13 +299,21 @@ fn good_or_nothing(
         };
         return Err(problem(format!("no test ran{left_out}{missing}")));
     }
+    if let Some(line) = lines.iter().find(|line| super::is_sign_of_cargo(line)) {
+        return Err(several(format!(
+            "nothing failed in pytest, but cargo writes such a line: {}",
+            shown(line)
+        )));
+    }
     let is_too_low = coverage.is_some_and(|coverage| coverage.is_too_low);
     if is_too_low && !fits {
         return Err(problem_of(&Doubt::Numbers(
             "the coverage in the table and in the line about the required one".into(),
         )));
     }
-    if !is_too_low {
+    if is_too_low {
+        check_behind(&lines[end.at + 1..])?;
+    } else {
         gates::check(text).map_err(|doubt| problem_of(&doubt))?;
     }
     let result = if is_too_low {
@@ -395,6 +409,7 @@ fn problem_of(doubt: &Doubt) -> Problem {
             "nothing failed as far as it can tell, but the numbers do not fit each other, so something is missing or mixed in: {}",
             shown(what)
         ),
+        Doubt::NoProgress => "nothing failed as far as it can tell, but no line says how far the run was, such as `[100%]`. A run that a test ended before the others looks the same, so use pytest without `-s` and with its usual `console_output_style`".to_owned(),
         Doubt::Nothing => "no test ran, because whole files were skipped".to_owned(),
         Doubt::Unfinished => {
             "the results do not add up to a whole run, so the output was cut off or something is missing".to_owned()
@@ -402,21 +417,69 @@ fn problem_of(doubt: &Doubt) -> Problem {
     })
 }
 
-/// Refuses the output of several runs. What a test printed can look like that too, and then nobody can tell.
-fn one_run(lines: &[&str], end: usize) -> Result<(), Problem> {
-    let next = |at: usize| lines[at + 1..].iter().find(|line| !line.trim().is_empty());
-    let starts_run = |line: &&&str| {
-        heading(line) == Some("test session starts") || super::is_sign_of_cargo(line)
-    };
-    let is_second = (0..=end)
-        .any(|at| end_of(lines[at], at).is_some() && next(at).filter(starts_run).is_some());
-    if is_second {
-        return Err(Problem {
-            way_out: ". Run each of them in a pipe of its own. The exit code of a pipe with several tells only how the last one ended",
-            ..problem("the input seems to hold several runs")
-        });
+/// Behind its last line, pytest only says that a test called `pytest.exit`. Anything else can be a second run. In a
+/// good run, the gates look at that too.
+fn check_behind(lines: &[&str]) -> Result<(), Problem> {
+    let other = lines
+        .iter()
+        .find(|line| !line.trim().is_empty() && stopped(line).is_none());
+    other.map_or(Ok(()), |line| {
+        Err(several(format!(
+            "behind the last line stands something that pytest does not write there, so it can be another run: {}",
+            shown(line)
+        )))
+    })
+}
+
+fn several(reason: impl Into<String>) -> Problem {
+    Problem {
+        way_out: ". Run each of them in a pipe of its own. The exit code of a pipe with several tells only how the last one ended",
+        ..problem(reason)
     }
-    Ok(())
+}
+
+/// Refuses the output of several runs. A test can print a whole run too, and that stands below the title for captured
+/// output, in front of another title. Wherever else a last line stands, it is that of a run before this one, or
+/// nobody can tell. Returns the line behind the last one that a test printed.
+fn one_run(lines: &[&str], end: usize) -> Result<usize, Problem> {
+    let mut has_failures = false;
+    let mut is_captured = false;
+    let mut inner = 0;
+    for (at, line) in lines[..end].iter().enumerate() {
+        has_failures |= matches!(heading(line), Some("FAILURES" | "ERRORS" | "PASSES"));
+        is_captured |= has_failures && captured(line).is_some();
+        if end_of(line, at).is_some() {
+            let next = lines[at + 1..end]
+                .iter()
+                .find(|line| !line.trim().is_empty());
+            let is_title = |line: &&&str| {
+                let is_section = matches!(
+                    heading(line),
+                    Some(
+                        "FAILURES"
+                            | "PASSES"
+                            | "warnings summary"
+                            | "short test summary info"
+                            | "tests coverage"
+                    )
+                );
+                is_section || title(line).is_some() || captured(line).is_some()
+            };
+            if !is_captured || next.filter(is_title).is_none() {
+                return Err(several(
+                    "the input seems to hold several runs, or the output of one that was cut off",
+                ));
+            }
+            inner = at + 1;
+        }
+        // A run of cargo that failed before anything that a test of this one printed.
+        if !is_captured && super::is_failure_of_cargo(line) {
+            return Err(several(
+                "the input seems to hold several runs, or the output of one that was cut off",
+            ));
+        }
+    }
+    Ok(inner)
 }
 
 /// Why there is no last line. A crash of the interpreter leaves its own word.
@@ -660,13 +723,20 @@ fn name_of(id: &str, phase: Option<String>) -> Name {
 }
 
 /// Finds a name and a reason for each failure that the last line counts.
-fn name_failures(lines: &[&str], end: &End, report: &mut Report) -> Result<(), Problem> {
+fn name_failures(
+    lines: &[&str],
+    inner: usize,
+    end: &End,
+    report: &mut Report,
+) -> Result<(), Problem> {
     let expected = usize::try_from(end.failed.saturating_add(end.errors)).unwrap_or(usize::MAX);
     let body = &lines[..end.at];
-    // The last such title is that of pytest, because everything that a test printed stands before it.
+    // The last such title is that of pytest, because everything that a test printed stands before it. Without a list,
+    // as with `-rN`, it can be that of a run that a test printed.
     let summary = body
         .iter()
-        .rposition(|line| heading(line) == Some("short test summary info"));
+        .rposition(|line| heading(line) == Some("short test summary info"))
+        .filter(|at| *at >= inner);
     let tracebacks = &body[..summary.unwrap_or(body.len())];
     let titles = titles(tracebacks);
     let mut listed = summary.map_or_else(Vec::new, |at| in_summary(&body[at..]));
@@ -701,6 +771,20 @@ fn name_failures(lines: &[&str], end: &End, report: &mut Report) -> Result<(), P
         if ordered.len() == expected {
             listed = ordered;
         }
+    }
+    // The first traceback is always that of a failure that the list has. If not, the list is that of a run that a
+    // test printed, and the end of the real one is missing.
+    let first = in_titles(tracebacks).first().map(|failure| failure.id);
+    let is_listed = |first: &str| {
+        listed
+            .iter()
+            .any(|failure| titles_of(failure).iter().any(|(_, name)| name == first))
+    };
+    if !listed.is_empty() && !first.is_none_or(is_listed) {
+        return Err(problem(format!(
+            "the list of failures does not have the first one with a traceback, so the output was cut off or something is mixed in: {}",
+            shown(first.unwrap_or_default())
+        )));
     }
     let blocks = blocks(tracebacks, &listed);
     for (failure, block) in listed.iter().zip(blocks) {
@@ -839,39 +923,75 @@ fn in_titles<'a>(lines: &[&'a str]) -> Vec<Listed<'a>> {
 
 type Section<'b, 'a> = (Option<&'static str>, &'b [&'a str]);
 
-/// The lines below the title of each of these failures, and whether it says when that was.
+/// What the title above the traceback of a failure can be, and what that says about when it failed.
+fn titles_of(failure: &Listed) -> Vec<(Option<&'static str>, String)> {
+    let title = title_for(failure);
+    if failure.is_error {
+        vec![
+            (Some("setup"), format!("ERROR at setup of {title}")),
+            (Some("teardown"), format!("ERROR at teardown of {title}")),
+            (Some("collection"), format!("ERROR collecting {title}")),
+            (Some("setup"), failure.id.to_owned()),
+        ]
+    } else {
+        // xdist has only the file of a test whose worker died.
+        let file = failure.id.split("::").next().unwrap_or_default().to_owned();
+        vec![
+            (None, title.clone()),
+            (None, format!("[doctest] {title}")),
+            (None, file),
+        ]
+    }
+}
+
+/// Whether the traceback below this title is that of a failure with this reason. The list has the beginning of the
+/// first line, with dots at its end if it was too long.
+fn has_reason(lines: &[&str], reason: Option<&str>) -> bool {
+    let Some(reason) = reason else {
+        return true;
+    };
+    let reason = reason.trim_end();
+    let reason = reason.strip_suffix("...").unwrap_or(reason).trim_end();
+    let is_there = |line: &&str| line.contains(reason);
+    parts_of(lines)
+        .causes
+        .iter()
+        .any(|cause| cause.message.iter().any(is_there))
+}
+
+/// The lines below the title of each of these failures, and whether it says when that was. `None` if there is none
+/// that fits the reason in the list, and then that reason is all there is to tell.
 fn blocks<'b, 'a>(lines: &'b [&'a str], listed: &[Listed]) -> Vec<Option<Section<'b, 'a>>> {
+    /// Titles of one name that are looked at for one failure. A test that prints more of them gets no traceback.
+    const MOST: usize = 20;
     let titles = titles(lines);
+    let mut places: Vec<usize> = titles.values().flatten().copied().collect();
+    places.sort_unstable();
     let mut used: HashMap<String, usize> = HashMap::new();
     let mut found = Vec::new();
     let mut last = 0;
     // The sections of tracebacks come in the order in which the tests ended, and so does the list. What a test
-    // printed can hold the title of another one, so the first one that comes after the title before is taken.
+    // printed can hold the title of another one, so the first one behind the title before is taken that has the
+    // reason of the list below it.
     for failure in listed {
-        let title = title_for(failure);
-        let mut names: Vec<(Option<&'static str>, String)> = Vec::new();
-        if failure.is_error {
-            names.push((Some("setup"), format!("ERROR at setup of {title}")));
-            names.push((Some("teardown"), format!("ERROR at teardown of {title}")));
-            names.push((Some("collection"), format!("ERROR collecting {title}")));
-            names.push((Some("setup"), failure.id.to_owned()));
-        } else {
-            names.push((None, title.clone()));
-            names.push((None, format!("[doctest] {title}")));
-            // xdist has only the file of a test whose worker died.
-            let file = failure.id.split("::").next().unwrap_or_default();
-            names.push((None, file.to_owned()));
-        }
-        let place = names.into_iter().find_map(|(phase, name)| {
-            let places = titles.get(name.as_str())?;
-            let from = used.get(&name).copied().unwrap_or_default();
-            let later = places[from.min(places.len())..]
-                .iter()
-                .position(|at| *at >= last);
-            let n = from + later.unwrap_or(0);
-            let at = *places.get(n)?;
+        let place = titles_of(failure).into_iter().find_map(|(phase, name)| {
+            let own = titles.get(name.as_str())?;
+            let from = used.get(&name).copied().unwrap_or_default().min(own.len());
+            let later = from + own[from..].partition_point(|at| *at < last);
+            let fits = |n: &usize| {
+                let at = own[*n];
+                let next = places.get(places.partition_point(|place| *place <= at));
+                has_reason(
+                    &lines[at + 1..next.copied().unwrap_or(lines.len())],
+                    failure.reason,
+                )
+            };
+            let n = (later..own.len())
+                .take(MOST)
+                .find(fits)
+                .or_else(|| (from..later).take(MOST).find(fits))?;
             used.insert(name, n + 1);
-            Some((phase, at))
+            Some((phase, own[n]))
         });
         if let Some((_, at)) = place {
             last = at;
@@ -880,28 +1000,32 @@ fn blocks<'b, 'a>(lines: &'b [&'a str], listed: &[Listed]) -> Vec<Option<Section
     }
     let mut starts: Vec<usize> = found.iter().flatten().map(|(_, at)| *at).collect();
     starts.sort_unstable();
-    let ends: Vec<usize> = (0..lines.len())
-        .filter(|at| {
-            matches!(
-                heading(lines[*at]),
-                Some("FAILURES" | "warnings summary" | "PASSES")
-            )
-        })
-        .collect();
+    // The title of a section ends the last block of the one before. A test can print that too, so only the last one
+    // in front of the next failure counts.
+    let is_end = |line: &str, is_error: bool| match heading(line) {
+        Some("FAILURES") => is_error,
+        Some(title) => {
+            matches!(title, "warnings summary" | "PASSES" | "tests coverage")
+                || title.starts_with("slowest ")
+        }
+        None => coverage::is_heading(line) || line.starts_with("- generated xml file: "),
+    };
     found
         .into_iter()
-        .map(|place| {
+        .zip(listed)
+        .map(|(place, failure)| {
             let (phase, at) = place?;
             let next = starts[starts.partition_point(|start| *start <= at)..]
                 .first()
                 .copied();
-            let next = next.unwrap_or(lines.len());
-            // The title of a section ends the last block of the one before. A test can print that too, so only the
-            // last one counts.
-            let section = ends[..ends.partition_point(|end| *end < next)]
-                .last()
-                .filter(|end| **end > at);
-            Some((phase, &lines[at + 1..section.copied().unwrap_or(next)]))
+            let is_last = next.is_none();
+            let below = &lines[at + 1..next.unwrap_or(lines.len())];
+            // Between two failures of one section there is nothing else.
+            let end = below
+                .iter()
+                .rposition(|line| is_end(line, failure.is_error))
+                .filter(|_| is_last || failure.is_error);
+            Some((phase, &below[..end.unwrap_or(below.len())]))
         })
         .collect()
 }

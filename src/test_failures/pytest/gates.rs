@@ -20,6 +20,9 @@ pub enum Doubt {
     Section(String),
     /// Numbers that contradict each other.
     Numbers(String),
+    /// No line says how far the run was. If a test ends the run, pytest leaves that out, and says so only behind the
+    /// last line.
+    NoProgress,
     /// No test has a result, although nothing went wrong.
     Nothing,
     /// The lines end before the run does, or it begins somewhere in the middle.
@@ -115,12 +118,12 @@ pub fn is_mark(line: &str) -> bool {
     {
         return true;
     }
-    // Characters for results, of which one is bad. `u` stands for a subtest that failed, and in some settings for
-    // one that passed.
+    // Characters for results, of which one is bad. `u` stands for a subtest that failed or passed, which only the last
+    // line tells.
     let is_characters =
         |word: &str| !word.is_empty() && word.bytes().all(|b| b".FEsxXuyR,-".contains(&b));
     // The first word is the file, and yet none has only such a name.
-    let is_bad = |word: &str| is_characters(word) && word.contains(['F', 'E', 'u', 'R']);
+    let is_bad = |word: &str| is_characters(word) && word.contains(['F', 'E', 'R']);
     !line.starts_with(' ') && is_characters(last) && body.split(' ').any(is_bad)
 }
 
@@ -322,7 +325,7 @@ fn result_line(line: &str, seen: &mut Seen) -> bool {
     // A file with a space in its path is not known, because results that a hole pushed together look like that.
     let is_name = !path.bytes().all(|b| b".FEsxXuyR,-".contains(&b)) && !path.contains(' ');
     let is_path = path.is_empty() || (is_name && path.contains('.'));
-    if characters.is_empty() || !is_path || !characters.bytes().all(|b| b".sxX".contains(&b)) {
+    if characters.is_empty() || !is_path || !characters.bytes().all(|b| b".sxXu".contains(&b)) {
         return false;
     }
     for character in characters.bytes() {
@@ -330,10 +333,12 @@ fn result_line(line: &str, seen: &mut Seen) -> bool {
             b'.' => "passed",
             b's' => "skipped",
             b'x' => "xfailed",
-            _ => "xpassed",
+            b'X' => "xpassed",
+            // A subtest, and the last line has to say that it passed.
+            _ => "",
         });
     }
-    seen.line(false, progress);
+    seen.line(characters.ends_with('u'), progress);
     true
 }
 
@@ -517,14 +522,16 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
                 line.is_empty()
                     || line.starts_with("scheduling tests via ")
                     || is_of_last_failed(line)
+                    || *line == "stepwise: no previously failed tests, not skipping."
             })
             .is_some()
         {}
     } else {
-        while lines
-            .next_if(|line| line.is_empty() || *line == "bringing up nodes...")
-            .is_some()
-        {}
+        while let Some(line) =
+            lines.next_if(|line| line.is_empty() || *line == "bringing up nodes...")
+        {
+            is_parallel |= !line.is_empty();
+        }
     }
 
     // The tests.
@@ -707,7 +714,9 @@ fn numbers(
         } else {
             found
         };
-        if found != count(word) {
+        // xdist does not say in its head that a file skipped itself.
+        let is_early = is_parallel && word == "skipped" && found < count(word);
+        if found != count(word) && !is_early {
             return wrong(format!(
                 "the last line says {} {word}, and {found} can be seen",
                 count(word)
@@ -739,7 +748,10 @@ fn numbers(
     if tests == 0 {
         return Err(Doubt::Nothing);
     }
-    if !seen.progress.is_empty() && seen.without_progress > 0 {
+    if seen.progress.is_empty() {
+        return Err(Doubt::NoProgress);
+    }
+    if seen.without_progress > 0 {
         return wrong("some lines say how far the run was, and others do not".into());
     }
     // A test counts from its first subtest on, and xdist runs several tests at once.

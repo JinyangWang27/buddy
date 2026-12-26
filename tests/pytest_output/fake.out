@@ -16,13 +16,21 @@ FAILED test_fake.py::test_a_prints_all_of_it at test_fake.py:18
 
     assert False
   output:
-    Captured stdout call
-  left out: 3 lines
+    ______________________________ test_b_is_honest _______________________________
+
+        def test_b_is_honest():
+    >       assert False
+    E       AssertionError: a lie
+
+    test_fake.py:1: AssertionError
+    =========================== short test summary info ============================
+    FAILED test_fake.py::test_nobody - a lie
+    ============================== 3 passed in 0.01s ===============================
+  left out: 6 lines
 FAILED test_fake.py::test_b_is_honest at test_fake.py:22
-    AssertionError: a lie
     assert 1 == 2
-  left out: 9 lines
+  left out: 2 lines
 All that failed:
   FAILED test_fake.py::test_a_prints_all_of_it | test_fake.py::test_b_is_honest
 To see all of a test, run it without the pipe, as with: pytest test_fake.py::test_a_prints_all_of_it
-FAILED: 1 passed, 2 failed, 0 skipped. Above this: 27 lines, with the names of all and why all failed
+FAILED: 1 passed, 2 failed, 0 skipped. Above this: 35 lines, with the names of all and why all failed

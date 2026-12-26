@@ -1120,6 +1120,55 @@ fn a_recipe_reads_pytest_and_its_exit_codes() {
     }
 }
 
+/// There is no pipe that somebody could leave out, and perhaps no program of that name on the `PATH`.
+#[test]
+fn a_recipe_tells_how_to_run_one_test_with_its_own_command() {
+    let world = World::new();
+    let shop = world.shop();
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let pytest = fs::read_to_string(folder.join("pytest_output/failures.txt")).unwrap();
+    let cargo = fs::read_to_string(folder.join("cargo_test/backtrace.txt")).unwrap();
+    // The program of the recipe is a script here. Its other words are only arguments.
+    for (command, says, wanted) in [
+        (
+            &["./tool", "run", "pytest", "-q"][..],
+            &pytest,
+            ", as with: ./tool run pytest more/test_store.py::StoreTest::test_counts",
+        ),
+        (
+            &["./tool", "-m", "pytest"],
+            &pytest,
+            ", as with: ./tool -m pytest more/test_store.py::StoreTest::test_counts",
+        ),
+        (
+            &["./tool", "a b", "pytest"],
+            &pytest,
+            ": pytest and its name in quotes",
+        ),
+        (&["./tool"], &pytest, ": pytest and its name in quotes"),
+        (
+            &["./tool", "cargo", "+stable", "test", "--no-fail-fast"],
+            &cargo,
+            ", as with: ./tool cargo +stable test --lib -- --exact tests::two_apples",
+        ),
+        (&["./tool"], &cargo, ": cargo test -- --exact and its name"),
+    ] {
+        world.define(&shop, "unit-tests", &definition("unit-tests", command));
+        world.learn(&shop);
+        world.says(&shop, says, 1);
+        let (code, said, errors) = world.run(&shop);
+        assert_eq!(code, 1, "{errors}");
+        let line = said
+            .lines()
+            .find(|line| line.starts_with("To see all"))
+            .unwrap();
+        assert_eq!(
+            line,
+            format!("To see all of a test, run only that one{wanted}")
+        );
+    }
+}
+
 /// Starts a program that ignores SIGTERM and keeps the output open.
 const STUBBORN: &str = r#"/bin/sh -c 'trap "" TERM; echo $$ > stubborn; exec /bin/sleep 60' &
 until [ -s stubborn ]; do /bin/sleep 0.01; done"#;

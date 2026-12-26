@@ -87,7 +87,11 @@ fn no_cut_through_a_failed_run_is_told_as_passed() {
         let cuts = cuts(name, text);
         for at in &cuts {
             for part in [&text[..*at], &text[*at..]] {
-                if is_good(part) {
+                // The only word about the end stands behind the last line, and with `-v` nothing is missing before it.
+                let is_gone = name == "stops_after_all_verbose"
+                    && part.ends_with(" in 0.05s ===============================\n")
+                    && text[*at..].starts_with("!!!");
+                if is_good(part) && !is_gone {
                     wrong.push(format!("{at}: {part}"));
                 }
             }
@@ -112,6 +116,7 @@ fn no_failed_run_with_lines_missing_is_told_as_passed() {
                     "late_exit_code" => &["a section of a plugin", "Required coverage"][..],
                     // Version 7 of pytest-cov says it in two places, and version 4 in one line.
                     "cov_old_not_met" | "cov_old_not_met_silent" => &["FAIL", "Required"],
+                    "stops_after_all_verbose" => &["!!!", "Exit"],
                     _ => &[],
                 };
                 let is_gone = !words.is_empty() && words.iter().all(|word| !part.contains(word));
@@ -355,10 +360,46 @@ fn no_run_with_a_word_of_failure_is_told_as_passed() {
 /// Each number and each result of a good run, changed. Times and texts are left alone.
 #[test]
 fn no_run_that_contradicts_itself_is_told_as_passed() {
-    try_all("pytest, contradictions", &good(), |_, text| {
+    try_all("pytest, contradictions", &good(), |name, text| {
         let (mut tried, mut wrong) = (0, Vec::new());
         let mut check = |what: String, changed: String| {
             tried += 1;
+            // xdist does not say how many files skipped themselves, so more skipped tests can be right. With `-q`,
+            // nothing else says how many were left out by the selection.
+            let end = changed
+                .lines()
+                .rfind(|line| line.contains(" in 0."))
+                .unwrap_or_default();
+            let told = |word: &str| -> usize {
+                let part = end
+                    .trim_matches(['=', ' '])
+                    .split(", ")
+                    .find(|part| part.contains(word));
+                part.and_then(|part| part.split(' ').next()?.parse().ok())
+                    .unwrap_or(0)
+            };
+            let result = |line: &&str| line.trim_end().ends_with("%]");
+            let seen: usize = changed
+                .lines()
+                .filter(result)
+                .map(|line| {
+                    let results = line.split(" [").next().unwrap_or_default().trim_end();
+                    results
+                        .rsplit(' ')
+                        .next()
+                        .unwrap_or_default()
+                        .matches('s')
+                        .count()
+                        + usize::from(line.contains("SKIPPED"))
+                })
+                .sum();
+            let is_xdist =
+                name.starts_with("pass_xdist") || name == "cov_xdist" || name == "cov_old_xdist";
+            let is_allowed = (is_xdist && told("skipped") >= seen && told("skipped") > 0)
+                || (name == "pass_subtests_quiet" && what.ends_with("deselected"));
+            if is_good(&changed) && is_allowed {
+                return;
+            }
             if is_good(&changed) {
                 wrong.push(format!("{what}: {changed}"));
             }
@@ -401,7 +442,10 @@ fn no_run_that_contradicts_itself_is_told_as_passed() {
                         let changed = format!("{}{digit}{}", &line[..at], &line[at + 1..]);
                         // One of the workers more is another run, and `00` is `0`.
                         check(
-                            format!("{digit} at {at}"),
+                            format!(
+                                "{digit} at {at}, {}",
+                                line[at + 1..].split([',', ' ']).nth(1).unwrap_or_default()
+                            ),
                             format!("{before}{changed}{after}"),
                         );
                     }
@@ -458,11 +502,22 @@ fn no_output_is_judged_by_the_grammar_of_the_other() {
             "{name}: {:?}",
             format_of(&text)
         );
-        // Two runs in one input are refused, whichever comes first.
+        // Two runs in one input are refused, whichever comes first, and also if one ran while the other did.
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
         for (other, run) in &of_cargo {
-            for both in [format!("{run}{text}"), format!("{text}{run}")] {
-                assert!(!is_good(&both), "{name} and {other}");
-                count += 1;
+            let own: Vec<&str> = run.split_inclusive('\n').collect();
+            for (what, outer, inner) in [("in cargo", &own, &text), ("in pytest", &lines, run)] {
+                // A long one has nothing but more of the same.
+                for at in (0..=outer.len()).filter(|at| *at < 40 || *at == outer.len()) {
+                    let both = format!("{}{inner}{}", outer[..at].concat(), outer[at..].concat());
+                    // The version alone, or a text without any result, is no run.
+                    let is_run = inner.lines().any(super::is_sign) || what == "in pytest";
+                    assert!(
+                        !is_run || !is_good(&both),
+                        "{name} and {other}, {what}, line {at}"
+                    );
+                    count += 1;
+                }
             }
         }
     }
@@ -565,7 +620,6 @@ fn the_first_gate_finds_each_mark() {
         "test_a.py::test_b SUBFAILED[part] (number=2)            [ 33%]",
         "[gw0] [ 50%] ERROR test_a.py::test_b ",
         "[gw0] [ 50%] SUBFAILED(n='1') test_a.py::test_b ",
-        "test_a.py ..u",
         "test_a.py ..R",
         "test_a.py F ..",
         "x Fatal Python error: Aborted",
@@ -875,4 +929,152 @@ fn no_table_of_coverage_that_contradicts_itself_is_told_as_passed() {
         }
         (tried, wrong)
     });
+}
+
+/// The answer names only what the last run says. So two runs in one input are no answer, whatever stands between them.
+#[test]
+fn no_failure_of_a_run_before_the_last_one_is_left_out() {
+    let failed = failed();
+    let all: Vec<_> = fixtures()
+        .into_iter()
+        .filter(|(_, text, _)| text.len() < 3000)
+        .collect();
+    let first: Vec<_> = failed
+        .into_iter()
+        .filter(|(_, text)| text.len() < 3000 && read(text.as_bytes()).is_ok())
+        .collect();
+    assert!(first.len() > 20 || first.is_empty());
+    try_all("pytest, runs before the last one", &first, |_, text| {
+        let (mut tried, mut wrong) = (0, Vec::new());
+        for (name, second, _) in &all {
+            for between in ["", "\n", "== second\n", "$ pytest -q\n\n"] {
+                let both = format!("{text}{between}{second}");
+                tried += 1;
+                if read(both.as_bytes()).is_ok() {
+                    wrong.push(format!("{name} behind {between:?}: {both}"));
+                }
+            }
+        }
+        (tried, wrong)
+    });
+}
+
+/// Each rule about the table of pytest-cov has an input of its own.
+#[test]
+fn the_table_of_coverage_is_read_strictly() {
+    const HEAD: &str =
+        "=== test session starts ===\nplatform x\ncollected 1 item\n\na.py .  [100%]\n\n";
+    const GOOD: &str = "=== tests coverage ===\n__ coverage: platform linux, python 3.13.1-final-0 __\n\n\
+                        Name     Stmts   Miss  Cover   Missing\n\
+                        --------------------------------------\n\
+                        a.py       200      1    99%   3, 5-7, 9->exit\n\
+                        b.py       200    199     1%   1-3\n\
+                        c.py         3      0   100%\n\
+                        --------------------------------------\n\
+                        TOTAL      403    200    50%\n\
+                        Coverage XML written to file coverage.xml\n\
+                        Required test coverage of 50% reached. Total coverage: 50.37%\n";
+    const END: &str = "=== 1 passed in 0.01s ===\n";
+    let known = |text: &str| {
+        let text = format!("{HEAD}{text}{END}");
+        gates::only_known_lines(&text.split('\n').collect::<Vec<_>>())
+    };
+    assert_eq!(known(GOOD), Ok(()));
+    let with = |old: &str, new: &str| {
+        assert!(GOOD.contains(old), "{old}");
+        GOOD.replacen(old, new, 1)
+    };
+    let without_table = "=== tests coverage ===\n__ coverage: platform linux, python 3.13.1-final-0 __\n\n\
+                         Name     Stmts   Miss  Cover\n----------------------------\n\
+                         TOTAL        3      0   100%\n\n1 file skipped due to complete coverage.\n";
+    assert_eq!(known(without_table), Ok(()));
+    let long = "0".repeat(70_000);
+    let bad = [
+        with("platform linux, ", "platform linux or so, "),
+        with("python 3.13.1-final-0", "python 3 or so"),
+        with(
+            "=== tests coverage ===\n__ coverage: platform linux, python 3.13.1-final-0 __\n",
+            "=== tests coverage ===\ntext\n",
+        ),
+        with(
+            "Name     Stmts   Miss  Cover   Missing",
+            "Name     Stmts   Miss  Other   Missing",
+        ),
+        with(
+            "--------------------------------------\n",
+            "-------------------------------------\n",
+        ),
+        with("--------------------------------------\n", ""),
+        with("--------------------------------------\nTOTAL", "TOTAL"),
+        with("TOTAL ", "Total "),
+        with("a.py       200      1    99%", "a.py    200      1    99%"),
+        with(
+            "a.py       200      1    99%",
+            "a.py       200      1   100%",
+        ),
+        with(
+            "b.py       200    199     1%",
+            "b.py       200    199     0%",
+        ),
+        with(
+            "b.py       200    199     1%",
+            "b.py       200    199    01%",
+        ),
+        with(
+            "b.py       200    199     1%",
+            "b.py       200    201     1%",
+        ),
+        with("3, 5-7, 9->exit", "3, words"),
+        with("   3, 5-7, 9->exit", "3, 5-7"),
+        with("c.py         3      0   100%\n", ""),
+        with("c.py         3      0   100%\n", "\n"),
+        with(
+            "c.py         3      0   100%\n",
+            "c.py         3      0   100%\nc.py         3      0   100%\n",
+        ),
+        with(
+            "TOTAL      403    200    50%",
+            "TOTAL      404    200    50%",
+        ),
+        with(
+            "TOTAL      403    200    50%",
+            "TOTAL      403    201    50%",
+        ),
+        with(
+            "TOTAL      403    200    50%\n",
+            "TOTAL      404    200    50%\n\n1 empty file skipped.\n",
+        ),
+        with(
+            "TOTAL      403    200    50%\n",
+            "TOTAL      402    200    50%\n\n1 file skipped due to complete coverage.\n",
+        ),
+        with(
+            "TOTAL      403    200    50%\n",
+            "TOTAL      403    200    50%\n\n1 file skipped, or two.\n",
+        ),
+        with("coverage.xml\n", "coverage.xml\ntext\n"),
+        with("Coverage XML", "Coverage XYZ"),
+        with("50% reached", "51% reached"),
+        with("50% reached", "5x% reached"),
+        with("50% reached", "50% missed"),
+        with("50.37%", "50.4%"),
+        with("50.37%", "50.36%"),
+        with("50.37%", "50.38%"),
+        with("50.37%", "+50.37%"),
+        without_table.replace("100%\n\n", "100%\n----------------------------\n\n"),
+        without_table.replace("TOTAL ", "----------------------------\nTOTAL "),
+        without_table.replace("Cover\n", "Cover\na.py         3      0   100%   3\n"),
+        format!("Name  Stmts Miss Cover\n{long}"),
+        with("   100%\n-", &format!("   100.{long}%\n-")),
+        "=== tests coverage ===\n".into(),
+        "Required test coverage of 90% reached. Total coverage: 81.00%\n".into(),
+        "Required test coverage of 80% reached. Total coverage: high\n".into(),
+    ];
+    for text in bad {
+        assert!(known(&text).is_err(), "{}", &text[..text.len().min(2000)]);
+    }
+    assert_eq!(
+        known("Required test coverage of 80% reached. Total coverage: 81.00%\n"),
+        Ok(())
+    );
 }

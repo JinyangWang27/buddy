@@ -2,6 +2,6 @@
 FAILED tests/test_bad.py::test_wrong_price at tests/test_bad.py:5
     assert 6 == 7
      +  where 6 = price(2)
-  left out: 13 lines
+  left out: 3 lines
 To see all of a test, run it without the pipe, as with: pytest tests/test_bad.py::test_wrong_price
 FAILED: 2 passed, 1 failed, 0 skipped, coverage 56.25% (TOO LOW, required: 90%). Above this: 6 lines, with its name and why it failed
