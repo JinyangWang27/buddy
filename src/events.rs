@@ -5,8 +5,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
+
+use crate::line_fields;
 
 pub const SCHEMA: u32 = 1;
 
@@ -84,7 +85,7 @@ pub struct OwnDevice {
 impl Event {
     /// Reads one complete line. Anything this version does not understand is `None`.
     pub fn parse(line: &[u8]) -> Option<Self> {
-        serde_json::from_slice(line)
+        line_fields::read(line)
             .ok()
             .filter(|event: &Self| event.schema == SCHEMA)
     }
@@ -100,10 +101,16 @@ impl Event {
         if line.is_empty() {
             return false;
         }
-        let is_cut = match serde_json::from_slice::<BTreeMap<String, IgnoredAny>>(line) {
-            Ok(_) => false,
-            Err(e) if e.is_eof() && line.starts_with(b"{") => true,
-            Err(_) => return true,
+        /// Checks the fields and keeps none.
+        #[derive(Deserialize)]
+        struct Object {}
+
+        // Such a struct could also be read from a list.
+        let is_object = line.starts_with(b"{");
+        let is_cut = match serde_json::from_slice::<Object>(line) {
+            Ok(Object {}) if is_object => false,
+            Err(e) if e.is_eof() && is_object => true,
+            _ => return true,
         };
         // What is ignored was not checked for UTF-8. The cut may go through a character.
         str::from_utf8(line).is_err_and(|e| !is_cut || e.error_len().is_some())
