@@ -104,24 +104,12 @@ pub fn is_mark(line: &str) -> bool {
     {
         return true;
     }
-    if ["%] FAILED ", "%] ERROR ", "%] SUBFAILED"]
+    // xdist writes it behind the worker and how far the run is.
+    if ["] FAILED ", "] ERROR ", "] SUBFAILED"]
         .iter()
         .any(|bad| line.contains(bad))
     {
         return true;
-    }
-    if let Some(rest) = line.strip_prefix("[gw")
-        && let Some((_, rest)) = rest.split_once("] ")
-    {
-        let rest = rest.trim_start();
-        let rest = if rest.starts_with('[') {
-            rest.split_once("] ").map_or("", |(_, rest)| rest)
-        } else {
-            rest
-        };
-        if is_result(rest.split(' ').next().unwrap_or_default()) || rest.starts_with("SUBFAILED") {
-            return true;
-        }
     }
     // Characters for results, of which one is bad. `u` stands for a subtest that failed, and in some settings for
     // one that passed.
@@ -455,7 +443,7 @@ fn unknown(line: &str) -> Doubt {
 
 /// Reads the whole run line by line. Whatever has no place in it ends that.
 #[expect(clippy::too_many_lines, reason = "the order of the lines is the rule")]
-fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
+pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
     let mut lines = lines.iter().copied().peekable();
     while lines
         .next_if(|line| line.is_empty() || is_of_uv(line))
