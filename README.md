@@ -19,6 +19,7 @@ It also sits above the prompt of Claude Code:
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
 - **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). Seen working live so far is cmux. In Rex, the jump was seen only up to selecting the tab, and in tmux it was not tried at all. In any other terminal, the bottle tells you which session it is.
 - **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
+- **The pet can be your own.** The dragon is one of six that are built in. You can also use [a pet of yours](#your-own-pet), for example one that you made in ChatGPT or Codex.
 
 **It is young.** The [changelog](CHANGELOG.md) says what each version brought, and [Tried live](docs/tried-live.md) what was seen working in real programs and what was not.
 
@@ -96,7 +97,7 @@ Afterwards you can delete what was downloaded. If you download with a browser in
 
 ![Six pixel-art pets in a row: a jade dragon with antlers, a grey bell with a golden ring, a green seedling with a leaf, a blue droplet with a curl, an orange coal with a flame, and a brown stone with smaller stones on its head.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/species.png)
 
-`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide.
+`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide. If you add [a pet of your own](#your-own-pet), Buddy draws that instead, and your species wherever that pet cannot be read.
 
 Take any name you like in place of Long. Without a name and a species, `buddy hatch` gives you Levey the sprout.
 
@@ -221,7 +222,36 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 
 ### Your own pet
 
-Buddy can show a pet that you already have, such as one made in ChatGPT or Codex. Put its sprite sheet and a small `pet.json` into a [folder of its own](docs/agent-integration.md#your-own-pet).
+Buddy can show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. Use artwork that you have the right to use. Buddy ships only its own six pets, and it never sends yours anywhere, not with sync either. So copy it to each device yourself.
+
+1. **Get the files.** From ChatGPT, download the sprite sheet on its Pets screen. If your pet, for example one from Codex, already is a folder with a `pet.json` and a sheet, take both as they are.
+2. **Make a folder for it** in Buddy's data directory. Its name may have letters, digits, `-` and `_`. On macOS, this makes it and shows it in the Finder, which hides `Library` otherwise:
+
+   ```sh
+   mkdir -p "$HOME/Library/Application Support/buddy/pets/my-pet"
+   open "$HOME/Library/Application Support/buddy/pets/my-pet"
+   ```
+
+   On Linux:
+
+   ```sh
+   mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/buddy/pets/my-pet"
+   ```
+
+   If you have set `BUDDY_HOME`, it is `mkdir -p "$BUDDY_HOME/pets/my-pet"` on both.
+3. **Put the sheet in it,** for example as `spritesheet.png`, and beside it a file `pet.json` that names it:
+
+   ```json
+   { "spritesheetPath": "spritesheet.png" }
+   ```
+
+4. **Check it** with `buddy status`. It says `Drawn as your own pet my-pet`, or why not. Then open `buddy watch`. Views that are open already, and Claude Code sessions, show it after you start them again.
+
+**The sheet** is a PNG or a lossless WebP with a transparent background. It is 1536 pixels wide and has 9 to 17 rows of 208 pixels, with up to 8 frames of 192 pixels in each. Buddy uses four of the rows: the first when nothing happens, the seventh when a session needs you, the eighth when one works, and the ninth when one has finished. If one of the last three is empty, it shows the first. A sheet of another size, a damaged one or one without transparency is not drawn. Then you see your species, and `buddy status` gives the reason.
+
+**To choose:** with one pet in `pets/`, Buddy draws it by itself. With several, it draws your species until you choose one, with `buddy watch --pet my-pet` or as "Your own pet" in `/config` of Claude Code. To go back to a species everywhere, move the folder out of `pets/`. That is the only way for the strip, which has no options. `buddy watch --species dragon` holds only for that one view, and "Species" in `/config` only for Claude Code.
+
+**How it looks** depends on the terminal. Above the prompt of Claude Code, it was seen as a fine picture in cmux. In Rex, Claude Code 2.1.357 drew no pictures, so it is a mosaic of colored blocks there. Other terminals were not tried. `buddy watch` always draws it in large pixels, so a face is hard to read in a small pane. Read more about [your own pet](docs/agent-integration.md#your-own-pet).
 
 ### Skills
 
