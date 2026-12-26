@@ -1,6 +1,6 @@
 [package]
 name = "buddy-cli"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 # The oldest that was tried, on macOS. Windows needs 1.101, for one call in `src/background.rs`.
 rust-version = "1.97"
