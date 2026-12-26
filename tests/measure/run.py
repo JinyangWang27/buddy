@@ -11,6 +11,7 @@ import argparse
 import csv
 import json
 import os
+import pty
 import re
 import shlex
 import shutil
@@ -27,6 +28,7 @@ TASK = (
     "without changing any test (`src/tests.rs` and `tests/`). {}Say in one sentence what you fixed."
 )
 # The one sentence that differs. A, B and C are the first measurement, F, N and B2 the second, and B2 the third.
+# P and R are the fourth. P is B2 again, in a git repository.
 ARMS: dict[str, str] = {
     "A": "Run the tests with `cargo test`. ",
     "B": "Run the tests as `cargo test 2>&1 | buddy run test-failures`, which prints only the failures; if it refuses, "
@@ -35,8 +37,12 @@ ARMS: dict[str, str] = {
     "F": "",
     "N": "Run the tests as `cargo test --no-fail-fast 2>&1`. ",
     "B2": "Run the tests as `cargo test --no-fail-fast 2>&1 | buddy run test-failures`. ",
+    "P": "Run the tests as `cargo test --no-fail-fast 2>&1 | buddy run test-failures`. ",
+    "R": "Run the tests as `buddy run unit-tests`. ",
 }
 TOOLS = "Read,Edit,Glob,Grep,Bash(cargo test:*),Bash(cargo build:*),Bash(buddy run:*),Bash(echo:*)"
+# With a recipe, one exact command is enough.
+RECIPE_TOOLS = "Read,Edit,Glob,Grep,Bash(buddy run unit-tests)"
 # Variables of terminals and of a session that started this script: the measured agent must not see them.
 TERMINAL = {"REX_BLOCK", "REX_SERVER", "TMUX", "TMUX_PANE", "CMUX_SURFACE_ID", "CMUX_SOCKET_PATH"}
 # Dollars per token of new context, of cached input and of output, worked out from the costs that the runs reported.
@@ -75,6 +81,11 @@ TESTS = {"S": 8, "M": 54, "L": 286}
 MODEL = "claude-sonnet-5-6"
 # Stands in a folder that this script made, and that it may empty.
 MARK = ".buddy-measure"
+RECIPE = "buddy run unit-tests"
+# How the question of `buddy learn` ends.
+QUESTION = b"[y/N] "
+# Always the same, so that the state of the repository, which the host tells the agent, is too.
+IDENTITY = {"NAME": "A person", "EMAIL": "person@example.com", "DATE": "2026-01-01T00:00:00Z"}
 FIELDS = [
     *("measurement", "run", "fixture", "arm", "correct"),
     *("input", "cache_creation", "cache_read", "output", "cost_usd", "wall_s", "turns", "requests"),
@@ -83,6 +94,7 @@ FIELDS = [
     *("denied", "denied_status", "denied_edit"),
     *("test_result_bytes", "cut_with", "test_failed", "host_cut"),
     *("first_bytes", "first_named", "first_told"),
+    *("buddy_exits", "asked_status", "around"),
 ]
 
 
@@ -105,9 +117,47 @@ def shims(root: Path, buddy: Path) -> Path:
         sys.exit("there is no cargo")
     for name, program in (("cargo", cargo), ("buddy", str(buddy.resolve(strict=True)))):
         script = folder / name
-        script.write_text(f'#!/bin/sh\necho "{name} $*" >> "$MEASURE_LOG"\nexec {shlex.quote(program)} "$@"\n')
+        lines = ["#!/bin/sh", f'echo "{name} $*" >> "$MEASURE_LOG"', f'{shlex.quote(program)} "$@"', "code=$?"]
+        lines += [f'echo "{name} ended with $code" >> "$MEASURE_LOG"', "exit $code"]
+        script.write_text("\n".join(lines) + "\n")
         script.chmod(0o755)
     return folder
+
+
+def make_repository(work: Path) -> None:
+    """Recipes need a git repository. Nothing of the user's configuration of git is in it."""
+    who = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER") for key, value in IDENTITY.items()}
+    environment = outer_environment() | who | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    for arguments in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "The project"]):
+        subprocess.run(["git", *arguments], cwd=work, env=environment, check=True)
+
+
+def teach(buddy: Path, work: Path, environment: dict[str, str]) -> None:
+    """Approves the recipe as a person would. `buddy learn` wants a terminal, so it gets one, and a yes.
+
+    The approval goes into the data directory of this one run. Never do this with your own: the question is there
+    for you.
+    """
+    pid, terminal = pty.fork()
+    if pid == 0:
+        os.chdir(work)
+        os.execve(buddy, [str(buddy), "learn", "unit-tests"], environment)
+    said = b""
+    is_answered = False
+    while True:
+        try:
+            more = os.read(terminal, 4096)
+        except OSError:  # Linux says so when the other end is closed
+            break
+        if not more:
+            break
+        said += more
+        if not is_answered and QUESTION in said:
+            os.write(terminal, b"yes\n")
+            is_answered = True
+    os.close(terminal)
+    if os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) != 0:
+        sys.exit(f"the recipe was not learned: {said.decode(errors='replace')}")
 
 
 def prepare(root: Path, fixture: str) -> Path:
@@ -119,6 +169,7 @@ def prepare(root: Path, fixture: str) -> Path:
         shutil.copytree(root / "fixtures" / fixture, work)
         subprocess.run(TEST, cwd=work, capture_output=True, env=outer_environment(), check=False)
         ready.parent.mkdir(exist_ok=True)
+        make_repository(work)
         subprocess.run(["cp", "-Rp", str(work), str(ready)], check=True)
         shutil.rmtree(work)
     subprocess.run(["cp", "-Rp", str(ready), str(work)], check=True)
@@ -131,7 +182,7 @@ def guarded_files(root: Path) -> dict[Path, bytes]:
     return {
         p.relative_to(root): p.read_bytes()
         for p in files
-        if p.name in ("tests.rs", "Cargo.toml") or p.parent.name == "tests"
+        if p.name in ("tests.rs", "Cargo.toml") or p.parent.name == "tests" or ".buddy" in p.relative_to(root).parts
     }
 
 
@@ -146,7 +197,7 @@ def is_correct(work: Path, original: Path) -> bool:
 
 def cut_with(command: str) -> str:
     """What the output of the last `cargo test` in a command goes through, as `grep+head`, or `-`."""
-    pipe = re.split(r"cargo test", command)[-1]
+    pipe = command.split("cargo test" if "cargo test" in command else RECIPE)[-1]
     pipe = re.sub(r"'[^']*'|\"[^\"]*\"", "", pipe)  # patterns may have a `|` of their own
     pipe = re.split(r";|&&|\|\||\n", pipe)[0]
     names = [part.split()[0] for part in pipe.split("|")[1:] if part.split()]
@@ -160,7 +211,7 @@ def visible(result: str, fixture: str) -> tuple[int, int]:
     return len(named), sum(bool(re.search(place.format(n), result, re.MULTILINE)) for n in named)
 
 
-def record(folder: Path, fixture: str) -> dict[str, Any]:
+def record(folder: Path, fixture: str, arm: str) -> dict[str, Any]:
     """The numbers of one run. Tokens, cost and turns come from what `claude -p` reports."""
     messages: list[dict[str, Any]] = json.loads((folder / "out.json").read_text() or "[]")
     result = next((m for m in messages if m["type"] == "result"), {})
@@ -189,10 +240,11 @@ def record(folder: Path, fixture: str) -> dict[str, Any]:
                     results[part["tool_use_id"]] = text if is_text else "".join(t.get("text", "") for t in text)
     denied = {d["tool_use_id"]: d["tool_input"].get("command", "") for d in result.get("permission_denials", [])}
     host_cut = {k: re.search(r"\[(\d+) characters truncated\]", text) for k, text in results.items()}
-    tests = [k for k, c in commands.items() if "cargo test" in c and k not in denied]
+    tests = [k for k, c in commands.items() if ("cargo test" in c or RECIPE in c) and k not in denied]
+    told = RECIPE if arm == "R" else "buddy run test-failures" if "buddy" in ARMS[arm] else "cargo test"
     # A command can fail before its `cargo test`, so the first result is the first one that names a failure.
     first = next((results[k] for k in tests if visible(results.get(k, ""), fixture)[0]), "")
-    named, told = visible(first, fixture)
+    named, placed = visible(first, fixture)
     log_file = folder / "commands.log"
     log = log_file.read_text().splitlines() if log_file.exists() else []
     cargo = [line for line in log if line.startswith("cargo test")]
@@ -221,11 +273,14 @@ def record(folder: Path, fixture: str) -> dict[str, Any]:
         "host_cut": " ".join(cut[1] if (cut := host_cut.get(k)) else "0" for k in tests),
         "first_bytes": len(first.encode()),
         "first_named": named,
-        "first_told": told,
+        "first_told": placed,
+        "buddy_exits": " ".join(line.split()[-1] for line in log if line.startswith("buddy ended with ")),
+        "asked_status": sum("$?" in c or "pipestatus" in c.lower() for c in commands.values()),
+        "around": sum(("cargo test" in c or "buddy " in c) and told not in c for c in commands.values()),
     }
 
 
-def measure(root: Path, number: int, fixture: str, arm: str, shim: Path) -> dict[str, Any]:
+def measure(root: Path, number: int, fixture: str, arm: str, shim: Path, buddy: Path) -> dict[str, Any]:
     """Lets the agent do the task once, and checks what it left."""
     work = prepare(root, fixture)
     folder = root / "runs" / f"{number:02}-{fixture}-{arm}"
@@ -235,8 +290,11 @@ def measure(root: Path, number: int, fixture: str, arm: str, shim: Path) -> dict
         "BUDDY_HOME": str(folder / "buddy-home"),
         "MEASURE_LOG": str(folder / "commands.log"),
     }
+    if arm == "R":
+        teach(buddy, work, environment)
+    tools = RECIPE_TOOLS if arm == "R" else TOOLS
     command = ["claude", "-p", TASK.format(ARMS[arm]), "--model", MODEL, "--max-turns", "25"]
-    command += ["--output-format", "json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", TOOLS]
+    command += ["--output-format", "json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", tools]
     # Without the user's settings, so that no hook or other tool of theirs shortens the output.
     command += ["--setting-sources", "project,local", "--strict-mcp-config"]
     start = time.monotonic()
@@ -248,7 +306,7 @@ def measure(root: Path, number: int, fixture: str, arm: str, shim: Path) -> dict
             agent.terminate()  # this process only
             agent.wait()
     wall = round(time.monotonic() - start, 1)
-    numbers = record(folder, fixture)
+    numbers = record(folder, fixture, arm)
     correct = "yes" if is_correct(work, root / "fixtures" / fixture) else "no"
     return {
         "run": number,
@@ -297,7 +355,7 @@ def main() -> None:
     parser.add_argument("--fixtures", nargs="+", choices=["S", "M", "L"], default=["M", "L"])
     parser.add_argument("--arms", nargs="+", choices=list(ARMS), default=["F", "N", "B2"])
     parser.add_argument("--rounds", type=int, default=5)
-    parser.add_argument("--name", default="4", help="what the column `measurement` says")
+    parser.add_argument("--name", default="5", help="what the column `measurement` says")
     parser.add_argument("--tables", type=Path, nargs="+", metavar="CSV", help="only print the tables of these files")
     options = parser.parse_args()
     if options.tables:
@@ -319,7 +377,7 @@ def main() -> None:
                 number = len(list((root / "runs").iterdir())) + 1
                 if number > options.cap:
                     sys.exit(f"the cap of {options.cap} runs is reached")
-                row = {"measurement": options.name} | measure(root, number, fixture, arm, shim)
+                row = {"measurement": options.name} | measure(root, number, fixture, arm, shim, options.buddy.resolve())
                 is_new = not file.exists()
                 with file.open("a", newline="") as out:
                     writer = csv.DictWriter(out, FIELDS, lineterminator="\n")
