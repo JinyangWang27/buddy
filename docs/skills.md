@@ -6,7 +6,7 @@ A Buddy skill is a named operation with a stable ID, version, input schema, resu
 
 ## First skill — test-failures
 
-Implemented. Test output is long and mostly noise, so an agent has more to gain from a compact result than from a Git summary. Whether it saves anything over a whole task is an assumption that is [still to be measured](#a-first-measurement). If it saves nothing, the stage "Skills where you work" waits.
+Implemented. Test output is long and mostly noise, so an agent has more to gain from a compact result than from a Git summary. **What the skill is for:** a short answer that an agent can trust, with every failure named, "passed" only when it is sure, and a refusal instead of a guess. [Measured over whole tasks](#whole-tasks), the agent ran the tests less often and had less in its context. That was one model and two small made-up projects, and the smaller one was measured only with [the first version of the answer](#whole-tasks). Every run succeeded, with and without the skill, so nothing is known about quality.
 
 **It reads output and runs nothing.** The agent or the user runs the tests as always, and the skill gets the output:
 
@@ -15,7 +15,7 @@ set -o pipefail
 cargo test --no-fail-fast 2>&1 | buddy run test-failures
 ```
 
-**Use `--no-fail-fast`.** Without it, cargo stops at the first binary that has a failure, and the others are only seen in the next run.
+**Use `--no-fail-fast`.** Without it, cargo stops at the first binary that has a failure, and the others are only seen in the next run. An agent then goes from one to the next, with a request to the model for each step. [That took more input in all than the agent on its own](#whole-tasks).
 
 **Use `set -o pipefail`**, which bash and zsh have. Without it, the exit code of cargo is lost in the pipe. With it, the shell reports a failure if either of the two fails, also when the output does not show it.
 
@@ -102,6 +102,7 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
   echo "${pipestatus[1]}"  # zsh, instead of the line for bash
   ```
 
+- **An agent may not be allowed to read it.** In the 10 runs of [the measurement](#whole-tasks) whose prompt spoke of it, the agent tried once each to read one of these variables behind the pipe, and Claude Code 2.1.358 denied it each time, in 9 of them with `echo` allowed. Its reason was that a variable in braces cannot be checked before the command runs, so it was not about these variables in particular.† Nobody was there whom the host could have asked. The pipe alone ran with only `cargo test` and `buddy run` allowed. If Buddy started the command itself, it could give the exit code without a variable of the shell. That is only an observation for the stage "Skills where you work": this skill starts nothing.
 - **With several cargo in the pipe**, as in `(cargo test --lib; cargo test --doc) 2>&1 | …`, that code is only that of the last one, and can be 0 although the first one failed. So run each `cargo test` in a pipe of its own. A refusal says that instead if it sees a second run or an error in the messages of the build.
 - **`pipefail` alone does not tell the two apart.** The shell then shows the code of the last command that failed. That is the 2 of Buddy after a refusal, for a good run and for a failed one.
 - In a pipe, the exit code is that of the skill, and that of `cargo test` is lost without `pipefail`. So the result says what the output shows, and never more.
@@ -232,7 +233,7 @@ Warnings are not mentioned. Of a build script that failed, the answer holds what
 
 ### Limits
 
-**The whole text has at most 8000 bytes.** Claude Code cuts the middle out of a result of more than about 10,000 characters. In a trial with 15 failures and an answer of 11,842 bytes, two of them were lost that way, in 5 of 5 runs. The room is spent in this order:
+**The whole text has at most 8000 bytes.** In [trials](#what-the-agent-did), Claude Code 2.1.358 cut the middle out of the longer results of commands that failed, and kept 10,000 characters. The skill ends with 1 if a test failed, so its answer counts as one of these. With 15 failures and an answer of 11,842 bytes, two of them were lost that way, in 5 of 5 runs. The 8000 bytes are a margin chosen from that, and not from a documented rule of the host. The room is spent in this order:
 
 1. The counts, and 700 bytes for the lines that say what is missing.
 2. The names of the tests that failed, up to 5500 bytes and 220 names. Then `10 more failed and are not listed`.
@@ -267,7 +268,87 @@ Names and messages come from the code under test. They are data for the agent, n
 
 ### A first measurement
 
-**This is the size of one tool result, and not the saving of a whole task.** An agent may run the tests again to see more, or read the files anyway. That is [measured differently](integration-reference.md#measuring-delegation), also against tools that shorten output already, and it is still to be done. So this table does not decide whether the stage "Skills where you work" begins.
+#### Whole tasks
+
+**The claim under test** is a short answer that an agent can trust: every failure named with the command to run it again, "passed" only when both gates agree, and a refusal instead of a guess. From that should follow fewer rounds, with a smaller context for the main agent as the effect. What it costs in tokens is reported as measured and is not the claim.
+
+**What the numbers support**, against an agent that runs the tests as it likes:
+
+- **Fewer test runs.** With `--no-fail-fast` and the skill, 2 runs of the tests were enough each time, instead of 3 in the smaller project and 3 or 4 in the larger one. The same command without the skill needed 2 in the smaller project and 2 or 3 in the larger one, so much of that comes from `--no-fail-fast`.
+- **A smaller context with 4 failures among 54 tests:** about a quarter less new context than the agent on its own, and a third less than the same command without the skill. The ranges do not overlap.
+- **A smaller context with 15 failures among 286 tests, since the answer is shorter:** 9.6k tokens at the median, about two fifths less than the agent on its own or with the same command without the skill. The ranges do not overlap. With the longer answer before, there was no difference. These runs came later than those they are compared with.
+- **Every failure in one look.** At first that failed in the larger project: the skill named all 15 failures in 11,842 bytes†, Claude Code cut the middle out, and the agent saw 13, in 5 of 5 runs. Now the answer has [at most 8000 bytes](#limits), with all names first. The agent saw all 15 and the reason of each, in 5 of 5 runs.
+- **The numbers for the smaller project are those of the first version of the answer**, with 4,921 bytes as the agent saw it, the host's line with the exit code included. The same answer has 5,245 bytes now, about 7 % more, because the names stand on top. It was not measured again.
+
+**What they do not support:** any difference in quality. All runs succeeded, so these tasks could not show one. In one run a cut output led to a wrong change, [told below](#what-the-agent-did), and that is a single case. An agent of this model cuts output by itself, and mostly copes. A focused context should matter in harder failures and long sessions, and those were not measured.
+
+**The method.** An agent got the same task again and again: make the tests of a small made-up project pass without changing them. Only one sentence of the prompt differed, the one about how to run the tests. Measured on 2026-12-26 with Claude Code 2.1.358 and `claude-sonnet-5-6` on macOS, [as described](integration-reference.md#measuring-delegation). The [script, the projects and the numbers of each run](../tests/measure/README.md) are in the repository. All 59 runs ended with every test passing and the tests unchanged. That number includes a dry run with the settings of the user, which is in no table here.
+
+**† marks what comes from reading the transcripts**, here and [above](#when-it-refuses), which are not kept. The rest can be worked out from the numbers of each run.
+
+**The host denied at least one command in every run**, because only a few were allowed. Of 79 denials, 51 were an attempt to change files with `sed` or `perl` in the shell, and the agent then used its tool for editing. 10 read the exit code of the pipe, one in each run whose prompt spoke of it. The other 18 were mostly loops, and searches with patterns that the host did not accept.†
+
+The tables show medians, with the lowest and the highest run if they differ. **New context** is the input of the last request minus that of the first, in tokens: all that the task added to the conversation. The number of tokens written to the cache is close to it, but also depends on what earlier runs left there. **Failures in it** counts those the first result with a failure named. That result can hold the output of other commands too. **Total input** is what all requests of a run sent, most of it cached. **Cost** is in dollars and [evened out](../tests/measure/README.md#the-columns), because runs share a cache that single tasks would not.
+
+**The second measurement** has 5 runs for each line. M has 54 tests, 4 of which fail, and L has 286, 15 of which fail:
+
+| Project | How the agent was told to run the tests | New context | Requests | Test runs | Bytes of the first result | Failures in it | Total input | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| M | Nothing said | 11.2k (10.0k–12.1k) | 8 (7–9) | 3 | 5,236 (5,158–6,602) | 2 of 4 | 222k (203k–249k) | 0.082 (0.077–0.087) |
+| | `cargo test --no-fail-fast 2>&1` | 12.4k (10.2k–12.6k) | 7 (6–7) | 2 | 10,039 | 4 of 4 | 205k (163k–206k) | 0.081 (0.070–0.083) |
+| | The same, into the skill | 8.4k (7.2k–8.5k) | 6 (6–7) | 2 | 4,921 | 4 of 4 | 160k (149k–189k) | 0.063 (0.057–0.064) |
+| L | Nothing said | 15.6k (14.0k–17.0k) | 9 (9–12) | 4 (3–4) | 4,058 (3,172–4,098) | 3 of 15 | 258k (251k–355k) | 0.113 (0.103–0.126) |
+| | `cargo test --no-fail-fast 2>&1` | 16.4k (11.7k–18.1k) | 8 (6–9) | 3 (2–3) | 10,040 (3,163–10,040) | 8 (3–8) of 15 | 240k (170k–283k) | 0.114 (0.085–0.123) |
+| | The same, into the skill | 14.9k (11.3k–21.4k) | 8 (7–9) | 2 | 10,041 | 13 of 15 | 235k (228k–255k) | 0.108 (0.097–0.132) |
+
+- **Without `--no-fail-fast`, only the failures of the first binary are there to see**: 2 in M and 3 in L. All 10 agents without instructions ran the tests again with it.
+- **Without the skill, the host cut the full output too.** In L, the agent saw the names of 8 failures in 4 of 5 runs, and where 3 or 4 of them failed. In the fifth it cut the output itself and saw 3. In M it saw all 4 names, and where 3 of them failed. The skill showed the place of each failure that it named.
+- **Tokens and cost, against the same command without the skill:** in M 22 % less of both at the median, where the ranges overlap for the total input and not for the cost. In L 2 % and 5 % less, with ranges that overlap widely and means that are a little higher. That is no saving.
+
+**The third measurement** repeats the last line of L with 5 runs, after the answer was limited to 8000 bytes. All else is the same. The other lines and M were not measured again:
+
+| Project | How the agent was told to run the tests | New context | Requests | Test runs | Bytes of the first result | Failures in it | Total input | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| L | `cargo test --no-fail-fast 2>&1`, into the skill, before | 14.9k (11.3k–21.4k) | 8 (7–9) | 2 | 10,041 | 13 of 15 | 235k (228k–255k) | 0.108 (0.097–0.132) |
+| | The same with the shorter answer | 9.6k (8.7k–10.2k) | 7 (7–9) | 2 | 7,215 | 15 of 15 | 192k (185k–240k) | 0.081 (0.080–0.084) |
+
+- **The host cut nothing**, and the agent got the reason of all 15 failures.
+- **The agent read less of the project.** With the longer answer, 2 of 5 runs read all test files, about 21,600 characters.† With the shorter one, none did. Whether the cut was the cause is not known.
+- **Tokens and cost, against the same command without the skill:** 20 % less total input at the median, where the ranges overlap, and 28 % less cost, where they just do not.
+
+**The first measurement** has 3 runs for each line, and 2 for `tail` in M. It uses `cargo test` without `--no-fail-fast`. S has 8 tests, 1 of which fails:
+
+| Project | How the agent was told to run the tests | New context | Requests | Test runs | Bytes of the first result | Failures in it | Total input | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S | `cargo test` | 3.7k (3.3k–3.7k) | 6 (6–7) | 2 | 2,324 | 1 of 1 | 141k (141k–166k) | 0.036 (0.034–0.039) |
+| | `cargo test 2>&1`, into the skill | 2.1k (2.0k–2.4k) | 6 (6–8) | 2 | 341 | 1 of 1 | 134k (133k–181k) | 0.030 (0.029–0.037) |
+| M | `cargo test` | 11.3k (10.6k–12.1k) | 7 (7–8) | 3 | 5,401 (5,162–6,602) | 2 of 4 | 201k (195k–223k) | 0.076 (0.076–0.086) |
+| | `cargo test 2>&1`, into the skill | 7.5k (7.2k–8.2k) | 9 (8–10) | 3 | 3,024 | 2 of 4 | 226k (197k–252k) | 0.071 (0.061–0.072) |
+| | `cargo test 2>&1 \| tail -n 40` | 9.7k (9.3k–10.1k) | 8 | 2.5 (2–3) | 3,434 (3,373–3,494) | 2 of 4 | 212k (210k–214k) | 0.073 (0.073–0.073) |
+| L | `cargo test` | 18.8k (11.1k–19.5k) | 8 (8–9) | 3 (2–3) | 3,363 (3,092–4,061) | 3 of 15 | 243k (237k–248k) | 0.123 (0.089–0.132) |
+| | `cargo test 2>&1`, into the skill | 12.3k (11.7k–13.7k) | 15 (14–15) | 6 | 2,324 | 3 of 15 | 404k (378k–427k) | 0.116 (0.113–0.126) |
+| | `cargo test 2>&1 \| tail -n 40` | 12.0k (11.6k–13.2k) | 15 (14–15) | 6 (6–8) | 1,966 (1,966–2,087) | 3 of 15 | 414k (379k–415k) | 0.115 (0.107–0.123) |
+
+- **Told to use the skill without `--no-fail-fast`, the agent went from binary to binary.** In L that took 15 requests instead of 8, and 67 % more total input than the agent on its own. New context was lower at the median, but the ranges overlap.
+- **`tail` did about as well there as the skill.** But its 40 lines named the failures of the binary and left out where one of them failed.
+- **The prompt of the skill cost it one more request in each run.** It had a sentence about the exit code, and the host denied the command that the agent wrote for it. That is about 21k tokens of cached input, which belong to the prompt and not to the skill. Runs without that sentence had other denials.†
+
+##### What the agent did
+
+- **On its own, it cuts the output itself.** In all 19 runs whose prompt named no more than `cargo test`, or nothing, the first one already went into `tail`. So the size of the raw output is not what the skill saves.
+- **The host cuts the output of a command that failed.** 17 results arrived cut, all of failed commands. Of each, the agent got exactly 10,000 characters, the line with the exit code included, and a note in the middle about how many were left out. The longest result of a failed command that arrived whole had 7,567 characters, so where between the two the limit lies was not seen.†
+- **It did not cut the results of commands that succeeded**, up to 21,626 characters, the longest one seen. That is why some results in the numbers are longer than the cut ones. A pipe into `tail` or `grep` ends with their exit code, so it counts as a success also if tests failed.†
+- **What was cut:** the full output of L, with 50,613 bytes, and of M, with 14,366, and the first answer of the skill for L, with 11,842.†
+- **On its own, it adds `--no-fail-fast`** in M and L, in all 16 runs. If the prompt names a command without it, the agent mostly keeps to that command.
+- **It never went around the skill.** In no run did it run the tests without the skill to see more. The two failures that were cut out in L had the same cause as one that it saw, and it fixed them with that one.†
+- **Once it was misled by a cut output**, in 1 of the 5 runs with `tail`. The 40 lines named three failures and showed the message of only one. The agent guessed the cause of the other two, counted places from 1 instead of 0, and the next test run failed. It then read the tests and put it right. The skill showed the message of each failure that it named.†
+- **It never took a cut output for a good run** and never stopped early.†
+
+The limits: one model, one host, made-up projects, short sessions, code that compiles, and 2 to 5 runs for each line. The prompts are ours, and the settings of the user were off, so no other tool shortened the output. `tail` was not tried together with `--no-fail-fast`. The skill never refused, so nothing is known about what an agent does then. What a [tool in every request](integration-reference.md#measuring-delegation) costs was not measured. This skill has none.
+
+#### The size of one result
+
+**This is the size of one tool result, and not the saving of a whole task.** It compares with the raw output, which [an agent of the model above does not read](#whole-tasks): it cuts the output itself, or its host does.
 
 Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 bytes each, without a tokenizer. The fixtures are far smaller than a real suite.
 
@@ -475,7 +556,10 @@ Keep approval local to the device. Never execute downloaded content just because
 
 ## To be tried
 
-- Does the first skill save tokens on `cargo test`, and how often does the agent run the tests again to see more?
+- How much of a command do other hosts show? The limit of 8000 bytes comes from [Claude Code](#whole-tasks).
+- Does a more focused context help with harder failures and in long sessions, where an agent can also fail?
+- How does the skill compare with `tail` and `--no-fail-fast`, in real projects and with another model?
+- What does an agent do after a refusal?
 - Can a recipe run inside the sandbox of Claude Code where one is on? The [API has an option](integration-reference.md#a-tool-inside-claude-code) for it.
 - Does a recipe that still runs end with its session, also if the session is killed?
 - Does an open session get the tool of a recipe that was just learned, and lose that of one that was forgotten?

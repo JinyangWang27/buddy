@@ -69,7 +69,10 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 | Where | State |
 | --- | --- |
 | A pipe from `cargo test` 1.100.1, in zsh 5.9 and bash 3.2 | Works for small made-up crates with and without failures. Buddy's own suite was read from a file. With `set -o pipefail`, both shells report the exit code 101 of the first command although Buddy ends with 0. That was tried with a recorded output. |
-| Called by an agent | Not tried |
+| Called by an agent, first measurement on 2026-12-26: Claude Code 2.1.358 with `claude-sonnet-5-6`, macOS 27.2.1 | Works. In 10 of 24 runs, the dry run included in both numbers, the agent was told to use the skill after `cargo test`, and it did. The prompt of these 10 also spoke of the exit code of cargo. In each, the agent tried once to read it from the shell, and Claude Code denied that. Every run had a denial of some kind, also those without the skill. It went from one test binary to the next, [with many requests](skills.md#whole-tasks) in the larger project. |
+| Called by an agent, second measurement on the same day, with the same versions | Works. In 10 of 30 runs the agent was told to use it after `cargo test --no-fail-fast`, and it did. Two test runs were [enough each time](skills.md#whole-tasks). Claude Code cut the answer for 15 failures down to 10,000 characters, as it did with other long results of failed commands, and the agent saw 13 of them. |
+| Called by an agent, third measurement on the same day, with the same versions | Works. In 5 of 5 runs with the same 15 failures, the answer of at most 8000 bytes arrived whole, and the agent saw [all 15](skills.md#whole-tasks). |
+| After a refusal, called by an agent | Not seen |
 
 ## Sync
 
