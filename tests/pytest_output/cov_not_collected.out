@@ -1,0 +1,8 @@
+0 passed, 0 failed, 1 error, 0 skipped
+No test ran
+FAILED tests/test_torn.py (collection) at tests/test_torn.py:1
+    ModuleNotFoundError: No module named 'a_module_that_does_not_exist'
+  left out: 7 lines
+To see all of a test, run it without the pipe, as with: pytest tests/test_torn.py
+pytest stopped before the end, so others may not have run. It says: Interrupted: 1 error during collection
+FAILED: 0 passed, 0 failed, 1 error, 0 skipped. Above this: 7 lines, with its name and why it failed

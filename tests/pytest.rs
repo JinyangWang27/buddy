@@ -341,6 +341,100 @@ fn a_refusal_says_what_is_in_the_way() {
     }
 }
 
+/// pytest ends with 1 if the coverage is too low, and its last line says that all passed.
+#[test]
+fn a_run_with_too_little_coverage_is_a_failed_one() {
+    for name in [
+        "cov_not_met",
+        "cov_not_met_silent",
+        "cov_not_met_quiet",
+        "cov_not_met_xdist",
+        "cov_old_not_met",
+        "cov_old_not_met_silent",
+    ] {
+        let input = recorded(&format!("{name}.txt"));
+        let (code, said, _) = text(&input);
+        let counts = "2 passed, 0 failed, 0 skipped, coverage 56.25% (TOO LOW, required: 90%)";
+        assert_eq!(
+            (code, said),
+            (
+                1,
+                format!("{counts}\nFAILED: {counts}. Above this: 1 line\n")
+            ),
+            "{name}"
+        );
+        let coverage = json(&input)["pytest"]["coverage"].clone();
+        let expected = serde_json::json!({"total": 56.25, "required": 90.0, "is_too_low": true});
+        assert_eq!(coverage, expected, "{name}");
+    }
+    // The table and the line below it have to say the same.
+    let input = recorded("cov_not_met.txt");
+    for (old, new) in [
+        ("Total coverage: 56.25%", "Total coverage: 81.25%"),
+        ("7    56%", "7    81%"),
+        ("Total coverage: 56.25%", "Total coverage: 96.25%"),
+    ] {
+        assert!(input.contains(old));
+        assert!(
+            refused(&input.replace(old, new)).contains("the coverage in the table"),
+            "{new}"
+        );
+    }
+    // One of the two places in which version 7 says so is enough, but no answer without the figure.
+    let without = |word: &str| -> String {
+        input
+            .split_inclusive('\n')
+            .filter(|line| !line.contains(word))
+            .collect()
+    };
+    assert!(
+        refused(&without("FAIL Required")).contains("ERROR: Coverage failure: total of 56 is less")
+    );
+    assert_eq!(text(&without("ERROR: Coverage")).0, 1);
+}
+
+#[test]
+fn coverage_is_told_with_the_counts() {
+    for (name, code, counts) in [
+        ("cov", 0, "2 passed, 0 failed, 0 skipped, coverage 56%"),
+        (
+            "cov_old_xdist",
+            0,
+            "2 passed, 0 failed, 0 skipped, coverage 56%",
+        ),
+        (
+            "cov_met",
+            0,
+            "4 passed, 0 failed, 0 skipped, coverage 81.25% (required: 80%)",
+        ),
+        ("cov_silent", 0, "2 passed, 0 failed, 0 skipped"),
+        (
+            "cov_failed",
+            1,
+            "2 passed, 1 failed, 0 skipped, coverage 56%",
+        ),
+        ("cov_failed_no_report", 1, "2 passed, 1 failed, 0 skipped"),
+        (
+            "cov_not_met_and_failed",
+            1,
+            "2 passed, 1 failed, 0 skipped, coverage 56.25% (TOO LOW, required: 90%)",
+        ),
+    ] {
+        let (ended, said, _) = text(&recorded(&format!("{name}.txt")));
+        assert_eq!(
+            (ended, said.lines().next().unwrap()),
+            (code, counts),
+            "{name}"
+        );
+    }
+    // What a failed test printed is not that of the plugin.
+    let run = recorded("failures_few.txt").replace(
+        "weighing two apples",
+        "FAIL Required test coverage of 90% not reached. Total coverage: 1.00%",
+    );
+    assert!(!text(&run).1.lines().next().unwrap().contains("coverage"));
+}
+
 /// The interpreter died in a test, and its last words name it.
 #[test]
 fn a_crash_of_the_interpreter_is_told_with_its_test() {

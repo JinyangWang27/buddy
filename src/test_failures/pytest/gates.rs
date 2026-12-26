@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use super::coverage;
+
 /// What is in the way of good news.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Doubt {
@@ -59,7 +61,9 @@ pub fn is_mark(line: &str) -> bool {
         "worker '",
         "replacing crashed worker",
     ];
-    if STARTS.iter().any(|start| line.starts_with(start)) || line == "E" {
+    // pytest-cov frames its heading as pytest does that of a traceback.
+    let is_start = |start: &&str| line.starts_with(*start) && !coverage::is_heading(line);
+    if STARTS.iter().any(is_start) || line == "E" {
         return true;
     }
     if ["Fatal Python error", "node down: "]
@@ -515,7 +519,8 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
             lines.next();
             continue;
         }
-        if line.starts_with('=') || end_of_run(line).is_some() {
+        let is_coverage = coverage::is_heading(line) || coverage::is_last(line);
+        if line.starts_with('=') || end_of_run(line).is_some() || is_coverage {
             break;
         }
         if !result_line(line, &mut seen) {
@@ -537,6 +542,17 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
             }
             break counts;
         }
+        if coverage::is_heading(line) {
+            coverage::read(&mut lines).map_err(|line| unknown(&line))?;
+            continue;
+        }
+        if coverage::is_last(line) {
+            // Without a report, version 4 writes nothing else.
+            if !coverage::is_good_end(line) {
+                return Err(unknown(line));
+            }
+            continue;
+        }
         match title_of(line) {
             Some("warnings summary" | "warnings summary (final)") => loop {
                 let line = lines.next().ok_or(Doubt::Unfinished)?;
@@ -555,6 +571,13 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
                     return Err(unknown(line));
                 }
             },
+            Some(title @ "tests coverage") => {
+                while lines.next_if(|line| line.is_empty()).is_some() {}
+                let is_known = |line: &&str| coverage::is_heading(line) || coverage::is_last(line);
+                if !lines.peek().is_some_and(is_known) {
+                    return Err(Doubt::Section(title.to_owned()));
+                }
+            }
             // Only their titles are written if no test printed anything.
             Some(title @ ("PASSES" | "XPASSES" | "XFAILURES")) => {
                 if !lines.peek().is_some_and(|line| line.starts_with('=')) {

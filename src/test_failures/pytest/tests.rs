@@ -101,9 +101,13 @@ fn no_failed_run_with_lines_missing_is_told_as_passed() {
                 let part = [&lines[..from], &lines[from + count..]].concat().concat();
                 tried += 1;
                 // The one word about the exit code is that of a plugin, and it is gone as a whole.
-                let is_gone = name == "late_exit_code"
-                    && !part.contains("a section of a plugin")
-                    && !part.contains("Required coverage");
+                let words = match name {
+                    "late_exit_code" => &["a section of a plugin", "Required coverage"][..],
+                    // Version 7 of pytest-cov says it in two places, and version 4 in one line.
+                    "cov_old_not_met" | "cov_old_not_met_silent" => &["FAIL", "Required"],
+                    _ => &[],
+                };
+                let is_gone = !words.is_empty() && words.iter().all(|word| !part.contains(word));
                 if is_good(&part) && !is_gone {
                     wrong.push(format!("without {count} from {from}: {part}"));
                 }
@@ -129,6 +133,8 @@ fn tells(text: &str) -> bool {
         "node down",
         "crashed",
     ];
+    // Files of a made-up project have these names, and pytest-cov lists them.
+    let text = text.replace("error 1 failed", "").replace("__init", "");
     text.lines().any(|line| {
         let results = line.split(" [").next().unwrap_or_default().trim_end();
         let results = results.rsplit(' ').next().unwrap_or_default();
@@ -149,7 +155,14 @@ fn a_hole_between_a_failed_run_and_a_good_one_hides_nothing_that_is_left() {
     };
     let good = of(
         good(),
-        &["pass", "pass_quiet", "pass_verbose", "pass_xdist"],
+        &[
+            "pass",
+            "pass_quiet",
+            "pass_verbose",
+            "pass_xdist",
+            "cov",
+            "cov_old_met",
+        ],
     );
     let failed = [
         "failures",
@@ -167,6 +180,9 @@ fn a_hole_between_a_failed_run_and_a_good_one_hides_nothing_that_is_left() {
         "late_exit_code",
         "nothing_selected",
         "no_such_file",
+        "cov_not_met",
+        "cov_not_met_silent",
+        "cov_old_not_met",
     ];
     // Around the end of each line, and at every seventh byte.
     let places = |text: &str| -> Vec<usize> {
@@ -242,6 +258,8 @@ fn may_hold(marker: &str, line: &str, at: usize, section: &str, is_head: bool) -
     }
     match section {
         "" => before.starts_with("Creating virtual environment at: "),
+        // Where pytest-cov wrote a file to.
+        _ if before.starts_with("Coverage ") && before.contains(" written to ") => true,
         // Text of a warning is indented, or stands behind the place of it.
         "warnings summary" => !before.is_empty(),
         // Behind the word that tells what this line is, there is a file and the reason of a test.
@@ -738,4 +756,67 @@ fn the_second_gate_knows_each_line() {
         assert!(parallel.contains(old), "{old}");
         assert!(known(&parallel.replacen(old, new, 1)).is_err(), "{new}");
     }
+}
+
+/// Each number of the table of pytest-cov, changed, and each of its lines gone or there twice.
+#[test]
+fn no_table_of_coverage_that_contradicts_itself_is_told_as_passed() {
+    let good: Vec<_> = good()
+        .into_iter()
+        .filter(|(_, text)| text.contains("\nTOTAL "))
+        .collect();
+    assert!(good.len() >= 10 || good.is_empty(), "{}", good.len());
+    try_all("pytest-cov, contradictions", &good, |name, text| {
+        let (mut tried, mut wrong) = (0, Vec::new());
+        let mut check = |what: String, changed: String| {
+            tried += 1;
+            if is_good(&changed) {
+                wrong.push(format!("{what}: {changed}"));
+            }
+        };
+        let from = text.find("\nName ").unwrap() + 1;
+        let end = text.rfind(" passed in ").unwrap();
+        let end = text[..end].rfind('\n').unwrap() + 1;
+        let mut start = from;
+        let head = text[from..].lines().next().unwrap();
+        // Behind that column stand the lines that did not run, which say nothing about the numbers.
+        let width = head.find("Cover").unwrap() + 5;
+        for line in text[from..end].split_inclusive('\n') {
+            let (before, after) = (&text[..start], &text[start + line.len()..]);
+            start += line.len();
+            let is_row = line.contains('%') && !line.starts_with("Required");
+            if is_row || line.starts_with("---") || line.starts_with("Name ") {
+                // A file without statements adds nothing. One that is complete can be missing if others were left out.
+                let is_empty = line.contains("     0      0 ");
+                let is_skipped = text.contains("skipped due to complete");
+                if !is_empty && !is_skipped {
+                    check("a line is missing".into(), format!("{before}{after}"));
+                    check(
+                        "a line is there twice".into(),
+                        format!("{before}{line}{line}{after}"),
+                    );
+                }
+            }
+            for (at, _) in line.match_indices(|c: char| c.is_ascii_digit()) {
+                let is_number = if is_row {
+                    // Not in the name, and with branches the table does not hold all that the last column depends on.
+                    at < width
+                        && !line[at..].contains(".py")
+                        && !(name == "cov_branch" && at > width - 6)
+                } else {
+                    line.contains("Total coverage: ") && line[..at].contains("Total coverage: ")
+                };
+                for digit in
+                    ('0'..='9').filter(|digit| is_number && !line[at..].starts_with(*digit))
+                {
+                    let changed = format!("{}{digit}{}", &line[..at], &line[at + 1..]);
+                    check(
+                        format!("{digit} at {at} of {line:?}"),
+                        format!("{before}{changed}{after}"),
+                    );
+                }
+            }
+        }
+        (tried, wrong)
+    });
 }

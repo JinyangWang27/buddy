@@ -12,6 +12,7 @@ use super::{
     Problem, Report, counted, shown, trimmed,
 };
 
+mod coverage;
 mod gates;
 
 use gates::Doubt;
@@ -28,8 +29,19 @@ pub struct Counts {
     pub xpassed: u64,
     pub warnings: u64,
     pub subtests_passed: u64,
+    /// What pytest-cov says, if it is there.
+    pub coverage: Option<Coverage>,
     /// What pytest said about why it stopped before the end.
     pub stopped: Option<String>,
+}
+
+/// How much of the code ran, in percent.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Coverage {
+    pub total: f64,
+    pub required: Option<f64>,
+    /// pytest ends with 1 then, although no test failed.
+    pub is_too_low: bool,
 }
 
 /// The last line of a run.
@@ -210,11 +222,13 @@ pub fn read(text: &str) -> Result<Report, Problem> {
             "these tests were only collected, as with `--collect-only`, and none of them ran",
         ));
     }
+    let coverage = coverage_of(&lines[..end.at]);
     if end.failed.saturating_add(end.errors) == 0 {
-        return good_or_nothing(text, &lines, &end, stop, internal);
+        return good_or_nothing(text, &lines, &end, coverage, stop, internal);
     }
     let mut report = report_of(&end, Outcome::Failed);
     if let Some(pytest) = &mut report.pytest {
+        pytest.coverage = coverage.0.filter(|_| coverage.1);
         pytest.stopped = stop.map(shown).or_else(|| {
             internal.map(|error| format!("an error of pytest or a plugin: {}", shown(error)))
         });
@@ -240,6 +254,7 @@ fn report_of(end: &End, result: Outcome) -> Report {
             xpassed: end.xpassed,
             warnings: end.warnings,
             subtests_passed: end.subtests_passed,
+            coverage: None,
             stopped: None,
         }),
         ..Report::default()
@@ -251,6 +266,7 @@ fn good_or_nothing(
     text: &str,
     lines: &[&str],
     end: &End,
+    (coverage, fits): (Option<Coverage>, bool),
     stop: Option<&str>,
     internal: Option<&str>,
 ) -> Result<Report, Problem> {
@@ -277,8 +293,87 @@ fn good_or_nothing(
         };
         return Err(problem(format!("no test ran{left_out}{missing}")));
     }
-    gates::check(text).map_err(|doubt| problem_of(&doubt))?;
-    Ok(report_of(end, Outcome::Passed))
+    let is_too_low = coverage.is_some_and(|coverage| coverage.is_too_low);
+    if is_too_low && !fits {
+        return Err(problem_of(&Doubt::Numbers(
+            "the coverage in the table and in the line about the required one".into(),
+        )));
+    }
+    if !is_too_low {
+        gates::check(text).map_err(|doubt| problem_of(&doubt))?;
+    }
+    let result = if is_too_low {
+        Outcome::Failed
+    } else {
+        Outcome::Passed
+    };
+    let mut report = report_of(end, result);
+    if let Some(pytest) = &mut report.pytest {
+        pytest.coverage = coverage;
+    }
+    Ok(report)
+}
+
+/// What pytest-cov says, from the last lines before the list of failures or the last line, and whether its numbers fit
+/// each other. Everything that a test printed stands before other titles.
+fn coverage_of(lines: &[&str]) -> (Option<Coverage>, bool) {
+    let end = lines
+        .iter()
+        .rposition(|line| heading(line) == Some("short test summary info"))
+        .unwrap_or(lines.len());
+    let mut last = lines[..end]
+        .iter()
+        .rev()
+        .filter(|line| !line.is_empty())
+        .peekable();
+    // It is the last thing that the plugin writes.
+    let told = last.peek().and_then(|line| required(line));
+    let (mut total, mut is_plugin) = (None, false);
+    for line in last {
+        if let Some(rest) = line.strip_prefix("TOTAL ") {
+            let numbers = rest.trim_end().strip_suffix('%');
+            total = numbers.and_then(|rest| number(rest.rsplit(' ').next()?));
+        }
+        is_plugin = coverage::is_heading(line);
+        if is_plugin || line.starts_with('=') {
+            break;
+        }
+    }
+    let total = total.filter(|_| is_plugin);
+    let Some(told) = told else {
+        let coverage = total.map(|total| Coverage {
+            total,
+            required: None,
+            is_too_low: false,
+        });
+        return (coverage, true);
+    };
+    let is_same = total.is_none_or(|total| (total - told.total).abs() <= 1.0);
+    let is_low = told.required.is_none_or(|required| told.total <= required);
+    (Some(told), is_same && (is_low || !told.is_too_low))
+}
+
+fn number(text: &str) -> Option<f64> {
+    text.parse().ok().filter(|n: &f64| n.is_finite())
+}
+
+/// Reads `FAIL Required test coverage of 90% not reached. Total coverage: 56.25%`. Version 7 also writes a line with
+/// `ERROR` behind the results. That one alone leads to a refusal.
+fn required(line: &str) -> Option<Coverage> {
+    let is_too_low = line.starts_with("FAIL ");
+    let rest = line.strip_prefix("FAIL ").unwrap_or(line);
+    let (required, rest) = rest
+        .strip_prefix("Required test coverage of ")?
+        .split_once(if is_too_low {
+            "% not reached. "
+        } else {
+            "% reached. "
+        })?;
+    Some(Coverage {
+        total: number(rest.strip_prefix("Total coverage: ")?.strip_suffix('%')?)?,
+        required: Some(number(required)?),
+        is_too_low,
+    })
 }
 
 fn problem_of(doubt: &Doubt) -> Problem {
@@ -293,7 +388,7 @@ fn problem_of(doubt: &Doubt) -> Problem {
             shown(line)
         ),
         Doubt::Section(title) => format!(
-            "nothing failed as far as it can tell, but it does not know what the section `{}` says, which a plugin or `-rA` or `-rP` adds",
+            "nothing failed as far as it can tell, but it does not know what the section `{}` says, which a plugin or `-rA` or `-rP` adds. Run pytest without it, for a plugin with `-p no:NAME` or without its options",
             shown(title)
         ),
         Doubt::Numbers(what) => format!(

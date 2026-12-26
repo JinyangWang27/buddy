@@ -226,6 +226,16 @@ impl Report {
                     text += &format!(", {n} {what}");
                 }
             }
+            if let Some(coverage) = pytest.coverage {
+                text += &format!(", coverage {}%", coverage.total);
+                match coverage.required {
+                    Some(required) if coverage.is_too_low => {
+                        text += &format!(" (TOO LOW, required: {required}%)");
+                    }
+                    Some(required) => text += &format!(" (required: {required}%)"),
+                    None => {}
+                }
+            }
             return text;
         }
         let mut text = format!(
