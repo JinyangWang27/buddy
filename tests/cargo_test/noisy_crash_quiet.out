@@ -1,10 +1,12 @@
 0 passed, 1 failed, 0 ignored in 1 test binary, 1 crashed
-All that failed:
-In the binary of --lib:
-  tests::a_is_wrong
+The names of all that failed are at the end
+FAILED tests::a_is_wrong
+    the binary crashed before it printed why
 In the binary of --lib:
 CRASHED signal: 6, SIGABRT: process abort signal
     how many tests have no result is not known
-FAILED tests::a_is_wrong
-    the binary crashed before it printed why
+All that failed:
+In the binary of --lib:
+  FAILED tests::a_is_wrong
 Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all
+FAILED: 0 passed, 1 failed, 0 ignored in 1 test binary, 1 crashed. Above this: 11 lines, with its name and why it failed

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 
-use super::answer::BUDGET;
+use super::answer::{BETWEEN, BUDGET};
 use super::gates::{Doubt, Why, begins_as_cargo, check, no_trace_of_failure, only_known_lines};
 use super::{Report, read};
 
@@ -1292,6 +1292,87 @@ fn number_in(text: &str, before: &str, after: &str) -> usize {
     number
 }
 
+/// Many readers see only the end, because they cut the answer with `tail`. Whoever sees the last 20 lines knows how
+/// the run ended and how much stands above, and the names of all tests that are named at all, if they are of one
+/// binary. Each binary more takes two lines at most, besides those for its names.
+fn check_end(report: &Report, lines: &[&str], told: usize, listed: usize) {
+    let end = &lines[lines.len().saturating_sub(20)..];
+    let last = end.last().unwrap();
+    let above = format!("Above this: {}", super::counted(lines.len() - 1, "line"));
+    let names: Vec<_> = report
+        .failures
+        .iter()
+        .map(|failure| &failure.name)
+        .collect();
+    let names: Vec<_> = names.into_iter().chain(&report.more_failures).collect();
+    let failed = names.len() + report.failures_not_listed;
+    let what = match report.result {
+        super::Outcome::Passed => panic!("nothing failed"),
+        super::Outcome::NotCompiled => "NOT COMPILED: ".to_owned(),
+        super::Outcome::Failed => {
+            let counts = [
+                (report.passed, "passed"),
+                (report.failed, "failed"),
+                (report.ignored, "ignored"),
+            ];
+            let counts = counts.map(|(n, what)| format!("{n} {what}"));
+            format!("FAILED: {}", counts.join(", "))
+        }
+    };
+    let all = |n: usize| {
+        if n == failed {
+            "all".to_owned()
+        } else {
+            format!("{n} of {failed}")
+        }
+    };
+    let ending = match failed {
+        0 => above,
+        1 if told == 1 => format!("{above}, with its name and why it failed"),
+        _ => format!(
+            "{above}, with the names of {} and why {} failed",
+            all(listed),
+            all(told)
+        ),
+    };
+    assert!(
+        last.starts_with(&what) && last.ends_with(&format!(". {ending}")),
+        "{last}"
+    );
+    for (n, what) in [
+        (report.crashed.len() + report.crashed_not_listed, "crashed"),
+        (
+            report.not_compiled.len() + report.not_compiled_not_listed,
+            "target",
+        ),
+    ] {
+        assert!(n == 0 || last.contains(&format!("{n} {what}")), "{last}");
+    }
+    let named: Vec<_> = names[..listed]
+        .iter()
+        .map(|name| (&name.binary, &name.rerun))
+        .collect();
+    if named.windows(2).all(|pair| pair[0] == pair[1]) {
+        for name in &names[..listed] {
+            let is_there = end.iter().any(|line| line.contains(&name.name));
+            assert!(
+                is_there,
+                "{} is not in the last 20 of {} lines",
+                name.name,
+                lines.len()
+            );
+        }
+    }
+    if failed > 1 && listed > 0 {
+        let start = &lines[..lines.len().min(50)];
+        assert!(
+            start
+                .iter()
+                .any(|line| line.ends_with(" that failed are at the end"))
+        );
+    }
+}
+
 /// Compares the text with the report it is made from: it fits, no name is lost without a number, and what each
 /// failure does not show is counted exactly.
 fn check_text(report: &Report) -> Room {
@@ -1314,7 +1395,8 @@ fn check_text(report: &Report) -> Room {
         let told: Vec<_> = lines[title + 1..]
             .iter()
             .filter(|line| !line.starts_with("In "))
-            .map_while(|line| line.strip_prefix("  "))
+            .map_while(|line| line.strip_prefix("  FAILED "))
+            .flat_map(|line| line.split(BETWEEN))
             .collect();
         let expected: Vec<_> = names[..listed]
             .iter()
@@ -1397,11 +1479,13 @@ fn check_text(report: &Report) -> Room {
         assert_eq!(characters, characters_out, "{text}");
         is_all &= lines_out + characters_out == 0;
     }
-    let by_name = number_in(&text, "", " of them only by name, without the reason");
+    let by_name = number_in(&text, "", " more failed, of which only the names are below");
     let more = report.more_failures.len() + report.failures.len();
     assert_eq!(starts.len() + by_name, listed.min(more), "{text}");
     let has_command = text.contains("\nTo see all of a test, run it without the pipe");
     assert_eq!(has_command, !is_all && listed > 0, "{text}");
+
+    check_end(report, &lines, starts.len(), listed);
 
     let crashed = lines
         .iter()

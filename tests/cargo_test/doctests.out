@@ -1,10 +1,5 @@
 1 passed, 4 failed, 0 ignored in 1 test binary and the doctests of 1 crate
-All that failed:
-In doctests of pages, rerun with --doc:
-  src/lib.rs - docs (line 11)
-  src/lib.rs - docs (line 15)
-  src/lib.rs - docs (line 19)
-  src/lib.rs - docs (line 7)
+The names of all that failed are at the end
 FAILED src/lib.rs - docs (line 11)
   output:
     Test compiled successfully, but it's marked `compile_fail`.
@@ -21,4 +16,8 @@ FAILED src/lib.rs - docs (line 19)
     Test executable succeeded, but it's marked `should_panic`.
 FAILED src/lib.rs - docs (line 7) at src/lib.rs:3:1
     alone
+All that failed:
+In doctests of pages, rerun with --doc:
+  FAILED src/lib.rs - docs (line 11) | src/lib.rs - docs (line 15) | src/lib.rs - docs (line 19) | src/lib.rs - docs (line 7)
 Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all
+FAILED: 1 passed, 4 failed, 0 ignored in 1 test binary and the doctests of 1 crate. Above this: 22 lines, with the names of all and why all failed

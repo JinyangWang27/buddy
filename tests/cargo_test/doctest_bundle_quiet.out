@@ -4,3 +4,4 @@ FAILED src/lib.rs - one (line 3)
     assertion `left == right` failed
       left: 1
      right: 2
+FAILED: 3 passed, 1 failed, 0 ignored in 3 test binaries. Above this: 6 lines, with its name and why it failed

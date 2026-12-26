@@ -4,3 +4,4 @@ CRASHED signal: 6, SIGABRT: process abort signal
     1 test without a result
   last output:
     failures:
+FAILED: 1 passed, 0 failed, 0 ignored in 3 test binaries and the doctests of 1 crate, 1 crashed. Above this: 6 lines

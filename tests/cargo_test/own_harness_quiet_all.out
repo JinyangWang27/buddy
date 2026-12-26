@@ -5,3 +5,4 @@ CRASHED it failed after its tests or without a result
   last output:
     thread 'main' (26518351) panicked at tests/own.rs:2:5:
     this harness is its own
+FAILED: 1 passed, 0 failed, 0 ignored in 2 test binaries, 1 crashed. Above this: 7 lines

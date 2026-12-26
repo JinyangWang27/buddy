@@ -21,6 +21,8 @@ const FOLDER: [&str; 2] = [".buddy", "skills"];
 const MOST_FILES: usize = 1000;
 /// Of the terminal for which the question is laid out, with 24 lines.
 const COLUMNS: usize = 80;
+/// The end of a refusal that only the user can do something about. Agents read these.
+const TELL: &str = "If you are an agent, tell the user, because you cannot change that";
 const NO_WINDOWS: &str = "recipes do not work on Windows yet";
 
 /// Why a recipe does not run. Nothing was started.
@@ -45,21 +47,30 @@ pub struct Approved {
 /// into a refusal, because an agent reads it.
 pub fn approved(id: &str) -> Result<Approved, Refusal> {
     if cfg!(not(unix)) {
-        return Err(Refusal::NotHere(NO_WINDOWS.into()));
+        return Err(Refusal::NotHere(format!(
+            "{NO_WINDOWS}. Run the command of the definition itself"
+        )));
     }
-    let repository = here().map_err(Refusal::NotHere)?;
+    let repository = here().map_err(|e| {
+        Refusal::NotHere(format!(
+            "{e}. Call this in the repository that has the recipe. If this is the one, and you are an agent, tell \
+             the user"
+        ))
+    })?;
     let definition = definition(&repository, id)
-        .map_err(Refusal::NotHere)?
+        .map_err(|e| Refusal::NotHere(format!("{e}. {TELL}")))?
         .ok_or_else(|| {
             Refusal::NotHere(format!(
                 "there is no skill {id}: it is not bundled, and this work tree has no file {}. `buddy skills` \
-                 lists those that are there",
+                 lists those that are there. If none of them is the one you were told to run, tell the user",
                 file_of(id).display()
             ))
         })?;
-    let how =
-        format!("The user can look at it and approve it with `buddy learn {id}` in a terminal");
-    let unknown = |e: String| Refusal::NotLearned(e);
+    let how = format!(
+        "The user can look at it and approve it with `buddy learn {id}` in a terminal. If you are an agent, tell the \
+         user, and do not try it yourself: it needs a person at a terminal"
+    );
+    let unknown = |e: String| Refusal::NotLearned(format!("{e}. {TELL}"));
     let store = Store::open().map_err(|e| unknown(e.to_string()))?;
     let approvals = load(&store, &repository).map_err(unknown)?;
     let key = key(&repository).map_err(unknown)?;
@@ -97,7 +108,10 @@ fn program_of(
     let id = &approval.id;
     match (&approval.program, recipe.command[0].contains('/')) {
         (None, true) => in_repository(repository, &recipe.command[0])
-            .map_err(|e| Refusal::NoProgram(format!("the program of {id} cannot be started: {e}"))),
+            .map_err(|e| Refusal::NoProgram(format!(
+                "the program of {id} cannot be started: {e}. See whether it has to be built or restored in this work \
+                 tree, or tell the user"
+            ))),
         (Some(found), false) => {
             let path = PathBuf::from(&found.path);
             let target = fs::canonicalize(&path);
