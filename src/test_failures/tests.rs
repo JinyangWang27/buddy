@@ -745,6 +745,12 @@ fn the_second_gate_knows_each_line() {
     let built = "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s\n";
     let first = "     Running unittests src/lib.rs (target/debug/deps/x-0123456789abcdef)\n";
     let time = "all doctests ran in 0.41s; merged doctests compilation took 0.10s\n";
+    let line = |start: &str| {
+        GOOD.split_inclusive('\n')
+            .find(|line| line.starts_with(start))
+            .unwrap()
+    };
+    let (notice, hint) = (line("warning: the following"), line("note: to see"));
     let slow = "test a::c has been running for over 60 seconds\n";
     let twice = |line: &str| changed(line, &line.repeat(2));
     let before = |line: &str, new: &str| changed(line, &format!("{new}{line}"));
@@ -760,6 +766,75 @@ fn the_second_gate_knows_each_line() {
         (
             "a result too many",
             before(passed, "test a::d ... ok\n"),
+            Why::Unfinished,
+        ),
+        // Where the lines stand, and not only how they look.
+        (
+            "a doctest in a binary",
+            changed(passed, "test src/lib.rs - add (line 3) ... ok\n"),
+            Why::Odd,
+        ),
+        (
+            "a slow doctest in a binary",
+            changed(
+                slow,
+                "test src/lib.rs - add (line 3) has been running for over 60 seconds\n",
+            ),
+            Why::Odd,
+        ),
+        (
+            "a test among doctests",
+            changed(doctest, "test a::x ... ok\n"),
+            Why::Odd,
+        ),
+        (
+            "a slow test among doctests",
+            before(doctest, "test a::x has been running for over 60 seconds\n"),
+            Why::Odd,
+        ),
+        (
+            "a test that need not compile",
+            changed(passed, "test a::x - compile fail ... ok\n"),
+            Why::Odd,
+        ),
+        (
+            "a doctest with a reason",
+            changed(
+                doctest,
+                "test src/lib.rs - x (line 3) ... ignored, the server\n",
+            ),
+            Why::Odd,
+        ),
+        (
+            "a header without spaces among results",
+            before(passed, "     Running tests/b.rs (b)\n"),
+            Why::Odd,
+        ),
+        (
+            "only the first line of the notice",
+            changed(hint, ""),
+            Why::Odd,
+        ),
+        (
+            "only the second line of the notice",
+            changed(notice, ""),
+            Why::Written,
+        ),
+        ("the first line twice", twice(notice), Why::Written),
+        ("the second line twice", twice(hint), Why::Written),
+        (
+            "both lines twice",
+            changed(hint, &format!("{hint}{notice}{hint}")),
+            Why::Written,
+        ),
+        (
+            "tests right after the notice",
+            changed(first, ""),
+            Why::Unnamed,
+        ),
+        (
+            "nothing after the notice",
+            end("     Running unittests"),
             Why::Unfinished,
         ),
         // The lines about one test.
@@ -1049,19 +1124,21 @@ fn the_second_gate_knows_each_line() {
     }
 }
 
-/// The one change of a result that nobody can notice. A new name contradicts nothing, unless libtest said that
-/// the test still ran. And two doctests can have the same name, if a macro makes both from the same line.
-fn is_possible_name(old: &str, new: &str, run: &str) -> bool {
-    let is_doctest = |name: &str| name.contains(" - ") && name.contains(" (line ");
+/// The one change of a result that nobody can notice. A new name contradicts nothing if it is one for this kind
+/// of run, unless libtest said that the test still ran. And two doctests can have the same name, if a macro makes
+/// both from the same line.
+fn is_possible_name(old: &str, new: &str, run: &str, is_doc: bool) -> bool {
+    let is_doctest = new.contains(" - ") && new.contains(" (line ");
     let is_awaited = run.contains(&format!(
         "test {old} has been running for over 60 seconds\n"
     ));
     let is_taken = run.contains(&format!("test {new} ... "));
-    !is_awaited && (!is_taken || is_doctest(new))
+    is_doctest == is_doc && !is_awaited && (!is_taken || is_doc)
 }
 
 /// The lines of a run that passed have to fit each other. Each result is removed, repeated and given other
-/// names, and so are the notices after 60 seconds. The numbers are changed too.
+/// names, also those of all other runs, and so are the notices after 60 seconds. It is moved to all other runs too.
+/// The numbers are changed, and a doctest is put into a run of a binary with numbers that fit, and the other way.
 #[test]
 fn no_run_that_contradicts_itself_is_told_as_passed() {
     try_all("contradictions", &fixtures(true), |_, text| {
@@ -1078,12 +1155,66 @@ fn no_run_that_contradicts_itself_is_told_as_passed() {
         };
         let mut at = 0;
         let mut run = "";
+        let mut is_doc = false;
+        let result = |line: &str| {
+            line.strip_prefix("test ")?
+                .split_once(" ... ")
+                .map(|(name, _)| name.to_owned())
+        };
+        let all: Vec<String> = text.lines().filter_map(result).collect();
         for line in text.split_inclusive('\n') {
             let from = at;
             at += line.len();
+            // With `-v`, the command of rustdoc stands below the header of doctests.
+            let is_binary = line.starts_with("     Running ") && !line.contains("rustdoc");
+            is_doc = line.starts_with("   Doc-tests ") || (is_doc && !is_binary);
             if line.starts_with("running ") {
                 let end = text[from..].find("\ntest result: ").unwrap();
                 run = &text[from..from + end + 1];
+                // The numbers fit in all of these.
+                let summary = text[from + end + 1..].lines().next().unwrap();
+                let whole = format!("{run}{summary}");
+                let is_result = |line: &&str| line.contains(" ... ");
+                let count = run.lines().filter(is_result).count();
+                let foreign = ["test other ... ok", "test src/lib.rs - add (line 3) ... ok"];
+                let foreign = text.lines().filter(is_result).chain(foreign);
+                for foreign in foreign.filter(|line| line.contains(" (line ") != is_doc) {
+                    let word = if foreign.ends_with(" ... ok") {
+                        "passed"
+                    } else {
+                        "ignored"
+                    };
+                    let more = |line: &str| {
+                        let tests = format!("running {count} test");
+                        let old = line.split([' ', ';']).collect::<Vec<_>>();
+                        let at = old.iter().position(|part| *part == word).unwrap_or(0);
+                        if line.starts_with(&tests) {
+                            format!(
+                                "running {} test{}\n",
+                                count + 1,
+                                if count == 0 { "" } else { "s" }
+                            )
+                        } else if line.starts_with("test result: ") {
+                            let n: usize = old[at - 1].parse().unwrap();
+                            line.replace(&format!("{n} {word}"), &format!("{} {word}", n + 1))
+                        } else {
+                            format!("{line}\n")
+                        }
+                    };
+                    let lines: Vec<String> = whole.lines().map(more).collect();
+                    let (first, rest) = lines.split_first().unwrap();
+                    check(
+                        from,
+                        &whole,
+                        &format!("{first}{foreign}\n{}", rest.concat()),
+                    );
+                    if count > 0 && !run.contains(" ... ignored") && word == "passed" {
+                        let same = whole
+                            .lines()
+                            .map(|line| if is_result(&line) { foreign } else { line });
+                        check(from, &whole, &same.collect::<Vec<_>>().join("\n"));
+                    }
+                }
             }
             if line.starts_with("running ") || line.starts_with("test result: ") {
                 let end = line.find("filtered").unwrap_or(line.len());
@@ -1107,14 +1238,18 @@ fn no_run_that_contradicts_itself_is_told_as_passed() {
                 check(from, line, "");
                 check(from, line, &line.repeat(2));
                 let name = name.strip_suffix(" - should panic").unwrap_or(name);
-                let others = run
-                    .lines()
-                    .filter_map(|line| Some(line.strip_prefix("test ")?.split_once(" ... ")?.0));
-                for new in others
-                    .chain(["other", "src/other.rs - other (line 3)"])
+                for new in all
+                    .iter()
+                    .map(String::as_str)
+                    .chain([
+                        "other",
+                        "src/other.rs - other (line 3)",
+                        "src/other.rs - A<u8>::x (line 3) - compile fail",
+                        "other - compile fail",
+                    ])
                     .filter(|new| new.strip_suffix(" - should panic").unwrap_or(new) != name)
                 {
-                    if !is_possible_name(name, new, run) {
+                    if !is_possible_name(name, new, run, is_doc) {
                         check(from, line, &format!("test {new} ... {end}"));
                     }
                 }

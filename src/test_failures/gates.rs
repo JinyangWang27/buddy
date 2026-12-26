@@ -151,8 +151,12 @@ fn who_wrote(line: &str) -> Why {
 enum Next {
     /// Cargo builds. Anything but the lines of a run can come.
     Build,
-    /// Right after the build, a notice of cargo or a header.
+    /// Right after the build, the first line of a notice of cargo or a header.
     Start,
+    /// The second line of that notice.
+    Hint,
+    /// The first header.
+    Binary,
     /// A header, or the end if there was a run.
     Header,
     /// The tests of a binary.
@@ -208,7 +212,10 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
     // The tests with a result in this run, and those that libtest called slow and that have none yet.
     let (mut ended, mut slow) = (HashSet::new(), HashMap::new());
     for line in text.lines().filter(|line| !line.is_empty()) {
-        let is_header = matches!(next, Next::Start | Next::Header | Next::MoreDoctests);
+        let is_header = matches!(
+            next,
+            Next::Start | Next::Binary | Next::Header | Next::MoreDoctests
+        );
         next = match next {
             Next::Build if is_built(line) => Next::Start,
             // The start of the output is that of another run.
@@ -222,7 +229,8 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                 is_doc = true;
                 Next::Doctests
             }
-            Next::Start if is_notice(line) => Next::Start,
+            Next::Start if line.starts_with(NOTICE) => Next::Hint,
+            Next::Hint if is_hint(line) => Next::Binary,
             Next::MoreDoctests if is_time_of_doctests(line) => Next::Header,
             Next::Doctests if command(line).is_some() => Next::Tests,
             Next::Tests | Next::Doctests | Next::MoreDoctests if announced(line).is_some() => {
@@ -230,7 +238,7 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                 (ended, slow) = (HashSet::new(), HashMap::new());
                 Next::Results
             }
-            Next::Start | Next::Header if announced(line).is_some() => {
+            Next::Start | Next::Binary | Next::Header if announced(line).is_some() => {
                 return Err(doubt(Why::Unnamed, line));
             }
             Next::Results => {
@@ -249,9 +257,10 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                         Next::Header
                     }
                 } else {
-                    if let Some(result) = result(line) {
+                    // The header tells which kind of tests these are, and not the look of their names.
+                    if let Some(result) = result(line).filter(|result| result.may_be_in(is_doc)) {
                         // A macro can make two doctests of the same name from one line, but never two tests.
-                        let is_new = ended.insert(result.name) || result.is_doc;
+                        let is_new = ended.insert(result.name) || is_doc;
                         // A test that is ignored never runs.
                         let was_slow = slow.remove(result.name).is_some();
                         if !is_new || (was_slow && !result.is_ok) {
@@ -262,7 +271,9 @@ pub(super) fn only_known_lines(text: &str) -> Result<(), Doubt<'_>> {
                         } else {
                             ignored += 1;
                         }
-                    } else if let Some((name, is_doc)) = slow_name(line) {
+                    } else if let Some(name) =
+                        slow_name(line).filter(|name| is_doctest(name) == is_doc)
+                    {
                         // If it has already ended, it gets no other result, and the summary shows that.
                         if slow.insert(name, line).is_some() && !is_doc {
                             return Err(doubt(Why::Contradiction, line));
@@ -288,13 +299,15 @@ fn is_built(line: &str) -> bool {
     line.starts_with("    Finished `")
 }
 
-/// What cargo says after the build about dependencies that a later Rust refuses. The packages in the first line
-/// are searched for traces of a failure like any other text.
-fn is_notice(line: &str) -> bool {
-    let start = "warning: the following packages contain code that will be rejected by a future version of Rust: ";
+/// What cargo says after the build about dependencies that a later Rust refuses. The packages behind it are
+/// searched for traces of a failure like any other text.
+const NOTICE: &str = "warning: the following packages contain code that will be rejected by a future version of Rust: ";
+
+/// The line of cargo after that.
+fn is_hint(line: &str) -> bool {
     let hint = "note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id ";
     let id = line.strip_prefix(hint).and_then(|id| id.strip_suffix('`'));
-    line.starts_with(start) || id.is_some_and(|id| number(id).is_some())
+    id.is_some_and(|id| number(id).is_some())
 }
 
 /// Whether a line belongs to a run of tests, and never to a build.
@@ -341,12 +354,31 @@ struct TestResult<'a> {
     is_ok: bool,
     /// Without how it is run, because the notice about a slow test leaves that out.
     name: &'a str,
-    is_doc: bool,
+    /// How it is run, such as ` - should panic`.
+    mode: &'a str,
     /// What a doctest belongs to, if that is more than a path of Rust, such as `Foo<T>::get`. This is where a
     /// name can hold anything, so it is searched like any other text.
     item: &'a str,
     /// Why it is ignored.
     reason: &'a str,
+}
+
+impl TestResult<'_> {
+    /// Whether it can stand in a run of doctests, or else in one of a binary. rustdoc gives no reasons, and a
+    /// test of a binary always has to compile.
+    fn may_be_in(&self, is_doc: bool) -> bool {
+        let is_usual = if is_doc {
+            self.reason.is_empty()
+        } else {
+            matches!(self.mode, "" | " - should panic")
+        };
+        is_usual && is_doctest(self.name) == is_doc
+    }
+}
+
+/// Whether a name without its mode is that of a doctest. The path of a test has no space.
+fn is_doctest(name: &str) -> bool {
+    name.contains(" - ")
 }
 
 /// `test a::b ... ok` or `test a::b ... ignored, why`, and nothing else in the line.
@@ -358,21 +390,21 @@ fn result(line: &str) -> Option<TestResult<'_>> {
         _ => (false, result.strip_prefix("ignored, ")?),
     };
     let item = item_of(name)?;
-    let name = without_mode(name);
+    let (name, mode) = name.split_at(without_mode(name).len());
     Some(TestResult {
         is_ok,
         name,
-        is_doc: name.contains(" - "),
+        mode,
         item,
         reason,
     })
 }
 
-/// The name in `test a::b has been running for over 60 seconds`, and whether it is a doctest.
-fn slow_name(line: &str) -> Option<(&str, bool)> {
+/// The name in `test a::b has been running for over 60 seconds`.
+fn slow_name(line: &str) -> Option<&str> {
     let name = line.strip_prefix("test ")?;
     let name = name.strip_suffix(" has been running for over 60 seconds")?;
-    is_name(name).then(|| (without_mode(name), name.contains(" - ")))
+    is_name(name).then(|| without_mode(name))
 }
 
 /// A name without what libtest writes behind it in a result.
