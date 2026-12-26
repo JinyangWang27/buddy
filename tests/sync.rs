@@ -5,6 +5,7 @@ mod executable;
 #[cfg(unix)]
 mod terminal;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
@@ -18,8 +19,9 @@ use std::sync::mpsc::Receiver;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
@@ -4729,6 +4731,7 @@ fn the_first_branch_in_an_empty_repository_belongs_to_no_device() {
     b.ok(&["sync"]);
     let logs = [format!("{}.jsonl", a.id())];
     assert_eq!(files(&b.home.join("events")), logs);
+    assert!(!b.rewritten().is_empty());
     assert!(b.rewritten().iter().all(|found| found["device"] == a.id()));
     assert_eq!(main(), planted);
 
@@ -4918,46 +4921,58 @@ fn an_event_with_large_or_unknown_fields_is_an_event_like_any_other() {
     let list = format!("[{}0]", "0,".repeat(50_000));
     let text = format!("\"{}\"", "a".repeat(100_000));
     let many: String = (0..10_000).map(|n| format!("\"{n}\":{n},")).collect();
+    // Each with a change deep inside. Only the fields themselves are changed, never another part of a log.
     let large = [
-        format!("\"x\":{list},"),
-        format!("\"name\":{list},"),
-        format!("\"x\":{text},"),
-        many,
+        (format!("\"x\":{list},"), "0,", "7,"),
+        (format!("\"name\":{list},"), "0,", "7,"),
+        (format!("\"x\":{text},"), "aaaa", "aaab"),
+        (many, ":0,", ":7,"),
         // Of ordinary size, and with numbers that no other type holds.
-        r#""later":{"b":1.50,"a":[1e2,123456789012345678901234567890],"b":null},"#.into(),
+        (
+            r#""later":{"b":1.50,"a":[1e2,123456789012345678901234567890],"b":null},"#.into(),
+            "1.50",
+            "1.5",
+        ),
     ];
-    for (n, more) in large.iter().enumerate() {
+    // The fields of a line, each value as it was written.
+    let raw = |line: &str| -> BTreeMap<String, String> {
+        let fields: BTreeMap<String, Box<RawValue>> = serde_json::from_str(line).unwrap();
+        let fields = fields.into_iter();
+        fields
+            .map(|(name, value)| (name, value.get().into()))
+            .collect()
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let now = format!("\"at\":{}", now.as_millis());
+    for (n, (more, before, after)) in large.iter().enumerate() {
         let world = World::new();
         let (a, b) = (world.device("a"), world.device("b"));
         a.ask("one");
         let own = a.log(&a.id()).unwrap();
-        let extra = |id: &str| {
-            let line = line(&a.id(), id).replacen('{', &format!("{{{more}"), 1);
-            line.replace("\"project\":\"web\"", &format!("\"project\":\"{id}\""))
+        // It waits as well, so it shows whether a reader counts it.
+        let event = |more: &str| {
+            let line = line(&a.id(), "large").replacen("\"at\":1", &now, 1);
+            line.replacen('{', &format!("{{{more}"), 1)
         };
-        let log = format!("{own}{}", extra("large"));
+        let large = event(more);
+        let log = format!("{own}{large}");
         fs::write(a.log_path(&a.id()), &log).unwrap();
-        // Too old to wave, but it is there.
         let status: Value = serde_json::from_str(&a.ok(&["status", "--json"])).unwrap();
-        assert_eq!(status["buddy"], Value::Null, "{n}");
-        assert_eq!(a.ok(&["line"]), "1 waiting\n", "{n}");
+        assert_eq!(status["gaps"], Value::Null, "{n}");
+        assert_eq!(a.ok(&["line"]), "2 waiting\n", "{n}");
         assert!(a.set_up().contains("log was sent"), "{n}");
         // Every value left as it was written.
         let copy = world.on_remote(&["show", &format!("{}:events.jsonl", a.branch())], b"");
-        for value in more
-            .trim_end_matches(',')
-            .split_inclusive("\"later\":")
-            .skip(1)
-        {
-            assert!(copy.contains(value), "{n}");
-        }
+        let (mut wanted, mut sent) = (raw(&large), raw(copy.lines().nth(1).unwrap()));
+        assert_ne!(wanted.remove("device_label"), sent.remove("device_label"));
+        assert!(wanted.len() > 8 && wanted == sent, "{n}");
         assert_eq!(parsed(&copy).len(), 2);
         assert!(
             b.set_up()
                 .starts_with("Received the log of 1 other device, 1 changed.")
         );
         assert_eq!(b.log(&a.id()).unwrap().trim_end(), copy);
-        assert_eq!(b.ok(&["line"]), "1 waiting\n", "{n}");
+        assert_eq!(b.ok(&["line"]), "2 waiting\n", "{n}");
         assert!(a.ok(&["sync"]).contains("log was unchanged"), "{n}");
 
         // It is lost, and comes back as it was.
@@ -4969,16 +4984,14 @@ fn an_event_with_large_or_unknown_fields_is_an_event_like_any_other() {
         assert!(b.rewritten().is_empty(), "{n}");
 
         // It says something else, deep inside, and the owner keeps that.
-        let changed = match more.contains("later") {
-            true => log.replace("1.50", "1.5"),
-            false => log.replacen("0,", "7,", 1).replacen("aaaa", "aaab", 1),
-        };
-        assert_ne!(changed, log);
+        let other = more.replacen(before, after, 1);
+        assert_ne!(other, *more);
+        let changed = format!("{own}{}", event(&other));
         fs::write(a.log_path(&a.id()), &changed).unwrap();
         assert_eq!(a.run(&["sync"]).status.code(), Some(1), "{n}");
         a.ok(&["sync", "keep", "--yes"]);
         b.ok(&["sync"]);
         assert_eq!(b.rewritten()[0]["changed"], 1, "{n}");
-        assert_eq!(b.ok(&["line"]), "1 waiting\n", "{n}");
+        assert_eq!(b.ok(&["line"]), "2 waiting\n", "{n}");
     }
 }

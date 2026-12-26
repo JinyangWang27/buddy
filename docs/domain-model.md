@@ -90,11 +90,20 @@ A log that could be read before stays as it was known until it can be read again
 
 **No line is too long to count.** What a newer Buddy adds to an event is kept when the log is sent, whatever its size, and a limit would make versions disagree about what counts. So a line must not cost a view much more memory than its size, because whoever can write to the sync repository chooses what is in it:
 
-- A reader holds only the fields that an event can have. It checks the others and holds nothing of them, whether they are one long text, a list of a million numbers or a million fields.
-- What a sync compares is one text for each event, not a tree of its fields.
+- **A view** holds only the fields that an event can have. It checks the others and holds nothing of them, whether they are one long text, a list of a million numbers or a million fields.
+- **A sync** also needs the names and places of all fields in a line, because it compares and sends them in a fixed order. So does every command that [compares the log here with what was sent](sync.md#between-two-syncs), such as `buddy status` and `buddy hatch` once sync is set up. This list exists for one or two lines at a time. A long value costs nothing more in it, but each field does. What is kept for the comparison of two logs is one text for each event.
 - The [limits of a sync](sync.md#the-contract-of-a-transport) hold for a whole log, so for a single line too. They are checked before a log is read. Nothing limits a log that something else than Buddy puts into `events/`.
 
-Measured on a Mac mini with one line of 31 MiB in the log: `buddy status --json` took 34 to 65 MB, and `buddy sync restore` 190 to 790 MB. The most is for a line with three million fields.
+Measured on a Mac mini, with one line of 31 MiB in this device's log, and for the last column in the copy as well:
+
+| The line holds | `buddy status`, no sync | `buddy status`, with sync | `buddy sync restore` |
+| --- | --- | --- | --- |
+| One long text | 34 MB | 34 MB | 316 MB, 0.9 s |
+| A list of zeros | 34 MB | 65 MB | 316 MB, 3.6 s |
+| 3.1 million fields | 34 MB | 291 MB, 0.7 s | 1071 MB, 14 s |
+| 3.6 million fields with short names | 34 MB | 317 MB, 0.9 s | 1174 MB, 17 s |
+
+Other lines may cost more. An ordinary event has about ten fields.
 
 ### Interrupted writes
 

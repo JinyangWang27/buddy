@@ -2168,6 +2168,21 @@ mod tests {
         }
     }
 
+    /// `sync-status.json` holds such numbers from earlier runs. If this test needs others, `PRINTS` must be raised, or
+    /// the ones on record are taken for those of another log.
+    #[test]
+    fn the_checksums_on_record_stay_the_same() {
+        assert_eq!(PRINTS, 1);
+        // Texts with and without an escape, another value, more than eight bytes, and a name that does not count.
+        let line = event("1").replace("\"v\":1", r#""v":1,"x":[1, 2.50],"y":"\u0061bcdefghijk""#);
+        let seen = Seen::of((line + &event("2")).as_bytes(), OTHER);
+        let print = Print {
+            count: 2,
+            digest: 439_122_113_832_755_666,
+        };
+        assert_eq!((seen.lines, seen.events), (print, print));
+    }
+
     #[test]
     fn what_is_compared_tells_all_fields_apart_and_stays_small() {
         // As pairs, which is what the text has to be as good as.
@@ -2206,12 +2221,19 @@ mod tests {
             .iter()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
+        let mut same = 0;
         for (one, first) in parsed.iter().zip(&lines) {
             for (other, second) in parsed.iter().zip(&lines) {
                 let is_same = pairs(one) == pairs(other);
+                same += usize::from(is_same);
                 assert_eq!(content(one) == content(other), is_same, "{first} {second}");
             }
         }
+        // Some are the same as another one, and most are not.
+        assert!(
+            same > lines.len() && same < lines.len() * lines.len() / 2,
+            "{same}"
+        );
         let fields: String = (0..10_000).map(|n| format!(",\"{n}\":0")).collect();
         let line = event("1").replace("}\n", &(fields + "}"));
         let fields: Fields = serde_json::from_str(&line).unwrap();
