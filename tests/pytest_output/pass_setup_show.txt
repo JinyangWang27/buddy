@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/calm
+collected 8 items / 6 deselected / 2 selected
+
+test_fruit.py 
+        SETUP    F name['pear']
+        test_fruit.py::test_ripe[pear] (fixtures used: name) .
+        TEARDOWN F name['pear']
+        SETUP    F name['fig']
+        test_fruit.py::test_ripe[fig] (fixtures used: name) .
+        TEARDOWN F name['fig']
+
+======================= 2 passed, 6 deselected in 0.01s ========================

@@ -104,6 +104,25 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("cov_old_not_met_silent", "covered", [GOOD, "--cov=fruit", "--cov-report=", "--cov-fail-under=90"], {}, "8.4.2"),
     ("cov_old_failed", "covered", [GOOD, BAD, "--cov=fruit"], {}, "8.4.2"),
     ("cov_old_no_data", "covered", [GOOD, "--cov=nothing_here"], {}, "8.4.2"),
+    ("pass_xdist_skipped_file", "mixed", ["-n", "2"], {}, NEWEST),
+    ("pass_xdist_skipped_file_quiet", "mixed", ["-n", "2", "-q"], {}, NEWEST),
+    ("pass_skipped_file", "mixed", ["-rs"], {}, NEWEST),
+    ("pass_subtests_quiet", "parted", ["-q", "-k", "good or whole"], {}, NEWEST),
+    ("pass_times", "plain", ["-o", "console_output_style=times"], {}, NEWEST),
+    ("pass_setup_show", "calm", ["--setup-show", "-k", "ripe"], {}, NEWEST),
+    ("pass_stepwise", "plain", ["--stepwise"], {}, NEWEST),
+    ("stops_in_the_last", "stops_late", ["test_last.py"], {}, NEWEST),
+    ("stops_in_the_last_quiet", "stops_late", ["test_last.py", "-q"], {}, NEWEST),
+    ("stops_before_others_quiet", "stops_late", ["-q"], {}, NEWEST),
+    ("stops_after_all", "stops_after", [], {}, NEWEST),
+    ("stops_after_all_quiet", "stops_after", ["-q"], {}, NEWEST),
+    ("stops_after_all_verbose", "stops_after", ["-v"], {}, NEWEST),
+    ("inner", "inner", [], {}, NEWEST),
+    ("inner_quiet", "inner", ["-q"], {}, NEWEST),
+    ("inner_no_list", "inner", ["-rN"], {}, NEWEST),
+    ("inner_quiet_twice", "inner", ["-qq"], {}, NEWEST),
+    ("inner_verbose_twice", "inner", ["-vv"], {}, NEWEST),
+    ("subtests_quiet", "parted", ["-q"], {}, NEWEST),
     ("late_exit_code", "late", [], {}, NEWEST),
     ("after_the_end", "noisy_exit", [], {}, NEWEST),
     ("all_skipped", "skipped", [], {}, NEWEST),
@@ -187,6 +206,7 @@ def without_paths(output: bytes, folder: Path) -> bytes:
             output = output.replace(spelling.encode(), name.encode())
     # The folder in which uv keeps an environment has a name that changes.
     output = re.sub(rb"/home/dev/\.cache/uv/[\w-]+/[\w-]+", b"/home/dev/env", output)
+    output = re.sub(rb"pytest-of-\w+", b"pytest-of-dev", output)
     left = [word for word in (Path.home().name.encode(), b"/Users/", b"/private/", b"/var/folders/") if word in output]
     if left:
         raise SystemExit(f"something of this machine is still in the output: {left}")
