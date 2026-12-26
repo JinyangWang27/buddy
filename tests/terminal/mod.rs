@@ -122,7 +122,12 @@ pub fn read_in_background(mut master: File) -> Receiver<u8> {
 }
 
 pub fn wait_for(output: &Receiver<u8>, wanted: &[u8]) -> bool {
-    let deadline = Instant::now() + LIMIT;
+    wait_longer_for(output, wanted, LIMIT)
+}
+
+/// For what a busy machine can miss, and what then comes again.
+pub fn wait_longer_for(output: &Receiver<u8>, wanted: &[u8], limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
     let mut seen = Vec::new();
     while let Ok(byte) = output.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         seen.push(byte);
@@ -131,6 +136,18 @@ pub fn wait_for(output: &Receiver<u8>, wanted: &[u8]) -> bool {
         }
     }
     false
+}
+
+/// Everything that is left once the program has ended. The other end has to be closed here too, because only then
+/// does the output end.
+pub fn read_to_end(output: &Receiver<u8>, tty: File) -> Vec<u8> {
+    drop(tty);
+    let deadline = Instant::now() + LIMIT;
+    let next = || {
+        let left = deadline.saturating_duration_since(Instant::now());
+        output.recv_timeout(left).ok()
+    };
+    std::iter::from_fn(next).collect()
 }
 
 pub fn wait(child: &mut Child) -> ExitStatus {

@@ -22,7 +22,9 @@ use tempfile::{TempDir, tempdir};
 use executable::write_script;
 use rex_home::{REX_IN_HOME, move_rex_home};
 use sheet::{install, png, sheet_size};
-use terminal::{LIMIT, read_in_background, spawn, spawn_sized, wait, wait_for};
+use terminal::{
+    LIMIT, read_in_background, read_to_end, spawn, spawn_sized, wait, wait_for, wait_longer_for,
+};
 
 #[test]
 fn signals_restore_the_terminal() {
@@ -238,25 +240,28 @@ fn all_output(home: &Path, args: &[&str], size: (u16, u16)) -> String {
     let (mut child, tty, mut master) = watch_sized(home, args, size);
     let output = read_in_background(master.try_clone().unwrap());
     let mut seen = Vec::new();
-    let mut read_until = |done: &dyn Fn(&[u8]) -> bool| {
-        let deadline = Instant::now() + LIMIT;
-        while !done(&seen) {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match output.recv_timeout(left) {
-                Ok(byte) => seen.push(byte),
-                Err(_) => break,
-            }
-        }
-    };
+    let deadline = Instant::now() + LIMIT;
     // The cursor is hidden after the first frame.
-    let is_drawn = |seen: &[u8]| seen.len() > 1000 && seen.ends_with(b"\x1b[?25l");
-    read_until(&is_drawn);
+    while seen.len() <= 1000 || !seen.ends_with(b"\x1b[?25l") {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let byte = output.recv_timeout(left);
+        seen.push(byte.unwrap_or_else(|_| panic!("{args:?}: never drew a frame")));
+    }
     master.write_all(b"q").unwrap();
     assert!(wait(&mut child).success(), "{args:?}");
-    drop(tty);
-    let rest = Instant::now() + Duration::from_millis(200);
-    read_until(&|_| Instant::now() > rest);
+    seen.extend(read_to_end(&output, tty));
     String::from_utf8_lossy(&seen).into_owned()
+}
+
+/// Without that, a strip leaves at once, mostly before it has drawn anything.
+fn turn_strip_on(home: &Path) {
+    let on = Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .args(["strip", "on"])
+        .env("BUDDY_HOME", home)
+        .env("HOME", home)
+        .output()
+        .unwrap();
+    assert!(on.status.success());
 }
 
 const SPROUT: &[u8] = b"2;131;187;120";
@@ -266,14 +271,7 @@ fn the_only_pet_of_the_users_own_is_drawn_in_every_size() {
     let home = tempdir().unwrap();
     let home = home.path();
     install(home, "mine", "sheet.png", &block_sheet(200));
-    // It is on, or the strip would leave at once.
-    let on = Command::new(env!("CARGO_BIN_EXE_buddy"))
-        .args(["strip", "on"])
-        .env("BUDDY_HOME", home)
-        .env("HOME", home)
-        .output()
-        .unwrap();
-    assert!(on.status.success());
+    turn_strip_on(home);
     for (args, size) in [
         (&["--strip"][..], (80, 8)),
         (&[], (40, 10)),
@@ -285,10 +283,12 @@ fn the_only_pet_of_the_users_own_is_drawn_in_every_size() {
         let is_quiet = size.0 < 80 || size.1 < 24;
         let (mut child, _tty, mut master) = watch_sized(home, args, size);
         let output = read_in_background(master.try_clone().unwrap());
-        // Both frames of the idle row, which are a quarter of a second each, then the first one again.
+        // Both frames of the idle row, then the first one again. The second one stays for a quarter of a second.
+        // If the machine is too busy to draw it in that time, it comes again after four and a half.
         for column in [0, 1, 0] {
             let wanted = code(color(0, column, 200), is_quiet);
-            assert!(wait_for(&output, &wanted), "{args:?} {size:?}: {column}");
+            let is_seen = wait_longer_for(&output, &wanted, Duration::from_secs(30));
+            assert!(is_seen, "{args:?} {size:?}: {column}");
         }
         master.write_all(b"q").unwrap();
         assert!(wait(&mut child).success());
@@ -352,14 +352,7 @@ fn a_strip_shows_a_nap_until_something_happens() {
 fn the_size_decides_about_the_journal_and_not_the_strip() {
     let home = tempdir().unwrap();
     let home = home.path();
-    // It is on, or the strip would leave at once.
-    let on = Command::new(env!("CARGO_BIN_EXE_buddy"))
-        .args(["strip", "on"])
-        .env("BUDDY_HOME", home)
-        .env("HOME", home)
-        .output()
-        .unwrap();
-    assert!(on.status.success());
+    turn_strip_on(home);
     // A big day in the middle of the week, whichever day it is by the time the view looks.
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let at = now.as_millis() as u64 - 4 * 24 * 60 * 60_000;
@@ -519,6 +512,7 @@ fn a_session_that_works_has_a_boat_until_it_finishes() {
 fn a_strip_keeps_the_reason_to_itself() {
     let home = tempdir().unwrap();
     install(home.path(), "torn", "sheet.png", b"no picture");
+    turn_strip_on(home.path());
     let seen = all_output(home.path(), &["--strip", "--pet=torn"], (80, 8));
     assert!(!seen.contains("buddy watch:"));
 }
@@ -536,6 +530,7 @@ fn a_log_that_cannot_be_read_is_told_after_enter_and_after_leaving() {
     assert!(end.contains("buddy watch: part of the event logs"), "{end}");
 
     // A strip has nobody to tell when it ends.
+    turn_strip_on(&desk.path("home"));
     let seen = all_output(&desk.path("home"), &["--strip"], (80, 10));
     assert!(!seen.contains("buddy watch:"));
 }
@@ -729,7 +724,7 @@ impl Desk {
         assert!(wait_for(&output, b"\x1b[?1049h"), "never drew the view");
         View {
             child,
-            _tty: tty,
+            tty,
             keys,
             output,
         }
@@ -738,7 +733,7 @@ impl Desk {
 
 struct View {
     child: Child,
-    _tty: File,
+    tty: File,
     keys: File,
     output: Receiver<u8>,
 }
@@ -757,8 +752,7 @@ impl View {
         self.press(b"q");
         let status = wait(&mut self.child);
         assert!(status.success(), "{status}");
-        thread::sleep(Duration::from_millis(50));
-        String::from_utf8_lossy(&self.output.try_iter().collect::<Vec<u8>>()).into_owned()
+        String::from_utf8_lossy(&read_to_end(&self.output, self.tty)).into_owned()
     }
 }
 
