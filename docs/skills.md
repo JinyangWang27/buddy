@@ -479,7 +479,7 @@ One file for each recipe, `.buddy/skills/<id>.json` in the root of the work tree
 | `reducer` | `test-failures`, the only one so far |
 | `timeout_seconds` | 1 to 3600. 600 if left out. |
 
-- Any other key, a key that is there twice, or a file of more than 8 KiB is an error. So is a link in place of the file or of a folder above it.
+- Any other key, a key that is there twice, anything but a JSON object, or a file of more than 8 KiB is an error. So is a link in place of the file or of a folder above it.
 - **A program without a slash** is looked up in `PATH` when you approve the recipe. That absolute path is kept, and exactly it runs later, whatever `PATH` says by then. The file it leads to through all links is kept too, and shown. **If it leads to another file later, the recipe has to be learned again**, also after an update by a package manager that puts each version into a folder of its own, such as Homebrew. Parts of `PATH` that are no absolute folder are skipped. A program that is in the repository, or leads there, is refused at `learn` and at each run, because it would be that of one work tree for all of them.
 - **A program with a slash** is a path from the root of the work tree, such as `./scripts/test`. Each worktree runs its own. One that leads out of the repository is refused, and so is an absolute path.
 
@@ -491,7 +491,7 @@ One file for each recipe, `.buddy/skills/<id>.json` in the root of the work tree
 - **It holds for the exact bytes of the definition, one repository and this device.** Another clone, a copy of the folder or another device asks again. So does one changed byte.
 - **The repository is known by the path of its common git directory.** Linked worktrees share the approval, but only those that the repository lists itself. A `.git` file that merely points to it is refused. **If you delete a repository and put another one at the same path**, the approval holds there too, for the same definition.
 - **There is one approval for each name.** If two worktrees have different definitions, only the one learned last runs.
-- It is kept in `recipes.json` in the [data directory](architecture.md#data-directory), outside `events/`, with the whole definition. Nothing in a repository or in a synced log counts as an approval, and if the data directory is inside the repository, no recipe of it runs. Its git directory, its main work tree and all worktrees that it lists count as inside.
+- It is kept in `recipes.json` in the [data directory](architecture.md#data-directory), outside `events/`, with the whole definition. If a link or anything else that is no plain file stands there, it is not read, and no recipe runs. Nothing in a repository or in a synced log counts as an approval, and if the data directory is inside the repository, no recipe of it runs. Its git directory, its main work tree and all worktrees that it lists count as inside.
 - Submodules, repositories with a separate git directory and folders without git are refused for now.
 
 **Approval is consent, not isolation.** The [table below](#what-a-skill-of-your-own-is) says what is not pinned, first of all the code that the command runs, and the environment.
@@ -511,7 +511,7 @@ It reads the definition once, compares it with the approval and starts what it c
 | 4 | The definition is not the one that was learned, or the program leads to another file than then |
 | 5 | There is no recipe here: no repository, one that is refused, no such definition, or one that is a link, too long or no text. Always so on Windows. |
 | 6 | The program could not be started, or is no longer where it was. For one in the repository, also if it leads out of it by now. |
-| 7 | A signal ended the program |
+| 7 | A signal ended the program. What it had started is ended too. |
 | 8 | It still ran at its time limit, and was ended. If the reducer can tell which test was still running, stderr names it. |
 | 129, 130, 143 | Buddy itself was asked to end by SIGHUP, SIGINT or SIGTERM. 129 also if its caller is gone. |
 
@@ -519,7 +519,7 @@ From 2 on, stdout is empty and stderr holds the reason, for 3 and 4 with the com
 
 - **The program has no terminal.** Its stdin is empty, and it runs in a session of its own, so `/dev/tty` cannot be opened either. A program that asks for a password or a confirmation gets no answer at once. In the session of Buddy, the system would stop it until the time limit, and an agent could not answer anyway.
 - **The program gets a process group of its own.** At the time limit or a signal, the whole group is asked to end, and after 2 seconds it is killed. A program that was stopped is no exception. So a test binary that hangs does not outlive cargo. Something that moves to another session itself does. If Buddy itself is killed with SIGKILL, the program goes on.
-- **What the program leaves running when it ends well**, such as a build server, goes on as it would without Buddy. If it holds the pipe open, Buddy waits 2 seconds and then answers with what was written.
+- **What the program leaves running when it ends by itself**, with any exit code, such as a build server, goes on as it would without Buddy. If it holds the pipe open, Buddy waits 2 seconds and then answers with what was written.
 - There is always a time limit, because an agent that waits for a hanging test has no other way to learn of it. The host may have a shorter one of its own.
 - **On Windows, `learn` and `run` refuse recipes.** Ending all that a command started needs a job object there.
 - In an answer that left something out, the hint says "run it without the pipe", as for the reducer alone. The command it names is right here too.
