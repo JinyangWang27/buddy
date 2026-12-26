@@ -141,7 +141,7 @@ You need git 2.31 or later, and a login for the repository that works without a 
 buddy sync git git@github.com:you/buddy-events.git
 ```
 
-After that, it runs by itself. Each event is sent when it is recorded, and an open `buddy watch` or the pet in Claude Code fetches what the other devices recorded every 30 seconds. `buddy sync status` tells when it last worked and why it failed. `buddy sync` syncs at once, and `buddy sync off` forgets the repository.
+After that, it runs by itself. Each event is sent when it is recorded, and an open `buddy watch` or the pet in Claude Code fetches what the other devices recorded every 30 seconds. `buddy sync status` tells when it last worked and why it failed. `buddy sync` syncs at once, and `buddy sync off` forgets the repository. If the repository holds another version of this device's log, Buddy sends nothing over it. Then `buddy sync restore` takes that version and `buddy sync keep` replaces it, and both [ask before they overwrite anything that differs](docs/sync.md#before-something-is-replaced).
 
 Keep the repository private. A copy of the event log goes there: what each session did and when, its ID, its agent and the name of its folder, the name and ID of the device, and the name and species of your Buddy. Read more about [what syncs and how](docs/sync.md).
 

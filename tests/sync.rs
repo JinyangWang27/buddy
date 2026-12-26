@@ -2,6 +2,8 @@
 
 #[cfg(unix)]
 mod executable;
+#[cfg(unix)]
+mod terminal;
 
 use std::ffi::OsString;
 use std::fs;
@@ -272,10 +274,7 @@ impl Device<'_> {
 
     /// The lines of a log that must exist. A copy may order their fields differently.
     fn events(&self, device: &str) -> Vec<Value> {
-        let log = self.log(device).unwrap();
-        log.lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect()
+        parsed(&self.log(device).unwrap())
     }
 
     fn branch(&self) -> String {
@@ -298,6 +297,12 @@ fn line(device: &str, id: &str) -> String {
         "session": "s", "project": "web", "kind": "needs_you",
     });
     format!("{event}\n")
+}
+
+fn parsed(log: &str) -> Vec<Value> {
+    log.lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
 }
 
 fn files(dir: &Path) -> Vec<String> {
@@ -1454,7 +1459,7 @@ fn a_log_that_lost_something_never_replaces_the_copy_and_gets_it_back() {
         );
 
         let old = a.log(&a.id());
-        let said = a.ok(&["sync", "restore"]);
+        let said = a.ok(&["sync", "restore", "--yes"]);
         assert!(
             said.contains("This device's log was sent."),
             "{name}: {said}"
@@ -1514,7 +1519,7 @@ fn two_computers_with_one_device_id_do_not_overwrite_each_other() {
     copy.set_up();
     a.ask("here");
     a.held_back();
-    a.ok(&["sync", "restore"]);
+    a.ok(&["sync", "restore", "--yes"]);
     assert_eq!(a.sessions(), ["web", "there", "here"]);
     copy.held_back();
 }
@@ -2262,6 +2267,9 @@ fn whatever_buddy_creates_is_for_the_user_only() {
     use_it("web");
     a.ok(&["hatch", "Momo"]);
     a.settle();
+    let short = a.log(&a.id()).unwrap();
+    fs::write(a.log_path(&a.id()), short.split_once('\n').unwrap().1).unwrap();
+    a.ok(&["sync", "keep", "--yes"]);
     let made = modes(&a.home);
     let names: Vec<_> = made
         .iter()
@@ -2269,6 +2277,7 @@ fn whatever_buddy_creates_is_for_the_user_only() {
         .collect();
     for name in [
         "",
+        "copy-before-keep-1.jsonl",
         "device-id",
         "device-name",
         "events",
@@ -2310,7 +2319,17 @@ fn whatever_buddy_creates_is_for_the_user_only() {
     open.sort_unstable();
     // Written once or, like the lock of a hatch and the copy of the other device, not again here.
     let other = format!("events/{}.jsonl", b.id());
-    assert_eq!(open, ["", "device-id", &other, "hatch.lock", "pets"]);
+    assert_eq!(
+        open,
+        [
+            "",
+            "copy-before-keep-1.jsonl",
+            "device-id",
+            &other,
+            "hatch.lock",
+            "pets"
+        ]
+    );
 }
 
 #[test]
@@ -2442,7 +2461,7 @@ fn a_copy_that_a_restore_took_over_is_the_only_one_known_after_it() {
         once.display()
     );
     fs::write(world.dir.path().join("before-fetch"), second).unwrap();
-    let output = a.run(&["sync", "restore"]);
+    let output = a.run(&["sync", "restore", "--yes"]);
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(errors.contains("git fetch failed"), "{errors}");
     fs::remove_file(world.dir.path().join("before-fetch")).unwrap();
@@ -2649,7 +2668,8 @@ fn without_its_id_a_device_is_told_that_and_gets_no_new_one_by_asking() {
                 a.ok(&["status", "--json"]);
                 let output = a.run(&["sync", "status"]);
                 let said = String::from_utf8(output.stdout).unwrap();
-                assert_eq!(said.contains(GONE), is_held_back, "{said}");
+                assert!(said.contains(GONE), "{said}");
+                assert_eq!(said.contains("was not sent"), is_held_back, "{said}");
                 for command in ["hatch", "rename"] {
                     let output = a.run(&[command, "Kiki"]);
                     assert_eq!(output.status.code(), Some(1));
@@ -2767,13 +2787,13 @@ fn a_copied_data_directory_starts_over_without_losing_an_event() {
     copy.ask("there");
     a.ask("here");
     a.ok(&["sync"]);
-    copy.ok(&["sync", "restore"]);
+    copy.ok(&["sync", "restore", "--yes"]);
     fs::remove_dir_all(&copy.home).unwrap();
     copy.set_up();
     assert_ne!(copy.id(), a.id());
     // The old one takes over what the new one had sent, once.
     assert!(a.why().starts_with(NOT_OURS));
-    a.ok(&["sync", "restore"]);
+    a.ok(&["sync", "restore", "--yes"]);
     copy.ask("new");
     for device in [&copy, &a, &copy, &a] {
         device.ok(&["sync"]);
@@ -2915,11 +2935,11 @@ fn a_rewritten_log_is_taken_in_and_reported_once_where_it_arrives() {
     assert_eq!(b.events(&a.id()), a.events(&a.id()));
     let finding = "\nThe log of laptop no longer begins with the events this device had seen, noticed just now: \
                    1 event changed, 1 inserted\n\
-                   Likely causes: you deleted the branch of that device, the repository went back or you set up \
+                   Likely causes: you ran `buddy sync keep` on that device, or deleted its branch, the repository went back or you set up \
                    an older one, or somebody wrote the branch by hand.\n\
                    If you did not want this, do not run `buddy sync restore` on that device, even if Buddy \
-                   suggests it there: its own log would take over the changes. If its own log is right, delete \
-                   its branch in the sync repository, and its next sync sends that log again.\n";
+                   suggests it there: its own log would take over the changes. If its own log is right, run \
+                   `buddy sync keep` there.\n";
     let (there, here) = (a.ok(&["status"]), b.ok(&["status"]));
     // The events count as on the device that wrote them, which has nothing to report.
     assert_eq!(here.strip_suffix(finding), there.strip_suffix('\n'));
@@ -3041,7 +3061,7 @@ fn what_is_no_edit_is_not_reported() {
         a.ask("after the loss");
         a.held_back();
         b.ok(&["sync"]);
-        a.ok(&["sync", "restore"]);
+        a.ok(&["sync", "restore", "--yes"]);
         arrives("a restore");
     }
 
@@ -3111,7 +3131,7 @@ fn two_computers_with_one_device_id_are_not_reported() {
     for (device, session) in [(&a, "here"), (&copy, "there again"), (&a, "here again")] {
         device.ask(session);
         device.held_back();
-        device.ok(&["sync", "restore"]);
+        device.ok(&["sync", "restore", "--yes"]);
         witness.ok(&["sync"]);
         assert!(witness.log(&a.id()).unwrap().contains(session));
     }
@@ -3177,7 +3197,7 @@ fn a_finding_stays_in_json_after_30_days_and_a_damaged_record_stops_nothing() {
 /// What the docs say about a branch that somebody wrote by hand. The device it belongs to suggests a restore,
 /// and that would make the forgery its own.
 #[test]
-fn a_forged_branch_is_undone_by_deleting_it_also_after_a_restore() {
+fn a_forged_branch_is_undone_by_deleting_or_replacing_it_also_after_a_restore() {
     let world = World::new();
     let (a, b) = (world.device("a"), world.device("b"));
     a.ask("one");
@@ -3223,12 +3243,11 @@ fn a_forged_branch_is_undone_by_deleting_it_also_after_a_restore() {
     forge();
     b.ok(&["sync"]);
     a.held_back();
-    a.ok(&["sync", "restore"]);
+    a.ok(&["sync", "restore", "--yes"]);
     assert!(is_forged(&a));
     fs::copy(a.home.join("log-before-restore.jsonl"), &own).unwrap();
     a.held_back();
-    delete();
-    assert!(a.ok(&["sync"]).contains("log was sent"));
+    a.ok(&["sync", "keep", "--yes"]);
     b.ok(&["sync"]);
     assert_eq!(a.log(&a.id()).unwrap(), genuine);
     assert_eq!(b.events(&a.id()), a.events(&a.id()));
@@ -3261,6 +3280,24 @@ impl Device<'_> {
         let found = status.get("held_back").cloned().unwrap_or_default();
         // The older field says the same in one word.
         assert_eq!(status.get("lost_events").is_some(), found.is_object());
+        // No other command knows better.
+        let output = self.run(&["sync", "status"]);
+        let said = String::from_utf8(output.stdout).unwrap();
+        let is_set_up = !said.contains("not set up");
+        let is_told = said.contains("\nThis device's log needs attention: ")
+            || said.contains("\nThis device's log was not sent: ");
+        assert_eq!(is_told && is_set_up, found.is_object(), "{said}");
+        let is_well =
+            is_set_up && !is_told && !said.contains("failed") && !said.contains("skipped");
+        assert_eq!(output.status.success(), is_well, "{said}");
+        if found.is_object() && status["buddy"].is_null() && found["kind"] != "repeats" {
+            for command in ["hatch", "rename"] {
+                let output = self.run(&[command, "Momo"]);
+                assert_eq!(output.status.code(), Some(1));
+                let errors = String::from_utf8(output.stderr).unwrap();
+                assert!(errors.contains("your Buddy"), "{errors}");
+            }
+        }
         if found.is_null() {
             return found;
         }
@@ -3328,11 +3365,8 @@ fn a_copy_that_somebody_changed_is_not_taken_for_a_loss() {
         a.forge(&forged);
         let why = a.why();
         assert!(why.starts_with(&format!("{NOT_OURS}{counts}. ")), "{why}");
-        // The warning comes before the way that keeps this log.
-        let (warning, way) = why.split_once("To keep the log here instead").unwrap();
-        assert!(warning.contains("takes the repository's version"));
-        assert!(warning.contains(&format!("changed the branch {}. ", a.branch())));
-        assert!(warning.contains("log-before-restore.jsonl") && way.contains("delete that branch"));
+        assert!(why.contains(&format!("changed the branch {}. ", a.branch())));
+        assert!(why.contains("`buddy sync restore`") && why.contains("`buddy sync keep`"));
         assert_eq!(a.difference(), difference);
         // Without a Buddy, it may be there.
         let maybe = format!("the sync repository may hold your Buddy: {why}");
@@ -3392,7 +3426,7 @@ fn what_happened_to_the_log_here_is_told_as_that() {
     assert!(why.starts_with(start), "{why}");
     assert_eq!(a.difference(), json!(["differs", true, 0, 1, 0, 0]));
     assert!(a.ok(&["status"]).contains(&why));
-    a.ok(&["sync", "restore"]);
+    a.ok(&["sync", "restore", "--yes"]);
     assert_eq!(a.difference(), Value::Null);
 
     // A loss is told as before, also if new events came since.
@@ -3412,9 +3446,7 @@ fn what_happened_to_the_log_here_is_told_as_that() {
     let short = a.log(&a.id()).unwrap();
     fs::write(&path, &whole).unwrap();
     assert_eq!(a.difference(), Value::Null);
-    let output = a.run(&["sync", "status"]);
-    assert_eq!(output.status.code(), Some(1));
-    let status = String::from_utf8(output.stdout).unwrap();
+    let status = a.ok(&["sync", "status"]);
     assert!(
         status.contains("not sent, but it changed since"),
         "{status}"
@@ -3670,7 +3702,7 @@ fn a_data_directory_that_is_gone_or_from_a_backup_gets_its_events_back() {
     // All of it came from a backup. It was another data directory that sent the copy, and that is named.
     let why = backup.why();
     assert!(why.starts_with(NOT_OURS) && why.contains("backup"), "{why}");
-    backup.ok(&["sync", "restore"]);
+    backup.ok(&["sync", "restore", "--yes"]);
     assert_eq!(backup.events(&a.id()), whole);
     backup.ask("later");
     backup.ok(&["sync"]);
@@ -3708,7 +3740,7 @@ fn two_computers_with_one_device_id_learn_of_each_other_and_none_is_stuck() {
         // Nothing happens by itself however often it is tried.
         device.why();
         assert_eq!(world.tip(&a), tip);
-        device.ok(&["sync", "restore"]);
+        device.ok(&["sync", "restore", "--yes"]);
         assert_eq!(device.sessions().len(), 3 + n);
         device.ok(&["sync", "status"]);
     }
@@ -3719,4 +3751,912 @@ fn two_computers_with_one_device_id_learn_of_each_other_and_none_is_stuck() {
         device.ask("alone");
         device.ok(&["sync"]);
     }
+}
+
+const NO_TERMINAL: &str = "nothing was changed, because there is no terminal to ask in";
+
+impl Device<'_> {
+    /// Everything that `keep` and `restore` may change, on both sides.
+    fn state(&self) -> (Option<String>, String, Vec<String>) {
+        let mut names = files(&self.home);
+        names.retain(|name| !name.starts_with("sync"));
+        (self.log(&self.id()), self.world.tip(self), names)
+    }
+
+    /// What the repository holds of this device, to the letter.
+    fn copy(&self) -> String {
+        let file = format!("{}:events.jsonl", self.branch());
+        self.world.on_remote(&["show", &file], b"") + "\n"
+    }
+
+    fn saved(&self, number: u32) -> String {
+        fs::read_to_string(self.home.join(format!("copy-before-keep-{number}.jsonl"))).unwrap()
+    }
+}
+
+#[test]
+fn a_device_can_keep_its_own_log_and_the_others_note_it_once() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    a.ask("one");
+    a.ask("two");
+    a.ask("three");
+    a.set_up();
+    b.set_up();
+    // Hosts and git itself refuse to delete this branch.
+    let head = format!("refs/heads/{}", a.branch());
+    world.on_remote(&["symbolic-ref", "HEAD", &head], b"");
+    let genuine = a.log(&a.id()).unwrap();
+    let forged = genuine.replacen("needs_you", "working", 1) + &line(&a.id(), "forged");
+    a.forge(&forged);
+    b.ok(&["sync"]);
+    assert_eq!(b.rewritten().len(), 1);
+    assert!(a.why().starts_with(NOT_OURS));
+
+    let said = a.ok(&["sync", "keep", "--yes"]);
+    let counts = "last: 1 event with other content, 1 only there.\n";
+    assert!(said.contains(counts), "{said}");
+    assert!(said.contains("copy-before-keep-1.jsonl"), "{said}");
+    assert_eq!(a.log(&a.id()).unwrap(), genuine);
+    assert_eq!(a.saved(1), forged);
+    assert_eq!(a.difference(), Value::Null);
+    a.ok(&["sync", "status"]);
+    let tip = world.tip(&a);
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    assert_eq!(world.tip(&a), tip);
+    b.ok(&["sync"]);
+    assert_eq!(b.events(&a.id()), a.events(&a.id()));
+    let counts = |found: &Value| {
+        json!(["gone", "changed", "moved", "inserted"].map(|name| found[name].clone()))
+    };
+    assert_eq!(b.rewritten().len(), 2);
+    assert_eq!(counts(&b.rewritten()[1]), json!([1, 1, 0, 0]));
+    b.ok(&["sync"]);
+    assert_eq!(b.rewritten().len(), 2);
+
+    // A shorter log is kept too. No saved copy ever takes the place of another one, and the same is saved once.
+    let short = genuine.split_inclusive('\n').next().unwrap();
+    fs::write(a.log_path(&a.id()), short).unwrap();
+    assert!(a.why().contains(LACKS));
+    let whole = a.copy();
+    let said = a.ok(&["sync", "keep", "--yes"]);
+    assert!(
+        said.contains("differs from the log here: 2 events only there."),
+        "{said}"
+    );
+    assert_eq!((a.saved(1), a.saved(2)), (forged.clone(), whole));
+    b.ok(&["sync"]);
+    assert_eq!(b.events(&a.id()).len(), 1);
+    assert_eq!(b.rewritten().len(), 3);
+    assert_eq!(counts(&b.rewritten()[2]), json!([2, 0, 0, 0]));
+    a.forge(&forged);
+    assert!(
+        a.ok(&["sync", "keep", "--yes"])
+            .contains("copy-before-keep-1.jsonl")
+    );
+    assert!(!a.home.join("copy-before-keep-3.jsonl").exists());
+    // From here on, all is as ever.
+    a.ask("later");
+    assert!(a.ok(&["sync"]).contains("log was sent"));
+    fs::write(a.log_path(&a.id()), short).unwrap();
+    assert_eq!(a.difference()[0], "lacks");
+}
+
+#[test]
+fn nothing_is_replaced_without_a_terminal_unless_that_is_asked_for() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    let genuine = a.log(&a.id()).unwrap();
+    a.forge(&genuine.replacen("needs_you", "working", 1));
+    let before = a.state();
+    for command in ["keep", "restore"] {
+        let output = a.run(&["sync", command]);
+        assert_eq!(output.status.code(), Some(1));
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            said.contains("last: 1 event with other content.\n"),
+            "{said}"
+        );
+        assert!(!said.contains("[y/N]"), "{said}");
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            errors.contains(NO_TERMINAL) && errors.contains("--yes"),
+            "{errors}"
+        );
+        assert_eq!(errors.lines().count(), 1);
+        assert_eq!(a.state(), before);
+    }
+    // What is only missing comes back without a question, but `keep` always asks.
+    a.forge(&genuine);
+    a.ok(&["sync"]);
+    fs::write(
+        a.log_path(&a.id()),
+        genuine.split_inclusive('\n').next().unwrap(),
+    )
+    .unwrap();
+    let before = a.state();
+    assert_eq!(a.run(&["sync", "keep"]).status.code(), Some(1));
+    assert_eq!(a.state(), before);
+    a.ok(&["sync", "restore"]);
+    assert_eq!(a.events(&a.id()), parsed(&genuine));
+    // Unless somebody else wrote what is missing.
+    a.forge(&(genuine + &line(&a.id(), "forged")));
+    let before = a.state();
+    assert_eq!(a.run(&["sync", "restore"]).status.code(), Some(1));
+    assert_eq!(a.state(), before);
+    a.ok(&["sync", "restore", "--yes"]);
+    assert_eq!(a.events(&a.id()).len(), 3);
+    // The copy is the one from here, and the log was edited since.
+    a.ok(&["sync"]);
+    let edited = a.log(&a.id()).unwrap().replacen("needs_you", "working", 1);
+    fs::write(a.log_path(&a.id()), edited).unwrap();
+    assert!(a.why().contains("was changed since this device sent it"));
+    let before = a.state();
+    assert_eq!(a.run(&["sync", "restore"]).status.code(), Some(1));
+    assert_eq!(a.state(), before);
+}
+
+#[test]
+fn a_log_that_no_device_would_take_is_not_kept() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    a.forge(&line(&a.id(), "forged"));
+    let (tip, id) = (world.tip(&a), a.id());
+    let long = "x".repeat(1 << 20);
+    let large: String = (0..33).map(|n| line(&id, &format!("{n}{long}"))).collect();
+    fs::write(a.log_path(&id), large).unwrap();
+    assert!(
+        a.fails(&["sync", "keep", "--yes"])
+            .contains("too large to send")
+    );
+    assert_eq!(world.tip(&a), tip);
+    assert!(!a.home.join("copy-before-keep-1.jsonl").exists());
+}
+
+#[test]
+fn keep_refuses_a_log_that_is_not_there_and_replaces_nothing_without_need() {
+    let world = World::new();
+    let a = world.device("a");
+    assert!(a.fails(&["sync", "keep", "--yes"]).contains("not set up"));
+    a.ask("one");
+    // Not even a branch is needed for what a sync would do anyway.
+    let remote = world.remote();
+    a.ok(&["sync", "git", remote.to_str().unwrap()]);
+    a.delete_branch();
+    let said = a.ok(&["sync", "keep"]);
+    assert!(
+        said.contains("There is nothing to replace.") && said.contains("log was sent"),
+        "{said}"
+    );
+    a.ask("two");
+    let said = a.ok(&["sync", "keep"]);
+    assert!(
+        said.contains("There is nothing to replace.") && said.contains("log was sent"),
+        "{said}"
+    );
+    assert!(!a.home.join("copy-before-keep-1.jsonl").exists());
+
+    let (path, id) = (a.log_path(&a.id()), a.id());
+    let whole = a.log(&id).unwrap();
+    let tip = world.tip(&a);
+    for text in ["", "nonsense\n", &line(OTHER, "1")] {
+        fs::write(&path, text).unwrap();
+        assert!(
+            a.fails(&["sync", "keep", "--yes"])
+                .contains("holds no events"),
+            "{text}"
+        );
+    }
+    fs::remove_file(&path).unwrap();
+    assert!(
+        a.fails(&["sync", "keep", "--yes"])
+            .contains("holds no events")
+    );
+    fs::create_dir(&path).unwrap();
+    assert!(
+        a.fails(&["sync", "keep", "--yes"])
+            .contains("cannot read the event log")
+    );
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, whole.split_inclusive('\n').next().unwrap()).unwrap();
+    for damaged in [None, Some("nonsense")] {
+        match damaged {
+            Some(text) => fs::write(a.home.join("device-id"), text).unwrap(),
+            None => fs::remove_file(a.home.join("device-id")).unwrap(),
+        }
+        let before = files(&a.home);
+        for command in ["keep", "restore"] {
+            let errors = a.fails(&["sync", command, "--yes"]);
+            assert!(errors.contains("the ID of this device is gone"), "{errors}");
+        }
+        assert_eq!(files(&a.home), before);
+    }
+    fs::write(a.home.join("device-id"), &id).unwrap();
+    assert_eq!(world.tip(&a), tip);
+    assert!(!a.home.join("copy-before-keep-1.jsonl").exists());
+
+    // Nothing names another branch or device.
+    for more in ["x", OTHER, "--device=x"] {
+        assert_eq!(
+            a.run(&["sync", "keep", "--yes", more]).status.code(),
+            Some(2)
+        );
+    }
+}
+
+#[test]
+fn a_copy_that_cannot_be_saved_is_not_replaced() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    a.forge(&line(&a.id(), "forged"));
+    let tip = world.tip(&a);
+    // Its draft has no place.
+    let draft = a.home.join("copy-before-keep.jsonl.new");
+    fs::create_dir_all(draft.join("taken")).unwrap();
+    assert_eq!(a.run(&["sync", "keep", "--yes"]).status.code(), Some(1));
+    assert_eq!(world.tip(&a), tip);
+    fs::remove_dir_all(&draft).unwrap();
+    a.ok(&["sync", "keep", "--yes"]);
+    assert_ne!(world.tip(&a), tip);
+}
+
+/// The lease names the copy that was shown, so another one never goes unseen.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_changes_right_before_it_is_replaced_stays() {
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    let genuine = a.log(&a.id()).unwrap();
+    let id = a.id();
+    let newer = format!("{genuine}{}{}", line(&id, "x"), line(&id, "y"));
+    a.forge(&newer);
+    let new_tip = world.tip(&a);
+    a.forge(&genuine.replacen("needs_you", "working", 1));
+    let script = format!(
+        "exec git --git-dir '{}' update-ref refs/heads/{} {new_tip}\n",
+        world.remote().display(),
+        a.branch()
+    );
+    // Not through the stand-in, which would take it for an overlap.
+    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    let script = script.replacen("exec git", &format!("exec '{}'", real.display()), 1);
+    fs::write(world.dir.path().join("before-push"), script).unwrap();
+    let output = a.run(&["sync", "keep", "--yes"]);
+    fs::remove_file(world.dir.path().join("before-push")).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.contains("last: 1 event with other content.\n"),
+        "{said}"
+    );
+    assert!(
+        said.contains("Now: ") && said.contains("last: 2 events only there.\n"),
+        "{said}"
+    );
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(errors.contains("nothing was replaced"), "{errors}");
+    assert_eq!(world.tip(&a), new_tip);
+    assert_eq!(a.log(&id).unwrap(), genuine);
+    assert_eq!(a.difference(), json!(["lacks", false, 2, 0, 0, 0]));
+}
+
+/// Nothing is known about the copy, and a push that failed must not make it look like another one.
+#[test]
+fn a_keep_that_fails_accuses_nobody() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    a.ok(&["sync", "off"]);
+    let edited = a.log(&a.id()).unwrap().replacen("needs_you", "working", 1);
+    fs::write(a.log_path(&a.id()), edited).unwrap();
+    let remote = world.remote();
+    assert!(
+        !a.run(&["sync", "git", remote.to_str().unwrap()])
+            .status
+            .success()
+    );
+    let expected = json!(["differs", null, 0, 1, 0, 0]);
+    assert_eq!(a.difference(), expected);
+    world.on_remote(&["config", "receive.denyNonFastForwards", "true"], b"");
+    for _ in 0..2 {
+        assert_eq!(a.run(&["sync", "keep", "--yes"]).status.code(), Some(1));
+        assert_eq!(a.difference(), expected);
+    }
+}
+
+/// As a host that protects the branch does.
+#[test]
+fn a_host_that_refuses_to_replace_a_branch_is_quoted_and_nothing_changes() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    a.forge(&line(&a.id(), "forged"));
+    world.on_remote(&["config", "receive.denyNonFastForwards", "true"], b"");
+    let (tip, why) = (world.tip(&a), a.why());
+    let output = a.run(&["sync", "keep", "--yes"]);
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.contains("git push failed") && errors.contains("non-fast-forward"),
+        "{errors}"
+    );
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("copy-before-keep-1.jsonl")
+    );
+    assert_eq!(world.tip(&a), tip);
+    assert_eq!(a.why(), why);
+    world.on_remote(&["config", "receive.denyNonFastForwards", "false"], b"");
+    a.ok(&["sync", "keep", "--yes"]);
+    assert_eq!(parsed(&a.copy()), a.events(&a.id()));
+}
+
+#[cfg(unix)]
+impl Device<'_> {
+    /// Runs a command in a terminal until it asks, does something else and then types an answer. Returns the exit
+    /// code, if no signal ended it, and what it wrote after that.
+    fn answers(
+        &self,
+        args: &[&str],
+        meanwhile: impl FnOnce(),
+        keys: &[u8],
+    ) -> (Option<i32>, String) {
+        use std::os::unix::process::ExitStatusExt;
+
+        let (mut child, tty, mut master, output) =
+            terminal::spawn_asking(self.command(args), (40, 10));
+        assert!(terminal::wait_for_question(&output, &tty), "no question");
+        meanwhile();
+        master.write_all(keys).unwrap();
+        let status = terminal::wait(&mut child);
+        // That is how the helper ends one that hangs.
+        assert_ne!(
+            status.signal(),
+            Some(rustix::process::Signal::KILL.as_raw()),
+            "it hangs"
+        );
+        drop(tty);
+        let mut said = Vec::new();
+        while let Ok(byte) = output.recv_timeout(Duration::from_millis(500)) {
+            said.push(byte);
+        }
+        (status.code(), String::from_utf8(said).unwrap())
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_person_is_asked_and_only_a_yes_changes_anything() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    let genuine = a.log(&a.id()).unwrap();
+    let forged = genuine.replacen("needs_you", "working", 1);
+    for command in ["keep", "restore"] {
+        a.forge(&forged);
+        let before = a.state();
+        for (keys, code) in [
+            (&b"n\n"[..], Some(0)),
+            (b"\n", Some(0)),
+            (b"maybe\n", Some(0)),
+            // The end of the input, and Ctrl-C.
+            (b"\x04", Some(0)),
+            (b"\x03", None),
+        ] {
+            let (ended, said) = a.answers(&["sync", command], || {}, keys);
+            assert_eq!(ended, code, "{command} {keys:?}: {said}");
+            assert_eq!(
+                said.contains("Nothing was changed."),
+                code.is_some(),
+                "{said}"
+            );
+            assert_eq!(a.state(), before, "{command} {keys:?}");
+        }
+        // Meanwhile, agents go on working and nobody waits for the answer.
+        let meanwhile = || {
+            a.ask(command);
+            assert_eq!(a.run(&["sync"]).status.code(), Some(1));
+        };
+        let (ended, said) = a.answers(&["sync", command], meanwhile, b"y\n");
+        assert_eq!(ended, Some(0), "{said}");
+        assert!(a.log(&a.id()).unwrap().contains(command));
+        assert_eq!(
+            a.log(&a.id()).unwrap().contains("working"),
+            command == "restore"
+        );
+        assert_eq!(a.difference(), Value::Null);
+        assert!(a.ok(&["sync"]).contains("log was unchanged"));
+        fs::write(a.log_path(&a.id()), &genuine).unwrap();
+        a.delete_branch();
+        a.ok(&["sync"]);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_yes_counts_only_for_what_was_shown() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    let genuine = a.log(&a.id()).unwrap();
+    let forged = genuine.replacen("needs_you", "working", 1);
+    let second = world.repository("second.git");
+    for command in ["keep", "restore"] {
+        let reset = || {
+            fs::write(a.log_path(&a.id()), &genuine).unwrap();
+            a.delete_branch();
+            a.ok(&["sync"]);
+            a.forge(&forged);
+        };
+        // The copy, the log here, whose log it is and where.
+        let other = forged.clone() + &line(&a.id(), "more");
+        reset();
+        let (ended, said) = a.answers(&["sync", command], || a.forge(&other), b"y\n");
+        assert_eq!(ended, Some(1), "{said}");
+        assert!(
+            said.contains("last: 1 event with other content, 1 only there."),
+            "{said}"
+        );
+        assert!(said.contains("nothing was replaced"), "{said}");
+        assert_eq!(a.copy(), other);
+        assert_eq!(a.log(&a.id()).unwrap(), genuine);
+
+        // The next two are sent as before, but no longer read here. The last one only adds a line,
+        // but no agent writes one with the ID of an event that the copy has.
+        let label = format!("\"device_label\":\"device-{}\",", &a.id()[..4]);
+        let more = line(&a.id(), "more");
+        let copy = format!("{forged}{more}");
+        for edited in [
+            genuine.replacen("one", "eins", 1),
+            genuine.replacen(&label, "", 1),
+            genuine.replacen(&label, &format!("{label}{label}"), 1),
+            format!("{genuine}{more}"),
+        ] {
+            assert_ne!(edited, genuine);
+            reset();
+            a.forge(&copy);
+            let edit = || fs::write(a.log_path(&a.id()), &edited).unwrap();
+            let (ended, said) = a.answers(&["sync", command], edit, b"y\n");
+            assert_eq!(ended, Some(1), "{said}");
+            assert!(said.contains("nothing was replaced"), "{said}");
+            assert_eq!(a.log(&a.id()).unwrap(), edited);
+            assert_eq!(a.copy(), copy);
+        }
+
+        reset();
+        let setup = fs::read(a.home.join("sync.json")).unwrap();
+        let tip = world.tip(&a);
+        let refspec = format!("{tip}:refs/heads/{}", a.branch());
+        world.on_remote(
+            &[
+                "push",
+                "--quiet",
+                "--force",
+                second.to_str().unwrap(),
+                &refspec,
+            ],
+            b"",
+        );
+        let text = String::from_utf8(setup.clone())
+            .unwrap()
+            .replace("remote.git", "second.git");
+        let switch = || fs::write(a.home.join("sync.json"), &text).unwrap();
+        let (ended, said) = a.answers(&["sync", command], switch, b"y\n");
+        assert_eq!(ended, Some(1), "{said}");
+        let args = [
+            "--git-dir",
+            second.to_str().unwrap(),
+            "rev-parse",
+            &a.branch(),
+        ];
+        assert_eq!(world.git(&args, b""), tip);
+        fs::write(a.home.join("sync.json"), &setup).unwrap();
+        assert!(!a.home.join("copy-before-keep-1.jsonl").exists());
+        assert!(!a.home.join("log-before-restore.jsonl").exists());
+    }
+}
+
+/// An event that readers do not understand must not cost one that they do, on either side.
+#[test]
+fn a_restore_mends_what_can_no_longer_be_read_and_keeps_what_can() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    let path = a.log_path(&a.id());
+    let whole = a.log(&a.id()).unwrap();
+    let bottles = a.bottles();
+    // The name of the device is gone from the first line.
+    let mut first: Value = serde_json::from_str(whole.lines().next().unwrap()).unwrap();
+    first
+        .as_object_mut()
+        .unwrap()
+        .remove("device_label")
+        .unwrap();
+    let rest = whole.split_once('\n').unwrap().1;
+    fs::write(&path, format!("{first}\n{rest}")).unwrap();
+    assert_ne!(a.bottles(), bottles);
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    let said = a.ok(&["sync", "restore"]);
+    assert!(said.contains("1 changed back"), "{said}");
+    assert_eq!(a.bottles(), bottles);
+    assert!(a.ok(&["sync", "restore"]).contains("lacks nothing"));
+
+    // The copy has the first event only as a newer Buddy may have written it.
+    let whole = a.log(&a.id()).unwrap();
+    a.forge(&whole.replacen("\"v\":1", "\"v\":9", 1));
+    a.ok(&["sync", "restore", "--yes"]);
+    assert_eq!(a.events(&a.id()).len(), 3);
+    assert_eq!(a.bottles().lines().count(), bottles.lines().count());
+    assert!(a.bottles().contains("one"));
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+}
+
+/// Whoever can write to the repository can put anything there, and a default branch cannot be deleted.
+#[test]
+fn a_copy_that_cannot_be_read_can_be_replaced_too() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    a.ask("one");
+    a.set_up();
+    b.set_up();
+    let large = "x".repeat(33 << 20);
+    let huge = "x".repeat(101 << 20);
+    for (n, (name, content, reason)) in [
+        ("other.txt", "x", "its branch has no events.jsonl"),
+        ("events.jsonl", &*large, "it is too large"),
+        ("events.jsonl", &*huge, "it is too large"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        world.plant(&a.branch(), name, content.as_bytes());
+        let before = a.state();
+        let errors = a.fails(&["sync"]);
+        assert!(
+            errors.contains(reason) && errors.contains("`buddy sync keep`"),
+            "{errors}"
+        );
+        assert!(a.fails(&["sync", "restore", "--yes"]).contains(reason));
+        // It asks like any other.
+        let output = a.run(&["sync", "keep"]);
+        assert_eq!(output.status.code(), Some(1));
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(said.contains(&format!("cannot be read: {reason}. So nothing tells")));
+        assert_eq!(
+            said.contains("Nothing of it can be saved"),
+            n != 1,
+            "{said}"
+        );
+        assert_eq!(a.state(), before);
+        let said = a.ok(&["sync", "keep", "--yes"]);
+        assert_eq!(
+            said.contains("Nothing of the copy from before was saved."),
+            n != 1
+        );
+        assert_eq!(parsed(&a.copy()), a.events(&a.id()));
+        a.ok(&["sync", "status"]);
+        b.ok(&["sync"]);
+        assert_eq!(b.events(&a.id()), a.events(&a.id()));
+    }
+    assert!(a.saved(1) == large);
+    assert!(!a.home.join("copy-before-keep-2.jsonl").exists());
+}
+
+/// Nothing of it can be compared, so only the mark tells that it is another one.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_cannot_be_read_is_replaced_only_as_it_was_shown() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    world.plant(&a.branch(), "other.txt", b"x");
+    let meanwhile = || world.plant(&a.branch(), "other.txt", b"y");
+    let (ended, said) = a.answers(&["sync", "keep"], meanwhile, b"y\n");
+    assert_eq!(ended, Some(1), "{said}");
+    assert!(said.contains("nothing was replaced"), "{said}");
+    let file = format!("{}:other.txt", a.branch());
+    assert_eq!(world.on_remote(&["show", &file], b""), "y");
+}
+
+#[test]
+fn a_copy_is_saved_to_the_letter() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    let whole = line(&a.id(), "forged");
+    let cut = whole.trim_end();
+    for copy in [cut, &whole] {
+        a.forge(copy);
+        a.ok(&["sync", "keep", "--yes"]);
+    }
+    assert_eq!((&*a.saved(1), &*a.saved(2)), (cut, &*whole));
+}
+
+/// Readers skip the first line of the copy, but a restore mends it, and then that is the one that counts.
+#[test]
+fn a_restore_asks_if_mending_the_copy_changes_an_event() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    let genuine = a.log(&a.id()).unwrap();
+    let mut nameless = parsed(&genuine).remove(0);
+    nameless
+        .as_object_mut()
+        .unwrap()
+        .remove("device_label")
+        .unwrap();
+    nameless["project"] = json!("forged");
+    a.forge(&format!("{nameless}\n{genuine}"));
+    a.ok(&["sync", "off"]);
+    let remote = world.remote();
+    let output = a.run(&["sync", "git", remote.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(a.difference(), json!(["repeats", null, 0, 0, 0, 0]));
+    let before = a.state();
+    let output = a.run(&["sync", "restore"]);
+    assert_eq!(output.status.code(), Some(1));
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.contains("log here: 1 event with other content.\n"),
+        "{said}"
+    );
+    assert_eq!(a.state(), before);
+    a.ok(&["sync", "restore", "--yes"]);
+    assert!(a.bottles().contains("forged"));
+}
+
+/// What a look finds is on record, whatever becomes of the command.
+#[test]
+fn what_the_question_shows_is_known_from_then_on() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    a.forge(&line(&a.id(), "forged"));
+    assert_eq!(a.difference(), Value::Null);
+    assert_eq!(a.run(&["sync", "keep"]).status.code(), Some(1));
+    assert_eq!(a.difference(), json!(["lacks", false, 1, 0, 0, 0]));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_answer_counts_only_after_the_question() {
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("one");
+    a.set_up();
+    let genuine = a.log(&a.id()).unwrap();
+    a.forge(&genuine.replacen("needs_you", "working", 1));
+    let before = a.state();
+    for command in ["keep", "restore"] {
+        let fetches = git.fetches();
+        git.hold();
+        let command = a.command(&["sync", command]);
+        let (mut child, tty, mut master) = terminal::spawn(command, true);
+        let output = terminal::read_in_background(master.try_clone().unwrap());
+        wait_until("the fetch", || git.fetches() > fetches);
+        master.write_all(b"y\ny\ny").unwrap();
+        // The terminal repeats what it has got.
+        assert!(terminal::wait_for(&output, b"y\r\ny\r\ny"));
+        git.let_go();
+        assert!(terminal::wait_for_question(&output, &tty));
+        thread::sleep(Duration::from_millis(300));
+        assert!(child.try_wait().unwrap().is_none(), "it took an old answer");
+        master.write_all(b"n\n").unwrap();
+        assert_eq!(terminal::wait(&mut child).code(), Some(0));
+        assert_eq!(a.state(), before);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn half_a_terminal_is_none() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.set_up();
+    a.forge(&line(&a.id(), "forged"));
+    let before = a.state();
+    for is_input in [false, true] {
+        let (tty, mut master) = terminal::open((80, 20));
+        let mut command = a.command(&["sync", "keep"]);
+        command.stderr(Stdio::piped());
+        if is_input {
+            command.stdin(tty).stdout(Stdio::piped());
+        } else {
+            command.stdin(Stdio::piped()).stdout(tty);
+        }
+        let mut child = spawn(&mut command);
+        if is_input {
+            master.write_all(b"y\n").unwrap();
+        } else {
+            child.stdin.take().unwrap().write_all(b"y\n").unwrap();
+        }
+        assert_eq!(terminal::wait(&mut child).code(), Some(1), "{is_input}");
+        let mut errors = String::new();
+        std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut errors).unwrap();
+        assert!(errors.contains(NO_TERMINAL), "{errors}");
+        assert_eq!(a.state(), before);
+    }
+}
+
+/// Only while it asks does a signal end Buddy at once. After that, it says what became of the log.
+#[cfg(unix)]
+#[test]
+fn a_signal_during_the_push_after_a_yes_is_answered() {
+    use rustix::process::{Pid, Signal, kill_process};
+
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("one");
+    a.set_up();
+    a.forge(&line(&a.id(), "forged"));
+    let tip = world.tip(&a);
+    let pushing = git.dir.join("pushing");
+    let script = format!("echo x > '{}'; exec /bin/sleep 20\n", pushing.display());
+    fs::write(git.dir.join("before-push"), script).unwrap();
+    let command = a.command(&["sync", "keep"]);
+    let (mut child, tty, mut master, output) = terminal::spawn_asking(command, (200, 20));
+    assert!(terminal::wait_for_question(&output, &tty));
+    master.write_all(b"y\n").unwrap();
+    wait_until("the push", || pushing.exists());
+    kill_process(Pid::from_child(&child), Signal::INT).unwrap();
+    assert_eq!(terminal::wait(&mut child).code(), Some(1));
+    let wanted = b"stopped by a signal. The next `buddy sync` tells";
+    assert!(terminal::wait_for(&output, wanted));
+    assert_eq!(world.tip(&a), tip);
+    assert_eq!(a.difference()[0], "unknown");
+    fs::remove_file(git.dir.join("before-push")).unwrap();
+    let _ = fs::remove_dir(git.dir.join("busy"));
+    assert!(a.why().starts_with(NOT_OURS));
+}
+
+/// Nobody can compare such a copy, so its replacement must be on record in another way than one of a copy that
+/// differs. Else the log here seems to be all there is, and another Buddy could hatch.
+#[cfg(unix)]
+#[test]
+fn a_keep_of_an_unreadable_copy_that_may_have_arrived_is_not_forgotten() {
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("one");
+    a.set_up();
+    world.plant(&a.branch(), "other.txt", b"x");
+    let remote = world.remote();
+    let away = world.dir.path().join("away.git");
+    let script = format!("mv '{}' '{}'\n", remote.display(), away.display());
+    fs::write(git.dir.join("before-push"), script).unwrap();
+    assert_eq!(a.difference(), Value::Null);
+    let output = a.run(&["sync", "keep", "--yes"]);
+    fs::remove_file(git.dir.join("before-push")).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(errors.contains("The next `buddy sync` tells"), "{errors}");
+    let unknown = json!(["unknown", null, 0, 0, 0, 0]);
+    assert_eq!(a.difference(), unknown);
+    assert_eq!(a.run(&["hatch", "Momo"]).status.code(), Some(1));
+    // As long as nothing can be compared, that stays.
+    a.fails(&["sync"]);
+    assert_eq!(a.difference(), unknown);
+    fs::rename(&away, &remote).unwrap();
+    assert!(a.fails(&["sync"]).contains("cannot be read"));
+    assert_eq!(a.difference(), unknown);
+    a.ok(&["sync", "keep", "--yes"]);
+    assert_eq!(a.difference(), Value::Null);
+    a.ok(&["hatch", "Momo"]);
+}
+
+/// What another device did about a forged event is its own, and `keep` cannot take that back.
+#[test]
+fn who_opened_a_forged_bottle_keeps_that_event_and_nothing_else() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    a.ask("one");
+    a.set_up();
+    b.set_up();
+    let xp = b.ok(&["level", "--json"]);
+    let genuine = a.log(&a.id()).unwrap();
+    let mut forged = parsed(&genuine).remove(0);
+    forged["id"] = json!("00000000-0000-4000-8000-0000000000ff");
+    forged["session"] = json!("forged session");
+    forged["project"] = json!("forged project");
+    // Else the genuine one is the first to open.
+    forged["at"] = json!(forged["at"].as_u64().unwrap() - 60_000);
+    a.forge(&format!("{genuine}{forged}\n"));
+    b.ok(&["sync"]);
+    assert!(b.bottles().contains("forged project"));
+    assert!(b.ok(&["open"]).contains("forged"));
+    let id = b.id();
+    a.ok(&["sync", "keep", "--yes"]);
+    for device in [&b, &a, &b] {
+        device.ok(&["sync"]);
+    }
+    for device in [&a, &b] {
+        assert!(!device.bottles().contains("forged"));
+        assert!(device.bottles().contains("one"));
+        let log = device.log(&id).unwrap();
+        assert!(log.contains("forged session") && log.contains("forged project"));
+        assert_eq!(device.ok(&["level", "--json"]), xp);
+    }
+}
+
+/// Whoever can change files here can act for another device. That one still loses nothing of its own.
+#[test]
+fn a_device_whose_log_another_one_replaced_sends_it_again() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    b.ask("one");
+    b.set_up();
+    a.ask("here");
+    a.set_up();
+    fs::write(a.home.join("device-id"), b.id()).unwrap();
+    b.ask("two");
+    b.ok(&["sync"]);
+    let whole = b.events(&b.id());
+    assert!(a.why().contains(LACKS));
+    a.ok(&["sync", "keep", "--yes"]);
+    assert_eq!(parsed(&b.copy()).len(), 1);
+    b.ok(&["sync"]);
+    assert_eq!(b.events(&b.id()), whole);
+    assert_eq!(parsed(&b.copy()), whole);
+}
+
+/// What is about to be replaced is on record before the push begins.
+#[cfg(unix)]
+#[test]
+fn a_keep_that_is_killed_during_the_push_leaves_a_record() {
+    use rustix::process::{Pid, Signal, kill_process};
+
+    let world = World::new();
+    let git = Git::new(&world);
+    let a = git.device(&world, "a");
+    a.ask("one");
+    a.set_up();
+    world.plant(&a.branch(), "other.txt", b"x");
+    let [pushing, go] = ["pushing", "go"].map(|name| git.dir.join(name));
+    let script = format!(
+        "echo x > '{}'; while [ ! -e '{}' ]; do /bin/sleep 0.02; done\n",
+        pushing.display(),
+        go.display()
+    );
+    fs::write(git.dir.join("before-push"), script).unwrap();
+    let mut child = spawn(&mut a.command(&["sync", "keep", "--yes"]));
+    wait_until("the push", || pushing.exists());
+    kill_process(Pid::from_child(&child), Signal::KILL).unwrap();
+    child.wait().unwrap();
+    assert_eq!(a.difference()[0], "unknown");
+    // Git goes on, and the log arrives after all.
+    fs::write(&go, "").unwrap();
+    wait_until("the end of git", || !git.dir.join("busy").exists());
+    a.ok(&["sync"]);
+    assert_eq!(a.difference(), Value::Null);
+    assert_eq!(parsed(&a.copy()), a.events(&a.id()));
 }

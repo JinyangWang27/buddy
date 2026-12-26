@@ -97,6 +97,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 - The device's ID and name, and the pets you put there
 - Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): the ID and name of the device, when it was noticed, and how many events differ
 - After `buddy sync restore`, this device's log from before it
+- After `buddy sync keep`, what the repository held of this device's log before it
 - Empty files that serve as locks and switches
 
 **Planned, not stored today** [Skills](skills.md#planned--learning) would add to both lists. The IDs of learned skills, your own included, would go to your sync repository.

@@ -41,8 +41,7 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
         return say(&format!("{text} Nothing was changed."));
     }
     // An older hatch would win once it is back, and this one would count for nothing.
-    // Lines that only repeat an event hide none.
-    if let Some(why) = sync::held_back(&store).filter(|why| why.kind != Held::Repeats) {
+    if let Some(why) = sync::held_back(&store).filter(|why| why.may_hide_events()) {
         return Err(io::Error::other(maybe_there(
             why,
             store.known_device().as_deref(),
@@ -182,7 +181,7 @@ fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Ch
 fn find<'a>(store: &Store, logs: &'a Logs) -> io::Result<Buddy<'a>> {
     Buddy::find(logs).ok_or_else(|| {
         io::Error::other(
-            match sync::held_back(store).filter(|why| why.kind != Held::Repeats) {
+            match sync::held_back(store).filter(|why| why.may_hide_events()) {
                 Some(why) => maybe_there(why, store.known_device().as_deref()),
                 None => "there is no Buddy yet, hatch one with `buddy hatch [NAME]`".into(),
             },
@@ -377,7 +376,7 @@ fn describe(
             hatched(buddy.hatched, own, now),
             buddy.id
         ),
-        None if is_complete => match held_back.filter(|why| why.kind != Held::Repeats) {
+        None if is_complete => match held_back.filter(|why| why.may_hide_events()) {
             Some(why) => format!("No Buddy here, but {}.\n{level}", maybe_there(why, own_id)),
             None => format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}"),
         },
@@ -387,7 +386,7 @@ fn describe(
     // of somebody who has no business there.
     let is_told = buddy.is_none() && is_complete;
     let held_back =
-        held_back.filter(|why| why.is_notable() && (!is_told || why.kind == Held::Repeats));
+        held_back.filter(|why| why.is_notable() && (!is_told || !why.may_hide_events()));
     let held_back =
         held_back.map(|why| format!("\nThis device's log cannot be sent: {}.", why.text(own_id)));
     text + &drawn + &held_back.unwrap_or_default()

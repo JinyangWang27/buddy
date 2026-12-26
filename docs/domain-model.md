@@ -79,7 +79,7 @@ These are no gaps, and nothing is said:
 | `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
 | `buddy hatch`, `buddy rename` | Fail and write nothing |
-| `buddy sync`, `buddy sync restore` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and this device's log is not replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
+| `buddy sync`, `buddy sync restore`, `buddy sync keep` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and neither this device's log nor the copy of it is replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
 | `buddy hook` | Never fails and never writes to stdout, as always. Behind a link that leads nowhere, its event is lost, and it says so on stderr. |
 
 **Nothing is ever created in the place that such a link leads to.** Once the disk is back, that would be hidden below it, or be taken for the logs. So every command that has to write there fails and names the link.

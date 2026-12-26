@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::files::private_dir;
 use crate::store::new_id;
-use crate::transport::{LARGEST_LOG, Refusal, Transport};
+use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 
 /// How long a command may take that only touches this device's disk.
 const LOCAL: Duration = Duration::from_secs(30);
@@ -266,6 +266,22 @@ impl Transport for Git {
         let limits = (LOCAL, LARGEST_LOG);
         self.run(&["cat-file", "blob", &file], b"", limits)
             .map_err(|e| self.refusal(&branch, e))
+    }
+
+    fn refused(&mut self, device: &str) -> io::Result<Option<Vec<u8>>> {
+        let branch = format!("{FETCHED}{device}");
+        let entry = self.local(&["ls-tree", &branch, "--", FILE], b"")?;
+        if entry.split(' ').nth(1) != Some("blob") {
+            return Ok(None);
+        }
+        let file = format!("{branch}:{FILE}");
+        let size = self.local(&["cat-file", "-s", &file], b"")?;
+        if size.parse().map_or(true, |size: u64| size > LARGEST_SAVED) {
+            return Ok(None);
+        }
+        let limits = (LOCAL, LARGEST_SAVED);
+        self.run(&["cat-file", "blob", &file], b"", limits)
+            .map(Some)
     }
 
     /// The commit. It has a fixed author and date, so the same log always gives the same one.

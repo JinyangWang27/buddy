@@ -78,6 +78,14 @@ pub const STOPPING: &[i32] = &[
     signal_hook::consts::SIGHUP,
 ];
 
+/// While `is_so`, a signal ends this process at once, as if nothing were registered for it.
+pub fn end_by_signals_while(is_so: &Arc<AtomicBool>) -> io::Result<()> {
+    for &signal in STOPPING {
+        flag::register_conditional_default(signal, Arc::clone(is_so))?;
+    }
+    Ok(())
+}
+
 /// A signal ends the command this process runs first, so that it never outlives this one.
 pub fn cancelled_by_signals() -> io::Result<Arc<AtomicBool>> {
     let cancelled = Arc::new(AtomicBool::new(false));
