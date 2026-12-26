@@ -5,7 +5,8 @@
   "packages": {
     ".": {
       "release-type": "rust",
-      "package-name": "buddy-cli"
+      "package-name": "buddy-cli",
+      "extra-files": [{ "type": "generic", "path": "README.md" }]
     }
   }
 }
