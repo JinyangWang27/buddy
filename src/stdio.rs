@@ -18,7 +18,7 @@ pub fn print(text: &str) -> io::Result<()> {
 
 /// Asks a question that only `y` or `yes` answers with yes. The question goes to stdout, and only if that and stdin
 /// are a terminal. So it never gets into the output that a program reads, and nothing that runs without a person
-/// waits for an answer. What was typed before the question is no answer to it and is dropped.
+/// waits for an answer. What was typed before the question could be read is no answer to it and is dropped.
 pub fn confirm(question: &str) -> io::Result<bool> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other(
@@ -26,12 +26,23 @@ pub fn confirm(question: &str) -> io::Result<bool> {
              agree to the changes above",
         ));
     }
-    forget_input()?;
-    let mut out = io::stdout();
+    ask(question, &mut io::stdout(), forget_input, |answer| {
+        io::stdin().read_line(answer)
+    })
+}
+
+/// Input is forgotten only once the question is out, because writing it can take long.
+fn ask(
+    question: &str,
+    out: &mut impl Write,
+    forget: impl FnOnce() -> io::Result<()>,
+    read: impl FnOnce(&mut String) -> io::Result<usize>,
+) -> io::Result<bool> {
     write!(out, "\n{question} [y/N] ")?;
     out.flush()?;
+    forget()?;
     let mut answer = String::new();
-    if io::stdin().read_line(&mut answer)? == 0 {
+    if read(&mut answer)? == 0 {
         writeln!(out)?;
     }
     Ok(["y", "yes"].contains(&answer.trim().to_ascii_lowercase().as_str()))
@@ -69,4 +80,52 @@ pub fn hung_up(end: &impl std::os::fd::AsFd) -> bool {
 #[cfg(not(unix))]
 pub fn hung_up<T>(_: &T) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    /// A terminal in which somebody types a yes whenever a part of the question is written.
+    struct Hasty<'a> {
+        typed: &'a RefCell<String>,
+        shown: Vec<u8>,
+    }
+
+    impl Write for Hasty<'_> {
+        fn write(&mut self, text: &[u8]) -> io::Result<usize> {
+            self.typed.borrow_mut().push_str("yes\n");
+            self.shown.extend_from_slice(text);
+            Ok(text.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.typed.borrow_mut().push_str("yes\n");
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_answer_from_before_the_question_is_out_does_not_count() {
+        for (later, is_agreed) in [("", false), ("n\n", false), ("y\n", true)] {
+            let typed = RefCell::new("yes\n".to_owned());
+            let mut out = Hasty {
+                typed: &typed,
+                shown: Vec::new(),
+            };
+            let forget = || {
+                typed.borrow_mut().clear();
+                Ok(())
+            };
+            let read = |answer: &mut String| {
+                typed.borrow_mut().push_str(later);
+                answer.push_str(typed.borrow().lines().next().unwrap_or_default());
+                Ok(answer.len())
+            };
+            assert_eq!(ask("Sure?", &mut out, forget, read).unwrap(), is_agreed);
+            assert!(out.shown.starts_with(b"\nSure? [y/N] "));
+        }
+    }
 }

@@ -605,8 +605,11 @@ struct Merge<'a> {
     copy: HashMap<Content, (Content, Read)>,
     /// The events of the copy that did not turn up in the log. They come back.
     missing: HashSet<Content>,
-    /// How many read as in the copy again.
-    changed: usize,
+    /// Those of which the log had a line that readers understand.
+    understood: HashSet<Content>,
+    /// Those that read as in the copy again. As in `counted`, the first line that readers understand tells, or
+    /// else the first.
+    changed: HashSet<Content>,
     /// How many only this device had.
     kept: usize,
 }
@@ -637,7 +640,8 @@ impl<'a> Merge<'a> {
             own,
             missing: events.keys().cloned().collect(),
             copy: events,
-            changed: 0,
+            understood: HashSet::new(),
+            changed: HashSet::new(),
             kept: 0,
         }
     }
@@ -666,10 +670,17 @@ impl<'a> Merge<'a> {
                     *event = content(fields);
                 }
                 *read = now;
+                self.changed.remove(&key);
+                self.understood.insert(key);
                 continue;
             }
             let is_same = *event == content(fields) && (*read != Read::Everybody || now == *read);
-            self.changed += usize::from(is_first && !is_same);
+            let is_first_understood = now == Read::Everybody && self.understood.insert(key.clone());
+            if is_first && !is_same {
+                self.changed.insert(key);
+            } else if is_first_understood && is_same {
+                self.changed.remove(&key);
+            }
         }
         kept
     }
@@ -681,7 +692,7 @@ impl<'a> Merge<'a> {
             "This device's log holds everything again that the repository has. {} came back, {} changed \
              back, and {} that only this device had come after them.",
             events(self.missing.len()),
-            self.changed,
+            self.changed.len(),
             self.kept
         );
         if let Some(backup) = backup {
@@ -1798,7 +1809,10 @@ mod tests {
         assert_eq!(merged(&copy, &log), format!("{one}{two}{three}"));
         let mut merge = Merge::new(copy.as_bytes(), OTHER);
         merge.keep(log.as_bytes());
-        assert_eq!((merge.missing.len(), merge.changed, merge.kept), (1, 1, 1));
+        assert_eq!(
+            (merge.missing.len(), merge.changed.len(), merge.kept),
+            (1, 1, 1)
+        );
     }
 
     #[test]
@@ -1841,7 +1855,10 @@ mod tests {
         let edited = good.replace("working", "finished");
         let mut merge = Merge::new(copy.as_bytes(), OTHER);
         assert!(merge.keep(edited.as_bytes()).is_empty());
-        assert_eq!((merge.missing.len(), merge.changed, merge.kept), (0, 1, 0));
+        assert_eq!(
+            (merge.missing.len(), merge.changed.len(), merge.kept),
+            (0, 1, 0)
+        );
 
         // It says the same here, but readers skip it.
         let nameless = good.replace("\"device_label\":\"desk\",", "");
@@ -1857,8 +1874,30 @@ mod tests {
             );
             let mut merge = Merge::new(good.as_bytes(), OTHER);
             merge.keep(damaged.as_bytes());
-            assert_eq!((merge.missing.len(), merge.changed), (0, 1));
+            assert_eq!((merge.missing.len(), merge.changed.len()), (0, 1));
         }
+        // Readers count the first line that they understand, also if it is in a later piece of the log.
+        let nameless = good.replace("\"device_label\":\"desk\",", "");
+        for (pieces, changed) in [
+            ([&nameless, &good], 0),
+            ([&nameless, &edited], 1),
+            ([&edited, &good], 1),
+            ([&good, &edited], 0),
+            ([&good, &nameless], 0),
+        ] {
+            let mut merge = Merge::new(good.as_bytes(), OTHER);
+            for piece in pieces {
+                assert!(merge.keep(piece.as_bytes()).is_empty());
+            }
+            assert_eq!(merge.changed.len(), changed, "{pieces:?}");
+            let mut merge = Merge::new(good.as_bytes(), OTHER);
+            merge.keep(pieces.map(String::as_str).concat().as_bytes());
+            assert_eq!(merge.changed.len(), changed, "{pieces:?}");
+        }
+        // One that is kept is not changed back too.
+        let mut merge = Merge::new(newer.as_bytes(), OTHER);
+        merge.keep(format!("{}{good}", newer.replace("working", "finished")).as_bytes());
+        assert_eq!((merge.changed.len(), merge.kept), (0, 1));
         // Neither side can say what this one is, so there is nothing to mend.
         assert!(!settle::is_damaged(
             newer.as_bytes(),
@@ -1882,7 +1921,10 @@ mod tests {
         assert_eq!(merged(&copy, &log), format!("{copy}{more}"));
         let mut merge = Merge::new(copy.as_bytes(), OTHER);
         merge.keep(log.as_bytes());
-        assert_eq!((merge.missing.len(), merge.changed, merge.kept), (0, 0, 1));
+        assert_eq!(
+            (merge.missing.len(), merge.changed.len(), merge.kept),
+            (0, 0, 1)
+        );
         let seen = |log: &str| Seen::of(log.as_bytes(), OTHER);
         assert_eq!(seen(&spelled), seen(&copy));
         // A text is never a number.

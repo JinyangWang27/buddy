@@ -4120,9 +4120,9 @@ impl Device<'_> {
     ) -> (Option<i32>, String) {
         use std::os::unix::process::ExitStatusExt;
 
-        let (mut child, tty, mut master) = terminal::spawn(self.command(args), true);
-        let output = terminal::read_in_background(master.try_clone().unwrap());
-        assert!(terminal::wait_for(&output, b"? [y/N] "), "no question");
+        let (mut child, tty, mut master, output) =
+            terminal::spawn_asking(self.command(args), (40, 10));
+        assert!(terminal::wait_for_question(&output, &tty), "no question");
         meanwhile();
         master.write_all(keys).unwrap();
         let status = terminal::wait(&mut child);
@@ -4459,14 +4459,14 @@ fn an_answer_counts_only_after_the_question() {
         let fetches = git.fetches();
         git.hold();
         let command = a.command(&["sync", command]);
-        let (mut child, _tty, mut master) = terminal::spawn(command, true);
+        let (mut child, tty, mut master) = terminal::spawn(command, true);
         let output = terminal::read_in_background(master.try_clone().unwrap());
         wait_until("the fetch", || git.fetches() > fetches);
         master.write_all(b"y\ny\ny").unwrap();
         // The terminal repeats what it has got.
         assert!(terminal::wait_for(&output, b"y\r\ny\r\ny"));
         git.let_go();
-        assert!(terminal::wait_for(&output, b"? [y/N] "));
+        assert!(terminal::wait_for_question(&output, &tty));
         thread::sleep(Duration::from_millis(300));
         assert!(child.try_wait().unwrap().is_none(), "it took an old answer");
         master.write_all(b"n\n").unwrap();
@@ -4524,9 +4524,8 @@ fn a_signal_during_the_push_after_a_yes_is_answered() {
     let script = format!("echo x > '{}'; exec /bin/sleep 20\n", pushing.display());
     fs::write(git.dir.join("before-push"), script).unwrap();
     let command = a.command(&["sync", "keep"]);
-    let (mut child, _tty, mut master) = terminal::spawn_sized(command, true, (200, 20));
-    let output = terminal::read_in_background(master.try_clone().unwrap());
-    assert!(terminal::wait_for(&output, b"? [y/N] "));
+    let (mut child, tty, mut master, output) = terminal::spawn_asking(command, (200, 20));
+    assert!(terminal::wait_for_question(&output, &tty));
     master.write_all(b"y\n").unwrap();
     wait_until("the push", || pushing.exists());
     kill_process(Pid::from_child(&child), Signal::INT).unwrap();

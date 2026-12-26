@@ -13,7 +13,7 @@ use rustix::io::write;
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
-use terminal::{read_in_background, spawn, wait, wait_for};
+use terminal::{spawn_asking, wait, wait_for, wait_for_question};
 
 const BUDDY: &str = env!("CARGO_BIN_EXE_buddy");
 /// What differs between the agent programs. The entries come from the docs.
@@ -97,8 +97,6 @@ fn both(test: impl Fn(&'static Host)) {
         test(host);
     }
 }
-
-const QUESTION: &[u8] = b"[y/N] ";
 
 /// Other settings and the hooks of others, in an order that is not the alphabet's.
 const BUSY: &str = r#"{
@@ -187,9 +185,8 @@ impl Setup {
 
     /// Answers the question in a terminal and returns whether the command succeeded.
     fn answer(&self, args: &[&str], keys: &[u8]) -> bool {
-        let (mut child, tty, master) = spawn(self.command(args), true);
-        let output = read_in_background(master.try_clone().unwrap());
-        assert!(wait_for(&output, QUESTION), "no question");
+        let (mut child, tty, master, output) = spawn_asking(self.command(args), (40, 10));
+        assert!(wait_for_question(&output, &tty), "no question");
         write(&master, keys).unwrap();
         let status = wait(&mut child);
         drop(tty);
@@ -564,9 +561,9 @@ fn only_a_clear_yes_in_the_terminal_writes() {
 fn a_file_that_changes_during_the_question_is_not_overwritten() {
     both(|host| {
         let setup = Setup::with(host, BUSY);
-        let (mut child, _tty, master) = spawn(setup.command(&["connect", host.name]), true);
-        let output = read_in_background(master.try_clone().unwrap());
-        assert!(wait_for(&output, QUESTION));
+        let (mut child, tty, master, output) =
+            spawn_asking(setup.command(&["connect", host.name]), (40, 10));
+        assert!(wait_for_question(&output, &tty));
         fs::write(setup.settings(), "{}").unwrap();
         write(&master, b"y\n").unwrap();
         assert!(!wait(&mut child).success());
@@ -597,9 +594,9 @@ fn a_path_that_leads_elsewhere_after_the_question_is_not_written() {
                 }
             };
             place(before);
-            let (mut child, _tty, master) = spawn(setup.command(&["connect", host.name]), true);
-            let output = read_in_background(master.try_clone().unwrap());
-            assert!(wait_for(&output, QUESTION));
+            let (mut child, tty, master, output) =
+                spawn_asking(setup.command(&["connect", host.name]), (40, 10));
+            assert!(wait_for_question(&output, &tty));
             // The content is the same everywhere, so only the path tells.
             place(after);
             write(&master, b"y\n").unwrap();

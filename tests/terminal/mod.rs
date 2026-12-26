@@ -1,7 +1,10 @@
 //! A terminal for the real binary, small like a quiet pane. Shared by the tests that need one.
 
+// Not every one of them needs all of it.
+#![allow(dead_code)]
+
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus};
@@ -10,7 +13,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rustix::io::{FdFlags, fcntl_setfd};
+use rustix::io::{FdFlags, fcntl_setfd, ioctl_fionread};
 use rustix::process::{ioctl_tiocsctty, setsid};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{Winsize, tcsetwinsize};
@@ -24,16 +27,42 @@ pub fn spawn(command: Command, controlling: bool) -> (Child, File, File) {
 }
 
 /// The same with this many columns and rows.
-pub fn spawn_sized(
+pub fn spawn_sized(command: Command, controlling: bool, size: (u16, u16)) -> (Child, File, File) {
+    start(command, controlling, size, b"")
+}
+
+/// Starts a command that is going to ask, in a terminal where something was typed before. Returns what it writes too.
+pub fn spawn_asking(command: Command, size: (u16, u16)) -> (Child, File, File, Receiver<u8>) {
+    let (child, tty, master) = start(command, true, size, b"early\n");
+    let output = read_in_background(master.try_clone().unwrap());
+    (child, tty, master, output)
+}
+
+/// Waits for the question and until what was typed before is dropped. Only what is typed after that counts.
+pub fn wait_for_question(output: &Receiver<u8>, tty: &File) -> bool {
+    let deadline = Instant::now() + LIMIT;
+    let is_shown = wait_for(output, b"? [y/N] ");
+    while is_shown && Instant::now() < deadline {
+        if ioctl_fionread(tty).unwrap() == 0 {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+fn start(
     mut command: Command,
     controlling: bool,
     size: (u16, u16),
+    typed: &[u8],
 ) -> (Child, File, File) {
     // A terminal only closes once no process holds a copy of its master, so none may inherit it,
     // not even one that another test starts right now.
     static SPAWNING: Mutex<()> = Mutex::new(());
     let _alone = SPAWNING.lock().unwrap_or_else(PoisonError::into_inner);
-    let (tty, master) = open(size);
+    let (tty, mut master) = open(size);
+    master.write_all(typed).unwrap();
     if controlling {
         // SAFETY: both are plain system calls, which are allowed between fork and exec.
         unsafe {
