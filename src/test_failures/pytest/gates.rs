@@ -439,7 +439,22 @@ fn is_of_uv(line: &str) -> bool {
 }
 
 fn unknown(line: &str) -> Doubt {
-    Doubt::Unknown(line.to_owned())
+    // Plugins frame the titles of their sections too.
+    match dashed(line) {
+        Some(title) => Doubt::Section(title.to_owned()),
+        None => Doubt::Unknown(line.to_owned()),
+    }
+}
+
+/// What `--junitxml` adds, which belongs to pytest itself.
+fn is_junit(line: &str) -> bool {
+    dashed(line).is_some_and(|title| title.starts_with("generated xml file: "))
+}
+
+/// The title of a line such as `--- generated xml file: /work/report.xml ---`.
+fn dashed(line: &str) -> Option<&str> {
+    let inner = line.strip_prefix('-')?.strip_suffix('-')?;
+    inner.trim_matches('-').strip_prefix(' ')?.strip_suffix(' ')
 }
 
 /// Reads the whole run line by line. Whatever has no place in it ends that.
@@ -519,8 +534,8 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
             lines.next();
             continue;
         }
-        let is_coverage = coverage::is_heading(line) || coverage::is_last(line);
-        if line.starts_with('=') || end_of_run(line).is_some() || is_coverage {
+        let is_other = is_junit(line) || coverage::is_heading(line) || coverage::is_last(line);
+        if line.starts_with('=') || end_of_run(line).is_some() || is_other {
             break;
         }
         if !result_line(line, &mut seen) {
@@ -553,6 +568,9 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
             }
             continue;
         }
+        if is_junit(line) {
+            continue;
+        }
         match title_of(line) {
             Some("warnings summary" | "warnings summary (final)") => loop {
                 let line = lines.next().ok_or(Doubt::Unfinished)?;
@@ -580,7 +598,8 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
             }
             // Only their titles are written if no test printed anything.
             Some(title @ ("PASSES" | "XPASSES" | "XFAILURES")) => {
-                if !lines.peek().is_some_and(|line| line.starts_with('=')) {
+                let is_end = |line: &&str| line.starts_with('=') || is_junit(line);
+                if !lines.peek().is_some_and(is_end) {
                     return Err(Doubt::Section(title.to_owned()));
                 }
             }

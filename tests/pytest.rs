@@ -323,6 +323,17 @@ fn a_refusal_says_what_is_in_the_way() {
         assert!(errors.contains(reason), "{name}: {errors}");
         assert!(errors.contains("${PIPESTATUS[0]}"), "{name}: {errors}");
     }
+    // A section of a plugin is named, with what to do about it.
+    let with = recorded("pass.txt").replace("\n====", "\n---- benchmark: 1 tests ----\n====");
+    let errors = refused(&with);
+    assert!(
+        errors.contains("the section `benchmark: 1 tests`"),
+        "{errors}"
+    );
+    assert!(
+        errors.contains("with `-p no:NAME` or without its options"),
+        "{errors}"
+    );
     // Two runs, of the same program or not.
     let (bad, good) = (recorded("failures.txt"), recorded("pass.txt"));
     let cargo = fs::read_to_string(folder().join("../cargo_test/pass.txt")).unwrap();

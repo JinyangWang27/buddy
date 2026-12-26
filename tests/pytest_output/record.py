@@ -63,6 +63,10 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("pass_xdist", "calm", ["-n", "2"], {}, NEWEST),
     ("pass_xdist_verbose", "calm", ["-n", "2", "-v"], {}, NEWEST),
     ("pass_xdist_quiet", "calm", ["-n", "2", "-q"], {}, NEWEST),
+    ("pass_junit", "calm", ["--junitxml=report.xml", "-ra"], {}, NEWEST),
+    ("pass_junit_quiet", "calm", ["--junitxml=report.xml", "-q"], {}, NEWEST),
+    ("failures_junit", "small", ["--junitxml=report.xml"], {}, NEWEST),
+    ("pass_junit_eight", "calm", ["--junitxml=report.xml"], {}, "8.4.2"),
     ("pass_ci", "calm", ["-ra"], {"CI": "true"}, NEWEST),
     ("pass_last_failed", "calm", ["--lf"], {}, NEWEST),
     # With an environment that uv makes for the project.

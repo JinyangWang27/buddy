@@ -53,15 +53,19 @@ fn is_good(text: &str) -> bool {
     read(text.as_bytes()).is_ok_and(|report| report.is_good())
 }
 
-/// Every beginning of these, or every hundredth byte of a long one and all around the ends of its lines.
-fn cuts(text: &str) -> Vec<usize> {
+/// Every place in a text, or in a long one that is much like another every ninth and all around the ends of its
+/// lines.
+fn cuts(name: &str, text: &str) -> Vec<usize> {
     let near: HashSet<usize> = text
         .match_indices('\n')
         .flat_map(|(at, _)| at.saturating_sub(3)..=at + 3)
         .collect();
     (0..=text.len())
         .filter(|at| text.is_char_boundary(*at))
-        .filter(|at| text.len() < 20_000 || near.contains(at) || at % 100 == 0)
+        .filter(|at| {
+            let is_whole = text.len() < 3000 || name == "failures" || name == "failures_quiet";
+            is_whole || near.contains(at) || at.is_multiple_of(9)
+        })
         .collect()
 }
 
@@ -77,9 +81,9 @@ fn what_did_not_end_well_is_never_good() {
 
 #[test]
 fn no_cut_through_a_failed_run_is_told_as_passed() {
-    try_all("pytest, cuts", &failed(), |_, text| {
+    try_all("pytest, cuts", &failed(), |name, text| {
         let mut wrong = Vec::new();
-        let cuts = cuts(text);
+        let cuts = cuts(name, text);
         for at in &cuts {
             for part in [&text[..*at], &text[*at..]] {
                 if is_good(part) {
@@ -133,15 +137,17 @@ fn tells(text: &str) -> bool {
         "node down",
         "crashed",
     ];
-    // Files of a made-up project have these names, and pytest-cov lists them.
-    let text = text.replace("error 1 failed", "").replace("__init", "");
-    text.lines().any(|line| {
-        let results = line.split(" [").next().unwrap_or_default().trim_end();
-        let results = results.rsplit(' ').next().unwrap_or_default();
-        let has_bad = results.contains(['F', 'E', 'u']);
-        let is_results = !results.is_empty() && results.bytes().all(|b| b".FEsxXu".contains(&b));
-        WORDS.iter().any(|word| line.contains(word)) || (has_bad && is_results)
-    })
+    // pytest-cov lists the files of the made-up project, and some have the name of a failure.
+    text.lines()
+        .filter(|line| !line.starts_with("fruit/"))
+        .any(|line| {
+            let results = line.split(" [").next().unwrap_or_default().trim_end();
+            let results = results.rsplit(' ').next().unwrap_or_default();
+            let has_bad = results.contains(['F', 'E', 'u']);
+            let is_results =
+                !results.is_empty() && results.bytes().all(|b| b".FEsxXu".contains(&b));
+            WORDS.iter().any(|word| line.contains(word)) || (has_bad && is_results)
+        })
 }
 
 /// Two runs of which a piece is missing in the middle. The rest can be a good run if nothing in it tells of the
@@ -194,22 +200,31 @@ fn a_hole_between_a_failed_run_and_a_good_one_hides_nothing_that_is_left() {
             |at: &usize| text.is_char_boundary(*at) && (ends.contains(at) || at.is_multiple_of(7));
         (0..=text.len()).filter(is_one).collect()
     };
-    try_all("pytest, holes", &of(self::failed(), &failed), |_, text| {
-        let (mut tried, mut wrong) = (0, Vec::new());
-        let ends: Vec<usize> = places(text).into_iter().filter(|at| *at < 1200).collect();
-        for (name, good) in &good {
-            for end in &ends {
-                for start in places(good) {
-                    let both = format!("{}{}", &text[..*end], &good[start..]);
-                    tried += 1;
-                    if is_good(&both) && tells(&text[..*end]) {
-                        wrong.push(format!("{end} and {name} from {start}: {both}"));
+    try_all(
+        "pytest, holes",
+        &of(self::failed(), &failed),
+        |name, text| {
+            let has_table = name.starts_with("cov");
+            let (mut tried, mut wrong) = (0, Vec::new());
+            let ends: Vec<usize> = places(text).into_iter().filter(|at| *at < 1200).collect();
+            // The table only meets another one, or this takes minutes.
+            for (name, good) in good
+                .iter()
+                .filter(|(name, _)| name.starts_with("cov") == has_table)
+            {
+                for end in &ends {
+                    for start in places(good) {
+                        let both = format!("{}{}", &text[..*end], &good[start..]);
+                        tried += 1;
+                        if is_good(&both) && tells(&text[..*end]) {
+                            wrong.push(format!("{end} and {name} from {start}: {both}"));
+                        }
                     }
                 }
             }
-        }
-        (tried, wrong)
-    });
+            (tried, wrong)
+        },
+    );
 }
 
 /// What pytest, Python and plugins write when something went wrong.
@@ -258,7 +273,8 @@ fn may_hold(marker: &str, line: &str, at: usize, section: &str, is_head: bool) -
     }
     match section {
         "" => before.starts_with("Creating virtual environment at: "),
-        // Where pytest-cov wrote a file to.
+        // Where pytest and pytest-cov wrote a file to.
+        _ if before.contains(" generated xml file: ") => true,
         _ if before.starts_with("Coverage ") && before.contains(" written to ") => true,
         // Text of a warning is indented, or stands behind the place of it.
         "warnings summary" => !before.is_empty(),
@@ -283,7 +299,13 @@ fn no_run_with_a_word_of_failure_is_told_as_passed() {
             return (0, wrong);
         }
         for marker in MARKERS {
-            for at in (0..=text.len()).filter(|at| text.is_char_boundary(*at)) {
+            // Before the part of pytest-cov, these are as the others.
+            let from = if name.starts_with("cov") {
+                text.find("%]").unwrap_or(0)
+            } else {
+                0
+            };
+            for at in (from..=text.len()).filter(|at| text.is_char_boundary(*at)) {
                 // In the middle of a line, and as a line of its own.
                 for with in [
                     marker.to_owned(),
@@ -575,6 +597,23 @@ fn the_second_gate_knows_each_line() {
     let good = [
         with(" in 0.01s", " in 75.01s (0:01:15)"),
         with("rootdir: /work", "rootdir: /work\nanything a plugin says"),
+        // As pytest-randomly, pytest-asyncio and pytest-timeout write them. These were never recorded.
+        with(
+            "rootdir: /work",
+            "Using --randomly-seed=1234567\nrootdir: /work",
+        ),
+        with(
+            "rootdir: /work",
+            "rootdir: /work\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None",
+        ),
+        with(
+            "rootdir: /work",
+            "rootdir: /work\ntimeout: 60.0s\ntimeout method: signal\ntimeout func_only: False",
+        ),
+        with(
+            "=== short",
+            "--- generated xml file: /work/report.xml ---\n=== short",
+        ),
         with("platform x -- y\nrootdir: /work\n", ""),
         with("=== test", "Installed 3 packages in 1.2s\n=== test"),
         with(
@@ -669,6 +708,12 @@ fn the_second_gate_knows_each_line() {
             .replace("1 skipped in", "1 xpassed in")
             .replace("SKIPPED [1] test_a.py:3: no\n", ""),
         with("[ 66%]", "").replace("[100%]", "\n   "),
+        // Titles of pytest-html and pytest-benchmark, as far as known.
+        with(
+            "=== short",
+            "--- Generated html report: file:///work/report.html ---\n=== short",
+        ),
+        with("=== short", "--- benchmark: 1 tests ---\n=== short"),
         with("SKIPPED [1]", "SKIPPED [2]"),
         with("SKIPPED [1]", "SKIPPED [a]"),
         with("SKIPPED", "DROPPED"),
