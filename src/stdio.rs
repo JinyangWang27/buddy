@@ -16,11 +16,16 @@ pub fn print(text: &str) -> io::Result<()> {
     }
 }
 
+/// Whether a question can be shown to a person who can answer it.
+pub fn has_person() -> bool {
+    io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+
 /// Asks a question that only `y` or `yes` answers with yes. The question goes to stdout, and only if that and stdin
 /// are a terminal. So it never gets into the output that a program reads, and nothing that runs without a person
 /// waits for an answer. What was typed before the question could be read is no answer to it and is dropped.
 pub fn confirm(question: &str) -> io::Result<bool> {
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+    if !has_person() {
         return Err(io::Error::other(
             "nothing was changed, because there is no terminal to ask in. Run this in a terminal, or add --yes to \
              agree to the changes above",
