@@ -1108,6 +1108,9 @@ struct Status {
     seen: Option<Seen>,
     /// What was about to be sent when nobody could tell yet whether it arrived.
     on_its_way: Option<Seen>,
+    /// Whether that was to take the place of a copy that is not in this log, or that nobody could read. Until the
+    /// next comparison, nobody knows what the other side holds then.
+    is_replacing: bool,
     /// How `seen`, `on_its_way` and the log in `held` were worked out, as in `PRINTS`.
     prints: u32,
     /// The mark of the copy that `seen` is about. One with the same mark need not be read for that again.
@@ -1177,6 +1180,7 @@ impl Status {
             (self.is_held_back, self.held) = (false, None);
             (self.sent, self.seen, self.on_its_way) = (0, None, None);
             (self.mark, self.sending, self.seen_in) = (None, None, None);
+            self.is_replacing = false;
         }
         self.device = Some(own.into());
     }
@@ -1226,13 +1230,17 @@ impl Status {
     /// Whether the other side may hold anything of this device.
     fn knows_any(&self) -> bool {
         let seen = self.seen.is_some_and(|seen| seen.lines.count > 0);
-        self.is_held_back || self.sent > 0 || seen || self.on_its_way.is_some()
+        self.is_held_back || self.sent > 0 || seen || self.on_its_way.is_some() || self.is_replacing
     }
 
     /// What the next comparison would find with this log, if the other side is as it was last seen. It says no
     /// more than is certain.
     fn held_back(&self, log: &[u8], own: &str) -> Option<HeldBack> {
         let Hashes { lines, events } = Hashes::of(log, own, false);
+        // `keep` may have replaced what was there, and nobody knows whether it did.
+        if self.is_replacing {
+            return Some(HeldBack::unknown(None));
+        }
         let unknown = HeldBack::unknown(self.is_copy_own());
         let Some(seen) = self.seen else {
             // The record of an earlier version. An edit does not show in it, nor whose log it is about, nor
@@ -1240,10 +1248,6 @@ impl Status {
             let is_shorter = (lines.len() as u64) < self.sent;
             return (self.is_held_back || is_shorter).then_some(unknown);
         };
-        // `keep` may have replaced what was compared, and nobody knows whether it did.
-        if self.held.is_some() && self.on_its_way.is_some() {
-            return Some(HeldBack::unknown(None));
-        }
         // It may have arrived, and then this log would lack or change some of it.
         let is_sent_here = self.on_its_way.is_none_or(|sent| sent.lines.begins(&lines));
         // This is what `extends` asks for, so nothing else counts then. A new line can still change which one
@@ -1302,6 +1306,7 @@ impl Status {
     fn saw(&mut self, seen: Seen, mark: Option<String>) {
         self.sent = seen.lines.count;
         (self.seen, self.seen_in, self.on_its_way) = (Some(seen), mark, None);
+        self.is_replacing = false;
     }
 
     /// Remembers what a fault on this device kept out. What was known of a device stays only until its next
@@ -1527,6 +1532,9 @@ mod tests {
 
     const OTHER: &str = "00000000-0000-4000-8000-00000000000b";
 
+    /// A copy that no transport can read.
+    const TORN: &str = "torn";
+
     /// Holds copies in memory, as any transport would elsewhere.
     #[derive(Default)]
     struct Fake {
@@ -1560,6 +1568,9 @@ mod tests {
 
         fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal> {
             self.read.push(device.into());
+            if self.copies[device] == TORN.as_bytes() {
+                return Err(Refusal::there(TORN));
+            }
             Ok(self.copies[device].clone())
         }
 
@@ -2423,7 +2434,7 @@ mod tests {
         ];
         // Nothing (.), lacks (L), differs (D), repeats (R) or unknown (?), then the number of events that differ
         // if it is named, and ! if the copy is not from here.
-        const TABLE: [(&str, &str); 29] = [
+        const TABLE: [(&str, &str); 34] = [
             ("sent", ". . . . L L ? R . ? ? . L ? ."),
             ("sent with a repeat", ". . . . L R ? R R ? R . L ? ."),
             ("lacks", "L1 ? . L L L L L L1 L L . L ? ."),
@@ -2474,6 +2485,14 @@ mod tests {
             ),
             ("kept, not known", "? ? ? ? ? ? ? ? ? ? ? ? ? ? ."),
             ("kept, arrived", "? ? ? ? ? ? ? ? ? ? ? ? ? ? ."),
+            ("kept from torn", ". . . . L L ? R . ? ? . L ? ."),
+            ("kept from torn, failed", ". . . . L L ? R . ? ? L L ? ."),
+            ("kept from torn, not known", "? ? ? ? ? ? ? ? ? ? ? ? ? ? ."),
+            ("kept from torn, arrived", "? ? ? ? ? ? ? ? ? ? ? ? ? ? ."),
+            (
+                "kept from torn at first, not known",
+                "? ? ? ? ? ? ? ? ? ? ? ? ? ? .",
+            ),
         ];
         let [one, two, three, late, forged] =
             ["1", "2", "3", "late", "forged"].map(|id| line(OTHER, id));
@@ -2523,7 +2542,7 @@ mod tests {
                 } else {
                     &whole
                 });
-                if state != "no record" {
+                if state != "no record" && !state.contains("at first") {
                     assert_eq!(sync(&mut fake).unwrap(), Outgoing::Sent);
                 }
                 match state {
@@ -2610,24 +2629,39 @@ mod tests {
                         fake.is_cut_off = false;
                     }
                     // Somebody else wrote the copy, or the log here was edited, and the user keeps the log here.
-                    "kept" | "kept, failed" | "kept, not known" | "kept, arrived" => {
+                    state if state.starts_with("kept") => {
                         if state == "kept" {
                             put(&edit(&whole));
+                        } else if state.contains("torn") {
+                            fake.copies.insert(OTHER.into(), TORN.into());
                         } else {
                             forge(&mut fake, &format!("{one}{forged}{two}{three}{late}"));
                         }
+                        let (is_done, is_lost) = (
+                            !state.contains(", "),
+                            state.ends_with("not known") || state.ends_with("arrived"),
+                        );
                         let mut status = Status::load(&store);
                         let look = Look::take(&store, &mut fake, &mut status, OTHER).unwrap();
-                        assert!(look.why.is_some());
+                        assert_eq!(look.why.is_none(), state.contains("torn"));
                         status.save(&store).unwrap();
-                        fake.is_cut_off = state != "kept";
-                        fake.is_lost_then = state != "kept, failed";
+                        let before = held_back(&store);
+                        fake.is_cut_off = !is_done;
+                        fake.is_lost_then = is_lost;
                         let go_on = AtomicBool::new(false);
                         let result = settle::replace(&store, &mut fake, &look, &go_on);
-                        assert_eq!(result.is_ok(), state == "kept");
+                        assert_eq!(result.is_ok(), is_done);
+                        if let Err(e) = result {
+                            let said = e.to_string().contains("The next `buddy sync` tells");
+                            assert_eq!(said, is_lost, "{e}");
+                        }
+                        // One that surely failed leaves nothing behind.
+                        if !is_done && !is_lost {
+                            assert_eq!(held_back(&store), before);
+                        }
                         fake.is_cut_off = false;
                         fake.is_out_of_reach = false;
-                        if state == "kept, arrived" {
+                        if state.ends_with("arrived") {
                             fake.copies.insert(OTHER.into(), look.log);
                         }
                     }
@@ -2726,6 +2760,21 @@ mod tests {
                     continue;
                 }
 
+                // No sync can compare such a copy, so it changes nothing about what is known.
+                if fake
+                    .copies
+                    .get(OTHER)
+                    .is_some_and(|copy| copy == TORN.as_bytes())
+                    && change != "new ID"
+                {
+                    assert!(sync(&mut fake).is_err());
+                    assert_eq!(held_back(&store), said, "{state}, {change}");
+                    if state.ends_with("not known") {
+                        assert_eq!(said, Some(HeldBack::unknown(None)));
+                    }
+                    // Somebody mends the branch.
+                    forge(&mut fake, &whole);
+                }
                 let truth = match sync(&mut fake).unwrap() {
                     Outgoing::HeldBack(why) => Some(why),
                     _ => None,
@@ -2734,7 +2783,8 @@ mod tests {
                 // Only a record that cannot tell may doubt a log that will be sent.
                 let is_unsure = state.starts_with("old")
                     || state.contains("failed after")
-                    || matches!(state, "kept, not known" | "kept, arrived");
+                    || state.starts_with("kept")
+                        && (state.ends_with("not known") || state.ends_with("arrived"));
                 assert!(truth.is_some() || said.is_none() || is_unsure, "{place}");
                 let Some(said) = said else {
                     // Without any record, or only an old one, silence says nothing.

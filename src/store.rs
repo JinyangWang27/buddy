@@ -405,27 +405,39 @@ impl Store {
         Err(io::Error::new(e.kind(), text))
     }
 
-    /// Keeps a copy of this device's log that is about to disappear from the other side. Returns its path. No earlier
-    /// one is ever replaced, because it may hold the only trace of an event, unless it is the same. The caller holds
-    /// the lock from `lock_sync`.
+    /// Keeps a copy of this device's log that is about to disappear from the other side. Returns its path. If one of
+    /// those that are there says the same, that one stays the only one. Otherwise the number after the highest one is
+    /// next, so none is ever replaced, and later ones have higher numbers whatever was deleted before them. The
+    /// caller holds the lock from `lock_sync`.
     pub fn save_copy(&self, copy: &[u8]) -> io::Result<PathBuf> {
-        let mut number = 1;
-        loop {
-            // Outside `events/`, where it would count as a log.
-            let path = self.home.join(format!("copy-before-keep-{number}.jsonl"));
-            match read_if_any(&path) {
-                Ok(None) => {
-                    let draft = path.with_extension("jsonl.new");
-                    replace_file(&path, &draft, copy, &Access::Private, true)?;
-                    return Ok(path);
-                }
-                Ok(Some(old)) if old == copy => return Ok(path),
-                // Something else is in this place.
-                Ok(Some(_)) => number += 1,
-                Err(_) if path.is_dir() => number += 1,
-                Err(e) => return Err(e),
+        // Outside `events/`, where it would count as a log.
+        let path = |number: u64| self.home.join(format!("copy-before-keep-{number}.jsonl"));
+        // Without a number, so that the next run finds one that was cut short and is as large as a copy.
+        let draft = self.home.join("copy-before-keep.jsonl.new");
+        let _ = fs::remove_file(&draft);
+        let mut numbers = Vec::new();
+        for entry in fs::read_dir(&self.home)? {
+            let name = entry?.file_name();
+            let number = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("copy-before-keep-"))
+                .and_then(|name| name.strip_suffix(".jsonl"))
+                .and_then(|number| number.parse::<u32>().ok());
+            numbers.extend(number.map(u64::from));
+        }
+        numbers.sort_unstable();
+        for &number in &numbers {
+            let path = path(number);
+            // They can be large, so only one that may be the same is read. One that cannot be read is another one.
+            let is_candidate = fs::metadata(&path)
+                .is_ok_and(|found| found.is_file() && found.len() == copy.len() as u64);
+            if is_candidate && fs::read(&path).is_ok_and(|old| old == copy) {
+                return Ok(path);
             }
         }
+        let path = path(numbers.last().map_or(1, |last| last + 1));
+        replace_file(&path, &draft, copy, &Access::Private, true)?;
+        Ok(path)
     }
 
     /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets
@@ -2189,6 +2201,38 @@ mod tests {
             drop(lock);
             assert!(store.record_pane(&written, pane, PATIENCE).unwrap());
         }
+    }
+
+    #[test]
+    fn a_copy_is_saved_once_and_under_a_number_that_was_not_there() {
+        let (dir, store) = store();
+        let home = &store.home;
+        fs::create_dir_all(home).unwrap();
+        let name = |number: &str| home.join(format!("copy-before-keep-{number}.jsonl"));
+        let save = |copy: &str| store.save_copy(copy.as_bytes()).unwrap();
+        for (number, copy) in [("1", "aa"), ("2", "bb"), ("3", "cc")] {
+            assert_eq!(save(copy), name(number));
+        }
+        fs::remove_file(name("1")).unwrap();
+        assert_eq!(save("cc"), name("3"));
+        assert_eq!(save("bb"), name("2"));
+        assert!(!name("1").exists());
+        assert_eq!(save("aa"), name("4"));
+        // Whatever else has such a name stays, and nothing waits for it.
+        fs::create_dir(name("6")).unwrap();
+        for other in ["x", "", "-9", "99999999999999999999", "8.jsonl"] {
+            fs::write(name(other), "dd").unwrap();
+        }
+        // A run was ended while it wrote.
+        let draft = home.join("copy-before-keep.jsonl.new");
+        fs::write(&draft, "half").unwrap();
+        assert_eq!(save("dd"), name("7"));
+        assert!(!draft.exists());
+        fs::write(&draft, "half").unwrap();
+        assert_eq!(save("dd"), name("7"));
+        assert!(!draft.exists());
+        assert_eq!(fs::read(name("3")).unwrap(), b"cc");
+        drop(dir);
     }
 
     #[test]

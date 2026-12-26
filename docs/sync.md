@@ -153,7 +153,7 @@ The copy from before is in …/copy-before-keep-1.jsonl.
 
 - **Only this device's own branch is ever replaced.** No argument names a branch or a device. The branch is not deleted, so this also works if it is the default branch.
 - **It replaces exactly the copy it has shown.** If the branch gets another one at the last moment, git refuses, nothing is replaced, and the command shows the new difference and ends with 1.
-- **The copy is saved first**, as `copy-before-keep-1.jsonl` in the data directory, for you only. If that name is taken by another copy, the number goes up, so no saved copy is ever replaced. The file holds the copy to the letter, and the same one is not saved twice. If it cannot be saved, nothing is replaced. If the push fails, the file stays. Buddy never reads these files as a log. **They may hold lines that somebody forged**, so look before you use one, and delete them when you no longer need them.
+- **The copy is saved first**, as `copy-before-keep-1.jsonl` in the data directory, for you only. The next one gets the number after the highest one there, also if you deleted some before that, so no saved copy is ever replaced. The file holds the copy to the letter. If one of these files says the same already, that one is named and nothing more is saved. If it cannot be saved, nothing is replaced. If the push fails, the file stays. Buddy never reads these files as a log. **They may hold lines that somebody forged**, so look before you use one, and delete them when you no longer need them.
 - **If the log here begins with everything the copy holds**, there is nothing to replace. It says so and syncs as usual, without a question.
 - **A copy that cannot be read** can be replaced as well, for example if somebody put another file on the branch or a log above 32 MiB. Nothing tells what is in it then. The command says so and why, and asks. It saves the file `events.jsonl` of the branch as it is, unless there is none or it is larger than 100 MiB. Then it says that nothing is saved. If git here cannot read what it fetched, that is [a fault on this device](#the-git-transport), and nothing is replaced.
 - **It refuses** if the log here holds no events, cannot be read or is too large, and if [the ID of this device is gone](recovery.md#the-id-of-this-device-is-gone).
@@ -229,7 +229,7 @@ Buddy causes this in no known way: a line that a hook and a restore both saved c
 | Has fewer events | Events are missing, without a number |
 | Anything else, or a record of another version of Buddy that lists more lines or held the log back | The log may lack events or differ, and `buddy sync` tells |
 
-The last one also counts if a push failed and what it sent may have arrived, but is not all here any more, and always if that push came from `buddy sync keep`. `buddy hatch` refuses in the last three cases. If the repository changed since, only the next sync notices.
+The last one also counts if a push failed and what it sent may have arrived, but is not all here any more, and always if that push came from `buddy sync keep`, until a sync can compare the two again. `buddy hatch` refuses in the last three cases. If the repository changed since, only the next sync notices.
 
 A version of Buddy that works out the checksums in another way does not use the old ones. Until its first sync that works, it knows as little as after an update from a version without them.
 

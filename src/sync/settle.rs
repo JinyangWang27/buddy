@@ -433,7 +433,12 @@ pub(super) fn replace(
     cancelled: &AtomicBool,
 ) -> io::Result<()> {
     let mut status = Status::load(store);
+    let before = status.clone();
+    // On record together with what is on its way, so that also a run that is killed leaves it.
+    status.is_replacing = true;
     let result = send(store, transport, &mut status, &look.own, &look.log);
+    // What arrived or was there already is known.
+    status.is_replacing = result.is_err();
     status.save(store)?;
     let Err(e) = result else {
         return Ok(());
@@ -447,6 +452,11 @@ pub(super) fn replace(
         let text = "The next `buddy sync` tells whether the repository took this log";
         return Err(io::Error::new(e.kind(), format!("{e}. {text}")));
     };
+    if let Copy::Unreadable { .. } = now.copy {
+        // This log can be read, so it is not there. No comparison has said so.
+        (status.on_its_way, status.sending) = (before.on_its_way, before.sending);
+        status.is_replacing = before.is_replacing;
+    }
     status.save(store)?;
     if matches!(&now.copy, Copy::Readable(copy) if *copy == look.log) {
         return Ok(());
