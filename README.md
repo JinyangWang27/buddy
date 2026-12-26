@@ -225,10 +225,20 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 Buddy can show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. Use artwork that you have the right to use. Buddy ships only its own six pets, and it never sends yours anywhere, not with sync either. So copy it to each device yourself.
 
 1. **Get the files.** From ChatGPT, download the sprite sheet on its Pets screen. If your pet, for example one from Codex, already is a folder with a `pet.json` and a sheet, take both as they are.
-2. **Make a folder for it** in Buddy's data directory. Its name may have letters, digits, `-` and `_`.
-   - On macOS: `~/Library/Application Support/buddy/pets/my-pet/`
-   - On Linux: `~/.local/share/buddy/pets/my-pet/`, or `buddy/pets/my-pet/` in `$XDG_DATA_HOME` if that is set
-   - If `BUDDY_HOME` is set: `pets/my-pet/` in that folder
+2. **Make a folder for it** in Buddy's data directory. Its name may have letters, digits, `-` and `_`. On macOS, this makes it and shows it in the Finder, which hides `Library` otherwise:
+
+   ```sh
+   mkdir -p "$HOME/Library/Application Support/buddy/pets/my-pet"
+   open "$HOME/Library/Application Support/buddy/pets/my-pet"
+   ```
+
+   On Linux:
+
+   ```sh
+   mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/buddy/pets/my-pet"
+   ```
+
+   If you have set `BUDDY_HOME`, it is `mkdir -p "$BUDDY_HOME/pets/my-pet"` on both.
 3. **Put the sheet in it,** for example as `spritesheet.png`, and beside it a file `pet.json` that names it:
 
    ```json
@@ -239,9 +249,9 @@ Buddy can show a pet that you already have, in the sprite sheet layout of ChatGP
 
 **The sheet** is a PNG or a lossless WebP with a transparent background. It is 1536 pixels wide and has 9 to 17 rows of 208 pixels, with up to 8 frames of 192 pixels in each. Buddy uses four of the rows: the first when nothing happens, the seventh when a session needs you, the eighth when one works, and the ninth when one has finished. If one of the last three is empty, it shows the first. A sheet of another size, a damaged one or one without transparency is not drawn. Then you see your species, and `buddy status` gives the reason.
 
-**To choose:** with one pet in `pets/`, Buddy draws it by itself. With several, it draws your species until you choose one, with `buddy watch --pet my-pet` or as "Your own pet" in `/config` of Claude Code. The strip has no such choice and shows your species then. To go back to a species, use `buddy watch --species dragon` and "Species" in `/config`, or move the folder out of `pets/`.
+**To choose:** with one pet in `pets/`, Buddy draws it by itself. With several, it draws your species until you choose one, with `buddy watch --pet my-pet` or as "Your own pet" in `/config` of Claude Code. To go back to a species everywhere, move the folder out of `pets/`. That is the only way for the strip, which has no options. `buddy watch --species dragon` holds only for that one view, and "Species" in `/config` only for Claude Code.
 
-**How it looks** depends on the terminal. Above the prompt of Claude Code, it was seen as a fine picture in cmux. In Rex, that version of Claude Code drew no pictures, so it is a mosaic of colored blocks there. In the desktop app, a pet of 178×194 pixels was sharp. Other terminals were not tried. `buddy watch` always draws it in large pixels, so a face is hard to read in a small pane. Read more about [your own pet](docs/agent-integration.md#your-own-pet).
+**How it looks** depends on the terminal. Above the prompt of Claude Code, it was seen as a fine picture in cmux. In Rex, Claude Code 2.1.357 drew no pictures, so it is a mosaic of colored blocks there. Other terminals were not tried. `buddy watch` always draws it in large pixels, so a face is hard to read in a small pane. Read more about [your own pet](docs/agent-integration.md#your-own-pet).
 
 ### Skills
 
