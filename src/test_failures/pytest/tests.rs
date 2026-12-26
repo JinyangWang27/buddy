@@ -988,7 +988,13 @@ fn the_table_of_coverage_is_read_strictly() {
                          Name     Stmts   Miss  Cover\n----------------------------\n\
                          TOTAL        3      0   100%\n\n1 file skipped due to complete coverage.\n";
     assert_eq!(known(without_table), Ok(()));
-    let long = "0".repeat(70_000);
+    // More digits than can be written.
+    let row = format!("a.py 3 0 100.{}%", "0".repeat(70_000));
+    let head = format!("{:<1$}Cover", "Name Stmts Miss", row.len() - 5);
+    let wide = format!(
+        "=== tests coverage ===\n__ coverage: platform linux, python 3.13.1 __\n\n{head}\n{}\n{row}\n",
+        "-".repeat(head.len())
+    );
     let bad = [
         with("platform linux, ", "platform linux or so, "),
         with("python 3.13.1-final-0", "python 3 or so"),
@@ -1064,8 +1070,17 @@ fn the_table_of_coverage_is_read_strictly() {
         without_table.replace("100%\n\n", "100%\n----------------------------\n\n"),
         without_table.replace("TOTAL ", "----------------------------\nTOTAL "),
         without_table.replace("Cover\n", "Cover\na.py         3      0   100%   3\n"),
-        format!("Name  Stmts Miss Cover\n{long}"),
-        with("   100%\n-", &format!("   100.{long}%\n-")),
+        with("c.py         3      0   100%", "c.py       3      0   100%"),
+        without_table
+            .replace(
+                "----\nTOTAL        3",
+                "----\na.py         3      0   100%\n----------------------------\nTOTAL        4",
+            )
+            .replace(
+                "1 file skipped due to complete coverage.",
+                "1 empty file skipped.",
+            ),
+        wide,
         "=== tests coverage ===\n".into(),
         "Required test coverage of 90% reached. Total coverage: 81.00%\n".into(),
         "Required test coverage of 80% reached. Total coverage: high\n".into(),
