@@ -1,0 +1,411 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+cachedir: .pytest_cache
+shop: made up for a recording
+rootdir: /work/shop
+plugins: xdist-3.9.0
+created: 2/2 workers
+2 workers [25 items]
+
+scheduling tests via LoadScheduling
+
+more/test_store.py::TestShelf::TestTop::test_reach 
+more/test_store.py::StoreTest::test_counts 
+[gw0] [  4%] SUBPASSED(number='0') more/test_store.py::StoreTest::test_counts 
+[gw1] [  8%] FAILED more/test_store.py::TestShelf::TestTop::test_reach 
+[gw0] [  8%] SUBFAILED(number='1') more/test_store.py::StoreTest::test_counts 
+[gw0] [  8%] SUBPASSED(number='2') more/test_store.py::StoreTest::test_counts 
+test_cart.py::test_adds 
+[gw1] [ 12%] PASSED test_cart.py::test_adds 
+[gw0] [ 12%] PASSED more/test_store.py::StoreTest::test_counts 
+more/test_store.py::StoreTest::test_is_closed 
+test_cart.py::test_two_apples 
+[gw0] [ 16%] FAILED more/test_store.py::StoreTest::test_is_closed 
+more/test_store.py::StoreTest::test_is_open 
+[gw1] [ 20%] FAILED test_cart.py::test_two_apples 
+test_cart.py::test_long_comparison 
+[gw0] [ 24%] PASSED more/test_store.py::StoreTest::test_is_open 
+test_cart.py::test_chained 
+[gw1] [ 28%] FAILED test_cart.py::test_long_comparison 
+test_cart.py::test_dictionary 
+[gw0] [ 32%] FAILED test_cart.py::test_chained 
+test_cart.py::test_nothing_raised 
+[gw1] [ 36%] FAILED test_cart.py::test_dictionary 
+test_cart.py::test_deep_error 
+[gw0] [ 40%] FAILED test_cart.py::test_nothing_raised 
+test_cart.py::test_odd_ids[1 - 2] 
+[gw1] [ 44%] FAILED test_cart.py::test_deep_error 
+test_cart.py::test_odd_ids[x] - y] 
+[gw0] [ 48%] FAILED test_cart.py::test_odd_ids[1 - 2] 
+test_cart.py::test_odd_ids[\n] 
+[gw1] [ 52%] FAILED test_cart.py::test_odd_ids[x] - y] 
+test_cart.py::test_odd_ids[[z] 
+[gw0] [ 56%] FAILED test_cart.py::test_odd_ids[\n] 
+test_cart.py::test_odd_ids[\xe9] 
+[gw1] [ 60%] FAILED test_cart.py::test_odd_ids[[z] 
+test_cart.py::test_odd_ids[a b] 
+[gw0] [ 64%] FAILED test_cart.py::test_odd_ids[\xe9] 
+test_cart.py::test_odd_ids[p::q] 
+[gw1] [ 68%] FAILED test_cart.py::test_odd_ids[a b] 
+[gw0] [ 72%] FAILED test_cart.py::test_odd_ids[p::q] 
+test_cart.py::test_odd_ids[$(id)] 
+test_cart.py::test_odd_ids['; ls; '] 
+[gw1] [ 76%] FAILED test_cart.py::test_odd_ids[$(id)] 
+[gw0] [ 80%] FAILED test_cart.py::test_odd_ids['; ls; '] 
+test_cart.py::test_needs_till 
+test_cart.py::test_leaves_till 
+[gw0] [ 84%] PASSED test_cart.py::test_leaves_till 
+[gw1] [ 88%] ERROR test_cart.py::test_needs_till 
+[gw0] [ 88%] ERROR test_cart.py::test_leaves_till 
+test_cart.py::test_leaves_till_and_fails 
+test_cart.py::test_strict 
+[gw0] [ 92%] FAILED test_cart.py::test_strict 
+[gw1] [ 96%] FAILED test_cart.py::test_leaves_till_and_fails 
+[gw1] [ 96%] ERROR test_cart.py::test_leaves_till_and_fails 
+test_cart.py::test_explicit 
+[gw1] [100%] FAILED test_cart.py::test_explicit 
+
+==================================== ERRORS ====================================
+______________________ ERROR at setup of test_needs_till _______________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    @pytest.fixture
+    def broken_till() -> int:
+        print("opening the till")
+>       raise RuntimeError("the till is stuck")
+E       RuntimeError: the till is stuck
+
+conftest.py:11: RuntimeError
+---------------------------- Captured stdout setup -----------------------------
+opening the till
+____________________ ERROR at teardown of test_leaves_till _____________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    @pytest.fixture
+    def leaking_till() -> object:
+        yield 1
+>       raise OSError("the till does not close")
+E       OSError: the till does not close
+
+conftest.py:17: OSError
+_______________ ERROR at teardown of test_leaves_till_and_fails ________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    @pytest.fixture
+    def leaking_till() -> object:
+        yield 1
+>       raise OSError("the till does not close")
+E       OSError: the till does not close
+
+conftest.py:17: OSError
+=================================== FAILURES ===================================
+_________________________ TestShelf.TestTop.test_reach _________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+self = <test_store.TestShelf.TestTop object at 0x106b00690>
+
+    def test_reach(self) -> None:
+>       assert [1, 2, 3] == [1, 2, 4]
+E       AssertionError: assert [1, 2, 3] == [1, 2, 4]
+E         
+E         At index 2 diff: 3 != 4
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E           [
+E               1,
+E               2,...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+more/test_store.py:22: AssertionError
+______________________ StoreTest.test_counts (number='1') ______________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+self = <test_store.StoreTest testMethod=test_counts>
+
+    def test_counts(self) -> None:
+        for number in range(3):
+            with self.subTest(number=number):
+>               self.assertNotEqual(number, 1)
+E               AssertionError: 1 == 1
+
+more/test_store.py:16: AssertionError
+___________________________ StoreTest.test_is_closed ___________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+self = <test_store.StoreTest testMethod=test_is_closed>
+
+    def test_is_closed(self) -> None:
+        warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+>       self.assertEqual("open", "closed", "at night")
+E       AssertionError: 'open' != 'closed'
+E       - open
+E       + closed
+E        : at night
+
+more/test_store.py:11: AssertionError
+_______________________________ test_two_apples ________________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    def test_two_apples() -> None:
+        print("weighing two apples")
+        print("the scale is old", file=sys.stderr)
+        logging.getLogger("shop").warning("the scale is not calibrated")
+>       assert price(2) == 7, "with tax"
+E       AssertionError: with tax
+E       assert 6 == 7
+E        +  where 6 = price(2)
+
+test_cart.py:17: AssertionError
+----------------------------- Captured stdout call -----------------------------
+weighing two apples
+----------------------------- Captured stderr call -----------------------------
+the scale is old
+------------------------------ Captured log call -------------------------------
+WARNING  shop:test_cart.py:16 the scale is not calibrated
+_____________________________ test_long_comparison _____________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    def test_long_comparison() -> None:
+>       assert "one\ntwo\nthree\n" == "one\ntoo\nthree\n"
+E       AssertionError: assert 'one\ntwo\nthree\n' == 'one\ntoo\nthree\n'
+E         
+E           one
+E         - too
+E         ?  ^
+E         + two
+E         ?  ^
+E           three
+
+test_cart.py:21: AssertionError
+_________________________________ test_chained _________________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    def test_chained() -> None:
+        try:
+>           price(-1)
+
+test_cart.py:34: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+prices.py:7: in price
+    check(count)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+count = -1
+
+    def check(count: int) -> None:
+        if count < 0:
+>           raise ValueError(f"no price for {count} apples")
+E           ValueError: no price for -1 apples
+
+prices.py:3: ValueError
+
+The above exception was the direct cause of the following exception:
+
+    def test_chained() -> None:
+        try:
+            price(-1)
+        except ValueError as error:
+>           raise RuntimeError("no price today\nplease come back") from error
+E           RuntimeError: no price today
+E           please come back
+
+test_cart.py:36: RuntimeError
+_______________________________ test_dictionary ________________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    def test_dictionary() -> None:
+>       assert {"apple": 1, "pear": 2, "fig": 3} == {"apple": 1, "pear": 4, "plum": 3}
+E       AssertionError: assert {'apple': 1, ...: 2, 'fig': 3} == {'apple': 1, ... 4, 'plum': 3}
+E         
+E         Omitting 1 identical items, use -vv to show
+E         Differing items:
+E         {'pear': 2} != {'pear': 4}
+E         Left contains 1 more item:
+E         {'fig': 3}
+E         Right contains 1 more item:...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+test_cart.py:25: AssertionError
+_____________________________ test_nothing_raised ______________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    def test_nothing_raised() -> None:
+>       with pytest.raises(ValueError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ValueError
+
+test_cart.py:40: Failed
+_______________________________ test_deep_error ________________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    def test_deep_error() -> None:
+>       price(-1)
+
+test_cart.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+prices.py:7: in price
+    check(count)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+count = -1
+
+    def check(count: int) -> None:
+        if count < 0:
+>           raise ValueError(f"no price for {count} apples")
+E           ValueError: no price for -1 apples
+
+prices.py:3: ValueError
+_____________________________ test_odd_ids[1 - 2] ______________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = '1 - 2'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '1 - 2'
+
+test_cart.py:46: AssertionError
+_____________________________ test_odd_ids[x] - y] _____________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = 'x] - y'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'x] - y'
+
+test_cart.py:46: AssertionError
+_______________________________ test_odd_ids[\n] _______________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = '\n'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '\n'
+
+test_cart.py:46: AssertionError
+_______________________________ test_odd_ids[[z] _______________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = '[z'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '[z'
+
+test_cart.py:46: AssertionError
+______________________________ test_odd_ids[\xe9] ______________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = 'é'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'é'
+
+test_cart.py:46: AssertionError
+______________________________ test_odd_ids[a b] _______________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = 'a b'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'a b'
+
+test_cart.py:46: AssertionError
+______________________________ test_odd_ids[p::q] ______________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = 'p::q'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'p::q'
+
+test_cart.py:46: AssertionError
+_____________________________ test_odd_ids[$(id)] ______________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = '$(id)'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '$(id)'
+
+test_cart.py:46: AssertionError
+____________________________ test_odd_ids['; ls; '] ____________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+amount = "'; ls; '"
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       assert not "'; ls; '"
+
+test_cart.py:46: AssertionError
+_________________________________ test_strict __________________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+[XPASS(strict)] was broken in spring
+__________________________ test_leaves_till_and_fails __________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+leaking_till = 1
+
+    def test_leaves_till_and_fails(leaking_till: object) -> None:
+>       assert not leaking_till
+E       assert not 1
+
+test_cart.py:58: AssertionError
+________________________________ test_explicit _________________________________
+[gw1] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpkVx3ri/bin/python
+
+    def test_explicit() -> None:
+>       pytest.fail("this is not for sale")
+E       Failed: this is not for sale
+
+test_cart.py:67: Failed
+=============================== warnings summary ===============================
+more/test_store.py::StoreTest::test_is_closed
+  /work/shop/more/test_store.py:10: UserWarning: the door squeaks
+    warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED more/test_store.py::TestShelf::TestTop::test_reach - AssertionError: a...
+SUBFAILED(number='1') more/test_store.py::StoreTest::test_counts - AssertionE...
+FAILED more/test_store.py::StoreTest::test_is_closed - AssertionError: 'open'...
+FAILED test_cart.py::test_two_apples - AssertionError: with tax
+FAILED test_cart.py::test_long_comparison - AssertionError: assert 'one\ntwo\...
+FAILED test_cart.py::test_chained - RuntimeError: no price today
+FAILED test_cart.py::test_dictionary - AssertionError: assert {'apple': 1, .....
+FAILED test_cart.py::test_nothing_raised - Failed: DID NOT RAISE ValueError
+FAILED test_cart.py::test_deep_error - ValueError: no price for -1 apples
+FAILED test_cart.py::test_odd_ids[1 - 2] - AssertionError: assert not '1 - 2'
+FAILED test_cart.py::test_odd_ids[x] - y] - AssertionError: assert not 'x] - y'
+FAILED test_cart.py::test_odd_ids[\n] - AssertionError: assert not '\n'
+FAILED test_cart.py::test_odd_ids[[z] - AssertionError: assert not '[z'
+FAILED test_cart.py::test_odd_ids[\xe9] - AssertionError: assert not 'é'
+FAILED test_cart.py::test_odd_ids[a b] - AssertionError: assert not 'a b'
+FAILED test_cart.py::test_odd_ids[p::q] - AssertionError: assert not 'p::q'
+FAILED test_cart.py::test_odd_ids[$(id)] - AssertionError: assert not '$(id)'
+FAILED test_cart.py::test_odd_ids['; ls; '] - assert not "'; ls; '"
+FAILED test_cart.py::test_strict - [XPASS(strict)] was broken in spring
+FAILED test_cart.py::test_leaves_till_and_fails - assert not 1
+FAILED test_cart.py::test_explicit - Failed: this is not for sale
+ERROR test_cart.py::test_needs_till - RuntimeError: the till is stuck
+ERROR test_cart.py::test_leaves_till - OSError: the till does not close
+ERROR test_cart.py::test_leaves_till_and_fails - OSError: the till does not c...
+===== 21 failed, 4 passed, 1 warning, 3 errors, 2 subtests passed in 0.15s =====

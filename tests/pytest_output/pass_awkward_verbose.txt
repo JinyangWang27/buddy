@@ -1,0 +1,26 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmpkolLEu/bin/python
+cachedir: .pytest_cache
+rootdir: /work/awkward
+collecting ... collected 12 items
+
+test_failed_names.py::test_with_word[FAILED] PASSED                      [  8%]
+test_failed_names.py::test_with_word[ERROR] PASSED                       [ 16%]
+test_failed_names.py::test_with_word[1 failed in 0.01s] PASSED           [ 25%]
+test_failed_names.py::test_with_word[a - b] PASSED                       [ 33%]
+test_failed_names.py::test_with_word[x] - y] PASSED                      [ 41%]
+test_failed_names.py::test_with_word[[] PASSED                           [ 50%]
+test_failed_names.py::test_with_word[\xe9] PASSED                        [ 58%]
+test_failed_names.py::test_with_word[] PASSED                            [ 66%]
+test_failed_names.py::test_with_word[a::b] PASSED                        [ 75%]
+test_failed_names.py::test_with_word[E  ] PASSED                         [ 83%]
+test_failed_names.py::test_error_is_handled PASSED                       [ 91%]
+test_failed_names.py::test_skipped SKIPPED (FAILED before, 1 failed ...) [100%]
+
+=============================== warnings summary ===============================
+test_failed_names.py::test_error_is_handled
+  /work/awkward/test_failed_names.py:12: UserWarning: 3 failed attempts, ERROR is only a word here
+    warnings.warn("3 failed attempts, ERROR is only a word here", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=================== 11 passed, 1 skipped, 1 warning in 0.01s ===================

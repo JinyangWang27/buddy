@@ -1,0 +1,35 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmpMhLvDq/bin/python
+cachedir: .pytest_cache
+rootdir: /work/parted
+collecting ... collected 3 items
+
+test_parted.py::test_parts SUBPASSED[part] (number=0)                    [ 33%]
+test_parted.py::test_parts SUBPASSED[part] (number=1)                    [ 33%]
+test_parted.py::test_parts SUBFAILED[part] (number=2)                    [ 33%]
+test_parted.py::test_parts SUBPASSED[part] (number=3)                    [ 33%]
+test_parted.py::test_parts FAILED                                        [ 33%]
+test_parted.py::test_good_parts SUBPASSED(number=0)                      [ 66%]
+test_parted.py::test_good_parts SUBPASSED(number=1)                      [ 66%]
+test_parted.py::test_good_parts SUBPASSED(number=2)                      [ 66%]
+test_parted.py::test_good_parts PASSED                                   [ 66%]
+test_parted.py::test_whole PASSED                                        [100%]
+
+=================================== FAILURES ===================================
+_________________________ test_parts [part] (number=2) _________________________
+
+subtests = <_pytest.subtests.Subtests object at 0x1076f30e0>
+
+    def test_parts(subtests: pytest.Subtests) -> None:
+        for number in range(4):
+            with subtests.test("part", number=number):
+>               assert number != 2
+E               assert 2 != 2
+
+test_parted.py:7: AssertionError
+__________________________________ test_parts __________________________________
+contains 1 failed subtest
+=========================== short test summary info ============================
+SUBFAILED[part] (number=2) test_parted.py::test_parts - assert 2 != 2
+FAILED test_parted.py::test_parts - contains 1 failed subtest
+================ 2 failed, 2 passed, 6 subtests passed in 0.01s ================

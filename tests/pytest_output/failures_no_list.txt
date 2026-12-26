@@ -1,0 +1,34 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/small
+collected 4 items
+
+test_small.py .FF.                                                       [100%]
+
+=================================== FAILURES ===================================
+___________________________________ test_bad ___________________________________
+
+    def test_bad() -> None:
+        print("a hint")
+>       helper(1)
+
+test_small.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+value = 1
+
+    def helper(value: int) -> None:
+>       assert value == 2
+E       assert 1 == 2
+
+test_small.py:2: AssertionError
+----------------------------- Captured stdout call -----------------------------
+a hint
+__________________________________ test_worse __________________________________
+
+    def test_worse() -> None:
+>       raise KeyError("apple")
+E       KeyError: 'apple'
+
+test_small.py:15: KeyError
+========================= 2 failed, 2 passed in 0.01s ==========================

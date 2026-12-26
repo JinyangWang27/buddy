@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/stopped
+collected 5 items / 2 deselected / 3 selected
+
+test_stopped.py .F
+
+=================================== FAILURES ===================================
+______________________________ test_fails_before _______________________________
+
+    def test_fails_before() -> None:
+>       raise AssertionError("before the end")
+E       AssertionError: before the end
+
+test_stopped.py:9: AssertionError
+=========================== short test summary info ============================
+FAILED test_stopped.py::test_fails_before - AssertionError: before the end
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! KeyboardInterrupt !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+/work/stopped/test_stopped.py:13: KeyboardInterrupt
+(to show a full traceback on KeyboardInterrupt use --full-trace)
+================== 1 failed, 1 passed, 2 deselected in 0.05s ===================

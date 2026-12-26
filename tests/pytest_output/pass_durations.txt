@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmprCIDlB/bin/python
+cachedir: .pytest_cache
+rootdir: /work/plain
+collecting ... collected 2 items
+
+test_plain.py::test_one PASSED                                           [ 50%]
+test_plain.py::test_two PASSED                                           [100%]
+
+============================= slowest 3 durations ==============================
+0.00s setup    test_plain.py::test_one
+0.00s call     test_plain.py::test_one
+0.00s teardown test_plain.py::test_one
+============================== 2 passed in 0.00s ===============================

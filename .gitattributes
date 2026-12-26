@@ -3,3 +3,7 @@
 /tests/cargo_test/*.out -text -whitespace
 /tests/cargo_test/*.json -text -whitespace
 /tests/cargo_test/*.err -text -whitespace
+/tests/pytest_output/*.txt -text -whitespace
+/tests/pytest_output/*.out -text -whitespace
+/tests/pytest_output/*.json -text -whitespace
+/tests/pytest_output/*.err -text -whitespace
