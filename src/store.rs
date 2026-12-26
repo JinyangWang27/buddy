@@ -422,8 +422,8 @@ impl Store {
                 .to_str()
                 .and_then(|name| name.strip_prefix("copy-before-keep-"))
                 .and_then(|name| name.strip_suffix(".jsonl"))
-                .and_then(|number| number.parse::<u32>().ok());
-            numbers.extend(number.map(u64::from));
+                .and_then(|number| number.parse::<u64>().ok());
+            numbers.extend(number);
         }
         numbers.sort_unstable();
         for &number in &numbers {
@@ -435,9 +435,27 @@ impl Store {
                 return Ok(path);
             }
         }
-        let path = path(numbers.last().map_or(1, |last| last + 1));
-        replace_file(&path, &draft, copy, &Access::Private, true)?;
-        Ok(path)
+        let result = create_private(&draft)
+            .and_then(|mut file| file.write_all(copy).and_then(|()| file.sync_all()))
+            .and_then(|()| {
+                let mut last = numbers.last().copied().unwrap_or(0);
+                loop {
+                    last = last.checked_add(1).ok_or_else(|| {
+                        let text = "cannot save the repository's copy, because there is no number after that of \
+                                    copy-before-keep-18446744073709551615.jsonl. Give that file another name";
+                        io::Error::other(text)
+                    })?;
+                    let path = path(last);
+                    // Unlike a rename, a link never takes the place of anything, whatever the scan has missed.
+                    match fs::hard_link(&draft, &path) {
+                        Ok(()) => return Ok(path),
+                        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+            });
+        let _ = fs::remove_file(&draft);
+        result
     }
 
     /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets
@@ -2232,6 +2250,33 @@ mod tests {
         assert_eq!(save("dd"), name("7"));
         assert!(!draft.exists());
         assert_eq!(fs::read(name("3")).unwrap(), b"cc");
+
+        // Numbers have no end that a copy could fall behind.
+        let high = u64::from(u32::MAX);
+        fs::write(name(&high.to_string()), "ee").unwrap();
+        for (n, copy) in ["ff", "gg", "ee", "ff"].into_iter().enumerate() {
+            let number = [1, 2, 0, 1][n];
+            assert_eq!(save(copy), name(&(high + number).to_string()));
+        }
+        // But there is a last one.
+        fs::write(name(&(u64::MAX - 1).to_string()), "hh").unwrap();
+        assert_eq!(save("ii"), name(&u64::MAX.to_string()));
+        assert_eq!(save("ii"), name(&u64::MAX.to_string()));
+        let error = store.save_copy(b"jj").unwrap_err().to_string();
+        assert!(error.contains(&u64::MAX.to_string()), "{error}");
+        assert!(!draft.exists());
+        assert_eq!(fs::read(name(&u64::MAX.to_string())).unwrap(), b"ii");
+        fs::remove_file(name(&u64::MAX.to_string())).unwrap();
+        fs::remove_file(name(&(u64::MAX - 1).to_string())).unwrap();
+        // What the scan takes for no number can still be in the way, if the disk makes no difference between
+        // small and capital letters.
+        let next = name(&(high + 3).to_string());
+        let shouted = home.join(format!("COPY-before-keep-{}.jsonl", high + 3));
+        fs::write(&shouted, "kk").unwrap();
+        let is_in_the_way = next.exists();
+        let number = high + 3 + u64::from(is_in_the_way);
+        assert_eq!(save("ll"), name(&number.to_string()));
+        assert_eq!(fs::read(&shouted).unwrap(), b"kk");
         drop(dir);
     }
 

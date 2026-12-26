@@ -115,6 +115,11 @@ impl HeldBack {
         self.is_copy_own != Some(false) && self.kind == Kind::Lacks
     }
 
+    /// Whether the other side may hold an event that is not here. Lines that only repeat one hide none.
+    pub fn may_hide_events(self) -> bool {
+        self.kind != Kind::Repeats
+    }
+
     /// Whether the user should know although nothing seems to be missing. Somebody may have written the copy who
     /// has no business there, and what differs does not mend itself.
     pub fn is_notable(self) -> bool {
@@ -934,7 +939,8 @@ pub fn use_git(store: &Store, url: &str) -> io::Result<()> {
 }
 
 /// Why this device's log would not be sent, as far as the record of the last syncs tells. Asks nobody else, so
-/// what happened there since does not count.
+/// what happened there since does not count. Every command that tells or decides something by that asks here, so
+/// that no two of them disagree.
 pub fn held_back(store: &Store) -> Option<HeldBack> {
     if !store.has_sync_setup() {
         return None;
@@ -951,8 +957,7 @@ fn held_back_by(status: &Status, store: &Store) -> Option<HeldBack> {
     match log {
         Ok(log) => status.held_back(&log, &own),
         // That it cannot be read is told elsewhere.
-        Err(_) => status
-            .is_held_back
+        Err(_) => (status.is_held_back || status.is_replacing)
             .then_some(HeldBack::unknown(status.is_copy_own())),
     }
 }
@@ -1449,19 +1454,24 @@ pub fn status(store: &Store) -> io::Result<bool> {
         return Ok(false);
     }
     let Setup::Git { url } = Setup::load(store)?;
-    let status = Status::load(store);
     let now = store::now();
-    let own = store.known_device();
-    // Only after a comparison that failed is there anything to look up in the log.
-    let why = status.is_held_back.then(|| held_back_by(&status, store));
-    let why = why.flatten();
-    let mut text = status.text(&git::without_login(&url), own.as_deref(), why, now);
+    let (mut text, is_well) = report(store, &git::without_login(&url), now);
     // This is no fault of the sync, so it does not count for the answer.
     if let Some(hint) = witness::hint(&witness::findings(store), now) {
         text += &format!("\n{hint}");
     }
     say(&text)?;
-    Ok(status.failures == 0 && !status.is_held_back && status.kept_out.is_empty())
+    Ok(is_well)
+}
+
+/// What the record says about the transport at this address, and whether all is well.
+fn report(store: &Store, address: &str, now: u64) -> (String, bool) {
+    let status = Status::load(store);
+    let why = held_back_by(&status, store);
+    let text = status.text(address, store.known_device().as_deref(), why, now);
+    // A log that was held back and has all of the copy again waits for nothing but the next sync.
+    let is_well = status.failures == 0 && why.is_none() && status.kept_out.is_empty();
+    (text, is_well)
 }
 
 /// Forgets the transport. Received logs and the other side stay as they are.
@@ -1506,7 +1516,10 @@ impl Status {
             text += &format!("\nThe latest attempt failed {}: {error}", since(at));
         }
         text += &match why {
-            _ if !self.is_held_back => String::new(),
+            Some(why) if !self.is_held_back => {
+                format!("\nThis device's log needs attention: {}.", why.text(own))
+            }
+            None if !self.is_held_back => String::new(),
             Some(why) => format!("\nThis device's log was not sent: {}.", why.text(own)),
             None => "\nThis device's log was not sent, but it changed since, and nothing speaks against the next \
                      sync."
@@ -2734,6 +2747,19 @@ mod tests {
                     _ => panic!("{change}"),
                 }
                 let said = held_back(&store);
+                // The commands of sync say the same as `buddy status`, `hatch` and `rename`, which ask that function.
+                let agrees = |said: Option<HeldBack>, place: &str| {
+                    let (text, is_well) = report(&store, "x", 0);
+                    let has_failed = Status::load(&store).failures > 0;
+                    assert_eq!(is_well, said.is_none() && !has_failed, "{place}: {text}");
+                    let why = said.map(|why| why.text(store.known_device().as_deref()));
+                    let line = why.map(|why| format!(": {why}."));
+                    assert!(
+                        line.is_none_or(|line| text.contains(&line)),
+                        "{place}: {text}"
+                    );
+                };
+                agrees(said, &format!("{state}, {change}"));
                 row.push(said.map_or(".".into(), |why| {
                     let Rewrite {
                         gone,
@@ -2780,6 +2806,9 @@ mod tests {
                     _ => None,
                 };
                 let place = format!("{state}, {change}: {said:?}, but {truth:?}");
+                // After it, all of them know as much as the sync that has just told it.
+                assert_eq!(held_back(&store), truth, "{place}");
+                agrees(truth, &place);
                 // Only a record that cannot tell may doubt a log that will be sent.
                 let is_unsure = state.starts_with("old")
                     || state.contains("failed after")

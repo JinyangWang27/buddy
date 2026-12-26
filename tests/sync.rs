@@ -2668,7 +2668,8 @@ fn without_its_id_a_device_is_told_that_and_gets_no_new_one_by_asking() {
                 a.ok(&["status", "--json"]);
                 let output = a.run(&["sync", "status"]);
                 let said = String::from_utf8(output.stdout).unwrap();
-                assert_eq!(said.contains(GONE), is_held_back, "{said}");
+                assert!(said.contains(GONE), "{said}");
+                assert_eq!(said.contains("was not sent"), is_held_back, "{said}");
                 for command in ["hatch", "rename"] {
                     let output = a.run(&[command, "Kiki"]);
                     assert_eq!(output.status.code(), Some(1));
@@ -3279,6 +3280,24 @@ impl Device<'_> {
         let found = status.get("held_back").cloned().unwrap_or_default();
         // The older field says the same in one word.
         assert_eq!(status.get("lost_events").is_some(), found.is_object());
+        // No other command knows better.
+        let output = self.run(&["sync", "status"]);
+        let said = String::from_utf8(output.stdout).unwrap();
+        let is_set_up = !said.contains("not set up");
+        let is_told = said.contains("\nThis device's log needs attention: ")
+            || said.contains("\nThis device's log was not sent: ");
+        assert_eq!(is_told && is_set_up, found.is_object(), "{said}");
+        let is_well =
+            is_set_up && !is_told && !said.contains("failed") && !said.contains("skipped");
+        assert_eq!(output.status.success(), is_well, "{said}");
+        if found.is_object() && status["buddy"].is_null() && found["kind"] != "repeats" {
+            for command in ["hatch", "rename"] {
+                let output = self.run(&[command, "Momo"]);
+                assert_eq!(output.status.code(), Some(1));
+                let errors = String::from_utf8(output.stderr).unwrap();
+                assert!(errors.contains("your Buddy"), "{errors}");
+            }
+        }
         if found.is_null() {
             return found;
         }
@@ -3427,9 +3446,7 @@ fn what_happened_to_the_log_here_is_told_as_that() {
     let short = a.log(&a.id()).unwrap();
     fs::write(&path, &whole).unwrap();
     assert_eq!(a.difference(), Value::Null);
-    let output = a.run(&["sync", "status"]);
-    assert_eq!(output.status.code(), Some(1));
-    let status = String::from_utf8(output.stdout).unwrap();
+    let status = a.ok(&["sync", "status"]);
     assert!(
         status.contains("not sent, but it changed since"),
         "{status}"
