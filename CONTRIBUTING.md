@@ -18,7 +18,9 @@ cargo test --all-features
 
 CI has no live terminal program, no Rex, tmux or cmux, no Claude Code and no Codex. The tests use stand-ins for them. If you try something in a real one, record it in [Tried live](docs/tried-live.md). A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
 
-The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. CI does not check it.
+The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. The README names it too.
+
+[Another workflow](.github/workflows/archives.yml) builds the archives of a release and installs them and the package on clean machines, with the oldest Rust. It runs for pull requests that touch the program, the README or the package. `tests/first_steps.sh` takes the commands out of the README's section "Install", so a command that does not work as written fails there. Run `sh tests/first_steps.sh program target/debug/buddy` to try the steps after the install yourself. It uses a temporary home. What to do at a release, and if its archives are missing, is in [decision 019](docs/decisions/019-archives-for-each-release.md#a-release-step-by-step).
 
 For changes to `claude-mod/`, run these with a current Claude Code. The tests take up to a minute and a half.
 
