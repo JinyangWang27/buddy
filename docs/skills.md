@@ -1,6 +1,6 @@
 # Skills and execution
 
-The [first skill](#first-skill--test-failures) is implemented, and so are [recipes of a repository](#recipes-in-the-terminal), in a terminal on macOS and Linux. Both came after 0.1.0. Everything else here is planned. [Decision 017](decisions/017-skills-taught-one-by-one.md) settles the first skill, learning, sources and callers. The [roadmap](roadmap.md#after-v01) has the order: first one bundled skill, and later the stage "Skills where you work" with the rest.
+The [first skill](#first-skill--test-failures) is implemented, and so are [recipes of a repository](#recipes-in-the-terminal), in a terminal on macOS and Linux. Both are new in 0.2.0. Everything else here is planned. [Decision 017](decisions/017-skills-taught-one-by-one.md) settles the first skill, learning, sources and callers. The [roadmap](roadmap.md#after-v01) has the order: first one bundled skill, and later the stage "Skills where you work" with the rest.
 
 A Buddy skill is a named operation with a stable ID, version, input schema, result schema and required permissions. A host skill written in natural language can explain how to invoke it. [Access to skills](progression.md#level) does not depend on the level. Instructions that require reasoning still need a model or a person.
 

@@ -17,7 +17,7 @@ It takes about half a minute and needs only Python and the program. It runs on m
 | `dragon-poses.png` | The dragon as it stands, looks, waves and naps |
 | `species.png` | The dragon, and the five species of the elements |
 | `band-picture.png` | The picture that the mod for Claude Code gets for the band above the prompt: 20 by 16 pixels, which fill 20 columns and 8 rows. It is only the pet. What Claude Code draws around it is not shown. |
-| `beach.png` | An older picture with the sprout. `make.py` does not make it. |
+| `beach.png` | An older picture with the sprout. `make.py` does not make it. No page here uses it, but it must stay: the page of version 0.1.0 on crates.io shows it from here. |
 | `claude-code-band.gif`, `claude-code-band.png` | The band above the prompt [in a real Claude Code](#captured-in-claude-code). `make.py` cannot make them. |
 
 ## Captured in Claude Code

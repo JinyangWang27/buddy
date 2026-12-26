@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, as of 0.1.0. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS. Nothing was tried live on Linux or Windows.
+What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS. Nothing was tried live on Linux or Windows.
 
 ## Hooks
 
@@ -47,6 +47,7 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 | Where | State |
 | --- | --- |
 | Terminal | Tested with Claude Code 2.1.357. A pet of your own was seen as a picture in cmux, far finer than the mosaic. In Rex, this version draws no images. |
+| Terminal, with the dragon, 2026-12-26: Claude Code 2.1.358 in Rex on macOS | The mod was loaded from the checkout with `--plugin-dir`, with a temporary data directory. The events were made up and written with `buddy hook claude` from a second shell. The band drew the dragon and it waved. Beside it stood the lines of two bottles, the button, and "Level 2!" and then the level. The button was not pressed, and no jump was made. The [pictures](images/README.md#captured-in-claude-code) are from this trial. |
 | Desktop app, the band | The picture, the line, the level and the button stand in one row. A pet of your own of 178×194 pixels is sharp at six rows. |
 | Desktop app, not looked at | A species since the mod enlarges small pictures, the pane with its progress bar, pressing the button, and whether the picture changes without flicker |
 | VS Code and mobile apps | The progress bar in the pane and pressing the button have not been tried. |
@@ -54,7 +55,7 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 
 ## One line
 
-`buddy line` came after 0.1.0.
+New in 0.2.0.
 
 | Where | State |
 | --- | --- |
@@ -64,7 +65,7 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 
 ## The skill for test output
 
-`buddy run test-failures` came after 0.1.0.
+`buddy run test-failures`, new in 0.2.0.
 
 | Where | State |
 | --- | --- |
@@ -76,7 +77,7 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 
 ## Recipes
 
-`buddy learn` and `buddy run` with a [recipe](skills.md#recipes-in-the-terminal) came after 0.1.0.
+`buddy learn` and `buddy run` with a [recipe](skills.md#recipes-in-the-terminal), new in 0.2.0.
 
 | Where | State |
 | --- | --- |
@@ -94,3 +95,5 @@ Two Macs synced by themselves through a private repository on GitHub. An event o
 ## Install
 
 On macOS, a person installed 0.1.0 from crates.io with `cargo install buddy-cli`, in place of an install from a checkout. Before that, `cargo install --git` and an upgrade from the package under its old name were done there too. On Linux, only CI has built it.
+
+**Nobody has tried by hand** the archives of a release, `cargo binstall` or a download with a browser. For the archives, [CI](decisions/019-archives-for-each-release.md#what-is-checked-before-the-archives-are-added) installs each on a fresh machine as the README says, and runs the first steps there.
