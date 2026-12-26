@@ -79,10 +79,25 @@ pub fn approved(id: &str) -> Result<Approved, Refusal> {
             "this version of Buddy does not understand the definition of {id}. {how}"
         ))
     })?;
-    let program = match (&approval.program, recipe.command[0].contains('/')) {
-        (None, true) => in_repository(&repository, &recipe.command[0]).map_err(|e| {
-            Refusal::NoProgram(format!("the program of {id} cannot be started: {e}"))
-        })?,
+    let program = program_of(&repository, approval, &recipe, &how)?;
+    Ok(Approved {
+        recipe,
+        program,
+        root: repository.root,
+    })
+}
+
+/// The program that was approved, if it still is what it was. `how` says what the user can do.
+fn program_of(
+    repository: &Repository,
+    approval: &Approval,
+    recipe: &Recipe,
+    how: &str,
+) -> Result<PathBuf, Refusal> {
+    let id = &approval.id;
+    match (&approval.program, recipe.command[0].contains('/')) {
+        (None, true) => in_repository(repository, &recipe.command[0])
+            .map_err(|e| Refusal::NoProgram(format!("the program of {id} cannot be started: {e}"))),
         (Some(found), false) => {
             let path = PathBuf::from(&found.path);
             let target = fs::canonicalize(&path);
@@ -101,19 +116,12 @@ pub fn approved(id: &str) -> Result<Approved, Refusal> {
                     clean(&path.display().to_string())
                 )));
             }
-            path
+            Ok(path)
         }
-        _ => {
-            return Err(Refusal::NotLearned(format!(
-                "the approval of {id} does not fit its definition. {how}"
-            )));
-        }
-    };
-    Ok(Approved {
-        recipe,
-        program,
-        root: repository.root,
-    })
+        _ => Err(Refusal::NotLearned(format!(
+            "the approval of {id} does not fit its definition. {how}"
+        ))),
+    }
 }
 
 /// Shows a recipe to the user and keeps the approval if they agree.
@@ -294,10 +302,21 @@ fn recipes_in(repository: &Repository, approvals: &Approvals) -> io::Result<Vec<
         let recipe = |text: &str| recipe::parse(&id, text);
         let state = match (&found, approval) {
             (Ok(Some(text)), Some(approval)) if *text == approval.definition => {
-                match recipe(text) {
-                    Ok(recipe) if recipe.about.is_empty() => "learned here".into(),
-                    Ok(recipe) => format!("learned here: {}", quoted(&recipe.about)),
-                    Err(_) => "cannot be used".into(),
+                let recipe = recipe(text).ok();
+                // As `buddy run` would see it now.
+                let program = recipe
+                    .as_ref()
+                    .map(|recipe| program_of(repository, approval, recipe, ""));
+                match (recipe, program) {
+                    (Some(recipe), Some(Ok(_))) if recipe.about.is_empty() => "learned here".into(),
+                    (Some(recipe), Some(Ok(_))) => {
+                        format!("learned here: {}", quoted(&recipe.about))
+                    }
+                    (_, Some(Err(Refusal::NotLearned(_)))) => "not learned here".into(),
+                    (_, Some(Err(Refusal::NoProgram(_)))) => {
+                        "learned here, but its program cannot be started".into()
+                    }
+                    _ => "changed since it was learned here".into(),
                 }
             }
             (Ok(Some(_)), Some(_)) => "changed since it was learned here".into(),

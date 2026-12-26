@@ -919,6 +919,11 @@ fn a_program_that_leads_elsewhere_needs_a_new_approval() {
     fs::write(bin.join("says"), recorded(says)).unwrap();
     fs::write(bin.join("code"), "0").unwrap();
     assert_eq!(world.run(&shop).0, 0);
+    let listed = |state: &str| {
+        let (_, list, _) = world.buddy(&shop, &["skills"]);
+        list.ends_with(&format!("\n  unit-tests  {state}\n"))
+    };
+    assert!(listed("learned here"));
     write_script(&world.path.join("other"), TOOL);
     for target in [
         shop.join("tool"),
@@ -931,6 +936,7 @@ fn a_program_that_leads_elsewhere_needs_a_new_approval() {
             4,
             "leads to another file than when the recipe was learned",
         );
+        assert!(listed("changed since it was learned here"));
     }
     lead(&good.join("tool"));
     assert_eq!(world.run(&shop).0, 0);
@@ -947,6 +953,7 @@ fn a_program_that_leads_elsewhere_needs_a_new_approval() {
     world.refuses(&shop, 4, "leads to another file");
     fs::remove_file(&good).unwrap();
     world.refuses(&shop, 6, "no longer where it was");
+    assert!(listed("learned here, but its program cannot be started"));
 }
 
 #[test]
