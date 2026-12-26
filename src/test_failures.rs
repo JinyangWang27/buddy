@@ -138,19 +138,28 @@ pub struct Problem {
     way_out: &'static str,
 }
 
+impl Problem {
+    /// Without the advice, which is about a pipe.
+    pub fn reason(&self) -> String {
+        let mut text = self.reason.clone();
+        if !self.failed.is_empty() {
+            text += &format!(
+                ". {} had failed by then: {}",
+                counted(self.count, "test"),
+                self.failed.join(", ")
+            );
+            match self.count - self.failed.len() {
+                0 => {}
+                more => text += &format!(" and {more} more"),
+            }
+        }
+        text
+    }
+}
+
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.reason)?;
-        if self.failed.is_empty() {
-            return f.write_str(self.way_out);
-        }
-        write!(f, ". {} had failed by then: ", counted(self.count, "test"))?;
-        f.write_str(&self.failed.join(", "))?;
-        match self.count - self.failed.len() {
-            0 => {}
-            more => write!(f, " and {more} more")?,
-        }
-        f.write_str(self.way_out)
+        write!(f, "{}{}", self.reason(), self.way_out)
     }
 }
 

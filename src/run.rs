@@ -1,39 +1,207 @@
-//! The command `buddy run`: a skill that turns its input into a compact result.
+//! The command `buddy run`: a bundled skill turns its input into a compact result. A recipe that the user approved
+//! gets that input from a command, which Buddy starts itself.
 //!
-//! It needs no data directory, writes nothing but the answer, starts no process and earns nothing.
+//! It writes nothing but the answer and earns nothing. A bundled skill needs no data directory and starts no
+//! process.
 
 use std::io::{self, IsTerminal, Read};
+use std::str::FromStr;
 
-use clap::ValueEnum;
-
+use crate::recipe::{self, Reducer};
+use crate::recipes::{self, Refusal};
 use crate::stdio::say;
 use crate::test_failures;
 
 /// More than a large suite prints. The input is held in memory.
 const LARGEST_INPUT: u64 = 8 * 1024 * 1024;
 
-/// The bundled skills.
-#[derive(Clone, Copy, ValueEnum)]
+/// What to run.
+#[derive(Clone)]
 pub enum Skill {
-    /// Pick the failures out of the output of `cargo test`: `cargo test --no-fail-fast 2>&1 | buddy run test-failures`
-    TestFailures,
+    Bundled(Reducer),
+    Recipe(String),
 }
 
-/// Returns whether the input holds good news. An error means that it says nothing about that.
-pub fn run(skill: Skill, json: bool) -> io::Result<bool> {
-    let input = input()?;
-    match skill {
-        Skill::TestFailures => {
-            let report =
-                test_failures::read(&input).map_err(|e| io::Error::other(e.to_string()))?;
-            say(&if json {
-                serde_json::to_string(&report)?
-            } else {
-                report.text()
-            })?;
-            Ok(report.is_good())
+impl FromStr for Skill {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match Reducer::of(text) {
+            Some(reducer) => Ok(Self::Bundled(reducer)),
+            None if recipe::is_id(text) => Ok(Self::Recipe(text.into())),
+            None => Err("this can be no skill. `buddy skills` lists those that are there"),
         }
     }
+}
+
+/// Why there is no answer, with the exit code that says so. 1 would mean that something failed.
+pub struct Failure {
+    pub code: i32,
+    pub text: String,
+}
+
+/// The input is not understood, or it contradicts the exit code. Wrong arguments end with this too.
+const NO_ANSWER: i32 = 2;
+const NOT_LEARNED: i32 = 3;
+const CHANGED: i32 = 4;
+const NOT_HERE: i32 = 5;
+const NOT_STARTED: i32 = 6;
+#[cfg(unix)]
+const ENDED_BY_SIGNAL: i32 = 7;
+#[cfg(unix)]
+const TIMED_OUT: i32 = 8;
+
+impl Failure {
+    fn new(code: i32, text: impl Into<String>) -> Self {
+        let text = text.into();
+        Self { code, text }
+    }
+}
+
+impl<E: Into<io::Error>> From<E> for Failure {
+    fn from(e: E) -> Self {
+        Self::new(NO_ANSWER, e.into().to_string())
+    }
+}
+
+impl From<Refusal> for Failure {
+    fn from(refusal: Refusal) -> Self {
+        let (code, text) = match refusal {
+            Refusal::NotLearned(text) => (NOT_LEARNED, text),
+            Refusal::Changed(text) => (CHANGED, text),
+            Refusal::NotHere(text) => (NOT_HERE, text),
+            Refusal::NoProgram(text) => (NOT_STARTED, text),
+        };
+        Self::new(code, text)
+    }
+}
+
+/// Returns whether the answer is good news. An error means that nothing is known about that.
+pub fn run(skill: &Skill, json: bool) -> Result<bool, Failure> {
+    match skill {
+        Skill::Bundled(Reducer::TestFailures) => {
+            let report = test_failures::read(&input()?)
+                .map_err(|e| Failure::new(NO_ANSWER, e.to_string()))?;
+            answer(&report, json)?;
+            Ok(report.is_good())
+        }
+        Skill::Recipe(id) => start(id, json),
+    }
+}
+
+fn answer(report: &test_failures::Report, json: bool) -> io::Result<()> {
+    say(&if json {
+        serde_json::to_string(report)?
+    } else {
+        report.text()
+    })
+}
+
+/// Runs a recipe and gives the answer of its reducer. The exit code of the command has to agree with it.
+#[cfg(unix)]
+fn start(id: &str, json: bool) -> Result<bool, Failure> {
+    use std::process::Command;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use signal_hook::consts::SIGHUP;
+    use signal_hook::flag;
+
+    use crate::background::{STOPPING, parent};
+    use crate::child::{End, Limits, Outcome, run_joined};
+
+    // Before anything is started, so that no signal is missed.
+    let parent_before = parent();
+    let signal = Arc::new(AtomicUsize::new(0));
+    for &number in STOPPING {
+        let value = number.unsigned_abs() as usize;
+        flag::register_usize(number, Arc::clone(&signal), value)?;
+    }
+    let asked = || match signal.load(Ordering::SeqCst) {
+        // The caller is gone, and nobody waits for the answer.
+        0 => (parent() != parent_before).then_some(SIGHUP),
+        number => i32::try_from(number).ok(),
+    };
+
+    let approved = recipes::approved(id)?;
+    let recipe = &approved.recipe;
+    let mut command = Command::new(&approved.program);
+    command
+        .args(&recipe.command[1..])
+        .current_dir(&approved.root);
+    let limits = Limits {
+        patience: recipe.patience,
+        longest: LARGEST_INPUT,
+    };
+    let run = run_joined(command, &limits, asked).map_err(|e| {
+        Failure::new(
+            NOT_STARTED,
+            format!("the program of {id} could not be started: {e}"),
+        )
+    })?;
+    // Its advice is about a pipe, and here the exit code is known.
+    let report = || match recipe.reducer {
+        Reducer::TestFailures => test_failures::read(&run.output).map_err(|e| e.reason()),
+    };
+    let end = match run.outcome {
+        Outcome::Stopped(signal) => {
+            let text = format!("stopped by a signal, and the program of {id} with it");
+            return Err(Failure::new(128 + signal, text));
+        }
+        Outcome::TimedOut => {
+            let seconds = recipe.patience.as_secs();
+            let mut text = format!(
+                "the program of {id} still ran after {seconds} seconds and was ended. That is the time limit in its \
+                 definition, or the usual one"
+            );
+            // It can name the test that hangs.
+            if let Err(reason) = report() {
+                text += &format!(". About its output until then: {reason}");
+            }
+            return Err(Failure::new(TIMED_OUT, text));
+        }
+        Outcome::Ended(end) => end,
+    };
+    let code = match end {
+        End::Code(code) => code,
+        End::Signal(signal) => {
+            let text = format!(
+                "the program of {id} was ended by the signal {signal}, so it gave no result"
+            );
+            return Err(Failure::new(ENDED_BY_SIGNAL, text));
+        }
+    };
+    let ended = format!("The program of {id} ended with the exit code {code}");
+    if run.is_too_long {
+        let text = format!(
+            "the output is larger than {} MiB, and it reads no more than that. {ended}",
+            LARGEST_INPUT >> 20
+        );
+        return Err(Failure::new(NO_ANSWER, text));
+    }
+    let report = report().map_err(|e| Failure::new(NO_ANSWER, format!("{e}. {ended}")))?;
+    let is_good =
+        recipe::verdict(report.is_good(), code).map_err(|e| Failure::new(NO_ANSWER, e))?;
+    answer(&report, json)?;
+    Ok(is_good)
+}
+
+/// Elsewhere, no recipe is ever approved.
+#[cfg(not(unix))]
+fn start(id: &str, _json: bool) -> Result<bool, Failure> {
+    let recipes::Approved {
+        recipe,
+        program,
+        root,
+    } = recipes::approved(id)?;
+    let _ = (
+        recipe.patience,
+        recipe.reducer,
+        program,
+        root,
+        recipe::verdict(true, 0),
+    );
+    Err(Failure::new(NOT_STARTED, "recipes do not work here"))
 }
 
 fn input() -> io::Result<Vec<u8>> {

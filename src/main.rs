@@ -1,5 +1,6 @@
 mod background;
 mod beach;
+mod child;
 mod choice;
 mod clock;
 mod cmux;
@@ -27,6 +28,9 @@ mod pane;
 mod pet;
 mod program;
 mod progression;
+mod recipe;
+mod recipes;
+mod repository;
 mod rex;
 mod run;
 mod species;
@@ -129,14 +133,30 @@ enum Command {
     /// Print how many sessions wait for you, have finished and work, in one line for a status line. Fails if
     /// the folder of the event logs cannot be read.
     Line,
-    /// Run a skill on what comes in through a pipe. Exits with 1 if that is bad news, such as a failed test, and
-    /// with 2 if the skill does not understand it.
+    /// Run a skill on what comes in through a pipe, or a recipe that was learned here. Exits with 1 if the answer is
+    /// bad news, such as a failed test, with 2 if there is no answer that can be trusted, and with 3 or more if the
+    /// recipe did not run to its end.
     Run {
-        #[arg(value_name = "SKILL", value_enum)]
+        /// `test-failures` picks the failures out of the output of `cargo test`: `cargo test --no-fail-fast 2>&1 |
+        /// buddy run test-failures`. Any other name is a recipe of this repository.
+        #[arg(value_name = "SKILL")]
         skill: run::Skill,
         /// Print one JSON object instead.
         #[arg(long)]
         json: bool,
+    },
+    /// List the bundled skills and the recipes of this repository, and which of these were learned here.
+    Skills,
+    /// Look at a recipe of this repository, `.buddy/skills/NAME.json`, and approve it for `buddy run`. Asks in a
+    /// terminal, and only there.
+    Learn {
+        #[arg(value_name = "NAME", value_parser = recipe_id)]
+        name: String,
+    },
+    /// Take back what `buddy learn` approved in this repository.
+    Forget {
+        #[arg(value_name = "NAME", value_parser = recipe_id)]
+        name: String,
     },
     /// Print the name this device is shown under, or set it. Other devices will see it.
     DeviceName {
@@ -227,6 +247,12 @@ fn id(text: &str) -> Result<String, &'static str> {
         .ok_or("expected a UUID")
 }
 
+fn recipe_id(text: &str) -> Result<String, &'static str> {
+    recipe::is_id(text)
+        .then(|| text.into())
+        .ok_or("expected up to 40 lowercase letters, digits and hyphens, with a letter first")
+}
+
 fn device_name(name: Option<String>) -> io::Result<()> {
     let store = Store::open()?;
     let name = match name {
@@ -288,13 +314,13 @@ fn finish(command: &str, result: io::Result<()>) {
     }
 }
 
-/// Runs a skill. Exit code 1 is about the input, so a fault of the skill itself has 2, as wrong arguments do.
-fn run(skill: run::Skill, json: bool) {
+/// Runs a skill. Exit code 1 is about the result, so everything else that goes wrong has another one.
+fn run(skill: &run::Skill, json: bool) {
     match run::run(skill, json) {
         Ok(is_good) => exit_unless(is_good),
         Err(e) => {
-            let _ = writeln!(io::stderr(), "buddy run: {e}");
-            process::exit(2);
+            let _ = writeln!(io::stderr(), "buddy run: {}", e.text);
+            process::exit(e.code);
         }
     }
 }
@@ -319,7 +345,10 @@ fn main() {
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),
-        Command::Run { skill, json } => run(skill, json),
+        Command::Run { skill, json } => run(&skill, json),
+        Command::Skills => finish("skills", recipes::list()),
+        Command::Learn { name } => finish("learn", recipes::learn(&name)),
+        Command::Forget { name } => finish("forget", recipes::forget(&name)),
         Command::DeviceName { name } => finish("device-name", device_name(name)),
         Command::Sync { action } => finish("sync", sync(action)),
         Command::Strip { action } => finish("strip", strip(action)),

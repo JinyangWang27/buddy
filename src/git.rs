@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::child::{End, end_of, stop};
 use crate::files::private_dir;
 use crate::store::new_id;
 use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
@@ -22,9 +23,6 @@ use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 const LOCAL: Duration = Duration::from_secs(30);
 /// How long a command may take that talks to the remote.
 const NETWORK: Duration = Duration::from_secs(120);
-/// How long killed processes may take to vanish. Usually milliseconds, and longer on a busy machine.
-#[cfg(unix)]
-const VANISH: Duration = Duration::from_secs(5);
 /// Longest answer of a command that prints no log.
 const ANSWER: u64 = 1024 * 1024;
 /// How much of what a failed command says is kept.
@@ -445,7 +443,7 @@ fn talk(
             return Err(ErrorKind::Interrupted.into());
         }
         match end_of(child)? {
-            Some(Err(status)) => {
+            Some(end) if end != End::Code(0) => {
                 // A shared ssh connection may keep stderr open for long, so do not wait for its end.
                 let moment = Instant::now() + Duration::from_millis(200);
                 while !listener.is_finished() && Instant::now() < moment {
@@ -454,9 +452,13 @@ fn talk(
                 let heard = complaint.lock().unwrap_or_else(PoisonError::into_inner);
                 let is_complete = listener.is_finished() && heard.len() < COMPLAINT;
                 let reason = reason(&String::from_utf8_lossy(&heard), is_complete);
-                return Err(io::Error::other(reason.unwrap_or(status)));
+                let status = || match end {
+                    End::Code(code) => format!("exit status: {code}"),
+                    End::Signal(_) => "it was ended by a signal".into(),
+                };
+                return Err(io::Error::other(reason.unwrap_or_else(status)));
             }
-            Some(Ok(())) if reader.is_finished() => {
+            Some(_) if reader.is_finished() => {
                 return reader
                     .join()
                     .unwrap_or_else(|_| Err(io::Error::other("its output was lost")));
@@ -505,71 +507,6 @@ fn without_logins(text: &str) -> String {
 /// opens the terminal itself.
 fn has_terminal() -> bool {
     cfg!(not(unix)) || fs::File::open("/dev/tty").is_ok()
-}
-
-/// How a child ended, if it did. It is not collected yet, so its ID cannot pass to another process.
-#[cfg(unix)]
-fn end_of(child: &mut Child) -> io::Result<Option<Result<(), String>>> {
-    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
-    let id = Pid::from_child(child);
-    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
-    let status = rustix::io::retry_on_intr(|| waitid(WaitId::Pid(id), options))?;
-    Ok(status.map(|status| match status.exit_status() {
-        Some(0) => Ok(()),
-        Some(code) => Err(format!("exit status: {code}")),
-        None => Err("it was ended by a signal".into()),
-    }))
-}
-
-#[cfg(not(unix))]
-fn end_of(child: &mut Child) -> io::Result<Option<Result<(), String>>> {
-    let end = |status: std::process::ExitStatus| {
-        if status.success() {
-            Ok(())
-        } else {
-            Err(status.to_string())
-        }
-    };
-    Ok(child.try_wait()?.map(end))
-}
-
-/// Ends a command, and if it ran apart, also everything it started that still runs. In a terminal,
-/// those share a group with Buddy and are left alone.
-#[cfg(unix)]
-fn stop(child: &mut Child, is_apart: bool) {
-    use rustix::io::Errno;
-    use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
-    let id = Pid::from_child(child);
-    if matches!(end_of(child), Ok(None)) {
-        // Asked first, git removes its lock files.
-        let _ = if is_apart {
-            kill_process_group(id, Signal::TERM)
-        } else {
-            kill_process(id, Signal::TERM)
-        };
-        let moment = Instant::now() + Duration::from_secs(2);
-        while matches!(end_of(child), Ok(None)) && Instant::now() < moment {
-            thread::sleep(Duration::from_millis(5));
-        }
-    }
-    // The child was not collected, so the group still is its own.
-    if is_apart {
-        let _ = kill_process_group(id, Signal::KILL);
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    // They end by themselves now. Only then may another run start. On macOS, a group whose last
-    // process is still ending already refuses signals, so only "no such process" means that it is gone.
-    let moment = Instant::now() + VANISH;
-    while is_apart && test_kill_process_group(id) != Err(Errno::SRCH) && Instant::now() < moment {
-        thread::sleep(Duration::from_millis(5));
-    }
-}
-
-#[cfg(not(unix))]
-fn stop(child: &mut Child, _is_apart: bool) {
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 #[cfg(test)]

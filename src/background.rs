@@ -94,3 +94,15 @@ pub fn cancelled_by_signals() -> io::Result<Arc<AtomicBool>> {
     }
     Ok(cancelled)
 }
+
+/// Changes when the parent is gone. Its end of stdout may live on in another process.
+#[cfg(unix)]
+pub fn parent() -> Option<rustix::process::Pid> {
+    rustix::process::getppid()
+}
+
+/// Elsewhere only a closed stdout tells.
+#[cfg(not(unix))]
+pub fn parent() -> Option<u32> {
+    None
+}

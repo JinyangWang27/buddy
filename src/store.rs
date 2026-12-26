@@ -42,6 +42,8 @@ const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
 const SYNC_PATIENCE: Duration = Duration::from_secs(5);
 /// How long `buddy hatch` and `buddy rename` wait for another one, which only has to read the logs and add a line.
 const HATCH_PATIENCE: Duration = Duration::from_secs(5);
+/// The same for `buddy learn` and `buddy forget`.
+const RECIPES_PATIENCE: Duration = Duration::from_secs(5);
 
 /// An event that `append` has added.
 pub struct Written<'a> {
@@ -667,6 +669,33 @@ impl Store {
         self.prepare_home()?;
         let busy = "another `buddy hatch` or `buddy rename` is running";
         self.lock("hatch.lock", busy, HATCH_PATIENCE)
+    }
+
+    fn recipes_file(&self) -> PathBuf {
+        self.home.join("recipes.json")
+    }
+
+    /// The same as a path that means the same in every working directory.
+    pub fn recipes_path(&self) -> io::Result<PathBuf> {
+        path::absolute(self.recipes_file())
+    }
+
+    /// What `set_recipes` kept, if anything.
+    pub fn recipes(&self) -> io::Result<Option<Vec<u8>>> {
+        read_if_any(&self.recipes_file())
+    }
+
+    /// Remembers which recipes the user approved on this device. It stays outside `events/`, because no approval
+    /// may ever arrive from elsewhere. The caller holds the lock from `lock_recipes`.
+    pub fn set_recipes(&self, approvals: &[u8]) -> io::Result<()> {
+        self.replace_private(&self.recipes_file(), approvals)
+    }
+
+    /// Held from reading the approvals until the new ones are written.
+    pub fn lock_recipes(&self) -> io::Result<File> {
+        self.prepare_home()?;
+        let busy = "another `buddy learn` or `buddy forget` is running";
+        self.lock("recipes.lock", busy, RECIPES_PATIENCE)
     }
 
     fn strip_switch(&self) -> PathBuf {

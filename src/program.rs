@@ -20,8 +20,18 @@ fn find_on(path: Option<&OsStr>, name: &str, known: Option<PathBuf>) -> PathBuf 
         .unwrap_or_else(|| name.into())
 }
 
+/// The absolute path at which the command is on the `PATH` now. Folders that are not absolute do not count: what they
+/// mean depends on where one stands.
+pub fn on_path(name: &str) -> Option<PathBuf> {
+    let path = env::var_os("PATH")?;
+    env::split_paths(&path)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(name))
+        .find(|file| can_run(file))
+}
+
 /// Whether the file is one that can be started. Another file of that name must not hide the known one.
-fn can_run(file: &Path) -> bool {
+pub fn can_run(file: &Path) -> bool {
     let Ok(meta) = file.metadata() else {
         return false;
     };
