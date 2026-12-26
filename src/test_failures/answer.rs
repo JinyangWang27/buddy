@@ -426,6 +426,7 @@ impl Report {
         let command = first.map(|first| {
             let (how, tool) = match &self.runner {
                 Runner::Pipe => ("run it without the pipe", None),
+                #[cfg(unix)]
                 Runner::Recipe(tool) => ("run only that one", Some(tool.as_deref())),
             };
             let usual = match self.format {

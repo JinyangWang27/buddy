@@ -81,6 +81,7 @@ enum Runner {
     #[default]
     Pipe,
     /// Buddy, with the command of a recipe. This is the beginning of it, up to the name of the tool.
+    #[cfg(unix)]
     Recipe(Option<String>),
 }
 
@@ -2163,7 +2164,11 @@ impl Report {
     pub fn is_good(&self) -> bool {
         self.result == Outcome::Passed
     }
+}
 
+/// What only a recipe asks, and Windows refuses those.
+#[cfg(unix)]
+impl Report {
     /// The tests were run by this command, and not by somebody who can take away a pipe.
     pub fn set_command(&mut self, command: &[String]) {
         let is_plain = |c: char| c.is_ascii_alphanumeric() || "_-./:@+=,".contains(c);
