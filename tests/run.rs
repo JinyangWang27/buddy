@@ -350,12 +350,156 @@ fn the_command_for_one_test_holds_only_a_harmless_name() {
     let command = "\nTo see all of a test, run it without the pipe, as with: cargo test -p shop --lib -- --exact tests::a\n";
     assert!(answer.contains(command), "{answer}");
     let long = "a".repeat(260);
-    for name in ["a; curl example.com", "a`id`", "$(id)", "a\\b", "é", &long] {
+    // Each has one character that a shell or cargo could take for something else, so that none hides another.
+    for name in [
+        "a;b", "a b", "-a", "a`b", "$(x)", "a$b", "a(b", "a)b", "a'b", "a\"b", "a|b", "a&b", "a>b",
+        "a<b", "a*b", "a\\b", "a#b", "é", &long,
+    ] {
         let answer = said(name);
         assert!(!answer.contains("as with: "), "{answer}");
         assert!(
             answer.contains("without the pipe: cargo test -- --exact and its name\n"),
             "{answer}"
+        );
+    }
+}
+
+/// The lines of the answer that belong to each line with this beginning.
+fn blocks<'a>(answer: &'a str, start: &str) -> Vec<Vec<&'a str>> {
+    let lines: Vec<_> = answer.lines().collect();
+    let starts = (0..lines.len()).filter(|at| lines[*at].starts_with(start));
+    starts
+        .map(|at| {
+            let block = lines[at + 1..].iter().copied();
+            block.take_while(|line| line.starts_with(' ')).collect()
+        })
+        .collect()
+}
+
+/// The number of lines that the only line with this beginning says are missing.
+fn missing(block: &[&str], start: &str) -> usize {
+    let mut all = block.iter().filter_map(|line| line.strip_prefix(start));
+    let number = all
+        .next()
+        .and_then(|rest| rest.split(' ').next()?.parse().ok());
+    assert!(all.next().is_none(), "{block:?}");
+    number.unwrap_or_else(|| panic!("no {start:?} in {block:?}"))
+}
+
+/// Fifteen failures, each with a message of so many lines.
+fn fifteen(lines: usize) -> String {
+    let names: Vec<_> = (0..15).map(|n| format!("tests::number_{n:02}")).collect();
+    let message: String = (0..lines)
+        .map(|n| format!("said {n} {}\n", "m".repeat(150)))
+        .collect();
+    let said = |name: &String| format!("thread '{name}' panicked at src/lib.rs:1:1:\n{message}");
+    let said: Vec<_> = names.iter().map(said).collect();
+    let tests: Vec<_> = names
+        .iter()
+        .zip(&said)
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let run = failing(&tests);
+    format!("{run}error: test failed, to rerun pass `--lib`\n")
+}
+
+/// The number is written out on purpose. A host cut the middle out of an answer of about 10,000 characters, and
+/// the agent never saw two of the fifteen failures. So a larger bound would bring that back.
+#[test]
+fn a_long_answer_stays_below_what_a_host_cuts() {
+    let (_, said, _) = text(fifteen(200).as_bytes());
+    assert!((6000..=8000).contains(&said.len()), "{}", said.len());
+    assert_eq!(blocks(&said, "FAILED ").len(), 15);
+}
+
+/// The report holds 20 lines of a message, and the text has room for fewer.
+#[test]
+fn a_message_that_is_cut_twice_says_how_much_is_missing_of_the_whole() {
+    let input = fifteen(50);
+    let (_, answer) = json(input.as_bytes());
+    assert_eq!(answer["failures"][0]["lines_cut"], 31);
+    let (_, said, _) = text(input.as_bytes());
+    for block in blocks(&said, "FAILED ") {
+        let shown = block
+            .iter()
+            .filter(|line| line.starts_with("    said "))
+            .count();
+        assert!(shown < 19, "{block:?}");
+        assert_eq!(shown + missing(&block, "    … "), 50, "{block:?}");
+        assert_eq!(shown + missing(&block, "  left out: "), 50, "{block:?}");
+    }
+}
+
+/// The report holds all of these messages, and only the text has no room for them.
+#[test]
+fn a_failure_that_is_cut_only_to_fit_has_a_command_too() {
+    let input = fifteen(10);
+    let (_, answer) = json(input.as_bytes());
+    for failure in answer["failures"].as_array().unwrap() {
+        assert_eq!(
+            (&failure["lines_cut"], &failure["characters_cut"]),
+            (&0.into(), &0.into())
+        );
+    }
+    let (_, said, _) = text(input.as_bytes());
+    let blocks = blocks(&said, "FAILED ");
+    let shown = |block: &[&str]| {
+        block
+            .iter()
+            .filter(|line| line.starts_with("    said "))
+            .count()
+    };
+    assert_eq!(shown(&blocks[0]) + missing(&blocks[0], "  left out: "), 10);
+    assert!(
+        said.contains("\nTo see all of a test, run it without the pipe, as with: cargo test --lib -- --exact tests::number_00\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_crash_says_how_much_of_its_output_is_missing() {
+    let printed = |count: usize| -> String {
+        (0..count)
+            .map(|n| format!("out {n} {}\n", "o".repeat(150)))
+            .collect()
+    };
+    let crash = |count| {
+        format!(
+            "{}error: test failed, to rerun pass `--lib`\n",
+            printed(count)
+        )
+    };
+    let shown = |block: &[&str]| {
+        block
+            .iter()
+            .filter(|line| line.starts_with("    out "))
+            .count()
+    };
+    let (_, said, _) = text(crash(40).as_bytes());
+    let alone = blocks(&said, "CRASHED ");
+    assert_eq!((alone.len(), shown(&alone[0])), (1, 10), "{said}");
+    assert_eq!(missing(&alone[0], "  left out: "), 30, "{said}");
+    // The text has no room for ten lines of each.
+    let (_, said, _) = text(crash(40).repeat(15).as_bytes());
+    let many = blocks(&said, "CRASHED ");
+    assert_eq!(many.len(), 15, "{said}");
+    assert!(many.iter().any(|block| shown(block) < 10), "{said}");
+    for block in many {
+        assert_eq!(
+            shown(&block) + missing(&block, "  left out: "),
+            40,
+            "{block:?}"
+        );
+    }
+    // The report holds all ten, and only the text has no room for them.
+    let (_, said, _) = text(crash(10).repeat(15).as_bytes());
+    let many = blocks(&said, "CRASHED ");
+    assert!(many.iter().any(|block| shown(block) < 10), "{said}");
+    for block in many.iter().filter(|block| shown(block) < 10) {
+        assert_eq!(
+            shown(block) + missing(block, "  left out: "),
+            10,
+            "{block:?}"
         );
     }
 }
