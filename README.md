@@ -4,33 +4,35 @@
 [![CI](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Buddy shows you which of your Claude Code and Codex sessions is waiting for you, and takes you there.** It happens to be a pet.
+**Buddy shows you which of your Claude Code and Codex sessions is waiting for you, and takes you there.** It happens to be a pet, and lives in a pane of your terminal on macOS or Linux.
 
 ![A jade-green pixel-art dragon with golden antlers sits on a beach. A bottle with a red letter drifts ashore and the dragon waves. The bottle is opened, and a line says that the session "harbor" is waiting. A second bottle comes from a session that has finished. Then the sun sets, night falls and a new day begins.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/demo.gif)
 
-*A session needs you: the dragon waves, a bottle lands, and Enter opens it and takes you to that session. The boats are sessions that work.*
+*A session needs you: the dragon waves and a bottle lands. Enter opens it and, [in some terminals](#where-it-works), goes to that session. The boats are sessions that work. Drawn by the real program from made-up events.*
 
 It also sits above the prompt of Claude Code:
 
 ![The dragon waves above the prompt of Claude Code. Beside it stand two lines, "claude · harbor · studio — waiting for you · just now" and "claude · kite · studio — finished · just now", and below them a button "Open".](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/claude-code-band.gif)
 
-*Captured in Claude Code. In both pictures, the sessions are made up.*
+*Captured in Claude Code, also with made-up sessions.*
 
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
-- **Enter goes to the session**, in the terminal programs [Rex](https://www.superlogical.com/rex) and [cmux](https://cmux.com), and in [tmux](https://github.com/tmux/tmux/wiki), where nobody has tried it live yet. [Elsewhere](#where-it-works) the bottle tells you which session it is.
+- **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). Seen working live so far is cmux. In Rex, the jump was seen only up to selecting the tab, and in tmux it was not tried at all. In any other terminal, the bottle tells you which session it is.
 - **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
 
 **It is young.** The [changelog](CHANGELOG.md) says what each version brought, and [Tried live](docs/tried-live.md) what was seen working in real programs and what was not.
 
 ## Install
 
-You need macOS or Linux ([not Windows yet](#platforms)), Claude Code or Codex, and a terminal with 24-bit color, also called truecolor. To see whether yours has it, run this. It should print a green patch:
+You need macOS or Linux ([not Windows yet](#platforms)), Claude Code or Codex, and a terminal with 24-bit color, also called truecolor. To see whether yours has it, run this:
 
 ```sh
-printf '\033[48;2;70;176;132m      \033[0m\n'
+awk 'BEGIN { for (i = 0; i < 64; i++) printf "\033[48;2;%d;%d;%dm ", 244 - 3 * i, 78 + 2 * i, 50 + 2 * i; print "\033[0m" }'
 ```
 
-Most terminals do. Apple's Terminal does from macOS 26 on.
+It should print a bar that goes smoothly from orange to green. If you see steps, stripes or no color, use another terminal, because Buddy has no other colors. Inside tmux, try it there too: tmux may have to be told that the terminal can do it.
+
+**This page describes version 0.2.0 and later.** The one before it, 0.1.0, has no dragon and lacks some of the commands below.
 
 ### 1. Install the program
 
@@ -42,7 +44,7 @@ Choose one way. The command is `buddy` in each case.
 cargo install buddy-cli
 ```
 
-**Without Rust**, from version 0.2.0 on. These commands need `curl` and an administrator's password. They download the program into the current folder, check that it arrived whole, and copy it to `/usr/local/bin`. In the fish shell, start `sh` first.
+**Without Rust.** These commands need `curl` and an administrator's password. They download the program into the current folder, check that it arrived whole, and copy it to `/usr/local/bin`. In the fish shell, start `sh` first.
 
 On macOS, with Apple silicon or Intel:
 
@@ -76,23 +78,27 @@ sha256sum -c "buddy-$version-$target.tar.gz.sha256" &&
 
 Afterwards you can delete what was downloaded. If you download with a browser instead, macOS may refuse to start the program, because it is not notarized by Apple. `xattr -d com.apple.quarantine` and the path of the program should help, but nobody has tried it yet.
 
-**With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall)**, if you have it: `cargo binstall buddy-cli` gets the same archive, from 0.2.0 on. Not tried yet either.
+**With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall)**, if you have it: `cargo binstall buddy-cli` gets the same archive. Nobody has tried that yet either.
 
 *Check:* `buddy --version` prints `buddy` and the version. If the command is not found, add `~/.cargo/bin` (with Rust) or `/usr/local/bin` to your `PATH`. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
 
 ### 2. Hatch your Buddy
 
-**You can do this only once.** You can change the name later with `buddy rename`, but not the species. A species is only a look. Choose one of these six:
+**You can do this only once, and the species is final.** It is only a look. The name can be changed later with `buddy rename`. Choose one of these six:
 
 ![Six pixel-art pets in a row: a jade dragon with antlers, a grey bell with a golden ring, a green seedling with a leaf, a blue droplet with a curl, an orange coal with a flame, and a brown stone with smaller stones on its head.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/species.png)
 
-`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide. The dragon needs 0.2.0 or later.
+`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide.
+
+Take any name you like in place of Long. Without a name and a species, `buddy hatch` gives you Levey the sprout.
+
+If you use several devices, [update Buddy on all of them](docs/sync.md#a-species-that-another-device-does-not-know) before you hatch a dragon.
 
 ```sh
 buddy hatch Long --species dragon
 ```
 
-Take any name you like. `buddy watch` now shows your Buddy on its beach, and `q` leaves it. If you use several devices, [update Buddy on all of them](docs/sync.md#a-species-that-another-device-does-not-know) before you hatch a dragon.
+`buddy watch` now shows your Buddy on its beach, and `q` leaves it.
 
 *Check:* `buddy status` prints its name, its species and its level.
 
@@ -110,7 +116,7 @@ For Codex:
 buddy connect codex
 ```
 
-Each shows the hooks it would add to the settings of that agent, and asks before it writes. A hook is a command that the agent runs when something happens. Your other settings stay, and the file as it was is kept as a backup. Read more about [what it changes](docs/agent-integration.md#set-it-up).
+Each shows the hooks it would add to the settings of that agent, and asks `[y/N]` before it writes. Answer `y`: Enter alone changes nothing. A hook is a command that the agent runs when something happens. Your other settings stay, and the file as it was is kept as a backup. Read more about [what it changes](docs/agent-integration.md#set-it-up).
 
 **Then restart the agent**, because sessions that are open may not use the hooks yet. Codex also wants you to trust them: at its next start it asks "Hooks need review". If you missed that, type `/hooks` at the prompt inside Codex. Until you agree, Codex skips them, and [Buddy cannot do it for you](docs/agent-integration.md#add-the-codex-hooks).
 
@@ -151,8 +157,8 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Claude Code | Bottles, boats and waving for its sessions | [`buddy connect claude`](docs/agent-integration.md#set-it-up) |
 | Claude Code, with the mod | The pet above the prompt or in a side pane | [Step 5](#5-bring-it-into-claude-code) |
 | Codex | The same bottles, boats and waving. Codex cannot draw a pet itself. | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
-| Rex | The jump to a session, and the strip | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, to bring its tab to the front |
-| cmux | The jump, and the strip | [Its Automation mode](docs/agent-integration.md#cmux-from-outside), to jump from outside cmux |
+| Rex | The jump to a session, and the strip | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. Not tried with it on. |
+| cmux | The jump, and the strip | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
 | tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH` |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
 
@@ -181,6 +187,8 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
 | `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
 
+`buddy learn` shows you a command and asks you, in a terminal. After you agree, `buddy run` starts that command with all your rights, and not in a sandbox.
+
 In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
 
 ### A strip beside your sessions
@@ -197,7 +205,7 @@ With an empty **private** git repository, your devices share one Buddy, and each
 buddy sync git git@github.com:you/buddy-events.git
 ```
 
-After that, it syncs by itself. The repository then holds what each session did and when, its ID, its agent and the name of its folder, the name and ID of the device, and the name and species of your Buddy. So keep it private. Read more about [what syncs, and what to do if something is lost](docs/sync.md).
+After that, it syncs by itself. The repository then holds what each session did and when, its ID, its agent and the name of its folder, which bottles you opened, the name and ID of the device, and the name and species of your Buddy. So keep it private. Read more about [what syncs, and what to do if something is lost](docs/sync.md).
 
 ### Levels and days
 
@@ -209,7 +217,7 @@ Buddy can show a pet that you already have, such as one made in ChatGPT or Codex
 
 ### Skills
 
-The last two rows of the [table of commands](#commands) are for your agent. They give it the failures of a test run in a short form, and say "passed" only if that is sure. In a small [measurement](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way needed two test runs, and three or four on its own. Part of that came from `--no-fail-fast`.
+`buddy run` is for your agent. It gives the failures of a test run in a short form, and refuses to answer rather than guess. [A few cases](docs/skills.md#when-it-refuses) can still fool it. In small [measurements](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way usually needed two test runs, and three or four on its own. Much of that came from `--no-fail-fast`.
 
 [More skills are planned](docs/roadmap.md), which your Buddy learns one by one.
 

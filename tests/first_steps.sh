@@ -107,14 +107,16 @@ done < "$work/steps"
 for agent in claude codex; do
     holds "$(clean buddy connect $agent < /dev/null)" "already connected"
 done
-# The patch of color that shows whether the terminal can do it. Here, only that the command works.
-blocks | grep '^printf ' | sh > /dev/null || fail "the color test"
+# The bar that shows whether the terminal has 24-bit color. Here, only that the command writes such colors.
+blocks | grep '^awk ' > "$work/color" || fail "the README has no color test any more, so change this script"
+holds "$(clean sh "$work/color")" "[48;2;"
 name=$(sed -n 's/^buddy hatch \([^ ]*\).*/\1/p' "$work/steps" | head -n 1)
 said=$(clean buddy status)
 holds "$said" "$name the "
 holds "$said" "Level 1"
 # The README says that this can be done only once.
 holds "$(clean buddy hatch Another --species ember)" "$name the "
+[ "$(clean buddy status)" = "$said" ] || fail "a second hatch changed something"
 
 echo "== A dragon and one session"
 rm -rf "$work/home"
