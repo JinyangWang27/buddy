@@ -1,0 +1,13 @@
+   Compiling linked v0.1.0 (/work/linked)
+error: linking with `cc` failed: exit status: 1
+  |
+  = note:  "cc" "/work/linked/target/debug/build/linked/e8c1b445fe21b7c4/out/rustch4o7mT/symbols.o" "<22 object files omitted>" "<sysroot>/lib/rustlib/aarch64-apple-darwin/lib/{libtest-*,libgetopts-*,librustc_std_workspace_std-*,libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libcfg_if-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,liblibc-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "-lSystem" "-lc" "-lm" "-arch" "arm64" "-mmacosx-version-min=11.0.0" "-L" "<sysroot>/lib/rustlib/aarch64-apple-darwin/lib" "-o" "/work/linked/target/debug/build/linked/e8c1b445fe21b7c4/out/linked-e8c1b445fe21b7c4" "-Wl,-dead_strip" "-nodefaultlibs"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: Undefined symbols for architecture arm64:
+            "_nobody_has_this_symbol", referenced from:
+                __RNvCs9xLqUvBnFOo_6linkeds_5calls in linked-e8c1b445fe21b7c4.888j1xv5bu01j2ib4pt9wp5zn.1mp757k.rcgu.o
+          ld: symbol(s) not found for architecture arm64
+          clang: error: linker command failed with exit code 1 (use -v to see invocation)
+          
+
+error: could not compile `linked` (lib test) due to 1 previous error

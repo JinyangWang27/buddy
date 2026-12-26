@@ -1,0 +1,6 @@
+2 passed, 0 failed, 0 ignored in 1 test binary, 1 crashed
+In tests/a.rs (a), rerun with --test a:
+CRASHED signal: 6, SIGABRT: process abort signal
+    while it ran overflows
+    1 test without a result
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

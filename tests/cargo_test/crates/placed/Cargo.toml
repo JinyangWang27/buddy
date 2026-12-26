@@ -1,0 +1,35 @@
+[package]
+name = "placed"
+version = "0.1.0"
+edition = "2024"
+autobins = false
+autotests = false
+autoexamples = false
+autobenches = false
+
+[lib]
+path = "code/placed.rs"
+
+[[bin]]
+name = "tool"
+path = "tests/tool.rs"
+
+[[example]]
+name = "demo"
+path = "src/bin/demo.rs"
+test = true
+
+[[test]]
+name = "foo"
+path = "tests/bin/foo.rs"
+
+[[test]]
+name = "speed"
+path = "benches/speed.rs"
+
+[[bench]]
+name = "slow"
+path = "tests/slow.rs"
+test = true
+
+[workspace]

@@ -1,0 +1,4 @@
+   Compiling calm v0.1.0 (/work/calm)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+  Executable unittests src/lib.rs (target/debug/build/calm/8cd3c161355e6b1b/out/calm-8cd3c161355e6b1b)
+  Executable tests/sums.rs (target/debug/build/calm/baea0d8a796e284a/out/sums-baea0d8a796e284a)

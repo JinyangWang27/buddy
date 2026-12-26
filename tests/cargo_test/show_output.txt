@@ -1,0 +1,85 @@
+   Compiling shop v0.1.0 (/work/shop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (target/debug/build/shop/69f47ab5f7730117/out/shop-69f47ab5f7730117)
+
+running 10 tests
+test tests::later ... ignored
+test tests::free_when_empty ... ok
+test tests::reads_a_number ... FAILED
+test tests::refuses_none - should panic ... FAILED
+test tests::refuses_many - should panic ... FAILED
+test tests::is_cheap ... FAILED
+test tests::explodes ... FAILED
+test tests::many_lines ... FAILED
+test tests::two_apples ... FAILED
+test tests::in_a_thread ... FAILED
+
+successes:
+
+successes:
+    tests::free_when_empty
+
+failures:
+
+---- tests::reads_a_number stdout ----
+Error: ParseIntError { kind: InvalidDigit }
+
+---- tests::refuses_none stdout ----
+note: test did not panic as expected at src/lib.rs:51:8
+---- tests::refuses_many stdout ----
+
+thread 'tests::refuses_many' (26506903) panicked at src/lib.rs:58:9:
+too few
+note: panic did not contain expected string
+      panic message: "too few"
+ expected substring: "too many"
+---- tests::is_cheap stdout ----
+
+thread 'tests::is_cheap' (26506900) panicked at src/lib.rs:41:9:
+assertion failed: price(100) < 100
+
+---- tests::explodes stdout ----
+
+thread 'tests::explodes' (26506897) panicked at src/lib.rs:46:9:
+no more apples
+please wait
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::many_lines stdout ----
+
+thread 'tests::many_lines' (26506901) panicked at src/lib.rs:36:9:
+assertion `left == right` failed
+  left: "one\ntwo\n"
+ right: "one\nthree\n"
+
+---- tests::two_apples stdout ----
+weighing two apples
+the scale is old
+
+thread 'tests::two_apples' (26506906) panicked at src/lib.rs:31:9:
+assertion `left == right` failed: with tax
+  left: 6
+ right: 7
+
+---- tests::in_a_thread stdout ----
+
+thread 'cashier' (26506904) panicked at src/lib.rs:71:38:
+the till is stuck
+
+thread 'tests::in_a_thread' (26506899) panicked at src/lib.rs:72:23:
+called `Result::unwrap()` on an `Err` value: Any { .. }
+
+
+failures:
+    tests::explodes
+    tests::in_a_thread
+    tests::is_cheap
+    tests::many_lines
+    tests::reads_a_number
+    tests::refuses_many
+    tests::refuses_none
+    tests::two_apples
+
+test result: FAILED. 1 passed; 8 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

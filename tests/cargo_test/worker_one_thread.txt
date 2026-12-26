@@ -1,0 +1,13 @@
+   Compiling worker v0.1.0 (/work/worker)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (target/debug/build/worker/be827c8adc1f7163/out/worker-be827c8adc1f7163)
+
+running 3 tests
+test a_is_right ... ok
+test b_starts_a_worker ... 
+thread 'worker' (5578758) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `--lib`
+
+Caused by:
+  process didn't exit successfully: `/work/worker/target/debug/build/worker/be827c8adc1f7163/out/worker-be827c8adc1f7163 --test-threads=1` (signal: 6, SIGABRT: process abort signal)

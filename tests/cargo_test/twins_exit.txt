@@ -1,0 +1,20 @@
+   Compiling twins v0.1.0 (/work/twins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (target/debug/build/twins/405e87ad01bc2c07/out/twins-405e87ad01bc2c07)
+
+running 1 test
+test tests::is_fine ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/twins/de899ca55ffb414f/out/twins-de899ca55ffb414f)
+
+running 1 test
+test tests::is_fine ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests/twins.rs (target/debug/build/twins/329c4609debcf12c/out/twins-329c4609debcf12c)
+
+running 1 test
+error: test failed, to rerun pass `--test twins`

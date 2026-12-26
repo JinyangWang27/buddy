@@ -1,0 +1,26 @@
+   Compiling shop v0.1.0 (/work/shop)
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name shop --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=79112fd1705e2231 -C extra-filename=-c354fccf3120d4e6 --out-dir /work/shop/target/debug/build/shop/c354fccf3120d4e6/out -C incremental=/work/shop/target/debug/incremental --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name cart --edition=2024 tests/cart.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=7455095527cb140d -C extra-filename=-805f0aa0dfa48a22 --out-dir /work/shop/target/debug/build/shop/805f0aa0dfa48a22/out -C incremental=/work/shop/target/debug/incremental --extern shop=/work/shop/target/debug/build/shop/c354fccf3120d4e6/out/libshop-c354fccf3120d4e6.rlib --force-warn=unused_crate_dependencies`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running `/work/shop/target/debug/build/shop/805f0aa0dfa48a22/out/cart-805f0aa0dfa48a22 two_apples checkout-flow`
+
+running 1 test
+test checkout::two_apples ... FAILED
+
+failures:
+
+---- checkout::two_apples stdout ----
+
+thread 'checkout::two_apples' (39994) panicked at tests/cart.rs:4:9:
+assertion `left != right` failed
+  left: 6
+ right: 6
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    checkout::two_apples
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test cart`

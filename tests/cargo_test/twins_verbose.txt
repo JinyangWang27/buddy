@@ -1,0 +1,28 @@
+   Compiling twins v0.1.0 (/work/twins)
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name twins --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=a5150bf370615ced -C extra-filename=-cffa6f6651e6ccc1 --out-dir /work/twins/target/debug/build/twins/cffa6f6651e6ccc1/out -C incremental=/work/twins/target/debug/incremental --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name twins --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=d0c6ba9861b34420 -C extra-filename=-405e87ad01bc2c07 --out-dir /work/twins/target/debug/build/twins/405e87ad01bc2c07/out -C incremental=/work/twins/target/debug/incremental --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name twins --edition=2024 src/main.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=7a515307afdeebff -C extra-filename=-de899ca55ffb414f --out-dir /work/twins/target/debug/build/twins/de899ca55ffb414f/out -C incremental=/work/twins/target/debug/incremental --extern twins=/work/twins/target/debug/build/twins/cffa6f6651e6ccc1/out/libtwins-cffa6f6651e6ccc1.rlib --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name twins --edition=2024 tests/twins.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=5cd68a78c522be9e -C extra-filename=-329c4609debcf12c --out-dir /work/twins/target/debug/build/twins/329c4609debcf12c/out -C incremental=/work/twins/target/debug/incremental -L dependency=/work/twins/target/debug/build/twins/cffa6f6651e6ccc1/out --extern twins=/work/twins/target/debug/build/twins/cffa6f6651e6ccc1/out/libtwins-cffa6f6651e6ccc1.rlib --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name twins --edition=2024 src/main.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type bin --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=0043fdc3938b143c --out-dir /work/twins/target/debug/build/twins/88d0b67799c8c6bf/out -C incremental=/work/twins/target/debug/incremental --extern twins=/work/twins/target/debug/build/twins/cffa6f6651e6ccc1/out/libtwins-cffa6f6651e6ccc1.rlib --force-warn=unused_crate_dependencies`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running `/work/twins/target/debug/build/twins/405e87ad01bc2c07/out/twins-405e87ad01bc2c07 is_fine dies`
+
+running 1 test
+test tests::is_fine ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running `/work/twins/target/debug/build/twins/de899ca55ffb414f/out/twins-de899ca55ffb414f is_fine dies`
+
+running 1 test
+test tests::is_fine ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running `/work/twins/target/debug/build/twins/329c4609debcf12c/out/twins-329c4609debcf12c is_fine dies`
+
+running 1 test
+error: test failed, to rerun pass `--test twins`
+
+Caused by:
+  process didn't exit successfully: `/work/twins/target/debug/build/twins/329c4609debcf12c/out/twins-329c4609debcf12c is_fine dies` (signal: 6, SIGABRT: process abort signal)

@@ -1,0 +1,12 @@
+0 passed, 2 failed, 0 ignored in 2 test binaries and the doctests of 2 crates
+All that failed:
+In unittests src/lib.rs (one), rerun with -p one --lib:
+  works
+In unittests src/lib.rs (two), rerun with -p two --lib:
+  works
+In unittests src/lib.rs (one):
+FAILED works at one/src/lib.rs:3:5
+    one
+In unittests src/lib.rs (two):
+FAILED works at two/src/lib.rs:3:5
+    two

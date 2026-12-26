@@ -1,0 +1,8 @@
+1 passed, 0 failed, 0 ignored in 2 test binaries, 1 crashed
+In own, rerun with --test own:
+CRASHED it failed without a result
+    how many tests have no result is not known
+  last output:
+    thread 'main' (26518631) panicked at tests/own.rs:2:5:
+    this harness is its own
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

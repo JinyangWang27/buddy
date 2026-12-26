@@ -1,0 +1,147 @@
+   Compiling placed v0.1.0 (/work/placed)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests code/placed.rs (target/debug/build/placed/253b0d8d4ae91c11/out/placed-253b0d8d4ae91c11)
+
+running 1 test
+test is_wrong ... FAILED
+
+failures:
+
+---- is_wrong stdout ----
+
+thread 'is_wrong' (6283388) panicked at code/placed.rs:3:5:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    is_wrong
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
+     Running unittests tests/tool.rs (target/debug/build/placed/1bf7bb2499aa4b17/out/tool-1bf7bb2499aa4b17)
+
+running 1 test
+test is_wrong ... FAILED
+
+failures:
+
+---- is_wrong stdout ----
+
+thread 'is_wrong' (6283394) panicked at tests/tool.rs:5:5:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    is_wrong
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--bin tool`
+     Running tests/bin/foo.rs (target/debug/build/placed/718e89e78559eb9f/out/foo-718e89e78559eb9f)
+
+running 1 test
+test is_wrong ... FAILED
+
+failures:
+
+---- is_wrong stdout ----
+
+thread 'is_wrong' (6283402) panicked at tests/bin/foo.rs:3:5:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    is_wrong
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test foo`
+     Running benches/speed.rs (target/debug/build/placed/b315f8cbc56fe084/out/speed-b315f8cbc56fe084)
+
+running 1 test
+test is_wrong ... FAILED
+
+failures:
+
+---- is_wrong stdout ----
+
+thread 'is_wrong' (6283407) panicked at benches/speed.rs:3:5:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    is_wrong
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test speed`
+     Running tests/slow.rs (target/debug/build/placed/81350ad45365024f/out/slow-81350ad45365024f)
+
+running 1 test
+test is_wrong ... FAILED
+
+failures:
+
+---- is_wrong stdout ----
+
+thread 'is_wrong' (6283412) panicked at tests/slow.rs:3:5:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    is_wrong
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--bench slow`
+     Running unittests src/bin/demo.rs (target/debug/build/placed/ce425e0c43fb137e/out/demo-ce425e0c43fb137e)
+
+running 1 test
+test is_wrong ... FAILED
+
+failures:
+
+---- is_wrong stdout ----
+
+thread 'is_wrong' (6283419) panicked at src/bin/demo.rs:5:5:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    is_wrong
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--example demo`
+   Doc-tests placed
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 6 targets failed:
+    `--lib`
+    `--bin tool`
+    `--test foo`
+    `--test speed`
+    `--bench slow`
+    `--example demo`

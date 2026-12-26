@@ -1,0 +1,15 @@
+   Compiling silent v0.1.0 (/work/silent)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/debug/build/silent/e97a39fa762f1aca/out/silent-e97a39fa762f1aca)
+
+running 1 test
+test a ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/own.rs (target/debug/build/silent/14cf5ae7c98d2c02/out/own-14cf5ae7c98d2c02)
+
+thread 'main' (26517137) panicked at tests/own.rs:2:5:
+this harness is its own
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `--test own`

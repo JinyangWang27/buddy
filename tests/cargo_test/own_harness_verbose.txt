@@ -1,0 +1,18 @@
+   Compiling silent v0.1.0 (/work/silent)
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name silent --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=f0f187fa30740c96 -C extra-filename=-0ca13a9207c79a76 --out-dir /work/silent/target/debug/build/silent/0ca13a9207c79a76/out -C incremental=/work/silent/target/debug/incremental --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name silent --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=92ff18e57a3e0256 -C extra-filename=-e97a39fa762f1aca --out-dir /work/silent/target/debug/build/silent/e97a39fa762f1aca/out -C incremental=/work/silent/target/debug/incremental --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name own --edition=2024 tests/own.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --cfg test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=4d4814ea03690843 -C extra-filename=-14cf5ae7c98d2c02 --out-dir /work/silent/target/debug/build/silent/14cf5ae7c98d2c02/out -C incremental=/work/silent/target/debug/incremental --extern silent=/work/silent/target/debug/build/silent/0ca13a9207c79a76/out/libsilent-0ca13a9207c79a76.rlib --force-warn=unused_crate_dependencies`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running `/work/silent/target/debug/build/silent/e97a39fa762f1aca/out/silent-e97a39fa762f1aca`
+
+running 1 test
+test a ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running `/work/silent/target/debug/build/silent/14cf5ae7c98d2c02/out/own-14cf5ae7c98d2c02`
+
+thread 'main' (26518631) panicked at tests/own.rs:2:5:
+this harness is its own
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `--test own`

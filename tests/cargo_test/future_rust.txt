@@ -1,0 +1,48 @@
+   Compiling old v0.1.0 (/work/future/old)
+warning[E0365]: extern crate `inner` is private and cannot be re-exported
+ --> old/src/lib.rs:5:9
+  |
+5 | pub use inner as reexported;
+  |         ^^^^^^^^^^^^^^^^^^^
+  |
+  = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+  = note: for more information, see issue #127909 <https://github.com/rust-lang/rust/issues/127909>
+note: the lint level is defined here
+ --> old/src/lib.rs:2:9
+  |
+2 | #![warn(pub_use_of_private_extern_crate)]
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: consider making the `extern crate` item publicly accessible
+  |
+4 | pub extern crate core as inner;
+  | +++
+
+   Compiling future v0.1.0 (/work/future)
+For more information about this error, try `rustc --explain E0365`.
+warning: `old` (lib) generated 1 warning
+warning: unused dependency `old`
+ --> Cargo.toml:9:1
+  |
+9 | old = { path = "old" }
+  | ^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `old`
+help: to still use for development builds, move to `dev-dependencies`
+warning: `future` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+warning: the following packages contain code that will be rejected by a future version of Rust: old v0.1.0 (/work/future/old)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (target/debug/build/future/a21aa9a224f81c7b/out/future-a21aa9a224f81c7b)
+
+running 1 test
+test is_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests future
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

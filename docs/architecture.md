@@ -46,6 +46,7 @@ flowchart LR
 | domain | `names` | What a name of a device or a Buddy may be, and what an ID looks like. |
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
+| domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::gates` proves on its own that a run passed. |
 | infrastructure | `store` | Data directory, device ID, log files, pane record, device name, sync setup, request and record, the switch and record of strips, files of a pet and clock. |
 | infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
@@ -64,6 +65,7 @@ flowchart LR
 | application | `open` | Open the next bottle and find its pane, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
 | application | `line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
+| application | `run` | The command `buddy run`: read the input up to its limit, and hand it to a skill. |
 | application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, and what a pet of your own does in a state. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy status`, the last as text or as one JSON object. |
 | application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |
@@ -225,9 +227,9 @@ Every round of its loop sleeps before it looks at stdout, so a closed one cannot
 
 ## Planned — skill execution
 
-Nothing in this section is implemented. It applies once [skills](skills.md) exist. How an execution is recorded is open, because [decision 004](decisions/004-event-logs.md) replaced the database as the source of truth and [decision 010](decisions/010-xp-from-the-event-logs.md) stores no awards.
+Only the first skill is implemented. How an execution is recorded is open, because [decision 004](decisions/004-event-logs.md) replaced the database as the source of truth and [decision 010](decisions/010-xp-from-the-event-logs.md) stores no awards.
 
-**The first skill** is a plain command. It reads its input, prints a result and records nothing.
+**The first skill** is a plain command. It reads its input, prints a result and records nothing. It stands apart from the event logs: it neither reads nor writes one, and does not even look for the data directory.
 
 **With learning**, every way leads to one handler: `buddy run`, for a recipe also the slash command and its tool in the mod, and MCP if it is built.
 

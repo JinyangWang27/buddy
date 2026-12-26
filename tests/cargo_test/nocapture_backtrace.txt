@@ -1,0 +1,171 @@
+   Compiling shop v0.1.0 (/work/shop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (target/debug/build/shop/69f47ab5f7730117/out/shop-69f47ab5f7730117)
+
+running 10 tests
+test tests::explodes ... 
+thread 'tests::explodes' (29186330) panicked at src/lib.rs:46:9:
+no more apples
+please wait
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: shop::tests::explodes
+             at ./src/lib.rs:46:9
+   3: shop::tests::explodes::{closure#0}
+             at ./src/lib.rs:45:18
+   4: <shop::tests::explodes::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+test tests::free_when_empty ... ok
+test tests::in_a_thread ... 
+thread 'cashier' (29186333) panicked at src/lib.rs:71:38:
+the till is stuck
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: shop::tests::in_a_thread::{closure#0}
+             at ./src/lib.rs:71:38
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+thread 'tests::in_a_thread' (29186332) panicked at src/lib.rs:72:23:
+called `Result::unwrap()` on an `Err` value: Any { .. }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/result.rs:1870:5
+   3: <core::result::Result<!, alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>::unwrap
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/result.rs:1232:23
+   4: shop::tests::in_a_thread
+             at ./src/lib.rs:72:23
+   5: shop::tests::in_a_thread::{closure#0}
+             at ./src/lib.rs:69:21
+   6: <shop::tests::in_a_thread::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+test tests::is_cheap ... 
+thread 'tests::is_cheap' (29186334) panicked at src/lib.rs:41:9:
+assertion failed: price(100) < 100
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: core::panicking::panic
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:150:5
+   3: shop::tests::is_cheap
+             at ./src/lib.rs:41:9
+   4: shop::tests::is_cheap::{closure#0}
+             at ./src/lib.rs:40:18
+   5: <shop::tests::is_cheap::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+test tests::later ... ignored
+test tests::many_lines ... 
+thread 'tests::many_lines' (29186335) panicked at src/lib.rs:36:9:
+assertion `left == right` failed
+  left: "one\ntwo\n"
+ right: "one\nthree\n"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+   3: core::panicking::assert_failed::<&str, &str>
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/panicking.rs:407:5
+   4: shop::tests::many_lines
+             at ./src/lib.rs:36:9
+   5: shop::tests::many_lines::{closure#0}
+             at ./src/lib.rs:35:20
+   6: <shop::tests::many_lines::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+test tests::reads_a_number ... Error: ParseIntError { kind: InvalidDigit }
+FAILED
+test tests::refuses_many - should panic ... 
+thread 'tests::refuses_many' (29186337) panicked at src/lib.rs:58:9:
+too few
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: shop::tests::refuses_many
+             at ./src/lib.rs:58:9
+   3: shop::tests::refuses_many::{closure#0}
+             at ./src/lib.rs:57:22
+   4: <shop::tests::refuses_many::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+test tests::refuses_none - should panic ... FAILED
+test tests::two_apples ... weighing two apples
+the scale is old
+
+thread 'tests::two_apples' (29186339) panicked at src/lib.rs:31:9:
+assertion `left == right` failed: with tax
+  left: 6
+ right: 7
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+   3: core::panicking::assert_failed::<u32, u32>
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/panicking.rs:407:5
+   4: shop::tests::two_apples
+             at ./src/lib.rs:31:9
+   5: shop::tests::two_apples::{closure#0}
+             at ./src/lib.rs:28:20
+   6: <shop::tests::two_apples::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+
+failures:
+
+---- tests::refuses_many stdout ----
+note: panic did not contain expected string
+      panic message: "too few"
+ expected substring: "too many"
+---- tests::refuses_none stdout ----
+note: test did not panic as expected at src/lib.rs:51:8
+
+failures:
+    tests::explodes
+    tests::in_a_thread
+    tests::is_cheap
+    tests::many_lines
+    tests::reads_a_number
+    tests::refuses_many
+    tests::refuses_none
+    tests::two_apples
+
+test result: FAILED. 1 passed; 8 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

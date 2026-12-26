@@ -1,0 +1,528 @@
+//! The report as text, within a size that arrives whole.
+//!
+//! Claude Code cuts the middle out of the result of a tool that has more than about 10,000 characters, and what
+//! stood there is lost without the agent knowing which failure it was. So the whole answer has a budget. The
+//! names of the tests that failed come first, and everything else gets shorter when there is much of it.
+
+use super::{
+    CAUSES, Cause, CompileError, Crash, Cut, Failure, Message, Name, Outcome, Report, counted,
+};
+
+/// Bytes of the whole answer. A character has at least one.
+pub(super) const BUDGET: usize = 8000;
+/// Bytes of the list of names, at most.
+const NAMES: usize = 5500;
+/// Kept free for the lines that say what is missing.
+const RESERVED: usize = 700;
+/// Bytes of the options and the name in the command that shows one test, at most.
+const COMMAND: usize = 250;
+
+/// How much of one failure, crash or error is told.
+struct Level {
+    /// Lines of all of its messages, and of what else was printed.
+    message: usize,
+    output: usize,
+    /// Characters of one line.
+    line: usize,
+}
+
+const fn level(message: usize, output: usize, line: usize) -> Level {
+    Level {
+        message,
+        output,
+        line,
+    }
+}
+
+/// From all that the report holds to the least. What else a test printed goes first, because the message says
+/// more.
+const LEVELS: [Level; 11] = [
+    level(super::MESSAGE_LINES, super::OUTPUT_LINES, super::LINE),
+    level(20, 5, 300),
+    level(12, 5, 300),
+    level(12, 3, 200),
+    level(8, 3, 200),
+    level(8, 1, 200),
+    level(5, 0, 200),
+    level(5, 0, 120),
+    level(3, 0, 120),
+    level(3, 0, 80),
+    level(2, 0, 80),
+];
+
+impl Report {
+    /// The report for a person or an agent. Text from the input is never at the start of a line, so it cannot
+    /// pass for a line of this report.
+    pub fn text(&self) -> String {
+        let mut counts = Vec::new();
+        if self.result != Outcome::NotCompiled {
+            counts.push(self.counts());
+            if self.passed == 0 && self.failed == 0 && self.measured == 0 && self.crashed.is_empty()
+            {
+                counts.push("No test ran".into());
+            }
+        }
+        let mut room = BUDGET - RESERVED;
+        let mut spend = |lines: &[String]| {
+            room = room.saturating_sub(size(lines));
+            room
+        };
+        let room = spend(&counts);
+
+        let held = self.failures.len() + self.more_failures.len();
+        let failed = held.saturating_add(self.failures_not_listed);
+        // A single failure needs no list of names, unless there is no room for more than its name.
+        let is_alone = failed == 1
+            && self.crashed.is_empty()
+            && self.not_compiled.is_empty()
+            && self.failures.iter().any(|failure| {
+                let mut lines = failure.text(&LEVELS[LEVELS.len() - 1]);
+                lines.push(heading(failure.name.binary()));
+                size(&lines) <= room
+            });
+        let (names, listed) = if is_alone {
+            (Vec::new(), held)
+        } else {
+            self.names(room.min(NAMES))
+        };
+        let room = spend(&names);
+        let is_followed = failed > 0 || !self.crashed.is_empty();
+        let errors = self.compiler(if is_followed { room / 2 } else { room });
+        let room = spend(&errors);
+        let crashes = self.crashes(if failed > 0 { room / 3 * 2 } else { room });
+        let room = spend(&crashes);
+
+        let mut lines = errors;
+        lines.extend(counts);
+        lines.extend(names);
+        if listed < failed {
+            lines.push(format!(
+                "{} more failed and are not listed",
+                failed - listed
+            ));
+        }
+        lines.extend(crashes);
+        lines.extend(self.details(listed, is_alone, room));
+        if self.stopped_early {
+            lines.push(
+                "Cargo stopped at the first binary that failed, so others may not have run. \
+                 `cargo test --no-fail-fast` runs them all"
+                    .into(),
+            );
+        }
+        lines.join("\n")
+    }
+
+    fn counts(&self) -> String {
+        let mut text = format!(
+            "{} passed, {} failed, {} ignored",
+            self.passed, self.failed, self.ignored
+        );
+        for (n, what) in [
+            (self.measured, "measured"),
+            (self.filtered_out, "filtered out"),
+        ] {
+            if n > 0 {
+                text += &format!(", {n} {what}");
+            }
+        }
+        let binaries = match self.binaries {
+            1 => "1 test binary".into(),
+            n => format!("{n} test binaries"),
+        };
+        text += &match (self.binaries, self.doctests) {
+            (0, 0) => String::new(),
+            (0, _) => " in".to_owned(),
+            (_, 0) => format!(" in {binaries}"),
+            _ => format!(" in {binaries} and"),
+        };
+        if self.doctests > 0 {
+            text += &format!(" the doctests of {}", counted(self.doctests, "crate"));
+        }
+        if !self.crashed.is_empty() {
+            let crashed = self.crashed.len().saturating_add(self.crashed_not_listed);
+            text += &format!(", {crashed} crashed");
+        }
+        text
+    }
+
+    /// Every test that failed and is held by name, those told in full first.
+    fn failed_names(&self) -> impl Iterator<Item = &Name> {
+        let told = self.failures.iter().map(|failure| &failure.name);
+        told.chain(&self.more_failures)
+    }
+
+    /// The names of the tests that failed, under their binaries, and how many of them found room.
+    fn names(&self, room: usize) -> (Vec<String>, usize) {
+        let title = |n: usize| {
+            if n == self.failures.len() + self.more_failures.len() && self.failures_not_listed == 0
+            {
+                "All that failed:".to_owned()
+            } else {
+                format!("The first {n} that failed:")
+            }
+        };
+        let mut left = room.saturating_sub(title(usize::MAX).len() + 1);
+        let mut lines = Vec::new();
+        let mut last = None;
+        let mut listed = 0;
+        for name in self.failed_names() {
+            let mut new = Vec::new();
+            if last.replace(name.binary()) != Some(name.binary()) {
+                new.push(heading(name.binary()));
+            }
+            new.push(format!("  {}", name.name));
+            let Some(rest) = left.checked_sub(size(&new)) else {
+                break;
+            };
+            left = rest;
+            lines.extend(new);
+            listed += 1;
+        }
+        if listed > 0 {
+            lines.insert(0, title(listed));
+        }
+        (lines, listed)
+    }
+
+    /// What did not compile, and why.
+    fn compiler(&self, room: usize) -> Vec<String> {
+        if self.not_compiled.is_empty() {
+            return Vec::new();
+        }
+        let mut targets = String::new();
+        let mut told = 0;
+        for target in &self.not_compiled {
+            let comma = if told > 0 { ", " } else { "" };
+            if targets.len() + comma.len() + target.len() > room / 2 {
+                break;
+            }
+            targets += comma;
+            targets += target;
+            told += 1;
+        }
+        let more = (self.not_compiled.len() - told).saturating_add(self.not_compiled_not_listed);
+        let mut lines = vec![match (told, more) {
+            (0, _) => format!("Did not compile: {}", counted(more, "target")),
+            (_, 0) => format!("Did not compile: {targets}"),
+            _ => format!("Did not compile: {targets} and {more} more"),
+        }];
+        let count = self.errors.len().saturating_add(self.errors_not_listed);
+        lines.push(match count {
+            0 => "No error of the compiler was recognized".into(),
+            1 => "1 error, without its code and help".into(),
+            _ => format!("{count} errors, without their code and help"),
+        });
+        // One line says how many are not shown.
+        let room = room.saturating_sub(size(&lines) + 50);
+        let shared = share(&self.errors, room, |_, error, level| error.text(level));
+        lines.extend(shared.iter().flat_map(|part| part.lines.iter().cloned()));
+        let more = (self.errors.len() - shared.len()).saturating_add(self.errors_not_listed);
+        if more > 0 {
+            lines.push(format!("{} not shown", counted(more, "more error")));
+        }
+        lines
+    }
+
+    fn crashes(&self, room: usize) -> Vec<String> {
+        let shared = share(&self.crashed, room, |before, crash, level| {
+            let binary = (crash.binary.as_deref(), crash.rerun.as_deref());
+            let is_new = before
+                .is_none_or(|crash| (crash.binary.as_deref(), crash.rerun.as_deref()) != binary);
+            let mut lines = Vec::from_iter(is_new.then(|| heading(binary)));
+            lines.extend(crash.text(level));
+            lines
+        });
+        let mut lines: Vec<_> = shared
+            .iter()
+            .flat_map(|part| part.lines.iter().cloned())
+            .collect();
+        let more = (self.crashed.len() - shared.len()).saturating_add(self.crashed_not_listed);
+        if more > 0 {
+            lines.push(format!("{more} more crashed and are not listed"));
+        }
+        lines
+    }
+
+    /// Why the tests failed, of those that are listed.
+    fn details(&self, listed: usize, is_alone: bool, room: usize) -> Vec<String> {
+        let names: Vec<_> = self.failed_names().take(listed).collect();
+        let failures = &self.failures[..listed.min(self.failures.len())];
+        let is_one_binary = names
+            .windows(2)
+            .all(|pair| pair[0].binary() == pair[1].binary());
+        let shared = share(failures, room, |before, failure, level| {
+            let binary = failure.name.binary();
+            let is_new = before.is_none_or(|before| before.name.binary() != binary);
+            let heading = match binary {
+                _ if is_alone => Some(heading(binary)),
+                _ if is_one_binary || !is_new => None,
+                // The options stand above the names.
+                (Some(label), _) => Some(heading((Some(label), None))),
+                _ => Some(heading(binary)),
+            };
+            let mut lines = Vec::from_iter(heading);
+            lines.extend(failure.text(level));
+            lines
+        });
+        let mut lines: Vec<_> = shared
+            .iter()
+            .flat_map(|part| part.lines.iter().cloned())
+            .collect();
+        let more = names.len() - shared.len();
+        if more > 0 {
+            lines.push(format!("{more} of them only by name, without the reason"));
+        }
+        let is_cut = |at: usize| {
+            let part = shared.iter().find(|part| part.at == at);
+            part.is_none_or(|part| {
+                part.is_short || failures[at].lines_cut > 0 || failures[at].characters_cut > 0
+            })
+        };
+        if let Some(first) = (0..names.len()).find(|at| is_cut(*at)) {
+            lines.push(match names[first].command() {
+                Some(command) => format!("To see all of a test, run it without the pipe, as with: {command}"),
+                None => {
+                    "To see all of a test, run it without the pipe: cargo test -- --exact and its name".into()
+                }
+            });
+        }
+        lines
+    }
+}
+
+/// One item within its share.
+struct Part {
+    at: usize,
+    lines: Vec<String>,
+    /// Whether less is told of it than the report holds.
+    is_short: bool,
+}
+
+/// Divides the room among the items. Each gets its shortest form, as long as there is room for that. The rest
+/// is divided equally, and what one does not need goes to the others. `render` gets the item before too.
+fn share<T>(
+    items: &[T],
+    mut room: usize,
+    render: impl Fn(Option<&T>, &T, &Level) -> Vec<String>,
+) -> Vec<Part> {
+    let mut chosen: Vec<(usize, Vec<Vec<String>>)> = Vec::new();
+    for (at, item) in items.iter().enumerate() {
+        let before = chosen.last().map(|(at, _)| &items[*at]);
+        let mut forms = Vec::new();
+        let mut least = usize::MAX;
+        for level in &LEVELS {
+            let lines = render(before, item, level);
+            if size(&lines) < least {
+                least = size(&lines);
+                forms.push(lines);
+            }
+        }
+        if let Some(rest) = room.checked_sub(least) {
+            room = rest;
+            chosen.push((at, forms));
+        }
+    }
+    let mut order: Vec<_> = (0..chosen.len()).collect();
+    order.sort_by_key(|n| size(&chosen[*n].1[0]));
+    let mut picked = vec![0; chosen.len()];
+    for (done, n) in order.iter().enumerate() {
+        let forms = &chosen[*n].1;
+        let least = forms.last().map_or(0, |lines| size(lines));
+        let fair = least + room / (chosen.len() - done);
+        let form = forms.iter().position(|lines| size(lines) <= fair);
+        picked[*n] = form.unwrap_or(forms.len() - 1);
+        room -= size(&forms[picked[*n]]) - least;
+    }
+    let parts = chosen.into_iter().zip(picked);
+    parts
+        .map(|((at, mut forms), form)| Part {
+            at,
+            lines: forms.swap_remove(form),
+            is_short: form > 0,
+        })
+        .collect()
+}
+
+/// Bytes of these lines, with the end of each.
+fn size(lines: &[String]) -> usize {
+    lines.iter().map(|line| line.len() + 1).sum()
+}
+
+/// The line above the failures of one binary, from its name and the options that run it again.
+fn heading(binary: (Option<&str>, Option<&str>)) -> String {
+    match binary {
+        (Some(binary), Some(rerun)) => format!("In {binary}, rerun with {rerun}:"),
+        (Some(binary), None) => format!("In {binary}:"),
+        (None, Some(rerun)) => format!("In the binary of {rerun}:"),
+        (None, None) => "In a binary that cargo did not name:".into(),
+    }
+}
+
+fn indented(line: &impl ToString) -> String {
+    format!("    {}", line.to_string()).trim_end().to_owned()
+}
+
+/// The last of these lines, and how many are gone.
+fn end_of(output: &[Cut], level: &Level) -> (Vec<Cut>, usize) {
+    let gone = output.len().saturating_sub(level.output);
+    let kept = output[gone..].iter().map(|line| line.within(level.line));
+    (kept.collect(), gone)
+}
+
+impl Name {
+    fn binary(&self) -> (Option<&str>, Option<&str>) {
+        (self.binary.as_deref(), self.rerun.as_deref())
+    }
+
+    /// The command that runs only this test, or all doctests of its crate. rustdoc splits a name at its spaces, so
+    /// no command runs a single doctest. The name comes from the input and somebody may copy the command into a
+    /// shell, so it is only given for a name that is harmless there.
+    fn command(&self) -> Option<String> {
+        let rerun = self.rerun.as_deref();
+        if rerun.is_some_and(|options| options.split(' ').any(|option| option == "--doc")) {
+            return rerun.map(|options| format!("cargo test {options}"));
+        }
+        let is_harmless = |c: char| c.is_ascii_alphanumeric() || "_:".contains(c);
+        let options = rerun.map_or(String::new(), |options| format!(" {options}"));
+        let is_told =
+            self.name.chars().all(is_harmless) && self.name.len() + options.len() <= COMMAND;
+        is_told.then(|| format!("cargo test{options} -- --exact {}", self.name))
+    }
+}
+
+impl CompileError {
+    fn text(&self, level: &Level) -> Vec<String> {
+        let code = self.code.iter().map(|code| format!(" {code}"));
+        let place = self.place.iter().map(|place| format!(" at {place}"));
+        let mut lines = vec![format!("ERROR{}", code.chain(place).collect::<String>())];
+        let (message, _) = self.message.within(level.message, level.line);
+        lines.extend(message.lines().iter().map(indented));
+        if let (Some(label), Some(last)) = (&self.label, lines.last_mut()) {
+            *last += &format!(": {}", label.within(level.line));
+        }
+        lines
+    }
+}
+
+impl Crash {
+    fn text(&self, level: &Level) -> Vec<String> {
+        let mut lines = vec![format!("CRASHED {}", self.how)];
+        if let Some(test) = &self.test {
+            lines.push(format!("    while it ran {test}"));
+        }
+        match self.without_result {
+            Some(0) => {}
+            Some(n) => {
+                let n = usize::try_from(n).unwrap_or(usize::MAX);
+                lines.push(format!("    {} without a result", counted(n, "test")));
+            }
+            None => lines.push("    how many tests have no result is not known".into()),
+        }
+        let (output, gone) = end_of(&self.output, level);
+        if !output.is_empty() {
+            lines.push("  last output:".into());
+            lines.extend(output.iter().map(indented));
+        }
+        if self.lines_cut + gone > 0 {
+            lines.push(format!(
+                "  left out: {}",
+                counted(self.lines_cut + gone, "line")
+            ));
+        }
+        lines
+    }
+}
+
+impl Failure {
+    fn text(&self, level: &Level) -> Vec<String> {
+        let place = |cause: &Cause| {
+            let place = cause.place.iter().map(|place| format!(" at {place}"));
+            let thread = cause
+                .thread
+                .iter()
+                .map(|thread| format!(" in thread {thread}"));
+            place.chain(thread).collect::<String>()
+        };
+        let mut lines = vec![format!("FAILED {}", self.name.name)];
+        let mut lines_cut = self.lines_cut;
+        let mut characters_cut = 0;
+        let mut left = level.message;
+        for (i, cause) in self.causes.iter().enumerate() {
+            if i == 0 {
+                lines[0] += &place(cause);
+            } else {
+                lines.push(format!("  then{}", place(cause)));
+            }
+            let limit = share_of(left, level.message, self.causes.len(), i);
+            let (message, gone) = cause.message.within(limit, level.line);
+            left = left.saturating_sub(message.lines().len());
+            lines_cut += gone;
+            characters_cut += message.characters_cut();
+            lines.extend(message.lines().iter().map(indented));
+        }
+        if self.reason_lost {
+            lines.push("    the binary crashed before it printed why".into());
+        }
+        let (output, gone) = end_of(&self.output, level);
+        lines_cut += gone;
+        characters_cut += output.iter().map(|line| line.more).sum::<usize>();
+        if !output.is_empty() {
+            lines.push("  output:".into());
+            lines.extend(output.iter().map(indented));
+        }
+        let cut = [(lines_cut, "line"), (characters_cut, "character")];
+        let cut: Vec<_> = cut
+            .iter()
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, what)| counted(*n, what))
+            .collect();
+        if !cut.is_empty() {
+            lines.push(format!("  left out: {}", cut.join(" and ")));
+        }
+        lines
+    }
+}
+
+/// Lines for one of several messages, of those that are left. Every one that follows gets room for a few.
+pub(super) fn share_of(left: usize, all: usize, count: usize, at: usize) -> usize {
+    let few = 4.min(all / count.clamp(1, CAUSES));
+    left.saturating_sub(few * (count - 1 - at)).max(1)
+}
+
+impl Message {
+    /// The same with at most this many lines, and how many more are gone.
+    fn within(&self, limit: usize, line: usize) -> (Message, usize) {
+        let kept = |lines: &[Cut]| lines.iter().map(|text| text.within(line)).collect();
+        if self.lines().len() <= limit {
+            let same = Message {
+                start: kept(&self.start),
+                left_out: self.left_out,
+                end: kept(&self.end),
+            };
+            return (same, 0);
+        }
+        let (start, end) = super::start_and_end(limit);
+        // Without a hole, all lines are in `start`.
+        let ends = if self.left_out == 0 {
+            &self.start
+        } else {
+            &self.end
+        };
+        let gone = self.start.len() + self.end.len() - start - end;
+        let message = Message {
+            start: kept(&self.start[..start]),
+            left_out: self.left_out + gone,
+            end: kept(&ends[ends.len() - end..]),
+        };
+        (message, gone)
+    }
+
+    fn characters_cut(&self) -> usize {
+        self.start
+            .iter()
+            .chain(&self.end)
+            .map(|line| line.more)
+            .sum()
+    }
+}

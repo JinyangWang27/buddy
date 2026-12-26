@@ -28,12 +28,14 @@ mod pet;
 mod program;
 mod progression;
 mod rex;
+mod run;
 mod species;
 mod sprite;
 mod stdio;
 mod store;
 mod strip;
 mod sync;
+mod test_failures;
 mod transport;
 mod watch;
 mod witness;
@@ -127,6 +129,15 @@ enum Command {
     /// Print how many sessions wait for you, have finished and work, in one line for a status line. Fails if
     /// the folder of the event logs cannot be read.
     Line,
+    /// Run a skill on what comes in through a pipe. Exits with 1 if that is bad news, such as a failed test, and
+    /// with 2 if the skill does not understand it.
+    Run {
+        #[arg(value_name = "SKILL", value_enum)]
+        skill: run::Skill,
+        /// Print one JSON object instead.
+        #[arg(long)]
+        json: bool,
+    },
     /// Print the name this device is shown under, or set it. Other devices will see it.
     DeviceName {
         /// 1 to 32 characters. Without it, the current name is printed.
@@ -277,6 +288,17 @@ fn finish(command: &str, result: io::Result<()>) {
     }
 }
 
+/// Runs a skill. Exit code 1 is about the input, so a fault of the skill itself has 2, as wrong arguments do.
+fn run(skill: run::Skill, json: bool) {
+    match run::run(skill, json) {
+        Ok(is_good) => exit_unless(is_good),
+        Err(e) => {
+            let _ = writeln!(io::stderr(), "buddy run: {e}");
+            process::exit(2);
+        }
+    }
+}
+
 fn main() {
     match Cli::parse().command {
         Command::Watch { wish, strip } => {
@@ -297,6 +319,7 @@ fn main() {
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),
+        Command::Run { skill, json } => run(skill, json),
         Command::DeviceName { name } => finish("device-name", device_name(name)),
         Command::Sync { action } => finish("sync", sync(action)),
         Command::Strip { action } => finish("strip", strip(action)),

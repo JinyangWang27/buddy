@@ -1,0 +1,58 @@
+   Compiling two v0.1.0 (/work/pair/two)
+   Compiling one v0.1.0 (/work/pair/one)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/debug/build/one/db6d7330dcfef72d/out/one-db6d7330dcfef72d)
+
+running 1 test
+test works ... FAILED
+
+failures:
+
+---- works stdout ----
+
+thread 'works' (26508421) panicked at one/src/lib.rs:3:5:
+one
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    works
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p one --lib`
+     Running unittests src/lib.rs (target/debug/build/two/085c6fd70ca12a8c/out/two-085c6fd70ca12a8c)
+
+running 1 test
+test works ... FAILED
+
+failures:
+
+---- works stdout ----
+
+thread 'works' (26508610) panicked at two/src/lib.rs:3:5:
+two
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    works
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p two --lib`
+   Doc-tests one
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests two
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 2 targets failed:
+    `-p one --lib`
+    `-p two --lib`

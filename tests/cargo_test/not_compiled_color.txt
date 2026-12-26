@@ -1,0 +1,42 @@
+[1m[92m   Compiling[0m broken v0.1.0 (/work/broken)
+[1m[91merror[E0277][0m[1m: cannot multiply `u32` by `&str`[0m
+ [1m[94m--> [0msrc/lib.rs:2:12
+  [1m[94m|[0m
+[1m[94m2[0m [1m[94m|[0m     apples * "3"
+  [1m[94m|[0m            [1m[91m^[0m [1m[91mno implementation for `u32 * &str`[0m
+  [1m[94m|[0m
+  [1m[94m= [0m[1mhelp[0m: the trait `Mul<&str>` is not implemented for `u32`
+  [1m[94m= [0m[1mhelp[0m: the following other types implement trait `Mul<Rhs>`:
+            `&u32` implements `Mul<u32>`
+            `&u32` implements `Mul`
+            `u32` implements `Mul<&u32>`
+            `u32` implements `Mul<Duration>`
+            `u32` implements `Mul`
+
+[1m[91merror[E0425][0m[1m: cannot find function `label` in this scope[0m
+ [1m[94m--> [0msrc/lib.rs:6:5
+  [1m[94m|[0m
+[1m[94m6[0m [1m[94m|[0m     label()
+  [1m[94m|[0m     [1m[91m^^^^^[0m [1m[91mnot found in this scope[0m
+
+[1m[91merror[E0308][0m[1m: mismatched types[0m
+  [1m[94m--> [0msrc/lib.rs:10:5
+   [1m[94m|[0m
+[1m[94m 9[0m [1m[94m|[0m pub fn kind() -> &'static str {
+   [1m[94m|[0m                  [1m[94m------------[0m [1m[94mexpected `&'static str` because of return type[0m
+[1m[94m10[0m [1m[94m|[0m     7
+   [1m[94m|[0m     [1m[91m^[0m [1m[91mexpected `&str`, found integer[0m
+
+[1m[91merror[E0308][0m[1m: mismatched types[0m
+  [1m[94m--> [0msrc/lib.rs:14:5
+   [1m[94m|[0m
+[1m[94m13[0m [1m[94m|[0m pub fn count() -> u32 {
+   [1m[94m|[0m                   [1m[94m---[0m [1m[94mexpected `u32` because of return type[0m
+[1m[94m14[0m [1m[94m|[0m     "seven"
+   [1m[94m|[0m     [1m[91m^^^^^^^[0m [1m[91mexpected `u32`, found `&str`[0m
+
+[1mSome errors have detailed explanations: E0277, E0308, E0425.[0m
+[1mFor more information about an error, try `rustc --explain E0277`.[0m
+[1m[91merror[0m: could not compile `broken` (lib) due to 4 previous errors
+[1m[33mwarning[0m: build failed, waiting for other jobs to finish...
+[1m[91merror[0m: could not compile `broken` (lib test) due to 4 previous errors

@@ -1,0 +1,10 @@
+   Compiling script v0.1.0 (/work/script)
+error: failed to run custom build command for `script v0.1.0 (/work/script)`
+
+Caused by:
+  process didn't exit successfully: `/work/script/target/debug/build/script/6209e79671715370/out/build_script_build` (exit status: 101)
+  --- stderr
+
+  thread 'main' (26512259) panicked at build.rs:2:5:
+  no compiler for you
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

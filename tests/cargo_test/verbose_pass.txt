@@ -1,0 +1,30 @@
+   Compiling calm v0.1.0 (/work/calm)
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name calm --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=78272470a37648e1 -C extra-filename=-a709b57a1bd5e0b8 --out-dir /work/calm/target/debug/build/calm/a709b57a1bd5e0b8/out -C incremental=/work/calm/target/debug/incremental --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name calm --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=50da02fdd0bb5abc -C extra-filename=-8cd3c161355e6b1b --out-dir /work/calm/target/debug/build/calm/8cd3c161355e6b1b/out -C incremental=/work/calm/target/debug/incremental --force-warn=unused_crate_dependencies`
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc --crate-name sums --edition=2024 tests/sums.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 -C split-debuginfo=unpacked --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=91c9bd18c77e0b9c -C extra-filename=-baea0d8a796e284a --out-dir /work/calm/target/debug/build/calm/baea0d8a796e284a/out -C incremental=/work/calm/target/debug/incremental --extern calm=/work/calm/target/debug/build/calm/a709b57a1bd5e0b8/out/libcalm-a709b57a1bd5e0b8.rlib --force-warn=unused_crate_dependencies`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running `/work/calm/target/debug/build/calm/8cd3c161355e6b1b/out/calm-8cd3c161355e6b1b`
+
+running 2 tests
+test tests::weighs ... ignored, needs a scale
+test tests::adds ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running `/work/calm/target/debug/build/calm/baea0d8a796e284a/out/sums-baea0d8a796e284a`
+
+running 2 tests
+test zero ... ok
+test large ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests calm
+     Running `/home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustdoc --edition=2024 --crate-type lib --color never --crate-name calm --test src/lib.rs --test-run-directory /work/calm --extern calm=/work/calm/target/debug/build/calm/a709b57a1bd5e0b8/out/libcalm-a709b57a1bd5e0b8.rlib -C embed-bitcode=no --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' --error-format human`
+
+running 1 test
+test src/lib.rs - add (line 3) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.38s; merged doctests compilation took 0.10s

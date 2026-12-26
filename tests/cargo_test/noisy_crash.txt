@@ -1,0 +1,12 @@
+   Compiling noisy v0.1.0 (/work/noisy)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/build/noisy/e7d5435d56483670/out/noisy-e7d5435d56483670)
+
+running 4 tests
+test tests::c_is_fine ... ok
+test tests::d_is_fine ... ok
+noise test tests::a_is_wrong ... FAILED
+error: test failed, to rerun pass `--lib`
+
+Caused by:
+  process didn't exit successfully: `/work/noisy/target/debug/build/noisy/e7d5435d56483670/out/noisy-e7d5435d56483670` (signal: 6, SIGABRT: process abort signal)

@@ -1,0 +1,162 @@
+   Compiling shop v0.1.0 (/work/shop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (target/debug/build/shop/69f47ab5f7730117/out/shop-69f47ab5f7730117)
+
+running 10 tests
+test tests::later ... ignored
+test tests::free_when_empty ... ok
+test tests::reads_a_number ... FAILED
+test tests::refuses_none - should panic ... FAILED
+test tests::is_cheap ... FAILED
+test tests::explodes ... FAILED
+test tests::many_lines ... FAILED
+test tests::two_apples ... FAILED
+test tests::refuses_many - should panic ... FAILED
+test tests::in_a_thread ... FAILED
+
+failures:
+
+---- tests::reads_a_number stdout ----
+Error: ParseIntError { kind: InvalidDigit }
+
+---- tests::refuses_none stdout ----
+note: test did not panic as expected at src/lib.rs:51:8
+---- tests::is_cheap stdout ----
+
+thread 'tests::is_cheap' (26499720) panicked at src/lib.rs:41:9:
+assertion failed: price(100) < 100
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::explodes stdout ----
+
+thread 'tests::explodes' (26499717) panicked at src/lib.rs:46:9:
+no more apples
+please wait
+
+---- tests::many_lines stdout ----
+
+thread 'tests::many_lines' (26499721) panicked at src/lib.rs:36:9:
+assertion `left == right` failed
+  left: "one\ntwo\n"
+ right: "one\nthree\n"
+
+---- tests::two_apples stdout ----
+weighing two apples
+the scale is old
+
+thread 'tests::two_apples' (26499726) panicked at src/lib.rs:31:9:
+assertion `left == right` failed: with tax
+  left: 6
+ right: 7
+
+---- tests::refuses_many stdout ----
+
+thread 'tests::refuses_many' (26499723) panicked at src/lib.rs:58:9:
+too few
+note: panic did not contain expected string
+      panic message: "too few"
+ expected substring: "too many"
+---- tests::in_a_thread stdout ----
+
+thread 'cashier' (26499724) panicked at src/lib.rs:71:38:
+the till is stuck
+
+thread 'tests::in_a_thread' (26499719) panicked at src/lib.rs:72:23:
+called `Result::unwrap()` on an `Err` value: Any { .. }
+
+
+failures:
+    tests::explodes
+    tests::in_a_thread
+    tests::is_cheap
+    tests::many_lines
+    tests::reads_a_number
+    tests::refuses_many
+    tests::refuses_none
+    tests::two_apples
+
+test result: FAILED. 1 passed; 8 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
+     Running tests/cart.rs (target/debug/build/shop/805f0aa0dfa48a22/out/cart-805f0aa0dfa48a22)
+
+running 2 tests
+test checkout::pays ... ok
+test checkout::two_apples ... FAILED
+
+failures:
+
+---- checkout::two_apples stdout ----
+
+thread 'checkout::two_apples' (26499885) panicked at tests/cart.rs:4:9:
+assertion `left != right` failed
+  left: 6
+ right: 6
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    checkout::two_apples
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test cart`
+     Running tests/door.rs (target/debug/build/shop/ed8a98f0815b82f3/out/door-ed8a98f0815b82f3)
+
+running 1 test
+test opens ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shop
+
+running 3 tests
+test src/lib.rs - price (line 7) ... FAILED
+test src/lib.rs - price (line 11) ... ok
+test src/lib.rs - price (line 3) ... FAILED
+
+failures:
+
+---- src/lib.rs - price (line 7) stdout ----
+error[E0308]: mismatched types
+ --> src/lib.rs:9:21
+  |
+9 | let price: String = shop::price(2);
+  |            ------   ^^^^^^^^^^^^^^ expected `String`, found `u32`
+  |            |
+  |            expected due to this
+  |
+help: try using a conversion method
+  |
+9 | let price: String = shop::price(2).to_string();
+  |                                   ++++++++++++
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0308`.
+Couldn't compile the test.
+---- src/lib.rs - price (line 3) stdout ----
+Test executable failed (exit status: 101).
+
+stderr:
+
+thread 'main' (26500219) panicked at src/lib.rs:5:1:
+assertion `left == right` failed
+  left: 6
+ right: 7
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+
+failures:
+    src/lib.rs - price (line 3)
+    src/lib.rs - price (line 7)
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+all doctests ran in 0.72s; merged doctests compilation took 0.03s
+error: doctest failed, to rerun pass `--doc`
+error: 3 targets failed:
+    `--lib`
+    `--test cart`
+    `--doc`

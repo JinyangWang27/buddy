@@ -1,0 +1,5 @@
+1 passed, 0 failed, 0 ignored in 2 test binaries, 1 crashed
+In unittests src/main.rs (twins), rerun with --bin twins:
+CRASHED it ended without a summary
+    2 tests without a result
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

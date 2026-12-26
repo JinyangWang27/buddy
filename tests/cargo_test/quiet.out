@@ -1,0 +1,69 @@
+4 passed, 11 failed, 1 ignored in 4 test binaries
+All that failed:
+In the binary of --lib:
+  tests::explodes
+  tests::in_a_thread
+  tests::is_cheap
+  tests::many_lines
+  tests::reads_a_number
+  tests::refuses_many
+  tests::refuses_none
+  tests::two_apples
+In the binary of --test cart:
+  checkout::two_apples
+In the binary of --doc:
+  src/lib.rs - price (line 3)
+  src/lib.rs - price (line 7)
+In the binary of --lib:
+FAILED tests::explodes at src/lib.rs:46:9
+    no more apples
+    please wait
+FAILED tests::in_a_thread at src/lib.rs:71:38 in thread cashier
+    the till is stuck
+  then at src/lib.rs:72:23
+    called `Result::unwrap()` on an `Err` value: Any { .. }
+FAILED tests::is_cheap at src/lib.rs:41:9
+    assertion failed: price(100) < 100
+FAILED tests::many_lines at src/lib.rs:36:9
+    assertion `left == right` failed
+      left: "one\ntwo\n"
+     right: "one\nthree\n"
+FAILED tests::reads_a_number
+    Error: ParseIntError { kind: InvalidDigit }
+FAILED tests::refuses_many at src/lib.rs:58:9
+    too few
+    note: panic did not contain expected string
+          panic message: "too few"
+     expected substring: "too many"
+FAILED tests::refuses_none at src/lib.rs:51:8
+    test did not panic as expected
+FAILED tests::two_apples at src/lib.rs:31:9
+    assertion `left == right` failed: with tax
+      left: 6
+     right: 7
+  output:
+    weighing two apples
+    the scale is old
+In the binary of --test cart:
+FAILED checkout::two_apples at tests/cart.rs:4:9
+    assertion `left != right` failed
+      left: 6
+     right: 6
+In the binary of --doc:
+FAILED src/lib.rs - price (line 3) at src/lib.rs:5:1
+    assertion `left == right` failed
+      left: 6
+     right: 7
+FAILED src/lib.rs - price (line 7) at src/lib.rs:9:21
+    error[E0308]: mismatched types
+  output:
+      |
+    9 | let price: String = shop::price(2);
+      |            ------   ^^^^^^^^^^^^^^ expected `String`, found `u32`
+      |            |
+      |            expected due to this
+      |
+    help: try using a conversion method
+      |
+    9 | let price: String = shop::price(2).to_string();
+      |                                   ++++++++++++

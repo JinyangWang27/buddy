@@ -1,0 +1,43 @@
+   Compiling bundle v0.1.0 (/work/bundle)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/build/bundle/9591f0fcaf52fc98/out/bundle-9591f0fcaf52fc98)
+
+running 1 test
+test is_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests bundle
+
+running 2 tests
+test src/lib.rs - one (line 7) ... ok
+test src/lib.rs - one (line 3) ... FAILED
+
+failures:
+
+---- src/lib.rs - one (line 3) stdout ----
+Test executable failed (exit status: 101).
+
+stderr:
+
+thread 'main' (26510174) panicked at /tmp/rustdoctestZOLFS0/doctest_bundle_2024.rs:6:1:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+
+failures:
+    src/lib.rs - one (line 3)
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test src/lib.rs - one (line 11) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+all doctests ran in 0.85s; merged doctests compilation took 0.10s
+error: doctest failed, to rerun pass `--doc`

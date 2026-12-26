@@ -1,0 +1,19 @@
+   Compiling slow v0.1.0 (/work/slow)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/debug/build/slow/d0d677cdc5a9d846/out/slow-d0d677cdc5a9d846)
+
+running 3 tests
+test hurries ... ok
+test waits has been running for over 60 seconds
+test waits_and_panics has been running for over 60 seconds
+test waits_and_panics - should panic ... ok
+test waits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 62.01s
+
+   Doc-tests slow
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

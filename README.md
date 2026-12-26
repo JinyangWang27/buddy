@@ -102,6 +102,7 @@ For a Codex session, the pane is usually that of [the one Codex in its folder](d
 | `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. |
 | `buddy status`, `buddy level` | Who your Buddy is and [how it earns XP](docs/progression.md) |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
+| `cargo test 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy sync`, `buddy strip` | See [sync](#sync-between-devices) and [the strip](#a-strip-beside-your-sessions) |
@@ -147,7 +148,7 @@ Keep the repository private. A copy of the event log goes there: what each sessi
 
 ## What comes next
 
-Planned are skills that do work for your agent, and mastery of them. None of this exists yet, see the [roadmap](docs/roadmap.md).
+Planned are more skills that your Buddy learns one by one, and mastery of them. None of this exists yet, see the [roadmap](docs/roadmap.md).
 
 ## Documentation
 

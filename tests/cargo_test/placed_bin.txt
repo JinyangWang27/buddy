@@ -1,0 +1,6 @@
+   Compiling placed v0.1.0 (/work/placed)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running tests/bin/foo.rs (target/debug/build/placed/718e89e78559eb9f/out/foo-718e89e78559eb9f)
+
+running 1 test
+error: test failed, to rerun pass `--test foo`
