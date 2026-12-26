@@ -1,5 +1,14 @@
 1 passed, 8 failed, 1 ignored in 1 test binary
+All that failed:
 In unittests src/lib.rs (shop), rerun with --lib:
+  tests::explodes
+  tests::in_a_thread
+  tests::is_cheap
+  tests::many_lines
+  tests::reads_a_number
+  tests::refuses_many
+  tests::refuses_none
+  tests::two_apples
 FAILED tests::explodes at src/lib.rs:46:9
     no more apples
     please wait
@@ -30,4 +39,5 @@ FAILED tests::two_apples at src/lib.rs:31:9
       left: 6
      right: 7
   left out: 17 lines
-Cargo stopped at the first binary that failed, so others may not have run
+To see all of a test, run it without the pipe, as with: cargo test --lib -- --exact tests::explodes
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

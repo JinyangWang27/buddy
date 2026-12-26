@@ -1,4 +1,19 @@
 4 passed, 11 failed, 1 ignored in 4 test binaries
+All that failed:
+In the binary of --lib:
+  tests::explodes
+  tests::in_a_thread
+  tests::is_cheap
+  tests::many_lines
+  tests::reads_a_number
+  tests::refuses_many
+  tests::refuses_none
+  tests::two_apples
+In the binary of --test cart:
+  checkout::two_apples
+In the binary of --doc:
+  src/lib.rs - price (line 3)
+  src/lib.rs - price (line 7)
 In the binary of --lib:
 FAILED tests::explodes at src/lib.rs:46:9
     no more apples

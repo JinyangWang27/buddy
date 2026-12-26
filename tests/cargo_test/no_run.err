@@ -1,1 +1,1 @@
-buddy run: these tests were only built, as with `--no-run`, and none of them ran. If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe
+buddy run: these tests were only built, as with `--no-run`, and none of them ran. If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe. Or run the tests once more without the pipe, and read the exit code of that command

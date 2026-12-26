@@ -1,30 +1,43 @@
 0 passed, 6 failed, 0 ignored, 6 filtered out in 6 test binaries and the doctests of 1 crate
+All that failed:
 In unittests code/placed.rs (placed), rerun with --lib:
+  is_wrong
+In unittests tests/tool.rs (tool), rerun with --bin tool:
+  is_wrong
+In tests/bin/foo.rs (foo), rerun with --test foo:
+  is_wrong
+In benches/speed.rs (speed), rerun with --test speed:
+  is_wrong
+In tests/slow.rs (slow), rerun with --bench slow:
+  is_wrong
+In unittests src/bin/demo.rs (demo), rerun with --example demo:
+  is_wrong
+In unittests code/placed.rs (placed):
 FAILED is_wrong at code/placed.rs:3:5
     assertion `left == right` failed
       left: 1
      right: 2
-In unittests tests/tool.rs (tool), rerun with --bin tool:
+In unittests tests/tool.rs (tool):
 FAILED is_wrong at tests/tool.rs:5:5
     assertion `left == right` failed
       left: 1
      right: 2
-In tests/bin/foo.rs (foo), rerun with --test foo:
+In tests/bin/foo.rs (foo):
 FAILED is_wrong at tests/bin/foo.rs:3:5
     assertion `left == right` failed
       left: 1
      right: 2
-In benches/speed.rs (speed), rerun with --test speed:
+In benches/speed.rs (speed):
 FAILED is_wrong at benches/speed.rs:3:5
     assertion `left == right` failed
       left: 1
      right: 2
-In tests/slow.rs (slow), rerun with --bench slow:
+In tests/slow.rs (slow):
 FAILED is_wrong at tests/slow.rs:3:5
     assertion `left == right` failed
       left: 1
      right: 2
-In unittests src/bin/demo.rs (demo), rerun with --example demo:
+In unittests src/bin/demo.rs (demo):
 FAILED is_wrong at src/bin/demo.rs:5:5
     assertion `left == right` failed
       left: 1

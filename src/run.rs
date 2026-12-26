@@ -15,7 +15,7 @@ const LARGEST_INPUT: u64 = 8 * 1024 * 1024;
 /// The bundled skills.
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Skill {
-    /// Pick the failures out of the output of `cargo test`: `cargo test 2>&1 | buddy run test-failures`
+    /// Pick the failures out of the output of `cargo test`: `cargo test --no-fail-fast 2>&1 | buddy run test-failures`
     TestFailures,
 }
 
@@ -39,8 +39,7 @@ pub fn run(skill: Skill, json: bool) -> io::Result<bool> {
 fn input() -> io::Result<Vec<u8>> {
     let stdin = io::stdin();
     if stdin.is_terminal() {
-        let text =
-            "it reads its input from a pipe, as in `cargo test 2>&1 | buddy run test-failures`";
+        let text = "it reads its input from a pipe, as in `cargo test --no-fail-fast 2>&1 | buddy run test-failures`";
         return Err(io::Error::other(text));
     }
     let mut input = Vec::new();

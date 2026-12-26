@@ -8,4 +8,5 @@ FAILED tests::two_apples at src/lib.rs:31:9
     weighing two apples
     the scale is old
   left out: 17 lines
-Cargo stopped at the first binary that failed, so others may not have run
+To see all of a test, run it without the pipe, as with: cargo test --lib -- --exact tests::two_apples
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

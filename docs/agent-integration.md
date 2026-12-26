@@ -244,14 +244,14 @@ By [its manual](https://man.openbsd.org/tmux.1), tmux shows 40 columns there unl
 
 ```sh
 set -o pipefail
-cargo test 2>&1 | buddy run test-failures
+cargo test --no-fail-fast 2>&1 | buddy run test-failures
 ```
 
 - **`set -o pipefail`** makes bash and zsh report a failure of cargo too. Without it, the shell only sees the exit code of Buddy.
 - Keep `2>&1`. Cargo writes compiler errors, the names of the test binaries and its own word that a target failed to stderr. Without them, a run without failures gets no answer. The same holds with `-q`, `--show-output` or `--nocapture`.
-- `cargo test --no-fail-fast` shows the failures of all binaries, and not only of the first one that has any.
+- **`--no-fail-fast`** shows the failures of all binaries at once. Without it, cargo stops at the first one that has any, and the answer says so.
 - The exit code is 0 if nothing failed, 1 if something failed or did not compile, and 2 if there is no answer, for example because the output was cut off or holds a line that a good run does not have.
-- **On exit code 2**, stderr says why there is no answer. `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe, is the exit code of cargo and tells whether the tests passed, if only one cargo ran in the pipe. Give each `cargo test` a pipe of its own, because of several only the last one counts. `pipefail` alone shows 2 for a good and for a failed run then. Run the tests again without the pipe only to see what failed.
+- **On exit code 2**, stderr says why there is no answer. `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe, is the exit code of cargo and tells whether the tests passed, if only one cargo ran in the pipe. Give each `cargo test` a pipe of its own, because of several only the last one counts. `pipefail` alone shows 2 for a good and for a failed run then. If a command may not read these variables, as in a trial with Claude Code, run the tests once more without the pipe and read the exit code of that command.
 - `--json` gives the same for a program.
 - **What is left out is gone**, because Buddy keeps nothing. Run the test again without the pipe to see all it printed.
 - It works without hooks, without a Buddy and in any directory. No agent is told about it. If yours should use it, say so in its instructions.

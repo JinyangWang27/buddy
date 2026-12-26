@@ -1,5 +1,20 @@
 4 passed, 11 failed, 1 ignored in 3 test binaries and the doctests of 1 crate
+All that failed:
 In shop, rerun with --lib:
+  tests::explodes
+  tests::in_a_thread
+  tests::is_cheap
+  tests::many_lines
+  tests::reads_a_number
+  tests::refuses_many
+  tests::refuses_none
+  tests::two_apples
+In cart, rerun with --test cart:
+  checkout::two_apples
+In doctests of shop, rerun with --doc:
+  src/lib.rs - price (line 3)
+  src/lib.rs - price (line 7)
+In shop:
 FAILED tests::explodes at src/lib.rs:46:9
     no more apples
     please wait
@@ -29,12 +44,12 @@ FAILED tests::two_apples at src/lib.rs:31:9
   output:
     weighing two apples
     the scale is old
-In cart, rerun with --test cart:
+In cart:
 FAILED checkout::two_apples at tests/cart.rs:4:9
     assertion `left != right` failed
       left: 6
      right: 6
-In doctests of shop, rerun with --doc:
+In doctests of shop:
 FAILED src/lib.rs - price (line 3) at src/lib.rs:5:1
     assertion `left == right` failed
       left: 6

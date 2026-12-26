@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 
+use super::answer::BUDGET;
 use super::gates::{Doubt, Why, begins_as_cargo, check, no_trace_of_failure, only_known_lines};
 use super::{Report, read};
 
@@ -1271,4 +1272,292 @@ fn no_run_that_contradicts_itself_is_told_as_passed() {
         }
         (tried, wrong)
     });
+}
+
+/// How much of a run found room in the text, counted from the text alone.
+#[derive(Default)]
+struct Room {
+    size: usize,
+    listed: usize,
+    in_full: usize,
+}
+
+/// The number in front of or between these words, in the only line that has them.
+fn number_in(text: &str, before: &str, after: &str) -> usize {
+    let mut numbers = text
+        .lines()
+        .filter_map(|line| line.strip_prefix(before)?.strip_suffix(after)?.parse().ok());
+    let number = numbers.next().unwrap_or(0);
+    assert!(numbers.next().is_none(), "{text}");
+    number
+}
+
+/// Compares the text with the report it is made from: it fits, no name is lost without a number, and what each
+/// failure does not show is counted exactly.
+fn check_text(report: &Report) -> Room {
+    let text = report.text();
+    assert!(text.len() <= BUDGET, "{} bytes:\n{text}", text.len());
+    let names: Vec<_> = report
+        .failures
+        .iter()
+        .map(|failure| &failure.name)
+        .collect();
+    let names: Vec<_> = names.into_iter().chain(&report.more_failures).collect();
+    let total = names.len() + report.failures_not_listed;
+    let not_listed = number_in(&text, "", " more failed and are not listed");
+    let listed = total - not_listed;
+    let lines: Vec<&str> = text.lines().collect();
+    let title = lines
+        .iter()
+        .position(|line| line.ends_with(" that failed:") && !line.starts_with(' '));
+    if let Some(title) = title {
+        let told: Vec<_> = lines[title + 1..]
+            .iter()
+            .filter(|line| !line.starts_with("In "))
+            .map_while(|line| line.strip_prefix("  "))
+            .collect();
+        let expected: Vec<_> = names[..listed]
+            .iter()
+            .map(|name| name.name.as_str())
+            .collect();
+        assert_eq!(told, expected, "{text}");
+    } else {
+        assert!(total <= 1 && listed == total, "{text}");
+    }
+
+    let starts = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with("FAILED "));
+    let starts: Vec<usize> = starts.map(|(at, _)| at).collect();
+    let mut is_all = listed == starts.len();
+    let mut failures = report.failures.iter();
+    for at in &starts {
+        // In the same order, but one with a long name can be missing in between.
+        let is_it = |name: &str| {
+            let rest = lines[*at]["FAILED ".len()..].strip_prefix(name);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(" at "))
+        };
+        let failure = failures.find(|failure| is_it(&failure.name.name)).unwrap();
+        let block = lines[at + 1..].iter().copied();
+        let block: Vec<_> = block
+            .take_while(|line| line.is_empty() || line.starts_with(' '))
+            .collect();
+        let held = failure.causes.iter().flat_map(|cause| {
+            let message = &cause.message;
+            message.start.iter().chain(&message.end)
+        });
+        let held: Vec<_> = held.chain(&failure.output).collect();
+        let mut rest = held.iter();
+        let (mut shown, mut characters, mut lines_out, mut characters_out) = (0, 0, 0, 0);
+        for line in block {
+            if let Some(cut) = line.strip_prefix("  left out: ") {
+                for part in cut.split(" and ") {
+                    let (n, what) = part.split_once(' ').unwrap();
+                    let n: usize = n.parse().unwrap();
+                    match what.trim_end_matches('s') {
+                        "line" => lines_out = n,
+                        "character" => characters_out = n,
+                        _ => panic!("{line}"),
+                    }
+                }
+                continue;
+            }
+            let is_own = line.starts_with("  then")
+                || line == "  output:"
+                || line == "    the binary crashed before it printed why"
+                || (line.starts_with("    … ") && line.ends_with(" left out here"));
+            if is_own {
+                continue;
+            }
+            // The next line held that begins like this one. Those before it were left out.
+            let said = line.strip_prefix("    ").unwrap_or(line);
+            let is_same = |held: &&&super::Cut| {
+                let whole = held.text.trim_end();
+                if held.more == 0 && said == whole {
+                    return true;
+                }
+                let Some((start, more)) = said.rsplit_once("… (") else {
+                    return false;
+                };
+                let more = more.strip_suffix(" more characters)");
+                let more = more.and_then(|n| n.parse::<usize>().ok());
+                let all = held.text.chars().count() + held.more;
+                held.text.starts_with(start) && more == Some(all - start.chars().count())
+            };
+            let found = rest.find(is_same);
+            let found = found.unwrap_or_else(|| panic!("{line:?} is not in its place:\n{text}"));
+            shown += 1;
+            if said != found.text.trim_end() || found.more > 0 {
+                let more = said.rsplit_once("… (").unwrap().1;
+                characters += more.split(' ').next().unwrap().parse::<usize>().unwrap();
+            }
+        }
+        assert_eq!(shown + lines_out, held.len() + failure.lines_cut, "{text}");
+        assert_eq!(characters, characters_out, "{text}");
+        is_all &= lines_out + characters_out == 0;
+    }
+    let by_name = number_in(&text, "", " of them only by name, without the reason");
+    let more = report.more_failures.len() + report.failures.len();
+    assert_eq!(starts.len() + by_name, listed.min(more), "{text}");
+    let has_command = text.contains("\nTo see all of a test, run it without the pipe");
+    assert_eq!(has_command, !is_all && listed > 0, "{text}");
+
+    let crashed = lines
+        .iter()
+        .filter(|line| line.starts_with("CRASHED "))
+        .count();
+    let more = number_in(&text, "", " more crashed and are not listed");
+    assert_eq!(
+        crashed + more,
+        report.crashed.len() + report.crashed_not_listed,
+        "{text}"
+    );
+    let errors = lines
+        .iter()
+        .filter(|line| line.starts_with("ERROR"))
+        .count();
+    let more = number_in(&text, "", " more errors not shown")
+        + number_in(&text, "", " more error not shown");
+    assert_eq!(
+        errors + more,
+        report.errors.len() + report.errors_not_listed,
+        "{text}"
+    );
+    Room {
+        size: text.len(),
+        listed,
+        in_full: starts.len(),
+    }
+}
+
+#[test]
+fn the_text_of_each_recorded_run_fits_and_counts_what_is_missing() {
+    let mut count = 0;
+    let mut largest = 0;
+    for (name, text) in fixtures(false) {
+        let Ok(report) = read(text.as_bytes()) else {
+            continue;
+        };
+        let room = check_text(&report);
+        assert_eq!(
+            room.listed,
+            usize::try_from(report.failed).unwrap(),
+            "{name}"
+        );
+        count += 1;
+        largest = largest.max(room.size);
+    }
+    println!("{count} answers, the largest with {largest} bytes");
+}
+
+/// A run in which `count` tests fail, and how many lines each of them printed. Over all counts, the sizes of the
+/// messages go through all from 1 to 200 lines.
+fn many_failures(count: usize, style: usize) -> (String, Vec<usize>) {
+    // Characters of a name, of a line of the message, and lines of other output.
+    let (name, width, printed, letter) = [
+        (15, 30, 0, "m"),
+        (15, 320, 15, "m"),
+        (45, 90, 4, "m"),
+        (120, 150, 12, "é"),
+        (400, 320, 30, "漢"),
+    ][style];
+    let name = |n: usize| format!("{:a<1$}", format!("t::{n:03}_"), name);
+    let names: Vec<_> = (0..count).map(name).collect();
+    let mut text = format!("\nrunning {count} tests\n");
+    for name in &names {
+        text += &format!("test {name} ... FAILED\n");
+    }
+    text += "\nfailures:\n\n";
+    let mut sizes = Vec::new();
+    for (n, name) in names.iter().enumerate() {
+        let lines = match n {
+            0 if count == 1 => 200,
+            // The report holds only the names of these.
+            super::IN_FULL.. => 1,
+            _ => (count * 7 + n * 67) % 200 + 1,
+        };
+        text += &format!("---- {name} stdout ----\n");
+        for line in 0..printed {
+            text += &format!("out {line} {}\n", letter.repeat(width));
+        }
+        text += &format!("thread '{name}' (1) panicked at src/lib.rs:{n}:1:\n");
+        for line in 0..lines {
+            text += &format!("line {line} {}\n", letter.repeat(width));
+        }
+        text += "\n";
+        sizes.push(printed + lines);
+    }
+    text += "\nfailures:\n";
+    for name in &names {
+        text += &format!("    {name}\n");
+    }
+    text += &format!(
+        "\ntest result: FAILED. 0 passed; {count} failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"
+    );
+    (text, sizes)
+}
+
+/// Every number of failures up to 300, alone and with crashes and errors of the compiler that need room too.
+#[test]
+fn the_text_of_any_number_of_failures_fits_and_counts_what_is_missing() {
+    let compiler: String = (0..30)
+        .map(|n| {
+            let message = "e".repeat(n * 20 + 1);
+            format!(
+                "error[E0308]: {message}\n --> src/{n}.rs:1:1\n  |\n1 | x\n  | ^ {message}\n\n\
+                 error: could not compile `{message}{n}` (lib) due to 1 previous error\n"
+            )
+        })
+        .collect();
+    let crash = "error: test failed, to rerun pass `-p some_crate_of_a_workspace --lib`\n";
+    let workers = thread::available_parallelism().map_or(4, usize::from);
+    let check = |worker: usize| {
+        let (mut runs, mut largest) = (0, 0);
+        for count in (1..=300).skip(worker).step_by(workers) {
+            for style in 0..5 {
+                let (run, sizes) = many_failures(count, style);
+                let whole = [run.clone(), format!("{compiler}{run}{}", crash.repeat(30))];
+                for (at, input) in whole.iter().enumerate() {
+                    let report = read(input.as_bytes()).unwrap_or_else(|e| panic!("{count}: {e}"));
+                    assert_eq!(report.failed, count as u64);
+                    for (failure, size) in report.failures.iter().zip(&sizes) {
+                        let message = &failure.causes[0].message;
+                        let held = message.start.len() + message.end.len() + failure.output.len();
+                        assert_eq!(held + failure.lines_cut, *size);
+                    }
+                    let room = check_text(&report);
+                    runs += 1;
+                    largest = largest.max(room.size);
+                    // Names of a usual length all have room, and the first failures are told with a reason.
+                    if style < 2 {
+                        assert_eq!(room.listed, count.min(220));
+                    }
+                    if style < 3 {
+                        assert!(room.listed >= count.min(100), "{count}: {}", room.listed);
+                    }
+                    if at == 0 {
+                        // All of them, unless their names or characters are unusually long.
+                        let least = if count <= 20 && style < 3 { count } else { 1 };
+                        assert!(room.in_full >= least, "{count} {style}: {}", room.in_full);
+                    }
+                }
+            }
+        }
+        (runs, largest)
+    };
+    let (mut runs, mut largest) = (0, 0);
+    thread::scope(|scope| {
+        let check = &check;
+        let all: Vec<_> = (0..workers)
+            .map(|n| scope.spawn(move || check(n)))
+            .collect();
+        for part in all {
+            let part = part.join().unwrap();
+            runs += part.0;
+            largest = largest.max(part.1);
+        }
+    });
+    assert_eq!(runs, 300 * 5 * 2);
+    println!("{runs} answers, the largest with {largest} bytes");
 }

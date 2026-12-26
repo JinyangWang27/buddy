@@ -4,4 +4,4 @@ FAILED checkout::two_apples at tests/cart.rs:4:9
     assertion `left != right` failed
       left: 6
      right: 6
-Cargo stopped at the first binary that failed, so others may not have run
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

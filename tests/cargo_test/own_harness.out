@@ -5,4 +5,4 @@ CRASHED it failed without a result
   last output:
     thread 'main' (26517137) panicked at tests/own.rs:2:5:
     this harness is its own
-Cargo stopped at the first binary that failed, so others may not have run
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

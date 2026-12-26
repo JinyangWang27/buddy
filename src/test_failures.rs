@@ -14,12 +14,14 @@ use std::fmt;
 use std::ops::Range;
 use std::rc::Rc;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::events::clean;
 
+mod answer;
 mod gates;
 
+use answer::share_of;
 use gates::{Doubt, Why};
 
 /// Failures, crashes, compiler errors and targets that did not compile, each told in full up to this many.
@@ -79,7 +81,7 @@ struct Failure {
     name: Name,
     causes: Vec<Cause>,
     /// The last lines of what else the test printed.
-    output: Vec<String>,
+    output: Vec<Cut>,
     /// The binary crashed before libtest printed anything about this test.
     reason_lost: bool,
     lines_cut: usize,
@@ -99,7 +101,7 @@ struct Cause {
     place: Option<String>,
     /// Only if it is not the thread of the test.
     thread: Option<String>,
-    message: String,
+    message: Message,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -112,16 +114,16 @@ struct Crash {
     /// How many tests have no result. `None` if the output does not tell.
     without_result: Option<u64>,
     /// The last lines before the end.
-    output: Vec<String>,
+    output: Vec<Cut>,
     lines_cut: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 struct CompileError {
     code: Option<String>,
-    message: String,
+    message: Message,
     /// What rustc wrote beside the place, or what the linker did not find.
-    label: Option<String>,
+    label: Option<Cut>,
     place: Option<String>,
 }
 
@@ -156,7 +158,7 @@ impl fmt::Display for Problem {
 const ONE_BY_ONE: &str = ". Run each `cargo test` in a pipe of its own. The exit code of a pipe with several tells only how the last one ended";
 
 /// Cargo knows how it ended, and the shell too, until the next command.
-pub const WAY_OUT: &str = ". If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe";
+pub const WAY_OUT: &str = ". If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe. Or run the tests once more without the pipe, and read the exit code of that command";
 
 const LISTED: &str = "these tests were only listed, as with `--list`, and none of them ran";
 const BUILT: &str = "these tests were only built, as with `--no-run`, and none of them ran";
@@ -184,18 +186,102 @@ fn cleaned(text: &str) -> String {
 
 /// The same within the limit of a line.
 fn shown(text: &str) -> String {
-    cut(text, &mut 0)
+    Cut::of(text).to_string()
 }
 
-fn cut(text: &str, characters_cut: &mut usize) -> String {
-    match text.char_indices().nth(LINE) {
-        None => cleaned(text),
-        Some((end, _)) => {
-            let more = text[end..].chars().count();
-            *characters_cut += more;
-            format!("{}… ({more} more characters)", cleaned(&text[..end]))
+/// The beginning of a line of the output, cleaned, and how many characters of it are missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+struct Cut {
+    text: String,
+    more: usize,
+}
+
+impl Cut {
+    fn of(line: &str) -> Self {
+        let end = line
+            .char_indices()
+            .nth(LINE)
+            .map_or(line.len(), |(at, _)| at);
+        Self {
+            text: cleaned(&line[..end]),
+            more: line[end..].chars().count(),
         }
     }
+
+    fn within(&self, limit: usize) -> Self {
+        let end = self.text.char_indices().nth(limit);
+        let end = end.map_or(self.text.len(), |(at, _)| at);
+        Self {
+            text: self.text[..end].to_owned(),
+            more: self.more + self.text[end..].chars().count(),
+        }
+    }
+}
+
+impl fmt::Display for Cut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.more {
+            0 => f.write_str(&self.text),
+            more => write!(f, "{}… ({more} more characters)", self.text),
+        }
+    }
+}
+
+impl Serialize for Cut {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+/// Lines of the output. If some are left out, they stood between `start` and `end`. Else all are in `start`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+struct Message {
+    start: Vec<Cut>,
+    left_out: usize,
+    end: Vec<Cut>,
+}
+
+impl Message {
+    /// At most `limit` lines, with the one that says how many are missing.
+    fn of(lines: &[&str], limit: usize) -> Self {
+        let kept = |lines: &[&str]| lines.iter().map(|line| Cut::of(line)).collect();
+        if lines.len() <= limit {
+            return Self {
+                start: kept(lines),
+                ..Self::default()
+            };
+        }
+        let (start, end) = start_and_end(limit);
+        Self {
+            start: kept(&lines[..start]),
+            left_out: lines.len() - start - end,
+            end: kept(&lines[lines.len() - end..]),
+        }
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let hole = (self.left_out > 0)
+            .then(|| format!("… {} left out here", counted(self.left_out, "line")));
+        let start = self.start.iter().map(Cut::to_string);
+        start
+            .chain(hole)
+            .chain(self.end.iter().map(Cut::to_string))
+            .collect()
+    }
+}
+
+impl Serialize for Message {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.lines().join("\n"))
+    }
+}
+
+/// How many lines stay at the start and at the end of a message that is longer than `limit`. One more says what
+/// is missing. The first line says what went wrong, and `left` and `right` stand at the end.
+fn start_and_end(limit: usize) -> (usize, usize) {
+    let kept = limit.saturating_sub(1).max(1);
+    let end = 3.min(kept - (kept / 2).max(1));
+    (kept - end, end)
 }
 
 /// Takes out the colors that cargo, rustc and libtest use. Any other escape sequence stays, and is cleaned
@@ -1151,7 +1237,7 @@ impl<'a> Parser<'a> {
                         .filter(|line| !line.is_empty() && !is_advice(line)),
                 );
             }
-            let (message, _) = within(&message, MESSAGE_LINES, &mut 0);
+            let message = Message::of(&message, MESSAGE_LINES);
             self.errors.push(CompileError {
                 code: None,
                 message,
@@ -1626,11 +1712,11 @@ fn compile_error(lines: &[&str]) -> Option<CompileError> {
     }
     Some(CompileError {
         code: code.map(shown),
-        message: shown(message),
+        message: Message::of(&[message], 1),
         label: if message.starts_with("linking with ") {
             not_found(lines)
         } else {
-            label_below(lines).map(shown)
+            label_below(lines).map(Cut::of)
         },
         place: place_below(lines).map(shown),
     })
@@ -1663,7 +1749,7 @@ fn label_below<'a>(lines: &[&'a str]) -> Option<&'a str> {
 }
 
 /// What a linker did not find: symbols in the words of ld on macOS, GNU ld and lld, or else a library.
-fn not_found(lines: &[&str]) -> Option<String> {
+fn not_found(lines: &[&str]) -> Option<Cut> {
     let symbols = block(lines).filter_map(|line| {
         if let Some(symbol) = line.trim().strip_suffix("\", referenced from:") {
             return symbol.strip_prefix('"');
@@ -1681,14 +1767,16 @@ fn not_found(lines: &[&str]) -> Option<String> {
                     .iter()
                     .any(|text| line.contains(text))
         };
-        return block(lines).find(is_library).map(|line| shown(line.trim()));
+        return block(lines)
+            .find(is_library)
+            .map(|line| Cut::of(line.trim()));
     }
     let names: Vec<_> = symbols.iter().take(CAUSES).copied().collect();
     let more = match symbols.len() - names.len() {
         0 => String::new(),
         more => format!(" and {more} more"),
     };
-    Some(format!("undefined: {}{more}", shown(&names.join(", "))))
+    Some(Cut::of(&format!("undefined: {}{more}", names.join(", "))))
 }
 
 /// The thread in the line that Rust writes when a stack is full. libtest gives the name of a test to its thread.
@@ -1699,11 +1787,14 @@ fn overflowed(line: &str) -> Option<&str> {
 }
 
 /// The last of these lines without the empty ones, and how many come before them.
-fn last_lines<'a>(lines: impl Iterator<Item = &'a str>) -> (Vec<String>, usize) {
+fn last_lines<'a>(lines: impl Iterator<Item = &'a str>) -> (Vec<Cut>, usize) {
     let lines = lines.filter(|line| !line.trim().is_empty() && !is_advice(line));
     let lines: Vec<_> = lines.collect();
     let from = lines.len().saturating_sub(OUTPUT_LINES);
-    (lines[from..].iter().map(|line| shown(line)).collect(), from)
+    (
+        lines[from..].iter().map(|line| Cut::of(line)).collect(),
+        from,
+    )
 }
 
 /// The hint that libtest gives with the first panic of a process.
@@ -1723,6 +1814,24 @@ fn panic_of(line: &str) -> Option<(&str, &str)> {
         _ => thread,
     };
     Some((thread.strip_suffix('\'')?, place))
+}
+
+/// Whether this place is in the file into which rustdoc puts the doctests of an edition together, such as
+/// `/tmp/rustdoctestZOLFS0/doctest_bundle_2024.rs:6:1`. The file is gone when they have run.
+fn is_bundle(place: &str) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let mut parts = place.rsplitn(3, ':');
+    let is_place = parts.by_ref().take(2).all(is_number);
+    let mut folders = parts.next().unwrap_or_default().rsplit(['/', '\\']);
+    let edition = folders
+        .next()
+        .and_then(|file| file.strip_prefix("doctest_bundle_")?.strip_suffix(".rs"));
+    let is_temporary = |folder: &str| folder.starts_with("rustdoctest");
+    // It is in a folder of the system, and never right at the start of a path.
+    is_place
+        && edition.is_some_and(is_number)
+        && folders.next().is_some_and(is_temporary)
+        && folders.next().is_some()
 }
 
 /// One thing that went wrong, with all of its lines.
@@ -1805,8 +1914,7 @@ impl<'a> Parts<'a> {
                 parts.skipped += 1;
             } else if let Some((thread, place)) = panic_of(line) {
                 let is_own = thread == name || (is_doctest && thread == "main");
-                // The doctests of edition 2024 are put into a file that is gone when they have run.
-                let is_kept = !place.contains("doctest_bundle_");
+                let is_kept = !(is_doctest && is_bundle(place));
                 parts.causes.push(Block {
                     place: is_kept.then_some(place),
                     thread: (!is_own).then_some(thread),
@@ -1875,7 +1983,6 @@ impl<'a> Parts<'a> {
     }
 
     fn within_limits(mut self, name: &str) -> Failure {
-        let mut characters_cut = 0;
         let mut lines_cut = self.skipped;
         if self.causes.len() > CAUSES {
             // The first ones say how it began, and the last one ended the test.
@@ -1888,15 +1995,10 @@ impl<'a> Parts<'a> {
         let count = self.causes.len();
         let mut causes = Vec::new();
         for (i, cause) in self.causes.iter().enumerate() {
-            // Every cause that follows gets room for a few lines.
-            let reserved = 4 * (count - 1 - i);
-            let (message, cut) = within(
-                trimmed(&cause.message),
-                left - reserved,
-                &mut characters_cut,
-            );
-            left -= message.lines().count().min(left - reserved);
-            lines_cut += cut;
+            let limit = share_of(left, MESSAGE_LINES, count, i);
+            let message = Message::of(trimmed(&cause.message), limit);
+            left = left.saturating_sub(message.lines().len());
+            lines_cut += message.left_out;
             causes.push(Cause {
                 place: cause.place.map(shown),
                 thread: cause.thread.map(shown),
@@ -1906,6 +2008,10 @@ impl<'a> Parts<'a> {
         let output = trimmed(&self.output);
         let from = output.len().saturating_sub(OUTPUT_LINES);
         lines_cut += from;
+        let output: Vec<_> = output[from..].iter().map(|line| Cut::of(line)).collect();
+        let messages = causes.iter().map(|cause| &cause.message);
+        let messages = messages.flat_map(|message| message.start.iter().chain(&message.end));
+        let characters_cut = messages.chain(&output).map(|line| line.more).sum();
         Failure {
             name: Name {
                 name: shown(name),
@@ -1913,10 +2019,7 @@ impl<'a> Parts<'a> {
                 rerun: None,
             },
             causes,
-            output: output[from..]
-                .iter()
-                .map(|line| cut(line, &mut characters_cut))
-                .collect(),
+            output,
             reason_lost: false,
             lines_cut,
             characters_cut,
@@ -1933,235 +2036,10 @@ fn trimmed<'a, 'b>(lines: &'b [&'a str]) -> &'b [&'a str] {
     &lines[from..=to]
 }
 
-/// Joins lines, at most `limit` of them, and tells how many were left out. The end stays, because `left` and
-/// `right` stand there.
-fn within(lines: &[&str], limit: usize, characters_cut: &mut usize) -> (String, usize) {
-    let mut keep = |lines: &[&str]| -> Vec<String> {
-        lines.iter().map(|line| cut(line, characters_cut)).collect()
-    };
-    if lines.len() <= limit {
-        return (keep(lines).join("\n"), 0);
-    }
-    let end = 3.min(limit.saturating_sub(1));
-    // One line says what is missing.
-    let start = (limit - end).saturating_sub(1);
-    let more = lines.len() - start - end;
-    let mut kept = keep(&lines[..start]);
-    kept.push(format!("… {} left out here", counted(more, "line")));
-    kept.extend(keep(&lines[lines.len() - end..]));
-    (kept.join("\n"), more)
-}
-
 impl Report {
     /// Whether the tests ran and none failed.
     pub fn is_good(&self) -> bool {
         self.result == Outcome::Passed
-    }
-
-    /// The report for a person or an agent. Text from the input is never at the start of a line, so it cannot
-    /// pass for a line of this report.
-    pub fn text(&self) -> String {
-        let mut lines = Vec::new();
-        let indented = |text: &str, depth: usize| -> Vec<String> {
-            text.lines()
-                .map(|line| format!("{:depth$}{line}", "").trim_end().to_owned())
-                .collect()
-        };
-        if !self.not_compiled.is_empty() {
-            let more = match self.not_compiled_not_listed {
-                0 => String::new(),
-                more => format!(" and {more} more"),
-            };
-            let targets = self.not_compiled.join(", ");
-            lines.push(format!("Did not compile: {targets}{more}"));
-            let count = self.errors.len().saturating_add(self.errors_not_listed);
-            lines.push(match count {
-                0 => "No error of the compiler was recognized".into(),
-                1 => "1 error, without its code and help".into(),
-                _ => format!("{count} errors, without their code and help"),
-            });
-            for error in &self.errors {
-                let code = error.code.iter().map(|code| format!(" {code}"));
-                let place = error.place.iter().map(|place| format!(" at {place}"));
-                lines.push(format!("ERROR{}", code.chain(place).collect::<String>()));
-                let label = error.label.iter().map(|label| format!(": {label}"));
-                let message = [error.message.clone()].into_iter().chain(label);
-                lines.extend(indented(&message.collect::<String>(), 4));
-            }
-            if self.errors_not_listed > 0 {
-                lines.push(format!(
-                    "{} not shown",
-                    counted(self.errors_not_listed, "more error")
-                ));
-            }
-        }
-        if self.result != Outcome::NotCompiled {
-            lines.push(self.counts());
-            if self.passed == 0 && self.failed == 0 && self.measured == 0 && self.crashed.is_empty()
-            {
-                lines.push("No test ran".into());
-            }
-        }
-        let mut binary = None;
-        for failure in &self.failures {
-            let of = (&failure.name.binary, &failure.name.rerun);
-            if binary.replace(of) != Some(of) {
-                lines.push(heading(of.0.as_deref(), of.1.as_deref()));
-            }
-            lines.extend(failure.text(indented));
-        }
-        if !self.more_failures.is_empty() {
-            lines.push(format!(
-                "{} more failed, by name only:",
-                self.more_failures.len()
-            ));
-            binary = None;
-            for name in &self.more_failures {
-                let of = (&name.binary, &name.rerun);
-                if binary.replace(of) != Some(of) {
-                    lines.push(heading(of.0.as_deref(), of.1.as_deref()));
-                }
-                lines.push(format!("FAILED {}", name.name));
-            }
-        }
-        if self.failures_not_listed > 0 {
-            lines.push(format!(
-                "{} more failed and are not listed",
-                self.failures_not_listed
-            ));
-        }
-        // Another number stands in between.
-        if self.failures_not_listed > 0 {
-            binary = None;
-        }
-        for crash in &self.crashed {
-            let of = (&crash.binary, &crash.rerun);
-            if binary.replace(of) != Some(of) {
-                lines.push(heading(of.0.as_deref(), of.1.as_deref()));
-            }
-            lines.push(format!("CRASHED {}", crash.how));
-            if let Some(test) = &crash.test {
-                lines.push(format!("    while it ran {test}"));
-            }
-            match crash.without_result {
-                Some(0) => {}
-                Some(n) => {
-                    let n = usize::try_from(n).unwrap_or(usize::MAX);
-                    lines.push(format!("    {} without a result", counted(n, "test")));
-                }
-                None => lines.push("    how many tests have no result is not known".into()),
-            }
-            if !crash.output.is_empty() {
-                lines.push("  last output:".into());
-                lines.extend(
-                    crash
-                        .output
-                        .iter()
-                        .map(|line| format!("    {line}").trim_end().to_owned()),
-                );
-            }
-            if crash.lines_cut > 0 {
-                lines.push(format!("  left out: {}", counted(crash.lines_cut, "line")));
-            }
-        }
-        if self.crashed_not_listed > 0 {
-            lines.push(format!(
-                "{} more crashed and are not listed",
-                self.crashed_not_listed
-            ));
-        }
-        if self.stopped_early {
-            lines.push(
-                "Cargo stopped at the first binary that failed, so others may not have run".into(),
-            );
-        }
-        lines.join("\n")
-    }
-
-    fn counts(&self) -> String {
-        let mut text = format!(
-            "{} passed, {} failed, {} ignored",
-            self.passed, self.failed, self.ignored
-        );
-        for (n, what) in [
-            (self.measured, "measured"),
-            (self.filtered_out, "filtered out"),
-        ] {
-            if n > 0 {
-                text += &format!(", {n} {what}");
-            }
-        }
-        let binaries = match self.binaries {
-            1 => "1 test binary".into(),
-            n => format!("{n} test binaries"),
-        };
-        text += &match (self.binaries, self.doctests) {
-            (0, 0) => String::new(),
-            (0, _) => " in".to_owned(),
-            (_, 0) => format!(" in {binaries}"),
-            _ => format!(" in {binaries} and"),
-        };
-        if self.doctests > 0 {
-            text += &format!(" the doctests of {}", counted(self.doctests, "crate"));
-        }
-        if !self.crashed.is_empty() {
-            let crashed = self.crashed.len().saturating_add(self.crashed_not_listed);
-            text += &format!(", {crashed} crashed");
-        }
-        text
-    }
-}
-
-/// The line above the failures of one binary.
-fn heading(binary: Option<&str>, rerun: Option<&str>) -> String {
-    match (binary, rerun) {
-        (Some(binary), Some(rerun)) => format!("In {binary}, rerun with {rerun}:"),
-        (Some(binary), None) => format!("In {binary}:"),
-        (None, Some(rerun)) => format!("In the binary of {rerun}:"),
-        (None, None) => "In a binary that cargo did not name:".into(),
-    }
-}
-
-impl Failure {
-    fn text(&self, indented: impl Fn(&str, usize) -> Vec<String>) -> Vec<String> {
-        let place = |cause: &Cause| {
-            let place = cause.place.iter().map(|place| format!(" at {place}"));
-            let thread = cause
-                .thread
-                .iter()
-                .map(|thread| format!(" in thread {thread}"));
-            place.chain(thread).collect::<String>()
-        };
-        let mut lines = vec![format!("FAILED {}", self.name.name)];
-        for (i, cause) in self.causes.iter().enumerate() {
-            if i == 0 {
-                lines[0] += &place(cause);
-            } else {
-                lines.push(format!("  then{}", place(cause)));
-            }
-            lines.extend(indented(&cause.message, 4));
-        }
-        if self.reason_lost {
-            lines.push("    the binary crashed before it printed why".into());
-        }
-        if !self.output.is_empty() {
-            lines.push("  output:".into());
-            lines.extend(
-                self.output
-                    .iter()
-                    .map(|line| format!("    {line}").trim_end().to_owned()),
-            );
-        }
-        let cut = [(self.lines_cut, "line"), (self.characters_cut, "character")];
-        let cut: Vec<_> = cut
-            .iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|(n, what)| counted(*n, what))
-            .collect();
-        if !cut.is_empty() {
-            lines.push(format!("  left out: {}", cut.join(" and ")));
-        }
-        lines
     }
 }
 

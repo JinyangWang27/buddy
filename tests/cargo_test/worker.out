@@ -5,4 +5,4 @@ CRASHED signal: 6, SIGABRT: process abort signal, after the stack of the thread 
   last output:
     thread 'worker' (5578566) has overflowed its stack
     fatal runtime error: stack overflow, aborting
-Cargo stopped at the first binary that failed, so others may not have run
+Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all

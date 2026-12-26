@@ -12,8 +12,10 @@ Implemented. Test output is long and mostly noise, so an agent has more to gain 
 
 ```sh
 set -o pipefail
-cargo test 2>&1 | buddy run test-failures
+cargo test --no-fail-fast 2>&1 | buddy run test-failures
 ```
+
+**Use `--no-fail-fast`.** Without it, cargo stops at the first binary that has a failure, and the others are only seen in the next run.
 
 **Use `set -o pipefail`**, which bash and zsh have. Without it, the exit code of cargo is lost in the pipe. With it, the shell reports a failure if either of the two fails, also when the output does not show it.
 
@@ -92,10 +94,10 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 | 2 | No answer: the input is empty, not recognized, cut off, too large or cannot be read. The reason is on stderr and stdout is empty. If tests had failed by then, stderr names up to 20. |
 
 - Other commands of Buddy end with 1 when they fail. Here that would look like a failed test. Wrong arguments and an unknown skill also end with 2, as in every command, because there is no answer then either. An unknown skill is answered with the list of those that exist.
-- **On exit code 2**, the exit code of cargo tells whether the tests passed, without a second run, if only one cargo ran in the pipe. Read it right after the pipe, because the next command replaces it. To see what failed, run the tests again without the pipe.
+- **On exit code 2**, the exit code of cargo tells whether the tests passed, without a second run, if only one cargo ran in the pipe. Read it right after the pipe, because the next command replaces it. Or run the tests once more without the pipe, and read the exit code of that command. That also shows what failed, and it is the way if the host lets no command read these variables, as Claude Code did in a trial.
 
   ```sh
-  cargo test 2>&1 | buddy run test-failures
+  cargo test --no-fail-fast 2>&1 | buddy run test-failures
   echo "${PIPESTATUS[0]}"  # bash
   echo "${pipestatus[1]}"  # zsh, instead of the line for bash
   ```
@@ -118,11 +120,14 @@ The tests of the skill cut each recorded output of a failed run at every byte, t
 
 ### The answer as text
 
-For an agent, with few words. The numbers come first, and then each failure under its binary, with the place, the message and at the end what else the test printed:
+For an agent, with few words. The numbers come first, and right after them the names of all tests that failed, under their binaries. Then follows each failure with the place, the message and at the end what else the test printed:
 
 ```text
 4 passed, 2 failed, 1 ignored in 2 test binaries and the doctests of 1 crate
+All that failed:
 In unittests src/lib.rs (shop), rerun with --lib:
+  tests::two_apples
+  tests::in_a_thread
 FAILED tests::two_apples at src/lib.rs:31:9
     assertion `left == right` failed: with tax
       left: 6
@@ -136,10 +141,11 @@ FAILED tests::in_a_thread at src/lib.rs:71:38 in thread cashier
     called `Result::unwrap()` on an `Err` value: Any { .. }
 ```
 
+- A single failure has no list of names, and the line of its binary stands right above it.
 - Text from the input is always indented or behind a word of Buddy's own. So nothing a test printed can pass for a line of the answer.
 - `rerun with` repeats the options that cargo itself names, and only if they do nothing but choose a target and have at most 300 characters.
 - With `-q`, cargo does not name the binaries. The heading is then `In the binary of --lib:`, or `In a binary that cargo did not name:` without that line of cargo.
-- **`Cargo stopped at the first binary that failed, so others may not have run`** is the last line without `--no-fail-fast`.
+- **``Cargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all``** is the last line if cargo named a target that failed and no list of all of them at the end. The output does not tell whether there were others.
 - A binary that cargo calls failed without a failed test to explain it is `CRASHED`, with the reason that cargo gives, the last lines before the end, and the number of tests without a result. If text of the tests got between the results, that number is not known, and the answer says so. The counts then hold only the results that were recognized.
 - **The test that crashed** is named only if that is sure, because only one test could run. That is so if the run has one test, or if the command that cargo shows under `Caused by:` holds `--test-threads=1`. Cargo shows none if the exit code was 101. With several threads, libtest writes the name and the result of a test one after the other, so the last name can be that of a test that had just ended.
 - **If a stack was full**, Rust names the thread, and a test can give any name to a thread of its own. So with several threads, that name is given as the test only if libtest had named such a test without a result. Else the reason says `after the stack of the thread worker was full`.
@@ -226,7 +232,18 @@ Warnings are not mentioned. Of a build script that failed, the answer holds what
 
 ### Limits
 
-| What | Limit | What is said beyond it |
+**The whole text has at most 8000 bytes.** Claude Code cuts the middle out of a result of more than about 10,000 characters. In a trial with 15 failures and an answer of 11,842 bytes, two of them were lost that way, in 5 of 5 runs. The room is spent in this order:
+
+1. The counts, and 700 bytes for the lines that say what is missing.
+2. The names of the tests that failed, up to 5500 bytes and 220 names. Then `10 more failed and are not listed`.
+3. What did not compile: up to half of the rest if something else follows. Then the crashes: up to two thirds of the rest if failures follow.
+4. The first 20 failures. Each gets its shortest form as long as there is room for that: its name and place and 2 lines of its messages with 80 characters each. The rest is shared equally, and what a short failure does not need goes to the longer ones. Compiler errors and crashes share their room in the same way.
+
+A failure that is longer than its share is cut in steps: first its other output and the middle of its message, and at last the lines themselves. The first and the last lines of a message stay longest. The numbers behind `left out` count that too. Failures without room for their shortest form are counted in `200 of them only by name, without the reason`. If anything is missing, a last line names the command that shows all of one test, such as `cargo test --lib -- --exact tests::two_apples`. rustdoc cannot run a single doctest by its full name, so for a doctest it is the command for all those of the crate. A name with other characters than letters, digits, `_` and `:` is not put into a command.
+
+`--json` has no such bound and keeps the limits in this table. It is for a program that reads all of it, and a cut answer would be no JSON. An agent should read the text.
+
+| What | Limit, also in JSON | What is said beyond it |
 | --- | --- | --- |
 | Failures told in full | 20 | The names of the next 200, and then the number of the rest |
 | Panics of one failure | 3: the first two and the last | Their lines count as left out |
@@ -262,39 +279,39 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `slow` | Two tests that take over 60 seconds | 648 | 75 | 357 | 162 → 19 |
 | `awkward` | A good run with words of failure in names, a warning and a reason | 1487 | 77 | 357 | 372 → 19 |
 | `future_rust` | A good run with cargo's note about a future version of Rust | 1920 | 75 | 357 | 480 → 19 |
-| `failures` | 11 failures of many kinds in 3 test binaries and doctests | 4517 | 1874 | 3765 | 1129 → 468 |
-| `color` | The same with colors | 5169 | 1874 | 3765 | 1292 → 468 |
-| `verbose` | The same with `-v` | 7557 | 1835 | 3565 | 1889 → 459 |
-| `quiet` | The same with `-q` | 3873 | 1786 | 3519 | 968 → 446 |
-| `fail_fast` | The first binary of it, where cargo stopped | 2314 | 1144 | 2646 | 578 → 286 |
-| `nocapture` | `--nocapture` | 2097 | 1114 | 2570 | 524 → 278 |
-| `nocapture_backtrace` | The same with `--test-threads=1` and `RUST_BACKTRACE=1` | 9096 | 1110 | 2452 | 2274 → 278 |
-| `show_output` | `--show-output` | 2365 | 1144 | 2646 | 591 → 286 |
-| `stdout_only` | Without `2>&1` | 2058 | 1057 | 2423 | 514 → 264 |
-| `backtrace` | One failure with `RUST_BACKTRACE=1` | 1826 | 382 | 675 | 456 → 96 |
-| `workspace` | Two crates with a failure of the same name | 1450 | 276 | 786 | 362 → 69 |
-| `doctests` | Doctests, 4 of which fail in different ways | 1769 | 709 | 1394 | 442 → 177 |
-| `doctest_bundle` | A failed doctest of edition 2024 | 1202 | 288 | 610 | 300 → 72 |
+| `failures` | 11 failures of many kinds in 3 test binaries and doctests | 4517 | 2217 | 3765 | 1129 → 554 |
+| `color` | The same with colors | 5169 | 2217 | 3765 | 1292 → 554 |
+| `verbose` | The same with `-v` | 7557 | 2139 | 3565 | 1889 → 535 |
+| `quiet` | The same with `-q` | 3873 | 2129 | 3519 | 968 → 532 |
+| `fail_fast` | The first binary of it, where cargo stopped | 2314 | 1369 | 2646 | 578 → 342 |
+| `nocapture` | `--nocapture` | 2097 | 1339 | 2570 | 524 → 335 |
+| `nocapture_backtrace` | The same with `--test-threads=1` and `RUST_BACKTRACE=1` | 9096 | 1435 | 2452 | 2274 → 359 |
+| `show_output` | `--show-output` | 2365 | 1369 | 2646 | 591 → 342 |
+| `stdout_only` | Without `2>&1` | 2058 | 1239 | 2423 | 514 → 310 |
+| `backtrace` | One failure with `RUST_BACKTRACE=1` | 1826 | 527 | 675 | 456 → 132 |
+| `workspace` | Two crates with a failure of the same name | 1450 | 371 | 786 | 362 → 93 |
+| `doctests` | Doctests, 4 of which fail in different ways | 1769 | 888 | 1394 | 442 → 222 |
+| `doctest_bundle` | A failed doctest of edition 2024 | 1202 | 331 | 610 | 300 → 83 |
 | `crash` | A test that aborts the process | 1089 | 205 | 509 | 272 → 51 |
-| `crash_one_thread` | The same with `--test-threads=1` | 511 | 276 | 515 | 128 → 69 |
+| `crash_one_thread` | The same with `--test-threads=1` | 511 | 319 | 515 | 128 → 80 |
 | `crash_quiet` | The same with `-q` | 620 | 164 | 497 | 155 → 41 |
-| `noisy_crash` | A failure behind other text, and then a crash | 549 | 330 | 679 | 137 → 82 |
-| `noisy_crash_quiet` | The same with `-q` | 296 | 322 | 630 | 74 → 80 |
-| `doctest_exit` | Doctests that end their process | 1045 | 460 | 1099 | 261 → 115 |
-| `verbose_filter` | `-v` and a filter with a hyphen | 2052 | 284 | 612 | 513 → 71 |
-| `stack_overflow` | A failure, and then a test that fills the stack | 615 | 480 | 787 | 154 → 120 |
-| `worker` | A thread of a test that fills its stack | 602 | 428 | 667 | 150 → 107 |
-| `worker_one_thread` | The same with `--test-threads=1` | 623 | 464 | 682 | 156 → 116 |
-| `twins` | Three binaries of one name, the last of which crashes | 953 | 279 | 520 | 238 → 70 |
-| `twins_verbose` | The same with `-v` | 4403 | 262 | 503 | 1101 → 66 |
-| `twins_exit` | The same with the exit code 101 | 766 | 265 | 506 | 192 → 66 |
-| `twins_exit_main` | The second of them ends with 101 | 528 | 256 | 512 | 132 → 64 |
-| `placed` | 6 targets whose files are in unusual places, each with a failure | 3671 | 1046 | 1969 | 918 → 262 |
-| `placed_bin` | One of them ends with 101 | 278 | 245 | 504 | 70 → 61 |
-| `own_harness` | A binary with a harness of its own that panics | 649 | 364 | 585 | 162 → 91 |
-| `own_harness_verbose` | The same with `-v` | 2613 | 349 | 570 | 653 → 87 |
-| `own_harness_quiet` | The same with `-q` | 318 | 364 | 588 | 80 → 91 |
-| `late_exit` | A binary that ends with 101 after a good summary | 389 | 216 | 503 | 97 → 54 |
+| `noisy_crash` | A failure behind other text, and then a crash | 549 | 461 | 679 | 137 → 115 |
+| `noisy_crash_quiet` | The same with `-q` | 296 | 426 | 630 | 74 → 106 |
+| `doctest_exit` | Doctests that end their process | 1045 | 607 | 1099 | 261 → 152 |
+| `verbose_filter` | `-v` and a filter with a hyphen | 2052 | 327 | 612 | 513 → 82 |
+| `stack_overflow` | A failure, and then a test that fills the stack | 615 | 603 | 787 | 154 → 151 |
+| `worker` | A thread of a test that fills its stack | 602 | 471 | 667 | 150 → 118 |
+| `worker_one_thread` | The same with `--test-threads=1` | 623 | 507 | 682 | 156 → 127 |
+| `twins` | Three binaries of one name, the last of which crashes | 953 | 322 | 520 | 238 → 80 |
+| `twins_verbose` | The same with `-v` | 4403 | 305 | 503 | 1101 → 76 |
+| `twins_exit` | The same with the exit code 101 | 766 | 308 | 506 | 192 → 77 |
+| `twins_exit_main` | The second of them ends with 101 | 528 | 299 | 512 | 132 → 75 |
+| `placed` | 6 targets whose files are in unusual places, each with a failure | 3671 | 1320 | 1969 | 918 → 330 |
+| `placed_bin` | One of them ends with 101 | 278 | 288 | 504 | 70 → 72 |
+| `own_harness` | A binary with a harness of its own that panics | 649 | 407 | 585 | 162 → 102 |
+| `own_harness_verbose` | The same with `-v` | 2613 | 392 | 570 | 653 → 98 |
+| `own_harness_quiet` | The same with `-q` | 318 | 407 | 588 | 80 → 102 |
+| `late_exit` | A binary that ends with 101 after a good summary | 389 | 259 | 503 | 97 → 65 |
 | `fake_failures` | A test that writes `failures:` and aborts | 1047 | 234 | 520 | 262 → 58 |
 | `not_compiled` | 4 compiler errors, each reported for two targets | 1418 | 458 | 883 | 354 → 114 |
 | `not_compiled_color` | The same with colors | 2119 | 458 | 883 | 530 → 114 |
@@ -305,8 +322,13 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `build_script` | A build script that panics | 436 | 194 | 541 | 109 → 48 |
 | — | Buddy's own suite, before the tests of this skill were extended | 38288 | 52 | not measured | 9572 → 13 |
 | — | The unit tests of Buddy, with one of 204 made to fail | 16556 | 364 | not measured | 4139 → 91 |
+| — | 15 made-up failures, each with 3 lines of message and 12 other lines of 60 characters | 16299 | 7431 | 14926 | 4075 → 1858 |
+| — | 100 made-up failures, each with 5 lines of message | 46676 | 7516 | 15446 | 11669 → 1879 |
+| — | 300 made-up failures, each with 3 lines of message | 103276 | 7606 | 21607 | 25819 → 1902 |
 
-A run of a few failures and little else shrinks to about half or less. A crash does too, but with `-q` or a harness of its own the answer can be as long as the output or longer. JSON takes about twice as much as the text or more, and can be nearly as large as the output itself, or larger. What a passing test costs, one line each, is saved in full.
+The two rows about Buddy's own suite were measured before the text got its list of names and its bound of 8000 bytes.
+
+A run of a few failures and little else shrinks to about two thirds or less. A crash does too, but with `-q` or a harness of its own the answer can be as long as the output or longer. JSON takes more than the text, often about twice as much, and can be nearly as large as the output itself, or larger. What a passing test costs, one line each, is saved in full.
 
 ## Reference skill — git-summary
 
@@ -422,7 +444,7 @@ Skills at user and project scope are Buddy's own. Such a skill is a **recipe**: 
 
 ## Planned — who calls
 
-Both the user and the main agent can call a learned skill. **A recipe runs by itself, so it has a slash command and a tool. A reducer needs input, so it has neither.** An agent uses it with a pipe in its own shell, as in `cargo test 2>&1 | buddy run test-failures`, under the ordinary permission of the host for that command. A recipe is what joins the command and the reducer into one call. All ways lead to the handler of `buddy run`, which checks the confirmation or approval each time.
+Both the user and the main agent can call a learned skill. **A recipe runs by itself, so it has a slash command and a tool. A reducer needs input, so it has neither.** An agent uses it with a pipe in its own shell, as in `cargo test --no-fail-fast 2>&1 | buddy run test-failures`, under the ordinary permission of the host for that command. A recipe is what joins the command and the reducer into one call. All ways lead to the handler of `buddy run`, which checks the confirmation or approval each time.
 
 | Who | Inside Claude Code | Elsewhere |
 | --- | --- | --- |

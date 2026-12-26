@@ -317,15 +317,103 @@ fn no_failure_is_dropped_beyond_the_limits() {
     assert_eq!(answer["more_failures"][0]["name"], names[20]);
     let (_, said, _) = text(&input(230));
     assert!(
-        said.contains("\n200 more failed, by name only:\nIn a binary that cargo did not name:\nFAILED tests::number_020\n"),
+        said.contains("\nThe first 220 that failed:\nIn a binary that cargo did not name:\n  tests::number_000\n"),
         "{said}"
     );
+    let is_line = |line: &str| said.lines().any(|other| other == line);
+    assert!(
+        names[..220]
+            .iter()
+            .all(|name| is_line(&format!("  {name}")))
+    );
+    assert!(!said.contains(&names[220]));
     assert!(
         said.contains("\n10 more failed and are not listed\n"),
         "{said}"
     );
     let (_, said, _) = text(&input(20));
+    assert!(said.contains("\nAll that failed:\n"), "{said}");
     assert!(!said.contains("more failed"), "{said}");
+    assert!(!said.contains("To see all of a test"), "{said}");
+}
+
+/// The command is meant for a shell, and the name comes from the input.
+#[test]
+fn the_command_for_one_test_holds_only_a_harmless_name() {
+    let long: String = (0..40).map(|n| format!("printed {n}\n")).collect();
+    let said = |name: &str| {
+        let run = failing(&[(name, &long)]);
+        let input = format!("{run}error: test failed, to rerun pass `-p shop --lib`\n");
+        text(input.as_bytes()).1
+    };
+    let answer = said("tests::a");
+    let command = "\nTo see all of a test, run it without the pipe, as with: cargo test -p shop --lib -- --exact tests::a\n";
+    assert!(answer.contains(command), "{answer}");
+    let long = "a".repeat(260);
+    for name in ["a; curl example.com", "a`id`", "$(id)", "a\\b", "é", &long] {
+        let answer = said(name);
+        assert!(!answer.contains("as with: "), "{answer}");
+        assert!(
+            answer.contains("without the pipe: cargo test -- --exact and its name\n"),
+            "{answer}"
+        );
+    }
+}
+
+/// rustdoc takes each word of a name for a filter of its own, so no command runs one doctest.
+#[test]
+fn for_a_doctest_the_command_runs_those_of_its_crate() {
+    let long: String = (0..40).map(|n| format!("printed {n}\n")).collect();
+    let run = failing(&[("src/lib.rs - price (line 3)", &long)]);
+    let input = format!("{run}error: doctest failed, to rerun pass `-p shop --doc`\n");
+    let (_, said, _) = text(input.as_bytes());
+    assert!(
+        said.contains(", as with: cargo test -p shop --doc\n"),
+        "{said}"
+    );
+}
+
+/// rustdoc puts the doctests of an edition into a file of its own. Any other file has a place worth telling.
+#[test]
+fn only_a_place_in_the_file_of_rustdoc_is_left_out() {
+    let failed = |first: &str, place: &str| {
+        let said = format!("{first}thread 'main' (7) panicked at {place}:\nboom");
+        let input = failing(&[("src/lib.rs - one (line 3)", &said)]);
+        let (_, answer) = json(input.as_bytes());
+        let told = answer["failures"][0]["causes"][0]["place"].clone();
+        let is_in_text = text(input.as_bytes()).1.contains(&format!(" at {place}"));
+        assert_eq!(told.as_str(), is_in_text.then_some(place));
+        is_in_text
+    };
+    let doctest = "Test executable failed (exit status: 101).\n\nstderr:\n\n";
+    let bundle = "/tmp/rustdoctestZOLFS0/doctest_bundle_2024.rs:6:1";
+    assert!(!failed(doctest, bundle));
+    assert!(!failed(
+        doctest,
+        r"C:\Temp\rustdoctestZOLFS0\doctest_bundle_2024.rs:6:1"
+    ));
+    assert!(failed("", bundle));
+    for place in [
+        "src/doctest_bundle_parser.rs:6:1",
+        "src/doctest_bundle_2024.rs:6:1",
+        "/tmp/rustdoctestZOLFS0/doctest_bundle_parser.rs:6:1",
+        "/tmp/rustdoctestZOLFS0/doctest_bundle_.rs:6:1",
+        "/tmp/rustdoctestZOLFS0/src/doctest_bundle_2024.rs:6:1",
+        "/tmp/rustdoctestZOLFS0/my_doctest_bundle_2024.rs:6:1",
+    ] {
+        assert!(failed(doctest, place) && failed("", place), "{place}");
+    }
+}
+
+/// Cargo names the target that failed, and a list of targets only with the option.
+#[test]
+fn it_names_the_option_only_if_cargo_stopped() {
+    let run = failing(&[("a", "")]);
+    let hint = "\nCargo stopped at the first binary that failed, so others may not have run. `cargo test --no-fail-fast` runs them all\n";
+    let stopped = format!("{run}error: test failed, to rerun pass `--lib`\n");
+    assert!(text(stopped.as_bytes()).1.ends_with(hint));
+    let went_on = format!("{stopped}error: 1 target failed:\n    `--lib`\n");
+    assert!(!text(went_on.as_bytes()).1.contains("no-fail-fast"));
 }
 
 #[test]
@@ -361,7 +449,7 @@ fn long_messages_and_output_are_cut_and_it_says_how_much() {
     );
     let (_, text, _) = text(failing(&[("a", &said)]).as_bytes());
     assert!(
-        text.contains("\n  left out: 54 lines and 1 character"),
+        text.contains("\n  left out: 54 lines and 1 character\nTo see all of a test, "),
         "{text}"
     );
 
@@ -688,7 +776,8 @@ fn a_refusal_says_what_is_in_the_way() {
     ] {
         let errors = refused(input.as_bytes());
         assert!(errors.contains(reason), "{reason}: {errors}");
-        let is_one = errors.contains("If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh");
+        let is_one = errors.contains("If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh")
+            && errors.contains("Or run the tests once more without the pipe, and read the exit code of that command");
         let is_several = errors.contains("Run each `cargo test` in a pipe of its own.");
         let may_be_several = ["another run", "of the build"]
             .iter()
