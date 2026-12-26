@@ -6,16 +6,16 @@ mod executable;
 mod terminal;
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use rustix::io::ioctl_fionread;
-use rustix::process::{Pid, Signal, kill_process, test_kill_process};
+use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process};
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
@@ -69,6 +69,90 @@ fn wait_until(what: &str, is_so: impl Fn() -> bool) {
         assert!(Instant::now() < deadline, "waited too long for {what}");
         thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// A run of Buddy that ends with the test. If it hangs or the test fails, it is ended with the programs it started,
+/// each by its own ID. One that is stopped would else stay for ever.
+struct Running(Child);
+
+impl Running {
+    /// Longer than any of these takes.
+    const PATIENCE: Duration = Duration::from_secs(30);
+
+    fn start(mut command: Command) -> Self {
+        let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        Self(command.spawn().unwrap())
+    }
+
+    fn id(&self) -> Pid {
+        Pid::from_child(&self.0)
+    }
+
+    fn wait(&mut self) -> ExitStatus {
+        let deadline = Instant::now() + Self::PATIENCE;
+        while Instant::now() < deadline {
+            if let Some(status) = self.0.try_wait().unwrap() {
+                return status;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.end();
+        panic!("it hangs");
+    }
+
+    fn output(&mut self) -> Output {
+        fn read(mut pipe: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+            thread::spawn(move || {
+                let mut all = Vec::new();
+                pipe.read_to_end(&mut all).unwrap();
+                all
+            })
+        }
+        let stdout = read(self.0.stdout.take().unwrap());
+        let stderr = read(self.0.stderr.take().unwrap());
+        let status = self.wait();
+        Output {
+            status,
+            stdout: stdout.join().unwrap(),
+            stderr: stderr.join().unwrap(),
+        }
+    }
+
+    fn end(&mut self) {
+        // As long as it was not collected, its ID is its own, and so are the children that have it as parent.
+        if !matches!(self.0.try_wait(), Ok(None)) {
+            return;
+        }
+        let list = Command::new("/bin/ps")
+            .args(["-axo", "pid=,ppid="])
+            .output();
+        let list = String::from_utf8(list.unwrap().stdout).unwrap();
+        let own = self.0.id().to_string();
+        for line in list.lines() {
+            let mut ids = line.split_whitespace();
+            let (Some(id), Some(parent)) = (ids.next(), ids.next()) else {
+                continue;
+            };
+            if parent == own {
+                let id = Pid::from_raw(id.parse().unwrap()).unwrap();
+                // Each leads a group with all that it started.
+                let _ = kill_process_group(id, Signal::KILL);
+                let _ = kill_process(id, Signal::KILL);
+            }
+        }
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+fn finish(command: Command) -> Output {
+    Running::start(command).output()
 }
 
 impl World {
@@ -151,14 +235,10 @@ impl World {
     fn buddy(&self, folder: &Path, args: &[&str]) -> (i32, String, String) {
         let mut command = self.command(folder, args);
         // Whatever stdin holds, a recipe gets none of it.
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let _ = child.stdin.take().unwrap().write_all(b"typed");
-        said(&child.wait_with_output().unwrap())
+        command.stdin(Stdio::piped());
+        let mut running = Running::start(command);
+        let _ = running.0.stdin.take().unwrap().write_all(b"typed");
+        said(&running.output())
     }
 
     fn run(&self, folder: &Path) -> (i32, String, String) {
@@ -189,21 +269,28 @@ impl World {
     }
 
     fn ask_with(&self, command: Command, keys: &str) -> (i32, String) {
-        let (mut child, tty, mut master, output) = terminal::spawn_asking(command, (200, 50));
+        self.ask_while(command, keys, || {})
+    }
+
+    /// `meanwhile` happens between the question and the answer.
+    fn ask_while(&self, command: Command, keys: &str, meanwhile: impl FnOnce()) -> (i32, String) {
+        let (child, tty, mut master, output) = terminal::spawn_asking(command, (200, 50));
+        let mut running = Running(child);
         let mut shown = Vec::new();
         let deadline = Instant::now() + LIMIT;
-        while Instant::now() < deadline && child.try_wait().unwrap().is_none() {
+        while Instant::now() < deadline && running.0.try_wait().unwrap().is_none() {
             while let Ok(byte) = output.recv_timeout(Duration::from_millis(20)) {
                 shown.push(byte);
             }
             if shown.ends_with(b"? [y/N] ") {
                 // What was typed before is dropped by then.
                 wait_until("the question", || ioctl_fionread(&tty).unwrap() == 0);
+                meanwhile();
                 master.write_all(keys.as_bytes()).unwrap();
                 break;
             }
         }
-        let status = terminal::wait(&mut child);
+        let status = running.wait();
         drop(tty);
         while let Ok(byte) = output.recv_timeout(Duration::from_millis(100)) {
             shown.push(byte);
@@ -225,13 +312,10 @@ impl World {
         serde_json::from_slice(&fs::read(self.data.join("recipes.json")).unwrap()).unwrap()
     }
 
-    fn start(&self, folder: &Path) -> Child {
-        self.command(folder, &["run", "unit-tests"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap()
+    fn start(&self, folder: &Path) -> Running {
+        let mut command = self.command(folder, &["run", "unit-tests"]);
+        command.stdin(Stdio::null());
+        Running::start(command)
     }
 }
 
@@ -758,12 +842,12 @@ fn a_program_from_the_path_stays_the_one_that_was_shown() {
         "{shown}"
     );
     for path in [one, two, shop.to_str().unwrap()] {
-        let output = on(path, &["run", "unit-tests"]).output().unwrap();
+        let output = finish(on(path, &["run", "unit-tests"]));
         assert_eq!(said(&output).0, 0, "{path}");
     }
     // Another one on the PATH is no replacement. It has to be learned again, which shows the new place.
     fs::rename(format!("{one}/tool"), format!("{one}/moved")).unwrap();
-    let (code, _, errors) = said(&on(two, &["run", "unit-tests"]).output().unwrap());
+    let (code, _, errors) = said(&finish(on(two, &["run", "unit-tests"])));
     assert!(
         code == 6 && errors.contains("no longer where it was"),
         "{errors}"
@@ -771,10 +855,7 @@ fn a_program_from_the_path_stays_the_one_that_was_shown() {
     let (_, shown) = world.ask_with(on(two, &["learn", "unit-tests"]), "y\n");
     let (old, new) = shown.split_once("Now it is:").unwrap();
     assert!(old.contains(one) && new.contains(two), "{shown}");
-    assert_eq!(
-        said(&on(one, &["run", "unit-tests"]).output().unwrap()).0,
-        1
-    );
+    assert_eq!(said(&finish(on(one, &["run", "unit-tests"]))).0, 1);
 }
 
 /// A link can lead to another file later, or into the repository from the start.
@@ -985,7 +1066,7 @@ fn a_program_that_hangs_ends_at_its_limit_with_all_it_started() {
     let (code, out, errors) = world.run(&shop);
     assert_eq!((code, out.as_str()), (8, ""), "{errors}");
     assert!(
-        errors.contains("still ran after 1 seconds and was ended"),
+        errors.contains("still ran after 1 second and was ended"),
         "{errors}"
     );
     // The reducer can still name the test that hangs.
@@ -1014,13 +1095,13 @@ fn a_signal_ends_the_program_first() {
             ),
         );
         world.learn(&shop);
-        let child = world.start(&shop);
+        let mut child = world.start(&shop);
         let own = shop.join("own");
         wait_until("the program", || {
             fs::read(&own).is_ok_and(|id| !id.is_empty())
         });
-        kill_process(Pid::from_child(&child), signal).unwrap();
-        let (ended, out, errors) = said(&child.wait_with_output().unwrap());
+        kill_process(child.id(), signal).unwrap();
+        let (ended, out, errors) = said(&child.output());
         assert_eq!((ended, out.as_str()), (code, ""), "{errors}");
         assert!(shop.join("clean").exists(), "it was not asked first");
         for file in ["own", "stubborn"] {
@@ -1062,20 +1143,20 @@ fn a_program_that_is_stopped_has_not_ended() {
         thread::sleep(Duration::from_millis(200));
         child
     };
-    let child = started();
+    let mut child = started();
     let start = Instant::now();
-    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
-    let (code, _, errors) = said(&child.wait_with_output().unwrap());
+    kill_process(child.id(), Signal::TERM).unwrap();
+    let (code, _, errors) = said(&child.output());
     assert_eq!(code, 143, "{errors}");
     assert!(is_gone() && start.elapsed() < Duration::from_secs(1));
     assert!(shop.join("clean").exists(), "it could not clean up");
 
     // One that goes on is as good as any other.
-    let child = started();
+    let mut child = started();
     let id = fs::read_to_string(&own).unwrap();
     let id = Pid::from_raw(id.trim().parse().unwrap()).unwrap();
     kill_process(id, Signal::CONT).unwrap();
-    let output = said(&child.wait_with_output().unwrap());
+    let output = said(&child.output());
     assert_eq!(output, (0, recorded("pass.out"), String::new()));
 }
 
@@ -1152,6 +1233,15 @@ fn a_program_that_a_signal_ended_gives_no_result() {
     let (code, out, errors) = world.run(&shop);
     assert_eq!((code, out.as_str()), (7, ""), "{errors}");
     assert!(errors.contains("was ended by the signal 9"), "{errors}");
+    // Such as a test binary, if the system killed cargo for lack of memory.
+    write_script(
+        &shop.join("tool"),
+        &format!("#!/bin/sh\n{STUBBORN}\nkill -9 $$\n"),
+    );
+    assert_eq!(world.run(&shop).0, 7);
+    assert!(!is_running(
+        &fs::read_to_string(shop.join("stubborn")).unwrap()
+    ));
 }
 
 #[test]
@@ -1300,4 +1390,56 @@ fn approvals_that_are_not_understood_count_for_nothing_and_stay() {
         }
         assert_eq!(fs::read_to_string(&file).unwrap(), bad);
     }
+    fs::remove_file(&file).unwrap();
+    symlink(world.path.join("elsewhere"), &file).unwrap();
+    world.refuses(
+        &shop,
+        3,
+        "recipes.json cannot be read: it is a link or no file",
+    );
+    fs::remove_file(&file).unwrap();
+    // Opening it would wait for ever.
+    let status = Command::new("/usr/bin/mkfifo").arg(&file).status().unwrap();
+    assert!(status.success());
+    world.refuses(
+        &shop,
+        3,
+        "recipes.json cannot be read: it is a link or no file",
+    );
+}
+
+/// Two questions can be open at once, and the answer to one must not take back the other.
+#[test]
+fn what_is_learned_during_a_question_stays() {
+    let world = World::new();
+    let shop = world.shop();
+    world.define(&shop, "other", &definition("other", &["./tool"]));
+    let command = world.command(&shop, &["learn", "other"]);
+    let (code, _) = world.ask_while(command, "y\n", || {
+        world.learn(&shop);
+    });
+    assert_eq!(code, 0);
+    for id in ["unit-tests", "other"] {
+        assert_eq!(world.buddy(&shop, &["run", id]).0, 0, "{id}");
+    }
+}
+
+/// Only `learn` writes such a file, and it writes no path that depends on where one stands.
+#[test]
+fn an_approved_path_that_is_not_absolute_does_not_count() {
+    let world = World::new();
+    let shop = world.shop();
+    let good = world.path.join("good");
+    fs::create_dir(&good).unwrap();
+    world.tool(&good, "pass.txt", 0);
+    world.define(&shop, "unit-tests", &definition("unit-tests", &["tool"]));
+    let mut command = world.command(&shop, &["learn", "unit-tests"]);
+    command.env("PATH", &good);
+    let (code, shown) = world.ask_with(command, "y\n");
+    assert_eq!(code, 0, "{shown}");
+    assert_eq!(world.run(&shop).0, 0);
+    let mut approvals = world.approvals();
+    approvals["approvals"][0]["program"]["path"] = "../good/tool".into();
+    fs::write(world.data.join("recipes.json"), approvals.to_string()).unwrap();
+    world.refuses(&shop, 6, "no longer where it was");
 }

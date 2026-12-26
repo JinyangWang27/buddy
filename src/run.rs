@@ -149,9 +149,9 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
             return Err(Failure::new(128 + signal, text));
         }
         Outcome::TimedOut => {
-            let seconds = recipe.patience.as_secs();
+            let limit = recipe.time_limit();
             let mut text = format!(
-                "the program of {id} still ran after {seconds} seconds and was ended. That is the time limit in its \
+                "the program of {id} still ran after {limit} and was ended. That is the time limit in its \
                  definition, or the usual one"
             );
             // It can name the test that hangs.

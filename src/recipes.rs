@@ -1,11 +1,12 @@
 //! The recipes of a repository and the user's approval of them: `buddy learn`, `buddy forget` and `buddy skills`,
 //! and what `buddy run` has to check before it starts one.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, ErrorKind, Read};
+use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use crate::events::clean;
+use crate::files::read_plain_if_any;
 use crate::program::{can_run, on_path};
 use crate::recipe::{
     self, Approval, Approvals, Found, LONGEST, Recipe, Reducer, quoted, shortened,
@@ -376,38 +377,10 @@ fn definition(repository: &Repository, id: &str) -> Result<Option<String>, Strin
     if !folder_of(repository)? {
         return Ok(None);
     }
-    let path = repository.root.join(file_of(id));
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.is_file() => {}
-        Ok(_) => return Err("the definition is a link or no file".into()),
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("the definition cannot be read: {e}")),
-    }
-    let mut content = Vec::new();
-    open_no_link(&path)
-        .and_then(|file| file.take(LONGEST + 1).read_to_end(&mut content))
-        .map_err(|e| format!("the definition cannot be read: {e}"))?;
-    if content.len() as u64 > LONGEST {
-        return Err(format!("the definition is longer than {LONGEST} bytes"));
-    }
-    let text = String::from_utf8(content);
-    text.map(Some)
-        .map_err(|_| "the definition is no valid UTF-8".into())
-}
-
-/// Opens a file and no link. If something else took its place meanwhile, that cannot block.
-fn open_no_link(path: &Path) -> io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-
-        use rustix::fs::OFlags;
-        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
-        options.custom_flags(flags.bits().cast_signed());
-    }
-    options.open(path)
+    let content = read_plain_if_any(&repository.root.join(file_of(id)), LONGEST)
+        .map_err(|e| format!("the definition cannot be used: {e}"))?;
+    let text = content.map(String::from_utf8).transpose();
+    text.map_err(|_| "the definition is no valid UTF-8".into())
 }
 
 /// Finds the program of a recipe that is about to be learned: where it is, and what the approval keeps of that.
@@ -484,10 +457,10 @@ fn shown(recipe: &Recipe, program: &str) -> String {
         text += &format!("Argument {:<2} {}\n", n + 1, quoted(argument));
     }
     text += &format!(
-        "Reducer     {}: {}\nTime limit  {} seconds\n",
+        "Reducer     {}: {}\nTime limit  {}\n",
         recipe.reducer.id(),
         recipe.reducer.about(),
-        recipe.patience.as_secs()
+        recipe.time_limit()
     );
     text
 }

@@ -67,6 +67,15 @@ pub struct Recipe {
     pub patience: Duration,
 }
 
+impl Recipe {
+    pub fn time_limit(&self) -> String {
+        match self.patience.as_secs() {
+            1 => "1 second".into(),
+            n => format!("{n} seconds"),
+        }
+    }
+}
+
 /// Whether this can be the ID of a recipe: a plain word that is no option, no path and no command of a shell.
 pub fn is_id(text: &str) -> bool {
     let is_plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
@@ -78,6 +87,10 @@ pub fn is_id(text: &str) -> bool {
 /// Reads the definition from the file for this ID. The error is cleaned, and yet it can repeat words of the file,
 /// so it is only for a person who is about to look at it.
 pub fn parse(id: &str, definition: &str) -> Result<Recipe, String> {
+    // Without this, a list of the values would do too, in which nobody sees what each of them means.
+    if !definition.trim_start().starts_with('{') {
+        return Err("it is no JSON object".into());
+    }
     let definition: Definition =
         serde_json::from_str(definition).map_err(|e| clean(&e.to_string()))?;
     let Definition {
@@ -294,10 +307,15 @@ mod tests {
         let many = vec!["\"a\""; MOST_ARGUMENTS + 1].join(",");
         let long = format!(r#""v":1,"about":"{}""#, "é".repeat(LONGEST_ABOUT + 1));
         for (text, reason) in [
-            (String::new(), "EOF"),
-            ("[]".into(), "expected struct"),
+            (String::new(), "no JSON object"),
+            ("[]".into(), "no JSON object"),
+            (
+                r#"[1,"unit-tests","",["cargo"],"test-failures",null]"#.into(),
+                "no JSON object",
+            ),
+            ("{".into(), "EOF"),
             (format!("{GOOD} x"), "trailing"),
-            (format!("\u{feff}{GOOD}"), "expected value"),
+            (format!("\u{feff}{GOOD}"), "no JSON object"),
             (with("\"v\":1", "\"v\":2"), "its version is 2"),
             (with("\"v\":1,", ""), "missing field `v`"),
             (with("\"v\":1", "\"v\":1,\"env\":{}"), "unknown field `env`"),

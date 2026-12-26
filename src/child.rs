@@ -241,7 +241,9 @@ mod joined {
                 }
                 Ok(Some(end)) => {
                     let until = *open_until.get_or_insert_with(|| Instant::now() + LEFT_OPEN);
-                    if listener.is_finished() || Instant::now() >= until {
+                    // After a signal, nobody wants the rest of the output.
+                    let is_over = matches!(end, End::Signal(_)) || listener.is_finished();
+                    if is_over || Instant::now() >= until {
                         break Outcome::Ended(end);
                     }
                 }
@@ -250,10 +252,11 @@ mod joined {
             }
             thread::sleep(LOOK);
         };
-        if matches!(outcome, Outcome::Ended(_)) {
+        if matches!(outcome, Outcome::Ended(End::Code(_))) {
             // What it left running on purpose, such as a build server, goes on as it would without Buddy.
             child.wait()?;
         } else {
+            // A program that a signal ended did not leave anything on purpose.
             stop(&mut child, true);
         }
         let mut heard = heard.lock().unwrap_or_else(PoisonError::into_inner);

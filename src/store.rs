@@ -19,7 +19,7 @@ use crate::clock::TimeOfDay;
 use crate::events::{Event, Logs, OwnDevice};
 use crate::files::{
     Access, close_to_others, create_private, create_private_dir, dead_link, for_user_only,
-    private_dir, read_if_any, remove_if_any, replace_file,
+    private_dir, read_if_any, read_plain_if_any, remove_if_any, replace_file,
 };
 use crate::journal::{Days, PAST};
 use crate::names::parse_name;
@@ -42,6 +42,8 @@ const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
 const SYNC_PATIENCE: Duration = Duration::from_secs(5);
 /// How long `buddy hatch` and `buddy rename` wait for another one, which only has to read the logs and add a line.
 const HATCH_PATIENCE: Duration = Duration::from_secs(5);
+/// Bytes of the file with all approvals, far more than any person gives.
+const LARGEST_RECIPES: u64 = 16 * 1024 * 1024;
 /// The same for `buddy learn` and `buddy forget`.
 const RECIPES_PATIENCE: Duration = Duration::from_secs(5);
 
@@ -682,7 +684,7 @@ impl Store {
 
     /// What `set_recipes` kept, if anything.
     pub fn recipes(&self) -> io::Result<Option<Vec<u8>>> {
-        read_if_any(&self.recipes_file())
+        read_plain_if_any(&self.recipes_file(), LARGEST_RECIPES)
     }
 
     /// Remembers which recipes the user approved on this device. It stays outside `events/`, because no approval
