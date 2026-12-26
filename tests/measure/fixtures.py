@@ -551,3 +551,16 @@ fn bread_is_old_on_the_third_day() {
 }
 """,
 )
+
+# ---- the same recipe in each project, for `buddy run unit-tests`
+RECIPE = """{
+  "v": 1,
+  "id": "unit-tests",
+  "about": "Runs the tests and returns the failures",
+  "command": ["cargo", "test", "--no-fail-fast"],
+  "reducer": "test-failures"
+}
+"""
+for project in ("S", "M", "L"):
+    write(f"{project}/.buddy/skills/unit-tests.json", RECIPE)
+    write(f"{project}/.gitignore", "target\n")
