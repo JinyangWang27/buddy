@@ -1,0 +1,15 @@
+1 passed, 0 failed, 2 errors, 0 skipped
+The names of all that failed are at the end
+FAILED test_import.py (collection) at test_import.py:1
+    ModuleNotFoundError: No module named 'a_module_that_does_not_exist'
+  left out: 7 lines
+FAILED test_syntax.py (collection) at /home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/ast.py:50
+      File "/work/torn/test_syntax.py", line 2
+        assert (1
+               ^
+    SyntaxError: '(' was never closed
+  left out: 22 lines
+All that failed:
+  FAILED test_import.py (collection) | test_syntax.py (collection)
+To see all of a test, run it without the pipe, as with: pytest test_import.py
+FAILED: 1 passed, 0 failed, 2 errors, 0 skipped. Above this: 14 lines, with the names of all and why all failed

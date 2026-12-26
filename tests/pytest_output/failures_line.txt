@@ -1,0 +1,127 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+shop: made up for a recording
+rootdir: /work/shop
+collected 25 items
+
+more/test_store.py .F.F                                                 [ 16%]
+test_cart.py .FFFFFFFFFFFFFFFE.EFEFF                                     [100%]
+
+==================================== ERRORS ====================================
+______________________ ERROR at setup of test_needs_till _______________________
+E   RuntimeError: the till is stuck
+---------------------------- Captured stdout setup -----------------------------
+opening the till
+____________________ ERROR at teardown of test_leaves_till _____________________
+E   OSError: the till does not close
+_______________ ERROR at teardown of test_leaves_till_and_fails ________________
+E   OSError: the till does not close
+=================================== FAILURES ===================================
+E   AssertionError: 1 == 1
+/home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/unittest/case.py:916: AssertionError: 1 == 1
+E   AssertionError: 'open' != 'closed'
+    - open
+    + closed
+     : at night
+/home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/unittest/case.py:732: AssertionError: 'open' != 'closed'
+E   assert [1, 2, 3] == [1, 2, 4]
+      
+      At index 2 diff: 3 != 4
+      Use -v to get more diff
+/work/shop/more/test_store.py:22: assert [1, 2, 3] == [1, 2, 4]
+E   AssertionError: with tax
+    assert 6 == 7
+     +  where 6 = price(2)
+----------------------------- Captured stdout call -----------------------------
+weighing two apples
+----------------------------- Captured stderr call -----------------------------
+the scale is old
+------------------------------ Captured log call -------------------------------
+WARNING  shop:test_cart.py:16 the scale is not calibrated
+/work/shop/test_cart.py:17: AssertionError: with tax
+E   AssertionError: assert 'one\ntwo\nthree\n' == 'one\ntoo\nthree\n'
+      
+        one
+      - too
+      ?  ^
+      + two
+      ?  ^
+        three
+/work/shop/test_cart.py:21: AssertionError: assert 'one\ntwo\nthree\n' == 'one\ntoo\nthree\n'
+E   AssertionError: assert {'apple': 1, ...: 2, 'fig': 3} == {'apple': 1, ... 4, 'plum': 3}
+      
+      Omitting 1 identical items, use -vv to show
+      Differing items:
+      {'pear': 2} != {'pear': 4}
+      Left contains 1 more item:
+      {'fig': 3}
+      Right contains 1 more item:
+      {'plum': 3}
+      Use -v to get more diff
+/work/shop/test_cart.py:25: AssertionError: assert {'apple': 1, ...: 2, 'fig': 3} == {'apple': 1, ... 4, 'plum': 3}
+E   ValueError: no price for -1 apples
+/work/shop/prices.py:3: ValueError: no price for -1 apples
+E   ValueError: no price for -1 apples
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: no price today
+    please come back
+/work/shop/test_cart.py:36: RuntimeError: no price today
+E   Failed: DID NOT RAISE ValueError
+/work/shop/test_cart.py:40: Failed: DID NOT RAISE ValueError
+E   AssertionError: assert not '1 - 2'
+/work/shop/test_cart.py:46: AssertionError: assert not '1 - 2'
+E   AssertionError: assert not 'x] - y'
+/work/shop/test_cart.py:46: AssertionError: assert not 'x] - y'
+E   AssertionError: assert not '[z'
+/work/shop/test_cart.py:46: AssertionError: assert not '[z'
+E   AssertionError: assert not '\n'
+/work/shop/test_cart.py:46: AssertionError: assert not '\n'
+E   AssertionError: assert not 'é'
+/work/shop/test_cart.py:46: AssertionError: assert not 'é'
+E   AssertionError: assert not 'a b'
+/work/shop/test_cart.py:46: AssertionError: assert not 'a b'
+E   AssertionError: assert not 'p::q'
+/work/shop/test_cart.py:46: AssertionError: assert not 'p::q'
+E   AssertionError: assert not '$(id)'
+/work/shop/test_cart.py:46: AssertionError: assert not '$(id)'
+E   assert not "'; ls; '"
+/work/shop/test_cart.py:46: assert not "'; ls; '"
+E   assert not 1
+/work/shop/test_cart.py:58: assert not 1
+[XPASS(strict)] was broken in spring
+[XPASS(strict)] was broken in spring
+E   Failed: this is not for sale
+/work/shop/test_cart.py:67: Failed: this is not for sale
+=============================== warnings summary ===============================
+more/test_store.py::StoreTest::test_is_closed
+  /work/shop/more/test_store.py:10: UserWarning: the door squeaks
+    warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SUBFAILED(number=1) more/test_store.py::StoreTest::test_counts - AssertionErr...
+FAILED more/test_store.py::StoreTest::test_is_closed - AssertionError: 'open'...
+FAILED more/test_store.py::TestShelf::TestTop::test_reach - assert [1, 2, 3] ...
+FAILED test_cart.py::test_two_apples - AssertionError: with tax
+FAILED test_cart.py::test_long_comparison - AssertionError: assert 'one\ntwo\...
+FAILED test_cart.py::test_dictionary - AssertionError: assert {'apple': 1, .....
+FAILED test_cart.py::test_deep_error - ValueError: no price for -1 apples
+FAILED test_cart.py::test_chained - RuntimeError: no price today
+FAILED test_cart.py::test_nothing_raised - Failed: DID NOT RAISE ValueError
+FAILED test_cart.py::test_odd_ids[1 - 2] - AssertionError: assert not '1 - 2'
+FAILED test_cart.py::test_odd_ids[x] - y] - AssertionError: assert not 'x] - y'
+FAILED test_cart.py::test_odd_ids[[z] - AssertionError: assert not '[z'
+FAILED test_cart.py::test_odd_ids[\n] - AssertionError: assert not '\n'
+FAILED test_cart.py::test_odd_ids[\xe9] - AssertionError: assert not 'é'
+FAILED test_cart.py::test_odd_ids[a b] - AssertionError: assert not 'a b'
+FAILED test_cart.py::test_odd_ids[p::q] - AssertionError: assert not 'p::q'
+FAILED test_cart.py::test_odd_ids[$(id)] - AssertionError: assert not '$(id)'
+FAILED test_cart.py::test_odd_ids['; ls; '] - assert not "'; ls; '"
+FAILED test_cart.py::test_leaves_till_and_fails - assert not 1
+FAILED test_cart.py::test_strict - [XPASS(strict)] was broken in spring
+FAILED test_cart.py::test_explicit - Failed: this is not for sale
+ERROR test_cart.py::test_needs_till - RuntimeError: the till is stuck
+ERROR test_cart.py::test_leaves_till - OSError: the till does not close
+ERROR test_cart.py::test_leaves_till_and_fails - OSError: the till does not c...
+============== 21 failed, 4 passed, 1 warning, 3 errors in 0.02s ===============

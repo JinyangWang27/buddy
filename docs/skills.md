@@ -43,7 +43,7 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 - The JSON output of libtest is refused.
 - At most 8 MiB. More is refused, because the end of the input decides. The rest is still read and thrown away, so that cargo can end as it would without the pipe. The worst inputs of that size that were tried took below 1 second and 150 MB on a Mac with an Apple M6.
 
-`pytest` is the second format, and comes later. A measurement holds only for the format that was measured.
+[`pytest`](#the-output-of-pytest) is the second format, with gates of its own. This section and the next ones are about cargo. A measurement holds only for the format that was measured.
 
 ### When it refuses
 
@@ -286,6 +286,110 @@ The names at the end, many in a line, were chosen because agents were seen to us
 `--json` stays as it is. It is one line, so `head` and `tail` keep all of it. If something else cuts it, it is no JSON any more, and its reader notices.
 
 The hint about `RUST_BACKTRACE` and fixed lines of rustdoc, such as `Couldn't compile the test.`, are left out without a word.
+
+### The output of pytest
+
+The same skill reads `pytest`. It tells the two apart by the first line that only one of them writes, and each grammar refuses to call the output of the other good. **It is not measured with an agent**, so nothing is claimed about that.
+
+```sh
+set -o pipefail
+pytest 2>&1 | buddy run test-failures
+```
+
+- **Use it without options.** pytest goes on after a failure by itself. Its usual output has the number of collected tests, which is one check more than with `-q`. `python -m pytest` and `uv run pytest` write the same.
+- **Keep `2>&1`.** Wrong arguments and a crash of the interpreter go to stderr.
+- Do not add `-s`, `-qq`, `-rA`, `--no-summary` or `-x`. The table says why.
+
+**Seen with pytest 9.2.0, 8.4.2 and 7.4.4** in Python 3.13, with pytest-xdist 3.9.0, on macOS. All outputs come from [small made-up projects](../tests/pytest_output/README.md).
+
+| Invocation | Failures | A run without any |
+| --- | --- | --- |
+| No options, `-q`, `-v`, `-vv`, `--no-header`, `--color=yes`, `-ra`, `--durations=N` | Read | Read |
+| `--tb=long`, `short` | Read | Read |
+| `--tb=native` | Read, without the place | Read |
+| `--tb=line`, `--tb=no` | Read, with only the short reason of the list at the end | Read |
+| `-k`, `-m`, `--lf` | Read | Read, and the deselected ones are counted |
+| `-n 2` of xdist, also with `-v` and `-q` | Read | Read |
+| `CI=true` | Read | Read |
+| `-x`, `--maxfail` | Read, and it says that pytest stopped | Read |
+| `-rN` | Read, without the file of each test | Read |
+| `--no-summary` | Only their number | Read |
+| `-rA`, `-rP` | Read | Refused if a passed test printed something: that text can be anything |
+| `-s` | Read, if tests print nothing that looks like a run | Refused as soon as a test printed something |
+| `-qq` | Refused, because the last line is missing. stderr names none. | Refused |
+| `--collect-only`, `--version`, wrong arguments | — | Refused, because no test ran |
+
+**No plugin but xdist was tried.** One that adds a section to the output, such as pytest-cov, makes a run without failures refused, because a section can say that the run is not good after all. One that adds words to the last line, such as `2 rerun`, does too. Failures are read all the same. A test file with a space in its path is not known either.
+
+**When it says "passed".** The last line has to tell of no failure, and the whole output has to pass two gates that share nothing with the reader of failures:
+
+1. **No mark of failure.** No line may begin or end as one that tells of a failure, an error or an interruption does, in any place where pytest puts such a word.
+2. **Only known lines, and numbers that fit.** Every line has to be one that a good run has, in its order. The results have to add up to the number of collected tests, to the last line and to the list at the end, and each `[ 37%]` has to fit the results before it.
+
+**A failed run can be told as passed only if nothing in the input tells of the failure any more, and what is left fits together as one good run.** These are the ways to get there:
+
+- Two runs are in one input, and a piece is missing that begins before the first bad result of the first run and ends in the second one.
+- The exit code is bad for a reason that the output does not hold: a hook of the project or a plugin changed it, or the process failed after the last line. With a plugin that says so in a section of its own, something has to take out all of that section.
+
+A [recipe](#recipes-in-the-terminal) closes both, because it knows the exit code.
+
+**What is refused, with the reason on stderr:** no test ran (pytest ends with 5), also if whole files skipped themselves. The run was stopped, as by Ctrl-C or `pytest.exit`, and nothing had failed. pytest or a plugin had an error of its own (`INTERNALERROR`). There is no last line, because the output was cut off or the process ended in the middle of a test, as with `os._exit`. The input holds several runs.
+
+**The answer** has the same layout and limits as that for cargo, with these differences:
+
+```text
+1 passed, 1 failed, 1 error, 0 skipped, 18 deselected
+The names of all that failed are at the end
+FAILED test_cart.py::test_two_apples at test_cart.py:17
+    AssertionError: with tax
+    assert 6 == 7
+     +  where 6 = price(2)
+  output:
+    Captured stdout call
+    weighing two apples
+    Captured stderr call
+    the scale is old
+    Captured log call
+    WARNING  shop:test_cart.py:16 the scale is not calibrated
+  left out: 5 lines
+FAILED test_cart.py::test_needs_till (setup) at conftest.py:11
+    RuntimeError: the till is stuck
+  output:
+    Captured stdout setup
+    opening the till
+  left out: 4 lines
+All that failed:
+  FAILED test_cart.py::test_two_apples | test_cart.py::test_needs_till (setup)
+To see all of a test, run it without the pipe, as with: pytest test_cart.py::test_two_apples
+FAILED: 1 passed, 1 failed, 1 error, 0 skipped, 18 deselected. Above this: 23 lines, with the names of all and why all failed
+```
+
+- Names are those of pytest, with the file. Behind them stands when it failed, if that was not in the test itself: `(setup)`, `(teardown)`, `(collection)` for a file that cannot be read, or the subtest. So one test can be there twice.
+- The message is what pytest marks with `E`, and the place is where the error was raised. The lines of code are left out and counted.
+- **The command for one test** is in quotes if it has parameters. If these hold anything but letters, digits and `_:/.-[] ,=+@%`, it runs the test with all of its parameters. If the file or the name of the test itself holds such a character, there is no command.
+- With `--tb=no` or `--tb=line`, nothing tells where a name with ` - ` in its parameters ends. Then the name can have a part of the reason behind it.
+- A crash of the interpreter is `CRASHED`, with the test that ran and the innermost functions.
+
+In JSON, `format` is `pytest`, `ignored` are the skipped tests and `filtered_out` the deselected ones. `binary` and `rerun` are `null`, and what belongs to cargo is empty or 0. There are two keys more: `phase` at each failure that was not in the test itself, and `pytest` with `errors`, which are not in `failed`, `xfailed`, `xpassed`, `warnings`, `subtests_passed` and `stopped`, the reason why pytest stopped, or `null`.
+
+Sizes in bytes of some recorded outputs:
+
+| Output | What it holds | `pytest` | Text | JSON |
+| --- | --- | --- | --- | --- |
+| `pass` | 8 tests in 2 files, one skipped and two marked `xfail` | 424 | 52 | 447 |
+| `pass_verbose` | The same with `-v` | 998 | 52 | 447 |
+| `failures` | 21 failures and 3 errors among 25 tests | 12227 | 4437 | 6256 |
+| `failures_short` | The same with `--tb=short` | 8653 | 4419 | 6254 |
+| `failures_native` | The same with `--tb=native` | 80915 | 4112 | 6051 |
+| `failures_no_traceback` | The same with `--tb=no` | 2646 | 2865 | 5246 |
+| `many` | 25 failures among 250 tests | 11740 | 4282 | 6200 |
+| `failures_xdist` | The 24 again, with `-n 2` | 14183 | 4449 | 6258 |
+| `not_collected` | 2 files that cannot be read | 2658 | 897 | 1146 |
+| `first_only` | `-x` | 1014 | 465 | 737 |
+| `doctests` | A doctest that fails | 742 | 284 | 729 |
+| `segfault` | A crash of the interpreter | 3504 | 1375 | 1583 |
+
+Without tracebacks, the answer is longer than the output, because it names each failure twice.
 
 ### What comes from the tests is not trusted
 
@@ -567,6 +671,7 @@ One file for each recipe, `.buddy/skills/<id>.json` in the root of the work tree
 - **The repository is known by the path of its common git directory.** Linked worktrees share the approval, but only those that the repository lists itself. A `.git` file that merely points to it is refused. **If you delete a repository and put another one at the same path**, the approval holds there too, for the same definition.
 - **There is one approval for each name.** If two worktrees have different definitions, only the one learned last runs.
 - It is kept in `recipes.json` in the [data directory](architecture.md#data-directory), outside `events/`, with the whole definition. If a link or anything else that is no plain file stands there, it is not read, and no recipe runs. Nothing in a repository or in a synced log counts as an approval, and if the data directory is inside the repository, no recipe of it runs. Its git directory, its main work tree and all worktrees that it lists count as inside.
+- **For a Python project**, `["uv", "run", "pytest"]` works in every worktree, and so does `["./.venv/bin/pytest"]` where that environment exists. `["pytest"]` with an activated environment in the repository is refused, because it would be that of one worktree for all. `["./.venv/bin/python", "-m", "pytest"]` is refused too: that file is a link to the Python outside of the repository.
 - Submodules, repositories with a separate git directory and folders without git are refused for now.
 
 **Approval is consent, not isolation.** The [table below](#what-a-skill-of-your-own-is) says what is not pinned, first of all the code that the command runs, and the environment.

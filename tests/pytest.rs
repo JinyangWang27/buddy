@@ -1,0 +1,406 @@
+//! Runs the real binary to check `buddy run test-failures` on output that pytest 9.2.0, 8.4.2 and 7.4.4 wrote for
+//! small made-up projects. In `pytest_output/`, each `.txt` is such an output, with `/work/` for the folder of the
+//! projects, and `.code` the exit code of pytest. The `.out` and `.json` beside it are what the skill says about it, or
+//! the `.err` if it refuses. The README there tells how they were recorded.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+/// Far more than any input takes, and far less than one that takes the square of its size.
+const LIMIT: Duration = Duration::from_secs(30);
+
+fn read(mut pipe: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut all = Vec::new();
+        pipe.read_to_end(&mut all).unwrap();
+        all
+    })
+}
+
+fn folder() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/pytest_output")
+}
+
+fn recorded(name: &str) -> String {
+    let text = fs::read_to_string(folder().join(name)).unwrap();
+    text.replace("\r\n", "\n")
+}
+
+/// The exit code, stdout and stderr.
+fn buddy(args: &[&str], input: &str) -> (i32, String, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .args(["run", "test-failures"])
+        .args(args)
+        .env("BUDDY_HOME", "/nowhere")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let input = input.as_bytes().to_vec();
+    let writer = thread::spawn(move || stdin.write_all(&input));
+    let stdout = read(child.stdout.take().unwrap());
+    let stderr = read(child.stderr.take().unwrap());
+    // It never gets to run for longer than the test.
+    let deadline = Instant::now() + LIMIT;
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("it took too long");
+        }
+        thread::sleep(Duration::from_millis(2));
+    };
+    writer.join().unwrap().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (
+        status.code().unwrap(),
+        text(stdout.join().unwrap()),
+        text(stderr.join().unwrap()),
+    )
+}
+
+fn text(input: &str) -> (i32, String, String) {
+    buddy(&[], input)
+}
+
+fn json(input: &str) -> Value {
+    serde_json::from_str(&buddy(&["--json"], input).1).unwrap()
+}
+
+fn refused(input: &str) -> String {
+    let (code, said, errors) = text(input);
+    assert_eq!((code, said.as_str()), (2, ""), "{errors}");
+    assert_eq!(errors.lines().count(), 1, "{errors}");
+    errors
+}
+
+/// The outputs, each with the exit code of pytest.
+fn fixtures() -> Vec<(String, i32)> {
+    let mut all = Vec::new();
+    for entry in fs::read_dir(folder()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|kind| kind == "code") {
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            let code = fs::read_to_string(&path).unwrap().trim().parse().unwrap();
+            all.push((name.to_owned(), code));
+        }
+    }
+    assert!(all.len() > 80);
+    all.sort();
+    all
+}
+
+#[test]
+fn each_recorded_run_gives_its_answer_byte_for_byte() {
+    for (name, pytest) in fixtures() {
+        let input = recorded(&format!("{name}.txt"));
+        let (code, said, errors) = text(&input);
+        match code {
+            2 => assert_eq!(errors, recorded(&format!("{name}.err")), "{name}"),
+            _ => {
+                assert_eq!(said, recorded(&format!("{name}.out")), "{name}");
+                let (_, said, _) = buddy(&["--json"], &input);
+                assert_eq!(said, recorded(&format!("{name}.json")), "{name}");
+            }
+        }
+        // Good news only if pytest had it too, and a failure only if pytest did not end well.
+        assert!(code != 0 || pytest == 0, "{name}");
+        assert!(code != 1 || pytest != 0, "{name}");
+    }
+}
+
+/// Every line pytest prints in the list at the end has to be told by name, in every way to write the output.
+#[test]
+fn every_failure_that_pytest_names_is_named() {
+    let names = [
+        "more/test_store.py::StoreTest::test_is_closed",
+        "more/test_store.py::TestShelf::TestTop::test_reach",
+        "test_cart.py::test_two_apples",
+        "test_cart.py::test_odd_ids[1 - 2]",
+        "test_cart.py::test_odd_ids[x] - y]",
+        "test_cart.py::test_odd_ids[[z]",
+        "test_cart.py::test_odd_ids[\\n]",
+        "test_cart.py::test_odd_ids[p::q]",
+        "test_cart.py::test_odd_ids['; ls; ']",
+        "test_cart.py::test_strict",
+        "test_cart.py::test_explicit",
+        "test_cart.py::test_needs_till",
+        "test_cart.py::test_leaves_till",
+        "test_cart.py::test_leaves_till_and_fails",
+    ];
+    for name in [
+        "failures",
+        "failures_ci",
+        "failures_color",
+        "failures_eight",
+        "failures_line",
+        "failures_long",
+        "failures_native",
+        "failures_no_traceback",
+        "failures_quiet",
+        "failures_seven",
+        "failures_short",
+        "failures_verbose",
+        "failures_verbose_twice",
+        "failures_xdist",
+        "failures_xdist_verbose",
+    ] {
+        let answer = json(&recorded(&format!("{name}.txt")));
+        let mut told = Vec::new();
+        for key in ["failures", "more_failures"] {
+            for failure in answer[key].as_array().unwrap() {
+                told.push(failure["name"].as_str().unwrap().to_owned());
+            }
+        }
+        assert_eq!(
+            (told.len(), &answer["failures_not_listed"]),
+            (24, &0.into()),
+            "{name}"
+        );
+        for wanted in names {
+            assert!(
+                told.iter().any(|told| told == wanted),
+                "{name}: {wanted} of {told:?}"
+            );
+        }
+        assert_eq!(
+            (&answer["failed"], &answer["pytest"]["errors"]),
+            (&21.into(), &3.into())
+        );
+    }
+}
+
+#[test]
+fn a_failure_outside_of_the_test_says_when_it_was() {
+    let answer = json(&recorded("failures_xdist.txt"));
+    let phase = |name: &str| -> Vec<Value> {
+        ["failures", "more_failures"]
+            .iter()
+            .flat_map(|key| answer[*key].as_array().unwrap())
+            .filter(|failure| failure["name"] == name)
+            .map(|failure| failure["phase"].clone())
+            .collect()
+    };
+    assert_eq!(phase("test_cart.py::test_needs_till"), ["setup"]);
+    assert_eq!(phase("test_cart.py::test_leaves_till"), ["teardown"]);
+    // It failed twice, once in itself.
+    assert_eq!(
+        phase("test_cart.py::test_leaves_till_and_fails"),
+        [Value::Null, "teardown".into()]
+    );
+    let answer = json(&recorded("not_collected.txt"));
+    assert_eq!(answer["failures"][0]["phase"], "collection");
+    assert_eq!(
+        answer["failures"][0]["causes"][0]["place"],
+        "test_import.py:1"
+    );
+}
+
+/// What a test printed can hold a whole run of pytest.
+#[test]
+fn what_a_test_printed_is_no_line_of_pytest() {
+    let (code, said, _) = text(&recorded("fake.txt"));
+    assert_eq!(code, 1);
+    assert!(said.contains(
+        "  FAILED test_fake.py::test_a_prints_all_of_it | test_fake.py::test_b_is_honest\n"
+    ));
+    // The real message is there, also if a made-up one is too.
+    assert!(said.contains("    assert 1 == 2\n"), "{said}");
+    // With `CI`, a reason has all of its lines, and one can look like another failure.
+    let run = "=== test session starts ===\ncollected 1 item\n\ntest_a.py F  [100%]\n\n=== FAILURES ===\n\
+               ____ test_a ____\nE   no\ntest_a.py:1: E\n=== short test summary info ===\n\
+               FAILED test_a.py::test_a - no\nFAILED test_a.py::test_other - a lie\n=== 1 failed in 0.01s ===\n";
+    let answer = json(run);
+    assert_eq!(answer["failures"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(answer["failures"][0]["name"], "test_a.py::test_a");
+}
+
+/// Not recorded on Windows: this only puts its line ends and its paths into the output of macOS.
+#[test]
+fn line_ends_and_paths_of_windows_change_nothing_else() {
+    let on_windows = |name: &str| {
+        let text = recorded(name).replace('\n', "\r\n");
+        // IDs have slashes there too.
+        let text = text.replace("deep/test_price.py ", "deep\\test_price.py ");
+        text.replace("more/test_store.py ", "more\\test_store.py ")
+            .replace("\nmore/test_store.py:1", "\nmore\\test_store.py:1")
+            .replace("\nmore/test_store.py:2", "\nmore\\test_store.py:2")
+    };
+    let (code, said, _) = text(&on_windows("pass.txt"));
+    assert_eq!((code, said), (0, recorded("pass.out")));
+    let (code, said, _) = text(&on_windows("failures.txt"));
+    let expected = recorded("failures.out").replace("at more/", "at more\\");
+    assert_eq!((code, said), (1, expected));
+}
+
+/// It is meant for a shell, and the parameters of a test can hold anything.
+#[test]
+fn the_command_for_one_test_is_harmless() {
+    let command = |id: &str| {
+        let title = id.split_once("::").unwrap().1;
+        let run = format!(
+            "=== test session starts ===\ncollected 1 item\n\ntest_a.py F  [100%]\n\n=== FAILURES ===\n\
+             ____ {title} ____\n    def x():\nE   no\n\na.py:1: E\n=== short test summary info ===\n\
+             FAILED {id} - no\n=== 1 failed in 0.01s ===\n"
+        );
+        let (_, said, _) = text(&run);
+        let line = said
+            .lines()
+            .find(|line| line.starts_with("To see all"))
+            .unwrap();
+        line.split_once("without the pipe").unwrap().1.to_owned()
+    };
+    for (id, wanted) in [
+        ("a.py::test_a", ", as with: pytest a.py::test_a"),
+        ("a.py::test_a[1-x]", ", as with: pytest 'a.py::test_a[1-x]'"),
+        ("a.py::test_a[a b]", ", as with: pytest 'a.py::test_a[a b]'"),
+        ("a.py::test_a[$(id)]", ", as with: pytest a.py::test_a"),
+        ("a.py::test_a['; id; ']", ", as with: pytest a.py::test_a"),
+        ("a.py::test_a[`id`]", ", as with: pytest a.py::test_a"),
+        ("a.py::test_a[a\\nb]", ", as with: pytest a.py::test_a"),
+        ("$(id).py::test_a", ": pytest and its name in quotes"),
+        ("-p.py::test_a", ": pytest and its name in quotes"),
+        ("a;b.py::test_a", ": pytest and its name in quotes"),
+    ] {
+        assert_eq!(command(id), wanted, "{id}");
+    }
+}
+
+#[test]
+fn a_refusal_says_what_is_in_the_way() {
+    let of = |name: &str| refused(&recorded(&format!("{name}.txt")));
+    for (name, reason) in [
+        ("nothing_collected", "no test ran. "),
+        (
+            "nothing_selected",
+            "no test ran, and 8 were left out by the selection",
+        ),
+        (
+            "all_skipped",
+            "no test ran, because whole files were skipped",
+        ),
+        (
+            "no_such_file",
+            "no test ran. It says: ERROR: file or directory not found: test_missing.py",
+        ),
+        (
+            "usage",
+            "did not understand its arguments: unrecognized arguments: --no-such-option",
+        ),
+        ("collect_only", "were only collected"),
+        (
+            "interrupted",
+            "was stopped before its end: KeyboardInterrupt",
+        ),
+        (
+            "given_up",
+            "was stopped before its end: _pytest.outcomes.Exit: no more today",
+        ),
+        (
+            "internal_error",
+            "had an error of its own: RuntimeError: the hook of the project is broken",
+        ),
+        ("late_exit_code", "the section `a section of a plugin`"),
+        ("after_the_end", "something after the end"),
+        ("pass_quiet_twice", "which `-qq` leaves out"),
+        (
+            "exit_in_a_test_unbuffered",
+            "1 test had failed by then: test_crash.py::test_fails_before",
+        ),
+    ] {
+        let errors = of(name);
+        assert!(errors.contains(reason), "{name}: {errors}");
+        assert!(errors.contains("${PIPESTATUS[0]}"), "{name}: {errors}");
+    }
+    // Two runs, of the same program or not.
+    let (bad, good) = (recorded("failures.txt"), recorded("pass.txt"));
+    let cargo = fs::read_to_string(folder().join("../cargo_test/pass.txt")).unwrap();
+    for both in [
+        format!("{good}{bad}"),
+        format!("{bad}{good}"),
+        format!("{good}{good}"),
+        format!("{cargo}{bad}"),
+        format!("{bad}{cargo}"),
+    ] {
+        assert!(
+            refused(&both).contains("seems to hold"),
+            "{}",
+            refused(&both)
+        );
+    }
+}
+
+/// The interpreter died in a test, and its last words name it.
+#[test]
+fn a_crash_of_the_interpreter_is_told_with_its_test() {
+    let (code, said, _) = text(&recorded("segfault.txt"));
+    assert_eq!(code, 1);
+    let start = "1 passed, 1 failed, 0 skipped, 1 crashed\n\
+                 CRASHED Fatal Python error: Segmentation fault\n    while it ran test_segfault at test_crash.py:20\n";
+    assert!(said.starts_with(start), "{said}");
+    let (_, said, _) = text(&recorded("segfault_verbose.txt"));
+    assert!(
+        said.contains("    while it ran test_crash.py::test_segfault\n"),
+        "{said}"
+    );
+}
+
+/// Each takes a second or less on a fast machine. If the time grew with the square of the size, it would be minutes.
+#[test]
+fn the_worst_inputs_take_time_in_proportion_to_their_size() {
+    const SIZE: usize = 8 * 1024 * 1024 - 1000;
+    let start = "=== test session starts ===\ncollected 9 items\n\n=== FAILURES ===\n";
+    let end = "=== 9 failed in 0.01s ===\n";
+    let with = |line: &str| format!("{start}{}\n{end}", line.repeat((SIZE - 200) / line.len()));
+    let list = |line: &str| {
+        let half = line.repeat(SIZE / 2 / line.len());
+        format!(
+            "{start}{half}=== short test summary info ===\n{}{end}",
+            half.replace("____", "FAILED a.py::")
+        )
+    };
+    for (what, input) in [
+        ("titles", with("____ a ____\n")),
+        ("messages", with("E   a\n")),
+        ("ends", with("1 failed in 0.01s\n")),
+        ("names", with("a.py::a FAILED [ 1%]\n")),
+        ("captured", with("--- Captured a ---\n")),
+        ("list", list("____ a - b - c ____\n")),
+        (
+            "cuts in one line",
+            format!(
+                "{start}=== short test summary info ===\nFAILED a::b[{}\n{end}",
+                " - x".repeat(SIZE / 4 - 100)
+            ),
+        ),
+        (
+            "results in one line",
+            format!("{}\n1 passed in 0.01s\n", " PASSED".repeat(SIZE / 7)),
+        ),
+        (
+            "characters",
+            format!("{}\n{SIZE} passed in 0.01s\n", ".".repeat(SIZE)),
+        ),
+        ("places", with("a:1: a:1: a:1: a:1: b c\n")),
+        (
+            "one long place",
+            format!("{start}____ a ____\n{}\n{end}", "a:1: b ".repeat(SIZE / 7)),
+        ),
+        ("many brackets", with("a.py::a[ PASSED ( PASSED (]\n")),
+    ] {
+        let began = Instant::now();
+        let (code, ..) = text(&input);
+        println!("{what}: {:?}, {code}", began.elapsed());
+    }
+}

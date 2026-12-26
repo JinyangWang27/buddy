@@ -1,0 +1,9 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/calm
+collected 8 items
+
+deep/test_price.py xX.                                                   [ 37%]
+test_fruit.py ....s                                                      [100%]
+
+============== 5 passed, 1 skipped, 1 xfailed, 1 xpassed in 0.01s ==============

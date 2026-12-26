@@ -1,0 +1,1 @@
+buddy run: nothing failed as far as it can tell, but it does not know what the section `a section of a plugin` says, which a plugin or `-rA` or `-rP` adds. If only one pytest ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe. Or run the tests once more without the pipe, and read the exit code of that command

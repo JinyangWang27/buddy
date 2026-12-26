@@ -1,0 +1,44 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+shop: made up for a recording
+rootdir: /work/shop
+collected 25 items
+
+more/test_store.py .F
+
+=================================== FAILURES ===================================
+_______________________ StoreTest.test_counts (number=1) _______________________
+
+self = <test_store.StoreTest testMethod=test_counts>
+
+    def test_counts(self) -> None:
+        for number in range(3):
+            with self.subTest(number=number):
+>               self.assertNotEqual(number, 1)
+E               AssertionError: 1 == 1
+
+more/test_store.py:16: AssertionError
+___________________________ StoreTest.test_is_closed ___________________________
+
+self = <test_store.StoreTest testMethod=test_is_closed>
+
+    def test_is_closed(self) -> None:
+        warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+>       self.assertEqual("open", "closed", "at night")
+E       AssertionError: 'open' != 'closed'
+E       - open
+E       + closed
+E        : at night
+
+more/test_store.py:11: AssertionError
+=============================== warnings summary ===============================
+more/test_store.py::StoreTest::test_is_closed
+  /work/shop/more/test_store.py:10: UserWarning: the door squeaks
+    warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SUBFAILED(number=1) more/test_store.py::StoreTest::test_counts - AssertionErr...
+FAILED more/test_store.py::StoreTest::test_is_closed - AssertionError: 'open'...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 2 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+==================== 2 failed, 1 passed, 1 warning in 0.01s ====================

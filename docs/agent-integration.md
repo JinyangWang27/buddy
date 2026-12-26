@@ -260,6 +260,14 @@ cargo test --no-fail-fast 2>&1 | buddy run test-failures
 
 [Skills](skills.md#first-skill--test-failures) has the format, the limits and what it does not understand. Tried on macOS with zsh 5.9 and bash 3.2, and by an agent in Claude Code.
 
+**For Python**, the same command reads the output of pytest:
+
+```sh
+pytest 2>&1 | buddy run test-failures
+```
+
+Use it without `-x`, `-s`, `-qq` and `-rA`. With a plugin that adds a section to the output, such as pytest-cov, a run without failures gets no answer (exit code 2), and failures are read. [Skills](skills.md#the-output-of-pytest) says which options are read. This format is not measured with an agent.
+
 ## A command for your agent
 
 If a repository has a [recipe](skills.md#recipes-in-the-terminal) and you have learned it, an agent needs one short command, without a pipe and without a shell variable:
@@ -284,6 +292,7 @@ buddy run unit-tests
 
 - **Keep the last sentence.** In trials with 15 failures, 5 of 10 agents without it cut the answer with `tail`: 2 of 5 [when the names stood at the top](skills.md#recipe-against-pipe) and 3 of 5 [with the names at the end](skills.md#after-the-fix). With the sentence and the names at the end, none of 5 did. That can be chance: 5 of 10 against 0 of 5 comes about roughly 8 times in 100 without any effect (Fisher's exact test, one-sided). An answer cut with `tail` [usually still has the names and the counts](skills.md#cut-by-the-reader), but not the reason of each failure.
 - **Let the agent call it alone, or as the last command of a call.** If the output of another command follows, the host may [cut the middle out of both together](skills.md#cut-by-the-reader), and names with it. This advice was not tried with agents.
+- For Python, the command can be `["uv", "run", "pytest"]` or `["./.venv/bin/pytest"]`. [Others are refused](skills.md#what-an-approval-is).
 - The [exit codes](skills.md#what-a-run-does) are there without `pipefail`, and 0 also needs the exit code 0 of the command itself.
 - **Allowing `buddy run` for good in your agent allows every recipe you have learned or will learn**, wherever it is called, and the environment the agent gives it. Allow the whole command with its name instead, such as `Bash(buddy run unit-tests)` in Claude Code. In [10 trials](skills.md#recipe-against-pipe) that rule was enough for the tests.
 - **Its time limit is 10 minutes** if the definition names none. A host can have a shorter one for a command.

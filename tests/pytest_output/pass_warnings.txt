@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/loud
+collected 4 items
+
+test_warnings.py ....                                                    [100%]
+
+=============================== warnings summary ===============================
+test_warnings.py::test_old[0]
+test_warnings.py::test_old[1]
+test_warnings.py::test_old[2]
+  /work/loud/test_warnings.py:8: DeprecationWarning: this is old
+  = 1 failed in 0.01s =
+  FAILED test_loud.py::test_x - no
+    warnings.warn("this is old\n= 1 failed in 0.01s =\nFAILED test_loud.py::test_x - no", DeprecationWarning, stacklevel=1)
+
+test_warnings.py::test_same_place
+  /work/loud/test_warnings.py:12: UserWarning: another
+    warnings.warn("another", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 4 passed, 4 warnings in 0.01s =========================

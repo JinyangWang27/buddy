@@ -1,0 +1,11 @@
+2 passed, 2 failed, 0 skipped
+The names of all that failed are at the end
+FAILED test_parted.py::test_parts (subtest [part] (number=2)) at test_parted.py:7
+    assert 2 != 2
+  left out: 5 lines
+FAILED test_parted.py::test_parts
+    contains 1 failed subtest
+All that failed:
+  FAILED test_parted.py::test_parts (subtest [part] (number=2)) | test_parted.py::test_parts
+To see all of a test, run it without the pipe, as with: pytest test_parted.py::test_parts
+FAILED: 2 passed, 2 failed, 0 skipped. Above this: 10 lines, with the names of all and why all failed

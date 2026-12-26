@@ -137,8 +137,9 @@ enum Command {
     /// bad news, such as a failed test, with 2 if there is no answer that can be trusted, and with 3 or more if the
     /// recipe did not run to its end.
     Run {
-        /// `test-failures` picks the failures out of the output of `cargo test`: `cargo test --no-fail-fast 2>&1 |
-        /// buddy run test-failures`. Any other name is a recipe of this repository.
+        /// `test-failures` picks the failures out of the output of `cargo test` or `pytest`: `cargo test
+        /// --no-fail-fast 2>&1 | buddy run test-failures`, `pytest 2>&1 | buddy run test-failures`. Any other name
+        /// is a recipe of this repository.
         #[arg(value_name = "SKILL")]
         skill: run::Skill,
         /// Print one JSON object instead.

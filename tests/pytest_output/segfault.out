@@ -1,0 +1,18 @@
+1 passed, 1 failed, 0 skipped, 1 crashed
+CRASHED Fatal Python error: Segmentation fault
+    while it ran test_segfault at test_crash.py:20
+    how many tests have no result is not known
+  what was running, the innermost first:
+    Current thread 0x000000020c5cd200 (most recent call first):
+      File "/home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/ctypes/__init__.py", line 551 in string_at
+      File "/work/crash/test_crash.py", line 20 in test_segfault
+      File "/home/dev/env/lib/python3.13/site-packages/_pytest/python.py", line 187 in pytest_pyfunc_call
+      File "/home/dev/env/lib/python3.13/site-packages/pluggy/_execution.py", line 147 in _multicall
+      File "/home/dev/env/lib/python3.13/site-packages/pluggy/_manager.py", line 183 in _hookexec
+      File "/home/dev/env/lib/python3.13/site-packages/pluggy/_caller.py", line 197 in __call__
+      File "/home/dev/env/lib/python3.13/site-packages/_pytest/python.py", line 1798 in runtest
+      File "/home/dev/env/lib/python3.13/site-packages/_pytest/runner.py", line 184 in pytest_runtest_call
+      File "/home/dev/env/lib/python3.13/site-packages/pluggy/_execution.py", line 147 in _multicall
+  left out: 25 lines
+1 more failed and are not listed
+FAILED: 1 passed, 1 failed, 0 skipped, 1 crashed. Above this: 17 lines, with the names of 0 of 1, but not why they failed

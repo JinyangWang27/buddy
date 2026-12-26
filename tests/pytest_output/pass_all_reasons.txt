@@ -1,0 +1,26 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/calm
+collected 8 items
+
+deep/test_price.py xX.                                                   [ 37%]
+test_fruit.py ....s                                                      [100%]
+
+==================================== PASSES ====================================
+_______________________________ test_ripe[pear] ________________________________
+----------------------------- Captured stdout call -----------------------------
+a passed test prints nothing that anybody sees
+________________________________ test_ripe[fig] ________________________________
+----------------------------- Captured stdout call -----------------------------
+a passed test prints nothing that anybody sees
+=================================== XPASSES ====================================
+=========================== short test summary info ============================
+PASSED deep/test_price.py::test_sum
+PASSED test_fruit.py::test_apple
+PASSED test_fruit.py::test_ripe[pear]
+PASSED test_fruit.py::test_ripe[fig]
+PASSED test_fruit.py::TestBasket::test_is_full
+SKIPPED [1] test_fruit.py:18: no basket today
+XFAIL deep/test_price.py::test_round - the error of the price is known
+XPASS deep/test_price.py::test_better_than_expected
+============== 5 passed, 1 skipped, 1 xfailed, 1 xpassed in 0.01s ==============

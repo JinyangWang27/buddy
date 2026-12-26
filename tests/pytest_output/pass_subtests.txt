@@ -1,0 +1,8 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/parted
+collected 3 items / 1 deselected / 2 selected
+
+test_parted.py ..                                                        [100%]
+
+======================= 2 passed, 1 deselected in 0.01s ========================
