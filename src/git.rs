@@ -46,6 +46,9 @@ This repository is written by [Buddy](https://crates.io/crates/buddy-cli), which
 
 - Each branch `device/<ID>` holds the log of one device. Buddy replaces it as a whole, so do not edit it.
 - This branch is only here so that no device's branch is the default one. Buddy never reads it.
+
+The logs hold the names of project folders and devices, and the IDs and times of agent sessions.
+So keep this repository private.
 ";
 /// The commit is the same for the same log, and says nothing about the user or the machine.
 const NAME: &str = "Buddy";

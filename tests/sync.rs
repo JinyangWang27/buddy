@@ -4705,6 +4705,11 @@ fn the_first_branch_in_an_empty_repository_belongs_to_no_device() {
     let who = "Buddy <buddy@localhost> 946684800";
     let commit = world.on_remote(&["log", format, "main"], b"");
     assert_eq!(commit, format!("{who} {who} [] Default branch"));
+    // Every device is meant to send this very commit. A new text gives another ID. That harms no repository that has
+    // the old one: Buddy sends no second one there, and if two versions send first at the same time, the later push is
+    // refused and its log is sent all the same.
+    let id = world.on_remote(&["rev-parse", "main"], b"");
+    assert_eq!(id, "cef3697fc50a2d0a04f223f7f2cb2418e02d7039");
 
     // It is no device, whatever somebody puts there, and nothing puts it back.
     let good = line(OTHER, "1");

@@ -161,6 +161,8 @@ Nothing is lost while sync fails. Events stay on the device, and the [next sync 
 
 **Stop syncing on one device** with `buddy sync off`, on that device. Logs that arrived stay there, and its own stays in the repository and on the other devices.
 
+**The address was that of another repository**, for example after a typing error. Run `buddy sync off` on each device that was set up with it. Then delete the branch `device/<ID>` of each in that repository, with `git push <URL> --delete device/<ID>`. If the repository was empty, Buddy has also put [`main`](sync.md#the-default-branch) there, so your own first push of `main` is rejected. Delete that too, or replace it with `git push --force <URL> main` from your project if the host does not let you delete it. If nothing else is in the repository, you can also delete it and make it anew. Then set up sync with the right address.
+
 **Make the others forget a device.** There is no command for this. Once that device has stopped syncing, you can delete its branch in the repository with `git push <URL> --delete device/<ID>`, in an older repository perhaps only after [making another one the default](sync.md#if-the-branch-may-not-be-deleted), but devices that have its log keep it. Delete the file `events/<ID>.jsonl` there too. Its XP goes with it, and also the Buddy if it hatched there.
 
 **Two devices with the same data directory**, for example after copying one to a new computer, count as one device. The one that syncs later is told that [the copy is not the one it sent](sync.md#a-copy-that-is-not-what-this-device-sent), and after `buddy sync restore` there, the other one is. To part them, do this on the new one:
