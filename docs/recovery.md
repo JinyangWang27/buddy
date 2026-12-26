@@ -194,6 +194,7 @@ A hook can also say `panes.lock is busy`. You only see that if you run one by ha
 - **3, not learned here.** Run `buddy learn <name>` in a terminal, in this repository. Another clone, a repository that was moved, and another `BUDDY_HOME` each need it once.
 - **3, `recipes.json` is damaged or from a newer version.** Update Buddy if an older one runs here. Otherwise delete `recipes.json` in the [data directory](#see-what-buddy-knows). That forgets all recipes on this device, and you learn them again.
 - **4, another definition.** Somebody changed the file, or this worktree has another one. `buddy learn <name>` shows the old and the new one.
+- **4, the program leads to another file.** Often an update of that program. `buddy learn <name>` shows where it led and where it leads now.
 - **5, `.git` names a repository that does not list this folder.** A worktree that was moved by hand is repaired with `git worktree repair`.
 - **6, the program is no longer where it was.** `buddy learn <name>` looks it up again.
 - **8, the time limit.** Raise `timeout_seconds` in the definition, which has to be learned again, or run the command itself to see what hangs.

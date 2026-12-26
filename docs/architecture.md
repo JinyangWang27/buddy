@@ -67,7 +67,7 @@ flowchart LR
 | application | `line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
 | domain | `recipe` | The definition of a [recipe](skills.md#recipes-in-the-terminal), what an approval holds and when it fits, how an argument is shown, and whether the reducer and the exit code agree. |
 | infrastructure | `repository` | Which git repository a folder belongs to, and whether that lists it. Reads files and starts nothing. |
-| infrastructure | `child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe and a time limit. Shared by `git` and `run`. |
+| infrastructure | `child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `git` and `run`. |
 | application | `recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
 | application | `run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
 | application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, and what a pet of your own does in a state. |

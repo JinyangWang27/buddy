@@ -417,6 +417,8 @@ fn the_question_and_what_it_is_about_fit_on_one_screen() {
     world.define(&shop, &id, &definition(&id, &command));
     let (code, shown) = world.ask(&shop, &["learn", &id], "n\n");
     assert_eq!(code, 0, "{shown}");
+    // The terminal echoes what was typed before.
+    let shown = shown.trim_start_matches("early\n");
     let (above, question) = shown.split_once("In short:\n").unwrap();
     let (question, _) = question.split_once("[y/N] ").unwrap();
     let question = format!("In short:\n{question}[y/N] ");
