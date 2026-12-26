@@ -536,6 +536,39 @@ fn a_line_of_cargo_in_a_run_of_pytest_is_refused() {
     }
 }
 
+/// A run of cargo that failed is not all if pytest ended in front of its first failure. A test can print a run too.
+#[test]
+fn a_run_of_pytest_in_a_failed_one_of_cargo_counts_only_if_a_test_printed_it() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/cargo_test/backtrace.txt");
+    let cargo = fs::read_to_string(path).unwrap();
+    let title = "---- tests::two_apples stdout ----\n";
+    let (before, after) = cargo.split_once(title).unwrap();
+    let run = recorded("failures_few.txt");
+    assert!(refused(&format!("{before}{run}{title}{after}")).contains("a run of pytest too"));
+    let (code, said, _) = text(&format!("{before}{title}{run}{after}"));
+    assert_eq!(code, 1);
+    assert!(said.contains("FAILED tests::two_apples"), "{said}");
+}
+
+/// Of xdist, the last line can count more skipped tests than there are characters, but never fewer.
+#[test]
+fn xdist_shows_no_more_skipped_tests_than_it_counts() {
+    let run = recorded("pass_xdist_skipped_file.txt");
+    let more = run.replace("\n..s ", "\n..sss ");
+    assert_ne!(run, more);
+    assert!(refused(&more).contains("do not fit"));
+}
+
+/// A test counts as done from its first subtest on, also if the line ends there.
+#[test]
+fn a_line_can_end_between_the_subtests_of_a_test() {
+    let run = |progress: &str| {
+        format!("uuu   [{progress}]\n..   [100%]\n2 passed, 3 subtests passed in 0.00s\n")
+    };
+    assert_eq!(text(&run(" 50%")).0, 0);
+    assert!(refused(&run("  0%")).contains("do not fit"));
+}
+
 /// Between two failures there is no other section, so a title there is something that a test printed.
 #[test]
 fn a_printed_title_of_a_section_does_not_end_what_a_test_printed() {
