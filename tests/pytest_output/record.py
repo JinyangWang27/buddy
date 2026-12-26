@@ -27,6 +27,7 @@ OLD_COV = ("4.1.0", "7.6.0")
 GOOD = "tests/test_good.py"
 BAD = "tests/test_bad.py"
 FILES = ("term", "html", "xml", "json", "lcov")
+SLOW_AND_90 = ("--cov-fail-under=90", "--durations=2", "-vv")
 
 # The name of the output, the project, the arguments of pytest, more variables of the environment, and the version of
 # pytest if it is not the newest.
@@ -107,6 +108,7 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("pass_xdist_skipped_file", "mixed", ["-n", "2"], {}, NEWEST),
     ("pass_xdist_skipped_file_quiet", "mixed", ["-n", "2", "-q"], {}, NEWEST),
     ("pass_skipped_file", "mixed", ["-rs"], {}, NEWEST),
+    ("pass_skipped_file_quiet", "mixed", ["-q"], {}, NEWEST),
     ("pass_subtests_quiet", "parted", ["-q", "-k", "good or whole"], {}, NEWEST),
     ("pass_times", "plain", ["-o", "console_output_style=times"], {}, NEWEST),
     ("pass_setup_show", "calm", ["--setup-show", "-k", "ripe"], {}, NEWEST),
@@ -117,6 +119,12 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("stops_after_all", "stops_after", [], {}, NEWEST),
     ("stops_after_all_quiet", "stops_after", ["-q"], {}, NEWEST),
     ("stops_after_all_verbose", "stops_after", ["-v"], {}, NEWEST),
+    ("cov_durations", "covered", [GOOD, "--cov=fruit", "--durations=2"], {}, NEWEST),
+    ("cov_not_met_durations", "covered", [GOOD, "--cov=fruit", *SLOW_AND_90], {}, NEWEST),
+    ("cov_not_met_and_failed_durations", "covered", [GOOD, BAD, "--cov=fruit", *SLOW_AND_90], {}, NEWEST),
+    ("cov_old_durations", "covered", [GOOD, "--cov=fruit", "--durations=2"], {}, "8.4.2"),
+    ("cov_old_not_met_durations", "covered", [GOOD, "--cov=fruit", *SLOW_AND_90], {}, "8.4.2"),
+    ("cov_old_not_met_and_failed_durations", "covered", [GOOD, BAD, "--cov=fruit", *SLOW_AND_90], {}, "8.4.2"),
     ("inner", "inner", [], {}, NEWEST),
     ("inner_quiet", "inner", ["-q"], {}, NEWEST),
     ("inner_no_list", "inner", ["-rN"], {}, NEWEST),
@@ -147,6 +155,7 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("failures_line", "shop", ["--tb=line"], {}, NEWEST),
     ("failures_native", "shop", ["--tb=native"], {}, NEWEST),
     ("failures_no_traceback", "shop", ["--tb=no"], {}, NEWEST),
+    ("failures_quiet_twice_no_traceback", "small", ["-qq", "--tb=no"], {}, NEWEST),
     ("failures_locals", "small", ["-l"], {}, NEWEST),
     ("failures_no_summary", "small", ["--no-summary"], {}, NEWEST),
     ("failures_no_list", "small", ["-rN"], {}, NEWEST),

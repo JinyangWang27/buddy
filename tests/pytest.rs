@@ -262,7 +262,7 @@ fn the_command_for_one_test_is_harmless() {
         line.split_once("without the pipe").unwrap().1.to_owned()
     };
     // Two failures of one name have two tracebacks, and the second belongs to the second.
-    let twice = "=== test session starts ===\ncollected 1 item\n\na.py FE  [100%]\n\n=== FAILURES ===\n____ test_a ____\n\
+    let twice = "=== test session starts ===\ncollected 1 item\n\na.py FF  [100%]\n\n=== FAILURES ===\n____ test_a ____\n\
                  E   first\n____ test_a ____\nE   second\n=== short test summary info ===\nFAILED a.py::test_a\n\
                  FAILED b.py::test_a\n=== 2 failed in 0.01s ===\n";
     let answer = json(twice);
@@ -690,5 +690,106 @@ fn the_worst_inputs_take_time_in_proportion_to_their_size() {
         let began = Instant::now();
         let (code, ..) = text(&input);
         println!("{what}: {:?}, {code}", began.elapsed());
+    }
+}
+
+/// The section of `--durations` stands behind that of pytest-cov, whichever version.
+#[test]
+fn coverage_is_told_with_the_slowest_tests_behind_it() {
+    for version in ["cov", "cov_old"] {
+        let counts = |name: &str| text(&recorded(&format!("{version}_{name}.txt")));
+        let (code, said, _) = counts("durations");
+        assert_eq!(
+            (code, said.trim_end()),
+            (0, "2 passed, 0 failed, 0 skipped, coverage 56%")
+        );
+        for name in ["not_met_durations", "not_met_and_failed_durations"] {
+            let (code, said, _) = counts(name);
+            assert_eq!(code, 1, "{version} {name}");
+            assert!(
+                said.contains("coverage 56.25% (TOO LOW, required: 90%)"),
+                "{said}"
+            );
+        }
+    }
+    // Anything else in that section can be from a test.
+    let run = recorded("cov_durations.txt");
+    let other = run.replace("s hidden.  Use -vv", "s hidden. Use -vv");
+    assert_ne!(run, other);
+    refused(&other);
+}
+
+/// With `-qq`, a run ends without a last line. What the runs around it say must not hide its failures.
+#[test]
+fn a_run_without_a_last_line_beside_another_one_is_refused() {
+    let silent = recorded("failures_quiet_twice_no_traceback.txt");
+    for other in ["failures_few.txt", "failures_no_list.txt"] {
+        assert!(
+            refused(&format!("{silent}{}", recorded(other))).contains("several runs"),
+            "{other}"
+        );
+    }
+    // Without a list too, only the letters are left.
+    let letters = silent.lines().next().unwrap();
+    let second = ".F                                    [100%]\n=== short test summary info ===\n\
+                  FAILED b.py::test_b - no\n1 failed, 1 passed in 0.01s\n";
+    assert_eq!(text(second).0, 1);
+    assert!(refused(&format!("{letters}\n{second}")).contains("more tests failed"));
+    assert!(refused(&format!(".F.\n{second}")).contains("more tests failed"));
+    let framed = "=== test session starts ===\nplatform x\ncollected 1 item\n\nb.py F    [100%]\n\n\
+                  === FAILURES ===\n____ test_b ____\nE   no\n=== short test summary info ===\n\
+                  FAILED b.py::test_b - no\n=== 1 failed in 0.01s ===\n";
+    assert_eq!(text(framed).0, 1);
+    assert!(refused(&format!(".F.\n{framed}")).contains("several runs"));
+    // The first one shows what its test printed, and both have the same first failure.
+    let printed = "F      [100%]\n=== FAILURES ===\n____ test_b ____\nE   no\n--- Captured stdout call ---\ntext\n\
+                   === short test summary info ===\nFAILED b.py::test_b - no\nFAILED b.py::test_c - no\n";
+    assert!(refused(&format!("{printed}{framed}")).contains("several runs"));
+
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/cargo_test/backtrace.txt");
+    let cargo = fs::read_to_string(path).unwrap();
+    assert_eq!(text(&cargo).0, 1);
+    assert!(refused(&format!("{cargo}{silent}")).contains("a run of pytest too"));
+    refused(&format!("{silent}{cargo}"));
+
+    // The interpreter ended in the middle of a test. The coverage of the second run is too low, and it says no more.
+    let crashed = recorded("exit_in_a_test.txt");
+    let second = recorded("cov_not_met_quiet.txt");
+    let says = refused(&format!("{crashed}== second\n{second}"));
+    assert!(
+        says.contains("3 tests were to run, and the last line counts 2"),
+        "{says}"
+    );
+    // The same with subtests in the second one, which have a letter of their own.
+    let second_with_parts = recorded("subtests_quiet.txt");
+    let says = refused(&format!("{crashed}{second_with_parts}"));
+    assert!(says.contains("more tests failed"), "{says}");
+    // After a wrong argument, pytest runs nothing.
+    let says = refused(&format!("{}{second}", recorded("usage.txt")));
+    assert!(says.contains("several runs"), "{says}");
+    // With `-v`, the first run named a failure that the list of the second one does not have.
+    let verbose = "a.py::test_a FAILED      [ 50%]\n";
+    let says = refused(&format!("{verbose}{}", recorded("failures_quiet.txt")));
+    assert!(says.contains("several runs"), "{says}");
+    // The first one collected all, and the second one could not.
+    let says = refused(&format!(
+        "{crashed}\n{}",
+        recorded("not_collected_short.txt")
+    ));
+    assert!(says.contains("several runs"), "{says}");
+    // Two runs, and only the first one had failures.
+    let says = refused(&format!("{}\n{second}", letters));
+    assert!(says.contains("more tests failed"), "{says}");
+}
+
+/// The settings of the project can hold them, so the advice has to win over those.
+#[test]
+fn a_run_without_progress_is_refused_with_what_helps() {
+    for name in ["pass_classic.txt", "pass_plain_no_capture.txt"] {
+        let said = refused(&recorded(name));
+        assert!(
+            said.contains("add `--capture=fd -o console_output_style=progress`"),
+            "{said}"
+        );
     }
 }

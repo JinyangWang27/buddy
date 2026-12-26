@@ -865,19 +865,19 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
     Ok(report)
 }
 
-/// Refuses what holds a run of pytest beside that of cargo, as if both ran at once. In a run that failed, a test can
-/// have printed one.
+/// Refuses what holds a run of pytest beside that of cargo, before, behind or inside of it. In a run that failed, a
+/// test can have printed one: below its title, up to the summary of the binary.
 fn check_for_pytest(text: &str, is_good: bool) -> Result<(), Problem> {
-    let is_printed = |line: &str| line.starts_with("---- ") && line.ends_with(" stdout ----");
-    let own = text.lines().take_while(|line| is_good || !is_printed(line));
-    let mut other = own.filter(|line| {
-        if is_good {
-            pytest::is_sign(line)
-        } else {
-            pytest::is_end(line)
+    let mut is_printed = false;
+    let other = text.lines().find(|line| {
+        if line.starts_with("---- ") && line.ends_with(" stdout ----") {
+            is_printed = !is_good;
+        } else if line.starts_with("test result: ") {
+            is_printed = false;
         }
+        !is_printed && (pytest::is_sign(line) || pytest::is_end(line))
     });
-    let Some(line) = other.next() else {
+    let Some(line) = other else {
         return Ok(());
     };
     Err(Problem {

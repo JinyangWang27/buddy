@@ -319,7 +319,8 @@ pytest 2>&1 | buddy run test-failures
 | `-rN` | Read, without the file of each test. Refused if the last failed test printed a whole run of pytest. | Read |
 | `--no-summary` | Only their number | Read |
 | `-rA`, `-rP` | Read | Refused if a passed test printed something: that text can be anything |
-| `-s`, `console_output_style` with `classic` or `times` | Read, if tests print nothing that looks like a run | Refused, because no line says how far the run was. A run that a test ended before the others looks the same. |
+| `-s`, `console_output_style` with `classic` or `times` | Read, if tests print nothing that looks like a run | Refused, because no line says how far the run was. A run that a test ended before the others looks the same. If the settings of the project hold these, add `--capture=fd -o console_output_style=progress`, which wins over them. |
+| Subtests with xdist and `-v` | Read | Read or refused, depending on the order in which the workers report |
 | `--stepwise` | Read | Read if it says that nothing had failed before, else refused |
 | `--setup-show`, `log_cli=true` once a test logs something, a reason for a skip with a line break | Read | Refused, because of lines that it does not know |
 | `-qq` | Refused, because the last line is missing. stderr names none. | Refused |
@@ -364,6 +365,12 @@ FAILED: 2 passed, 0 failed, 0 skipped, coverage 56.25% (TOO LOW, required: 90%).
 - The exit code is bad for a reason that the output does not hold: a hook of the project or a plugin changed it, or the process failed after the last line. With `-q -s`, that is also so for a test that runs another pytest, which goes well, and then calls `os._exit(1)`: the output is that of the inner run, and nothing else. With a plugin that says so in a section of its own, something has to take out all of that section.
 
 A [recipe](#recipes-in-the-terminal) closes all but the first, because it knows the exit code. The first cannot happen there, unless its command runs pytest twice.
+
+**Two runs in one pipe are refused** wherever that shows, also if one has no last line, as with `-qq` or after a crash. One case is known in which only the failures of the second one are told: the first one died in the middle of a line of results without `-v`, something else wrote behind its last letter, and the second one runs with `-q` and has subtests that failed.
+
+**A follow-up, not done:** a recipe knows the exit code. So a good run that does not say how far it was, with the exit code 0 and no sign of a failure, could be accepted there. Today it is refused as in a pipe.
+
+**With `-q` or xdist, nothing but the last line counts files that skip themselves**, as with `pytest.importorskip`. So the last line may count more skipped tests there than can be seen.
 
 **What is refused, with the reason on stderr:** no test ran (pytest ends with 5), also if whole files skipped themselves. The run was stopped, as by Ctrl-C or `pytest.exit`, and nothing had failed. pytest or a plugin had an error of its own (`INTERNALERROR`). There is no last line, because the output was cut off or the process ended in the middle of a test, as with `os._exit`. The input holds several runs, or something stands behind the last line that pytest does not write there, as from a second program.
 

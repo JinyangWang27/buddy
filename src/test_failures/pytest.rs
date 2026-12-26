@@ -241,6 +241,8 @@ pub fn read(text: &str) -> Result<Report, Problem> {
         report.stopped_early = pytest.stopped.is_some();
     }
     name_failures(&lines, inner, &end, &mut report)?;
+    let is_stopped = stop.is_some() || internal.is_some();
+    check_results(&lines, &end, is_stopped)?;
     Ok(report)
 }
 
@@ -313,6 +315,7 @@ fn good_or_nothing(
     }
     if is_too_low {
         check_behind(&lines[end.at + 1..])?;
+        check_results(lines, end, false)?;
     } else {
         gates::check(text).map_err(|doubt| problem_of(&doubt))?;
     }
@@ -335,6 +338,7 @@ fn coverage_of(lines: &[&str]) -> (Option<Coverage>, bool) {
         .iter()
         .rposition(|line| heading(line) == Some("short test summary info"))
         .unwrap_or(lines.len());
+    let end = before_durations(&lines[..end]);
     let mut last = lines[..end]
         .iter()
         .rev()
@@ -365,6 +369,18 @@ fn coverage_of(lines: &[&str]) -> (Option<Coverage>, bool) {
     let is_same = total.is_none_or(|total| (total - told.total).abs() <= 1.0);
     let is_low = told.required.is_none_or(|required| told.total <= required);
     (Some(told), is_same && (is_low || !told.is_too_low))
+}
+
+/// Where the section of `--durations` begins, if it is the last one. pytest writes it behind that of the plugin.
+fn before_durations(lines: &[&str]) -> usize {
+    let title = lines.iter().rposition(|line| heading(line).is_some());
+    title
+        .filter(|at| heading(lines[*at]).is_some_and(gates::is_slowest))
+        .filter(|at| {
+            let mut rest = lines[at + 1..].iter();
+            rest.all(|line| line.is_empty() || gates::is_duration(line))
+        })
+        .unwrap_or(lines.len())
 }
 
 fn number(text: &str) -> Option<f64> {
@@ -409,7 +425,7 @@ fn problem_of(doubt: &Doubt) -> Problem {
             "nothing failed as far as it can tell, but the numbers do not fit each other, so something is missing or mixed in: {}",
             shown(what)
         ),
-        Doubt::NoProgress => "nothing failed as far as it can tell, but no line says how far the run was, such as `[100%]`. A run that a test ended before the others looks the same, so use pytest without `-s` and with its usual `console_output_style`".to_owned(),
+        Doubt::NoProgress => "nothing failed as far as it can tell, but no line says how far the run was, such as `[100%]`. A run that a test ended before the others looks the same, so add `--capture=fd -o console_output_style=progress`, which also overrides the settings of the project".to_owned(),
         Doubt::Nothing => "no test ran, because whole files were skipped".to_owned(),
         Doubt::Unfinished => {
             "the results do not add up to a whole run, so the output was cut off or something is missing".to_owned()
@@ -431,6 +447,8 @@ fn check_behind(lines: &[&str]) -> Result<(), Problem> {
     })
 }
 
+const SEVERAL: &str = "the input seems to hold several runs, or the output of one that was cut off";
+
 fn several(reason: impl Into<String>) -> Problem {
     Problem {
         way_out: ". Run each of them in a pipe of its own. The exit code of a pipe with several tells only how the last one ended",
@@ -445,10 +463,39 @@ fn one_run(lines: &[&str], end: usize) -> Result<usize, Problem> {
     let mut has_failures = false;
     let mut is_captured = false;
     let mut inner = 0;
+    // With `-qq`, a run has no last line. So its results, or its list, stand in front of what begins the next one.
+    let (mut has_head, mut has_results, mut has_list) = (false, false, false);
+    let mut open = 0_usize;
     for (at, line) in lines[..end].iter().enumerate() {
         has_failures |= matches!(heading(line), Some("FAILURES" | "ERRORS" | "PASSES"));
         is_captured |= has_failures && captured(line).is_some();
+        // After that, pytest runs nothing, so what has a last line is another run.
+        if !is_captured && line.starts_with("ERROR: usage: ") {
+            return Err(several(SEVERAL));
+        }
+        let section = heading(line);
+        // The one of a run that ended in the middle of a line has the next one behind it.
+        if line.ends_with('=') && line.contains("= test session starts =") {
+            if (has_results || has_head || !line.starts_with('=')) && !is_captured {
+                return Err(several(SEVERAL));
+            }
+            has_head = true;
+            open += usize::from(is_captured);
+        }
+        if !is_captured {
+            if has_list && section.is_some() {
+                return Err(several(SEVERAL));
+            }
+            has_list |= section == Some("short test summary info");
+            // A wrong argument is told in front of the head.
+            let is_early = line.starts_with("ERROR: file or directory not found: ")
+                || section == Some("test session starts");
+            has_results |= (is_sign(line) && !is_early)
+                || failed_in_line(line).is_some()
+                || letters(line, b'F') + letters(line, b'E') > 0;
+        }
         if end_of(line, at).is_some() {
+            open = open.saturating_sub(1);
             let next = lines[at + 1..end]
                 .iter()
                 .find(|line| !line.trim().is_empty());
@@ -466,20 +513,89 @@ fn one_run(lines: &[&str], end: usize) -> Result<usize, Problem> {
                 is_section || title(line).is_some() || captured(line).is_some()
             };
             if !is_captured || next.filter(is_title).is_none() {
-                return Err(several(
-                    "the input seems to hold several runs, or the output of one that was cut off",
-                ));
+                return Err(several(SEVERAL));
             }
             inner = at + 1;
         }
         // A run of cargo that failed before anything that a test of this one printed.
         if !is_captured && super::is_failure_of_cargo(line) {
-            return Err(several(
-                "the input seems to hold several runs, or the output of one that was cut off",
-            ));
+            return Err(several(SEVERAL));
         }
     }
+    // Below what a test printed began a run that has no end of its own. So the last line is that of this one.
+    if open > 0 {
+        return Err(several(SEVERAL));
+    }
     Ok(inner)
+}
+
+/// Refuses if the results show more failures than the last line counts, or if that has fewer tests than were
+/// collected. They are those of a run before it, which had no last line of its own.
+fn check_results(lines: &[&str], end: &End, is_stopped: bool) -> Result<(), Problem> {
+    let is_title = |line: &str| {
+        matches!(
+            heading(line),
+            Some("FAILURES" | "ERRORS" | "short test summary info")
+        )
+    };
+    let results = lines[..end.at].iter().take_while(|line| !is_title(line));
+    let (mut failed, mut errors, mut selected) = (0_u64, 0_u64, 0);
+    for line in results {
+        failed += letters(line, b'F');
+        errors += letters(line, b'E');
+        match failed_in_line(line) {
+            Some(listed) if listed.is_error => errors += 1,
+            Some(listed) if listed.part.is_empty() => failed += 1,
+            _ => {}
+        }
+        selected = gates::selected(line).unwrap_or(selected);
+    }
+    let all = [
+        end.passed,
+        end.skipped,
+        end.xfailed,
+        end.xpassed,
+        end.failed,
+        end.errors,
+    ];
+    let all = all.into_iter().fold(0, u64::saturating_add);
+    // A subtest that failed counts too, but has a letter of its own.
+    let list = lines[..end.at]
+        .iter()
+        .rev()
+        .take_while(|line| heading(line).is_none());
+    let parts = list.filter(|line| line.starts_with("SUBFAILED")).count() as u64;
+    if failed > end.failed.saturating_sub(parts) || errors > end.errors {
+        return Err(several(
+            "more tests failed than the last line counts, so the input seems to hold several runs",
+        ));
+    }
+    // If a file could not be read, the head says so too, and then it is not one that `selected` knows.
+    let first = lines[..end.at].iter().find_map(|line| title(line));
+    if selected > 0 && first.is_some_and(|first| first.starts_with("ERROR collecting ")) {
+        return Err(several(SEVERAL));
+    }
+    if all < selected && !is_stopped {
+        return Err(several(format!(
+            "{selected} tests were to run, and the last line counts {all}, so the input seems to hold several runs"
+        )));
+    }
+    Ok(())
+}
+
+/// How often this letter stands in a line of results, such as `test_a.py .F.E   [ 40%]`.
+fn letters(line: &str, letter: u8) -> u64 {
+    let line = line
+        .strip_suffix(']')
+        .and_then(|line| line.rsplit_once(" ["))
+        .map_or(line, |(line, _)| line)
+        .trim_end();
+    let (file, results) = line.rsplit_once(' ').unwrap_or(("", line));
+    let is_file = file.is_empty() || (file.contains('.') && !file.contains(' '));
+    if !is_file || !results.bytes().all(|b| b".FEsxXuyR".contains(&b)) {
+        return 0;
+    }
+    results.bytes().map(|b| u64::from(b == letter)).sum()
 }
 
 /// Why there is no last line. A crash of the interpreter leaves its own word.
@@ -785,6 +901,16 @@ fn name_failures(
             "the list of failures does not have the first one with a traceback, so the output was cut off or something is mixed in: {}",
             shown(first.unwrap_or_default())
         )));
+    }
+    // With `-v`, each failure is named twice.
+    let mut named = body
+        .iter()
+        .take_while(|line| heading(line).is_none_or(|title| title == "test session starts"));
+    let is_missing = |line: &&str| {
+        failed_in_line(line).is_some_and(|seen| listed.iter().all(|failure| failure.id != seen.id))
+    };
+    if listed.len() == expected && named.any(is_missing) {
+        return Err(several(SEVERAL));
     }
     let blocks = blocks(tracebacks, &listed);
     for (failure, block) in listed.iter().zip(blocks) {

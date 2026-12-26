@@ -383,6 +383,11 @@ fn collected(line: &str) -> Option<Collected> {
     selected.is_none_or(|n| n == left).then_some(all)
 }
 
+/// How many tests are to run, if this is the line that says so.
+pub fn selected(line: &str) -> Option<u64> {
+    collected(line).map(|all| all.items - all.deselected)
+}
+
 /// What `--lf` and `--ff` say about the run before. Its words speak of failures, so only these are known.
 fn is_of_last_failed(line: &str) -> bool {
     let Some(text) = line.strip_prefix("run-last-failure: ") else {
@@ -610,7 +615,7 @@ pub fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
                     return Err(Doubt::Section(title.to_owned()));
                 }
             }
-            Some(title) if title == "slowest durations" || is_slowest(title) => {
+            Some(title) if is_slowest(title) => {
                 while let Some(line) =
                     lines.next_if(|line| !line.starts_with('=') && end_of_run(line).is_none())
                 {
@@ -659,24 +664,30 @@ fn is_listed(text: &str) -> bool {
     is_id(text.split(" - ").next().unwrap_or_default().trim_end())
 }
 
-fn is_slowest(title: &str) -> bool {
-    title
-        .strip_prefix("slowest ")
-        .and_then(|rest| rest.strip_suffix(" durations"))
-        .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+pub fn is_slowest(title: &str) -> bool {
+    title == "slowest durations"
+        || title
+            .strip_prefix("slowest ")
+            .and_then(|rest| rest.strip_suffix(" durations"))
+            .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn is_duration(line: &str) -> bool {
-    if line.starts_with('(') && line.ends_with("hidden.  Use -vv to show these durations.)") {
-        return true;
+pub fn is_duration(line: &str) -> bool {
+    let is_number =
+        |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let hidden = line
+        .strip_prefix('(')
+        .and_then(|line| line.strip_suffix("s hidden.  Use -vv to show these durations.)"))
+        .and_then(|line| line.split_once(" durations < "));
+    if let Some((n, least)) = hidden {
+        return is_number(n) && is_number(least);
     }
-    let Some((time, rest)) = line.split_once("s ") else {
-        return false;
-    };
-    time.bytes().all(|b| b.is_ascii_digit() || b == b'.')
-        && ["setup ", "call ", "teardown "]
+    line.split_once("s ").is_some_and(|(time, rest)| {
+        let id = ["setup ", "call ", "teardown "]
             .iter()
-            .any(|when| rest.starts_with(when))
+            .find_map(|when| rest.strip_prefix(when));
+        is_number(time) && id.is_some_and(|id| is_id(id.trim_start()))
+    })
 }
 
 /// Compares every number with those that say the same in another way.
@@ -714,8 +725,9 @@ fn numbers(
         } else {
             found
         };
-        // xdist does not say in its head that a file skipped itself.
-        let is_early = is_parallel && word == "skipped" && found < count(word);
+        // Only a head tells that a file skipped itself. `-q` has none, and that of xdist leaves it out.
+        let is_early =
+            (is_parallel || collected.is_none()) && word == "skipped" && found < count(word);
         if found != count(word) && !is_early {
             return wrong(format!(
                 "the last line says {} {word}, and {found} can be seen",

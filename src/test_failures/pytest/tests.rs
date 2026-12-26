@@ -115,7 +115,9 @@ fn no_failed_run_with_lines_missing_is_told_as_passed() {
                 let words = match name {
                     "late_exit_code" => &["a section of a plugin", "Required coverage"][..],
                     // Version 7 of pytest-cov says it in two places, and version 4 in one line.
-                    "cov_old_not_met" | "cov_old_not_met_silent" => &["FAIL", "Required"],
+                    "cov_old_not_met" | "cov_old_not_met_silent" | "cov_old_not_met_durations" => {
+                        &["FAIL", "Required"]
+                    }
                     "stops_after_all_verbose" => &["!!!", "Exit"],
                     _ => &[],
                 };
@@ -393,9 +395,10 @@ fn no_run_that_contradicts_itself_is_told_as_passed() {
                         + usize::from(line.contains("SKIPPED"))
                 })
                 .sum();
-            let is_xdist =
-                name.starts_with("pass_xdist") || name == "cov_xdist" || name == "cov_old_xdist";
-            let is_allowed = (is_xdist && told("skipped") >= seen && told("skipped") > 0)
+            // Neither does `-q`, which has no head at all.
+            let has_no_word =
+                name.contains("xdist") || !changed.lines().any(|line| line.contains("collected "));
+            let is_allowed = (has_no_word && told("skipped") >= seen && told("skipped") > 0)
                 || (name == "pass_subtests_quiet" && what.ends_with("deselected"));
             if is_good(&changed) && is_allowed {
                 return;
@@ -959,16 +962,21 @@ fn no_failure_of_a_run_before_the_last_one_is_left_out() {
         .collect();
     let first: Vec<_> = failed
         .into_iter()
-        .filter(|(_, text)| text.len() < 3000 && read(text.as_bytes()).is_ok())
+        .filter(|(_, text)| text.len() < 3000 && text.lines().any(super::is_sign))
         .collect();
     assert!(first.len() > 20 || first.is_empty());
-    try_all("pytest, runs before the last one", &first, |_, text| {
+    try_all("pytest, runs before the last one", &first, |first, text| {
         let (mut tried, mut wrong) = (0, Vec::new());
         for (name, second, _) in &all {
             for between in ["", "\n", "== second\n", "$ pytest -q\n\n"] {
                 let both = format!("{text}{between}{second}");
                 tried += 1;
-                if read(both.as_bytes()).is_ok() {
+                // The first one died in the middle of a line, and other text took its last letter away. That of the
+                // second one counts a subtest too, so there is one failure more than letters.
+                let is_unreadable = first == "exit_in_a_test"
+                    && name == "subtests_quiet"
+                    && !between.trim().is_empty();
+                if !is_unreadable && read(both.as_bytes()).is_ok() {
                     wrong.push(format!("{name} behind {between:?}: {both}"));
                 }
             }
@@ -1118,4 +1126,42 @@ fn the_table_of_coverage_is_read_strictly() {
         known("Required test coverage of 80% reached. Total coverage: 81.00%\n"),
         Ok(())
     );
+}
+
+/// The same for a run of cargo that failed and one of pytest, also if one ran while the other did. Only where a test
+/// can have printed it, the inner one does not count.
+#[test]
+fn no_failure_of_pytest_beside_a_failed_run_of_cargo_is_left_out() {
+    let of_cargo: Vec<_> = super::super::tests::fixtures(false)
+        .into_iter()
+        .filter(|(_, text)| text.len() < 3000 && read(text.as_bytes()).is_ok())
+        .collect();
+    let of_pytest: Vec<_> = failed()
+        .into_iter()
+        .filter(|(_, text)| text.len() < 3000 && text.lines().any(super::is_sign))
+        .collect();
+    try_all("pytest beside a failed cargo", &of_pytest, |_, text| {
+        let (mut tried, mut wrong) = (0, Vec::new());
+        for (name, run) in &of_cargo {
+            let mut check = |both: String, what: String| {
+                tried += 1;
+                if read(both.as_bytes()).is_ok() {
+                    wrong.push(format!("{name}, {what}: {both}"));
+                }
+            };
+            check(format!("{text}{run}"), "behind".into());
+            check(format!("{text}== second\n{run}"), "behind a line".into());
+            let from = run.find("\n---- ").map_or(run.len(), |at| at + 1);
+            let to = run.rfind("\ntest result: ").map_or(0, |at| at + 1);
+            let mut at = 0;
+            for line in run.split_inclusive('\n').chain([""]) {
+                if at <= from || at > to {
+                    let both = format!("{}{text}{}", &run[..at], &run[at..]);
+                    check(both, format!("at {at}"));
+                }
+                at += line.len();
+            }
+        }
+        (tried, wrong)
+    });
 }
