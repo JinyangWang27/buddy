@@ -27,12 +27,34 @@ pub fn spawn(command: Command, controlling: bool) -> (Child, File, File) {
 pub fn spawn_sized(
     mut command: Command,
     controlling: bool,
-    (columns, rows): (u16, u16),
+    size: (u16, u16),
 ) -> (Child, File, File) {
     // A terminal only closes once no process holds a copy of its master, so none may inherit it,
     // not even one that another test starts right now.
     static SPAWNING: Mutex<()> = Mutex::new(());
     let _alone = SPAWNING.lock().unwrap_or_else(PoisonError::into_inner);
+    let (tty, master) = open(size);
+    if controlling {
+        // SAFETY: both are plain system calls, which are allowed between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                setsid()?;
+                ioctl_tiocsctty(io::stdin())?;
+                Ok(())
+            });
+        }
+    }
+    let child = command
+        .stdin(tty.try_clone().unwrap())
+        .stdout(tty.try_clone().unwrap())
+        .stderr(tty.try_clone().unwrap())
+        .spawn()
+        .unwrap();
+    (child, tty, master)
+}
+
+/// Both ends of a new terminal, the one for a program first.
+pub fn open((columns, rows): (u16, u16)) -> (File, File) {
     let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
     fcntl_setfd(&master, FdFlags::CLOEXEC).unwrap();
     grantpt(&master).unwrap();
@@ -50,23 +72,7 @@ pub fn spawn_sized(
         ws_ypixel: 0,
     };
     tcsetwinsize(&tty, size).unwrap();
-    if controlling {
-        // SAFETY: both are plain system calls, which are allowed between fork and exec.
-        unsafe {
-            command.pre_exec(|| {
-                setsid()?;
-                ioctl_tiocsctty(io::stdin())?;
-                Ok(())
-            });
-        }
-    }
-    let child = command
-        .stdin(tty.try_clone().unwrap())
-        .stdout(tty.try_clone().unwrap())
-        .stderr(tty.try_clone().unwrap())
-        .spawn()
-        .unwrap();
-    (child, tty, File::from(master))
+    (tty, File::from(master))
 }
 
 pub fn read_in_background(mut master: File) -> Receiver<u8> {

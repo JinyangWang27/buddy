@@ -53,7 +53,7 @@ flowchart LR
 | infrastructure | `cmux` | The same for cmux, and how high a strip should be there. |
 | infrastructure | `program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it. Shared by `rex` and `cmux`. |
 | infrastructure | `background` | Start a hidden command of this binary without waiting, leave the terminal, and stop on signals. Shared by `sync` and `strip`. `watch`, `open` and `frames` use its signals. |
-| infrastructure | `stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, and tell whether the other end is closed. |
+| infrastructure | `stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
 | infrastructure | `config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
 | infrastructure | `json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
 | infrastructure | `transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |

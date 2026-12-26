@@ -2,6 +2,7 @@
 //! over the copy, and `keep` replaces it. Whatever cannot be told apart from somebody else's work is shown and
 //! asked about first.
 
+use std::borrow::Cow;
 use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::sync::Arc;
@@ -10,11 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::background::{cancelled_by_signals, end_by_signals_while};
 use crate::stdio::say;
 use crate::store::Store;
-use crate::transport::{LARGEST_LOG, Transport};
+use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 
 use super::{
-    HeldBack, Kind, Merge, Setup, Status, compare, devices, extends, is_sent_understood,
-    is_understood, lines_of, outgoing_copy, own_copy, run_locked, send,
+    HeldBack, Kind, Merge, Rewrite, Setup, Status, compare, devices, extends, is_sent_understood,
+    is_understood, lines_of, outgoing_copy, receive, restored, run_locked, send, unreadable,
+    whole_lines,
 };
 
 /// How a user agrees to a change.
@@ -28,55 +30,113 @@ pub struct Consent<'a> {
 /// What the commands say about themselves.
 struct Way {
     /// What happens after a yes.
-    plan: &'static str,
+    plan: fn(&Look) -> String,
     question: &'static str,
     /// What was done if a signal came before anything else.
     stopped: &'static str,
-    /// Whether to ask about this difference.
-    asks: fn(HeldBack) -> bool,
+    /// How the two differ for this command, if that is not how a sync sees it.
+    judge: fn(&Look) -> io::Result<Option<HeldBack>>,
+    /// Whether to ask before going on.
+    asks: fn(&Look) -> bool,
     /// Why the command cannot do anything with what it found.
-    check: fn(&Look) -> Result<(), &'static str>,
+    check: fn(&Look) -> io::Result<()>,
 }
 
 const RESTORE: Way = Way {
-    plan: "A restore takes over the repository's version of all events there, and puts what only this device has \
-           after them. If somebody else wrote that copy, its events count as this device's own from then on. The \
-           log here is kept as log-before-restore.jsonl.",
+    plan: |_| {
+        "A restore takes over the repository's version of all events there, and puts what only this device has \
+         after them. If somebody else wrote that copy, its events count as this device's own from then on. The \
+         log here is kept as log-before-restore.jsonl."
+            .into()
+    },
     question: "Take over the repository's version?",
     stopped: "stopped by a signal, so this device's log is as it was",
+    judge: |look| {
+        let difference = restored(&look.here, &look.lines(), &look.own)?;
+        let is_nothing = difference == Rewrite::default();
+        if look.why.is_none() && is_nothing {
+            return Ok(None);
+        }
+        Ok(Some(HeldBack {
+            difference,
+            is_copy_own: look.why.and_then(|why| why.is_copy_own),
+            kind: Kind::of((!is_nothing).then_some(difference)),
+        }))
+    },
     // An event that is only missing here is what a restore is for, unless the copy is known to be another one.
-    asks: |why| why.is_copy_own == Some(false) || why.kind == Kind::Differs,
-    check: |look| match look.copy {
-        Some(_) => Ok(()),
-        None => Err("the repository holds no copy of this device's log"),
+    asks: |look| {
+        let is_doubtful =
+            |why: HeldBack| why.is_copy_own == Some(false) || why.kind == Kind::Differs;
+        look.why.is_some_and(is_doubtful)
+    },
+    check: |look| match &look.copy {
+        Copy::Readable(_) => Ok(()),
+        Copy::Unreadable { refusal, .. } => Err(unreadable(refusal)),
+        Copy::Missing => Err(io::Error::other(
+            "the repository holds no copy of this device's log",
+        )),
     },
 };
 
 const KEEP: Way = Way {
-    plan: "Keeping the log here replaces that copy with it. What only the copy holds is then gone from the \
-           repository and from your other devices. The copy is saved on this device first.",
+    plan: |look| {
+        let Copy::Unreadable { raw, .. } = &look.copy else {
+            return "Keeping the log here replaces that copy with it. What only the copy holds is then gone from \
+                    the repository and from your other devices. The copy is saved on this device first."
+                .into();
+        };
+        let saved = match raw {
+            Some(_) => "Its file is saved on this device first, as it is.".into(),
+            None => format!(
+                "Nothing of it can be saved here, because there is no such file or it is larger than {} MiB.",
+                LARGEST_SAVED >> 20
+            ),
+        };
+        format!(
+            "Keeping the log here replaces all that is on this device's branch with it. That is then gone from the \
+             repository. {saved}"
+        )
+    },
     question: "Replace the repository's copy?",
     stopped: "stopped by a signal, so nothing was replaced",
-    asks: |_| true,
-    check: |look| match look.log.len() as u64 {
-        0 => Err(
-            "this device's log holds no events, so there is nothing to keep. Nothing was changed",
-        ),
-        1..=LARGEST_LOG => Ok(()),
-        _ => Err("this device's log is too large to send. Nothing was changed"),
+    judge: |look| Ok(look.why),
+    asks: |look| look.why.is_some() || matches!(look.copy, Copy::Unreadable { .. }),
+    check: |look| {
+        let text = match look.log.len() as u64 {
+            0 => "holds no events, so there is nothing to keep",
+            1..=LARGEST_LOG => return Ok(()),
+            _ => "is too large to send",
+        };
+        Err(io::Error::other(format!(
+            "this device's log {text}. Nothing was changed"
+        )))
     },
 };
+
+/// What the other side holds of this device's log.
+#[derive(Debug, PartialEq)]
+pub(super) enum Copy {
+    Missing,
+    /// To the letter.
+    Readable(Vec<u8>),
+    /// There is something else in its place, and all of its file that can be saved.
+    Unreadable {
+        refusal: Refusal,
+        raw: Option<Vec<u8>>,
+    },
+}
 
 /// What one look at both sides found.
 pub(super) struct Look {
     /// Where and for whom.
     setup: Option<Setup>,
     own: String,
-    /// This device's log as it would be sent.
+    /// This device's log as it is, and as it would be sent.
+    here: Vec<u8>,
     pub(super) log: Vec<u8>,
-    copy: Option<Vec<u8>>,
+    copy: Copy,
     mark: Option<String>,
-    /// How they differ, unless the log begins with the copy.
+    /// How they differ, unless the log begins with the copy, or the copy cannot be read.
     pub(super) why: Option<HeldBack>,
 }
 
@@ -90,14 +150,33 @@ impl Look {
     ) -> io::Result<Self> {
         let (_, has_copy) = devices(transport, own)?;
         let (copy, mark) = match has_copy {
-            true => (Some(own_copy(transport, own)?), transport.mark(own)?),
-            false => (None, None),
+            true => {
+                let copy = match receive(transport, own) {
+                    Ok(copy) => Copy::Readable(copy),
+                    // Nobody knows what is there, so nothing may take its place.
+                    Err(refusal) if refusal.is_here => return Err(unreadable(&refusal)),
+                    Err(refusal) => Copy::Unreadable {
+                        refusal,
+                        raw: transport.refused(own)?,
+                    },
+                };
+                (copy, transport.mark(own)?)
+            }
+            false => (Copy::Missing, None),
         };
-        let log = outgoing_copy(&store.read_log(own)?, own, &store.device_name(own))?;
-        let why = compare(status, &log, copy.as_deref(), mark.clone(), own);
+        let here = store.read_log(own)?;
+        let log = outgoing_copy(&here, own, &store.device_name(own))?;
+        let why = match &copy {
+            Copy::Missing => compare(status, &log, None, None, own),
+            Copy::Readable(copy) => {
+                compare(status, &log, Some(&whole_lines(copy)), mark.clone(), own)
+            }
+            Copy::Unreadable { .. } => None,
+        };
         Ok(Self {
             setup: None,
             own: own.into(),
+            here,
             log,
             copy,
             mark,
@@ -115,7 +194,22 @@ impl Look {
             && extends(&self.log, &shown.log, &self.own)
     }
 
+    /// The copy with all of its lines, or nothing.
+    fn lines(&self) -> Cow<'_, [u8]> {
+        match &self.copy {
+            Copy::Readable(copy) => whole_lines(copy),
+            _ => Cow::default(),
+        }
+    }
+
     fn text(&self) -> String {
+        if let Copy::Unreadable { refusal, .. } = &self.copy {
+            return format!(
+                "The repository's copy of this device's log cannot be read: {}. So nothing tells how it differs \
+                 from the log here, or who wrote it.",
+                refusal.reason
+            );
+        }
         let Some(why) = self.why else {
             return "This device's log begins with everything that the repository holds of it."
                 .into();
@@ -152,6 +246,8 @@ impl There {
             let mut status = Status::load(store);
             let mut look = Look::take(store, transport.as_mut(), &mut status, &own)?;
             look.setup = Some(setup.clone());
+            look.why = (way.judge)(&look)?;
+            // If a send in its place gets lost, this tells that it had to replace something.
             status.save(store)?;
             Ok((transport, look))
         };
@@ -159,7 +255,7 @@ impl There {
         // Then whatever went wrong did so for this reason.
         unless_stopped(cancelled, way.stopped)?;
         let (transport, look) = result?;
-        (way.check)(&look).map_err(io::Error::other)?;
+        (way.check)(&look)?;
         Ok(Self {
             lock,
             transport,
@@ -185,10 +281,14 @@ fn agree(
     // Without a setup, nothing is written.
     Setup::load(store)?;
     let there = There::open(store, cancelled, way)?;
-    if !there.look.why.is_some_and(way.asks) {
+    if !(way.asks)(&there.look) {
         return Ok(Some(there));
     }
-    say(&format!("{}\n{}", there.look.text(), way.plan))?;
+    say(&format!(
+        "{}\n{}",
+        there.look.text(),
+        (way.plan)(&there.look)
+    ))?;
     if consent.is_given {
         return Ok(Some(there));
     }
@@ -236,30 +336,24 @@ pub fn restore(store: &Store, consent: Consent) -> io::Result<()> {
         return Ok(());
     };
     let There { lock, look, .. } = there;
-    let Look {
-        own,
-        copy,
-        mark,
-        why,
-        ..
-    } = look;
-    let copy = copy.unwrap_or_default();
+    let copy = look.lines();
+    let Look { own, mark, why, .. } = &look;
     // The log is as a sync would want it from here on, also if the one that follows fails.
     let record = || {
         let mut status = Status::load(store);
-        status.took_over(&copy, mark.clone(), &own);
+        status.took_over(&copy, mark.clone(), own);
         status.save(store)
     };
-    let ending = if why.is_none() && !is_damaged(&store.read_log(&own)?, &copy, &own) {
+    let ending = if why.is_none() && !is_damaged(&look.here, &copy, own) {
         record()?;
         say("This device's log lacks nothing that the repository holds.")?;
         RESTORE.stopped
     } else {
-        let mut merge = Merge::new(&copy, &own);
+        let mut merge = Merge::new(&copy, own);
         // As it would leave again, so that this device reads the same as all others.
-        let head = outgoing_copy(&copy, &own, &store.device_name(&own))?;
+        let head = outgoing_copy(&copy, own, &store.device_name(own))?;
         let backup = store.rebuild_log(
-            &own,
+            own,
             &head,
             |log| merge.keep(log),
             || unless_stopped(&cancelled, RESTORE.stopped),
@@ -295,13 +389,22 @@ pub fn keep(store: &Store, consent: Consent) -> io::Result<()> {
         mut transport,
         look,
     } = there;
-    let (Some(_), Some(copy)) = (look.why, &look.copy) else {
-        say(&format!("{} There is nothing to replace.", look.text()))?;
-        drop(transport);
-        return run_locked(store, lock, &cancelled, true);
+    let saved = match &look.copy {
+        Copy::Readable(copy) if look.why.is_some() => Some(copy),
+        Copy::Unreadable { raw, .. } => raw.as_ref(),
+        _ => {
+            say(&format!("{} There is nothing to replace.", look.text()))?;
+            drop(transport);
+            return run_locked(store, lock, &cancelled, true);
+        }
     };
-    let saved = store.save_copy(copy)?;
-    let saved = format!("The copy from before is in {}.", saved.display());
+    let saved = match saved {
+        Some(copy) => format!(
+            "The copy from before is in {}.",
+            store.save_copy(copy)?.display()
+        ),
+        None => "Nothing of the copy from before was saved.".into(),
+    };
     unless_stopped(&cancelled, KEEP.stopped)?;
     if let Err(e) = replace(store, transport.as_mut(), &look, &cancelled) {
         // Whoever reads the error must know that there is one.
@@ -310,7 +413,13 @@ pub fn keep(store: &Store, consent: Consent) -> io::Result<()> {
     }
     say(&format!(
         "The repository holds this device's log as it is here now.\n{saved}"
-    ))
+    ))?;
+    if let Copy::Readable(_) = look.copy {
+        return Ok(());
+    }
+    // The syncs before could not even compare, and are on record as failed.
+    drop(transport);
+    run_locked(store, lock, &cancelled, true)
 }
 
 /// Sends the log in the place of the copy that was looked at, and of no other.
@@ -336,7 +445,7 @@ pub(super) fn replace(
         return Err(io::Error::new(e.kind(), format!("{e}. {text}")));
     };
     status.save(store)?;
-    if now.copy.as_ref() == Some(&look.log) {
+    if matches!(&now.copy, Copy::Readable(copy) if *copy == look.log) {
         return Ok(());
     }
     if now.copy == look.copy && now.mark == look.mark {

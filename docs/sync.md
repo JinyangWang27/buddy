@@ -4,7 +4,7 @@
 
 ## Use a git repository
 
-Create an empty private repository, for example on GitHub. Then run this on every device:
+Create an empty private repository, for example on GitHub. It must allow [forced pushes](#if-the-host-refuses-the-forced-push), also to its default branch, as new repositories usually do. Then run this on every device:
 
 ```sh
 buddy sync git git@github.com:you/buddy-events.git
@@ -17,7 +17,7 @@ This remembers the repository and syncs. From then on, Buddy [syncs by itself](#
 | `buddy sync status` | Says [how sync is doing](#what-buddy-sync-status-shows) |
 | `buddy sync` | Syncs at once. Receives the logs of the other devices, sends this device's log and says so in one line |
 | `buddy sync git <URL>` | Uses another repository, and forgets what was fetched from the old one. With the same address, it builds the local repository again. |
-| `buddy sync restore` | [Takes back](#a-log-that-lost-something) what the repository holds of this device's log and the device lacks, then syncs. [Asks first](#before-something-is-replaced) if more than that differs. |
+| `buddy sync restore` | [Takes back](#a-log-that-lost-something) what the repository holds of this device's log and the device lacks, then syncs. [Asks first](#before-something-is-replaced) if more than that differs, so a script needs `--yes`. |
 | `buddy sync keep` | [Replaces](#keep-the-log-of-this-device) what the repository holds of this device's log with the log here. Always asks first. |
 | `buddy sync off` | Forgets the repository. Logs that arrived stay on the device, and the repository stays as it is. |
 
@@ -84,7 +84,7 @@ The name of each session's working directory still travels with the log. Every d
 
 ## The contract of a transport
 
-A transport does three things. It **lists** the devices whose logs the other side holds, **reads one** of these logs, and **sends** a copy of this device's log. Everything else is the same for all of them and happens in `exchange`.
+A transport does three things. It **lists** the devices whose logs the other side holds, **reads one** of these logs, and **sends** a copy of this device's log. Of a log that cannot be read, it also hands over the file as it is, so that [`buddy sync keep`](#keep-the-log-of-this-device) can save it. Everything else is the same for all of them and happens in `exchange`.
 
 **The copy of a device's log on the other side only grows.** No sync takes an event out of it, whatever happened to the log on the device.
 
@@ -153,19 +153,20 @@ The copy from before is in …/copy-before-keep-1.jsonl.
 
 - **Only this device's own branch is ever replaced.** No argument names a branch or a device. The branch is not deleted, so this also works if it is the default branch.
 - **It replaces exactly the copy it has shown.** If the branch gets another one at the last moment, git refuses, nothing is replaced, and the command shows the new difference and ends with 1.
-- **The copy is saved first**, as `copy-before-keep-1.jsonl` in the data directory, for you only. If that name is taken by another copy, the number goes up, so no saved copy is ever replaced. The same copy is not saved twice. If it cannot be saved, nothing is replaced. If the push fails, the file stays. Buddy never reads these files as a log. **They may hold lines that somebody forged**, so look before you use one, and delete them when you no longer need them.
+- **The copy is saved first**, as `copy-before-keep-1.jsonl` in the data directory, for you only. If that name is taken by another copy, the number goes up, so no saved copy is ever replaced. The file holds the copy to the letter, and the same one is not saved twice. If it cannot be saved, nothing is replaced. If the push fails, the file stays. Buddy never reads these files as a log. **They may hold lines that somebody forged**, so look before you use one, and delete them when you no longer need them.
 - **If the log here begins with everything the copy holds**, there is nothing to replace. It says so and syncs as usual, without a question.
-- **It refuses** if the log here holds no events, cannot be read or is too large, if the copy cannot be read, and if [the ID of this device is gone](recovery.md#the-id-of-this-device-is-gone).
-- **Your other devices** take the log in and [note one rewrite](#a-log-that-was-rewritten).
+- **A copy that cannot be read** can be replaced as well, for example if somebody put another file on the branch or a log above 32 MiB. Nothing tells what is in it then. The command says so and why, and asks. It saves the file `events.jsonl` of the branch as it is, unless there is none or it is larger than 100 MiB. Then it says that nothing is saved. If git here cannot read what it fetched, that is [a fault on this device](#the-git-transport), and nothing is replaced.
+- **It refuses** if the log here holds no events, cannot be read or is too large, and if [the ID of this device is gone](recovery.md#the-id-of-this-device-is-gone).
+- **Your other devices** take the log in and [note one rewrite](#a-log-that-was-rewritten). What they recorded meanwhile stays: if somebody opened a forged bottle there, the log of that device keeps this event, with the ID of the forged session and the name of its project. The bottle is gone from every view all the same, and XP is as before.
 
 If a push fails and Buddy cannot find out whether it arrived, it says that the next `buddy sync` tells. [Decision 018](decisions/018-an-owner-may-replace-the-copy.md) gives the reasons.
 
 #### Before something is replaced
 
-`buddy sync keep` always asks. `buddy sync restore` asks if an event has other content or another place, if some are only here among the others, or if the copy is known to be another one than this device sent. It goes by the copy it has just fetched. If events are merely missing here and [Buddy does not know whose copy it is](#if-it-does-not-know-whose-copy-it-is), it goes on without a question, because that is the case after every new setup.
+`buddy sync keep` always asks. `buddy sync restore` asks if an event has other content or another place, if some are only here among the others, if an event would count differently here afterwards, because the restore mends a line that readers skip, or if the copy is known to be another one than this device sent. It goes by the copy it has just fetched. If events are merely missing here and [Buddy does not know whose copy it is](#if-it-does-not-know-whose-copy-it-is), it goes on without a question, because that is the case after every new setup.
 
-- The difference and the question go to stdout. Only `y` or `yes` agrees. After any other answer nothing is changed, and the exit code is 0.
-- **Without a terminal for both input and output, nobody is asked.** Then nothing is changed, the error names `--yes`, and the exit code is 1. Syncing by itself never runs these commands.
+- The difference and the question go to stdout. Only `y` or `yes` agrees, and only if it is typed after the question appears. What was typed or pasted before is dropped, so that nobody agrees to something they have not seen. On Windows, that is written but was never tried. After any other answer nothing is changed, and the exit code is 0.
+- **Without a terminal for both input and output, nobody is asked.** Then nothing is changed, the error names `--yes`, and the exit code is 1. So a script that runs `buddy sync restore` needs `--yes`, which version 0.1.0 did not have. Syncing by itself never runs these commands.
 - `--yes` agrees in advance. The difference is shown all the same.
 - While the question waits, agents go on recording and other syncs run. After a yes, both sides are looked at again. New events at the end of the log here are fine. If the copy, the repository, the device ID or the older events here changed, nothing is replaced, and the command shows the new difference and ends with 1.
 - Ctrl-C at the question ends the command, and nothing was changed.
@@ -178,7 +179,9 @@ Every send is a [forced push](#the-git-transport), and `keep` is no exception. A
 buddy sync: git push failed: ! [remote rejected] … -> device/<ID> (non-fast-forward)
 ```
 
-GitHub calls such a branch protected. A normal sync fails in the same way then. Allow forced pushes to `device/*`, or [make another branch the default one](#if-the-branch-may-not-be-deleted) if the rule is only for that. Then run the command again. If pushes stay refused but you may delete the branch, delete it by hand. The next sync sends this device's log then. That way saves no copy.
+GitHub calls such a branch protected. A normal sync fails in the same way then. Allow forced pushes to `device/*`, or [make another branch the default one](#if-the-branch-may-not-be-deleted) if the rule is only for that. Then run the command again.
+
+**Buddy does not work with a host that never allows them.** Deleting the branch by hand gets one log through, because that push replaces nothing. The sync after the next event fails again.
 
 ### A copy that is not what this device sent
 
@@ -212,7 +215,7 @@ An event that is in a log twice [counts once](#why-copying-files-is-safe). If so
 buddy sync: the log here has every event of the repository's copy, but some are not there equally often. Each counts once, so nothing is lost. `buddy sync restore` takes over the lines of the copy, `buddy sync keep` replaces them, and then this log can be sent again
 ```
 
-Buddy causes this in no known way: a line that a hook and a restore both saved comes after everything that was sent. Until one of the two, new events stay on this device. The restore does not ask here, unless the copy is known to be another one, because no event changes. It changes neither bottles nor XP. `buddy hatch` works meanwhile, because no Buddy can be missing.
+Buddy causes this in no known way: a line that a hook and a restore both saved comes after everything that was sent. Until one of the two, new events stay on this device. The restore does not ask here, because no event changes, unless the copy is known to be another one or [a line that it mends would](#before-something-is-replaced). It changes neither bottles nor XP. `buddy hatch` works meanwhile, because no Buddy can be missing.
 
 #### Between two syncs
 

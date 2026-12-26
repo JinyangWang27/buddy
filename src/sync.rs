@@ -6,6 +6,7 @@
 
 mod settle;
 
+use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
@@ -259,7 +260,10 @@ fn exchange(
     }
     let log = outgoing_copy(&store.read_log(&own)?, &own, &store.device_name(&own))?;
     let (copy, mark) = match has_copy {
-        true => (Some(own_copy(transport, &own)?), transport.mark(&own)?),
+        true => {
+            let copy = receive(transport, &own).map_err(|refusal| unreadable(&refusal))?;
+            (Some(whole_lines(&copy).into_owned()), transport.mark(&own)?)
+        }
         false => (None, None),
     };
     if let Some(why) = compare(status, &log, copy.as_deref(), mark, &own) {
@@ -366,19 +370,24 @@ fn receive(transport: &mut dyn Transport, device: &str) -> Result<Vec<u8>, Refus
     Ok(log)
 }
 
-/// The copy of this device's log on the other side. One that cannot be read must not be replaced.
-fn own_copy(transport: &mut dyn Transport, own: &str) -> io::Result<Vec<u8>> {
-    let mut copy = receive(transport, own).map_err(|refusal| {
-        io::Error::other(format!(
-            "the copy of this device's log cannot be read: {}",
-            refusal.reason
-        ))
-    })?;
-    // It should end with a line break. If it does not, its last line still counts.
-    if copy.last().is_some_and(|&last| last != b'\n') {
-        copy.push(b'\n');
+/// Why the copy of this device's log cannot be compared. A sync never replaces such a copy.
+fn unreadable(refusal: &Refusal) -> io::Error {
+    let way = match refusal.is_here {
+        true => "",
+        false => ". `buddy sync keep` replaces it with the log here, and asks first",
+    };
+    io::Error::other(format!(
+        "the copy of this device's log cannot be read: {}{way}",
+        refusal.reason
+    ))
+}
+
+/// A copy should end with a line break. If it does not, its last line still counts.
+fn whole_lines(copy: &[u8]) -> Cow<'_, [u8]> {
+    match copy.last() {
+        Some(&last) if last != b'\n' => [copy, b"\n"].concat().into(),
+        _ => copy.into(),
     }
-    Ok(copy)
 }
 
 /// Whether a log begins with everything that a copy holds of this device, line by line. The name of the
@@ -574,12 +583,21 @@ fn key(fields: &Fields) -> Content {
     }
 }
 
+/// Who understands what a restored log says about an event so far.
+#[derive(Clone, Copy, PartialEq)]
+enum Read {
+    Nobody,
+    /// Only those who get it from here, because a line is mended when it is sent.
+    Others,
+    Everybody,
+}
+
 /// Puts this device's log together after a loss. Everything the copy holds comes first and as it is there, so
 /// that the result extends the copy. The events that the copy does not know follow in their order.
 struct Merge<'a> {
     own: &'a str,
-    /// What the copy says about each event, and whether readers understand that.
-    copy: HashMap<Content, (Content, bool)>,
+    /// What the copy says about each event, and who understands that.
+    copy: HashMap<Content, (Content, Read)>,
     /// The events of the copy that did not turn up in the log. They come back.
     missing: HashSet<Content>,
     /// How many read as in the copy again.
@@ -592,16 +610,19 @@ impl<'a> Merge<'a> {
     fn new(copy: &[u8], own: &'a str) -> Self {
         let mut events = HashMap::new();
         for (line, fields) in lines_of(copy, own) {
-            let event = || (content(fields.clone()), is_sent_understood(line, own));
+            // It gets into the log as it would be sent.
+            let read = match is_sent_understood(line, own) {
+                true => Read::Everybody,
+                false => Read::Nobody,
+            };
             // Of several with the same ID, readers count the first that they understand.
             match events.entry(key(&fields)) {
                 Entry::Vacant(entry) => {
-                    entry.insert(event());
+                    entry.insert((content(fields), read));
                 }
-                Entry::Occupied(mut entry) if !entry.get().1 => {
-                    let other = event();
-                    if other.1 {
-                        entry.insert(other);
+                Entry::Occupied(mut entry) if entry.get().1 == Read::Nobody => {
+                    if read == Read::Everybody {
+                        entry.insert((content(fields), read));
                     }
                 }
                 Entry::Occupied(_) => {}
@@ -621,20 +642,28 @@ impl<'a> Merge<'a> {
         let mut kept = Vec::new();
         for (line, fields) in lines_of(log, self.own) {
             let key = key(&fields);
-            let Some((event, is_known)) = self.copy.get_mut(&key) else {
+            let Some((event, read)) = self.copy.get_mut(&key) else {
                 self.kept += 1;
                 kept.extend_from_slice(line);
                 continue;
             };
             let is_first = self.missing.remove(&key);
-            if !*is_known && is_sent_understood(line, self.own) {
-                // Readers skip what the copy has, so this is the only one that counts.
-                (*event, *is_known) = (content(fields), true);
-                self.kept += 1;
+            let now = match is_understood(line) {
+                true => Read::Everybody,
+                false if is_sent_understood(line, self.own) => Read::Others,
+                false => Read::Nobody,
+            };
+            if *read != Read::Everybody && now != Read::Nobody && now != *read {
+                // Some readers skip all that is there of it so far, so this one counts for them.
+                self.kept += usize::from(*read == Read::Nobody);
                 kept.extend_from_slice(line);
+                if *read == Read::Nobody {
+                    *event = content(fields);
+                }
+                *read = now;
                 continue;
             }
-            let is_same = *event == content(fields) && (!*is_known || is_understood(line));
+            let is_same = *event == content(fields) && (*read != Read::Everybody || now == *read);
             self.changed += usize::from(is_first && !is_same);
         }
         kept
@@ -655,6 +684,29 @@ impl<'a> Merge<'a> {
         }
         text
     }
+}
+
+/// How a log differs from what a restore makes of it, as far as anybody can tell who reads it here or gets it from
+/// here. Zero if only lines that repeat an event make the difference. The lines of the copy are mended when they
+/// get into the log, and then another one than before can be the one that counts.
+fn restored(log: &[u8], copy: &[u8], own: &str) -> io::Result<Rewrite> {
+    let (sent, mut whole) = (
+        outgoing_copy(log, own, "-")?,
+        outgoing_copy(copy, own, "-")?,
+    );
+    let mut difference = rewritten(&sent, &whole, own).unwrap_or_default();
+    whole.extend(Merge::new(copy, own).keep(log));
+    let counts: Vec<u8> = lines_of(log, own)
+        .filter(|(line, _)| is_understood(line))
+        .flat_map(|(line, _)| line)
+        .copied()
+        .collect();
+    // What comes back takes its old place, so that is no difference.
+    if let Some(here) = rewritten(&whole, &counts, own) {
+        difference.changed = difference.changed.max(here.changed + here.gone);
+        difference.moved = difference.moved.max(here.moved);
+    }
+    Ok(difference)
 }
 
 /// What happened to the events of an `old` log in a `new` one: another device's when it arrives, or this
@@ -1495,6 +1547,10 @@ mod tests {
     }
 
     impl Transport for Fake {
+        fn refused(&mut self, device: &str) -> io::Result<Option<Vec<u8>>> {
+            Ok(self.copies.get(device).cloned())
+        }
+
         fn devices(&mut self) -> io::Result<Vec<String>> {
             if self.is_out_of_reach {
                 return Err(io::Error::other("out of reach"));
@@ -2106,6 +2162,10 @@ mod tests {
     fn a_copy_that_cannot_be_read_is_not_replaced() {
         struct Broken;
         impl Transport for Broken {
+            fn refused(&mut self, _: &str) -> io::Result<Option<Vec<u8>>> {
+                unreachable!()
+            }
+
             fn devices(&mut self) -> io::Result<Vec<String>> {
                 Ok(vec![OTHER.into()])
             }
@@ -2131,7 +2191,10 @@ mod tests {
             .replace_log(OTHER, line(OTHER, "1").as_bytes(), |_| {})
             .unwrap();
         let error = exchange(&store, &mut Broken).unwrap_err().to_string();
-        assert!(error.ends_with("cannot be read: it is torn"), "{error}");
+        assert!(
+            error.contains("cannot be read: it is torn. `buddy sync keep`"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -2144,6 +2207,10 @@ mod tests {
         /// A signal comes while the log of `LATE` is read.
         struct Stopped<'a>(&'a AtomicBool);
         impl Transport for Stopped<'_> {
+            fn refused(&mut self, _: &str) -> io::Result<Option<Vec<u8>>> {
+                unreachable!()
+            }
+
             fn devices(&mut self) -> io::Result<Vec<String>> {
                 Ok([GOOD, BAD, LATE, LAST].map(Into::into).into())
             }
@@ -2201,6 +2268,10 @@ mod tests {
         /// Meanwhile, a hook adds these to the log.
         struct Slow<'a>(&'a Store, Fake, Vec<String>);
         impl Transport for Slow<'_> {
+            fn refused(&mut self, _: &str) -> io::Result<Option<Vec<u8>>> {
+                unreachable!()
+            }
+
             fn devices(&mut self) -> io::Result<Vec<String>> {
                 let own = self.0.device()?;
                 let mut log = self.0.read_log(&own)?;
@@ -2767,6 +2838,86 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What a reader shows of a log: of each event, the first line that can be read.
+    fn shown(log: &[u8]) -> Vec<(Content, Content)> {
+        let mut shown: Vec<(Content, Content)> = Vec::new();
+        for (line, fields) in lines_of(log, OTHER) {
+            let id = key(&fields);
+            if is_understood(line) && !shown.iter().any(|(other, _)| *other == id) {
+                shown.push((id, content(fields)));
+            }
+        }
+        shown
+    }
+
+    /// Whether everything that `old` shows is in `new` as it was, and in the same order.
+    fn stays(old: &[u8], new: &[u8]) -> bool {
+        let old = shown(old);
+        let mut new = shown(new);
+        new.retain(|(id, _)| old.iter().any(|(other, _)| other == id));
+        old == new
+    }
+
+    #[test]
+    fn whatever_readers_lose_by_a_restore_or_a_keep_is_counted_before() {
+        let good = event("1");
+        let nameless = good.replace("\"device_label\":\"desk\",", "");
+        let lines = [
+            line(OTHER, "1"),
+            good.replace("\"v\":1", "\"v\":9"),
+            good.clone(),
+            good.replace("working", "finished"),
+            nameless.clone(),
+            nameless.replace("working", "finished"),
+            event("2"),
+        ];
+        let mut logs = vec![String::new()];
+        for start in 0.. {
+            let Some(log) = logs.get(start).filter(|log| log.lines().count() < 3) else {
+                break;
+            };
+            let longer = lines.each_ref().map(|line| format!("{log}{line}"));
+            logs.extend(longer);
+        }
+        assert_eq!(logs.len(), 1 + 7 + 49 + 343);
+        let is_harmless = |found: Rewrite| (found.changed, found.moved) == (0, 0);
+        for here in &logs {
+            let sent = outgoing_copy(here.as_bytes(), OTHER, "desk").unwrap();
+            // More than four lines find nothing more, and take minutes.
+            let room = 4 - here.lines().count();
+            for there in logs.iter().filter(|log| log.lines().count() <= room) {
+                let place = || format!("{here}\nagainst\n{there}");
+                let mut whole = outgoing_copy(there.as_bytes(), OTHER, "desk").unwrap();
+                whole.extend(Merge::new(there.as_bytes(), OTHER).keep(here.as_bytes()));
+                let found = restored(here.as_bytes(), there.as_bytes(), OTHER).unwrap();
+                let is_same = stays(here.as_bytes(), &whole);
+                assert!(is_same || !is_harmless(found), "{found:?}: {}", place());
+                // What can be read here is never lost, only changed.
+                let all = shown(&whole);
+                for (id, _) in shown(here.as_bytes()) {
+                    assert!(all.iter().any(|(other, _)| *other == id), "{}", place());
+                }
+                // The other devices have the copy as it is, and get the log as it is sent.
+                let found = rewritten(&sent, there.as_bytes(), OTHER).unwrap_or_default();
+                let is_same = stays(there.as_bytes(), &sent);
+                assert!(
+                    is_same || found.gone > 0 || !is_harmless(found),
+                    "{found:?}: {}",
+                    place()
+                );
+            }
+        }
+        // What only cannot be read here any more comes back without a question.
+        let found = restored(nameless.as_bytes(), good.as_bytes(), OTHER).unwrap();
+        assert_eq!(found, Rewrite::default());
+        // The first line of the copy counts once it is mended.
+        let edited = good.replace("working", "finished");
+        let copy = format!("{nameless}{edited}");
+        assert_eq!(rewritten(edited.as_bytes(), copy.as_bytes(), OTHER), None);
+        let found = restored(edited.as_bytes(), copy.as_bytes(), OTHER).unwrap();
+        assert_eq!(found.changed, 1);
     }
 
     #[test]

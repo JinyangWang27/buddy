@@ -131,7 +131,7 @@ buddy sync keep
 
 It shows how the two differ and [asks first](sync.md#before-something-is-replaced). Then it replaces the repository's copy with the log here. What only the repository held is gone from there and from your other devices, but the copy is saved on this device as [`copy-before-keep-1.jsonl`](sync.md#keep-the-log-of-this-device). On your other devices, [`buddy status` says](sync.md#a-log-that-was-rewritten) for 30 days that the log was rewritten.
 
-If the host [refuses the push](sync.md#if-the-host-refuses-the-forced-push), nothing has changed there. Allow forced pushes to `device/*`, or delete the branch by hand.
+If the host [refuses the push](sync.md#if-the-host-refuses-the-forced-push), nothing has changed there. Allow forced pushes to `device/*`. Without them, Buddy cannot sync at all.
 
 ## Sync fails
 
@@ -149,11 +149,11 @@ If the host [refuses the push](sync.md#if-the-host-refuses-the-forced-push), not
 | `the ID of this device is gone` | [Write it back](#the-id-of-this-device-is-gone) |
 | `the log here was changed since this device sent it` | `buddy sync restore`, if you want back what was sent. Otherwise [`buddy sync keep`](#keep-the-log-as-it-is-here). |
 | `the repository's copy of this device's log` … `Possible causes` | [Look for the cause first](sync.md#a-copy-that-is-not-what-this-device-sent). `buddy sync restore` takes the repository's version, [`buddy sync keep`](#keep-the-log-as-it-is-here) the one here. |
-| `(non-fast-forward)`, `protected branch` or the like after `git push failed` | The host [forbids forced pushes](sync.md#if-the-host-refuses-the-forced-push) to this branch. Allow them for `device/*`. |
+| `(non-fast-forward)`, `protected branch` or the like after `git push failed` | The host [forbids forced pushes](sync.md#if-the-host-refuses-the-forced-push) to this branch. Allow them for `device/*`, because every sync needs them. |
 | `there is no terminal to ask in` | Run the command in a terminal, or [agree in advance](sync.md#before-something-is-replaced) with `--yes` |
 | `changed after you were shown the difference` | Look at the new numbers and run the command again |
 | `The local repository seems damaged` | `buddy sync git <URL>` with the same address builds it again. Your logs stay. Until then, the log it names does not arrive, or nothing is sent if it is this device's own. |
-| `the copy of this device's log cannot be read`, without that | Something else is on the branch `device/<ID>` of this device. Look at it in the repository, and delete the branch if you do not need it. |
+| `the copy of this device's log cannot be read`, without that | Something else is on the branch `device/<ID>` of this device. Look at it in the repository. [`buddy sync keep`](#keep-the-log-as-it-is-here) replaces it with the log here, after asking. If that does not work, [delete the branch by hand](sync.md#if-the-branch-may-not-be-deleted). |
 | `cannot read the event log` | If it is this device's own, [get access to the file](#a-log-cannot-be-read). If it is the log of another device, something else is in its place, such as a folder. Move that away, and the next sync brings the log back. |
 | `skipped the log of …` from `buddy sync`, `The log of … was skipped` from the status | The log of that device was not taken in, with the reason. [All others were synced](sync.md#a-log-that-is-skipped). |
 

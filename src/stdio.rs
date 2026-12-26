@@ -18,7 +18,7 @@ pub fn print(text: &str) -> io::Result<()> {
 
 /// Asks a question that only `y` or `yes` answers with yes. The question goes to stdout, and only if that and stdin
 /// are a terminal. So it never gets into the output that a program reads, and nothing that runs without a person
-/// waits for an answer.
+/// waits for an answer. What was typed before the question is no answer to it and is dropped.
 pub fn confirm(question: &str) -> io::Result<bool> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other(
@@ -26,6 +26,7 @@ pub fn confirm(question: &str) -> io::Result<bool> {
              agree to the changes above",
         ));
     }
+    forget_input()?;
     let mut out = io::stdout();
     write!(out, "\n{question} [y/N] ")?;
     out.flush()?;
@@ -34,6 +35,26 @@ pub fn confirm(question: &str) -> io::Result<bool> {
         writeln!(out)?;
     }
     Ok(["y", "yes"].contains(&answer.trim().to_ascii_lowercase().as_str()))
+}
+
+/// Drops what was typed into the terminal and nobody has read yet.
+#[cfg(unix)]
+fn forget_input() -> io::Result<()> {
+    use rustix::termios::{QueueSelector, tcflush};
+
+    Ok(tcflush(io::stdin(), QueueSelector::IFlush)?)
+}
+
+/// The console has no safe call for that, so every key that waits is read. The pause lets it get past events that
+/// are no keys.
+#[cfg(not(unix))]
+fn forget_input() -> io::Result<()> {
+    use ratatui::crossterm::event;
+
+    while event::poll(std::time::Duration::from_millis(50))? {
+        event::read()?;
+    }
+    Ok(())
 }
 
 /// Whether the other end of a terminal or pipe is closed.

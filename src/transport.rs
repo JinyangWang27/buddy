@@ -5,6 +5,9 @@ use std::io;
 /// Largest log that is sent or taken in. GitHub refuses files above 100 MB.
 pub const LARGEST_LOG: u64 = 32 * 1024 * 1024;
 
+/// Largest file that is read only to save it. The same limit of GitHub, so there is hardly a larger one.
+pub const LARGEST_SAVED: u64 = 100 * 1024 * 1024;
+
 /// Moves copies of logs between devices. `sync::exchange` calls these in the order they have here. Nothing a
 /// transport returns is trusted.
 pub trait Transport {
@@ -13,6 +16,10 @@ pub trait Transport {
 
     /// The log of one of these devices, or why it cannot be taken. The ID was checked.
     fn receive(&mut self, device: &str) -> Result<Vec<u8>, Refusal>;
+
+    /// What is in the place of the log of a device that `receive` refuses, to save it. `None` if that is no file
+    /// or larger than `LARGEST_SAVED`.
+    fn refused(&mut self, device: &str) -> io::Result<Option<Vec<u8>>>;
 
     /// What tells the copy of a device's log that `devices` found from every other one, also from one that says
     /// the same but was written by somebody else, if it can. `None` if there is no copy or no such mark. It is
