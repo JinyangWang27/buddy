@@ -253,7 +253,7 @@ claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-If you installed with `--git` or `--path`, update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again.
+If you installed with `--git` or `--path`, or [without Rust](../README.md#install), update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again.
 
 ## The level fell after an update
 
@@ -306,6 +306,8 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
    ```sh
    cargo uninstall buddy-cli
    ```
+
+   If you installed it without Rust, it is `sudo rm /usr/local/bin/buddy`.
 
 Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude` or `hook codex`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
 
