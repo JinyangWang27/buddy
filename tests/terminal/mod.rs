@@ -18,7 +18,8 @@ use rustix::process::{ioctl_tiocsctty, setsid};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{Winsize, tcsetwinsize};
 
-pub const LIMIT: Duration = Duration::from_secs(5);
+// Long, because a busy machine can take seconds to start a program. Only a failing test waits this long.
+pub const LIMIT: Duration = Duration::from_secs(30);
 
 /// Starts a command in a terminal, optionally as its controlling terminal, as in a real pane. Returns
 /// it with both ends of the terminal.
