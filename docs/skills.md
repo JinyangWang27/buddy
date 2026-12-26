@@ -1,6 +1,6 @@
 # Skills and execution
 
-The [first skill](#first-skill--test-failures) is implemented, and came after 0.1.0. Everything else here is planned. [Decision 017](decisions/017-skills-taught-one-by-one.md) settles the first skill, learning, sources and callers. The [roadmap](roadmap.md#after-v01) has the order: first one bundled skill, and later the stage "Skills where you work" with the rest.
+The [first skill](#first-skill--test-failures) is implemented, and so are [recipes of a repository](#recipes-in-the-terminal), in a terminal on macOS and Linux. Both came after 0.1.0. Everything else here is planned. [Decision 017](decisions/017-skills-taught-one-by-one.md) settles the first skill, learning, sources and callers. The [roadmap](roadmap.md#after-v01) has the order: first one bundled skill, and later the stage "Skills where you work" with the rest.
 
 A Buddy skill is a named operation with a stable ID, version, input schema, result schema and required permissions. A host skill written in natural language can explain how to invoke it. [Access to skills](progression.md#level) does not depend on the level. Instructions that require reasoning still need a model or a person.
 
@@ -21,7 +21,7 @@ cargo test --no-fail-fast 2>&1 | buddy run test-failures
 
 So the test command stays under the permission rules of the host, Buddy needs no permission, and the long output never reaches the agent. A skill that took any command from the agent would be a way around those rules.
 
-**It needs no learning.** `buddy run test-failures` is a plain command of the program that anybody can type, like `buddy level`. No agent is told about it. Learning begins with the stage "Skills where you work", which offers skills to an agent. From then on, `buddy run` wants this skill to be learned like any other. A recipe that uses it as its reducer needs only its own approval. That changes a command people may already use, so its refusal has to name `buddy learn`, and the release has to say it.
+**It needs no learning.** `buddy run test-failures` is a plain command of the program that anybody can type, like `buddy level`. No agent is told about it. That is still so now that [recipes](#recipes-in-the-terminal) have to be learned. Planned is that `buddy run` wants this skill to be learned like any other once skills are offered to an agent. A recipe that uses it as its reducer needs only its own approval. That changes a command people may already use, so its refusal has to name `buddy learn`, and the release has to say it.
 
 **It writes nothing.** It needs no data directory, starts no process, uses no network, and earns no XP. The same input gives the same answer, byte for byte.
 
@@ -442,14 +442,98 @@ For both CLI and MCP, use an in-process reader that cannot launch external helpe
 
 Test with harmless sentinel fixtures for fsmonitor, clean and process filters, and a nested submodule. Verify no helper ran, no submodule was inspected and rejected runs earned no XP. Run the same nested untracked files and staged rename fixture with conflicting user settings (`status.showUntrackedFiles=no`, `status.renames=false`) and assert identical counts.
 
-## Planned — learning
+## Recipes in the terminal
+
+Implemented, as the first slice of the stage "Skills where you work". A **recipe** is a command that you would run anyway, and a bundled reducer that makes a short answer of its output. A repository brings the definition, you approve it once, and then one short command runs it:
+
+```sh
+buddy skills            # what is there, and what was learned here
+buddy learn unit-tests  # look at it and approve it, only in a terminal
+buddy run unit-tests    # run it, also by an agent
+buddy forget unit-tests # take the approval back
+```
+
+It removes two things that an agent stumbled over in the [measurements](#whole-tasks): the long command with a pipe, and the exit code that the pipe hides. **Not measured yet.**
+
+### The definition
+
+One file for each recipe, `.buddy/skills/<id>.json` in the root of the work tree:
+
+```json
+{
+  "v": 1,
+  "id": "unit-tests",
+  "about": "Runs the unit tests and returns the failures",
+  "command": ["cargo", "test", "--no-fail-fast"],
+  "reducer": "test-failures",
+  "timeout_seconds": 300
+}
+```
+
+| Key | Rule |
+| --- | --- |
+| `v` | 1 |
+| `id` | The name of the file. Up to 40 lowercase letters, digits and hyphens, with a letter first. Not the name of a bundled skill. |
+| `about` | May be left out. Up to 200 characters. |
+| `command` | The program and up to 99 arguments. No shell reads it, so nothing in it is expanded. |
+| `reducer` | `test-failures`, the only one so far |
+| `timeout_seconds` | 1 to 3600. 600 if left out. |
+
+- Any other key, a key that is there twice, anything but a JSON object, or a file of more than 8 KiB is an error. So is a link in place of the file or of a folder above it.
+- **A program without a slash** is looked up in `PATH` when you approve the recipe. That absolute path is kept, and exactly it runs later, whatever `PATH` says by then. The file it leads to through all links is kept too, and shown. **If it leads to another file later, the recipe has to be learned again**, also after an update by a package manager that puts each version into a folder of its own, such as Homebrew. Parts of `PATH` that are no absolute folder are skipped. A program that is in the repository, or leads there, is refused at `learn` and at each run, because it would be that of one work tree for all of them.
+- **A program with a slash** is a path from the root of the work tree, such as `./scripts/test`. Each worktree runs its own. One that leads out of the repository is refused, and so is an absolute path.
+
+### What an approval is
+
+`buddy learn` shows the program with its full path, each argument in a line of its own, the reducer, the time limit, the repository and what a yes means. **The question comes with a summary that fits on one screen of 24 lines and 80 columns**, however long the definition is: the program, what it leads to, the number of arguments and how many lines all of it takes above, the repository and what a yes means. Only there, a long path is cut in the middle, with the number of characters that are missing. Everything stands in full above it. Arguments are in quotes, and everything but printable ASCII is written as its number. So no space, control character or letter that looks like another can hide anything. If the recipe was learned before with another definition, both are shown.
+
+- **It needs a terminal** for the question and the answer, and there is no option to agree in advance. That keeps an agent from teaching itself by accident. It is no protection from an agent that may run any command as you: it can make a terminal, or write the file of the approvals.
+- **It holds for the exact bytes of the definition, one repository and this device.** Another clone, a copy of the folder or another device asks again. So does one changed byte.
+- **The repository is known by the path of its common git directory.** Linked worktrees share the approval, but only those that the repository lists itself. A `.git` file that merely points to it is refused. **If you delete a repository and put another one at the same path**, the approval holds there too, for the same definition.
+- **There is one approval for each name.** If two worktrees have different definitions, only the one learned last runs.
+- It is kept in `recipes.json` in the [data directory](architecture.md#data-directory), outside `events/`, with the whole definition. If a link or anything else that is no plain file stands there, it is not read, and no recipe runs. Nothing in a repository or in a synced log counts as an approval, and if the data directory is inside the repository, no recipe of it runs. Its git directory, its main work tree and all worktrees that it lists count as inside.
+- Submodules, repositories with a separate git directory and folders without git are refused for now.
+
+**Approval is consent, not isolation.** The [table below](#what-a-skill-of-your-own-is) says what is not pinned, first of all the code that the command runs, and the environment.
+
+### What a run does
+
+It reads the definition once, compares it with the approval and starts what it compared, in the root of the work tree you stand in, with your environment and without input. stdout and stderr go into one pipe, in their order. **It never asks anything.** The answer is that of the reducer, as [text](#the-answer-as-text) of at most 8000 bytes or [as JSON](#the-answer-as-json). Nothing is stored, and there is no XP.
+
+**"Passed" needs three witnesses:** the two gates of the reducer, and the exit code 0 of the command. If the output and the exit code contradict each other, in whichever way, there is no answer.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The reducer and the command agree that all is well |
+| 1 | They agree that something failed |
+| 2 | No answer that can be trusted: the reducer did not understand the output, it contradicts the exit code of the command, or it is larger than 8 MiB. stderr says which, and the exit code of the command. Wrong arguments too, as everywhere. |
+| 3 | Not learned for this repository on this device, or the approvals cannot be read |
+| 4 | The definition is not the one that was learned, or the program leads to another file than then |
+| 5 | There is no recipe here: no repository, one that is refused, no such definition, or one that is a link, too long or no text. Always so on Windows. |
+| 6 | The program could not be started, or is no longer where it was. For one in the repository, also if it leads out of it by now. |
+| 7 | A signal ended the program. What it had started is ended too. |
+| 8 | It still ran at its time limit, and was ended. If the reducer can tell which test was still running, stderr names it. |
+| 129, 130, 143 | Buddy itself was asked to end by SIGHUP, SIGINT or SIGTERM. 129 also if its caller is gone. |
+
+From 2 on, stdout is empty and stderr holds the reason, for 3 and 4 with the command that you would have to run. A refusal repeats nothing from a definition that was not approved, because an agent reads it. `buddy skills` does not either.
+
+- **The program has no terminal.** Its stdin is empty, and it runs in a session of its own, so `/dev/tty` cannot be opened either. For that, Buddy starts its own binary a second time under the name `buddy-apart`, which leaves the terminal and becomes the program. That name is no command of Buddy, and gives nothing to anyone who could not already run any program. A program that asks for a password or a confirmation gets no answer at once. In the session of Buddy, the system would stop it until the time limit, and an agent could not answer anyway.
+- **The program gets a process group of its own.** At the time limit or a signal, the whole group is asked to end, and after 2 seconds it is killed. A program that was stopped is no exception. So a test binary that hangs does not outlive cargo. Something that moves to another process group or session itself does, such as a job under `set -m` in a script. If Buddy itself is killed with SIGKILL, the program goes on.
+- **What the program leaves running when it ends by itself**, with any exit code, such as a build server, goes on as it would without Buddy. If it holds the pipe open, Buddy waits 2 seconds and then answers with what was written.
+- There is always a time limit, because an agent that waits for a hanging test has no other way to learn of it. The host may have a shorter one of its own.
+- **On Windows, `learn` and `run` refuse recipes.** Ending all that a command started needs a job object there.
+- In an answer that left something out, the hint says "run it without the pipe", as for the reducer alone. The command it names is right here too.
+
+## Learning
+
+> **Implemented** for recipes of a repository in the terminal, as [described above](#recipes-in-the-terminal): `buddy skills`, `buddy learn`, `buddy forget` and `buddy run`. Still planned: that bundled skills and those of the user are learned, events for that, and all about other devices.
 
 A Buddy has a skill only after it was taught that skill. Whatever is present at user or project scope is listed as available, and never runs, appears as a command or reaches an agent by itself.
 
 | Command | What it does |
 | --- | --- |
 | `buddy skills` | Lists the learned skills, and apart from them those that are only available, each with its source. Runs none. |
-| `buddy learn <skill>` | Teaches one and confirms it on this device. Shows what it is, for a [recipe](#planned--what-a-skill-of-your-own-is) the exact command and the repository, and asks. Used again on another device or in another repository, it only confirms. |
+| `buddy learn <skill>` | Teaches one and confirms it on this device. Shows what it is, for a [recipe](#what-a-skill-of-your-own-is) the exact command and the repository, and asks. Used again on another device or in another repository, it only confirms. |
 | `buddy forget <skill>` | The way back. It also removes the confirmations on this device. |
 | `buddy run <skill>` | Runs a skill that is learned and confirmed here. Refuses any other. |
 
@@ -469,7 +553,9 @@ A Buddy has a skill only after it was taught that skill. Whatever is present at 
 
 **What would be stored in addition:** in the event log, and so in the sync repository, the source and ID of each learned skill that is bundled or the user's own. The user chooses the ID of their own skill, so it can say something private, and `buddy learn` has to say that it travels. Only on the device: the confirmations, with full paths of repositories and programs, and the mark of each repository.
 
-## Planned — three sources
+## Three sources
+
+> **Implemented** is the source "project". A bundled skill still runs without being learned. Sources in names, such as `project:test-failures`, are planned: until then, a recipe cannot have the name of a bundled skill. A folder without git has no recipes yet.
 
 | Source | Where the definition lives | Before it runs |
 | --- | --- | --- |
@@ -486,7 +572,9 @@ A Buddy has a skill only after it was taught that skill. Whatever is present at 
 - **A repository can never approve itself.** Nothing in it is read as an approval, a grant or a wish to be learned.
 - Names never hide each other. If a project has a skill with the name of a bundled or a user's one, `buddy run` wants the source too, as in `project:test-failures`.
 
-## Planned — what a skill of your own is
+## What a skill of your own is
+
+> **Implemented** for a repository, with the exceptions in [the section above](#recipes-in-the-terminal). The exit code of the command is not part of the answer: it decides whether there is one.
 
 Skills at user and project scope are Buddy's own. Such a skill is a **recipe**: a command the user would run anyway, and one of Buddy's bundled reducers that turns its output into a compact result.
 
@@ -523,7 +611,9 @@ Skills at user and project scope are Buddy's own. Such a skill is a **recipe**: 
 
 **Where it is more than needed:** an agent that can use a shell gets the same with a pipe into a reducer, under the rules of its host and without any approval in Buddy. A recipe adds a name, a slash command, the exit code and one call instead of a line the agent has to know. So the first reducer comes first, and recipes follow once it has [saved something](roadmap.md#after-v01).
 
-## Planned — who calls
+## Who calls
+
+> **Implemented** is the column "Elsewhere". The slash command, the tools and the random mark in their names are planned. They come after `buddy run` with a recipe [was measured](#to-be-tried).
 
 Both the user and the main agent can call a learned skill. **A recipe runs by itself, so it has a slash command and a tool. A reducer needs input, so it has neither.** An agent uses it with a pipe in its own shell, as in `cargo test --no-fail-fast 2>&1 | buddy run test-failures`, under the ordinary permission of the host for that command. A recipe is what joins the command and the reducer into one call. All ways lead to the handler of `buddy run`, which checks the confirmation or approval each time.
 
@@ -550,7 +640,7 @@ Both the user and the main agent can call a learned skill. **A recipe runs by it
 
 ## Extension policy
 
-The first version accepts only bundled operations. [Recipes](#planned--what-a-skill-of-your-own-is) are the first step beyond it: a command the user approved word for word for one repository, run with the rights of the user and without a claim of isolation. A definition cannot declare permissions, because Buddy could not enforce them. Before enabling other third-party executables, downstream MCP tools or model-backed workflows, define how each implementation enforces workspace, network, credential and background execution permissions. Reject unsupported restrictions. Declared permissions alone provide no isolation.
+The first version accepted only bundled operations. [Recipes](#what-a-skill-of-your-own-is) are the first step beyond it: a command the user approved word for word for one repository, run with the rights of the user and without a claim of isolation. A definition cannot declare permissions, because Buddy could not enforce them. Before enabling other third-party executables, downstream MCP tools or model-backed workflows, define how each implementation enforces workspace, network, credential and background execution permissions. Reject unsupported restrictions. Declared permissions alone provide no isolation.
 
 Keep approval local to the device. Never execute downloaded content just because a Buddy learned a skill or acquired a cosmetic item. Treat tool output as untrusted data.
 
@@ -560,6 +650,7 @@ Keep approval local to the device. Never execute downloaded content just because
 - Does a more focused context help with harder failures and in long sessions, where an agent can also fail?
 - How does the skill compare with `tail` and `--no-fail-fast`, in real projects and with another model?
 - What does an agent do after a refusal?
+- **What does a recipe bring over the pipe?** The same tasks as before with `buddy run <recipe>`: test runs, requests, denied commands, new context, and whether the agent still looks for the exit code. Also whether it runs the command itself after an answer, and what it does with the exit codes 2, 3, 4 and 8.
 - Can a recipe run inside the sandbox of Claude Code where one is on? The [API has an option](integration-reference.md#a-tool-inside-claude-code) for it.
 - Does a recipe that still runs end with its session, also if the session is killed?
 - Does an open session get the tool of a recipe that was just learned, and lose that of one that was forgotten?

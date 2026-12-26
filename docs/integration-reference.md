@@ -394,7 +394,7 @@ Nothing in this section is implemented.
 
 ### A tool inside Claude Code
 
-The mod is to register one tool for each learned [recipe](skills.md#planned--who-calls), so that the agent can call it by itself. This is what the API types that Claude Code 2.1.357 writes say about it. Nothing of it has been tried.
+The mod is to register one tool for each learned [recipe](skills.md#who-calls), so that the agent can call it by itself. This is what the API types that Claude Code 2.1.357 writes say about it. Nothing of it has been tried.
 
 - `$.tool.register` declares a tool with a name, a description and a JSON schema for its input. The model calls it as `mcp__buddy__<name>`, from the next prompt on. `dispose` takes it off the list again.
 - The mod answers the call in a hook. At `tool.run`, the call has passed the permission check. At `tool.call`, it comes before that check. **So Buddy must answer at `tool.run`**, or the rules of the user would not apply.

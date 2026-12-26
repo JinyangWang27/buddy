@@ -15,7 +15,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use signal_hook::flag;
 
-use crate::background::STOPPING;
+use crate::background::{self, STOPPING};
 use crate::beach;
 use crate::choice::{self, choose};
 use crate::events::{OwnDevice, State};
@@ -172,7 +172,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> i
 }
 
 fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io::Result<()> {
-    let parent = parent();
+    let parent = background::parent();
     let store = Store::from_env();
     let mut figure = Figure::Species {
         look: species.unwrap_or_default().look(),
@@ -257,7 +257,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         // Always sleep and only then look, so nothing about stdout can make this loop spin.
         thread::sleep(TICK);
-        if hung_up(&io::stdout()) || self::parent() != parent {
+        if hung_up(&io::stdout()) || background::parent() != parent {
             break;
         }
     }
@@ -307,16 +307,4 @@ fn level(progress: &Progress, rose: bool) -> Message {
         next_level_xp: progress.next_level_xp,
         rose,
     }
-}
-
-/// Changes when the parent is gone. Its end of stdout may live on in another process.
-#[cfg(unix)]
-fn parent() -> Option<rustix::process::Pid> {
-    rustix::process::getppid()
-}
-
-/// Elsewhere only a closed stdout tells.
-#[cfg(not(unix))]
-fn parent() -> Option<u32> {
-    None
 }

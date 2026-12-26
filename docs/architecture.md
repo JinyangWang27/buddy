@@ -65,7 +65,11 @@ flowchart LR
 | application | `open` | Open the next bottle and find its pane, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
 | application | `line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
-| application | `run` | The command `buddy run`: read the input up to its limit, and hand it to a skill. |
+| domain | `recipe` | The definition of a [recipe](skills.md#recipes-in-the-terminal), what an approval holds and when it fits, how an argument is shown, and whether the reducer and the exit code agree. |
+| infrastructure | `repository` | Which git repository a folder belongs to, and whether that lists it. Reads files and starts nothing. |
+| infrastructure | `child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `git` and `run`. |
+| application | `recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
+| application | `run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
 | application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, and what a pet of your own does in a state. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy status`, the last as text or as one JSON object. |
 | application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |
@@ -99,6 +103,8 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
+| `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
+| `recipes.lock` | Empty, held while `recipes.json` is replaced | Never |
 | `rewritten-logs.json` | Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): for each finding the ID and name of the device, the time and four counts. At most 20 of one device and 200 in all. If it [cannot be read](progression.md#what-is-stored-in-addition), it is not replaced. | Never |
 | `strip-on` | Empty, there while [strips](agent-integration.md#the-strip) are on | Never |
 | `strips.json` | For each of the 200 windows of Rex and workspaces of cmux whose strip changed last, its ID, the block or surface ID of the strip, and whether it is open, leaving or dismissed. | Never |
@@ -148,6 +154,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |
 | Jump and strip | None. Buddy knows no terminal program there. |
 | The pane of a Codex session | None. Nobody looks into other processes there. |
+| Recipes | Refused, with a clear error. Ending all that a command started needs a job object. `buddy skills` works. |
 | The mod | Never tried |
 
 ## The live view
@@ -227,14 +234,14 @@ Every round of its loop sleeps before it looks at stdout, so a closed one cannot
 
 ## Planned — skill execution
 
-Only the first skill is implemented. How an execution is recorded is open, because [decision 004](decisions/004-event-logs.md) replaced the database as the source of truth and [decision 010](decisions/010-xp-from-the-event-logs.md) stores no awards.
+Implemented are the first skill and [recipes in the terminal](skills.md#recipes-in-the-terminal), without any record of an execution. How one is recorded is open, because [decision 004](decisions/004-event-logs.md) replaced the database as the source of truth and [decision 010](decisions/010-xp-from-the-event-logs.md) stores no awards.
 
 **The first skill** is a plain command. It reads its input, prints a result and records nothing. It stands apart from the event logs: it neither reads nor writes one, and does not even look for the data directory.
 
 **With learning**, every way leads to one handler: `buddy run`, for a recipe also the slash command and its tool in the mod, and MCP if it is built.
 
-1. The handler resolves the repository and the skill with its source. It refuses a skill that is not learned, or not [confirmed on this device](skills.md#planned--learning).
-2. For a [recipe](skills.md#planned--what-a-skill-of-your-own-is), it compares the exact definition and the repository with the approval, and starts the approved program without a shell. Bundled skills start none.
+1. The handler resolves the repository and the skill with its source. It refuses a skill that is not learned, or not [confirmed on this device](skills.md#learning).
+2. For a [recipe](skills.md#what-a-skill-of-your-own-is), it compares the exact definition and the repository with the approval, and starts the approved program without a shell. Bundled skills start none.
 3. It returns a bounded result or a typed failure. Permission rules of the host come before the handler and replace none of these steps.
 
 **With mastery**, each invocation, whatever way it came, also gets a fresh execution ID.

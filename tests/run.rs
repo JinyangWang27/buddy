@@ -277,13 +277,23 @@ fn what_it_does_not_know_is_an_error() {
 }
 
 #[test]
-fn a_skill_that_does_not_exist_is_answered_with_those_that_do() {
+fn a_skill_that_does_not_exist_is_answered_with_where_to_look() {
+    // It could be a recipe, but there is no repository.
     let (code, said, errors) = buddy(&["run", "git-summary"], b"");
-    assert_eq!((code, said.as_str()), (2, ""));
-    assert!(
-        errors.contains("[possible values: test-failures]"),
-        "{errors}"
-    );
+    assert_eq!((code, said.as_str()), (5, ""));
+    let reason = if cfg!(windows) {
+        "do not work on Windows"
+    } else {
+        "not in a git repository"
+    };
+    assert!(errors.contains(reason), "{errors}");
+    for name in ["Test-Failures", "../a", "a/b", "", "a b"] {
+        let (code, said, errors) = buddy(&["run", name], b"");
+        assert_eq!((code, said.as_str()), (2, ""), "{name}");
+        assert!(errors.contains("`buddy skills` lists"), "{name}: {errors}");
+    }
+    let (code, said, _) = buddy(&["skills"], b"");
+    assert!(code == 0 && said.contains("\n  test-failures  "), "{said}");
 }
 
 #[test]

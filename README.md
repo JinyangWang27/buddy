@@ -16,7 +16,7 @@ Buddy is a triage tool for people who run several coding agents at once, and it 
 - **It takes you there.** Opening a bottle goes to the pane of its session in the terminal programs [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) and [tmux](https://github.com/tmux/tmux/wiki). Some need a setting for it, see [where it works](#where-it-works).
 - **It is yours.** Hatch a Buddy with a name. It earns [XP](docs/progression.md) when your agents finish work and when you answer them, and your beach shows the [time of day and your last days](docs/architecture.md#time-of-day).
 - **It is the same on all your devices** if you [sync](#sync-between-devices) them.
-- **It is private.** It never stores prompts, messages, tool input or the full path of a project, and has no server. Nothing leaves your device unless you set up sync. Here is [all it stores](docs/agent-integration.md#what-is-stored).
+- **It is private.** It never stores prompts, messages or tool input, has no server, and keeps the full path of a project only for [recipes you learn](docs/agent-integration.md#a-command-for-your-agent), on this device. Nothing leaves your device unless you set up sync. Here is [all it stores](docs/agent-integration.md#what-is-stored).
 
 ## Install
 
@@ -103,6 +103,7 @@ For a Codex session, the pane is usually that of [the one Codex in its folder](d
 | `buddy status`, `buddy level` | Who your Buddy is and [how it earns XP](docs/progression.md) |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
+| `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy sync`, `buddy strip` | See [sync](#sync-between-devices) and [the strip](#a-strip-beside-your-sessions) |

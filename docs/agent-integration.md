@@ -93,6 +93,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory.
 - Which windows have a strip
+- For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
 - The device's ID and name, and the pets you put there
 - Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): the ID and name of the device, when it was noticed, and how many events differ
@@ -100,9 +101,9 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 - After `buddy sync keep`, what the repository held of this device's log before it
 - Empty files that serve as locks and switches
 
-**Planned, not stored today** [Skills](skills.md#planned--learning) would add to both lists. The IDs of learned skills, your own included, would go to your sync repository.
+**Planned, not stored today** [Skills](skills.md#learning) of your own would add to both lists. The IDs of learned skills, your own included, would go to your sync repository. Nothing about the recipes of a repository does.
 
-**Never stored** The host name, the full path of a project, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
+**Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 
 A bottle's text is composed from its kind, agent, project and device name. For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent.
 
@@ -258,6 +259,34 @@ cargo test --no-fail-fast 2>&1 | buddy run test-failures
 - **What it brings an agent** is a short answer with every failure named, or a refusal. [Measured over whole tasks](skills.md#whole-tasks), that meant fewer test runs than the agent needed on its own, and a smaller context. That was one model and two small made-up projects, and the smaller one was measured only with the first version of the answer, which was about 7 % shorter there. The answer has at most 8000 bytes, because Claude Code [cut longer results of failed commands](skills.md#what-the-agent-did) down to 10,000 characters in the trials.
 
 [Skills](skills.md#first-skill--test-failures) has the format, the limits and what it does not understand. Tried on macOS with zsh 5.9 and bash 3.2, and by an agent in Claude Code.
+
+## A command for your agent
+
+If a repository has a [recipe](skills.md#recipes-in-the-terminal) and you have learned it, an agent needs one short command, without a pipe and without a shell variable:
+
+```sh
+buddy run unit-tests
+```
+
+1. Put the definition into the repository, as `.buddy/skills/unit-tests.json`:
+
+   ```json
+   {
+     "v": 1,
+     "id": "unit-tests",
+     "command": ["cargo", "test", "--no-fail-fast"],
+     "reducer": "test-failures"
+   }
+   ```
+
+2. Run `buddy learn unit-tests` in a terminal, in that repository. It shows what will run and asks. An agent cannot do this step for you, and each device and each clone needs it once.
+3. Tell the agent in its instructions, for example: "Run the tests with `buddy run unit-tests`. Exit code 0 means that all passed, 1 that something failed, and anything else that there is no result: read stderr."
+
+- The [exit codes](skills.md#what-a-run-does) are there without `pipefail`, and 0 also needs the exit code 0 of the command itself.
+- **Allowing `buddy run` for good in your agent allows every recipe you have learned or will learn**, wherever it is called, and the environment the agent gives it. Allow the whole command with its name instead, such as `Bash(buddy run unit-tests)` in Claude Code. That rule was not tried.
+- **Its time limit is 10 minutes** if the definition names none. A host can have a shorter one for a command.
+- It writes nothing, but the command can write whatever it wants, as when you run it yourself. In a sandbox that keeps Buddy from its data directory, it ends with 3.
+- Not yet tried with an agent, and not on Windows, where recipes are refused.
 
 ## Inside Claude Code
 

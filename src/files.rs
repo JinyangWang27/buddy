@@ -1,7 +1,7 @@
 //! Files that are read or replaced as a whole.
 
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
 
 /// Who may read a file once it is replaced.
@@ -36,6 +36,41 @@ pub fn read_if_any(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(e) if e.kind() == ErrorKind::NotFound => dead_link(path).map_or(Ok(None), Err),
         Err(e) => Err(e),
     }
+}
+
+/// The same for a plain file of at most `longest` bytes. A link is refused, and so is anything else that is no file:
+/// opening a pipe could block for ever.
+pub fn read_plain_if_any(path: &Path, longest: u64) -> io::Result<Option<Vec<u8>>> {
+    let no_file = || io::Error::other("it is a link or no file");
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Err(no_file()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return dead_link(path).map_or(Ok(None), Err),
+        Err(e) => return Err(e),
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        use rustix::fs::OFlags;
+        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+        options.custom_flags(flags.bits().cast_signed());
+    }
+    let file = options.open(path)?;
+    // Something else may have taken its place meanwhile.
+    if !file.metadata()?.is_file() {
+        return Err(no_file());
+    }
+    let mut content = Vec::new();
+    file.take(longest + 1).read_to_end(&mut content)?;
+    if content.len() as u64 > longest {
+        return Err(io::Error::other(format!(
+            "it is longer than {longest} bytes"
+        )));
+    }
+    Ok(Some(content))
 }
 
 /// What was gone already is no failure.
