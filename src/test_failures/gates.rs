@@ -20,9 +20,9 @@ pub(super) const MARKERS: [&str; 11] = [
     "overflowed its stack",
 ];
 
-/// Of these, the ones that can be in a path without a space. The others hold a space or are words that a file
-/// may be named after.
-const IN_PATHS: [&str; 3] = ["error:", "error[", "signal:"];
+/// What is searched in a path without a space. The other markers hold a space or are words that a file may be
+/// named after.
+const IN_PATHS: [&str; 5] = ["error:", "error[", "signal:", "failed:", "failures:"];
 
 /// What is searched in the reason for which a test is ignored. That is a sentence of its author, and libtest
 /// ends the line right after it.
@@ -118,12 +118,12 @@ fn holds(text: &str, markers: &[&str]) -> bool {
 
 /// Why a line is in the way that is not known in its place.
 fn who_wrote(line: &str) -> Why {
-    let is_of_cargo = ["     Running ", "   Doc-tests ", "warning: ", "error"];
+    let is_of_cargo = ["     Running ", "   Doc-tests ", "test "];
     if matches!(line, "successes:" | "failures:") {
         Why::Repeated
     } else if is_built(line) || line.starts_with("   Compiling ") {
         Why::SecondRun
-    } else if line.starts_with("test ") || is_of_cargo.iter().any(|start| line.starts_with(start)) {
+    } else if is_of_cargo.iter().any(|start| line.starts_with(start)) {
         Why::Odd
     } else {
         Why::Written

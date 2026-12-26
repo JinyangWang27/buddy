@@ -625,7 +625,7 @@ fn reason_of(doubt: &Doubt) -> String {
         }
         Why::Build => "this stands in the messages of the build and could tell of an error",
         Why::Odd => "cargo or libtest wrote this line in a form that a good run does not have",
-        Why::Written => "a test or a program it started wrote this among the results",
+        Why::Written => "a test or a program it started probably wrote this among the results",
     };
     let start = "it found no failure, but cannot tell whether all is well";
     match doubt.line {
@@ -937,6 +937,11 @@ impl<'a> Parser<'a> {
             let reason = "the result of a test stands outside of any run, so something is missing";
             return Err(self.problem(reason.into(), failed));
         }
+        if let Some((name, "FAILED")) = result_behind_noise(line) {
+            let reason =
+                "a line outside of any run tells that a test failed, so something is missing";
+            return Err(self.problem(reason.into(), &[name]));
+        }
         if let Some(count) = targets_failed(line) {
             self.check_list(count);
             return Ok(());
@@ -1063,7 +1068,8 @@ impl<'a> Parser<'a> {
             let mut is_result = true;
             if let Some((before, options)) = target {
                 // The process can also end right after a result.
-                match result_of(before).or_else(|| result_behind_noise(before)) {
+                let told = result_of(before).or_else(|| result_behind_noise(before));
+                match told {
                     Some((name, "FAILED")) => mixed.push(name),
                     Some((_, "ok")) => passed += 1,
                     Some(_) => ignored += 1,
@@ -1080,6 +1086,7 @@ impl<'a> Parser<'a> {
                 }
                 let mut known: HashSet<&str> = failed.iter().copied().collect();
                 failed.extend(mixed.into_iter().filter(|name| known.insert(*name)));
+                let before = if told.is_some() { "" } else { before };
                 let tail = progress(before);
                 if let Some((good, left_out)) = tail {
                     is_unsure |= has_noise;

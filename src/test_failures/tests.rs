@@ -6,14 +6,20 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 
+use super::gates::{
+    IN_BUILD, IN_REASONS, MARKERS as SEARCHED, Why, no_trace_of_failure, only_known_lines,
+};
 use super::{Report, read};
 
 /// What cargo, libtest and Rust write when something failed.
-const MARKERS: [&str; 19] = [
+const MARKERS: [&str; 22] = [
     "error: test failed, to rerun pass `--lib`",
     "error: 1 target failed:",
     "error: 2 targets failed:",
     "error[E0308]: mismatched types",
+    "error: could not compile `a` (lib) due to 1 previous error",
+    "thread 'a' (7) has overflowed its stack",
+    "failure",
     "error:",
     "error[",
     " FAILED",
@@ -59,6 +65,8 @@ fn fixtures(is_passed: bool) -> Vec<(String, String)> {
             "verbose_pass",
             "show_output_pass",
             "slow",
+            "awkward",
+            "future_rust",
             "nothing_ran",
             "list",
             "no_run",
@@ -187,10 +195,64 @@ fn no_failed_run_with_lines_missing_is_told_as_passed() {
     });
 }
 
+/// Every place where a good run may hold a marker, and which. Nothing else is let through.
+///
+/// `line` is the line with the marker in it, and `at` the place of the marker there.
+fn may_hold(marker: &str, line: &str, at: usize, is_build: bool) -> bool {
+    // One word can be a part of any name. The other markers have a space, `:` or `[`.
+    let is_word = matches!(marker, "failed" | "failure" | "panicked" | "aborting");
+    if is_build {
+        // No test ran yet, and warnings quote any code. Cargo's word about a failure is still searched, an
+        // error of the build stands at the start of its line, and the lines of a run have no place here.
+        let small = line.to_lowercase();
+        let words = [
+            "to rerun pass",
+            "could not compile",
+            "exit successfully",
+            "target failed:",
+            "targets failed:",
+            "... failed",
+            "test result:",
+        ];
+        return !small.starts_with("error")
+            && !line.starts_with("test ")
+            && !line.starts_with("running ")
+            && !words.iter().any(|word| small.contains(word));
+    }
+    if let Some((name, result)) = line
+        .strip_prefix("test ")
+        .and_then(|rest| rest.split_once(" ... "))
+    {
+        let reason = line.len() - result.len() + "ignored, ".len();
+        if let Some(text) = result.strip_prefix("ignored, ")
+            && at + (marker.len() - marker.trim_start().len()) >= reason
+        {
+            // The reason is a sentence of the author, and the line ends with it.
+            let small = text.to_lowercase();
+            let words = ["error:", "error[", "to rerun pass", "signal:", "caused by"];
+            return !words.iter().any(|word| small.contains(word));
+        }
+        // A path of Rust, or the file of a doctest.
+        let is_generic = name.split_once(" - ").is_some_and(|(file, item)| {
+            at > "test ".len() + file.len() && item.contains(['<', '[', '&'])
+        });
+        return is_word && at + marker.len() <= "test ".len() + name.len() && !is_generic;
+    }
+    // The two paths in the header of a binary, if they have no space.
+    let paths = line.strip_prefix("     Running ");
+    let paths = paths.map(|paths| paths.strip_prefix("unittests ").unwrap_or(paths));
+    is_word
+        && paths.is_some_and(|paths| {
+            let words: Vec<&str> = paths.split(' ').collect();
+            matches!(words[..], [_, file] if file.starts_with('(') && file.ends_with(')'))
+        })
+}
+
 #[test]
 fn no_run_with_a_word_of_failure_is_told_as_passed() {
     try_all("words of failure", &fixtures(true), |_, text| {
         let (mut tried, mut wrong) = (0, Vec::new());
+        let built = text.find("    Finished `").unwrap_or(0);
         let mut check = |input: String, what: &dyn Fn() -> String| {
             tried += 1;
             if is_good(input.as_bytes()) {
@@ -202,17 +264,12 @@ fn no_run_with_a_word_of_failure_is_told_as_passed() {
             for at in (0..=text.len()).filter(|at| text.is_char_boundary(*at)) {
                 let start = text[..at].rfind('\n').map_or(0, |start| start + 1);
                 let end = text[at..].find('\n').map_or(text.len(), |end| at + end);
-                // Within the name of a test that ended well, a word is only another name.
-                let is_name = marker.chars().all(|c| c.is_ascii_alphanumeric())
-                    && text[start..end].starts_with("test ")
-                    && text[start..end]
-                        .find(" ... ")
-                        .is_some_and(|name| (start + 5..=start + name).contains(&at));
-                if !is_name {
+                let line = format!("{}{marker}{}", &text[start..at], &text[at..end]);
+                if !may_hold(marker, &line, at - start, end < built) {
                     let input = format!("{}{marker}{}", &text[..at], &text[at..]);
                     check(input, &|| format!("{marker:?} at {at}"));
                 }
-                if at == start {
+                if at == start && !may_hold(marker, marker, 0, at <= built && built > 0) {
                     let input = format!("{}{marker}\n{}", &text[..at], &text[at..]);
                     check(input, &|| format!("{marker:?} as a line at {at}"));
                 }
@@ -300,4 +357,364 @@ fn a_failure_is_never_told_of_another_binary() {
         }
         (tried, wrong)
     });
+}
+
+/// A run in which each rule of the gates has something to look at.
+const GOOD: &str = "   Compiling x v0.1.0 (/work/x)
+warning: unused variable: `failed`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+warning: the following packages contain code that will be rejected by a future version of Rust: old v0.1.0
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (target/debug/deps/x-0123456789abcdef)
+
+running 2 tests
+test a::it_failed ... ok
+test a::b has been running for over 60 seconds
+test a::b ... ignored, the server failed
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+     Running tests/failed_login.rs (target/debug/deps/failed_login-0123456789abcdef)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests x
+
+running 1 test
+test src/lib.rs - A<'a,T>::x (line 3) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.41s; merged doctests compilation took 0.10s
+";
+
+/// Replaces something that is there exactly once.
+fn changed(from: &str, to: &str) -> String {
+    assert_eq!(GOOD.matches(from).count(), 1, "{from}");
+    GOOD.replacen(from, to, 1)
+}
+
+/// Each rule of the first gate alone. The second one and the parser do not get to see these.
+#[test]
+fn the_first_gate_finds_each_trace() {
+    let why = |text: &str| no_trace_of_failure(text).map_err(|doubt| doubt.why);
+    assert_eq!(why(GOOD), Ok(()));
+    assert_eq!(why(GOOD.trim_end()), Err(Why::CutOff));
+    for marker in SEARCHED {
+        for marker in [marker.to_owned(), marker.to_uppercase()] {
+            let written = changed(
+                "\nrunning 0 tests",
+                &format!("\nsome {marker} text\nrunning 0 tests"),
+            );
+            assert_eq!(why(&written), Err(Why::Written), "{marker}");
+            let item = changed("A<'a,T>::x", &format!("A<{marker}>::x"));
+            assert_eq!(why(&item), Err(Why::Odd), "{marker}");
+            let summary = changed("; 3 filtered out", &format!("; 3 filtered out {marker}"));
+            assert!(why(&summary).is_err(), "{marker}");
+        }
+    }
+    for marker in IN_REASONS {
+        let reason = changed("the server failed", &format!("the {marker} server"));
+        assert_eq!(why(&reason), Err(Why::Odd), "{marker}");
+    }
+    for marker in IN_BUILD {
+        let build = changed("unused variable", &format!("unused {marker} variable"));
+        assert_eq!(why(&build), Err(Why::Build), "{marker}");
+    }
+    let error = changed("warning: unused", "Error: unused");
+    assert_eq!(why(&error), Err(Why::Build));
+    // The build ends once.
+    let late = changed(
+        "\nrunning 0 tests",
+        "\nit failed\n    Finished `test`\nrunning 0 tests",
+    );
+    assert_eq!(why(&late), Err(Why::Written));
+    // Without that line, there is no build.
+    let start = GOOD.find("warning: the following").unwrap();
+    assert_eq!(why(&GOOD[start..]), Ok(()));
+    assert!(why(&format!("a failed variable\n{}", &GOOD[start..])).is_err());
+    for marker in ["error:", "error[", "signal:", "failed:", "failures:"] {
+        for path in ["tests/failed_login.rs", "deps/failed_login-"] {
+            let header = changed(path, &format!("{marker}{path}"));
+            assert_eq!(why(&header), Err(Why::Odd), "{marker}");
+        }
+    }
+    for header in [
+        "     Running tests/failed login.rs (target/x-0)",
+        "     Running tests/failed_login.rs (target/my x-0)",
+        "     Running tests/failed_login.rs (target/x-0",
+        "     Running tests/failed_login.rs",
+        "    Running tests/failed_login.rs (target/x-0)",
+    ] {
+        let known =
+            "     Running tests/failed_login.rs (target/debug/deps/failed_login-0123456789abcdef)";
+        assert!(why(&changed(known, header)).is_err(), "{header}");
+    }
+    // A name with such a word is only let through in the whole line of a result.
+    for result in [
+        "test a::it_failed ... ok?",
+        "test a::it_failed ... ",
+        "test a::it_failed: ... ok",
+        "test a::::it_failed ... ok",
+        "test a it_failed ... ok",
+        "atest a::it_failed ... ok",
+        "test my src/failed.rs - a (line 3) ... ok",
+        "test src:failed.rs - a (line 3) ... ok",
+        "test src[failed.rs - a (line 3) ... ok",
+        "test src/failed.rs - a (line x) ... ok",
+        "test src/failed.rs - a (line 3 ... ok",
+        "test src/failed.rs - a\u{7} (line 3) ... ok",
+    ] {
+        assert!(
+            why(&changed("test a::it_failed ... ok", result)).is_err(),
+            "{result}"
+        );
+    }
+}
+
+/// Each rule of the second gate alone.
+#[test]
+fn the_second_gate_knows_each_line() {
+    let why = |text: &str| only_known_lines(text).map_err(|doubt| doubt.why);
+    assert_eq!(why(GOOD), Ok(()));
+    let doctests = "   Doc-tests x\n";
+    let rustdoc = "   Doc-tests x\n     Running `rustdoc --test`\n";
+    assert_eq!(why(&changed(doctests, rustdoc)), Ok(()));
+    let named =
+        "     Running tests/failed_login.rs (target/debug/deps/failed_login-0123456789abcdef)\n";
+    assert_eq!(why(&changed(named, "     Running `target/x-0`\n")), Ok(()));
+    let summary = "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 3 filtered out; finished in 0.00s";
+    let passed = "test a::it_failed ... ok\n";
+    let ignored = "test a::b ... ignored, the server failed\n";
+    let built = "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s\n";
+    let first = "     Running unittests src/lib.rs (target/debug/deps/x-0123456789abcdef)\n";
+    let time = "all doctests ran in 0.41s; merged doctests compilation took 0.10s\n";
+    let twice = |line: &str| changed(line, &line.repeat(2));
+    let before = |line: &str, new: &str| changed(line, &format!("{new}{line}"));
+    let end = |start: &str| GOOD[..GOOD.find(start).unwrap()].to_owned();
+    for (rule, text, expected) in [
+        // The numbers.
+        ("a result is missing", changed(passed, ""), Why::Unfinished),
+        (
+            "an ignored one is missing",
+            changed(ignored, ""),
+            Why::Unfinished,
+        ),
+        ("a result too many", twice(passed), Why::Unfinished),
+        (
+            "more announced",
+            changed("running 2 tests", "running 3 tests"),
+            Why::Unfinished,
+        ),
+        (
+            "passed for ignored",
+            changed(
+                "1 passed; 0 failed; 1 ignored",
+                "2 passed; 0 failed; 0 ignored",
+            ),
+            Why::Unfinished,
+        ),
+        (
+            "measured",
+            changed("1 ignored; 0 measured", "1 ignored; 1 measured"),
+            Why::Unfinished,
+        ),
+        // The form of the summary.
+        (
+            "a failure",
+            changed(
+                "1 passed; 0 failed; 1 ignored",
+                "1 passed; 1 failed; 1 ignored",
+            ),
+            Why::Odd,
+        ),
+        (
+            "filtered out",
+            changed("3 filtered", "x filtered"),
+            Why::Odd,
+        ),
+        (
+            "a time",
+            changed(summary, &summary.replace("0.00s", "soon")),
+            Why::Odd,
+        ),
+        (
+            "a time without its end",
+            changed(summary, &summary.replace("0.00s", "0.00")),
+            Why::Odd,
+        ),
+        (
+            "a time without a part",
+            changed(summary, &summary.replace("0.00s", "0s")),
+            Why::Odd,
+        ),
+        (
+            "a sign",
+            changed("1 passed; 0 failed; 1", "+1 passed; 0 failed; 1"),
+            Why::Odd,
+        ),
+        (
+            "text behind it",
+            changed(summary, &format!("{summary} x")),
+            Why::Odd,
+        ),
+        (
+            "no time",
+            changed(summary, &summary.replace("; finished in 0.00s", "")),
+            Why::Odd,
+        ),
+        // The end.
+        ("no run", end("     Running unittests"), Why::Unfinished),
+        ("no line", String::new(), Why::Unfinished),
+        ("no result", end("test a::it_failed"), Why::Unfinished),
+        (
+            "no summary",
+            end("test result: ok. 1 passed; 0 failed; 1"),
+            Why::Unfinished,
+        ),
+        (
+            "no tests of the next binary",
+            end("running 0 tests"),
+            Why::Unfinished,
+        ),
+        ("no doctests", end("running 1 test\n"), Why::Unfinished),
+        // The order.
+        (
+            "a run in the build",
+            before(built, "running 0 tests\n"),
+            Why::SecondRun,
+        ),
+        (
+            "a result in the build",
+            before(built, "test a ... ok\n"),
+            Why::SecondRun,
+        ),
+        (
+            "a header in the build",
+            before(built, "     Running tests/a.rs (target/a-0)\n"),
+            Why::SecondRun,
+        ),
+        (
+            "doctests in the build",
+            before(built, doctests),
+            Why::SecondRun,
+        ),
+        ("a second build", twice(built), Why::SecondRun),
+        ("a build after a run", before(named, built), Why::SecondRun),
+        ("no header", changed(first, ""), Why::Unnamed),
+        ("no header of a later one", changed(named, ""), Why::Unnamed),
+        ("a header twice", twice(named), Why::Odd),
+        ("doctests twice", twice(doctests), Why::Odd),
+        (
+            "the command twice",
+            changed(doctests, &format!("{rustdoc}     Running `x`\n")),
+            Why::Odd,
+        ),
+        ("the time twice", twice(time), Why::Written),
+        (
+            "the time before the doctests",
+            before(doctests, time),
+            Why::Written,
+        ),
+        (
+            "the notice after a run",
+            before(
+                named,
+                "warning: the following packages contain code that will be rejected by a future version of Rust: x\n",
+            ),
+            Why::Written,
+        ),
+        ("a header among results", before(passed, named), Why::Odd),
+        (
+            "a run among results",
+            before(passed, "running 1 test\n"),
+            Why::Written,
+        ),
+        // The form of the lines.
+        (
+            "a header without its end",
+            changed(
+                "failed_login-0123456789abcdef)",
+                "failed_login-0123456789abcdef",
+            ),
+            Why::Odd,
+        ),
+        (
+            "a header without a file",
+            changed(named, "     Running tests/failed_login.rs\n"),
+            Why::Odd,
+        ),
+        (
+            "a crate with a space",
+            changed(doctests, "   Doc-tests x y\n"),
+            Why::Odd,
+        ),
+        (
+            "one tests",
+            changed("running 1 test\n", "running 1 tests\n"),
+            Why::Written,
+        ),
+        (
+            "a number with a sign",
+            changed("running 2 tests", "running +2 tests"),
+            Why::Written,
+        ),
+        (
+            "a slow name",
+            changed("test a::b has been", "test a b has been"),
+            Why::Odd,
+        ),
+        (
+            "the time of doctests",
+            changed("ran in 0.41s", "ran in no time"),
+            Why::Written,
+        ),
+        (
+            "the time of their build",
+            changed("took 0.10s", "took long"),
+            Why::Written,
+        ),
+        (
+            "the number of the report",
+            changed("--id 1`", "--id x`"),
+            Why::Written,
+        ),
+        (
+            "the notice cut",
+            changed("code that will be rejected by", "code that is rejected by"),
+            Why::Written,
+        ),
+        // Anything else.
+        (
+            "text among results",
+            before(passed, "hello\n"),
+            Why::Written,
+        ),
+        (
+            "text before a result",
+            changed(passed, &format!("hello {passed}")),
+            Why::Written,
+        ),
+        ("text after a run", before(named, "hello\n"), Why::Written),
+        (
+            "text before the tests",
+            before("running 0 tests\n", "hello\n"),
+            Why::Written,
+        ),
+        ("text at the end", format!("{GOOD}hello\n"), Why::Written),
+        (
+            "text after the build",
+            changed(built, &format!("{built}hello\n")),
+            Why::Written,
+        ),
+        (
+            "repeated output",
+            before(summary, "successes:\n"),
+            Why::Repeated,
+        ),
+    ] {
+        assert_eq!(why(&text), Err(expected), "{rule}");
+    }
 }
