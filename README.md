@@ -217,7 +217,7 @@ Buddy can show a pet that you already have, such as one made in ChatGPT or Codex
 
 ### Skills
 
-`buddy run` is for your agent. It gives the failures of a test run in a short form, and refuses to answer rather than guess. [A few cases](docs/skills.md#when-it-refuses) can still fool it. In small [measurements](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way usually needed two test runs, and three or four on its own. Much of that came from `--no-fail-fast`.
+`buddy run` is for your agent. It gives the failures of a test run with `cargo test` or `pytest` in a short form, and refuses to answer rather than guess. [A few cases](docs/skills.md#when-it-refuses) can still fool it. In small [measurements](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way usually needed two test runs, and three or four on its own. Much of that came from `--no-fail-fast`.
 
 [More skills are planned](docs/roadmap.md), which your Buddy learns one by one.
 
