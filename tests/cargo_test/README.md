@@ -5,6 +5,7 @@
 - **Recorded with cargo and rustc 1.100.1** on macOS (arm64), from the small made-up crates in `crates/`. Most of these crates fail on purpose.
 - `record.py` has the list of outputs, each with its crate and its arguments.
 - Cargo builds copies of the crates in a temporary folder, without network. In the outputs, that folder is `/work`, the home folder is `/home/dev` and the folder for temporary files is `/tmp`. The script stops if a user name or another such path is left.
+- **Do not tidy the outputs.** Cargo and rustc write spaces at the ends of some lines. `.gitattributes` keeps git from complaining about them and from changing line ends.
 - The crates are no part of Buddy's build, and nothing in this folder is in the published package. Each crate has its own `[workspace]`, so that cargo does not look for one above it.
 
 ## After a new Rust release

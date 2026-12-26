@@ -60,7 +60,7 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 | What a doctest belongs to, such as `Foo<T>::get` | Every piece | It can be any text, so nothing is let through |
 | The reason of an ignored test | `error:`, `error[`, `to rerun pass`, `signal:`, `caused by` | Cargo's own lines hold one of them. A result of another test that got into it is missing in the numbers. |
 | The header of a binary, if neither of its paths has a space | `error:`, `error[`, `signal:`, `failed:`, `failures:` | Every line about a failure has spaces |
-| Everything before cargo's line `Finished` | A line that begins with `error`, and `panicked at`, `to rerun pass`, `could not compile`, `exit successfully`, `target failed:`, `targets failed:`, `... failed`, `test result:` | No test has run yet. An earlier run in the same input is known by these pieces, and the second gate refuses its lines there. |
+| Everything before cargo's line `Finished` | A line that begins with `error`, `fatal runtime error:` or `make: ***`, a line that is only `FAILED` or `failures:`, and `build failed, waiting for`, `panicked at`, `to rerun pass`, `could not compile`, `exit successfully`, `target failed:`, `targets failed:`, `... failed`, `test result:` | No test has run yet. An earlier run in the same input is known by these pieces, and the second gate refuses its lines there. `Caused by:` is let through, because cargo also writes it below a warning about its own cache, and goes on. |
 
 **Some good runs still get no answer**, and stderr says what is in the way:
 
@@ -68,7 +68,7 @@ The output of one `cargo test` with stdout and stderr together, for one or sever
 - **`-q` or no `2>&1`.** Nothing then shows which binaries ran and what cargo said.
 - **A binary with a harness of its own.** Nobody knows what its lines mean.
 - **Several `cargo test` in one pipe.** The end of the first could be missing.
-- **Something was printed before cargo's first line**, such as the command itself by `make` or `bash -x`, or a line of a script. It looks the same as the rest of a line that was cut off. Pipe only cargo into the skill, as in `make -s test`.
+- **Something was printed before cargo's first line**, such as the command itself by `make` or `bash -x`, or a line of a script. It looks the same as the rest of a line that was cut off. `cargo test` as the first command of the pipe avoids it, and so does `make -s`.
 - **The progress bar**, if `CARGO_TERM_PROGRESS_WHEN=always` forces it into a pipe.
 - **A word of failure in a place that is not in the table**: the command that `-v` shows, a path with a space, the name of a crate with doctests such as `failure`, a doctest of something like `Failed<T>`, or a package that cargo names in its note about a future version of Rust.
 - **Any other note of cargo between the build and the tests.**
@@ -90,7 +90,7 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 | 2 | No answer: the input is empty, not recognized, cut off, too large or cannot be read. The reason is on stderr and stdout is empty. If tests had failed by then, stderr names up to 20. |
 
 - Other commands of Buddy end with 1 when they fail. Here that would look like a failed test. Wrong arguments and an unknown skill also end with 2, as in every command, because there is no answer then either. An unknown skill is answered with the list of those that exist.
-- **On exit code 2**, the exit code of cargo tells whether the tests passed, without a second run. Every refusal says so. Read it right after the pipe, because the next command replaces it. To see what failed, run the tests again without the pipe.
+- **On exit code 2**, the exit code of cargo tells whether the tests passed, without a second run, if only one cargo ran in the pipe. Read it right after the pipe, because the next command replaces it. To see what failed, run the tests again without the pipe.
 
   ```sh
   cargo test 2>&1 | buddy run test-failures
@@ -98,15 +98,17 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
   echo "${pipestatus[1]}"  # zsh, instead of the line for bash
   ```
 
+- **With several cargo in the pipe**, as in `(cargo test --lib; cargo test --doc) 2>&1 | …`, that code is only that of the last one, and can be 0 although the first one failed. So run each `cargo test` in a pipe of its own. A refusal says that instead if it sees a second run or an error in the messages of the build.
 - **`pipefail` alone does not tell the two apart.** The shell then shows the code of the last command that failed. That is the 2 of Buddy after a refusal, for a good run and for a failed one.
 - In a pipe, the exit code is that of the skill, and that of `cargo test` is lost without `pipefail`. So the result says what the output shows, and never more.
 
-**A failed run can still be told as passed only if nothing of the failure is left in the input, or no more than the end of the last thing that cargo said about it, behind a hole in the middle and in front of a good run.** No other case is known. These are the ways to get there:
+**A failed run can still be told as passed only if nothing of the failure is left in the input, or no more than what follows the beginning of cargo's last error, behind a hole in the middle and in front of a good run.** No other case is known. These are the ways to get there:
 
 - The output ends right after the summary of a binary without failures, because it was cut off there or because cargo was killed. Cargo writes no last line after a good run.
 - Something between cargo and Buddy took out everything that tells of the failure, for example `grep`.
 - A test ends its process with the exit code 0 before the others ran, and writes the results and a summary that fit. Cargo then takes the run for good too.
-- Two runs are in one input, and a piece is missing from the middle of the first one, behind its first line. It has to take all of the failure with it except an end of the last thing that cargo said, such as `s failed:`. That end then stands where the messages of the build are, and those are searched for less. If the beginning of the input is missing instead, it is refused.
+- Two runs are in one input, and a piece is missing from the middle of the first one, behind its first line. It has to take all of the failure with it, up to somewhere behind the beginning of the last `error: ` of cargo. What follows, such as `s failed:` and the list of targets, then stands where the messages of the build are, and those are searched for less.
+- Two runs are in one input, the first one did not compile, and its beginning is missing. While one crate fails, cargo lets others end, so their warnings can come after all that tells of the failure. If only such warnings are left, they look like those of a good build. Any other rest at the start is refused.
 
 `pipefail` helps with the first two, if cargo itself ends with an error, and not with the others. For two runs, the shell knows only how the second one ended.
 
@@ -285,6 +287,8 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `fake_failures` | A test that writes `failures:` and aborts | 1047 | 234 | 520 | 262 → 58 |
 | `not_compiled` | 4 compiler errors, each reported for two targets | 1418 | 458 | 883 | 354 → 114 |
 | `not_compiled_color` | The same with colors | 2119 | 458 | 883 | 530 → 114 |
+| `build_waits` | 1 compiler error, while another crate still builds | 508 | 158 | 498 | 127 → 40 |
+| `build_waits_loud` | The same for two targets, and then a warning of the other crate | 996 | 172 | 513 | 249 → 43 |
 | `syntax_error` | 1 compiler error | 926 | 161 | 505 | 232 → 40 |
 | `linker` | A symbol that the linker does not find | 1413 | 157 | 506 | 353 → 39 |
 | `build_script` | A build script that panics | 436 | 194 | 541 | 109 → 48 |
