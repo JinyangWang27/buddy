@@ -1,0 +1,4 @@
+Did not compile: broken (lib test)
+1 error, without its code and help
+ERROR E0308 at broken/src/lib.rs:2:5
+    mismatched types: expected `u32`, found `&str`

@@ -1,0 +1,5 @@
+# Recorded as cargo wrote them: spaces at the ends of lines belong there, and git changes no line ends.
+/tests/cargo_test/*.txt -text -whitespace
+/tests/cargo_test/*.out -text -whitespace
+/tests/cargo_test/*.json -text -whitespace
+/tests/cargo_test/*.err -text -whitespace

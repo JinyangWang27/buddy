@@ -31,7 +31,9 @@ const IN_REASONS: [&str; 5] = ["error:", "error[", "to rerun pass", "signal:", "
 
 /// What is searched before cargo says that the build is finished. Warnings quote any code there, and no test
 /// has run yet. An error of the build is also at the start of its line.
-const IN_BUILD: [&str; 8] = [
+const IN_BUILD: [&str; 9] = [
+    // Cargo writes this as a warning, after the error of one crate while others still build.
+    "build failed, waiting for",
     "panicked at",
     "to rerun pass",
     "could not compile",
@@ -41,6 +43,10 @@ const IN_BUILD: [&str; 8] = [
     "... failed",
     "test result:",
 ];
+
+/// How a line there must not begin. `Caused by:` is missing on purpose, because cargo writes it below a warning
+/// about its own cache too, and goes on.
+const BUILD_LINES: [&str; 3] = ["error", "fatal runtime error:", "make: ***"];
 
 /// Returns why the output does not show that all is well. Colors have to be taken out before.
 pub fn check(text: &str) -> Result<(), Doubt<'_>> {
@@ -88,7 +94,9 @@ pub(super) fn no_trace_of_failure(text: &str) -> Result<(), Doubt<'_>> {
     for line in text.lines().filter(|line| !line.is_empty()) {
         if is_build && !is_built(line) {
             let small = line.to_ascii_lowercase();
-            if small.starts_with("error") || holds(&small, &IN_BUILD) {
+            let is_start = BUILD_LINES.iter().any(|start| small.starts_with(start));
+            let is_heading = matches!(small.trim(), "failed" | "failures:");
+            if is_start || is_heading || holds(&small, &IN_BUILD) {
                 return Err(doubt(Why::Build, line));
             }
             continue;

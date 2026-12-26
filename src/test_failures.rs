@@ -132,13 +132,15 @@ pub struct Problem {
     /// The first tests that had failed before that, and how many there were.
     failed: Vec<String>,
     count: usize,
+    /// How to know the result all the same.
+    way_out: &'static str,
 }
 
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.reason)?;
         if self.failed.is_empty() {
-            return f.write_str(WAY_OUT);
+            return f.write_str(self.way_out);
         }
         write!(f, ". {} had failed by then: ", counted(self.count, "test"))?;
         f.write_str(&self.failed.join(", "))?;
@@ -146,12 +148,15 @@ impl fmt::Display for Problem {
             0 => {}
             more => write!(f, " and {more} more")?,
         }
-        f.write_str(WAY_OUT)
+        f.write_str(self.way_out)
     }
 }
 
+/// Told if the input may be that of several runs. The shell only knows how the last one ended.
+const ONE_BY_ONE: &str = ". Run each `cargo test` in a pipe of its own. The exit code of a pipe with several tells only how the last one ended";
+
 /// Cargo knows how it ended, and the shell too, until the next command.
-pub const WAY_OUT: &str = ". The exit code of cargo tells, without another run: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe";
+pub const WAY_OUT: &str = ". If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh, right after the pipe";
 
 const LISTED: &str = "these tests were only listed, as with `--list`, and none of them ran";
 const BUILT: &str = "these tests were only built, as with `--no-run`, and none of them ran";
@@ -162,6 +167,7 @@ impl From<&str> for Problem {
             reason: reason.into(),
             failed: Vec::new(),
             count: 0,
+            way_out: WAY_OUT,
         }
     }
 }
@@ -603,14 +609,14 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
     parser.read()?;
     let report = parser.report()?;
     if report.is_good() {
-        gates::check(&text).map_err(|doubt| Problem::from(&*reason_of(&doubt)))?;
+        gates::check(&text).map_err(|doubt| problem_of(&doubt))?;
     }
     Ok(report)
 }
 
 /// Why it does not say that all is well, although it found nothing that failed: what is in the way, who
 /// probably wrote it, and what helps.
-fn reason_of(doubt: &Doubt) -> String {
+fn problem_of(doubt: &Doubt) -> Problem {
     let why = match doubt.why {
         Why::Start => {
             "the input does not begin as cargo's output does, with a line such as `Compiling …` or `warning: …`, so something was printed before it or the beginning was cut off"
@@ -631,10 +637,20 @@ fn reason_of(doubt: &Doubt) -> String {
         Why::Written => "a test or a program it started probably wrote this among the results",
     };
     let start = "it found no failure, but cannot tell whether all is well";
-    match doubt.line {
+    let reason = match doubt.line {
         "" => format!("{start}: {why}"),
         line => format!("{start}: {why}: {}", shown(line)),
+    };
+    let mut problem = Problem::from(&*reason);
+    match doubt.why {
+        Why::SecondRun | Why::Build => problem.way_out = ONE_BY_ONE,
+        Why::Start => {
+            problem.reason +=
+                ". `cargo test` as the first command of the pipe, or `make -s`, avoids that";
+        }
+        _ => {}
     }
+    problem
 }
 
 impl<'a> Parser<'a> {
@@ -704,6 +720,7 @@ impl<'a> Parser<'a> {
                 .map(|name| shown(name))
                 .collect(),
             count: names.count(),
+            way_out: WAY_OUT,
         }
     }
 
@@ -909,7 +926,7 @@ impl<'a> Parser<'a> {
     fn push_unseen(&mut self, rerun: Option<&'a str>) {
         self.unseen += 1;
         if self.unseen > IN_FULL {
-            self.unseen_not_listed += 1;
+            self.unseen_not_listed = self.unseen_not_listed.saturating_add(1);
             return;
         }
         let how = "cargo lists it as failed, and nothing else in the output tells why";
@@ -1389,7 +1406,7 @@ impl<'a> Parser<'a> {
                     binary: binary(),
                     rerun: rerun(),
                 }));
-            report.failures_not_listed += others.count();
+            report.failures_not_listed = report.failures_not_listed.saturating_add(others.count());
             if let Some(crash) = run.crash {
                 if report.crashed.len() < IN_FULL {
                     report.crashed.push(Crash {
@@ -1398,7 +1415,7 @@ impl<'a> Parser<'a> {
                         ..crash
                     });
                 } else {
-                    report.crashed_not_listed += 1;
+                    report.crashed_not_listed = report.crashed_not_listed.saturating_add(1);
                 }
             }
         }
@@ -1545,6 +1562,15 @@ struct Block<'a> {
     message: Vec<&'a str>,
 }
 
+/// Whether libtest wrote the start of a line, as it does when a test begins or ends: `test a::b ... ` and
+/// whatever follows, or the notice after 60 seconds. A message can begin with `test ` too.
+fn is_of_libtest(line: &str) -> bool {
+    let slow = line.strip_prefix("test ");
+    let slow = slow.and_then(|rest| rest.strip_suffix(" has been running for over 60 seconds"));
+    // A line that was cut or trimmed has no space at the end.
+    slow.or_else(|| started(line)).is_some_and(gates::is_name)
+}
+
 /// The lines of the panics among the results of a run, by the name of their thread. That is the name of the
 /// test. Nothing tells where a message ends, so all that comes before the next line of libtest is part of it.
 fn panics_among<'a>(lines: &[&'a str]) -> HashMap<&'a str, Vec<&'a str>> {
@@ -1553,7 +1579,7 @@ fn panics_among<'a>(lines: &[&'a str]) -> HashMap<&'a str, Vec<&'a str>> {
     for line in lines.iter().copied() {
         if let Some((name, _)) = panic_of(line) {
             thread = Some(name);
-        } else if is_advice(line) || line.starts_with("test ") || matches!(line, "ok" | "FAILED") {
+        } else if is_advice(line) || is_of_libtest(line) || matches!(line, "ok" | "FAILED") {
             thread = None;
         }
         if let Some(thread) = thread {
@@ -1777,7 +1803,7 @@ impl Report {
             };
             let targets = self.not_compiled.join(", ");
             lines.push(format!("Did not compile: {targets}{more}"));
-            let count = self.errors.len() + self.errors_not_listed;
+            let count = self.errors.len().saturating_add(self.errors_not_listed);
             lines.push(match count {
                 0 => "No error of the compiler was recognized".into(),
                 1 => "1 error, without its code and help".into(),
@@ -1908,7 +1934,7 @@ impl Report {
             text += &format!(" the doctests of {}", counted(self.doctests, "crate"));
         }
         if !self.crashed.is_empty() {
-            let crashed = self.crashed.len() + self.crashed_not_listed;
+            let crashed = self.crashed.len().saturating_add(self.crashed_not_listed);
             text += &format!(", {crashed} crashed");
         }
         text

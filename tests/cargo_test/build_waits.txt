@@ -1,0 +1,13 @@
+   Compiling broken v0.1.0 (/work/waiting/broken)
+   Compiling quiet v0.1.0 (/work/waiting/quiet)
+error[E0308]: mismatched types
+ --> broken/src/lib.rs:2:5
+  |
+1 | pub fn price() -> u32 {
+  |                   --- expected `u32` because of return type
+2 |     "free"
+  |     ^^^^^^ expected `u32`, found `&str`
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `broken` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

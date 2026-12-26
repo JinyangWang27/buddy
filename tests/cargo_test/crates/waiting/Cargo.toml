@@ -1,0 +1,3 @@
+[workspace]
+members = ["broken", "quiet", "loud"]
+resolver = "3"

@@ -10,7 +10,9 @@ use super::gates::{Doubt, Why, begins_as_cargo, check, no_trace_of_failure, only
 use super::{Report, read};
 
 /// What cargo, libtest and Rust write when something failed.
-const MARKERS: [&str; 22] = [
+const MARKERS: [&str; 24] = [
+    "warning: build failed, waiting for other jobs to finish...",
+    "fatal runtime error: stack overflow",
     "error: test failed, to rerun pass `--lib`",
     "error: 1 target failed:",
     "error: 2 targets failed:",
@@ -159,6 +161,16 @@ fn is_trace(line: &str) -> bool {
     words.iter().any(|word| line.contains(word))
 }
 
+/// The one beginning of a failed run that nobody can know from that of a good one. If one crate does not compile,
+/// cargo lets the others end, and their warnings come last. A cut right before such a warning leaves nothing of
+/// the failure.
+fn is_only_warnings(text: &str, from: usize) -> bool {
+    let rest = &text[from..];
+    let is_whole_line = from == 0 || rest.starts_with('\n') || text[..from].ends_with('\n');
+    let rest = rest.trim_start_matches('\n');
+    is_whole_line && rest.starts_with("warning: ") && !rest.lines().any(is_trace)
+}
+
 /// The messages of a build may hold most words of failure. So a run that failed must not pass for them, also
 /// if its start or some of its lines are missing.
 #[test]
@@ -176,12 +188,14 @@ fn a_failed_run_before_a_good_one_is_never_taken_for_its_build() {
         };
         let with_good = |rest: &[u8]| [rest, good.as_bytes()].concat();
         // Cut off at the start, also in the middle of a line or a letter. Whatever is left is of a run that
-        // failed, so only empty lines may pass.
+        // failed, so only empty lines may pass, and warnings after all that tells of the failure.
         for from in 0..=text.len() {
             let rest = &text.as_bytes()[from..];
             let is_empty = rest.iter().all(|byte| *byte == b'\n');
             let what = || format!("from {from}");
-            check(&with_good(rest), !is_empty, &what);
+            let is_letter = text.is_char_boundary(from);
+            let is_wrong = !is_empty && !(is_letter && is_only_warnings(text, from));
+            check(&with_good(rest), is_wrong, &what);
             check(rest, true, &what);
         }
         let lines: Vec<&str> = text.split_inclusive('\n').collect();
@@ -203,8 +217,8 @@ fn a_failed_run_before_a_good_one_is_never_taken_for_its_build() {
 /// The one rest of a failure that can pass for messages of a build. `text` is all of the failed run, and
 /// `from` is where it goes on after a hole.
 ///
-/// The hole ends within the last thing that cargo said, so its beginning with `error: ` is gone. What is left
-/// is too short to hold a piece that is searched for in a build.
+/// The beginning of the last `error: ` of cargo is gone, so only what follows it is left, and warnings of other
+/// crates may follow. That holds no piece that is searched for in a build.
 fn is_rest_of_the_last_word(text: &str, from: usize) -> bool {
     let last = text.rfind("error: ").or_else(|| text.rfind("error\u{1b}"));
     let rest = String::from_utf8_lossy(&text.as_bytes()[from..]).to_lowercase();
@@ -217,6 +231,7 @@ fn is_rest_of_the_last_word(text: &str, from: usize) -> bool {
         "targets failed:",
         "... failed",
         "test result:",
+        "build failed, waiting for",
     ];
     last.is_some_and(|last| from > last) && !pieces.iter().any(|piece| rest.contains(piece))
 }
@@ -305,6 +320,9 @@ fn may_hold(marker: &str, line: &str, at: usize, is_build: bool) -> bool {
             "test result:",
         ];
         return !small.starts_with("error")
+            && !small.starts_with("fatal runtime error:")
+            && !small.contains("build failed, waiting for")
+            && !matches!(small.trim(), "failed" | "failures:")
             && !line.starts_with("test ")
             && !line.starts_with("running ")
             && !words.iter().any(|word| small.contains(word));
@@ -545,6 +563,7 @@ fn the_first_gate_finds_each_trace() {
         assert_eq!(why(&reason), Err(Why::Odd), "{marker}");
     }
     for marker in [
+        "build failed, waiting for",
         "panicked at",
         "to rerun pass",
         "could not compile",
@@ -557,8 +576,27 @@ fn the_first_gate_finds_each_trace() {
         let build = changed("unused variable", &format!("unused {marker} variable"));
         assert_eq!(why(&build), Err(Why::Build), "{marker}");
     }
-    let error = changed("warning: unused", "Error: unused");
-    assert_eq!(why(&error), Err(Why::Build));
+    let warning = "warning: unused variable: `failed`";
+    for line in [
+        "Error: x",
+        "fatal runtime error: stack overflow",
+        "make: *** [test] Error 101",
+        "FAILED",
+        " FAILED",
+        "failures:",
+    ] {
+        assert_eq!(why(&changed(warning, line)), Err(Why::Build), "{line}");
+    }
+    // Lines of a warning, and what cargo writes below one of its own.
+    for line in [
+        "  |     failures: u32,",
+        "  = note: make: *** is no word",
+        "it FAILED once",
+        "x error: y",
+        "Caused by:",
+    ] {
+        assert_eq!(why(&changed(warning, line)), Ok(()), "{line}");
+    }
     // The build ends once.
     let late = changed(
         "\nrunning 0 tests",

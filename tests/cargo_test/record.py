@@ -52,6 +52,8 @@ CASES: list[tuple[str, str, str, dict[str, str]]] = [
     ("doctest_bundle_quiet", "bundle", "-q --no-fail-fast", {}),
     ("not_compiled", "broken", "", {}),
     ("not_compiled_color", "broken", "", {"CARGO_TERM_COLOR": "always"}),
+    ("build_waits", "waiting", "--lib -p broken -p quiet", {}),
+    ("build_waits_loud", "waiting", "-p broken -p loud", {}),
     ("syntax_error", "odd", "", {}),
     ("build_script", "script", "", {}),
     ("linker", "linked", "", {}),

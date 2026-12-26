@@ -102,7 +102,7 @@ fn failing(tests: &[(&str, &str)]) -> String {
     )
 }
 
-const CASES: [(&str, i32); 40] = [
+const CASES: [(&str, i32); 42] = [
     ("pass", 0),
     ("awkward", 0),
     ("future_rust", 0),
@@ -130,6 +130,8 @@ const CASES: [(&str, i32); 40] = [
     ("not_compiled", 1),
     ("not_compiled_color", 1),
     ("syntax_error", 1),
+    ("build_waits", 1),
+    ("build_waits_loud", 1),
     ("build_script", 1),
     ("linker", 1),
     ("crash", 1),
@@ -678,12 +680,132 @@ fn a_refusal_says_what_is_in_the_way() {
     ] {
         let errors = refused(input.as_bytes());
         assert!(errors.contains(reason), "{reason}: {errors}");
-        assert!(
-            errors.contains("${PIPESTATUS[0]}") && errors.contains("${pipestatus[1]}"),
+        let is_one = errors.contains("If only one cargo ran in the pipe, its exit code tells: `${PIPESTATUS[0]}` in bash or `${pipestatus[1]}` in zsh");
+        let is_several = errors.contains("Run each `cargo test` in a pipe of its own.");
+        let may_be_several = ["another run", "of the build"]
+            .iter()
+            .any(|why| errors.contains(why));
+        assert_eq!(
+            (is_one, is_several),
+            (!may_be_several, may_be_several),
+            "{errors}"
+        );
+        assert_eq!(
+            errors.contains("or `make -s`"),
+            errors.contains("does not begin"),
             "{errors}"
         );
         assert_eq!(errors.lines().count(), 1, "{errors}");
     }
+}
+
+/// The exit code of a pipe with several cargo is that of the last one, so it can say that a failed run passed.
+#[test]
+fn the_exit_code_of_cargo_is_no_advice_for_several_runs() {
+    let good = expected("pass.txt");
+    let missing = "error: no test target named `nosuch`\n\n";
+    for first in [
+        missing,
+        good.as_str(),
+        "warning: build failed, waiting for other jobs to finish...\n",
+    ] {
+        let errors = refused(format!("{first}{good}").as_bytes());
+        assert!(
+            errors.contains("Run each `cargo test` in a pipe of its own"),
+            "{errors}"
+        );
+        assert!(!errors.to_lowercase().contains("pipestatus"), "{errors}");
+    }
+}
+
+/// A real run that passed, with a damaged cache of cargo. Only the paths are made up.
+#[test]
+fn a_warning_of_cargo_about_itself_is_no_failure() {
+    let warning = "warning: failed to save last-use data\n\
+        This may prevent cargo from accurately tracking what is being used in its global cache. This information is used for automatically removing unused data in the cache.\n\n\
+        file is not a database\n\n\
+        Caused by:\n  Error code 26: file is not a database\n";
+    let (code, _, errors) = text(format!("{warning}{}", expected("pass.txt")).as_bytes());
+    assert_eq!(code, 0, "{errors}");
+}
+
+/// Only whole lines of libtest end the message of a panic, and not each that begins with `test `.
+#[test]
+fn a_message_may_begin_with_the_word_test() {
+    let input = |message: &str, end: &str| {
+        format!(
+            "\nrunning 2 tests\ntest a ... \nthread 'a' (7) panicked at src/lib.rs:3:5:\n{message}\n{end}FAILED\ntest b ... ok\n\n\
+             failures:\n\nfailures:\n    a\n\n\
+             test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\
+             error: test failed, to rerun pass `--lib`\n"
+        )
+    };
+    for message in [
+        "test database unavailable",
+        "test one\ntest two ... three four: five\n",
+        "test my own ... ok?",
+    ] {
+        let first = message.lines().next().unwrap();
+        let (code, answer) = json(input(message, "").as_bytes());
+        assert_eq!(code, 1);
+        let said = answer["failures"][0]["causes"][0]["message"]
+            .as_str()
+            .unwrap();
+        assert!(said.starts_with(first), "{message}: {said}");
+    }
+    for end in [
+        "test c ... \nx\n",
+        "test c ... ok\nx\n",
+        "test src/lib.rs - c (line 3) ... ok\nx\n",
+        "test c has been running for over 60 seconds\nx\n",
+    ] {
+        let (_, answer) = json(input("boom", end).as_bytes());
+        assert_eq!(
+            answer["failures"][0]["causes"][0]["message"], "boom",
+            "{end}"
+        );
+    }
+}
+
+/// Numbers in the input can be as large as the type that holds them.
+#[test]
+fn huge_numbers_do_not_overflow() {
+    let huge = u64::MAX;
+    let targets = format!("error: {huge} targets failed:\n");
+    for more in [
+        "error: 1 target failed:\n",
+        "error: 1 target failed:\n    `--lib`\n",
+        &targets,
+        &format!(
+            "{}error: test failed, to rerun pass `--lib`\n",
+            failing(&[("a", "")])
+        ),
+    ] {
+        let input = format!("{targets}{more}");
+        let (code, answer) = json(input.as_bytes());
+        assert_eq!(code, 1, "{more}");
+        assert!(
+            answer["crashed_not_listed"].as_u64().unwrap() >= huge - 20,
+            "{more}"
+        );
+        let (code, said, _) = text(input.as_bytes());
+        assert!(
+            code == 1 && said.contains(&format!("{huge} crashed")),
+            "{said}"
+        );
+    }
+    let summary = |passed: u64, filtered: u64| {
+        format!(
+            "\nrunning {passed} tests\n\ntest result: ok. {passed} passed; 0 failed; 0 ignored; 0 measured; {filtered} filtered out; finished in 0.00s\n\n"
+        )
+    };
+    let input = format!("{0}{0}error: 1 target failed:\n", summary(huge, huge));
+    let (code, answer) = json(input.as_bytes());
+    assert_eq!(
+        (code, &answer["passed"], &answer["filtered_out"]),
+        (1, &huge.into(), &huge.into())
+    );
+    refused(format!("\nrunning {huge} tests\ntest result: ok. {huge} passed; 0 failed; 1 ignored; 0 measured; 0 filtered out\n").as_bytes());
 }
 
 /// Without a summary, only the lines of the results tell what failed. Something can be mixed into them.
