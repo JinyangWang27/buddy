@@ -497,7 +497,7 @@ struct Binary {
 impl Binary {
     /// Whether these options of cargo can mean this binary. Only what surely does not fit is refused, because
     /// a library can have another name than its package.
-    fn may_be(&self, options: &str) -> bool {
+    fn may_be(&self, options: &str, proof: Proof) -> bool {
         let mut words = options.split(' ').skip_while(|word| {
             !matches!(
                 *word,
@@ -512,7 +512,7 @@ impl Binary {
         }
         // With `-v`, only the name of the file is known, and that is the same for all targets of one name.
         let source = self.label.split_once(" (").map(|(source, _)| source);
-        if !source.is_none_or(|source| may_be_source(source, option)) {
+        if !source.is_none_or(|source| may_be_source(source, option, proof)) {
             return false;
         }
         name.filter(|_| option != "--lib").is_none_or(|name| {
@@ -524,34 +524,48 @@ impl Binary {
     }
 }
 
+/// What shows, besides the words of cargo, that the last binary is the one that failed.
+#[derive(Clone, Copy, PartialEq)]
+enum Proof {
+    Nothing,
+    /// It has failed tests and a summary that says so.
+    Failures,
+    /// Cargo repeats the name of its file, with the hash.
+    File,
+}
+
 /// Whether cargo can write this before the file of a binary, such as `unittests src/main.rs` or `tests/a.rs`, if
-/// the target is of this kind. The folder only counts where cargo itself looks for targets, because a manifest
-/// can name any other file.
-fn may_be_source(source: &str, option: &str) -> bool {
+/// the target is of this kind.
+///
+/// A manifest can name any file for any target. So the path only counts if it is one where cargo itself looks
+/// for targets of another kind, and if there is no better proof. It always begins at the folder of the package.
+fn may_be_source(source: &str, option: &str, proof: Proof) -> bool {
     let unit = source.strip_prefix("unittests ");
-    let is_expected = match option {
-        "--test" => unit.is_none(),
-        // Not all versions write that for a benchmark.
-        "--bench" => true,
-        _ => unit.is_some(),
-    };
-    let path = unit.unwrap_or(source).replace('\\', "/");
-    let mut parts = path.rsplit('/');
-    let file = parts.next().unwrap_or_default();
-    let mut folder = parts.next().unwrap_or_default();
-    if file == "main.rs" && folder != "src" {
-        // `tests/a/main.rs`
-        folder = parts.next().unwrap_or_default();
+    // Not all versions of cargo write that for a benchmark.
+    if option != "--bench" && unit.is_some() == (option == "--test") {
+        return false;
     }
-    let known = match (folder, file) {
-        ("src", "lib.rs") => "--lib",
-        ("src", "main.rs") | ("bin", _) => "--bin",
-        ("tests", _) if unit.is_none() => "--test",
-        ("examples", _) => "--example",
-        ("benches", _) => "--bench",
-        _ => option,
+    let path = unit.unwrap_or(source).replace('\\', "/");
+    let parts: Vec<&str> = path.split('/').collect();
+    let (usual, is_only_one) = match parts[..] {
+        ["src", "lib.rs"] => ("--lib", true),
+        ["src", "main.rs"] => ("--bin", true),
+        ["src", "bin", _] | ["src", "bin", _, "main.rs"] => ("--bin", false),
+        ["tests", _] | ["tests", _, "main.rs"] => ("--test", false),
+        ["examples", _] | ["examples", _, "main.rs"] => ("--example", false),
+        ["benches", _] | ["benches", _, "main.rs"] => ("--bench", false),
+        _ => return true,
     };
-    is_expected && known == option
+    // What cargo writes before the path already tells a test from the first ones and from an example.
+    let is_told = (unit.is_some() && usual == "--test")
+        || (unit.is_none() && !matches!(usual, "--test" | "--bench"));
+    usual == option
+        || is_told
+        || match proof {
+            Proof::Nothing => false,
+            Proof::Failures => !is_only_one,
+            Proof::File => true,
+        }
 }
 
 /// One `running N tests` with all that follows from it.
@@ -571,6 +585,16 @@ struct Run<'a> {
 impl Run<'_> {
     fn is_bad(&self) -> bool {
         self.counts[1] > 0 || self.crash.is_some()
+    }
+
+    fn proof(&self, is_same_file: bool) -> Proof {
+        if is_same_file {
+            Proof::File
+        } else if self.crash.is_none() && self.counts[1] > 0 {
+            Proof::Failures
+        } else {
+            Proof::Nothing
+        }
     }
 
     /// Which header it stands below.
@@ -826,8 +850,9 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// Checks that a command in the lines of cargo after the one at `at` is that of the last binary.
-    fn is_of_last(&self, at: usize) -> Result<(), Problem> {
+    /// Checks that a command in the lines of cargo after the one at `at` is that of the last binary, and returns
+    /// whether there is one.
+    fn is_of_last(&self, at: usize) -> Result<bool, Problem> {
         let command = self.reason_after(at).and_then(|_| {
             let (_, command) = self.lines[at + 3].split_once('`')?;
             let (command, _) = command.rsplit_once("` (")?;
@@ -843,7 +868,7 @@ impl<'a> Parser<'a> {
                 );
                 Err(self.problem(reason, &[]))
             }
-            _ => Ok(()),
+            (header, file) => Ok(header.is_some() && file.is_some()),
         }
     }
 
@@ -869,7 +894,7 @@ impl<'a> Parser<'a> {
     fn target_failed(&mut self, before: &'a str, options: &'a str) -> Result<(), Problem> {
         let output = self.lines[self.end.min(self.at)..self.at].iter().copied();
         let (output, lines_cut) = last_lines(output.chain([before]));
-        self.is_of_last(self.at)?;
+        let is_same_file = self.is_of_last(self.at)?;
         let how;
         (how, self.at) = self.how(self.at);
         let crash = |how: Option<String>, otherwise: &str, without_result| Crash {
@@ -906,7 +931,7 @@ impl<'a> Parser<'a> {
             let otherwise = "it failed after its tests or without a result";
             self.push_crash(None, crash(how, otherwise, None));
         }
-        self.judge(options)
+        self.judge(options, is_same_file)
     }
 
     fn push_crash(&mut self, binary: Option<Binary>, crash: Crash) {
@@ -921,10 +946,10 @@ impl<'a> Parser<'a> {
     }
 
     /// Gives the options that cargo named to the runs they belong to.
-    fn judge(&mut self, options: &'a str) -> Result<(), Problem> {
+    fn judge(&mut self, options: &'a str, is_same_file: bool) -> Result<(), Problem> {
         if let Some(run) = self.runs.last()
             && let Some(binary) = &run.binary
-            && !binary.may_be(options)
+            && !binary.may_be(options, run.proof(is_same_file))
         {
             let reason = format!(
                 "cargo says `{}` failed, and the last binary in the output is {}, so something is missing",
@@ -1147,7 +1172,7 @@ impl<'a> Parser<'a> {
             }
             let mut is_result = true;
             if let Some((before, options)) = target {
-                self.is_of_last(at)?;
+                let is_same_file = self.is_of_last(at)?;
                 // The process can also end right after a result.
                 let told = result_of(before).or_else(|| result_behind_noise(before));
                 match told {
@@ -1231,7 +1256,7 @@ impl<'a> Parser<'a> {
                     failures,
                     crash: Some(crash),
                 });
-                self.judge(options)?;
+                self.judge(options, is_same_file)?;
                 self.at = next;
                 return Ok(());
             } else if let Some((name, result)) = result_of(line)

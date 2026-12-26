@@ -83,7 +83,7 @@ If no failed test explains such a line, the target is told as crashed. That happ
 
 libtest repeats what failed tests printed, and that can hold anything, also a summary. So a summary counts only if its numbers add up to the tests that were announced, and if the list of failures above it has as many names, none of them twice, and every test that was seen to fail. A summary that is left over means no answer. So does a header, `running 3 tests` or one of the lines above within that text. Either a test printed it, or the binary ended there and the rest is that of another one. A failure is never given to a binary or a target by guess. If a header is missing, so that tests follow without the name of their binary, or if cargo names another target than the last header does, there is no answer.
 
-`src/main.rs` and `tests/shop.rs` can both give a binary called `shop`. So the kind of target counts too: the header shows the source, as in `unittests src/main.rs` or `tests/shop.rs`, and `--test shop` does not fit the first. The file with its hash, which cargo repeats under `Caused by:`, must be that of the header. With `-v`, the header shows only this file. If the exit code was 101 as well, cargo does not repeat it, and nothing tells two binaries of one name apart when a header is missing.
+`src/main.rs` and `tests/shop.rs` can both give a binary called `shop`. So the kind of target counts too: the header shows the source, as in `unittests src/main.rs` or `tests/shop.rs`, and `--test shop` does not fit the first. A manifest can name any other file for a target, such as `tests/bin/shop.rs`. So the path only counts if cargo itself looks there for another kind: `src/lib.rs`, `src/main.rs`, and files right in `src/bin/`, `tests/`, `examples/` or `benches/`. For the last four, a failed test with its summary is enough to accept such a path all the same. For all, the file with its hash is. Without either, as after an exit with the code 101, there is no answer. The file with its hash, which cargo repeats under `Caused by:`, must be that of the header. With `-v`, the header shows only this file. If the exit code was 101 as well, cargo does not repeat it, and nothing tells two binaries of one name apart when a header is missing.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -289,6 +289,8 @@ Bytes of the recorded outputs in `tests/cargo_test/`, and tokens at a rough 4 by
 | `twins_verbose` | The same with `-v` | 4403 | 262 | 503 | 1101 → 66 |
 | `twins_exit` | The same with the exit code 101 | 766 | 265 | 506 | 192 → 66 |
 | `twins_exit_main` | The second of them ends with 101 | 528 | 256 | 512 | 132 → 64 |
+| `placed` | 6 targets whose files are in unusual places, each with a failure | 3671 | 1046 | 1969 | 918 → 262 |
+| `placed_bin` | One of them ends with 101 | 278 | 245 | 504 | 70 → 61 |
 | `own_harness` | A binary with a harness of its own that panics | 649 | 364 | 585 | 162 → 91 |
 | `own_harness_verbose` | The same with `-v` | 2613 | 349 | 570 | 653 → 87 |
 | `own_harness_quiet` | The same with `-q` | 318 | 364 | 588 | 80 → 91 |

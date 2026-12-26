@@ -102,7 +102,7 @@ fn failing(tests: &[(&str, &str)]) -> String {
     )
 }
 
-const CASES: [(&str, i32); 48] = [
+const CASES: [(&str, i32); 50] = [
     ("pass", 0),
     ("awkward", 0),
     ("future_rust", 0),
@@ -138,6 +138,8 @@ const CASES: [(&str, i32); 48] = [
     ("crash_one_thread", 1),
     ("crash_quiet", 1),
     ("stack_overflow", 1),
+    ("placed", 1),
+    ("placed_bin", 1),
     ("own_harness", 1),
     ("worker", 1),
     ("worker_one_thread", 1),
@@ -784,7 +786,6 @@ fn a_binary_of_the_same_name_is_not_taken_for_another() {
     };
     for (source, fitting) in [
         ("unittests src/lib.rs", "--lib"),
-        ("unittests one/src/lib.rs", "-p one --lib"),
         ("unittests src/main.rs", "--bin x"),
         ("unittests src/bin/x.rs", "--bin x"),
         ("unittests src/bin/x/main.rs", "--bin x"),
@@ -798,7 +799,6 @@ fn a_binary_of_the_same_name_is_not_taken_for_another() {
     ] {
         for options in [
             "--lib",
-            "-p one --lib",
             "--bin x",
             "--test x",
             "--bench x",
@@ -806,7 +806,7 @@ fn a_binary_of_the_same_name_is_not_taken_for_another() {
             "--doc",
         ] {
             let input = input(source, options);
-            if options.ends_with(fitting) || fitting.ends_with(options) {
+            if options == fitting {
                 assert_eq!(text(input.as_bytes()).0, 1, "{source} {options}");
             } else {
                 assert!(
@@ -822,11 +822,51 @@ fn a_binary_of_the_same_name_is_not_taken_for_another() {
         ("unittests code/x.rs", "--bin x"),
         ("code/x.rs", "--test x"),
         ("code/x.rs", "--bench x"),
+        ("unittests src/lib.rs", "-p one --lib"),
         ("unittests tests/lib.rs", "--lib"),
+        ("unittests tests/x.rs", "--bin x"),
+        ("tests/bin/x.rs", "--test x"),
+        ("tests/bin/x.rs", "--bench x"),
+        ("src/bin/x.rs", "--test x"),
+        ("examples/x.rs", "--test x"),
+        ("unittests src/bin/deep/x.rs", "--example x"),
+        ("unittests code/src/lib.rs", "--bin x"),
     ] {
         assert_eq!(text(input(source, options).as_bytes()).0, 1, "{source}");
     }
     assert!(refused(input("code/x.rs", "--bin x").as_bytes()).contains("something is missing"));
+    // Where cargo looks for targets of another kind, it takes a failed test or the name of the file.
+    for (source, options, is_enough) in [
+        ("unittests src/bin/x.rs", "--example x", true),
+        ("unittests examples/x.rs", "--bin x", true),
+        ("unittests examples/x.rs", "--lib", true),
+        ("benches/x.rs", "--test x", true),
+        ("tests/x.rs", "--bench x", true),
+        ("unittests src/lib.rs", "--bin x", false),
+        ("unittests src/main.rs", "--example x", false),
+    ] {
+        let input = input(source, options);
+        refused(input.as_bytes());
+        let failed = input.replace(good, failing(&[("a", "boom")]).trim_end());
+        let failed = failed.replace("finished in 0.00serror", "finished in 0.00s\n\nerror");
+        if is_enough {
+            let (code, answer) = json(failed.as_bytes());
+            assert_eq!(
+                (code, &answer["failures"][0]["rerun"]),
+                (1, &options.into()),
+                "{source}"
+            );
+        } else {
+            refused(failed.as_bytes());
+        }
+        let how = "\nCaused by:\n  process didn't exit successfully: `/x/x-0123456789abcdef` (signal: 6)\n";
+        let (code, answer) = json(format!("{input}{how}").as_bytes());
+        assert_eq!(
+            (code, &answer["crashed"][0]["rerun"]),
+            (1, &options.into()),
+            "{source}"
+        );
+    }
     // With `-v`, only the hash tells them apart.
     for name in ["twins.txt", "twins_verbose.txt"] {
         let whole = expected(name);

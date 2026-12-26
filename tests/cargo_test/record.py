@@ -71,6 +71,8 @@ CASES: list[tuple[str, str, str, dict[str, str]]] = [
     ("twins_verbose", "twins", "-v -- is_fine dies", {}),
     ("twins_exit", "twins", "-- is_fine --exact leaves tests::is_fine", {}),
     ("twins_exit_main", "twins", "-- is_fine main_leaves", {}),
+    ("placed", "placed", "--no-fail-fast -- is_wrong", {}),
+    ("placed_bin", "placed", "--test foo -- leaves", {}),
     ("own_harness", "silent", "", {}),
     ("own_harness_quiet", "silent", "-q", {}),
     ("own_harness_quiet_all", "silent", "-q --no-fail-fast", {}),
