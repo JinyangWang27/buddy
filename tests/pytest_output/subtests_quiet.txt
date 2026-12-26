@@ -1,0 +1,19 @@
+uuuuFuuu..                                                               [100%]
+=================================== FAILURES ===================================
+_________________________ test_parts [part] (number=2) _________________________
+
+subtests = <_pytest.subtests.Subtests object at 0x108f50590>
+
+    def test_parts(subtests: pytest.Subtests) -> None:
+        for number in range(4):
+            with subtests.test("part", number=number):
+>               assert number != 2
+E               assert 2 != 2
+
+test_parted.py:7: AssertionError
+__________________________________ test_parts __________________________________
+contains 1 failed subtest
+=========================== short test summary info ============================
+SUBFAILED[part] (number=2) test_parted.py::test_parts - assert 2 != 2
+FAILED test_parted.py::test_parts - contains 1 failed subtest
+2 failed, 2 passed, 6 subtests passed in 0.01s

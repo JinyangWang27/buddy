@@ -1,0 +1,16 @@
+[1m============================= test session starts ==============================[0m
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmpxarMjh/bin/python
+cachedir: .pytest_cache
+rootdir: /work/calm
+[1mcollecting ... [0mcollected 8 items
+
+deep/test_price.py::test_round [33mXFAIL[0m (the error of the price is known)[32m   [ 12%][0m
+deep/test_price.py::test_better_than_expected [33mXPASS[0m[33m                      [ 25%][0m
+deep/test_price.py::test_sum [32mPASSED[0m[33m                                      [ 37%][0m
+test_fruit.py::test_apple [32mPASSED[0m[33m                                         [ 50%][0m
+test_fruit.py::test_ripe[pear] [32mPASSED[0m[33m                                    [ 62%][0m
+test_fruit.py::test_ripe[fig] [32mPASSED[0m[33m                                     [ 75%][0m
+test_fruit.py::TestBasket::test_is_full [32mPASSED[0m[33m                           [ 87%][0m
+test_fruit.py::TestBasket::test_is_heavy [33mSKIPPED[0m (no basket today)[33m       [100%][0m
+
+[33m============== [32m5 passed[0m, [33m[1m1 skipped[0m, [33m[1m1 xfailed[0m, [33m[1m1 xpassed[0m[33m in 0.01s[0m[33m ==============[0m

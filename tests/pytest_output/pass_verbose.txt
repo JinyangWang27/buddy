@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmpLnozO1/bin/python
+cachedir: .pytest_cache
+rootdir: /work/calm
+collecting ... collected 8 items
+
+deep/test_price.py::test_round XFAIL (the error of the price is known)   [ 12%]
+deep/test_price.py::test_better_than_expected XPASS                      [ 25%]
+deep/test_price.py::test_sum PASSED                                      [ 37%]
+test_fruit.py::test_apple PASSED                                         [ 50%]
+test_fruit.py::test_ripe[pear] PASSED                                    [ 62%]
+test_fruit.py::test_ripe[fig] PASSED                                     [ 75%]
+test_fruit.py::TestBasket::test_is_full PASSED                           [ 87%]
+test_fruit.py::TestBasket::test_is_heavy SKIPPED (no basket today)       [100%]
+
+============== 5 passed, 1 skipped, 1 xfailed, 1 xpassed in 0.01s ==============

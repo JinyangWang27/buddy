@@ -1,0 +1,319 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-7.4.4, pluggy-1.7.0
+shop: made up for a recording
+rootdir: /work/shop
+collected 25 items
+
+test_cart.py .FFFFFFFFFFFFFFFE.EFEFF                                     [ 84%]
+more/test_store.py FF.F                                                  [100%]
+
+==================================== ERRORS ====================================
+______________________ ERROR at setup of test_needs_till _______________________
+
+    @pytest.fixture
+    def broken_till() -> int:
+        print("opening the till")
+>       raise RuntimeError("the till is stuck")
+E       RuntimeError: the till is stuck
+
+conftest.py:11: RuntimeError
+---------------------------- Captured stdout setup -----------------------------
+opening the till
+____________________ ERROR at teardown of test_leaves_till _____________________
+
+    @pytest.fixture
+    def leaking_till() -> object:
+        yield 1
+>       raise OSError("the till does not close")
+E       OSError: the till does not close
+
+conftest.py:17: OSError
+_______________ ERROR at teardown of test_leaves_till_and_fails ________________
+
+    @pytest.fixture
+    def leaking_till() -> object:
+        yield 1
+>       raise OSError("the till does not close")
+E       OSError: the till does not close
+
+conftest.py:17: OSError
+=================================== FAILURES ===================================
+_______________________________ test_two_apples ________________________________
+
+    def test_two_apples() -> None:
+        print("weighing two apples")
+        print("the scale is old", file=sys.stderr)
+        logging.getLogger("shop").warning("the scale is not calibrated")
+>       assert price(2) == 7, "with tax"
+E       AssertionError: with tax
+E       assert 6 == 7
+E        +  where 6 = price(2)
+
+test_cart.py:17: AssertionError
+----------------------------- Captured stdout call -----------------------------
+weighing two apples
+----------------------------- Captured stderr call -----------------------------
+the scale is old
+------------------------------ Captured log call -------------------------------
+WARNING  shop:test_cart.py:16 the scale is not calibrated
+_____________________________ test_long_comparison _____________________________
+
+    def test_long_comparison() -> None:
+>       assert "one\ntwo\nthree\n" == "one\ntoo\nthree\n"
+E       AssertionError: assert 'one\ntwo\nthree\n' == 'one\ntoo\nthree\n'
+E           one
+E         - too
+E         ?  ^
+E         + two
+E         ?  ^
+E           three
+
+test_cart.py:21: AssertionError
+_______________________________ test_dictionary ________________________________
+
+    def test_dictionary() -> None:
+>       assert {"apple": 1, "pear": 2, "fig": 3} == {"apple": 1, "pear": 4, "plum": 3}
+E       AssertionError: assert {'apple': 1, ... 3, 'pear': 2} == {'apple': 1, ... 4, 'plum': 3}
+E         Omitting 1 identical items, use -vv to show
+E         Differing items:
+E         {'pear': 2} != {'pear': 4}
+E         Left contains 1 more item:
+E         {'fig': 3}
+E         Right contains 1 more item:
+E         {'plum': 3}
+E         Use -v to get more diff
+
+test_cart.py:25: AssertionError
+_______________________________ test_deep_error ________________________________
+
+    def test_deep_error() -> None:
+>       price(-1)
+
+test_cart.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+prices.py:7: in price
+    check(count)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+count = -1
+
+    def check(count: int) -> None:
+        if count < 0:
+>           raise ValueError(f"no price for {count} apples")
+E           ValueError: no price for -1 apples
+
+prices.py:3: ValueError
+_________________________________ test_chained _________________________________
+
+    def test_chained() -> None:
+        try:
+>           price(-1)
+
+test_cart.py:34: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+prices.py:7: in price
+    check(count)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+count = -1
+
+    def check(count: int) -> None:
+        if count < 0:
+>           raise ValueError(f"no price for {count} apples")
+E           ValueError: no price for -1 apples
+
+prices.py:3: ValueError
+
+The above exception was the direct cause of the following exception:
+
+    def test_chained() -> None:
+        try:
+            price(-1)
+        except ValueError as error:
+>           raise RuntimeError("no price today\nplease come back") from error
+E           RuntimeError: no price today
+E           please come back
+
+test_cart.py:36: RuntimeError
+_____________________________ test_nothing_raised ______________________________
+
+    def test_nothing_raised() -> None:
+>       with pytest.raises(ValueError):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+test_cart.py:40: Failed
+_____________________________ test_odd_ids[1 - 2] ______________________________
+
+amount = '1 - 2'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '1 - 2'
+
+test_cart.py:46: AssertionError
+_____________________________ test_odd_ids[x] - y] _____________________________
+
+amount = 'x] - y'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'x] - y'
+
+test_cart.py:46: AssertionError
+_______________________________ test_odd_ids[[z] _______________________________
+
+amount = '[z'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '[z'
+
+test_cart.py:46: AssertionError
+_______________________________ test_odd_ids[\n] _______________________________
+
+amount = '\n'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '\n'
+
+test_cart.py:46: AssertionError
+______________________________ test_odd_ids[\xe9] ______________________________
+
+amount = 'é'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'é'
+
+test_cart.py:46: AssertionError
+______________________________ test_odd_ids[a b] _______________________________
+
+amount = 'a b'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'a b'
+
+test_cart.py:46: AssertionError
+______________________________ test_odd_ids[p::q] ______________________________
+
+amount = 'p::q'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not 'p::q'
+
+test_cart.py:46: AssertionError
+_____________________________ test_odd_ids[$(id)] ______________________________
+
+amount = '$(id)'
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       AssertionError: assert not '$(id)'
+
+test_cart.py:46: AssertionError
+____________________________ test_odd_ids['; ls; '] ____________________________
+
+amount = "'; ls; '"
+
+    @pytest.mark.parametrize("amount", ["1 - 2", "x] - y", "[z", "\n", "é", "a b", "p::q", "$(id)", "'; ls; '"])
+    def test_odd_ids(amount: str) -> None:
+>       assert not amount
+E       assert not "'; ls; '"
+
+test_cart.py:46: AssertionError
+__________________________ test_leaves_till_and_fails __________________________
+
+leaking_till = 1
+
+    def test_leaves_till_and_fails(leaking_till: object) -> None:
+>       assert not leaking_till
+E       assert not 1
+
+test_cart.py:58: AssertionError
+_________________________________ test_strict __________________________________
+[XPASS(strict)] was broken in spring
+________________________________ test_explicit _________________________________
+
+    def test_explicit() -> None:
+>       pytest.fail("this is not for sale")
+E       Failed: this is not for sale
+
+test_cart.py:67: Failed
+____________________________ StoreTest.test_counts _____________________________
+
+self = <test_store.StoreTest testMethod=test_counts>
+
+    def test_counts(self) -> None:
+        for number in range(3):
+            with self.subTest(number=number):
+>               self.assertNotEqual(number, 1)
+E               AssertionError: 1 == 1
+
+more/test_store.py:16: AssertionError
+___________________________ StoreTest.test_is_closed ___________________________
+
+self = <test_store.StoreTest testMethod=test_is_closed>
+
+    def test_is_closed(self) -> None:
+        warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+>       self.assertEqual("open", "closed", "at night")
+E       AssertionError: 'open' != 'closed'
+E       - open
+E       + closed
+E        : at night
+
+more/test_store.py:11: AssertionError
+_________________________ TestShelf.TestTop.test_reach _________________________
+
+self = <test_store.TestShelf.TestTop object at 0x106e87c50>
+
+    def test_reach(self) -> None:
+>       assert [1, 2, 3] == [1, 2, 4]
+E       assert [1, 2, 3] == [1, 2, 4]
+E         At index 2 diff: 3 != 4
+E         Use -v to get more diff
+
+more/test_store.py:22: AssertionError
+=============================== warnings summary ===============================
+more/test_store.py::StoreTest::test_is_closed
+  /work/shop/more/test_store.py:10: UserWarning: the door squeaks
+    warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test_cart.py::test_two_apples - AssertionError: with tax
+FAILED test_cart.py::test_long_comparison - AssertionError: assert 'one\ntwo\...
+FAILED test_cart.py::test_dictionary - AssertionError: assert {'apple': 1, .....
+FAILED test_cart.py::test_deep_error - ValueError: no price for -1 apples
+FAILED test_cart.py::test_chained - RuntimeError: no price today
+FAILED test_cart.py::test_nothing_raised - Failed: DID NOT RAISE <class 'Valu...
+FAILED test_cart.py::test_odd_ids[1 - 2] - AssertionError: assert not '1 - 2'
+FAILED test_cart.py::test_odd_ids[x] - y] - AssertionError: assert not 'x] - y'
+FAILED test_cart.py::test_odd_ids[[z] - AssertionError: assert not '[z'
+FAILED test_cart.py::test_odd_ids[\n] - AssertionError: assert not '\n'
+FAILED test_cart.py::test_odd_ids[\xe9] - AssertionError: assert not 'é'
+FAILED test_cart.py::test_odd_ids[a b] - AssertionError: assert not 'a b'
+FAILED test_cart.py::test_odd_ids[p::q] - AssertionError: assert not 'p::q'
+FAILED test_cart.py::test_odd_ids[$(id)] - AssertionError: assert not '$(id)'
+FAILED test_cart.py::test_odd_ids['; ls; '] - assert not "'; ls; '"
+FAILED test_cart.py::test_leaves_till_and_fails - assert not 1
+FAILED test_cart.py::test_strict
+FAILED test_cart.py::test_explicit - Failed: this is not for sale
+FAILED more/test_store.py::StoreTest::test_counts - AssertionError: 1 == 1
+FAILED more/test_store.py::StoreTest::test_is_closed - AssertionError: 'open'...
+FAILED more/test_store.py::TestShelf::TestTop::test_reach - assert [1, 2, 3] ...
+ERROR test_cart.py::test_needs_till - RuntimeError: the till is stuck
+ERROR test_cart.py::test_leaves_till - OSError: the till does not close
+ERROR test_cart.py::test_leaves_till_and_fails - OSError: the till does not c...
+============== 21 failed, 3 passed, 1 warning, 3 errors in 0.03s ===============

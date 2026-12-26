@@ -1,0 +1,67 @@
+Fatal Python error: Segmentation fault
+
+Thread 0x000000016c297000 (most recent call first):
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 534 in read
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 567 in from_io
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160 in _thread_receiver
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 341 in run
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 411 in _perform_spawn
+
+Current thread 0x000000020c5cd200 (most recent call first):
+  File "/home/dev/.local/share/uv/python/cpython-3.13.18-macos-aarch64-none/lib/python3.13/ctypes/__init__.py", line 551 in string_at
+  File "/work/crash/test_crash.py", line 20 in test_segfault
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/python.py", line 187 in pytest_pyfunc_call
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_execution.py", line 147 in _multicall
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_manager.py", line 183 in _hookexec
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_caller.py", line 197 in __call__
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/python.py", line 1798 in runtest
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/runner.py", line 184 in pytest_runtest_call
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_execution.py", line 147 in _multicall
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_manager.py", line 183 in _hookexec
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_caller.py", line 197 in __call__
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/runner.py", line 250 in <lambda>
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/runner.py", line 361 in from_call
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/runner.py", line 249 in call_and_report
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/runner.py", line 139 in runtestprotocol
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/runner.py", line 118 in pytest_runtest_protocol
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_execution.py", line 147 in _multicall
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_manager.py", line 183 in _hookexec
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_caller.py", line 197 in __call__
+  File "/home/dev/env/lib/python3.13/site-packages/xdist/remote.py", line 235 in run_one_test
+  File "/home/dev/env/lib/python3.13/site-packages/xdist/remote.py", line 213 in pytest_runtestloop
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_execution.py", line 147 in _multicall
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_manager.py", line 183 in _hookexec
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_caller.py", line 197 in __call__
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/main.py", line 387 in _main
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/main.py", line 333 in wrap_session
+  File "/home/dev/env/lib/python3.13/site-packages/_pytest/main.py", line 380 in pytest_cmdline_main
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_execution.py", line 147 in _multicall
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_manager.py", line 183 in _hookexec
+  File "/home/dev/env/lib/python3.13/site-packages/pluggy/_caller.py", line 197 in __call__
+  File "/home/dev/env/lib/python3.13/site-packages/xdist/remote.py", line 443 in <module>
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 1291 in executetask
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 341 in run
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 411 in _perform_spawn
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 389 in integrate_as_primary_thread
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 1273 in serve
+  File "/home/dev/env/lib/python3.13/site-packages/execnet/gateway_base.py", line 1806 in serve
+  File "<string>", line 8 in <module>
+  File "<string>", line 1 in <module>
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/crash
+plugins: xdist-3.9.0
+created: 2/2 workers
+2 workers [2 items]
+
+.[gw0] node down: Not properly terminated
+F
+replacing crashed worker gw0
+                                                                         [100%]
+=================================== FAILURES ===================================
+________________________________ test_crash.py _________________________________
+[gw0] darwin -- Python 3.13.18 /home/dev/.cache/uv/builds-v0/.tmpMWNlxb/bin/python
+worker 'gw0' crashed while running 'test_crash.py::test_segfault'
+=========================== short test summary info ============================
+FAILED test_crash.py::test_segfault - worker 'gw0' crashed while running 'tes...
+========================= 1 failed, 1 passed in 0.22s ==========================

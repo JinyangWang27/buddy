@@ -1,0 +1,41 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+shop: made up for a recording
+rootdir: /work/shop
+collected 25 items
+
+more/test_store.py .F.F                                                 [ 16%]
+test_cart.py .FFFFFFFFFFFFFFFE.EFEFF                                     [100%]
+
+=============================== warnings summary ===============================
+more/test_store.py::StoreTest::test_is_closed
+  /work/shop/more/test_store.py:10: UserWarning: the door squeaks
+    warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SUBFAILED(number=1) more/test_store.py::StoreTest::test_counts - AssertionErr...
+FAILED more/test_store.py::StoreTest::test_is_closed - AssertionError: 'open'...
+FAILED more/test_store.py::TestShelf::TestTop::test_reach - assert [1, 2, 3] ...
+FAILED test_cart.py::test_two_apples - AssertionError: with tax
+FAILED test_cart.py::test_long_comparison - AssertionError: assert 'one\ntwo\...
+FAILED test_cart.py::test_dictionary - AssertionError: assert {'apple': 1, .....
+FAILED test_cart.py::test_deep_error - ValueError: no price for -1 apples
+FAILED test_cart.py::test_chained - RuntimeError: no price today
+FAILED test_cart.py::test_nothing_raised - Failed: DID NOT RAISE ValueError
+FAILED test_cart.py::test_odd_ids[1 - 2] - AssertionError: assert not '1 - 2'
+FAILED test_cart.py::test_odd_ids[x] - y] - AssertionError: assert not 'x] - y'
+FAILED test_cart.py::test_odd_ids[[z] - AssertionError: assert not '[z'
+FAILED test_cart.py::test_odd_ids[\n] - AssertionError: assert not '\n'
+FAILED test_cart.py::test_odd_ids[\xe9] - AssertionError: assert not 'é'
+FAILED test_cart.py::test_odd_ids[a b] - AssertionError: assert not 'a b'
+FAILED test_cart.py::test_odd_ids[p::q] - AssertionError: assert not 'p::q'
+FAILED test_cart.py::test_odd_ids[$(id)] - AssertionError: assert not '$(id)'
+FAILED test_cart.py::test_odd_ids['; ls; '] - assert not "'; ls; '"
+FAILED test_cart.py::test_leaves_till_and_fails - assert not 1
+FAILED test_cart.py::test_strict - [XPASS(strict)] was broken in spring
+FAILED test_cart.py::test_explicit - Failed: this is not for sale
+ERROR test_cart.py::test_needs_till - RuntimeError: the till is stuck
+ERROR test_cart.py::test_leaves_till - OSError: the till does not close
+ERROR test_cart.py::test_leaves_till_and_fails - OSError: the till does not c...
+============== 21 failed, 4 passed, 1 warning, 3 errors in 0.02s ===============

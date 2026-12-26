@@ -1,4 +1,5 @@
-//! The skill `test-failures`: what the output of `cargo test` says about the tests that failed.
+//! The skill `test-failures`: what the output of `cargo test` says about the tests that failed. That of `pytest` has
+//! a grammar and gates of its own in `pytest`. Both give the same kind of report.
 //!
 //! Everything here is a pure function of that output. It comes from the code under test, so nothing in it is
 //! trusted: it is only shown, cleaned and within limits, and never decides anything outside this report. The
@@ -20,6 +21,7 @@ use crate::events::clean;
 
 mod answer;
 mod gates;
+mod pytest;
 
 use answer::share_of;
 use gates::{Doubt, Why};
@@ -43,7 +45,7 @@ const LINE: usize = 300;
 pub struct Report {
     v: u32,
     skill: &'static str,
-    format: &'static str,
+    format: Format,
     result: Outcome,
     passed: u64,
     failed: u64,
@@ -64,6 +66,33 @@ pub struct Report {
     not_compiled_not_listed: usize,
     errors: Vec<CompileError>,
     errors_not_listed: usize,
+    /// Who ran the tests. It only changes the advice how to run one of them.
+    #[serde(skip)]
+    runner: Runner,
+    /// What only pytest counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pytest: Option<pytest::Counts>,
+}
+
+/// Who ran the tests, and how a single one can be run.
+#[derive(Debug, Default, PartialEq)]
+enum Runner {
+    /// Somebody else, and the output came through a pipe.
+    #[default]
+    Pipe,
+    /// Buddy, with the command of a recipe. This is the beginning of it, up to the name of the tool.
+    #[cfg(unix)]
+    Recipe(Option<String>),
+}
+
+/// The program whose output this is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+enum Format {
+    #[default]
+    #[serde(rename = "cargo test")]
+    Cargo,
+    #[serde(rename = "pytest")]
+    Pytest,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -94,6 +123,9 @@ struct Name {
     binary: Option<String>,
     /// The options with which cargo runs only this binary, as it said itself.
     rerun: Option<String>,
+    /// When it failed in pytest, if that was not in the test itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phase: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -792,9 +824,12 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
     let text = without_colors(String::from_utf8_lossy(output));
     if text.trim().is_empty() {
         return Err(
-            "the input is empty. Cargo writes compiler errors to stderr, so use `cargo test 2>&1`"
+            "the input is empty. Cargo writes compiler errors to stderr, so use `cargo test 2>&1`. pytest writes nothing if its process was ended before its output was sent"
                 .into(),
         );
+    }
+    if format_of(&text)? == Format::Pytest {
+        return pytest::read(&text);
     }
     let mut lines = Vec::with_capacity(text.bytes().filter(|b| *b == b'\n').count() + 1);
     lines.extend(
@@ -827,7 +862,84 @@ pub fn read(output: &[u8]) -> Result<Report, Problem> {
     if report.is_good() {
         gates::check(&text).map_err(|doubt| problem_of(&doubt))?;
     }
+    check_for_pytest(&text, report.is_good())?;
     Ok(report)
+}
+
+/// Refuses what holds a run of pytest beside that of cargo, before, behind or inside of it. In a run that failed, a
+/// test can have printed one: below its title, up to the summary of the binary.
+fn check_for_pytest(text: &str, is_good: bool) -> Result<(), Problem> {
+    let mut is_printed = false;
+    let other = text.lines().find(|line| {
+        if line.starts_with("---- ") && line.ends_with(" stdout ----") {
+            is_printed = !is_good;
+        } else if line.starts_with("test result: ") {
+            is_printed = false;
+        }
+        !is_printed && (pytest::is_sign(line) || pytest::is_end(line))
+    });
+    let Some(line) = other else {
+        return Ok(());
+    };
+    Err(Problem {
+        way_out: ONE_BY_ONE,
+        ..Problem::from(&*format!(
+            "the input seems to hold a run of pytest too, which writes such a line: {}",
+            shown(line)
+        ))
+    })
+}
+
+/// Which program wrote this: the first line that only one of them writes decides. What a test printed can hold lines
+/// of the other. This only picks the grammar, and each refuses to call the output of the other good.
+fn format_of(text: &str) -> Result<Format, Problem> {
+    let mut lines = text.lines();
+    let first = lines.find_map(|line| {
+        if is_sign_of_cargo(line) {
+            Some(Format::Cargo)
+        } else {
+            pytest::is_sign(line).then_some(Format::Pytest)
+        }
+    });
+    // Cargo's own words come after everything that a test printed. So this is a run behind another one.
+    let last = text.lines().rev().find(|line| !line.trim().is_empty());
+    if first == Some(Format::Cargo) && last.is_some_and(pytest::is_sign) {
+        return Err(Problem {
+            way_out: ONE_BY_ONE,
+            ..Problem::from("the input seems to hold a run of cargo and one of pytest")
+        });
+    }
+    Ok(first.unwrap_or_default())
+}
+
+/// Whether this is the end of a run of cargo in which something failed.
+fn is_failure_of_cargo(line: &str) -> bool {
+    line.starts_with("test result: FAILED. ")
+        || line.starts_with("error: could not compile `")
+        || target_failed(line).is_some()
+        || targets_failed(line).is_some()
+}
+
+/// Whether cargo or libtest writes such a line, and pytest does not.
+fn is_sign_of_cargo(line: &str) -> bool {
+    const STARTS: [&str; 10] = [
+        "   Compiling ",
+        "    Finished ",
+        "     Running ",
+        "   Doc-tests ",
+        "    Blocking ",
+        "test result: ",
+        "error: could not compile ",
+        "error: test failed, ",
+        "error: doctest failed, ",
+        "error: no test target",
+    ];
+    STARTS.iter().any(|start| line.starts_with(start))
+        || targets_failed(line).is_some()
+        || line
+            .strip_prefix("running ")
+            .and_then(|rest| rest.split_once(' '))
+            .is_some_and(|(n, word)| n.parse::<u64>().is_ok() && matches!(word, "test" | "tests"))
 }
 
 /// Why it does not say that all is well, although it found nothing that failed: what is in the way, who
@@ -1631,7 +1743,7 @@ impl<'a> Parser<'a> {
                 return Err(BUILT.into());
             }
             let mut reason = String::from(
-                "this is no output of `cargo test` that it knows: neither a summary nor a target that did not compile",
+                "this is no output of `cargo test` that it knows: neither a summary nor a target that did not compile. It is none of `pytest` either",
             );
             if let Some(line) = self.unknown_error {
                 reason += &format!(". It says: {}", shown(line));
@@ -1641,7 +1753,7 @@ impl<'a> Parser<'a> {
         let mut report = Report {
             v: 1,
             skill: "test-failures",
-            format: "cargo test",
+            format: Format::Cargo,
             binaries: self.binaries,
             doctests: self.doctests,
             stopped_early: self.stopped_early,
@@ -1671,6 +1783,7 @@ impl<'a> Parser<'a> {
                     name: shown(name),
                     binary: binary(),
                     rerun: rerun(),
+                    phase: None,
                 }));
             report.failures_not_listed = report.failures_not_listed.saturating_add(others.count());
             if let Some(crash) = run.crash {
@@ -2026,6 +2139,7 @@ impl<'a> Parts<'a> {
                 name: shown(name),
                 binary: None,
                 rerun: None,
+                phase: None,
             },
             causes,
             output,
@@ -2049,6 +2163,43 @@ impl Report {
     /// Whether the tests ran and none failed.
     pub fn is_good(&self) -> bool {
         self.result == Outcome::Passed
+    }
+}
+
+/// What only a recipe asks, and Windows refuses those.
+#[cfg(unix)]
+impl Report {
+    /// The tests were run by this command, and not by somebody who can take away a pipe.
+    pub fn set_command(&mut self, command: &[String]) {
+        let is_plain = |c: char| c.is_ascii_alphanumeric() || "_-./:@+=,".contains(c);
+        let file = |word: &String| word.rsplit('/').next().unwrap_or_default().to_owned();
+        let end = match self.format {
+            Format::Pytest => command
+                .iter()
+                .position(|word| matches!(file(word).as_str(), "pytest" | "py.test")),
+            Format::Cargo => command
+                .iter()
+                .position(|word| file(word) == "cargo")
+                .and_then(|at| {
+                    let test = command[at..]
+                        .iter()
+                        .position(|word| word == "test" || word == "t");
+                    test.map(|n| at + n)
+                }),
+        };
+        let words = end.map(|end| &command[..=end]);
+        let words = words.filter(|words| words.iter().all(|word| word.chars().all(is_plain)));
+        let start = words.map(|words| words.join(" "));
+        self.runner = Runner::Recipe(start.filter(|start| start.len() <= 100));
+    }
+
+    /// What this exit code of the program means, if that cannot be so when something failed.
+    pub fn is_contradicted_by(&self, code: i32) -> Option<&'static str> {
+        match (self.format, self.result, code) {
+            (Format::Pytest, Outcome::Failed, 4) => Some("pytest did not understand its arguments"),
+            (Format::Pytest, Outcome::Failed, 5) => Some("pytest found no test"),
+            _ => None,
+        }
     }
 }
 

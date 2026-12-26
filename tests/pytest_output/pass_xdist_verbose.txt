@@ -1,0 +1,28 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/dev/.cache/uv/builds-v0/.tmp3UypPg/bin/python
+cachedir: .pytest_cache
+rootdir: /work/calm
+plugins: xdist-3.9.0
+created: 2/2 workers
+2 workers [8 items]
+
+scheduling tests via LoadScheduling
+
+deep/test_price.py::test_sum 
+deep/test_price.py::test_round 
+[gw1] [ 12%] PASSED deep/test_price.py::test_sum 
+test_fruit.py::test_apple 
+[gw1] [ 25%] PASSED test_fruit.py::test_apple 
+test_fruit.py::test_ripe[pear] 
+[gw1] [ 37%] PASSED test_fruit.py::test_ripe[pear] 
+test_fruit.py::test_ripe[fig] 
+[gw1] [ 50%] PASSED test_fruit.py::test_ripe[fig] 
+test_fruit.py::TestBasket::test_is_full 
+[gw1] [ 62%] PASSED test_fruit.py::TestBasket::test_is_full 
+test_fruit.py::TestBasket::test_is_heavy 
+[gw1] [ 75%] SKIPPED test_fruit.py::TestBasket::test_is_heavy 
+[gw0] [ 87%] XFAIL deep/test_price.py::test_round 
+deep/test_price.py::test_better_than_expected 
+[gw0] [100%] XPASS deep/test_price.py::test_better_than_expected 
+
+============== 5 passed, 1 skipped, 1 xfailed, 1 xpassed in 0.13s ==============

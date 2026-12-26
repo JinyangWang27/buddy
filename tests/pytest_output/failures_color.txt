@@ -1,0 +1,323 @@
+[1m============================= test session starts ==============================[0m
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+shop: made up for a recording
+rootdir: /work/shop
+collected 25 items
+
+more/test_store.py [32m.[0m[31mF[0m[32m.[0m[31mF[0m[31m                                                 [ 16%][0m
+test_cart.py [32m.[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mF[0m[31mE[0m[32m.[0m[31mE[0m[31mF[0m[31mE[0m[31mF[0m[31mF[0m[31m                                     [100%][0m
+
+==================================== ERRORS ====================================
+[31m[1m______________________ ERROR at setup of test_needs_till _______________________[0m
+
+    [0m[37m@pytest[39;49;00m.fixture[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mbroken_till[39;49;00m() -> [96mint[39;49;00m:[90m[39;49;00m
+        [96mprint[39;49;00m([33m"[39;49;00m[33mopening the till[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+>       [94mraise[39;49;00m [96mRuntimeError[39;49;00m([33m"[39;49;00m[33mthe till is stuck[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+[1m[31mE       RuntimeError: the till is stuck[0m
+
+[1m[31mconftest.py[0m:11: RuntimeError
+---------------------------- Captured stdout setup -----------------------------
+opening the till
+[31m[1m____________________ ERROR at teardown of test_leaves_till _____________________[0m
+
+    [0m[37m@pytest[39;49;00m.fixture[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mleaking_till[39;49;00m() -> [96mobject[39;49;00m:[90m[39;49;00m
+        [94myield[39;49;00m [94m1[39;49;00m[90m[39;49;00m
+>       [94mraise[39;49;00m [96mOSError[39;49;00m([33m"[39;49;00m[33mthe till does not close[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+[1m[31mE       OSError: the till does not close[0m
+
+[1m[31mconftest.py[0m:17: OSError
+[31m[1m_______________ ERROR at teardown of test_leaves_till_and_fails ________________[0m
+
+    [0m[37m@pytest[39;49;00m.fixture[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mleaking_till[39;49;00m() -> [96mobject[39;49;00m:[90m[39;49;00m
+        [94myield[39;49;00m [94m1[39;49;00m[90m[39;49;00m
+>       [94mraise[39;49;00m [96mOSError[39;49;00m([33m"[39;49;00m[33mthe till does not close[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+[1m[31mE       OSError: the till does not close[0m
+
+[1m[31mconftest.py[0m:17: OSError
+=================================== FAILURES ===================================
+[31m[1m_______________________ StoreTest.test_counts (number=1) _______________________[0m
+
+self = <test_store.StoreTest testMethod=test_counts>
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_counts[39;49;00m([96mself[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+        [94mfor[39;49;00m number [95min[39;49;00m [96mrange[39;49;00m([94m3[39;49;00m):[90m[39;49;00m
+            [94mwith[39;49;00m [96mself[39;49;00m.subTest(number=number):[90m[39;49;00m
+>               [96mself[39;49;00m.assertNotEqual(number, [94m1[39;49;00m)[90m[39;49;00m
+[1m[31mE               AssertionError: 1 == 1[0m
+
+[1m[31mmore/test_store.py[0m:16: AssertionError
+[31m[1m___________________________ StoreTest.test_is_closed ___________________________[0m
+
+self = <test_store.StoreTest testMethod=test_is_closed>
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_is_closed[39;49;00m([96mself[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+        warnings.warn([33m"[39;49;00m[33mthe door squeaks[39;49;00m[33m"[39;49;00m, [96mUserWarning[39;49;00m, stacklevel=[94m1[39;49;00m)[90m[39;49;00m
+>       [96mself[39;49;00m.assertEqual([33m"[39;49;00m[33mopen[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mclosed[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mat night[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+[1m[31mE       AssertionError: 'open' != 'closed'[0m
+[1m[31mE       - open[0m
+[1m[31mE       + closed[0m
+[1m[31mE        : at night[0m
+
+[1m[31mmore/test_store.py[0m:11: AssertionError
+[31m[1m_________________________ TestShelf.TestTop.test_reach _________________________[0m
+
+self = <test_store.TestShelf.TestTop object at 0x1074d0b90>
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_reach[39;49;00m([96mself[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [[94m1[39;49;00m, [94m2[39;49;00m, [94m3[39;49;00m] == [[94m1[39;49;00m, [94m2[39;49;00m, [94m4[39;49;00m][90m[39;49;00m
+[1m[31mE       assert [1, 2, 3] == [1, 2, 4][0m
+[1m[31mE         [0m
+[1m[31mE         At index 2 diff: [0m[94m3[39;49;00m[90m[39;49;00m != [0m[94m4[39;49;00m[90m[39;49;00m[0m
+[1m[31mE         Use -v to get more diff[0m
+
+[1m[31mmore/test_store.py[0m:22: AssertionError
+[31m[1m_______________________________ test_two_apples ________________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_two_apples[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+        [96mprint[39;49;00m([33m"[39;49;00m[33mweighing two apples[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+        [96mprint[39;49;00m([33m"[39;49;00m[33mthe scale is old[39;49;00m[33m"[39;49;00m, file=sys.stderr)[90m[39;49;00m
+        logging.getLogger([33m"[39;49;00m[33mshop[39;49;00m[33m"[39;49;00m).warning([33m"[39;49;00m[33mthe scale is not calibrated[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+>       [94massert[39;49;00m price([94m2[39;49;00m) == [94m7[39;49;00m, [33m"[39;49;00m[33mwith tax[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+[1m[31mE       AssertionError: with tax[0m
+[1m[31mE       assert 6 == 7[0m
+[1m[31mE        +  where 6 = price(2)[0m
+
+[1m[31mtest_cart.py[0m:17: AssertionError
+----------------------------- Captured stdout call -----------------------------
+weighing two apples
+----------------------------- Captured stderr call -----------------------------
+the scale is old
+------------------------------ Captured log call -------------------------------
+[33mWARNING [0m shop:test_cart.py:16 the scale is not calibrated
+[31m[1m_____________________________ test_long_comparison _____________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_long_comparison[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [33m"[39;49;00m[33mone[39;49;00m[33m\n[39;49;00m[33mtwo[39;49;00m[33m\n[39;49;00m[33mthree[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m == [33m"[39;49;00m[33mone[39;49;00m[33m\n[39;49;00m[33mtoo[39;49;00m[33m\n[39;49;00m[33mthree[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+[1m[31mE       AssertionError: assert 'one\ntwo\nthree\n' == 'one\ntoo\nthree\n'[0m
+[1m[31mE         [0m
+[1m[31mE         [0m[90m [39;49;00m one[90m[39;49;00m[0m
+[1m[31mE         [91m- too[39;49;00m[90m[39;49;00m[0m
+[1m[31mE         ?  ^[90m[39;49;00m[0m
+[1m[31mE         [92m+ two[39;49;00m[90m[39;49;00m[0m
+[1m[31mE         ?  ^[90m[39;49;00m[0m
+[1m[31mE         [90m [39;49;00m three[90m[39;49;00m[0m
+
+[1m[31mtest_cart.py[0m:21: AssertionError
+[31m[1m_______________________________ test_dictionary ________________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_dictionary[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m {[33m"[39;49;00m[33mapple[39;49;00m[33m"[39;49;00m: [94m1[39;49;00m, [33m"[39;49;00m[33mpear[39;49;00m[33m"[39;49;00m: [94m2[39;49;00m, [33m"[39;49;00m[33mfig[39;49;00m[33m"[39;49;00m: [94m3[39;49;00m} == {[33m"[39;49;00m[33mapple[39;49;00m[33m"[39;49;00m: [94m1[39;49;00m, [33m"[39;49;00m[33mpear[39;49;00m[33m"[39;49;00m: [94m4[39;49;00m, [33m"[39;49;00m[33mplum[39;49;00m[33m"[39;49;00m: [94m3[39;49;00m}[90m[39;49;00m
+[1m[31mE       AssertionError: assert {'apple': 1, ...: 2, 'fig': 3} == {'apple': 1, ... 4, 'plum': 3}[0m
+[1m[31mE         [0m
+[1m[31mE         Omitting 1 identical items, use -vv to show[0m
+[1m[31mE         Differing items:[0m
+[1m[31mE         [0m{[33m'[39;49;00m[33mpear[39;49;00m[33m'[39;49;00m: [94m2[39;49;00m}[90m[39;49;00m != [0m{[33m'[39;49;00m[33mpear[39;49;00m[33m'[39;49;00m: [94m4[39;49;00m}[90m[39;49;00m[0m
+[1m[31mE         Left contains 1 more item:[0m
+[1m[31mE         [0m{[33m'[39;49;00m[33mfig[39;49;00m[33m'[39;49;00m: [94m3[39;49;00m}[90m[39;49;00m[0m
+[1m[31mE         Right contains 1 more item:[0m
+[1m[31mE         [0m{[33m'[39;49;00m[33mplum[39;49;00m[33m'[39;49;00m: [94m3[39;49;00m}[90m[39;49;00m[0m
+[1m[31mE         Use -v to get more diff[0m
+
+[1m[31mtest_cart.py[0m:25: AssertionError
+[31m[1m_______________________________ test_deep_error ________________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_deep_error[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+>       price(-[94m1[39;49;00m)[90m[39;49;00m
+
+[1m[31mtest_cart.py[0m:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+[1m[31mprices.py[0m:7: in price
+    [0mcheck(count)[90m[39;49;00m
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+count = -1
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mcheck[39;49;00m(count: [96mint[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+        [94mif[39;49;00m count < [94m0[39;49;00m:[90m[39;49;00m
+>           [94mraise[39;49;00m [96mValueError[39;49;00m([33mf[39;49;00m[33m"[39;49;00m[33mno price for [39;49;00m[33m{[39;49;00mcount[33m}[39;49;00m[33m apples[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+[1m[31mE           ValueError: no price for -1 apples[0m
+
+[1m[31mprices.py[0m:3: ValueError
+[31m[1m_________________________________ test_chained _________________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_chained[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+        [94mtry[39;49;00m:[90m[39;49;00m
+>           price(-[94m1[39;49;00m)[90m[39;49;00m
+
+[1m[31mtest_cart.py[0m:34: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+[1m[31mprices.py[0m:7: in price
+    [0mcheck(count)[90m[39;49;00m
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+count = -1
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mcheck[39;49;00m(count: [96mint[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+        [94mif[39;49;00m count < [94m0[39;49;00m:[90m[39;49;00m
+>           [94mraise[39;49;00m [96mValueError[39;49;00m([33mf[39;49;00m[33m"[39;49;00m[33mno price for [39;49;00m[33m{[39;49;00mcount[33m}[39;49;00m[33m apples[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+[1m[31mE           ValueError: no price for -1 apples[0m
+
+[1m[31mprices.py[0m:3: ValueError
+
+[33mThe above exception was the direct cause of the following exception:[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_chained[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+        [94mtry[39;49;00m:[90m[39;49;00m
+            price(-[94m1[39;49;00m)[90m[39;49;00m
+        [94mexcept[39;49;00m [96mValueError[39;49;00m [94mas[39;49;00m error:[90m[39;49;00m
+>           [94mraise[39;49;00m [96mRuntimeError[39;49;00m([33m"[39;49;00m[33mno price today[39;49;00m[33m\n[39;49;00m[33mplease come back[39;49;00m[33m"[39;49;00m) [94mfrom[39;49;00m[90m [39;49;00m[04m[96merror[39;49;00m[90m[39;49;00m
+[1m[31mE           RuntimeError: no price today[0m
+[1m[31mE           please come back[0m
+
+[1m[31mtest_cart.py[0m:36: RuntimeError
+[31m[1m_____________________________ test_nothing_raised ______________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_nothing_raised[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94mwith[39;49;00m pytest.raises([96mValueError[39;49;00m):[90m[39;49;00m
+             ^^^^^^^^^^^^^^^^^^^^^^^^^[90m[39;49;00m
+[1m[31mE       Failed: DID NOT RAISE ValueError[0m
+
+[1m[31mtest_cart.py[0m:40: Failed
+[31m[1m_____________________________ test_odd_ids[1 - 2] ______________________________[0m
+
+amount = '1 - 2'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not '1 - 2'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m_____________________________ test_odd_ids[x] - y] _____________________________[0m
+
+amount = 'x] - y'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not 'x] - y'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m_______________________________ test_odd_ids[[z] _______________________________[0m
+
+amount = '[z'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not '[z'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m_______________________________ test_odd_ids[\n] _______________________________[0m
+
+amount = '\n'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not '\n'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m______________________________ test_odd_ids[\xe9] ______________________________[0m
+
+amount = 'é'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not 'é'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m______________________________ test_odd_ids[a b] _______________________________[0m
+
+amount = 'a b'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not 'a b'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m______________________________ test_odd_ids[p::q] ______________________________[0m
+
+amount = 'p::q'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not 'p::q'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m_____________________________ test_odd_ids[$(id)] ______________________________[0m
+
+amount = '$(id)'
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       AssertionError: assert not '$(id)'[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m____________________________ test_odd_ids['; ls; '] ____________________________[0m
+
+amount = "'; ls; '"
+
+    [0m[37m@pytest[39;49;00m.mark.parametrize([33m"[39;49;00m[33mamount[39;49;00m[33m"[39;49;00m, [[33m"[39;49;00m[33m1 - 2[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mx] - y[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m[z[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m\n[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mé[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33ma b[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33mp::q[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m$(id)[39;49;00m[33m"[39;49;00m, [33m"[39;49;00m[33m'[39;49;00m[33m; ls; [39;49;00m[33m'[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+    [94mdef[39;49;00m[90m [39;49;00m[92mtest_odd_ids[39;49;00m(amount: [96mstr[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m amount[90m[39;49;00m
+[1m[31mE       assert not "'; ls; '"[0m
+
+[1m[31mtest_cart.py[0m:46: AssertionError
+[31m[1m__________________________ test_leaves_till_and_fails __________________________[0m
+
+leaking_till = 1
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_leaves_till_and_fails[39;49;00m(leaking_till: [96mobject[39;49;00m) -> [94mNone[39;49;00m:[90m[39;49;00m
+>       [94massert[39;49;00m [95mnot[39;49;00m leaking_till[90m[39;49;00m
+[1m[31mE       assert not 1[0m
+
+[1m[31mtest_cart.py[0m:58: AssertionError
+[31m[1m_________________________________ test_strict __________________________________[0m
+[XPASS(strict)] was broken in spring
+[31m[1m________________________________ test_explicit _________________________________[0m
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_explicit[39;49;00m() -> [94mNone[39;49;00m:[90m[39;49;00m
+>       pytest.fail([33m"[39;49;00m[33mthis is not for sale[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+[1m[31mE       Failed: this is not for sale[0m
+
+[1m[31mtest_cart.py[0m:67: Failed
+[33m=============================== warnings summary ===============================[0m
+more/test_store.py::StoreTest::test_is_closed
+  /work/shop/more/test_store.py:10: UserWarning: the door squeaks
+    warnings.warn("the door squeaks", UserWarning, stacklevel=1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+[36m[1m=========================== short test summary info ============================[0m
+[31mSUBFAILED(number=1)[0m more/test_store.py::[1mStoreTest::test_counts[0m - AssertionError: 1 == 1
+[31mFAILED[0m more/test_store.py::[1mStoreTest::test_is_closed[0m - AssertionError: 'open' != 'closed'
+[31mFAILED[0m more/test_store.py::[1mTestShelf::TestTop::test_reach[0m - assert [1, 2, 3] == [1, 2, 4]
+[31mFAILED[0m test_cart.py::[1mtest_two_apples[0m - AssertionError: with tax
+[31mFAILED[0m test_cart.py::[1mtest_long_comparison[0m - AssertionError: assert 'one\ntwo\nthree\n' == 'one\ntoo\nthree\n'
+[31mFAILED[0m test_cart.py::[1mtest_dictionary[0m - AssertionError: assert {'apple': 1, ...: 2, 'fig': 3} == {'apple': 1, ... 4...
+[31mFAILED[0m test_cart.py::[1mtest_deep_error[0m - ValueError: no price for -1 apples
+[31mFAILED[0m test_cart.py::[1mtest_chained[0m - RuntimeError: no price today
+[31mFAILED[0m test_cart.py::[1mtest_nothing_raised[0m - Failed: DID NOT RAISE ValueError
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[1 - 2][0m - AssertionError: assert not '1 - 2'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[x] - y][0m - AssertionError: assert not 'x] - y'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[[z][0m - AssertionError: assert not '[z'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[\n][0m - AssertionError: assert not '\n'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[\xe9][0m - AssertionError: assert not 'é'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[a b][0m - AssertionError: assert not 'a b'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[p::q][0m - AssertionError: assert not 'p::q'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids[$(id)][0m - AssertionError: assert not '$(id)'
+[31mFAILED[0m test_cart.py::[1mtest_odd_ids['; ls; '][0m - assert not "'; ls; '"
+[31mFAILED[0m test_cart.py::[1mtest_leaves_till_and_fails[0m - assert not 1
+[31mFAILED[0m test_cart.py::[1mtest_strict[0m - [XPASS(strict)] was broken in spring
+[31mFAILED[0m test_cart.py::[1mtest_explicit[0m - Failed: this is not for sale
+[31mERROR[0m test_cart.py::[1mtest_needs_till[0m - RuntimeError: the till is stuck
+[31mERROR[0m test_cart.py::[1mtest_leaves_till[0m - OSError: the till does not close
+[31mERROR[0m test_cart.py::[1mtest_leaves_till_and_fails[0m - OSError: the till does not close
+[31m============== [31m[1m21 failed[0m, [32m4 passed[0m, [33m1 warning[0m, [31m[1m3 errors[0m[31m in 0.04s[0m[31m ===============[0m

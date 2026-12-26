@@ -35,7 +35,9 @@ impl Reducer {
 
     pub fn about(self) -> &'static str {
         match self {
-            Self::TestFailures => "picks the failures out of the output of `cargo test`",
+            Self::TestFailures => {
+                "picks the failures out of the output of `cargo test` or `pytest`"
+            }
         }
     }
 

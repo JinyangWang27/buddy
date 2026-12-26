@@ -46,7 +46,7 @@ flowchart LR
 | domain | `names` | What a name of a device or a Buddy may be, and what an ID looks like. |
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
-| domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::gates` proves on its own that a run passed. |
+| domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::gates` proves on its own that a run passed. `test_failures::pytest` has a reader and gates of its own. |
 | infrastructure | `store` | Data directory, device ID, log files, pane record, device name, sync setup, request and record, the switch and record of strips, files of a pet and clock. |
 | infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |

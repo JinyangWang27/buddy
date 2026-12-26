@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-8.4.2, pluggy-1.7.0
+rootdir: /work/covered
+plugins: cov-4.1.0
+collected 2 items
+
+tests/test_good.py ..                                                    [100%]
+FAIL Required test coverage of 90% not reached. Total coverage: 56.25%
+
+============================== 2 passed in 0.03s ===============================

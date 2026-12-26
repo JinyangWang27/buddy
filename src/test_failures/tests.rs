@@ -44,7 +44,7 @@ fn is_good(input: &[u8]) -> bool {
 
 /// The recorded outputs of runs that cargo ended well, or of the others. They are not in the published package,
 /// and then there are none.
-fn fixtures(is_passed: bool) -> Vec<(String, String)> {
+pub(super) fn fixtures(is_passed: bool) -> Vec<(String, String)> {
     let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests");
     let mut all = Vec::new();
     if !tests.exists() {
@@ -83,7 +83,7 @@ fn fixtures(is_passed: bool) -> Vec<(String, String)> {
 
 /// Runs the check for each fixture at the same time. It returns how many inputs it tried and which of them
 /// got a wrong answer.
-fn try_all(
+pub(super) fn try_all(
     what: &str,
     fixtures: &[(String, String)],
     check: impl Fn(&str, &str) -> (usize, Vec<String>) + Sync,
@@ -1276,10 +1276,10 @@ fn no_run_that_contradicts_itself_is_told_as_passed() {
 
 /// How much of a run found room in the text, counted from the text alone.
 #[derive(Default)]
-struct Room {
-    size: usize,
-    listed: usize,
-    in_full: usize,
+pub(super) struct Room {
+    pub size: usize,
+    pub listed: usize,
+    pub in_full: usize,
 }
 
 /// The number in front of or between these words, in the only line that has them.
@@ -1315,7 +1315,14 @@ fn check_end(report: &Report, lines: &[&str], told: usize, listed: usize) {
                 (report.failed, "failed"),
                 (report.ignored, "ignored"),
             ];
-            let counts = counts.map(|(n, what)| format!("{n} {what}"));
+            let mut counts = counts.map(|(n, what)| format!("{n} {what}")).to_vec();
+            if let Some(pytest) = &report.pytest {
+                counts[2] = format!("{} skipped", report.ignored);
+                if pytest.errors > 0 {
+                    let errors = usize::try_from(pytest.errors).unwrap();
+                    counts.insert(2, super::counted(errors, "error"));
+                }
+            }
             format!("FAILED: {}", counts.join(", "))
         }
     };
@@ -1360,7 +1367,7 @@ fn check_end(report: &Report, lines: &[&str], told: usize, listed: usize) {
         .collect();
     if named.windows(2).all(|pair| pair[0] == pair[1]) {
         for name in &names[..listed] {
-            let is_there = end.iter().any(|line| line.contains(&name.name));
+            let is_there = end.iter().any(|line| line.contains(&name.label()));
             assert!(
                 is_there,
                 "{} is not in the last 20 of {} lines",
@@ -1381,7 +1388,7 @@ fn check_end(report: &Report, lines: &[&str], told: usize, listed: usize) {
 
 /// Compares the text with the report it is made from: it fits, no name is lost without a number, and what each
 /// failure does not show is counted exactly.
-fn check_text(report: &Report) -> Room {
+pub(super) fn check_text(report: &Report) -> Room {
     let text = report.text();
     assert!(text.len() <= BUDGET, "{} bytes:\n{text}", text.len());
     let names: Vec<_> = report
@@ -1404,13 +1411,11 @@ fn check_text(report: &Report) -> Room {
             .map_while(|line| line.strip_prefix("  FAILED "))
             .flat_map(|line| line.split(BETWEEN))
             .collect();
-        let expected: Vec<_> = names[..listed]
-            .iter()
-            .map(|name| name.name.as_str())
-            .collect();
+        let expected: Vec<_> = names[..listed].iter().map(|name| name.label()).collect();
         assert_eq!(told, expected, "{text}");
     } else {
-        assert!(total <= 1 && listed == total, "{text}");
+        // Without a list and without tracebacks, pytest names none.
+        assert!((total <= 1 && listed == total) || listed == 0, "{text}");
     }
 
     let starts = lines
@@ -1427,7 +1432,9 @@ fn check_text(report: &Report) -> Room {
             let rest = lines[*at]["FAILED ".len()..].strip_prefix(name);
             rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(" at "))
         };
-        let failure = failures.find(|failure| is_it(&failure.name.name)).unwrap();
+        let failure = failures
+            .find(|failure| is_it(&failure.name.label()))
+            .unwrap();
         let block = lines[at + 1..].iter().copied();
         let block: Vec<_> = block
             .take_while(|line| line.is_empty() || line.starts_with(' '))

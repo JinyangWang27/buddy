@@ -1,0 +1,11 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/mixed
+collected 3 items / 1 skipped
+
+test_others.py ..s                                                       [100%]
+
+=========================== short test summary info ============================
+SKIPPED [1] test_skipped_file.py:3: could not import 'a_module_that_does_not_exist': No module named 'a_module_that_does_not_exist'
+SKIPPED [1] test_others.py:12: not today
+========================= 2 passed, 2 skipped in 0.01s =========================

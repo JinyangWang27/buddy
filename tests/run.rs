@@ -262,11 +262,16 @@ fn what_it_does_not_know_is_an_error() {
         &b"hello\n"[..],
         b"error: no test target named `nothing` in default-run packages\n",
         b"error: something else went wrong\n",
-        b"===== 3 passed in 0.12s =====\n",
         b"\xff\xfe\x00",
     ] {
         assert!(refused(input).contains(unknown));
     }
+    // The last line of pytest alone proves nothing either.
+    let alone = refused(b"===== 3 passed in 0.12s =====\n");
+    assert!(
+        !alone.contains(unknown) && alone.contains("one pytest"),
+        "{alone}"
+    );
     // A summary alone, one that does not add up, and a binary with a harness of its own.
     let ok = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     assert!(refused(ok.as_bytes()).contains("does not add up"));

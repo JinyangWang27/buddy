@@ -1,0 +1,7 @@
+1 passed, 1 failed, 0 skipped
+FAILED more/test_store.py::StoreTest::test_counts (subtest (number=1)) at more/test_store.py:16
+    AssertionError: 1 == 1
+  left out: 5 lines
+To see all of a test, run it without the pipe, as with: pytest more/test_store.py::StoreTest::test_counts
+pytest stopped before the end, so others may not have run. It says: stopping after 1 failures
+FAILED: 1 passed, 1 failed, 0 skipped. Above this: 6 lines, with its name and why it failed

@@ -1,0 +1,8 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/small
+collected 4 items
+
+test_small.py .FF.                                                       [100%]
+
+========================= 2 failed, 2 passed in 0.01s ==========================

@@ -1,0 +1,20 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/calm
+collected 8 items
+
+<Dir calm>
+  <Dir deep>
+    <Module test_price.py>
+      <Function test_round>
+      <Function test_better_than_expected>
+      <Function test_sum>
+  <Module test_fruit.py>
+    <Function test_apple>
+    <Function test_ripe[pear]>
+    <Function test_ripe[fig]>
+    <Class TestBasket>
+      <Function test_is_full>
+      <Function test_is_heavy>
+
+========================== 8 tests collected in 0.01s ==========================

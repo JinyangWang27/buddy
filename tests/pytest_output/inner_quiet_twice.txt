@@ -1,0 +1,88 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+____________________________ test_a_prints_a_title _____________________________
+
+    def test_a_prints_a_title() -> None:
+        print("_________________ test_b_has_its_own_reason _________________")
+        print("E   RuntimeError: the reason of another one")
+        print("test_plugin.py:1: RuntimeError")
+>       raise ValueError("the first")
+E       ValueError: the first
+
+test_plugin.py:20: ValueError
+----------------------------- Captured stdout call -----------------------------
+_________________ test_b_has_its_own_reason _________________
+E   RuntimeError: the reason of another one
+test_plugin.py:1: RuntimeError
+__________________________ test_b_has_its_own_reason ___________________________
+
+    def test_b_has_its_own_reason() -> None:
+>       raise KeyError("the second")
+E       KeyError: 'the second'
+
+test_plugin.py:24: KeyError
+______________________________ test_c_runs_pytest ______________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-dev/pytest-24/test_c_runs_pytest0')
+
+    def test_c_runs_pytest(tmp_path: Path) -> None:
+        run(tmp_path)
+>       raise ValueError("the third")
+E       ValueError: the third
+
+test_plugin.py:29: ValueError
+----------------------------- Captured stdout call -----------------------------
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/pytest-of-dev/pytest-24/test_c_runs_pytest0
+collected 1 item
+
+test_inner.py F                                                          [100%]
+
+=================================== FAILURES ===================================
+_________________________________ test_inside __________________________________
+
+    def test_inside() -> None:
+>       assert 'inside' == 'wrong'
+E       AssertionError: assert 'inside' == 'wrong'
+E         
+E         - wrong
+E         + inside
+
+test_inner.py:2: AssertionError
+=========================== short test summary info ============================
+FAILED test_inner.py::test_inside - AssertionError: assert 'inside' == 'wrong'
+============================== 1 failed in 0.01s ===============================
+
+__________________________ test_d_runs_pytest_quietly __________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-dev/pytest-24/test_d_runs_pytest_quietly0')
+
+    def test_d_runs_pytest_quietly(tmp_path: Path) -> None:
+        run(tmp_path, "-q")
+>       raise ValueError("the fourth")
+E       ValueError: the fourth
+
+test_plugin.py:34: ValueError
+----------------------------- Captured stdout call -----------------------------
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________________________ test_inside __________________________________
+
+    def test_inside() -> None:
+>       assert 'inside' == 'wrong'
+E       AssertionError: assert 'inside' == 'wrong'
+E         
+E         - wrong
+E         + inside
+
+test_inner.py:2: AssertionError
+=========================== short test summary info ============================
+FAILED test_inner.py::test_inside - AssertionError: assert 'inside' == 'wrong'
+1 failed in 0.00s
+
+=========================== short test summary info ============================
+FAILED test_plugin.py::test_a_prints_a_title - ValueError: the first
+FAILED test_plugin.py::test_b_has_its_own_reason - KeyError: 'the second'
+FAILED test_plugin.py::test_c_runs_pytest - ValueError: the third
+FAILED test_plugin.py::test_d_runs_pytest_quietly - ValueError: the fourth

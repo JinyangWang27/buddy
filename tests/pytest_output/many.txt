@@ -1,0 +1,313 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /work/many
+collected 250 items
+
+test_many.py ...F.........F.........F.........F.........F.........F..... [ 23%]
+....F.........F.........F.........F.........F.........F.........F....... [ 52%]
+..F.........F.........F.........F.........F.........F.........F......... [ 81%]
+F.........F.........F.........F.........F......                          [100%]
+
+=================================== FAILURES ===================================
+________________________________ test_number[3] ________________________________
+
+n = 3
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 3 is not wanted here
+E       assert (3 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[13] ________________________________
+
+n = 13
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 13 is not wanted here
+E       assert (13 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[23] ________________________________
+
+n = 23
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 23 is not wanted here
+E       assert (23 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[33] ________________________________
+
+n = 33
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 33 is not wanted here
+E       assert (33 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[43] ________________________________
+
+n = 43
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 43 is not wanted here
+E       assert (43 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[53] ________________________________
+
+n = 53
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 53 is not wanted here
+E       assert (53 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[63] ________________________________
+
+n = 63
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 63 is not wanted here
+E       assert (63 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[73] ________________________________
+
+n = 73
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 73 is not wanted here
+E       assert (73 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[83] ________________________________
+
+n = 83
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 83 is not wanted here
+E       assert (83 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[93] ________________________________
+
+n = 93
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 93 is not wanted here
+E       assert (93 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[103] _______________________________
+
+n = 103
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 103 is not wanted here
+E       assert (103 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[113] _______________________________
+
+n = 113
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 113 is not wanted here
+E       assert (113 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[123] _______________________________
+
+n = 123
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 123 is not wanted here
+E       assert (123 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[133] _______________________________
+
+n = 133
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 133 is not wanted here
+E       assert (133 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[143] _______________________________
+
+n = 143
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 143 is not wanted here
+E       assert (143 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[153] _______________________________
+
+n = 153
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 153 is not wanted here
+E       assert (153 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[163] _______________________________
+
+n = 163
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 163 is not wanted here
+E       assert (163 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[173] _______________________________
+
+n = 173
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 173 is not wanted here
+E       assert (173 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[183] _______________________________
+
+n = 183
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 183 is not wanted here
+E       assert (183 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[193] _______________________________
+
+n = 193
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 193 is not wanted here
+E       assert (193 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[203] _______________________________
+
+n = 203
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 203 is not wanted here
+E       assert (203 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[213] _______________________________
+
+n = 213
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 213 is not wanted here
+E       assert (213 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[223] _______________________________
+
+n = 223
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 223 is not wanted here
+E       assert (223 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[233] _______________________________
+
+n = 233
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 233 is not wanted here
+E       assert (233 % 10) != 3
+
+test_many.py:6: AssertionError
+_______________________________ test_number[243] _______________________________
+
+n = 243
+
+    @pytest.mark.parametrize("n", range(250))
+    def test_number(n: int) -> None:
+>       assert n % 10 != 3, f"the number {n} is not wanted here"
+E       AssertionError: the number 243 is not wanted here
+E       assert (243 % 10) != 3
+
+test_many.py:6: AssertionError
+=========================== short test summary info ============================
+FAILED test_many.py::test_number[3] - AssertionError: the number 3 is not wan...
+FAILED test_many.py::test_number[13] - AssertionError: the number 13 is not w...
+FAILED test_many.py::test_number[23] - AssertionError: the number 23 is not w...
+FAILED test_many.py::test_number[33] - AssertionError: the number 33 is not w...
+FAILED test_many.py::test_number[43] - AssertionError: the number 43 is not w...
+FAILED test_many.py::test_number[53] - AssertionError: the number 53 is not w...
+FAILED test_many.py::test_number[63] - AssertionError: the number 63 is not w...
+FAILED test_many.py::test_number[73] - AssertionError: the number 73 is not w...
+FAILED test_many.py::test_number[83] - AssertionError: the number 83 is not w...
+FAILED test_many.py::test_number[93] - AssertionError: the number 93 is not w...
+FAILED test_many.py::test_number[103] - AssertionError: the number 103 is not...
+FAILED test_many.py::test_number[113] - AssertionError: the number 113 is not...
+FAILED test_many.py::test_number[123] - AssertionError: the number 123 is not...
+FAILED test_many.py::test_number[133] - AssertionError: the number 133 is not...
+FAILED test_many.py::test_number[143] - AssertionError: the number 143 is not...
+FAILED test_many.py::test_number[153] - AssertionError: the number 153 is not...
+FAILED test_many.py::test_number[163] - AssertionError: the number 163 is not...
+FAILED test_many.py::test_number[173] - AssertionError: the number 173 is not...
+FAILED test_many.py::test_number[183] - AssertionError: the number 183 is not...
+FAILED test_many.py::test_number[193] - AssertionError: the number 193 is not...
+FAILED test_many.py::test_number[203] - AssertionError: the number 203 is not...
+FAILED test_many.py::test_number[213] - AssertionError: the number 213 is not...
+FAILED test_many.py::test_number[223] - AssertionError: the number 223 is not...
+FAILED test_many.py::test_number[233] - AssertionError: the number 233 is not...
+FAILED test_many.py::test_number[243] - AssertionError: the number 243 is not...
+======================== 25 failed, 225 passed in 0.05s ========================

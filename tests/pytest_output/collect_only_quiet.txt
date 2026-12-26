@@ -1,0 +1,10 @@
+deep/test_price.py::test_round
+deep/test_price.py::test_better_than_expected
+deep/test_price.py::test_sum
+test_fruit.py::test_apple
+test_fruit.py::test_ripe[pear]
+test_fruit.py::test_ripe[fig]
+test_fruit.py::TestBasket::test_is_full
+test_fruit.py::TestBasket::test_is_heavy
+
+8 tests collected in 0.00s
