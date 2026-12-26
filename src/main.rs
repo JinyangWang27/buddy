@@ -19,6 +19,7 @@ mod journal;
 mod json;
 mod level;
 mod line;
+mod line_fields;
 mod names;
 mod nap;
 mod open;

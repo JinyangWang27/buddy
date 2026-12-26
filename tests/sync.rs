@@ -4911,3 +4911,74 @@ fn a_signal_before_the_log_is_on_its_way_leaves_nothing_to_explain() {
     a.ok(&["sync"]);
     assert_eq!(world.branches(), [a.branch(), "main".into()]);
 }
+
+/// Whoever can write to the repository can put anything into a line, and a newer Buddy adds fields.
+#[test]
+fn an_event_with_large_or_unknown_fields_is_an_event_like_any_other() {
+    let list = format!("[{}0]", "0,".repeat(50_000));
+    let text = format!("\"{}\"", "a".repeat(100_000));
+    let many: String = (0..10_000).map(|n| format!("\"{n}\":{n},")).collect();
+    let large = [
+        format!("\"x\":{list},"),
+        format!("\"name\":{list},"),
+        format!("\"x\":{text},"),
+        many,
+        // Of ordinary size, and with numbers that no other type holds.
+        r#""later":{"b":1.50,"a":[1e2,123456789012345678901234567890],"b":null},"#.into(),
+    ];
+    for (n, more) in large.iter().enumerate() {
+        let world = World::new();
+        let (a, b) = (world.device("a"), world.device("b"));
+        a.ask("one");
+        let own = a.log(&a.id()).unwrap();
+        let extra = |id: &str| {
+            let line = line(&a.id(), id).replacen('{', &format!("{{{more}"), 1);
+            line.replace("\"project\":\"web\"", &format!("\"project\":\"{id}\""))
+        };
+        let log = format!("{own}{}", extra("large"));
+        fs::write(a.log_path(&a.id()), &log).unwrap();
+        // Too old to wave, but it is there.
+        let status: Value = serde_json::from_str(&a.ok(&["status", "--json"])).unwrap();
+        assert_eq!(status["buddy"], Value::Null, "{n}");
+        assert_eq!(a.ok(&["line"]), "1 waiting\n", "{n}");
+        assert!(a.set_up().contains("log was sent"), "{n}");
+        // Every value left as it was written.
+        let copy = world.on_remote(&["show", &format!("{}:events.jsonl", a.branch())], b"");
+        for value in more
+            .trim_end_matches(',')
+            .split_inclusive("\"later\":")
+            .skip(1)
+        {
+            assert!(copy.contains(value), "{n}");
+        }
+        assert_eq!(parsed(&copy).len(), 2);
+        assert!(
+            b.set_up()
+                .starts_with("Received the log of 1 other device, 1 changed.")
+        );
+        assert_eq!(b.log(&a.id()).unwrap().trim_end(), copy);
+        assert_eq!(b.ok(&["line"]), "1 waiting\n", "{n}");
+        assert!(a.ok(&["sync"]).contains("log was unchanged"), "{n}");
+
+        // It is lost, and comes back as it was.
+        fs::write(a.log_path(&a.id()), &own).unwrap();
+        a.held_back();
+        a.ok(&["sync", "restore"]);
+        assert_eq!(a.log(&a.id()).unwrap().trim_end(), copy, "{n}");
+        b.ok(&["sync"]);
+        assert!(b.rewritten().is_empty(), "{n}");
+
+        // It says something else, deep inside, and the owner keeps that.
+        let changed = match more.contains("later") {
+            true => log.replace("1.50", "1.5"),
+            false => log.replacen("0,", "7,", 1).replacen("aaaa", "aaab", 1),
+        };
+        assert_ne!(changed, log);
+        fs::write(a.log_path(&a.id()), &changed).unwrap();
+        assert_eq!(a.run(&["sync"]).status.code(), Some(1), "{n}");
+        a.ok(&["sync", "keep", "--yes"]);
+        b.ok(&["sync"]);
+        assert_eq!(b.rewritten()[0]["changed"], 1, "{n}");
+        assert_eq!(b.ok(&["line"]), "1 waiting\n", "{n}");
+    }
+}
