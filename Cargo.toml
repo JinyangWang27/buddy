@@ -18,6 +18,12 @@ include = ["/src/**/*", "/README.md", "/LICENSE"]
 name = "buddy"
 path = "src/main.rs"
 
+# Where `cargo binstall` finds the archives that `.github/workflows/release.yml` adds to a release.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/buddy-{ version }-{ target }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "buddy-{ version }-{ target }/{ bin }"
+
 [dependencies]
 base64 = "0.22.1"
 clap = { version = "4.6.10", features = ["derive"] }

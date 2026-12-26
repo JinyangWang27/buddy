@@ -1,0 +1,46 @@
+class Buddy < Formula
+  desc "Terminal pet that shows which coding agent session is waiting for you"
+  homepage "https://github.com/JinyangWang27/buddy"
+  license "MIT"
+
+  on_macos do
+    on_arm do
+      url "https://github.com/JinyangWang27/buddy/releases/download/v@VERSION@/buddy-@VERSION@-aarch64-apple-darwin.tar.gz"
+      sha256 "@SHA256 aarch64-apple-darwin@"
+    end
+    on_intel do
+      url "https://github.com/JinyangWang27/buddy/releases/download/v@VERSION@/buddy-@VERSION@-x86_64-apple-darwin.tar.gz"
+      sha256 "@SHA256 x86_64-apple-darwin@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/JinyangWang27/buddy/releases/download/v@VERSION@/buddy-@VERSION@-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "@SHA256 aarch64-unknown-linux-musl@"
+    end
+    on_intel do
+      url "https://github.com/JinyangWang27/buddy/releases/download/v@VERSION@/buddy-@VERSION@-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "@SHA256 x86_64-unknown-linux-musl@"
+    end
+  end
+
+  def install
+    bin.install "buddy"
+  end
+
+  def caveats
+    on_linux do
+      <<~EOS
+        After each upgrade, run `buddy connect claude` and `buddy connect codex` again
+        if you use them. On Linux, their hooks name the folder of one version.
+      EOS
+    end
+  end
+
+  test do
+    ENV["BUDDY_HOME"] = testpath/"buddy"
+    assert_equal "buddy #{version}\n", shell_output("#{bin}/buddy --version")
+    assert_equal "nothing waiting\n", shell_output("#{bin}/buddy line")
+  end
+end
