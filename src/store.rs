@@ -431,17 +431,22 @@ impl Store {
     /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets
     /// that in pieces of whole lines, because events may be added all the time and none may get lost. The log
     /// from before is kept too, and its path is returned if there was one. `confirm` is asked right before
-    /// anything is replaced, and if it fails, everything stays as it was. The caller holds the lock from
+    /// anything is replaced, and if it fails, everything stays as it was. So it does if the log does not begin with
+    /// `seen` any more, which is what the caller decided by. The caller holds the lock from
     /// `lock_sync`.
     pub fn rebuild_log(
         &self,
         device: &str,
+        seen: &[u8],
         head: &[u8],
         mut keep: impl FnMut(&[u8]) -> Vec<u8>,
         confirm: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<Option<PathBuf>> {
         self.prepare_events()?;
         let old = self.read_log(device)?;
+        if !old.starts_with(seen) {
+            return Err(changed_meanwhile());
+        }
         let draft = self.events().join(format!(".{device}.new"));
         // Outside `events/`, where it would count as a log.
         let backup = self.home.join("log-before-restore.jsonl");
@@ -487,9 +492,7 @@ impl Store {
         let mut log = Vec::new();
         file.read_to_end(&mut log)?;
         if !log.starts_with(old) {
-            let text =
-                "this device's log was changed meanwhile, so it was left as it is. Try again";
-            return Err(io::Error::other(text));
+            return Err(changed_meanwhile());
         }
         let end = complete(&log);
         new.write_all(&keep(&log[start..end]))?;
@@ -1242,6 +1245,10 @@ fn states_of(log: &[u8], host: &str, session: &str) -> impl Iterator<Item = Even
         .filter(move |e| seen.insert(e.id.clone()))
 }
 
+fn changed_meanwhile() -> io::Error {
+    io::Error::other("this device's log was changed meanwhile, so it was left as it is. Try again")
+}
+
 fn unreadable(device: &str, e: &io::Error) -> io::Error {
     let text = format!("cannot read the event log \"{device}.jsonl\": {e}");
     io::Error::new(e.kind(), text)
@@ -1911,6 +1918,7 @@ mod tests {
             let mut step = 0;
             let backup = store.rebuild_log(
                 &device,
+                b"",
                 head.as_bytes(),
                 |log| {
                     step += 1;
@@ -1974,7 +1982,7 @@ mod tests {
             }
             for _ in 0..20 {
                 store
-                    .rebuild_log(&device, b"", <[u8]>::to_vec, || Ok(()))
+                    .rebuild_log(&device, b"", b"", <[u8]>::to_vec, || Ok(()))
                     .unwrap();
             }
         });
@@ -1994,7 +2002,7 @@ mod tests {
         let old = store.read_log(&device).unwrap();
         assert!(
             store
-                .rebuild_log(&device, b"", |_| Vec::new(), || Ok(()))
+                .rebuild_log(&device, b"", b"", |_| Vec::new(), || Ok(()))
                 .is_err()
         );
         assert_eq!(store.read_log(&device).unwrap(), old);
@@ -2011,7 +2019,14 @@ mod tests {
         fs::write(&backup, "from an earlier time").unwrap();
         let old = store.read_log(&device).unwrap();
         let stop = || Err(ErrorKind::Interrupted.into());
-        let result = store.rebuild_log(&device, b"", |_| Vec::new(), stop);
+        // Nor if somebody edited it since the caller looked.
+        let seen = [&old[..], b"more"].concat();
+        let result = store.rebuild_log(&device, &seen, b"", |_| panic!(), || panic!());
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            changed_meanwhile().to_string()
+        );
+        let result = store.rebuild_log(&device, &old, b"", |_| Vec::new(), stop);
         assert_eq!(result.unwrap_err().kind(), ErrorKind::Interrupted);
         assert_eq!(store.read_log(&device).unwrap(), old);
         assert_eq!(fs::read(&backup).unwrap(), b"from an earlier time");
@@ -2039,6 +2054,7 @@ mod tests {
         store.append(&event(&device, "1", Kind::Working)).unwrap();
         let error = store.rebuild_log(
             &device,
+            b"",
             b"",
             |log| {
                 fs::write(store.log(&device), "edited\n").unwrap();

@@ -14,7 +14,7 @@ use crate::store::Store;
 use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 
 use super::{
-    HeldBack, Kind, Merge, Rewrite, Setup, Status, compare, devices, extends, is_sent_understood,
+    HeldBack, Kind, Merge, Rewrite, Setup, Status, compare, devices, is_sent_understood,
     is_understood, lines_of, outgoing_copy, receive, restored, run_locked, send, unreadable,
     whole_lines,
 };
@@ -185,13 +185,15 @@ impl Look {
     }
 
     /// Whether what a person agreed to is still what is there. The log here may have grown meanwhile, because
-    /// agents go on working.
+    /// agents go on working. What was in it must be the same to the letter: the log as it would be sent does not
+    /// tell whether an event can still be read here. And no new line may make another difference.
     fn is_as_in(&self, shown: &Self) -> bool {
         self.setup == shown.setup
             && self.own == shown.own
             && self.copy == shown.copy
             && self.mark == shown.mark
-            && extends(&self.log, &shown.log, &self.own)
+            && self.here.starts_with(&shown.here)
+            && self.why == shown.why
     }
 
     /// The copy with all of its lines, or nothing.
@@ -354,6 +356,7 @@ pub fn restore(store: &Store, consent: Consent) -> io::Result<()> {
         let head = outgoing_copy(&copy, own, &store.device_name(own))?;
         let backup = store.rebuild_log(
             own,
+            &look.here,
             &head,
             |log| merge.keep(log),
             || unless_stopped(&cancelled, RESTORE.stopped),

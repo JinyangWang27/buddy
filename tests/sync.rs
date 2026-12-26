@@ -4205,15 +4205,27 @@ fn a_yes_counts_only_for_what_was_shown() {
         assert_eq!(a.copy(), other);
         assert_eq!(a.log(&a.id()).unwrap(), genuine);
 
-        reset();
-        let edited = genuine.replacen("one", "eins", 1);
-        let edit = || fs::write(a.log_path(&a.id()), &edited).unwrap();
-        let (ended, said) = a.answers(&["sync", command], edit, b"y\n");
-        assert_eq!(ended, Some(1), "{said}");
-        assert_eq!(
-            (a.log(&a.id()).unwrap(), a.copy()),
-            (edited.clone(), forged.clone())
-        );
+        // The next two are sent as before, but no longer read here. The last one only adds a line,
+        // but no agent writes one with the ID of an event that the copy has.
+        let label = format!("\"device_label\":\"device-{}\",", &a.id()[..4]);
+        let more = line(&a.id(), "more");
+        let copy = format!("{forged}{more}");
+        for edited in [
+            genuine.replacen("one", "eins", 1),
+            genuine.replacen(&label, "", 1),
+            genuine.replacen(&label, &format!("{label}{label}"), 1),
+            format!("{genuine}{more}"),
+        ] {
+            assert_ne!(edited, genuine);
+            reset();
+            a.forge(&copy);
+            let edit = || fs::write(a.log_path(&a.id()), &edited).unwrap();
+            let (ended, said) = a.answers(&["sync", command], edit, b"y\n");
+            assert_eq!(ended, Some(1), "{said}");
+            assert!(said.contains("nothing was replaced"), "{said}");
+            assert_eq!(a.log(&a.id()).unwrap(), edited);
+            assert_eq!(a.copy(), copy);
+        }
 
         reset();
         let setup = fs::read(a.home.join("sync.json")).unwrap();

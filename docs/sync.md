@@ -168,7 +168,7 @@ If a push fails and Buddy cannot find out whether it arrived, it says that the n
 - The difference and the question go to stdout. Only `y` or `yes` agrees, and only if it is typed after the question appears. What was typed or pasted before is dropped, so that nobody agrees to something they have not seen. On Windows, that is written but was never tried. After any other answer nothing is changed, and the exit code is 0.
 - **Without a terminal for both input and output, nobody is asked.** Then nothing is changed, the error names `--yes`, and the exit code is 1. So a script that runs `buddy sync restore` needs `--yes`, which version 0.1.0 did not have. Syncing by itself never runs these commands.
 - `--yes` agrees in advance. The difference is shown all the same.
-- While the question waits, agents go on recording and other syncs run. After a yes, both sides are looked at again. New events at the end of the log here are fine. If the copy, the repository, the device ID or the older events here changed, nothing is replaced, and the command shows the new difference and ends with 1.
+- While the question waits, agents go on recording and other syncs run. After a yes, both sides are looked at again. New events at the end of the log here are fine. If the copy, the repository, the device ID or the older lines here changed, even if they would be sent as before, nothing is replaced, and the command shows the new difference and ends with 1.
 - Ctrl-C at the question ends the command, and nothing was changed.
 
 #### If the host refuses the forced push
