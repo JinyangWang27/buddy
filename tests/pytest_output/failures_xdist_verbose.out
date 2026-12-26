@@ -1,0 +1,107 @@
+4 passed, 21 failed, 3 errors, 0 skipped, 2 subtests passed
+The names of all that failed are at the end
+FAILED more/test_store.py::TestShelf::TestTop::test_reach at more/test_store.py:22
+    AssertionError: assert [1, 2, 3] == [1, 2, 4]
+
+      At index 2 diff: 3 != 4
+
+      Full diff: (-: missing in left side, +: extra in left side)
+        [
+            1,
+            2,...
+
+      ...Full output truncated, use '-vv' to show
+  left out: 3 lines
+FAILED more/test_store.py::StoreTest::test_counts (subtest (number='1')) at more/test_store.py:16
+    AssertionError: 1 == 1
+  left out: 5 lines
+FAILED more/test_store.py::StoreTest::test_is_closed at more/test_store.py:11
+    AssertionError: 'open' != 'closed'
+    - open
+    + closed
+     : at night
+  left out: 4 lines
+FAILED test_cart.py::test_two_apples at test_cart.py:17
+    AssertionError: with tax
+    assert 6 == 7
+     +  where 6 = price(2)
+  output:
+    Captured stdout call
+    weighing two apples
+    Captured stderr call
+    the scale is old
+    Captured log call
+    WARNING  shop:test_cart.py:16 the scale is not calibrated
+  left out: 5 lines
+FAILED test_cart.py::test_long_comparison at test_cart.py:21
+    AssertionError: assert 'one\ntwo\nthree\n' == 'one\ntoo\nthree\n'
+
+        one
+      - too
+      ?  ^
+      + two
+      ?  ^
+        three
+  left out: 2 lines
+FAILED test_cart.py::test_chained at prices.py:3
+    ValueError: no price for -1 apples
+  then at test_cart.py:36
+    RuntimeError: no price today
+    please come back
+  left out: 17 lines
+FAILED test_cart.py::test_dictionary at test_cart.py:25
+    AssertionError: assert {'apple': 1, ...: 2, 'fig': 3} == {'apple': 1, ... 4, 'plum': 3}
+
+      Omitting 1 identical items, use -vv to show
+      Differing items:
+      {'pear': 2} != {'pear': 4}
+      Left contains 1 more item:
+      {'fig': 3}
+      Right contains 1 more item:...
+
+      ...Full output truncated, use '-vv' to show
+  left out: 2 lines
+FAILED test_cart.py::test_nothing_raised at test_cart.py:40
+    Failed: DID NOT RAISE ValueError
+  left out: 3 lines
+FAILED test_cart.py::test_deep_error at prices.py:3
+    ValueError: no price for -1 apples
+  left out: 11 lines
+FAILED test_cart.py::test_odd_ids[1 - 2] at test_cart.py:46
+    AssertionError: assert not '1 - 2'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids[x] - y] at test_cart.py:46
+    AssertionError: assert not 'x] - y'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids[\n] at test_cart.py:46
+    AssertionError: assert not '\n'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids[[z] at test_cart.py:46
+    AssertionError: assert not '[z'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids[\xe9] at test_cart.py:46
+    AssertionError: assert not 'é'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids[a b] at test_cart.py:46
+    AssertionError: assert not 'a b'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids[p::q] at test_cart.py:46
+    AssertionError: assert not 'p::q'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids[$(id)] at test_cart.py:46
+    AssertionError: assert not '$(id)'
+  left out: 4 lines
+FAILED test_cart.py::test_odd_ids['; ls; '] at test_cart.py:46
+    assert not "'; ls; '"
+  left out: 4 lines
+FAILED test_cart.py::test_strict
+    [XPASS(strict)] was broken in spring
+FAILED test_cart.py::test_leaves_till_and_fails at test_cart.py:58
+    assert not 1
+  left out: 3 lines
+4 more failed, of which only the names are below
+All that failed:
+  FAILED more/test_store.py::TestShelf::TestTop::test_reach | more/test_store.py::StoreTest::test_counts (subtest (number='1')) | more/test_store.py::StoreTest::test_is_closed | test_cart.py::test_two_apples | test_cart.py::test_long_comparison | test_cart.py::test_chained | test_cart.py::test_dictionary | test_cart.py::test_nothing_raised | test_cart.py::test_deep_error | test_cart.py::test_odd_ids[1 - 2] | test_cart.py::test_odd_ids[x] - y] | test_cart.py::test_odd_ids[\n] | test_cart.py::test_odd_ids[[z] | test_cart.py::test_odd_ids[\xe9] | test_cart.py::test_odd_ids[a b] | test_cart.py::test_odd_ids[p::q] | test_cart.py::test_odd_ids[$(id)] | test_cart.py::test_odd_ids['; ls; '] | test_cart.py::test_strict | test_cart.py::test_leaves_till_and_fails | test_cart.py::test_explicit
+  FAILED test_cart.py::test_needs_till (setup) | test_cart.py::test_leaves_till (teardown) | test_cart.py::test_leaves_till_and_fails (teardown)
+To see all of a test, run it without the pipe, as with: pytest more/test_store.py::TestShelf::TestTop::test_reach
+FAILED: 4 passed, 21 failed, 3 errors, 0 skipped, 2 subtests passed. Above this: 106 lines, with the names of all and why 20 of 24 failed

@@ -422,7 +422,7 @@ fn the_question_shows_exactly_what_will_run() {
          Argument 2  \"a\\\" \\\"b\"\n\
          Argument 3  \"\"\n\
          Argument 4  \"c\\u{{430}}t\\u{{1b}}[2J\\u{{202e}}\\u{{a}}\"\n\
-         Reducer     test-failures: picks the failures out of the output of `cargo test`\n\
+         Reducer     test-failures: picks the failures out of the output of `cargo test` or `pytest`\n\
          Time limit  60 seconds\n",
         shop.join("tool").display()
     );

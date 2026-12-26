@@ -649,8 +649,11 @@ fn phase_of(failure: &Listed) -> Option<String> {
 }
 
 /// Separates the ID from the reason behind it. An ID can hold ` - ` itself, so the titles above the tracebacks
-/// decide, or else the bracket that ends the parameters.
+/// decide. Without them, as with `--tb=no`, parameters end at the first bracket with a usual reason behind it, or
+/// else at the last one: a name with a part of the reason is better than a part of a name.
 fn split_reasons<'a>(listed: &mut [Listed<'a>], titles: &HashMap<&'a str, Vec<usize>>) {
+    /// Places that are looked at in one line. No name has more.
+    const MOST: usize = 50;
     for failure in listed {
         let line = failure.id;
         let is_known = |id: &str| {
@@ -665,27 +668,40 @@ fn split_reasons<'a>(listed: &mut [Listed<'a>], titles: &HashMap<&'a str, Vec<us
             .iter()
             .any(|start| titles.contains_key(format!("{start}{title}").as_str()))
         };
-        let cuts = || {
-            line.match_indices(" - ")
-                .map(|(at, _)| at)
-                .chain([line.len()])
-        };
-        let cut = cuts().find(|at| is_known(&line[..*at]));
-        // Without titles, as with `--tb=no`.
-        let cut = cut.or_else(|| {
-            let has_parameters = |id: &str| {
-                id.rsplit("::")
-                    .next()
-                    .is_some_and(|name| name.contains('['))
-            };
-            cuts().find(|at| !has_parameters(&line[..*at]) || line[..*at].ends_with(']'))
+        let mut cuts: Vec<usize> = line
+            .match_indices(" - ")
+            .map(|(at, _)| at)
+            .take(MOST)
+            .collect();
+        cuts.push(line.len());
+        let known = cuts.iter().find(|at| is_known(&line[..**at]));
+        let parameters = line
+            .find("::")
+            .and_then(|at| line[at..].find('[').map(|n| at + n));
+        let ends = |at: &&usize| line[..**at].ends_with(']');
+        let cut = known.or_else(|| match parameters {
+            Some(from) if cuts[0] > from => cuts
+                .iter()
+                .filter(ends)
+                .find(|at| line.get(**at + 3..).is_none_or(is_reason))
+                .or_else(|| cuts.iter().rev().find(ends)),
+            _ => cuts.first(),
         });
-        let at = cut.unwrap_or(line.len());
+        let at = cut.copied().unwrap_or(line.len());
         failure.id = line[..at].trim_end();
         failure.reason = line
             .get(at + 3..)
             .filter(|reason| !reason.trim().is_empty());
     }
+}
+
+/// Whether this begins as the message of an error does, such as `ValueError: no` or `assert 1 == 2`.
+fn is_reason(text: &str) -> bool {
+    let is_word = |c: char| c.is_ascii_alphanumeric() || "_.".contains(c);
+    text.starts_with("assert ")
+        || text
+            .split_once(':')
+            .is_some_and(|(word, _)| !word.is_empty() && word.chars().all(is_word))
 }
 
 /// All lines that look like the title of a traceback, and where they are.

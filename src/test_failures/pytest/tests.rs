@@ -174,7 +174,8 @@ fn a_hole_between_a_failed_run_and_a_good_one_hides_nothing_that_is_left() {
             .match_indices('\n')
             .flat_map(|(at, _)| at.saturating_sub(1)..=at + 2)
             .collect();
-        let is_one = |at: &usize| text.is_char_boundary(*at) && (ends.contains(at) || at % 7 == 0);
+        let is_one =
+            |at: &usize| text.is_char_boundary(*at) && (ends.contains(at) || at.is_multiple_of(7));
         (0..=text.len()).filter(is_one).collect()
     };
     try_all("pytest, holes", &of(self::failed(), &failed), |_, text| {
@@ -279,10 +280,13 @@ fn no_run_with_a_word_of_failure_is_told_as_passed() {
                     let at = at + usize::from(with.starts_with('\n'));
                     let start = changed[..at].rfind('\n').map_or(0, |at| at + 1);
                     let end = changed[at..].find('\n').map_or(changed.len(), |n| at + n);
-                    let titles = changed[..start]
+                    let mut titles = changed[..start]
                         .lines()
                         .filter(|line| line.starts_with("==="));
-                    let section = titles.last().unwrap_or_default().trim_matches(['=', ' ']);
+                    let section = titles
+                        .next_back()
+                        .unwrap_or_default()
+                        .trim_matches(['=', ' ']);
                     let is_head = section == "test session starts"
                         && !changed[..start].contains("collected ");
                     if !may_hold(marker, &changed[start..end], at - start, section, is_head) {

@@ -598,9 +598,9 @@ fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
                             // Without folding, each has a line of its own.
                             ("skipped", n.map_or(Some(1), |(n, _)| n.parse().ok()))
                         }
-                        "PASSED" => ("passed", Some(1)),
-                        "XFAIL" => ("xfailed", Some(1)),
-                        "XPASS" => ("xpassed", Some(1)),
+                        "PASSED" if is_listed(rest) => ("passed", Some(1)),
+                        "XFAIL" if is_listed(rest) => ("xfailed", Some(1)),
+                        "XPASS" if is_listed(rest) => ("xpassed", Some(1)),
                         _ => return Err(unknown(line)),
                     };
                     *listed.entry(key).or_default() += n.ok_or_else(|| unknown(line))?;
@@ -614,6 +614,15 @@ fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
         return Err(unknown(line));
     }
     numbers(&end, &seen, &listed, total, is_parallel)
+}
+
+/// Whether this is a test with or without a reason, as in `test_a.py::test_b - not yet`.
+fn is_listed(text: &str) -> bool {
+    let text = ["at setup of ", "at teardown of "]
+        .iter()
+        .find_map(|when| text.strip_prefix(when))
+        .unwrap_or(text);
+    is_id(text.split(" - ").next().unwrap_or_default().trim_end())
 }
 
 fn is_slowest(title: &str) -> bool {

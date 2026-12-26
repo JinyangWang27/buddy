@@ -185,6 +185,12 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
         return Err(Failure::new(NO_ANSWER, text));
     }
     let report = report().map_err(|e| Failure::new(NO_ANSWER, format!("{e}. {ended}")))?;
+    if let Some(meaning) = report.is_contradicted_by(code) {
+        let text = format!(
+            "the output tells of a failure, but that exit code means that {meaning}. {ended}"
+        );
+        return Err(Failure::new(NO_ANSWER, text));
+    }
     let is_good =
         recipe::verdict(report.is_good(), code).map_err(|e| Failure::new(NO_ANSWER, e))?;
     answer(&report, json)?;
@@ -212,7 +218,7 @@ fn start(id: &str, _json: bool) -> Result<bool, Failure> {
 fn input() -> io::Result<Vec<u8>> {
     let stdin = io::stdin();
     if stdin.is_terminal() {
-        let text = "it reads its input from a pipe, as in `cargo test --no-fail-fast 2>&1 | buddy run test-failures`";
+        let text = "it reads its input from a pipe, as in `cargo test --no-fail-fast 2>&1 | buddy run test-failures` or `pytest 2>&1 | buddy run test-failures`";
         return Err(io::Error::other(text));
     }
     let mut input = Vec::new();
@@ -225,7 +231,7 @@ fn input() -> io::Result<Vec<u8>> {
         let text = format!(
             "the input is larger than {} MiB, and it reads no more than that{}",
             LARGEST_INPUT >> 20,
-            test_failures::WAY_OUT
+            test_failures::WAY_OUT.replace("one cargo", "one program")
         );
         return Err(io::Error::other(text));
     }

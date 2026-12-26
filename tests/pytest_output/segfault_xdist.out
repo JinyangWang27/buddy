@@ -1,0 +1,4 @@
+1 passed, 1 failed, 0 skipped
+FAILED test_crash.py::test_segfault
+    worker 'gw0' crashed while running 'test_crash.py::test_segfault'
+FAILED: 1 passed, 1 failed, 0 skipped. Above this: 3 lines, with its name and why it failed

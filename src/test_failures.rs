@@ -1696,7 +1696,7 @@ impl<'a> Parser<'a> {
                 return Err(BUILT.into());
             }
             let mut reason = String::from(
-                "this is no output of `cargo test` that it knows: neither a summary nor a target that did not compile",
+                "this is no output of `cargo test` that it knows: neither a summary nor a target that did not compile. It is none of `pytest` either",
             );
             if let Some(line) = self.unknown_error {
                 reason += &format!(". It says: {}", shown(line));
@@ -2116,6 +2116,15 @@ impl Report {
     /// Whether the tests ran and none failed.
     pub fn is_good(&self) -> bool {
         self.result == Outcome::Passed
+    }
+
+    /// What this exit code of the program means, if that cannot be so when something failed.
+    pub fn is_contradicted_by(&self, code: i32) -> Option<&'static str> {
+        match (self.format, self.result, code) {
+            (Format::Pytest, Outcome::Failed, 4) => Some("pytest did not understand its arguments"),
+            (Format::Pytest, Outcome::Failed, 5) => Some("pytest found no test"),
+            _ => None,
+        }
     }
 }
 

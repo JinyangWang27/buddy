@@ -1,0 +1,7 @@
+1 passed, 1 failed, 0 skipped, 2 deselected
+FAILED test_stopped.py::test_fails_before at test_stopped.py:9
+    AssertionError: before the end
+  left out: 2 lines
+To see all of a test, run it without the pipe, as with: pytest test_stopped.py::test_fails_before
+pytest stopped before the end, so others may not have run. It says: KeyboardInterrupt
+FAILED: 1 passed, 1 failed, 0 skipped, 2 deselected. Above this: 6 lines, with its name and why it failed

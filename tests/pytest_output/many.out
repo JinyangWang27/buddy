@@ -1,0 +1,88 @@
+225 passed, 25 failed, 0 skipped
+The names of all that failed are at the end
+FAILED test_many.py::test_number[3] at test_many.py:6
+    AssertionError: the number 3 is not wanted here
+    assert (3 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[13] at test_many.py:6
+    AssertionError: the number 13 is not wanted here
+    assert (13 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[23] at test_many.py:6
+    AssertionError: the number 23 is not wanted here
+    assert (23 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[33] at test_many.py:6
+    AssertionError: the number 33 is not wanted here
+    assert (33 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[43] at test_many.py:6
+    AssertionError: the number 43 is not wanted here
+    assert (43 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[53] at test_many.py:6
+    AssertionError: the number 53 is not wanted here
+    assert (53 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[63] at test_many.py:6
+    AssertionError: the number 63 is not wanted here
+    assert (63 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[73] at test_many.py:6
+    AssertionError: the number 73 is not wanted here
+    assert (73 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[83] at test_many.py:6
+    AssertionError: the number 83 is not wanted here
+    assert (83 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[93] at test_many.py:6
+    AssertionError: the number 93 is not wanted here
+    assert (93 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[103] at test_many.py:6
+    AssertionError: the number 103 is not wanted here
+    assert (103 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[113] at test_many.py:6
+    AssertionError: the number 113 is not wanted here
+    assert (113 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[123] at test_many.py:6
+    AssertionError: the number 123 is not wanted here
+    assert (123 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[133] at test_many.py:6
+    AssertionError: the number 133 is not wanted here
+    assert (133 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[143] at test_many.py:6
+    AssertionError: the number 143 is not wanted here
+    assert (143 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[153] at test_many.py:6
+    AssertionError: the number 153 is not wanted here
+    assert (153 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[163] at test_many.py:6
+    AssertionError: the number 163 is not wanted here
+    assert (163 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[173] at test_many.py:6
+    AssertionError: the number 173 is not wanted here
+    assert (173 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[183] at test_many.py:6
+    AssertionError: the number 183 is not wanted here
+    assert (183 % 10) != 3
+  left out: 4 lines
+FAILED test_many.py::test_number[193] at test_many.py:6
+    AssertionError: the number 193 is not wanted here
+    assert (193 % 10) != 3
+  left out: 4 lines
+5 more failed, of which only the names are below
+All that failed:
+  FAILED test_many.py::test_number[3] | test_many.py::test_number[13] | test_many.py::test_number[23] | test_many.py::test_number[33] | test_many.py::test_number[43] | test_many.py::test_number[53] | test_many.py::test_number[63] | test_many.py::test_number[73] | test_many.py::test_number[83] | test_many.py::test_number[93] | test_many.py::test_number[103] | test_many.py::test_number[113] | test_many.py::test_number[123] | test_many.py::test_number[133] | test_many.py::test_number[143] | test_many.py::test_number[153] | test_many.py::test_number[163] | test_many.py::test_number[173] | test_many.py::test_number[183] | test_many.py::test_number[193] | test_many.py::test_number[203] | test_many.py::test_number[213] | test_many.py::test_number[223] | test_many.py::test_number[233]
+  FAILED test_many.py::test_number[243]
+To see all of a test, run it without the pipe, as with: pytest 'test_many.py::test_number[3]'
+FAILED: 225 passed, 25 failed, 0 skipped. Above this: 87 lines, with the names of all and why 20 of 25 failed
