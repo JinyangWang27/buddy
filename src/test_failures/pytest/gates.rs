@@ -140,9 +140,6 @@ fn without_progress(line: &str) -> (&str, Option<&str>) {
 fn end_of_run(line: &str) -> Option<(bool, Vec<(u64, &str)>)> {
     let is_framed = line.starts_with('=');
     let inner = if is_framed {
-        if !line.ends_with('=') {
-            return None;
-        }
         line.trim_matches('=')
             .strip_prefix(' ')?
             .strip_suffix(' ')?
@@ -725,11 +722,6 @@ fn numbers(
             return wrong(format!("[{progress}] does not fit {done} of {tests} tests"));
         }
         before = told.unwrap_or(before);
-    }
-    if let Some((done, ..)) = seen.progress.last()
-        && *done != tests
-    {
-        return Err(Doubt::Unfinished);
     }
     Ok(())
 }

@@ -583,7 +583,8 @@ fn the_second_gate_knows_each_line() {
     }
     let bad = [
         // The head.
-        with("platform x -- y", "x"),
+        with("platform x -- y", "hello"),
+        with("rootdir: /work", "...   [ 10%]"),
         with("rootdir: /work", "rootdir: /work=== test session"),
         with("rootdir: /work", "test_c.py ..   [ 10%]"),
         with("rootdir: /work", "2 passed in 0.01s"),
@@ -604,6 +605,7 @@ fn the_second_gate_knows_each_line() {
         ),
         with("=== test", "Installed 3 things in 1s\n=== test"),
         with("=== test", "Installed 3 packages in time\n=== test"),
+        with("=== test", "Installed 3 packages in 12\n=== test"),
         with("=== test", "Using CPython three\n=== test"),
         with("=== test", "something\n=== test"),
         // The tests.
@@ -641,6 +643,14 @@ fn the_second_gate_knows_each_line() {
             "=== warnings summary ===\ntest_a.py::a\n  text\n=== short",
         ),
         with("=== short", "text\n=== short"),
+        with(
+            "=== short",
+            "=== XPASSES ===\n=== warnings summary ===\n-- Docs: https://docs.pytest.org/x\ntext\n=== short",
+        ),
+        with("test_a.py .s", "test_a.py .?")
+            .replace("1 skipped in", "1 xpassed in")
+            .replace("SKIPPED [1] test_a.py:3: no\n", ""),
+        with("[ 66%]", "").replace("[100%]", "\n   "),
         with("SKIPPED [1]", "SKIPPED [2]"),
         with("SKIPPED [1]", "SKIPPED [a]"),
         with("SKIPPED", "DROPPED"),
@@ -666,6 +676,7 @@ fn the_second_gate_knows_each_line() {
         with("1 skipped in", "1 skipped, 1 xfailed in"),
         with(" in 0.01s", " in 0.1s"),
         with(" in 0.01s", " in a while"),
+        with(" in 0.01s", " in x.01s"),
         with(" in 0.01s", " in 0.01s (soon)"),
         format!("{GOOD}text\n"),
         with("3 items", "4 items"),
@@ -678,6 +689,22 @@ fn the_second_gate_knows_each_line() {
         assert!(
             !text.lines().any(gates::is_mark),
             "the first gate finds it too: {text}"
+        );
+    }
+    // With `-v`.
+    let verbose = "=== test session starts ===\nplatform x\ncollecting ... collected 2 items\n\n\
+                   test_a.py::a[1 - 2] PASSED   [ 50%]\ntest_a.py::b XFAIL (see SKIPPED (3))   [100%]\n\n\
+                   === 1 passed, 1 xfailed in 0.01s ===\n";
+    assert_eq!(known(verbose), Ok(()));
+    for name in [
+        "a b.py::a",
+        "test_a.py::a test_a.py::b",
+        "::a",
+        "test_a.py::",
+    ] {
+        assert!(
+            known(&verbose.replace("test_a.py::a[1 - 2]", name)).is_err(),
+            "{name}"
         );
     }
     // Without the last line end, nobody knows whether more was to come.
@@ -700,6 +727,13 @@ fn the_second_gate_knows_each_line() {
         ("test_a.py::b \n[gw1]", "test_a.py::b\n[gw1]"),
         ("test_a.py::b \n[gw1]", "text \n[gw1]"),
         ("1 subtests", "2 subtests"),
+        ("SUBPASSED(n='1')", "DONE"),
+        ("test_a.py::b \n[gw1]", "a b.py::b \n[gw1]"),
+        ("test_a.py::b \n[gw1]", "test_a.py::b [ 50%] \n[gw1]"),
+        (
+            "[ 50%] SUBPASSED(n='1') test_a.py::a \n[gw0] [ 50%]",
+            "[ 90%] SUBPASSED(n='1') test_a.py::a \n[gw0] [ 60%]",
+        ),
     ] {
         assert!(parallel.contains(old), "{old}");
         assert!(known(&parallel.replacen(old, new, 1)).is_err(), "{new}");
