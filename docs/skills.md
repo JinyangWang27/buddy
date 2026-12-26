@@ -98,13 +98,14 @@ libtest repeats what failed tests printed, and that can hold anything, also a su
 - **`pipefail` alone does not tell the two apart.** The shell then shows the code of the last command that failed. That is the 2 of Buddy after a refusal, for a good run and for a failed one.
 - In a pipe, the exit code is that of the skill, and that of `cargo test` is lost without `pipefail`. So the result says what the output shows, and never more.
 
-**A failed run can still be told as passed only if the input holds no trace of the failure at all.** No other case is known. These are the ways to get there:
+**A failed run can still be told as passed only if the input holds no trace of the failure, or no more than a rest of one in front of a good run.** No other case is known. These are the ways to get there:
 
 - The output ends right after the summary of a binary without failures, because it was cut off there or because cargo was killed. Cargo writes no last line after a good run.
 - Something between cargo and Buddy took out everything that tells of the failure, for example `grep`.
 - A test ends its process with the exit code 0 before the others ran, and writes the results and a summary that fit. Cargo then takes the run for good too.
+- Two runs are in one input, and the start of the first is cut off in the middle of cargo's word about its failure. The rest, such as `s failed:`, then stands where the messages of the build are, and those are searched for less. Cut off between two lines, it is refused.
 
-`pipefail` helps with the first two, if cargo itself ends with an error, and not with the last.
+`pipefail` helps with the first two, if cargo itself ends with an error, and not with the others.
 
 The tests of the skill cut each recorded output of a failed run at every byte, take out every block of up to five lines, and put each piece of a failure at every place in each recorded good run, except where the table above lets it through. They also put each failed run before a good one, without its first lines or without a block of up to five, because the first gate lets most words through before cargo's line `Finished`. Each rule of the two gates has an input of its own. Only the first two ways above may then be told as passed, and no failure may be told of another binary.
 
