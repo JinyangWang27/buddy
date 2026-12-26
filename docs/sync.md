@@ -4,13 +4,13 @@
 
 ## Use a git repository
 
-Create an empty private repository, for example on GitHub. It must allow [forced pushes](#if-the-host-refuses-the-forced-push), also to its default branch, as new repositories usually do. Then run this on every device:
+Create an empty private repository, for example on GitHub. It must allow [forced pushes](#if-the-host-refuses-the-forced-push) to `device/*`, as new repositories usually do. Then run this on every device:
 
 ```sh
 buddy sync git git@github.com:you/buddy-events.git
 ```
 
-This remembers the repository and syncs. From then on, Buddy [syncs by itself](#syncing-by-itself). These commands exist for the rest:
+This remembers the repository and syncs. The first device that sends something also gives an empty repository [a default branch](#the-default-branch). From then on, Buddy [syncs by itself](#syncing-by-itself). These commands exist for the rest:
 
 | Command | What it does |
 | --- | --- |
@@ -276,9 +276,9 @@ Buddy never sends such a log by itself. So one of these happened:
 
 #### If the branch may not be deleted
 
-You need this only to delete a branch by hand, or if [the host refuses to replace it](#if-the-host-refuses-the-forced-push) because it is the default one. The first branch in an empty repository becomes its default branch, so that is often the one of your first device. Git hosts refuse to delete that one, and git itself says `refusing to delete the current branch`. Make another branch the default one first:
+You need this only to delete a branch by hand, or if [the host refuses to replace it](#if-the-host-refuses-the-forced-push) because it is the default one. That can be so in a repository [from before Buddy sent a default branch](#the-default-branch). Git hosts refuse to delete that one, and git itself says `refusing to delete the current branch`. Make another branch the default one first:
 
-1. Push an empty branch. Buddy ignores every branch that is not called `device/<ID>`.
+1. Push an empty branch, unless there is one already that belongs to no device. Buddy ignores every branch that is not called `device/<ID>`.
 
    ```sh
    git init default-branch
@@ -308,6 +308,20 @@ Each device has one branch, `device/<device-id>`. It holds one file, `events.jso
 - Logins are removed from what git says before any of it is shown.
 - The size of a log is checked before it is read. Other branches are ignored.
 - The repository must allow forced pushes to `device/*`, because the new commit does not build on the old one. [If it does not](#if-the-host-refuses-the-forced-push), nothing can be sent.
+
+### The default branch
+
+Hosts such as GitHub make the first branch that arrives in an empty repository the default one, refuse to delete it, and may have stricter rules for it. So that this is never the branch of a device, Buddy sends another one first: `main`, with a short `README.md` that says what the repository is. It has the same author and date as every commit of Buddy, and names neither you nor a device.
+
+- **It is sent once**, right before the first log, and only if the repository has no branch at all. Buddy asks for that only if it saw the branch of no device. So the first send to an empty repository costs two more trips to it, and one more if there is only a branch of your own. Once the branch of a device is there, no sync costs more. Until then, for example while the host refuses the log itself, each try asks again.
+- **It is pushed without force.** If `main` appeared meanwhile, it stays as it is. Every device sends the same commit, so two can do this at the same time.
+- **Nothing depends on it.** Buddy never reads or fetches it, and does not send it again as long as there is any branch. You may change it, or delete it if the host lets you.
+- **The branch of a device can still become the default one**, if the host refuses `main` or the connection fails just then. The log is sent all the same, and Buddy does not try again once it is there. `buddy sync keep` works there too, and you can [make another branch the default one by hand](#if-the-branch-may-not-be-deleted). If the push of `main` hangs, the sync ends after the [time limit](#the-git-transport) without sending the log, and the next one tries both again.
+- **The name is always `main`.** An empty repository can have another name in its settings, but `git ls-remote` does not tell it. In a bare repository of your own, `HEAD` then goes on naming a branch that does not exist. That disturbs nothing, and no device's branch is the default one there either.
+
+**A repository that has a branch already stays as it is**, and you need do nothing. The branch of a device may be the default one there, but [`buddy sync keep`](#keep-the-log-of-this-device) replaces it without deleting it. If you want another default branch, [make one by hand](#if-the-branch-may-not-be-deleted), with steps 1 and 2.
+
+This relies on hosts choosing the first branch that arrives, or `main`. Tests imitate such a host with a hook in a local repository. It was not tried with a new repository on a real host.
 
 ## Planned transports
 

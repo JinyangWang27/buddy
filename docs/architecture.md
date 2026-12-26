@@ -101,7 +101,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `strips.json` | For each of the 200 windows of Rex and workspaces of cmux whose strip changed last, its ID, the block or surface ID of the strip, and whether it is open, leaving or dismissed. | Never |
 | `strips.lock` | Empty, held while a strip opens or `strips.json` is replaced | Never |
 | `sync.json` | The transport and its address, which can hold a token. | Never |
-| `sync/git/` | A bare repository for the [git transport](sync.md#the-git-transport). It can be fetched again. | Only this device's branch |
+| `sync/git/` | A bare repository for the [git transport](sync.md#the-git-transport). It can be fetched again. | Only this device's branch, and [a default branch](sync.md#the-default-branch) without any log if the repository is empty |
 | `sync.lock` | Empty, held during a sync | Never |
 | `sync.wanted` | Empty, there while something recorded here waits to be sent | Never |
 | `sync-background.lock` | Empty, held by the one process that syncs in the background | Never |
