@@ -175,21 +175,23 @@ impl Pet {
     }
 }
 
-/// Plays a pet. Every mood starts with its first picture.
+/// Plays a pet. Every mood starts with its first picture, also the one in which the pet is first seen, however
+/// long it took to load.
 #[derive(Default)]
 pub struct Play {
-    mood: Mood,
-    /// When the mood began.
-    since: Duration,
+    /// The mood and when it was first shown.
+    begun: Option<(Mood, Duration)>,
 }
 
 impl Play {
     /// The picture to show now, as its position in `Pet::pictures`.
     pub fn picture(&mut self, pet: &Pet, mood: Mood, now: Duration) -> usize {
-        if mood != self.mood {
-            (self.mood, self.since) = (mood, now);
-        }
-        pet.picture(mood, now.saturating_sub(self.since))
+        let since = match self.begun {
+            Some((begun, since)) if begun == mood => since,
+            _ => now,
+        };
+        self.begun = Some((mood, since));
+        pet.picture(mood, now.saturating_sub(since))
     }
 }
 
@@ -375,6 +377,24 @@ mod tests {
                 assert_eq!(shown(&pet, Mood::Idle, millis), (0, column), "at {millis}");
             }
             assert_eq!(pet.pictures.len(), 6 + 1 + 8 + 3);
+        }
+    }
+
+    #[test]
+    fn the_first_look_and_every_new_mood_start_with_the_first_picture() {
+        let pet = cut(&sheet(&[8; 9])).unwrap();
+        let mut play = Play::default();
+        // The clock of a view has run for a while when its pet is loaded.
+        for (mood, start) in [
+            (Mood::Idle, 1300),
+            (Mood::Working, 5000),
+            (Mood::Idle, 9999),
+        ] {
+            for (later, column) in [(0, 0), (249, 0), (250, 1), (800, 3)] {
+                let now = Duration::from_millis(start + later);
+                let expected = pet.moods[mood as usize][column];
+                assert_eq!(play.picture(&pet, mood, now), expected, "{mood:?} {later}");
+            }
         }
     }
 
