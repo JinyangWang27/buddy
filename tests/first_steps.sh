@@ -50,8 +50,8 @@ if [ "$how" = archive ]; then
     # A folder can hold those of several targets. All are of one version.
     version=$(cd "$what" && ls buddy-*.tar.gz | sed -n '1s/^buddy-\([0-9.]*\)-.*/\1/p')
     [ -n "$version" ] || fail "no archive in $what"
-    blocks | awk -v system="$system" '
-        $0 == "---" { if (index(block, "curl ") && index(block, system)) printf "%s", block; block = ""; next }
+    blocks | awk -v name="$system" '
+        $0 == "---" { if (index(block, "curl ") && index(block, name)) printf "%s", block; block = ""; next }
         { block = block $0 "\n" }
     ' | sed "s/^version=.*/version=$version/" > "$work/install"
     [ -s "$work/install" ] || fail "the README has no commands for $system"
