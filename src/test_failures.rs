@@ -31,6 +31,8 @@ const MESSAGE_LINES: usize = 20;
 const OUTPUT_LINES: usize = 10;
 /// Panics of one failure, the last one included.
 const CAUSES: usize = 3;
+/// Words in the name of a test, at most. A doctest has the most.
+const WORDS: usize = 12;
 /// Characters of one line.
 const LINE: usize = 300;
 
@@ -324,14 +326,36 @@ fn command_of(line: &str) -> Option<&str> {
 
 /// The name of the binary in a command: its file without the hash.
 fn binary_of(command: &str) -> &str {
-    let path = command
-        .split(" -")
-        .next()
-        .unwrap_or(command)
-        .trim_matches(['\'', '"']);
+    let path = program_of(command);
     let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let file = file.strip_suffix(".exe").unwrap_or(file);
     file.rsplit_once('-').map_or(file, |(name, _)| name)
+}
+
+/// The first word of a command that is no variable of the environment, which `-vv` shows before it. Cargo puts
+/// quotes around a word with spaces.
+fn program_of(command: &str) -> &str {
+    let mut rest = command;
+    loop {
+        let mut quote = None;
+        let end = rest.find(|c: char| {
+            match quote {
+                Some(open) if open == c => quote = None,
+                None if matches!(c, '\'' | '"') => quote = Some(c),
+                _ => {}
+            }
+            c == ' ' && quote.is_none()
+        });
+        let word = end.map_or(rest, |end| &rest[..end]);
+        let is_variable = word.split_once('=').is_some_and(|(name, _)| {
+            let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            !name.is_empty() && name.chars().all(is_part)
+        });
+        match end {
+            Some(end) if is_variable => rest = &rest[end + 1..],
+            _ => return word.trim_matches(['\'', '"']),
+        }
+    }
 }
 
 /// The results in a line of `cargo test -q`, such as `..i. 4/10`: how many passed and were ignored.
@@ -409,6 +433,33 @@ fn result_of(line: &str) -> Option<(&str, &str)> {
     let (name, result) = line.strip_prefix("test ")?.rsplit_once(" ... ")?;
     let word = result.split(',').next()?;
     matches!(word, "ok" | "FAILED" | "ignored").then_some((name, word))
+}
+
+/// The same, with something before it that a test or its child wrote without a line break.
+fn result_behind_noise(line: &str) -> Option<(&str, &str)> {
+    if let Some(before) = line.strip_suffix(" --- FAILED") {
+        // The longest end that can be the name of a test. Only that of a doctest has a few spaces.
+        let starts = before.rmatch_indices(' ').map(|(at, _)| at + 1);
+        let starts: Vec<_> = starts.take(WORDS).collect();
+        let names = starts.iter().rev().map(|start| &before[*start..]);
+        return names
+            .into_iter()
+            .find(|name| gates::is_name(name))
+            .map(|name| (name, "FAILED"));
+    }
+    result_of(&line[line.rfind("test ")?..]).filter(|(name, _)| gates::is_name(name))
+}
+
+/// Whether the words of a line come from a test with this result, and nothing else is there.
+fn is_clean(line: &str) -> bool {
+    result_of(line).is_some_and(|(name, _)| {
+        !name.contains(" ... ") && (line.starts_with("test ") || gates::is_name(name))
+    })
+}
+
+/// Whether a line can be the rest of a result that something else got mixed with.
+fn may_tell_of_failure(line: &str) -> bool {
+    line.ends_with("FAILED") || line.contains(" ... FAILED") || line.contains(" --- FAILED")
 }
 
 /// The names under which a test can stand in the list of failures, given that in the line of its result.
@@ -695,6 +746,16 @@ impl<'a> Parser<'a> {
         (how, next)
     }
 
+    /// Whether the command that cargo shows after the line at `at` runs one test after the other.
+    fn is_one_thread(&self, at: usize) -> bool {
+        self.lines.get(at + 3).is_some_and(|command| {
+            command.contains(" --test-threads=1 ")
+                || command.contains(" --test-threads=1`")
+                || command.contains(" --test-threads 1 ")
+                || command.contains(" --test-threads 1`")
+        })
+    }
+
     fn reason_after(&self, at: usize) -> Option<String> {
         let after = self.lines.get(at + 1..)?;
         let [blank, caused, reason, ..] = after else {
@@ -820,9 +881,12 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        if missing > 0 {
+        for _ in 0..missing.min(IN_FULL) {
             self.push_unseen(None);
         }
+        // The number comes from the input.
+        let more = missing.saturating_sub(IN_FULL);
+        self.unseen_not_listed = self.unseen_not_listed.saturating_add(more);
         // What comes now belongs to another run of cargo.
         self.judged = self.runs.len();
     }
@@ -915,6 +979,12 @@ impl<'a> Parser<'a> {
         let start = self.at + 1;
         let binary = self.begin()?;
         let mut failed: Vec<&'a str> = Vec::new();
+        // Those that are told in a line with something else in it, and such a line without a name. A summary
+        // corrects both, so they only count if there is none.
+        let mut mixed: Vec<&'a str> = Vec::new();
+        let mut unnamed = None;
+        // The last test that began without a result in the same line.
+        let mut open = None;
         let mut slow = BTreeSet::new();
         let (mut passed, mut ignored) = (0, 0);
         // Where the last result ended, and whether something between the results may hide one.
@@ -935,7 +1005,8 @@ impl<'a> Parser<'a> {
             if matches!(line, "failures:" | "successes:") && !is_repeating {
                 sections = Some(at);
                 let is_complete = passed + ignored + failed.len() as u64 == tests;
-                is_repeating = !failed.is_empty() || (is_complete && line == "successes:");
+                let has_failure = !failed.is_empty() || !mixed.is_empty() || unnamed.is_some();
+                is_repeating = has_failure || (is_complete && line == "successes:");
                 continue;
             }
             let content = Line::of(line);
@@ -948,7 +1019,7 @@ impl<'a> Parser<'a> {
                 }
                 let from = sections.unwrap_or(start);
                 if !summary.is_ok
-                    && !(is_repeating && failed.is_empty())
+                    && !(is_repeating && failed.is_empty() && mixed.is_empty() && unnamed.is_none())
                     && let Some((names, ended)) = self.names(from, at, summary, &failed)
                 {
                     let list = at - 2 - names.len();
@@ -974,10 +1045,29 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if is_next {
+                failed.extend(mixed);
                 return Err(self.unfinished(&slow, &failed));
             }
             let mut is_result = true;
             if let Some((before, options)) = target {
+                // The process can also end right after a result.
+                match result_of(before).or_else(|| result_behind_noise(before)) {
+                    Some((name, "FAILED")) => mixed.push(name),
+                    Some((_, "ok")) => passed += 1,
+                    Some(_) => ignored += 1,
+                    None if may_tell_of_failure(before) => unnamed = Some(line),
+                    None => {}
+                }
+                if let Some(line) = unnamed {
+                    let reason = format!(
+                        "{} crashed, and before that a line tells of a failure without naming the test: {}",
+                        self.label(),
+                        shown(line)
+                    );
+                    return Err(self.problem(reason, &[failed, mixed].concat()));
+                }
+                let mut known: HashSet<&str> = failed.iter().copied().collect();
+                failed.extend(mixed.into_iter().filter(|name| known.insert(*name)));
                 let tail = progress(before);
                 if let Some((good, left_out)) = tail {
                     is_unsure |= has_noise;
@@ -985,13 +1075,18 @@ impl<'a> Parser<'a> {
                     results_end = at;
                 }
                 let noise = &self.lines[results_end..at];
-                let mut open = noise.iter().copied().chain([before]).filter_map(started);
-                let mut test = open.next();
+                let mut begun = noise.iter().copied().chain([before]).filter_map(started);
+                let begun_first = begun.next();
                 let is_text = !before.is_empty() && tail.is_none();
-                is_unsure |= !has_lines && test.is_none() && (has_noise || is_text);
+                is_unsure |= !has_lines && begun_first.is_none() && (has_noise || is_text);
                 // More than one line without a result: one of them got mixed with something else.
-                is_unsure |= open.next().is_some();
-                test = test.or_else(|| noise.iter().find_map(|line| overflowed(line)));
+                is_unsure |= begun.next().is_some();
+                // Rust names the thread if its stack is full. Else, only one test may have been able to run,
+                // because with several threads the name and the result of a test that ended are written one
+                // after the other, and another test can end the process in between.
+                let is_alone = tests == 1 || self.is_one_thread(at);
+                let test = noise.iter().find_map(|line| overflowed(line));
+                let test = test.or(begun_first.filter(|_| is_alone));
                 let seen = passed + ignored + failed.len() as u64;
                 let missing = tests.checked_sub(seen).filter(|_| !is_unsure);
                 // Without what is only the beginning of a line of libtest.
@@ -1026,14 +1121,33 @@ impl<'a> Parser<'a> {
                 self.judge(options)?;
                 self.at = next;
                 return Ok(());
-            } else if let Some((name, result)) = result_of(line) {
+            } else if let Some((name, result)) = result_of(line)
+                .filter(|_| is_clean(line))
+                .or_else(|| result_behind_noise(line))
+            {
                 slow.remove(name);
-                has_lines |= line.starts_with("test ");
+                open = None;
+                has_lines |= !line.ends_with(" --- FAILED");
+                // A dot of `-q` can be in what stands before it.
+                is_unsure |= !is_clean(line) && !has_lines;
                 match result {
                     "ok" => passed += 1,
                     "ignored" => ignored += 1,
-                    _ => failed.push(name),
+                    _ if is_clean(line) => failed.push(name),
+                    _ => mixed.push(name),
                 }
+            } else if let Some(name) = open.filter(|_| line == "FAILED") {
+                // With one thread, what the test wrote stands between its name and its result.
+                open = None;
+                mixed.push(name);
+            } else if open.is_some() && line == "ok" {
+                // It can also be a word of the test.
+                open = None;
+                passed += 1;
+                is_unsure = true;
+            } else if let Some(name) = started(line).filter(|_| line.ends_with("FAILED")) {
+                open = None;
+                mixed.push(name);
             } else if let Some((good, left_out)) = progress(line) {
                 (passed, ignored) = (passed + good, ignored + left_out);
             } else if let Some(name) = line
@@ -1044,6 +1158,10 @@ impl<'a> Parser<'a> {
             } else {
                 is_result = false;
                 has_noise |= !line.is_empty();
+                open = started(line).or(open);
+                if may_tell_of_failure(line) {
+                    unnamed.get_or_insert(line);
+                }
             }
             if is_result {
                 is_unsure |= has_noise;
@@ -1051,6 +1169,7 @@ impl<'a> Parser<'a> {
                 results_end = at + 1;
             }
         }
+        failed.extend(mixed);
         Err(self.unfinished(&slow, &failed))
     }
 
@@ -1261,7 +1380,8 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        report.crashed_not_listed += self.unseen_not_listed;
+        let more = report.crashed_not_listed;
+        report.crashed_not_listed = more.saturating_add(self.unseen_not_listed);
         if has_errors {
             // A crate is compiled once for itself and once for its tests. Cargo does both at the same time, in
             // any order.
@@ -1443,6 +1563,7 @@ impl<'a> Parts<'a> {
         let is_doctest = lines
             .first()
             .is_some_and(|line| line.starts_with("Test executable failed ("));
+        let reason = lines.first().copied().filter(|_| is_doctest);
         if is_doctest {
             lines = &lines[1..];
         }
@@ -1481,6 +1602,13 @@ impl<'a> Parts<'a> {
         }
         if parts.causes.is_empty() {
             parts.end_without_panic();
+        }
+        if let (Some(reason), true) = (reason, parts.causes.is_empty()) {
+            // Nothing else tells why, such as a signal.
+            parts.causes.push(Block {
+                message: vec![reason],
+                ..Block::default()
+            });
         }
         parts
     }

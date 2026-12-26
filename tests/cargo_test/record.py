@@ -59,7 +59,7 @@ CASES: list[tuple[str, str, str, dict[str, str]]] = [
     ("crash_one_thread", "crash", "--test a -- --test-threads=1", {}),
     ("crash_quiet", "crash", "-q --no-fail-fast", {}),
     ("noisy_crash", "noisy", "", {}),
-    ("noisy_crash_quiet", "noisy", "-q", {}),
+    ("noisy_crash_quiet", "noisy", "-q -- a_is_wrong b_aborts", {}),
     ("doctest_exit", "doors", "", {}),
     ("verbose_filter", "shop", "-v --test cart -- two_apples checkout-flow", {}),
     ("stack_overflow", "deep", "-- --test-threads=1", {}),

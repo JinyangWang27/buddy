@@ -1,32 +1,11 @@
    Compiling noisy v0.1.0 (/work/noisy)
-warning: unused import: `std::io::Write`
- --> src/lib.rs:1:5
-  |
-1 | use std::io::Write;
-  |     ^^^^^^^^^^^^^^
-  |
-  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
-
-warning: unused import: `std::thread::sleep`
- --> src/lib.rs:2:5
-  |
-2 | use std::thread::sleep;
-  |     ^^^^^^^^^^^^^^^^^^
-
-warning: unused import: `std::time::Duration`
- --> src/lib.rs:3:5
-  |
-3 | use std::time::Duration;
-  |     ^^^^^^^^^^^^^^^^^^^
-
-warning: `noisy` (lib) generated 3 warnings (run `cargo fix --lib -p noisy` to apply 3 suggestions)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
      Running unittests src/lib.rs (target/debug/build/noisy/e7d5435d56483670/out/noisy-e7d5435d56483670)
 
 running 4 tests
-test d_is_fine ... ok
-test c_is_fine ... ok
-noise test a_is_wrong ... FAILED
+test tests::c_is_fine ... ok
+test tests::d_is_fine ... ok
+noise test tests::a_is_wrong ... FAILED
 error: test failed, to rerun pass `--lib`
 
 Caused by:

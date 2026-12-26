@@ -1,8 +1,11 @@
 0 passed, 3 failed, 0 ignored in 1 test binary and the doctests of 1 crate
 In doctests of doors, rerun with --doc:
 FAILED src/lib.rs - slam (line 1)
+    Test executable failed (signal: 6 (SIGABRT)).
 FAILED src/lib.rs - slam (line 5)
+    Test executable failed (exit status: 3).
 FAILED src/lib.rs - slam (line 9)
+    Test executable failed (exit status: 3).
   output:
     on the way out
 Cargo stopped at the first binary that failed, so others may not have run

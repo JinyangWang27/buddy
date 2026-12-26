@@ -1,7 +1,7 @@
-2 passed, 0 failed, 0 ignored in 1 test binary, 1 crashed
+2 passed, 1 failed, 0 ignored in 1 test binary, 1 crashed
 In unittests src/lib.rs (noisy), rerun with --lib:
+FAILED tests::a_is_wrong
+    the binary crashed before it printed why
 CRASHED signal: 6, SIGABRT: process abort signal
-    2 tests without a result
-  last output:
-    noise test a_is_wrong ... FAILED
+    1 test without a result
 Cargo stopped at the first binary that failed, so others may not have run

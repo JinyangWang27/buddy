@@ -195,7 +195,7 @@ fn is_slow(line: &str) -> bool {
 }
 
 /// The path of a test, or `src/lib.rs - a::b (line 3)` for a doctest, and how it is run.
-fn is_name(name: &str) -> bool {
+pub fn is_name(name: &str) -> bool {
     let modes = [" - should panic", " - compile fail", " - compile"];
     let name = modes
         .iter()

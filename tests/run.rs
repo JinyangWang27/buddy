@@ -98,8 +98,14 @@ fn failing(tests: &[(&str, &str)]) -> String {
     )
 }
 
-const CASES: [(&str, i32); 34] = [
+const CASES: [(&str, i32); 40] = [
     ("pass", 0),
+    ("awkward", 0),
+    ("future_rust", 0),
+    ("noisy_crash", 1),
+    ("noisy_crash_quiet", 1),
+    ("doctest_exit", 1),
+    ("verbose_filter", 1),
     ("slow", 0),
     ("nothing_ran", 0),
     ("verbose_pass", 0),
@@ -608,6 +614,100 @@ fn a_binary_without_its_header_is_not_the_one_before() {
         // It wrote nothing, so only the options of cargo tell.
         let (code, ..) = text(format!("{header}{good}{failed}").as_bytes());
         assert_eq!(code, if options == "--test one" { 1 } else { 2 });
+    }
+}
+
+/// Without a summary, only the lines of the results tell what failed. Something can be mixed into them.
+#[test]
+fn a_failure_before_a_crash_is_never_left_out() {
+    let failed = "error: test failed, to rerun pass `--lib`\n";
+    let run = |results: &str| format!("\nrunning 9 tests\ntest x ... ok\n{results}");
+    let doctest = "src/lib.rs - A<'a,T>::x (line 3)";
+    for (results, name) in [
+        ("noise test a::b ... FAILED\n", "a::b"),
+        ("noisetest a ... FAILED\n", "a"),
+        ("test b ... noise test a ... FAILED\n", "a"),
+        ("test a ... noise FAILED\n", "a"),
+        ("test a ... \nnoise\nFAILED\n", "a"),
+        ("test a ... noise\nFAILED\n", "a"),
+        ("test a ... FAILED", "a"),
+        ("noise a --- FAILED\n", "a"),
+        (&format!("some noise {doctest} --- FAILED\n"), doctest),
+        (&format!("some noise test {doctest} ... FAILED\n"), doctest),
+    ] {
+        let (code, answer) = json(format!("{}{failed}", run(results)).as_bytes());
+        assert_eq!((code, &answer["failed"]), (1, &1.into()), "{results}");
+        assert_eq!(answer["failures"][0]["name"], name, "{results}");
+        // Cut off, it is named too.
+        let errors = refused(run(results).trim_end().as_bytes());
+        let is_whole = !results.ends_with("FAILED");
+        assert!(!is_whole || errors.contains(name), "{results}: {errors}");
+    }
+    for results in [
+        "noise FAILED\n",
+        "test ... FAILED?\n",
+        "noiseFAILED\n",
+        "test a ... FAILEDnoise\n",
+    ] {
+        let errors = refused(format!("{}{failed}", run(results)).as_bytes());
+        assert!(errors.contains("without naming the test: "), "{errors}");
+    }
+    // A summary corrects what stands in between.
+    let whole = failing(&[("a", "")]).replace("test a ...", "noise test a ...");
+    let (_, answer) = json(whole.as_bytes());
+    assert_eq!(answer["failures"][0]["name"], "a");
+}
+
+/// With several threads, the name can be that of a test that had just ended.
+#[test]
+fn the_test_that_ran_is_only_named_if_it_is_sure() {
+    let crash = |tests: usize, arguments: &str, between: &str| {
+        let input = format!(
+            "\nrunning {tests} tests\n{between}test a ... error: test failed, to rerun pass `--lib`\n\n\
+             Caused by:\n  process didn't exit successfully: `/work/x{arguments}` (signal: 6, SIGABRT: process abort signal)\n"
+        );
+        json(
+            input
+                .replace("running 1 tests", "running 1 test")
+                .as_bytes(),
+        )
+        .1["crashed"][0]["test"]
+            .clone()
+    };
+    assert_eq!(crash(9, "", ""), Value::Null);
+    assert_eq!(crash(9, " --test-threads=10", ""), Value::Null);
+    assert_eq!(crash(9, " --test-threads=1", ""), "a");
+    assert_eq!(crash(9, " x --test-threads 1 --nocapture", ""), "a");
+    assert_eq!(crash(1, "", ""), "a");
+    let full = "\nthread 'b' (7) has overflowed its stack\n";
+    assert_eq!(crash(9, "", full), "b");
+}
+
+#[test]
+fn every_target_that_cargo_counts_is_told() {
+    let (_, answer) = json(b"error: 3 targets failed:\n    `--lib`\n");
+    assert_eq!(answer["crashed"].as_array().unwrap().len(), 3);
+    let (code, answer) = json(b"error: 18446744073709551615 targets failed:\n");
+    assert_eq!((code, answer["crashed"].as_array().unwrap().len()), (1, 20));
+    assert_eq!(answer["crashed_not_listed"], u64::MAX - 20);
+    let (_, said, _) = text(b"error: 25 targets failed:\n");
+    assert!(said.contains(", 25 crashed\n"), "{said}");
+}
+
+#[test]
+fn a_binary_is_named_without_its_folder_hash_and_arguments() {
+    for command in [
+        "/work/out/cart-0123456789abcdef checkout-flow --exact",
+        "'/work/my out/cart-0123456789abcdef' 'a -b' c-d",
+        "\"C:\\my out\\cart-0123456789abcdef.exe\" checkout-flow",
+        "CARGO=/bin/cargo CARGO_PKG_AUTHORS='A B-c' /work/out/cart-0123456789abcdef x-y",
+    ] {
+        let input = format!(
+            "    Finished `test` profile\n     Running `{command}`\n{}error: test failed, to rerun pass `--test cart`\n",
+            failing(&[("a", "")])
+        );
+        let (_, answer) = json(input.as_bytes());
+        assert_eq!(answer["failures"][0]["binary"], "cart", "{command}");
     }
 }
 
