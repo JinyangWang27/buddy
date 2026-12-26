@@ -54,11 +54,10 @@ pub fn stop(child: &mut Child, is_apart: bool) {
         // Asked first, a program can remove its lock files.
         // One that is stopped only hears it when it goes on.
         for signal in [Signal::TERM, Signal::CONT] {
-            let _ = if is_apart {
-                kill_process_group(id, signal)
-            } else {
-                kill_process(id, signal)
-            };
+            // One that has not moved to its group yet is still alone.
+            if !is_apart || kill_process_group(id, signal).is_err() {
+                let _ = kill_process(id, signal);
+            }
         }
         let moment = Instant::now() + CLEAN_UP;
         while matches!(end_of(child), Ok(None)) && Instant::now() < moment {
@@ -146,12 +145,13 @@ mod joined {
         process::exit(1);
     }
 
-    /// Starts the program in a session of its own, which is also a group. Returns once it runs.
-    fn start(start: &Start) -> io::Result<(Child, PipeReader)> {
+    /// Starts `binary`, which is to move to a session of its own and to become the program. Returns it with its
+    /// output and with the pipe that closes once it has done so, or that says why it could not.
+    fn start(binary: &Path, start: &Start) -> io::Result<(Child, PipeReader, PipeReader)> {
         let (reader, writer) = io::pipe()?;
-        let (mut report, reporter) = io::pipe()?;
+        let (report, reporter) = io::pipe()?;
         // The command holds this process's ends of the pipes, which would never close. So it goes at the end of this.
-        let mut child = Command::new(env::current_exe()?)
+        let child = Command::new(binary)
             .arg0(APART)
             .arg(start.program)
             .args(start.arguments)
@@ -160,13 +160,7 @@ mod joined {
             .stdout(writer.try_clone()?)
             .stderr(writer)
             .spawn()?;
-        let mut reason = String::new();
-        let heard = report.read_to_string(&mut reason);
-        if heard.is_err() || !reason.is_empty() {
-            stop(&mut child, true);
-            return Err(heard.err().unwrap_or_else(|| io::Error::other(reason)));
-        }
-        Ok((child, reader))
+        Ok((child, reader, report))
     }
 
     pub struct Limits {
@@ -202,8 +196,56 @@ mod joined {
         limits: &Limits,
         asked: impl Fn() -> Option<i32>,
     ) -> io::Result<Joined> {
+        run_through(&env::current_exe()?, command, limits, asked)
+    }
+
+    /// The same with another binary in place of this one, for the tests.
+    fn run_through(
+        binary: &Path,
+        command: &Start,
+        limits: &Limits,
+        asked: impl Fn() -> Option<i32>,
+    ) -> io::Result<Joined> {
         let deadline = Instant::now() + limits.patience;
-        let (mut child, mut reader) = start(command)?;
+        let (mut child, mut reader, mut report) = start(binary, command)?;
+        let report = thread::Builder::new().spawn(move || {
+            let mut reason = String::new();
+            report.read_to_string(&mut reason).map(|_| reason)
+        });
+        let report = match report {
+            Ok(report) => report,
+            Err(e) => {
+                stop(&mut child, true);
+                return Err(e);
+            }
+        };
+        // This start can hang too, for example if the disk of the program does not answer.
+        while !report.is_finished() {
+            let outcome = match asked() {
+                Some(signal) => Outcome::Stopped(signal),
+                None if Instant::now() >= deadline => Outcome::TimedOut,
+                None => {
+                    thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
+            };
+            stop(&mut child, true);
+            return Ok(Joined {
+                outcome,
+                output: Vec::new(),
+                is_too_long: false,
+            });
+        }
+        let reason = report
+            .join()
+            .unwrap_or_else(|_| Err(io::Error::other("its report was lost")));
+        match reason {
+            Ok(reason) if reason.is_empty() => {}
+            reason => {
+                stop(&mut child, true);
+                return Err(reason.map_or_else(|e| e, io::Error::other));
+            }
+        }
         let heard = Arc::new(Mutex::new(Heard::default()));
         let shared = Arc::clone(&heard);
         let longest = usize::try_from(limits.longest).unwrap_or(usize::MAX);
@@ -265,5 +307,37 @@ mod joined {
             output: std::mem::take(&mut heard.output),
             is_too_long: heard.is_too_long,
         })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// `sleep` gets the path of the program as its time, and keeps the pipe for the report open.
+        #[test]
+        fn a_second_start_that_hangs_ends_at_the_limit_or_by_a_signal() {
+            let command = Start {
+                program: Path::new("30"),
+                arguments: &[],
+                folder: Path::new("/"),
+            };
+            let run = |patience: Duration, asked: &dyn Fn() -> Option<i32>| {
+                let limits = Limits {
+                    patience,
+                    longest: 100,
+                };
+                let start = Instant::now();
+                let joined = run_through(Path::new("/bin/sleep"), &command, &limits, asked);
+                // It heard the signal, or this would take two seconds more.
+                assert!(start.elapsed() < Duration::from_millis(1500));
+                joined.unwrap().outcome
+            };
+            let outcome = run(Duration::from_millis(200), &|| None);
+            assert!(matches!(outcome, Outcome::TimedOut));
+            let start = Instant::now();
+            let asked = || (start.elapsed() > Duration::from_millis(200)).then_some(15);
+            let outcome = run(Duration::from_secs(60), &asked);
+            assert!(matches!(outcome, Outcome::Stopped(15)));
+        }
     }
 }
