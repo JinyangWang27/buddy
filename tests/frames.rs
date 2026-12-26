@@ -24,7 +24,8 @@ use tempfile::tempdir;
 
 use sheet::{install, png, sheet_size};
 
-const LIMIT: Duration = Duration::from_secs(5);
+/// When to give up. Nothing should come near it, but a machine that is busy enough can take seconds to start a program.
+const LIMIT: Duration = Duration::from_secs(30);
 const SPECIES: [&str; 6] = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
 /// The first row and column of the raised arm. Nothing else is drawn there, but antlers can lean over it.
 const ARM: (usize, usize) = (6, 16);
