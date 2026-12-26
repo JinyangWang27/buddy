@@ -56,6 +56,9 @@ CASES: list[tuple[str, str, list[str], dict[str, str], str]] = [
     ("pass_xdist", "calm", ["-n", "2"], {}, NEWEST),
     ("pass_xdist_verbose", "calm", ["-n", "2", "-v"], {}, NEWEST),
     ("pass_xdist_quiet", "calm", ["-n", "2", "-q"], {}, NEWEST),
+    ("pass_last_failed", "calm", ["--lf"], {}, NEWEST),
+    # With an environment that uv makes for the project.
+    ("pass_uv", "managed", [], {}, "of the project"),
     ("late_exit_code", "late", [], {}, NEWEST),
     ("after_the_end", "noisy_exit", [], {}, NEWEST),
     ("all_skipped", "skipped", [], {}, NEWEST),
@@ -142,8 +145,11 @@ def record(names: list[str]) -> None:
             command = ["uv", "run", "--quiet", "--no-project", "--python", PYTHON, "--with", f"pytest=={version}"]
             if "-n" in arguments:
                 command += ["--with", f"pytest-xdist=={XDIST}"]
+            command += ["python", "-m", "pytest", *arguments]
+            if version == "of the project":
+                command = ["uv", "run", "--python", PYTHON, "pytest", *arguments]
             done = subprocess.run(
-                [*command, "python", "-m", "pytest", *arguments],
+                command,
                 check=False,
                 cwd=folder / project,
                 env=environment(more),

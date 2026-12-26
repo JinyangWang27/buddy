@@ -18,6 +18,8 @@ pub enum Doubt {
     Section(String),
     /// Numbers that contradict each other.
     Numbers(String),
+    /// No test has a result, although nothing went wrong.
+    Nothing,
     /// The lines end before the run does, or it begins somewhere in the middle.
     Unfinished,
 }
@@ -102,6 +104,12 @@ pub fn is_mark(line: &str) -> bool {
     {
         return true;
     }
+    if ["%] FAILED ", "%] ERROR ", "%] SUBFAILED"]
+        .iter()
+        .any(|bad| line.contains(bad))
+    {
+        return true;
+    }
     if let Some(rest) = line.strip_prefix("[gw")
         && let Some((_, rest)) = rest.split_once("] ")
     {
@@ -119,7 +127,9 @@ pub fn is_mark(line: &str) -> bool {
     // one that passed.
     let is_characters =
         |word: &str| !word.is_empty() && word.bytes().all(|b| b".FEsxXuyR,-".contains(&b));
-    !line.starts_with(' ') && is_characters(last) && last.contains(['F', 'E', 'u', 'R'])
+    // The first word is the file, and yet none has only such a name.
+    let is_bad = |word: &str| is_characters(word) && word.contains(['F', 'E', 'u', 'R']);
+    !line.starts_with(' ') && is_characters(last) && body.split(' ').any(is_bad)
 }
 
 /// The line without what pytest puts at its end about how far the run is, and that.
@@ -246,7 +256,7 @@ struct Seen {
     counts: BTreeMap<&'static str, u64>,
     subtests: u64,
     /// How far the run was after so many tests, as pytest wrote it.
-    progress: Vec<(u64, String)>,
+    progress: Vec<(u64, bool, String)>,
     /// Lines with results and without that.
     without_progress: usize,
 }
@@ -264,12 +274,22 @@ impl Seen {
         }
     }
 
-    fn line(&mut self, progress: Option<&str>) {
+    fn line(&mut self, is_subtest: bool, progress: Option<&str>) {
         match progress {
-            Some(progress) => self.progress.push((self.tests(), progress.to_owned())),
+            Some(progress) => self
+                .progress
+                .push((self.tests(), is_subtest, progress.to_owned())),
             None => self.without_progress += 1,
         }
     }
+}
+
+/// Whether this can name a test. Only its parameters can hold a space.
+fn is_id(text: &str) -> bool {
+    text.split_once("::").is_some_and(|(path, rest)| {
+        let name = rest.split('[').next().unwrap_or_default();
+        !path.is_empty() && !path.contains(' ') && !name.is_empty() && !name.contains(' ')
+    })
 }
 
 /// What a line of the tests is. Nothing else may stand between the head and the end of a run.
@@ -289,29 +309,30 @@ fn result_line(line: &str, seen: &mut Seen) -> bool {
         let known = word_of(word);
         if !worker.bytes().all(|b| b.is_ascii_digit())
             || (known.is_empty() && !is_subtest)
-            || !name.contains("::")
+            || !is_id(name.trim_end())
         {
             return false;
         }
         seen.add(known);
-        seen.line(Some(progress));
+        seen.line(is_subtest, Some(progress));
         return true;
     }
     if body.contains("::") {
         if let Some((name, word, _)) = good_result(body) {
-            if !name.contains("::") {
+            if !is_id(name) {
                 return false;
             }
             seen.add(word);
-            seen.line(progress);
+            seen.line(word.is_empty(), progress);
             return true;
         }
         // xdist says which test begins, with a space at the end.
-        return progress.is_none() && line.ends_with(' ') && !line.starts_with(' ');
+        return progress.is_none() && line.ends_with(' ') && is_id(body);
     }
     let (path, characters) = body.rsplit_once(' ').unwrap_or(("", body));
-    let is_path =
-        path.is_empty() || (path.contains('.') && !path.starts_with(' ') && !path.ends_with(' '));
+    // A file with a space in its path is not known, because results that a hole pushed together look like that.
+    let is_name = !path.bytes().all(|b| b".FEsxXuyR,-".contains(&b)) && !path.contains(' ');
+    let is_path = path.is_empty() || (is_name && path.contains('.'));
     if characters.is_empty() || !is_path || !characters.bytes().all(|b| b".sxX".contains(&b)) {
         return false;
     }
@@ -323,7 +344,7 @@ fn result_line(line: &str, seen: &mut Seen) -> bool {
             _ => "xpassed",
         });
     }
-    seen.line(progress);
+    seen.line(false, progress);
     true
 }
 
@@ -368,6 +389,34 @@ fn collected(line: &str) -> Option<Collected> {
     selected.is_none_or(|n| n == left).then_some(all)
 }
 
+/// What `--lf` and `--ff` say about the run before. Its words speak of failures, so only these are known.
+fn is_of_last_failed(line: &str) -> bool {
+    let Some(text) = line.strip_prefix("run-last-failure: ") else {
+        return false;
+    };
+    if text == "no previously failed tests, not deselecting items." {
+        return true;
+    }
+    let text = match text.split_once(" (skipped ") {
+        Some((text, files)) if is_counted(files, &[" file)", " files)"]) => text,
+        Some(_) => return false,
+        None => text,
+    };
+    is_counted(text, &[" known failures not in selected tests"])
+        || text.strip_prefix("rerun previous ").is_some_and(|text| {
+            let text = text.strip_suffix(" first").unwrap_or(text);
+            is_counted(text, &[" failure", " failures"])
+        })
+}
+
+/// Whether this is a number with one of these endings.
+fn is_counted(text: &str, endings: &[&str]) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    endings
+        .iter()
+        .any(|ending| text.strip_suffix(ending).is_some_and(is_number))
+}
+
 /// Lines that `uv run` writes before it starts the program.
 fn is_of_uv(line: &str) -> bool {
     let words = [
@@ -376,22 +425,28 @@ fn is_of_uv(line: &str) -> bool {
         "Prepared ",
         "Uninstalled ",
         "Audited ",
-        "Checked ",
     ];
     let is_count = words.iter().any(|word| {
-        line.strip_prefix(word).is_some_and(|rest| {
-            rest.starts_with(|c: char| c.is_ascii_digit())
-                && rest.contains(" package")
-                && rest.ends_with('s')
+        let parts = line
+            .strip_prefix(word)
+            .and_then(|rest| rest.split_once(" in "));
+        parts.is_some_and(|(count, time)| {
+            is_counted(count, &[" package", " packages"])
+                && time.ends_with('s')
+                && time
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || b".ms".contains(&b))
         })
     });
+    let is_version = |text: &str| text.bytes().all(|b| b.is_ascii_digit() || b == b'.');
     is_count
-        || line.starts_with("Using CPython ")
-        || line.starts_with("Creating virtual environment at: ")
-        || [" + ", " - ", " ~ "].iter().any(|start| {
-            line.strip_prefix(start)
-                .is_some_and(|rest| rest.contains("==") && !rest.contains(' '))
+        || line.strip_prefix("Using CPython ").is_some_and(|rest| {
+            is_version(
+                rest.split_once(" interpreter at: ")
+                    .map_or(rest, |(version, _)| version),
+            )
         })
+        || line.starts_with("Creating virtual environment at: ")
 }
 
 fn unknown(line: &str) -> Doubt {
@@ -443,16 +498,21 @@ fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
             }
             // A plugin or the project can say anything about itself here, but no results and no titles.
             let is_result = result_line(line, &mut Seen::default()) && !line.contains(": ");
-            if count > 40 || line.starts_with('=') || end_of_run(line).is_some() || is_result {
+            // Such a line can also be the rest of one that was cut in the middle.
+            let is_torn = line.contains("===")
+                || line.contains("::")
+                || line.contains(".py ")
+                || line.starts_with("collect")
+                || (count == 1 && !line.starts_with("platform "));
+            if count > 40 || is_torn || end_of_run(line).is_some() || is_result {
                 return Err(unknown(line));
             }
         }
         while lines
             .next_if(|line| {
-                ["run-last-failure: ", "stepwise: ", "scheduling tests via "]
-                    .iter()
-                    .any(|start| line.starts_with(start))
-                    || line.is_empty()
+                line.is_empty()
+                    || line.starts_with("scheduling tests via ")
+                    || is_of_last_failed(line)
             })
             .is_some()
         {}
@@ -498,12 +558,12 @@ fn only_known_lines(lines: &[&str]) -> Result<(), Doubt> {
                 if line.starts_with("-- Docs: https://docs.pytest.org/") {
                     break;
                 }
-                let is_place = line.contains("::")
-                    || line
-                        .split_once(": ")
-                        .is_some_and(|(_, rest)| rest.ends_with(" warnings"))
-                    || line.ends_with(".py")
-                    || line.contains(".py:");
+                let is_file = |text: &str| !text.contains(' ') && text.contains(".py");
+                let is_place = is_id(line)
+                    || is_file(line)
+                    || line.split_once(": ").is_some_and(|(file, rest)| {
+                        is_file(file) && is_counted(rest, &[" warnings"])
+                    });
                 if line.starts_with(['=', '-'])
                     || !(line.is_empty() || line.starts_with("  ") || is_place)
                 {
@@ -639,29 +699,37 @@ fn numbers(
             return wrong(format!("{} tests were deselected", all.deselected));
         }
     }
-    if tests + early == 0 {
-        return Err(Doubt::Unfinished);
+    // A file that skips itself is no test, and pytest ends with 5 then.
+    if tests == 0 {
+        return Err(Doubt::Nothing);
     }
     if !seen.progress.is_empty() && seen.without_progress > 0 {
         return wrong("some lines say how far the run was, and others do not".into());
     }
-    for (done, progress) in &seen.progress {
-        let is_right = match progress.split_once('/') {
-            Some((n, all)) => n.trim().parse() == Ok(*done) && all.trim().parse() == Ok(tests),
-            None => {
-                let percent = u128::from(*done) * 100 / u128::from(tests.max(1));
-                progress
-                    .trim()
-                    .strip_suffix('%')
-                    .and_then(|n| n.parse().ok())
-                    == Some(percent)
-            }
+    // A test counts from its first subtest on, and xdist runs several tests at once.
+    let mut before = 0;
+    for (done, is_subtest, progress) in &seen.progress {
+        let after = |done: u64| match progress.split_once('/') {
+            Some(_) => done,
+            None => u64::try_from(u128::from(done) * 100 / u128::from(tests)).unwrap_or(u64::MAX),
         };
+        let told = match progress.split_once('/') {
+            Some((told, all)) if all.trim().parse() == Ok(tests) => told,
+            Some(_) => return wrong(format!("[{progress}] does not fit {tests} tests")),
+            None => progress.trim_end_matches('%'),
+        };
+        let told: Option<u64> = told.trim().parse().ok();
+        let exact = after(done + u64::from(*is_subtest));
+        let is_right = told == Some(exact)
+            || (is_parallel
+                && seen.subtests > 0
+                && told.is_some_and(|told| told > exact && told >= before));
         if !is_right {
             return wrong(format!("[{progress}] does not fit {done} of {tests} tests"));
         }
+        before = told.unwrap_or(before);
     }
-    if let Some((done, _)) = seen.progress.last()
+    if let Some((done, ..)) = seen.progress.last()
         && *done != tests
     {
         return Err(Doubt::Unfinished);

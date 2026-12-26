@@ -211,7 +211,8 @@ impl Report {
         if let Some(pytest) = &self.pytest {
             let mut text = format!("{} passed, {} failed", self.passed, self.failed);
             if pytest.errors > 0 {
-                text += &format!(" ({} outside of a test)", pytest.errors);
+                let errors = usize::try_from(pytest.errors).unwrap_or(usize::MAX);
+                text += &format!(", {}", counted(errors, "error"));
             }
             text += &format!(", {} skipped", self.ignored);
             for (n, what) in [
@@ -542,7 +543,7 @@ impl Name {
 
 impl Name {
     /// The name, and when it failed if that was not in the test itself.
-    fn label(&self) -> String {
+    pub(super) fn label(&self) -> String {
         match &self.phase {
             Some(phase) => format!("{} ({phase})", self.name),
             None => self.name.clone(),

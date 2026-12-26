@@ -22,7 +22,7 @@ const WAY_OUT: &str = ". If only one pytest ran in the pipe, its exit code tells
 /// What pytest counts and cargo does not.
 #[derive(Debug, Default, PartialEq, serde::Serialize)]
 pub struct Counts {
-    /// Of those that failed, the errors before or after a test, or while its file was read.
+    /// Errors before or after a test, or while its file was read. They are not in `failed`.
     pub errors: u64,
     pub xfailed: u64,
     pub xpassed: u64,
@@ -231,7 +231,7 @@ fn report_of(end: &End, result: Outcome) -> Report {
         format: Format::Pytest,
         result,
         passed: end.passed,
-        failed: end.failed.saturating_add(end.errors),
+        failed: end.failed,
         ignored: end.skipped,
         filtered_out: end.deselected,
         pytest: Some(Counts {
@@ -300,6 +300,7 @@ fn problem_of(doubt: &Doubt) -> Problem {
             "nothing failed as far as it can tell, but the numbers do not fit each other, so something is missing or mixed in: {}",
             shown(what)
         ),
+        Doubt::Nothing => "no test ran, because whole files were skipped".to_owned(),
         Doubt::Unfinished => {
             "the results do not add up to a whole run, so the output was cut off or something is missing".to_owned()
         }
@@ -441,7 +442,7 @@ fn crashed(lines: &[&str], at: usize, before: &str, how: &str) -> Report {
         .take(IN_FULL + NAMED)
         .map(|id| name_of(id, None))
         .collect();
-    report.failures_not_listed = usize::try_from(report.failed)
+    report.failures_not_listed = usize::try_from(end.failed.saturating_add(end.errors))
         .unwrap_or(usize::MAX)
         .saturating_sub(known.len());
     report.more_failures = known;
