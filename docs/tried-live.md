@@ -74,6 +74,17 @@ Not tried there: closing it by hand, a restart of the Rex server, and how it loo
 | Called by an agent, third measurement on the same day, with the same versions | Works. In 5 of 5 runs with the same 15 failures, the answer of at most 8000 bytes arrived whole, and the agent saw [all 15](skills.md#whole-tasks). |
 | After a refusal, called by an agent | Not seen |
 
+## Recipes
+
+`buddy learn` and `buddy run` with a [recipe](skills.md#recipes-in-the-terminal) came after 0.1.0.
+
+| Where | State |
+| --- | --- |
+| A made-up crate with `cargo test` 1.100.1, on macOS | Works, with `buddy learn` in a terminal that a script drove. A failed and a good run, a changed byte, a second clone, a linked worktree and a folder that only claimed to be one. |
+| A person in a real terminal | Not tried |
+| Called by an agent | Not tried |
+| Linux | Not tried. The tests run there in CI. |
+
 ## Sync
 
 Two Macs synced by themselves through a private repository on GitHub. An event of one arrived on the other within a minute, without a command on either. How long it takes in general has not been measured.

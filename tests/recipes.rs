@@ -572,6 +572,14 @@ fn an_approval_that_arrives_from_elsewhere_has_no_effect() {
             "{shown}"
         );
     }
+    world.commit(&shop);
+    world.git(&shop, &["worktree", "add", "--quiet", "../tree"]);
+    let tree = World {
+        data: world.path.join("tree/data"),
+        path: world.path.clone(),
+        _dir: tempdir().unwrap(),
+    };
+    tree.refuses(&world.path.join("tree"), 3, "is inside this repository");
     symlink(shop.join("recipes.json"), other.data.join("recipes.json")).unwrap();
     other.refuses(&shop, 3, "is inside this repository");
 }
@@ -908,6 +916,23 @@ fn more_output_than_the_limit_is_no_answer_and_does_not_stop_the_program() {
         "{errors}"
     );
     assert!(shop.join("over").exists(), "it was not allowed to end");
+}
+
+/// Something that the program started can still write when the program itself has ended.
+#[test]
+fn what_is_written_shortly_after_the_end_still_counts() {
+    let world = World::new();
+    let shop = world.shop();
+    write_script(
+        &shop.join("tool"),
+        "#!/bin/sh\n/usr/bin/head -n 5 says\n(/bin/sleep 0.3; /usr/bin/tail -n +6 says) &\nexit 101\n",
+    );
+    world.says(&shop, &recorded("failures.txt"), 101);
+    world.learn(&shop);
+    assert_eq!(
+        world.run(&shop),
+        (1, recorded("failures.out"), String::new())
+    );
 }
 
 /// A build server that a build leaves behind goes on, and nobody waits for it.

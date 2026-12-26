@@ -12,6 +12,7 @@ What to do when something is wrong, and how to update or remove Buddy. Buddy has
 | `buddy connect claude`, `buddy connect codex` | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
 | `buddy sync status` | Whether sync is set up, when it last worked and why it failed |
 | `buddy strip status` | Whether strips are on, but not why one did not open |
+| `buddy skills` | Which recipes this repository has, and which of them were learned here |
 
 Everything Buddy knows is in its data directory:
 
@@ -185,6 +186,20 @@ A command that finds another one at work waits for up to five seconds. Then it c
 | `` `buddy sync restore` is replacing this device's log `` | That command |
 
 A hook can also say `panes.lock is busy`. You only see that if you run one by hand. [Its session](architecture.md#data-directory) keeps the pane it had.
+
+## A recipe does not run
+
+`buddy run` says why on stderr, and the [exit code](skills.md#what-a-run-does) tells it too.
+
+- **3, not learned here.** Run `buddy learn <name>` in a terminal, in this repository. Another clone, a repository that was moved, and another `BUDDY_HOME` each need it once.
+- **3, `recipes.json` is damaged or from a newer version.** Update Buddy if an older one runs here. Otherwise delete `recipes.json` in the [data directory](#see-what-buddy-knows). That forgets all recipes on this device, and you learn them again.
+- **4, another definition.** Somebody changed the file, or this worktree has another one. `buddy learn <name>` shows the old and the new one.
+- **5, `.git` names a repository that does not list this folder.** A worktree that was moved by hand is repaired with `git worktree repair`.
+- **6, the program is no longer where it was.** `buddy learn <name>` looks it up again.
+- **8, the time limit.** Raise `timeout_seconds` in the definition, which has to be learned again, or run the command itself to see what hangs.
+- **2, no answer.** Run the command of the definition yourself. The [skill says what it does not understand](skills.md#what-it-reads).
+
+If Buddy was killed with SIGKILL, the program it had started goes on until it ends by itself.
 
 ## The strip
 

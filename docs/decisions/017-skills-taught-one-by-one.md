@@ -2,7 +2,7 @@
 
 **Status** Accepted
 
-> The first skill is implemented, and the rest is not. It extends [decision 003](003-deterministic-runtime.md).
+> The first skill and [recipes of a repository in the terminal](../skills.md#recipes-in-the-terminal) are implemented, and the rest is not. It extends [decision 003](003-deterministic-runtime.md).
 
 A Buddy should do work for the main agent. The first aim was to save tokens. Since the measurement of 2026-12-26, the claim is [a short answer that an agent can trust](../skills.md#whole-tasks), and tokens are only reported. The user and the agent can both call a skill. Skills can be bundled, the user's own or a project's, but Buddy must not pick them up because they are there.
 
@@ -11,7 +11,7 @@ A Buddy should do work for the main agent. The first aim was to save tokens. Sin
 **The owner, on 2026-12-25:**
 
 - Skills of the user and of a project are Buddy's own recipes. Buddy does not read, list or learn the skills and commands of the host.
-- If the first skill saves nothing when it is measured, the stage with learning, sources and callers waits. It [was measured](../skills.md#whole-tasks) on 2026-12-26. [Another wording of this condition](../roadmap.md#decisions-still-open) is proposed and awaits the owner's word.
+- If the first skill saves nothing when it is measured, the stage with learning, sources and callers waits. It [was measured](../skills.md#whole-tasks) on 2026-12-26. After that, the owner decided on the same day that the stage starts, [in slices](../roadmap.md#the-slices-of-skills-where-you-work) that are each measured before the next.
 
 **On the owner's behalf on 2026-12-25, and the owner may overrule it:** everything else on this page, and the details in the specification. Three of them have [a cost worth knowing](#what-was-traded).
 
