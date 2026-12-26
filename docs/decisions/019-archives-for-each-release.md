@@ -53,7 +53,9 @@ There is no other secret than the token that GitHub gives each run, and none for
 2. **The owner merges it.** The workflow makes the tag and the release, and adds the archives.
 3. **Wait until the run of "Release" is green,** and see that the release has eight files besides the source.
 4. **Publish to crates.io** by hand from the tag, as before.
-5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release)** once it exists.
+5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
+
+**At the first release, 0.2.0 on 2026-12-26,** every job was green the first time, and the eight files were attached with the right sums. The way by hand, below, has not been needed or tried yet.
 
 ## If a release has no archives
 

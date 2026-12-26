@@ -38,13 +38,21 @@ It should print a bar that goes smoothly from orange to green. If you see steps,
 
 Choose one way. The command is `buddy` in each case.
 
+**With [Homebrew](https://brew.sh)**, on macOS or Linux, and without Rust:
+
+```sh
+brew install JinyangWang27/buddy/buddy
+```
+
+This was tried by hand on a Mac with Apple silicon, and CI does it on macOS and Linux with archives that it builds itself. On Linux, run `buddy connect` again after each `brew upgrade buddy`, because the hooks name the folder of one version.
+
 **With Rust** 1.97 or later. The [rustup](https://rustup.rs) installer brings it, and `rustup update` renews an older one. Rust also needs a C linker: on macOS `xcode-select --install`, on Debian and Ubuntu `sudo apt install build-essential`.
 
 ```sh
 cargo install buddy-cli
 ```
 
-**Without Rust.** These commands need `curl` and an administrator's password. They download the program into the current folder, check that it arrived whole, and copy it to `/usr/local/bin`. In the fish shell, start `sh` first.
+**By hand**, without Homebrew or Rust. These commands need `curl` and an administrator's password. They download the program into the current folder, check that it arrived whole, and copy it to `/usr/local/bin`. In the fish shell, start `sh` first.
 
 On macOS, with Apple silicon or Intel:
 
@@ -80,7 +88,7 @@ Afterwards you can delete what was downloaded. If you download with a browser in
 
 **With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall)**, if you have it: `cargo binstall buddy-cli` gets the same archive. Nobody has tried that yet either.
 
-*Check:* `buddy --version` prints `buddy` and the version. If the command is not found, add `~/.cargo/bin` (with Rust) or `/usr/local/bin` to your `PATH`. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
+*Check:* `buddy --version` prints `buddy` and the version. If the command is not found, add `~/.cargo/bin` (with Rust) or `/usr/local/bin` (by hand) to your `PATH`. For Homebrew, `brew doctor` says what is missing. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
 
 ### 2. Hatch your Buddy
 

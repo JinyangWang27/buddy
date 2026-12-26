@@ -253,7 +253,18 @@ claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-If you installed with `--git` or `--path`, or [without Rust](../README.md#install), update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again.
+With Homebrew, the first line is `brew upgrade buddy` instead. If you installed with `--git` or `--path`, or [by hand](../README.md#install), update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
+
+## Two installs
+
+If you installed Buddy with cargo and with Homebrew, or in any two ways, both stay, and an update renews only one.
+
+- **In your shell**, the one that comes first in the `PATH` runs. `which -a buddy` lists them in that order. That is `~/.cargo/bin/buddy` for cargo, usually `/opt/homebrew/bin/buddy` for Homebrew on a Mac with Apple silicon, and `/usr/local/bin/buddy` by hand.
+- **The hooks** run the one that you used for `buddy connect`, with its full path, whatever comes first in the `PATH`. `buddy connect claude` and `buddy connect codex` with the other one show the change and ask.
+- **The mod** takes the first one on the `PATH` of Claude Code, unless `/config` names another.
+- **Your Buddy is the same**, because all of them use the same [data directory](#see-what-buddy-knows).
+
+It is best to keep one: [remove the program](#remove-everything) in the way you do not want, only step 6 there, and then run `buddy connect` again for each agent.
 
 ## The level fell after an update
 
@@ -307,7 +318,7 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
    cargo uninstall buddy-cli
    ```
 
-   If you installed it without Rust, it is `sudo rm /usr/local/bin/buddy`.
+   With Homebrew, it is `brew uninstall buddy`, and then `brew untap JinyangWang27/buddy`. If you installed it by hand, it is `sudo rm /usr/local/bin/buddy`.
 
 Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude` or `hook codex`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
 

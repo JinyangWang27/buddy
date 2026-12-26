@@ -96,4 +96,14 @@ Two Macs synced by themselves through a private repository on GitHub. An event o
 
 On macOS, a person installed 0.1.0 from crates.io with `cargo install buddy-cli`, in place of an install from a checkout. Before that, `cargo install --git` and an upgrade from the package under its old name were done there too. On Linux, only CI has built it.
 
-**Nobody has tried by hand** the archives of a release, `cargo binstall` or a download with a browser. For the archives, [CI](decisions/019-archives-for-each-release.md#what-is-checked-before-the-archives-are-added) installs each on a fresh machine as the README says, and runs the first steps there.
+At the release of 0.2.0, on 2026-12-26:
+
+| What | State |
+| --- | --- |
+| The [release workflow](decisions/019-archives-for-each-release.md), on its first real run | Attached all eight files to the release, and their sums are right |
+| The archive for Apple silicon, fetched with `gh release download` | Ran on macOS without a question. It carried the attribute `com.apple.provenance`. |
+| `brew install JinyangWang27/buddy/buddy` and `brew test`, on a Mac with Apple silicon | Work |
+| The archives for Intel Macs and for Linux, and Homebrew on Linux | Not tried by hand |
+| A download with a browser, and `cargo binstall` | Not tried |
+
+[CI](decisions/019-archives-for-each-release.md#what-is-checked-before-the-archives-are-added) installs each of the four archives on a fresh machine as the README says, and runs the first steps there. It does the same with the formula, on macOS and Linux.
