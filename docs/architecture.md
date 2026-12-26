@@ -274,3 +274,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [016 — Honest XP](decisions/016-honest-xp.md)
 - [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md)
 - [018 — The owner of a log may replace its copy](decisions/018-an-owner-may-replace-the-copy.md)
+- [019 — Archives of the program for each release](decisions/019-archives-for-each-release.md)

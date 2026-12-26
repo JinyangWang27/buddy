@@ -1,6 +1,6 @@
 # 015 — Releases prepared by release-please
 
-**Status** Accepted
+**Status** Accepted. [Decision 019](019-archives-for-each-release.md) adds archives of the program to each release.
 
 Versions after 0.1.0 are not raised by hand. After each merge to `main`, [release-please](https://github.com/googleapis/release-please) opens or updates one pull request that raises the version in `Cargo.toml` and `Cargo.lock` and adds a section to the [changelog](../../CHANGELOG.md). Merging that pull request creates the tag and the release on GitHub. The workflow is [`release.yml`](../../.github/workflows/release.yml), its settings are `release-please-config.json`, and `.release-please-manifest.json` holds the last released version.
 
