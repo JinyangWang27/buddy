@@ -405,6 +405,29 @@ impl Store {
         Err(io::Error::new(e.kind(), text))
     }
 
+    /// Keeps a copy of this device's log that is about to disappear from the other side. Returns its path. No earlier
+    /// one is ever replaced, because it may hold the only trace of an event, unless it is the same. The caller holds
+    /// the lock from `lock_sync`.
+    pub fn save_copy(&self, copy: &[u8]) -> io::Result<PathBuf> {
+        let mut number = 1;
+        loop {
+            // Outside `events/`, where it would count as a log.
+            let path = self.home.join(format!("copy-before-keep-{number}.jsonl"));
+            match read_if_any(&path) {
+                Ok(None) => {
+                    let draft = path.with_extension("jsonl.new");
+                    replace_file(&path, &draft, copy, &Access::Private, true)?;
+                    return Ok(path);
+                }
+                Ok(Some(old)) if old == copy => return Ok(path),
+                // Something else is in this place.
+                Ok(Some(_)) => number += 1,
+                Err(_) if path.is_dir() => number += 1,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     /// Replaces this device's own log with `head` and what `keep` leaves of the log from before. `keep` gets
     /// that in pieces of whole lines, because events may be added all the time and none may get lost. The log
     /// from before is kept too, and its path is returned if there was one. `confirm` is asked right before

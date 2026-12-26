@@ -174,8 +174,20 @@ enum SyncAction {
     /// set up, the last attempt failed, this device's log was not sent or a fault here kept out another one.
     Status,
     /// Take back what the repository holds of this device's log and the log here lacks. What was recorded
-    /// here since then stays and follows it.
-    Restore,
+    /// here since then stays and follows it. Asks first if more than that differs, or if somebody else may have
+    /// written what the repository holds.
+    Restore {
+        /// Agree in advance.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Replace what the repository holds of this device's log with the log here. Shows how they differ and asks
+    /// first. What the repository held is saved on this device.
+    Keep {
+        /// Agree in advance.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Forget the repository. Logs that arrived stay, and the repository stays as it is.
     Off,
     /// What hooks and views start. Prints nothing.
@@ -217,11 +229,16 @@ fn device_name(name: Option<String>) -> io::Result<()> {
 
 fn sync(action: Option<SyncAction>) -> io::Result<()> {
     let store = Store::open()?;
+    let consent = |is_given| sync::Consent {
+        is_given,
+        ask: &stdio::confirm,
+    };
     match action {
         None => sync::run(&store),
         Some(SyncAction::Git { url }) => sync::use_git(&store, &url),
         Some(SyncAction::Status) => sync::status(&store).map(exit_unless),
-        Some(SyncAction::Restore) => sync::restore(&store),
+        Some(SyncAction::Restore { yes }) => sync::restore(&store, consent(yes)),
+        Some(SyncAction::Keep { yes }) => sync::keep(&store, consent(yes)),
         Some(SyncAction::Off) => sync::off(&store),
         Some(SyncAction::Background) => {
             sync::background(&store);
