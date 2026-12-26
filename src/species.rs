@@ -4,7 +4,7 @@ use clap::ValueEnum;
 
 type Rgb = [f32; 3];
 
-/// One species for each of the five elements.
+/// One species for each of the five elements, and a dragon that belongs to none of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, ValueEnum)]
 pub enum Species {
     /// Metal: a little bell with a golden ring
@@ -18,17 +18,20 @@ pub enum Species {
     Ember,
     /// Earth: a stone balancing smaller stones
     Pebble,
+    /// Beyond the five elements: a little Chinese dragon with antlers and a long tail
+    Dragon,
 }
 
 pub struct Look {
     /// What sits on the head and moves in the wind.
     pub top: [&'static str; 5],
-    /// Row 3 must be plain, breathing out hides it.
     pub body: [&'static str; 11],
     /// Lying down with closed eyes, with what sits on the head.
     pub nap: [&'static str; 10],
     /// Columns the top leans per row in full wind.
     pub sway: f32,
+    /// The row of the body that breathing out hides. It must be plain.
+    pub fold: usize,
     skin: Rgb,
     belly: Rgb,
     feet: Rgb,
@@ -71,6 +74,7 @@ impl Species {
             Self::Ripple => &RIPPLE,
             Self::Ember => &EMBER,
             Self::Pebble => &PEBBLE,
+            Self::Dragon => &DRAGON,
         }
     }
 }
@@ -109,6 +113,7 @@ const GLINT: Look = Look {
         "TTTTTTTTTTTTTTTT",
     ],
     sway: 0.3,
+    fold: 3,
     skin: [198.0, 208.0, 224.0],
     belly: [248.0, 252.0, 255.0],
     feet: [136.0, 148.0, 172.0],
@@ -150,6 +155,7 @@ const SPROUT: Look = Look {
         ".GGCCCCCCCCCCGG.",
     ],
     sway: 0.6,
+    fold: 3,
     skin: [142.0, 208.0, 128.0],
     belly: [234.0, 244.0, 204.0],
     feet: [104.0, 172.0, 98.0],
@@ -191,6 +197,7 @@ const RIPPLE: Look = Look {
         "DDDDDDDDDDDDDDDD",
     ],
     sway: 0.4,
+    fold: 3,
     skin: [122.0, 168.0, 246.0],
     belly: [214.0, 234.0, 255.0],
     feet: [84.0, 124.0, 214.0],
@@ -232,6 +239,7 @@ const EMBER: Look = Look {
         ".GGCCCCCCCCCCGG.",
     ],
     sway: 0.4,
+    fold: 3,
     skin: [240.0, 132.0, 78.0],
     belly: [255.0, 218.0, 150.0],
     feet: [186.0, 82.0, 56.0],
@@ -273,11 +281,55 @@ const PEBBLE: Look = Look {
         "GGGGGGGGGGGGGGGG",
     ],
     sway: 0.2,
+    fold: 3,
     skin: [178.0, 134.0, 100.0],
     belly: [226.0, 196.0, 160.0],
     feet: [128.0, 92.0, 70.0],
     top_main: [122.0, 116.0, 116.0],
     top_light: [196.0, 188.0, 180.0],
+};
+
+/// Its feet color is that of the mane and the tip of the tail, and the light one is the shade between its coils.
+const DRAGON: Look = Look {
+    top: [
+        "......T......T..",
+        "....T.T......T.T",
+        "....TTT......TTT",
+        "......TT....TT..",
+        "......GGGGGGGG..",
+    ],
+    body: [
+        "....DGGGGGGGGGGD",
+        "D..DDGooGGGGooGD",
+        "DD.DDGKKGGGGKKGD",
+        ".GG.DPPCLCCLCPPD",
+        "DGG.TTCCCKKCCCTT",
+        "GG.T..GCCCCCCG.T",
+        "GG.T.LGCCCCCGL.T",
+        "GGGGGGLGCCCCGLGG",
+        "LGGLGGGLLLLLLGLG",
+        ".GCCGCCGCCGCCGGG",
+        "..LLLLLLLLLLLLL.",
+    ],
+    nap: [
+        "................",
+        "................",
+        "................",
+        "...T.T...T.T....",
+        "...TTT...TTT....",
+        "D...TGGGGGGT....",
+        "DD.DGGGGGGGGGD..",
+        ".GGDKKKGGGKKKD..",
+        "GGTPPCLKKLCPPTGG",
+        "GGGCGGCGGCGGCGGG",
+    ],
+    sway: 0.28,
+    fold: 5,
+    skin: [70.0, 176.0, 132.0],
+    belly: [244.0, 232.0, 190.0],
+    feet: [214.0, 78.0, 52.0],
+    top_main: [214.0, 150.0, 34.0],
+    top_light: [34.0, 116.0, 92.0],
 };
 
 #[cfg(test)]
@@ -289,7 +341,7 @@ mod tests {
         let keys = Species::value_variants()
             .iter()
             .map(|species| species.key());
-        let expected = ["glint", "sprout", "ripple", "ember", "pebble"];
+        let expected = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
         assert!(keys.eq(expected));
         for key in expected {
             assert_eq!(Species::from_key(key).unwrap().key(), key);

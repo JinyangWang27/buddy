@@ -1051,9 +1051,9 @@ fn figure(px: f32, up: f32, t: f32, look: &Look, mood: Mood) -> Option<Rgb> {
         return look.color(key_at(row, px - lean)?, peeking);
     }
 
-    // Breathing out drops the plain forehead row and lets everything settle.
+    // Breathing out drops one plain row and lets everything above it settle.
     let mut row = 10 - up as usize;
-    if !breath_in && row <= 3 {
+    if !breath_in && row <= look.fold {
         row -= 1;
     }
     let key = key_at(look.body[row], px).unwrap_or(b'.');
@@ -1085,7 +1085,12 @@ fn turned(row: &str, px: f32, key: u8) -> u8 {
     let is_face = |key: &u8| matches!(key, b'o' | b'K' | b'P');
     match key_at(row, px - 2.0).filter(is_face) {
         Some(face) if key != b'.' => face,
-        _ if is_face(&key) => b'G',
+        // The face may lie on the belly color, as on a pale snout. Else it leaves skin behind.
+        _ if is_face(&key) => {
+            let mut beside = (1..4).filter_map(|n| key_at(row, px - n as f32));
+            let beside = beside.find(|key| !is_face(key));
+            beside.filter(|&key| key == b'C').unwrap_or(b'G')
+        }
         _ => key,
     }
 }

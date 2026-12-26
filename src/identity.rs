@@ -197,7 +197,7 @@ mod tests {
             with(|_, name, _| *name = "x".repeat(33)),
             with(|_, name, _| *name = "a\x1b[2Jb".into()),
             with(|_, name, _| *name = "a\u{9b}2Jb".into()),
-            with(|_, _, species| *species = "dragon".into()),
+            with(|_, _, species| *species = "unicorn".into()),
             with(|_, _, species| *species = "Ember".into()),
             with(|buddy, _, _| *buddy = "../../x".into()),
             with(|buddy, _, _| *buddy = buddy.to_uppercase()),

@@ -367,7 +367,7 @@ fn a_wrong_species_or_name_writes_nothing() {
     let parent = tempdir().unwrap();
     let home = parent.path().join("home");
     for args in [
-        &["hatch", "Momo", "--species", "dragon"][..],
+        &["hatch", "Momo", "--species", "unicorn"][..],
         &["hatch", ""],
         &["hatch", "  "],
         &["hatch", &"x".repeat(33)],
@@ -407,7 +407,7 @@ fn an_invalid_hatch_is_skipped_and_never_shown() {
         ("name", json!("")),
         ("name", json!("x".repeat(33))),
         ("name", json!(7)),
-        ("species", json!("dragon")),
+        ("species", json!("unicorn")),
         ("species", Value::Null),
         ("buddy", json!("../../etc")),
         ("at", json!(-1)),
