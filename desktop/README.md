@@ -34,7 +34,7 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | Action | What happens |
 | --- | --- |
 | A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. No sound and no notification. |
-| Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, and `some logs unread` if part of the logs cannot be read. |
+| Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
 | Drag | Moves the pet. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
 | Menu | The name, which pet is drawn and why, the data directory, the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
@@ -165,7 +165,7 @@ BUDDY_BIN="$PWD/../target/debug/buddy" cargo test -p buddy-desktop-core --locked
 npx -p typescript tsc -p .
 ```
 
-`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS and Linux, and the first three on Windows.
+`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows.
 
 On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the desktop. It moves the mouse and covers the screen for half a minute, so it runs only if `BUDDY_PET` names a pet that was built with `--release`. It has a data directory and settings of its own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
 

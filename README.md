@@ -208,7 +208,7 @@ In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` sh
 
 In Rex and cmux, the pet can open by itself in a small pane below a session, also beside Codex. `buddy strip on` turns that on. It never takes the focus, and closes after the last session there. Read more about [when it opens](docs/agent-integration.md#the-strip).
 
-**The strip is deprecated.** It still works, but gets no new features and will be removed in a later version, once the [desktop pet](desktop/README.md) that will take its place can be downloaded and installed. For now, you have to build that one from source, and it runs only on macOS and in Hyprland on Linux.
+**The strip is deprecated.** It still works, but gets no new features and will be removed in a later version, once the [desktop pet](desktop/README.md) that will take its place can be downloaded and installed. For now, you have to build that one from source, and it runs on macOS, in Hyprland on Linux, and on trial on Windows.
 
 ### On several devices
 

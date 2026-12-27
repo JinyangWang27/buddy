@@ -161,7 +161,7 @@ cmux can also ask for a password. Its command takes it from `CMUX_SOCKET_PASSWOR
 
 ## The strip
 
-**The strip is deprecated.** It works as described here, but gets no new features and will be removed in a later version. The [desktop pet](../desktop/README.md) will take its place: it shows the sessions of Claude Code and Codex alike, whatever terminal they run in. For now, you have to build it from source, and it runs only on macOS and in Hyprland on Linux. The strip stays until the desktop pet can be downloaded and installed.
+**The strip is deprecated.** It works as described here, but gets no new features and will be removed in a later version. The [desktop pet](../desktop/README.md) will take its place: it shows the sessions of Claude Code and Codex alike, whatever terminal they run in. For now, you have to build it from source, and it runs on macOS, in Hyprland on Linux, and on trial on Windows. The strip stays until the desktop pet can be downloaded and installed.
 
 `buddy watch` can open by itself in a small pane below an agent session, for agents that cannot draw a pet themselves, such as Codex. This works in Rex and in cmux. What a window is in Rex is a workspace in cmux: the panes one sees together. [Decision 009](decisions/009-strip-beside-sessions.md) explains the design.
 
