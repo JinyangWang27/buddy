@@ -124,7 +124,7 @@ Opening a bottle goes to the pane of its session if it runs on this device, in R
 | --- | --- |
 | Rex | Remote Control in the app's settings, which is off by default. Without it, the pane gets the focus in its session, but the app may keep showing another session. It also needs exactly one connected app, or `REX_CLIENT` to name one. |
 | cmux | Nothing if you jump from a terminal of cmux. From outside, its [Automation mode](#cmux-from-outside). |
-| tmux | `tmux` on the `PATH` of `buddy watch`, or of Claude Code for the mod, and a terminal attached to the same server. With several attached, tmux chooses one. |
+| tmux | `tmux` on the `PATH` of `buddy watch`, or of Claude Code for the mod, or where Homebrew or MacPorts put it, and a terminal attached to the same server. With several attached, tmux chooses one. |
 
 - The program inside which the agent runs counts, so a session in tmux inside Rex jumps in tmux. The Rex pane around it does not get the focus.
 - The terminal has five seconds. A jump that fails leaves the text.

@@ -9,15 +9,20 @@ use std::path::{Path, PathBuf};
 ///
 /// `known` must not come from a record, a log or another program, since it decides what runs.
 pub fn find(name: &str, known: Option<PathBuf>) -> PathBuf {
+    find_among(name, known)
+}
+
+/// The same with several known places, tried in their order. The first one that can be started counts.
+pub fn find_among(name: &str, known: impl IntoIterator<Item = PathBuf>) -> PathBuf {
     find_on(env::var_os("PATH").as_deref(), name, known)
 }
 
-fn find_on(path: Option<&OsStr>, name: &str, known: Option<PathBuf>) -> PathBuf {
+fn find_on(path: Option<&OsStr>, name: &str, known: impl IntoIterator<Item = PathBuf>) -> PathBuf {
     let is_there = path
         .is_some_and(|path| env::split_paths(path).any(|directory| can_run(&directory.join(name))));
-    known
-        .filter(|known| !is_there && can_run(known))
-        .unwrap_or_else(|| name.into())
+    // Without the command on the `PATH`, no known place is even looked at.
+    let known = (!is_there).then(|| known.into_iter().find(|known| can_run(known)));
+    known.flatten().unwrap_or_else(|| name.into())
 }
 
 /// The absolute path at which the command is on the `PATH` now. Folders that are not absolute do not count: what they
@@ -79,5 +84,30 @@ mod tests {
         set(&on_path, 0o755);
         assert_eq!(found(Some(&path)), bare);
         assert_eq!(find_on(None, "rex", None), bare);
+    }
+
+    #[test]
+    fn the_first_known_place_that_can_run_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let [first, second, third] =
+            ["a", "b", "c"].map(|folder| dir.path().join(folder).join("tmux"));
+        let set = |file: &Path, mode| {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+            fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let known = || [first.clone(), second.clone(), third.clone()];
+        let bare = Path::new("tmux");
+        assert_eq!(find_on(None, "tmux", known()), bare);
+        set(&third, 0o755);
+        assert_eq!(find_on(None, "tmux", known()), third);
+        set(&second, 0o755);
+        assert_eq!(find_on(None, "tmux", known()), second);
+        // One that cannot be started is passed over, also if it comes first.
+        set(&first, 0o644);
+        assert_eq!(find_on(None, "tmux", known()), second);
+        // On the `PATH`, the command runs from there.
+        let path = env::join_paths([dir.path().join("c")]).unwrap();
+        assert_eq!(find_on(Some(&path), "tmux", known()), bare);
     }
 }
