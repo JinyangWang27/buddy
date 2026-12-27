@@ -54,23 +54,48 @@ pub fn screens(monitors: &[Monitor], scale: f64) -> Vec<Screen> {
         .collect()
 }
 
+/// The screen a point is on, or the nearest one.
+fn nearest(monitors: &[Monitor], point: Point) -> Option<&Monitor> {
+    monitors
+        .iter()
+        .min_by(|a, b| place::beyond(&a.bounds, point).total_cmp(&place::beyond(&b.bounds, point)))
+}
+
 /// The spot after a drag that left the window at `window`, in physical pixels. The page drew with `drawn`, the scale
 /// of the screen that Windows takes the window to be on. That may be another one than the pet now stands on.
 pub fn dropped(window: Point, drawn: f64, layout: &Layout, monitors: &[Monitor]) -> Option<Spot> {
-    // Any scale tells the screen, since they all keep their places.
-    let window = points(window, drawn);
-    let near = place::dropped(window, layout, &screens(monitors, drawn))?;
-    let scale = scale_for(Some(&near), monitors);
-    // The pet keeps its foot where the user put it, and grows or shrinks around it.
     let foot = place::foot(layout);
-    let at = points(
-        ((window.0 + foot.0) * drawn, (window.1 + foot.1) * drawn),
-        scale,
-    );
-    place::dropped(
-        (at.0 - foot.0, at.1 - foot.1),
-        layout,
-        &screens(monitors, scale),
+    // The pet keeps its foot where the user put it, and grows or shrinks around it.
+    let at = (window.0 + foot.0 * drawn, window.1 + foot.1 * drawn);
+    let pet = layout.pet.map_or((0.0, 0.0), |pet| (pet.width, pet.height));
+    // Chosen once, in pixels: the screen that shows the middle of the pet as it was drawn.
+    let screen = nearest(monitors, (at.0, at.1 - pet.1 / 2.0 * drawn))?;
+    let screens = screens(std::slice::from_ref(screen), screen.scale);
+    place::spot_on(&screens[0], points(at, screen.scale), pet).into()
+}
+
+/// The top left of the window during a drag, in physical pixels. The cursor holds it at `grip`, in units of the page.
+///
+/// Windows gives a window the scale of the screen that shows most of it, and its size then changes, and with it what
+/// the screens show of it. Near the border of two scales, that could go back and forth all the time. So the middle of
+/// the window stays on the screen of the cursor until the cursor itself crosses the border.
+pub fn dragged(cursor: Point, grip: Point, size: Point, monitors: &[Monitor]) -> (i32, i32) {
+    let Some(screen) = nearest(monitors, cursor) else {
+        return (cursor.0.round() as i32, cursor.1.round() as i32);
+    };
+    let has_one_scale = monitors.iter().all(|other| other.scale == screen.scale);
+    let along = |cursor: f64, grip: f64, size: f64, start: f64, room: f64| {
+        let at = cursor - grip * screen.scale;
+        let half = size * screen.scale / 2.0;
+        // A pixel inside, so that not both show the same.
+        let middle = (at + half).clamp(start + 1.0, (start + room - 1.0).max(start + 1.0));
+        let at = if has_one_scale { at } else { middle - half };
+        at.round() as i32
+    };
+    let bounds = &screen.bounds;
+    (
+        along(cursor.0, grip.0, size.0, bounds.x, bounds.width),
+        along(cursor.1, grip.1, size.1, bounds.y, bounds.height),
     )
 }
 
@@ -159,7 +184,7 @@ mod tests {
     }
 
     /// The middle of the lower edge of the pet in physical pixels, as the browser draws it into this window.
-    fn drawn(window: (i32, i32, i32, i32), layout: &Layout, scale: f64) -> (i32, i32) {
+    fn drawn_at(window: (i32, i32, i32, i32), layout: &Layout, scale: f64) -> (i32, i32) {
         let foot = place::foot(layout);
         (
             window.0 + (foot.0 * scale).round() as i32,
@@ -202,7 +227,7 @@ mod tests {
             assert_eq!(now, scale, "{name}");
             let foot = place::foot(&bare);
             let was = (window.0 + foot.0 * by, window.1 + foot.1 * by);
-            let is = drawn(at, &bare, now);
+            let is = drawn_at(at, &bare, now);
             assert!(
                 (f64::from(is.1) - was.1).abs() <= 1.0,
                 "{name}: {is:?} {was:?}"
@@ -217,6 +242,99 @@ mod tests {
     }
 
     #[test]
+    fn a_pet_dropped_near_the_border_of_two_scales_stays_where_it_is() {
+        for below in [1.0, 1.25, 1.5, 2.0] {
+            for above in [1.0, 1.5, 2.0] {
+                let mut desk = desk();
+                desk[0].scale = below;
+                desk[2].scale = above;
+                for has_bubble in [false, true] {
+                    let layout = layout(has_bubble);
+                    let foot = place::foot(&layout);
+                    for y in -400..400 {
+                        let window = (1000.0, f64::from(y));
+                        for drawn in [below, above] {
+                            let spot = dropped(window, drawn, &layout, &desk).unwrap();
+                            // The page then opens the bubble where there is room.
+                            let bare = self::layout(false);
+                            let (at, scale) = put(Some(&spot), &bare, &desk);
+                            let is = drawn_at(at, &bare, scale);
+                            let was = (window.0 + foot.0 * drawn, window.1 + foot.1 * drawn);
+                            // As far as the screen it is on needs it, to show the pet and its badge as a whole.
+                            let most = (PET.1 + 14.0) * below.max(above);
+                            assert!((f64::from(is.0) - was.0).abs() <= 1.0);
+                            assert!(
+                                (f64::from(is.1) - was.1).abs() <= most,
+                                "{below} {above} {y}: {is:?} {was:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The scale that Windows gives a window: that of the screen that shows most of it.
+    fn scale_of(at: (i32, i32), size: Point, monitors: &[Monitor]) -> f64 {
+        let shown = |monitor: &Monitor| {
+            let along = |at: i32, size: f64, start: f64, room: f64| {
+                let at = f64::from(at);
+                ((at + size).min(start + room) - at.max(start)).max(0.0)
+            };
+            let bounds = &monitor.bounds;
+            along(at.0, size.0, bounds.x, bounds.width)
+                * along(at.1, size.1, bounds.y, bounds.height)
+        };
+        monitors
+            .iter()
+            .max_by(|a, b| shown(a).total_cmp(&shown(b)))
+            .unwrap()
+            .scale
+    }
+
+    #[test]
+    fn a_drag_across_a_border_changes_the_scale_once() {
+        let desk = desk();
+        let layout = layout(true);
+        let size = (layout.width, layout.height);
+        for (from, step, steps) in [
+            ((2500.0, 500.0), (1.0, 0.0), 800),
+            ((900.0, 400.0), (0.0, -1.0), 800),
+        ] {
+            for grip in [(30.0, 150.0), (144.0, 100.0), (260.0, 20.0)] {
+                let (mut scale, mut changes) = (1.5, 0);
+                for n in 0..steps {
+                    let by = f64::from(n);
+                    let cursor = (from.0 + step.0 * by, from.1 + step.1 * by);
+                    // A few readings at each place, as if the mouse is held still.
+                    for _ in 0..3 {
+                        let at = dragged(cursor, grip, size, &desk);
+                        let new = scale_of(at, (size.0 * scale, size.1 * scale), &desk);
+                        changes += u32::from(new != scale);
+                        scale = new;
+                    }
+                }
+                assert_eq!(changes, 1, "{from:?} {grip:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_cursor_holds_the_window_where_it_was_pressed() {
+        let desk = desk();
+        assert_eq!(
+            dragged((1000.0, 700.0), (74.0, 60.0), (148.0, 110.0), &desk),
+            (889, 610)
+        );
+        // With one scale, nothing holds it back at a border.
+        let one = [desk[0].clone()];
+        assert_eq!(
+            dragged((2870.0, 700.0), (10.0, 60.0), (148.0, 110.0), &one),
+            (2855, 610)
+        );
+    }
+
+    #[test]
     fn a_bubble_does_not_move_the_pet_at_any_scale() {
         for scale in [1.0, 1.25, 1.5, 1.75, 2.25] {
             let mut desk = desk();
@@ -227,7 +345,7 @@ mod tests {
                 let feet = [false, true].map(|has_bubble| {
                     let layout = layout(has_bubble);
                     let (at, scale) = put(Some(&spot), &layout, &desk);
-                    drawn(at, &layout, scale)
+                    drawn_at(at, &layout, scale)
                 });
                 assert_eq!(feet[0], feet[1], "{scale} {window:?}");
             }

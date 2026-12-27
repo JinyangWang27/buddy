@@ -59,7 +59,8 @@ fn follow_screens(app: &AppHandle) {
         let inner = shared.lock();
         !screens.all.is_empty() && screens != inner.screens
     };
-    if has_changed {
+    // Windows may have moved the window itself, also while a screen was away for less than the time between two looks.
+    if has_changed || platform::SHARES_PIXELS {
         desk::settle(app);
     }
 }
@@ -85,7 +86,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let cursor = desk::cursor(app, &window)?;
     let drag = shared.lock().dragging;
     if let Some(drag) = drag {
-        desk::drag_along(&window, drag, cursor);
+        desk::drag_along(app, &window, drag, cursor);
         return Some(DRAGGING);
     }
     let window_at = desk::position(&window)?;

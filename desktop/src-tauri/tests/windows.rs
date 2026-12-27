@@ -1,6 +1,7 @@
 //! The pet on a real desktop of Windows: its window, the mouse and the keyboard. It moves the mouse of whoever is
 //! there, and starts the pet with a data directory of its own, so it runs only if `BUDDY_PET` names a built pet and
-//! `BUDDY_BIN` a built `buddy`, as in the workflow. Without them it passes and says so.
+//! `BUDDY_BIN` a built `buddy`, as in the workflow. Without them it passes and says so. Its settings are of its own
+//! too. A pet that runs already has to be closed first, or it takes the place of this one.
 //!
 //! Windows makes up the mouse here with `SendInput`, which reaches windows as a real one does. There is one screen,
 //! and nobody sees whether it looks right: for that, pictures of the screen go to the folder `BUDDY_PICTURES`.
@@ -272,6 +273,7 @@ impl Pet {
         );
         let child = Command::new(pet)
             .env("BUDDY_HOME", home)
+            .env("BUDDY_DESKTOP_HOME", home.join("desktop"))
             .env("PATH", path.unwrap())
             // Without a console to lend, as from the Explorer.
             .creation_flags(DETACHED_PROCESS)
@@ -491,6 +493,9 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
         style & WS_EX_TOPMOST != 0 && style & WS_EX_NOACTIVATE != 0,
         "{style:x}"
     );
+    // No button in the taskbar, and not among the windows of Alt+Tab.
+    let is_tool = |style| style & WS_EX_TOOLWINDOW != 0 && style & WS_EX_APPWINDOW == 0;
+    assert!(is_tool(style), "{style:x}");
 
     // Where nothing is drawn, a click goes to the window behind.
     let clicks = work::clicks();
@@ -547,6 +552,10 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     until("the menu does not open", is_open);
     thread::sleep(Duration::from_millis(300));
     picture("4-menu");
+    // As the cursor goes onto it, it leaves the pet, which then lets the mouse through.
+    move_to((body.0 - 60, body.1 - 60));
+    thread::sleep(Duration::from_millis(600));
+    assert!(is_open());
     type_key(VK_ESCAPE);
     until("the menu does not close", || !is_open());
     until("the menu keeps the keyboard", work::is_in_front);
@@ -579,6 +588,7 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     );
     assert!(work::is_in_front());
     assert_eq!(work::clicks(), clicks + 1);
+    assert!(home.path().join("desktop/position.json").is_file());
 
     // The switch.
     let turn = |word| {
@@ -594,6 +604,7 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     turn("on");
     until("the pet does not come back", || pet.is_visible());
     assert!(work::is_in_front());
+    assert!(is_tool(pet.style()), "{:x}", pet.style());
     picture("6-back");
 
     // Nothing of this has shown a console, not even for a moment.

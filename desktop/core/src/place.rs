@@ -75,7 +75,7 @@ fn distance(a: Point, b: Point) -> f64 {
 }
 
 /// How far a point is from an area, 0 inside it.
-fn beyond(area: &Rect, (x, y): Point) -> f64 {
+pub(crate) fn beyond(area: &Rect, (x, y): Point) -> f64 {
     let dx = (area.x - x).max(x - (area.x + area.width)).max(0.0);
     let dy = (area.y - y).max(y - (area.y + area.height)).max(0.0);
     dx.hypot(dy)
@@ -142,12 +142,17 @@ pub fn dropped(window: Point, layout: &Layout, screens: &[Screen]) -> Option<Spo
     let pet = layout.pet.map_or((0.0, 0.0), |pet| (pet.width, pet.height));
     // The screen that shows the middle of the pet, not its feet, which may already be on the one below.
     let screen = nearest(screens, (at.0, at.1 - pet.1 / 2.0))?;
+    Some(spot_on(screen, at, pet))
+}
+
+/// The spot nearest to `at` for a pet of this size on this screen.
+pub(crate) fn spot_on(screen: &Screen, at: Point, pet: Point) -> Spot {
     let at = keep_on(&screen.work, at, pet);
-    Some(Spot {
+    Spot {
         screen: screen.name.clone(),
         screen_at: (screen.bounds.x, screen.bounds.y),
         at: (at.0 - screen.bounds.x, at.1 - screen.bounds.y),
-    })
+    }
 }
 
 /// The top left of the window, so that the pet stands at `stand`, in whole points, or the pixels of the pet would be

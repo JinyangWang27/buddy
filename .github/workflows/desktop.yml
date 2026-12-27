@@ -87,6 +87,9 @@ jobs:
           git checkout --quiet FETCH_HEAD
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update && rustup default stable
+      - name: Format
+        working-directory: desktop
+        run: cargo fmt --all -- --check
       # As a release would be: a debug build of the pet has a console.
       - name: Build buddy
         run: cargo build --release --locked

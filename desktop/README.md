@@ -89,15 +89,15 @@ Each run of [the workflow](../.github/workflows/desktop.yml) that touched the pe
 
 ### To try on Windows
 
-The workflow starts the pet on a real desktop of Windows Server, with one screen at 100 %, and moves the mouse there. So it has been seen that the pet shows above the window in front without taking the keyboard, that clicks go through where nothing is drawn, that the bubble opens above it, that a click opens a bottle, that a drag moves it and that the switch hides it. Nobody has tried it on a PC. What is open:
+Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. What it cannot tell:
 
-1. How it looks: no colored or black background, sharp pixels at 125 % and 150 %, and whether it flickers or jumps while a bubble opens or the cursor comes and goes.
+1. How it looks while it moves: whether it flickers or jumps while a bubble opens or the cursor comes and goes.
 2. A real mouse or touchpad: click, drag, and a click right after the cursor came in fast.
-3. Two screens with different scales: dragging from one to the other, pointing at it and clicking it on both, and unplugging the one it stands on.
-4. Alt+Tab, `Win+Tab` and a second virtual desktop. It should not be among the windows, and it should show on every desktop.
+3. Two screens with different scales, beside and above each other: dragging from one to the other, pointing at it and clicking it on both, and unplugging the one it stands on and plugging it in again. Windows may then give the screens other numbers, and the pet knows a screen by its number.
+4. `Win+Tab` and a second virtual desktop. It should not be among the windows, and it should show on every desktop.
 5. A video or a game in full screen. It probably shows above it.
-6. Whether any console window flashes, at the start, at a click and when the switch is changed in the menu.
-7. The menu: hide for an hour, size, open at login with a restart of Windows, and quit. No `buddy.exe` may be left after it.
+6. A drag while a program that runs as administrator is in front, such as the Task Manager.
+7. The menu in the notification area: hide for an hour, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
 
 ## To try on a Mac
 
@@ -128,7 +128,7 @@ npx -p typescript tsc -p .
 
 `BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, the first three on Windows, and those without the window on Linux.
 
-On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the desktop. It moves the mouse and covers the screen for half a minute, so it runs only if `BUDDY_PET` names a pet that was built with `--release`:
+On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the desktop. It moves the mouse and covers the screen for half a minute, so it runs only if `BUDDY_PET` names a pet that was built with `--release`. It has a data directory and settings of its own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
 
 ```sh
 cargo test -p buddy-desktop --test windows --locked

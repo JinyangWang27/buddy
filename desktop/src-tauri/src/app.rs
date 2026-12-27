@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::open::{self, Opener, Outcome};
-use buddy_desktop_core::place::{Sides, Spot};
+use buddy_desktop_core::place::{Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
@@ -30,6 +30,8 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 const HIDDEN: Duration = Duration::from_secs(3600);
 /// The argument of a start at login, which is none by the user.
 const AT_LOGIN: &str = "--at-login";
+/// Names another folder for `settings.json` and `position.json`.
+const FOLDER: &str = "BUDDY_DESKTOP_HOME";
 
 /// Everything the threads share, behind one lock.
 ///
@@ -349,10 +351,15 @@ fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shar
     }
 }
 
-/// The mouse moved with the button held on the pet. From now on `pointer` moves the window along, until the release.
+/// The mouse moved with the button held on the pet, since a press at `press` on the page. From now on `pointer` moves the window along, until the release.
 #[tauri::command]
-fn dragging(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>) {
-    let drag = desk::grab(&app, &window);
+fn dragging(
+    app: AppHandle,
+    window: WebviewWindow,
+    shared: tauri::State<'_, Arc<Shared>>,
+    press: Point,
+) {
+    let drag = desk::grab(&app, &window, press);
     shared.lock().dragging = drag;
     publish(&app);
 }
@@ -593,14 +600,20 @@ pub fn run() {
             // The page draws the pet anew for a screen with another scale.
             if let WindowEvent::ScaleFactorChanged { .. } = event {
                 publish(window.app_handle());
+                // Windows has sized the window anew, and may have moved it.
+                if platform::SHARES_PIXELS {
+                    on_main(window.app_handle(), desk::settle);
+                }
             }
         })
         .setup(|app| {
             platform::prepare(app);
-            let folder = app
-                .path()
-                .app_config_dir()
-                .unwrap_or_else(|_| env::temp_dir().join("buddy-desktop"));
+            // The variable keeps a test away from the settings of whoever runs it.
+            let folder = env::var_os(FOLDER).map(PathBuf::from).unwrap_or_else(|| {
+                app.path()
+                    .app_config_dir()
+                    .unwrap_or_else(|_| env::temp_dir().join("buddy-desktop"))
+            });
             let shared = Arc::new(Shared::new(
                 folder.join("settings.json"),
                 folder.join("position.json"),

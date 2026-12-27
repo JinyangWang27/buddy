@@ -12,7 +12,7 @@ use std::sync::Arc;
 use buddy_desktop_core::hit::{Layout, Rect};
 use buddy_desktop_core::pixels::{self, Monitor as InPixels};
 use buddy_desktop_core::place::{self, Point, Screen, Spot, points};
-use tauri::{AppHandle, LogicalPosition, Manager, Monitor, WebviewWindow};
+use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, WebviewWindow};
 
 use crate::app::{Inner, PET, Shared, publish};
 use crate::platform::{self, SHARES_PIXELS};
@@ -154,8 +154,15 @@ pub fn cursor(app: &AppHandle, window: &WebviewWindow) -> Option<Point> {
 
 /// Begins a drag. The app moves the window itself: the system's way needs the event of the press, which is over once
 /// the page has told that the mouse moves.
-pub fn grab(app: &AppHandle, window: &WebviewWindow) -> Option<Drag> {
-    let (cursor, start) = (cursor(app, window)?, position(window)?);
+///
+/// `press` is where the button was pressed on the page. The cursor has moved on since, so without it the pet would stay
+/// a little behind.
+pub fn grab(app: &AppHandle, window: &WebviewWindow, press: Point) -> Option<Drag> {
+    let start = position(window)?;
+    if SHARES_PIXELS {
+        return Some(Drag { start, grip: press });
+    }
+    let cursor = cursor(app, window)?;
     Some(Drag {
         start,
         grip: (cursor.0 - start.0, cursor.1 - start.1),
@@ -163,7 +170,20 @@ pub fn grab(app: &AppHandle, window: &WebviewWindow) -> Option<Drag> {
 }
 
 /// Moves the window along with the cursor.
-pub fn drag_along(window: &WebviewWindow, drag: Drag, cursor: Point) {
+pub fn drag_along(app: &AppHandle, window: &WebviewWindow, drag: Drag, cursor: Point) {
+    if SHARES_PIXELS {
+        let Ok(scale) = window.scale_factor() else {
+            return;
+        };
+        let layout = app.state::<Arc<Shared>>().lock().layout.clone();
+        let size = layout.map_or((1.0, 1.0), |layout| (layout.width, layout.height));
+        let cursor = (cursor.0 * scale, cursor.1 * scale);
+        let (x, y) = pixels::dragged(cursor, drag.grip, size, &read_pixels(window));
+        if window.outer_position().ok() != Some(PhysicalPosition::new(x, y)) {
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+        }
+        return;
+    }
     let at = (
         (cursor.0 - drag.grip.0).round(),
         (cursor.1 - drag.grip.1).round(),

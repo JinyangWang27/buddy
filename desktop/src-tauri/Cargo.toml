@@ -28,9 +28,9 @@ tauri-plugin-single-instance = "2"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
 
 [target.'cfg(windows)'.dependencies]
-# What Tauri does not offer: whether a button of the mouse is held, one call that moves and sizes a window, and which
-# window is in front. Tauri has it already.
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+# What Tauri does not offer: whether a button of the mouse is held, one call that moves and sizes a window, which
+# window is in front, and a style that lasts. Tauri has it already.
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # The pet is not for Linux, but its window is tried there without a Mac.
 [target.'cfg(target_os = "linux")'.dependencies]

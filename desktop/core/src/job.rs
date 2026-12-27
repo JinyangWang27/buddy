@@ -22,7 +22,7 @@ unsafe impl Sync for Job {}
 
 static JOB: OnceLock<Option<Job>> = OnceLock::new();
 
-/// Puts a child into the job. If that fails, it only ends later.
+/// Puts a child into the job. If that fails, or the app is killed right before it, the child only ends later.
 pub fn add(child: &Child) {
     if let Some(job) = JOB.get_or_init(create) {
         // SAFETY: both handles are open, the one of the child for as long as `child` lives.
