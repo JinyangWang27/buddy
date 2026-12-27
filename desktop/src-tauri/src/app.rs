@@ -14,8 +14,10 @@ use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::place::{Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
+use buddy_desktop_core::switch::{self, Switch};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::desk::Screens;
 use crate::{desk, pointer, supervisor, tray};
@@ -26,6 +28,8 @@ pub const PET: &str = "pet";
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// How long "Hide for an hour" hides.
 const HIDDEN: Duration = Duration::from_secs(3600);
+/// The argument of a start at login, which is none by the user.
+const AT_LOGIN: &str = "--at-login";
 
 /// Everything the threads share, behind one lock.
 ///
@@ -70,6 +74,12 @@ pub struct Inner {
     pub ignoring: Option<bool>,
     /// Hidden for an hour from the menu.
     pub hidden: bool,
+    /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
+    pub switch: Switch,
+    /// The user started the app, and is told if the pet is off.
+    asks_if_off: bool,
+    /// The question about it is open.
+    is_asking: bool,
     pub opener: Option<Opener>,
     pub last_click: Option<Instant>,
     /// The name from `buddy status`, until the stream sends it.
@@ -106,6 +116,9 @@ impl Shared {
                 hovering: false,
                 ignoring: None,
                 hidden: false,
+                switch: Switch::default(),
+                asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
+                is_asking: false,
                 opener: Some(Opener::default()),
                 last_click: None,
                 status_name: None,
@@ -250,7 +263,7 @@ fn publish_now(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     // First, so that a change from now on is sent again.
     shared.is_publishing.store(false, Ordering::Release);
-    let (pictures, view, name, begins) = {
+    let (pictures, view, name, begins, asks) = {
         let mut inner = shared.lock();
         let unsent = std::mem::take(&mut inner.unsent);
         let pictures: Vec<_> = unsent
@@ -274,7 +287,9 @@ fn publish_now(app: &AppHandle) {
         let has_something = inner.stream.is_live() || inner.stream.is_stale();
         let begins = has_something && !inner.has_begun;
         inner.has_begun |= has_something;
-        (pictures, view(&inner), name.filter(|_| is_new_name), begins)
+        let asks = begins && inner.asks_if_off && !inner.switch.is_on();
+        let name = name.filter(|_| is_new_name);
+        (pictures, view(&inner), name, begins, asks)
     };
     for picture in pictures {
         let _ = app.emit_to(PET, "picture", picture);
@@ -285,6 +300,9 @@ fn publish_now(app: &AppHandle) {
     }
     if begins {
         desk::settle(app);
+    }
+    if asks {
+        ask_to_turn_on(app);
     }
 }
 
@@ -396,6 +414,87 @@ pub fn say(app: &AppHandle, text: &str) {
     emit_outcome(app, note(text));
 }
 
+/// Tells the user something that they have to see also while the pet is not there.
+fn tell(app: &AppHandle, text: &str) {
+    let is_visible = app
+        .get_webview_window(PET)
+        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    if is_visible {
+        say(app, text);
+    } else {
+        app.dialog().message(text).title("Buddy").show(|_| {});
+    }
+}
+
+/// Runs `buddy desktop on` or `off`, only because the user asked for it. If it worked, it counts at once, also while
+/// no stream runs that would say so.
+pub fn turn(app: &AppHandle, on: bool) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let (buddy, env) = {
+            let shared = app.state::<Arc<Shared>>();
+            let inner = shared.lock();
+            (inner.buddy.clone(), inner.env.clone())
+        };
+        let turned = match buddy {
+            Some(buddy) => switch::turn(on, &buddy, &env),
+            None => Err("buddy is not installed, or cannot run.".into()),
+        };
+        on_main(&app, move |app| match turned {
+            Ok(()) => {
+                let is_turned_on = app.state::<Arc<Shared>>().lock().switch.set(on);
+                follow_switch(app, is_turned_on);
+            }
+            Err(why) => tell(app, &why),
+        });
+    });
+}
+
+/// Shows or hides the pet after the switch was heard of or changed. `is_turned_on` says that it was off before.
+pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
+    if is_turned_on {
+        // The user just asked for the pet, so it does not stay hidden for an hour either.
+        set_hidden(app, false);
+    } else {
+        desk::settle(app);
+    }
+    let switch = app.state::<Arc<Shared>>().lock().switch;
+    tray::show_switch(app, switch);
+}
+
+/// The user opened the app while it runs: shows the pet, or says why it does not show.
+fn opened(app: &AppHandle) {
+    let is_on = app.state::<Arc<Shared>>().lock().switch.is_on();
+    if is_on {
+        set_hidden(app, false);
+    } else {
+        ask_to_turn_on(app);
+    }
+}
+
+fn ask_to_turn_on(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    if std::mem::replace(&mut shared.lock().is_asking, true) {
+        return;
+    }
+    let handle = app.clone();
+    app.dialog()
+        .message(
+            "The desktop pet is turned off on this device, with buddy desktop off. Turn it on?",
+        )
+        .title("Buddy")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Turn on".into(),
+            "Leave it off".into(),
+        ))
+        .show(move |is_yes| {
+            handle.state::<Arc<Shared>>().lock().is_asking = false;
+            if is_yes {
+                turn(&handle, true);
+            }
+        });
+}
+
 /// The menu at the pointer, the same as that of the menu bar.
 #[tauri::command]
 fn menu(window: WebviewWindow, menus: tauri::State<'_, tray::Menus>) {
@@ -452,12 +551,15 @@ pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
 pub fn run() {
     let app = tauri::Builder::default()
         // A second start shows the pet that runs instead of a second one.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            on_main(app, |app| set_hidden(app, false));
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == AT_LOGIN) {
+                on_main(app, opened);
+            }
         }))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
+            Some(vec![AT_LOGIN]),
         ))
         .invoke_handler(tauri::generate_handler![
             ready, layout, hold, dragging, open, menu
@@ -492,7 +594,7 @@ pub fn run() {
     app.run(|app, event| match event {
         // The user opened the app while it runs. macOS then starts no second one.
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => set_hidden(app, false),
+        RunEvent::Reopen { .. } => opened(app),
         // `buddy frames` ends by itself when its parent is gone, but not on every system.
         RunEvent::Exit => app.state::<Arc<Shared>>().stop_child(),
         _ => {}

@@ -26,16 +26,20 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 ## The window
 
 - **Transparent parts let the mouse through.** The app reads the position of the cursor about 30 times a second and compares it with the pixels of the picture and the boxes of the bubble, the badge and the lines. This needs no permission, unlike a global hook of the mouse. While a button is held, also during a drag, the window keeps the mouse.
+- **What stays is the spot the pet stands on**, the middle of its lower edge, with its screen, and only a drag changes it. The window around it grows and shrinks with its texts, so its corner means nothing. Near an edge, the texts reach the other way, and the pet does not move. All of this is worked out in points, because on macOS Tauri multiplies positions with the scale of one screen or another.
 - **No new art.** The five moods of the stream, a badge with the number of sessions that wait, and the text of the bottles. A species is enlarged by whole factors, so that its pixels stay square at any scale.
 - **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI.
+- **Whether it shows is a switch of the CLI too**, `buddy desktop on` and `off`, which the stream reports. The app follows it and changes it only when asked.
 
 ## A stream that is quiet is not dead
 
-`buddy frames` writes only what changed. A pet of the user's own that naps holds one picture, and the state may stay the same for hours. So the pet never takes silence for a fault. A stream counts once its first picture and state have come, and stops counting when its process ends, its output closes, or a line breaks a rule: another version, a line over 512 KiB, a picture over 192×208 or pixels that do not fit it, more than 48 MiB of pictures, more than 200 bottles, or a picture shown before it was sent. Then the pet turns gray, shows no count and says why, and the stream starts again after one second, then twice as long each time, up to a minute. Each run starts with empty pictures, because their numbers only hold within one stream. A page that reloads gets everything again from the app.
+`buddy frames` writes only what changed. A pet of the user's own that naps holds one picture, and the state may stay the same for hours. So the pet never takes silence for a fault. A stream counts once its first picture and state have come, and stops counting when its process ends, its output closes, or a line breaks a rule: another version, a line over 512 KiB, a picture over 192×208 or pixels that do not fit it, more than 48 MiB of pictures, more than 200 bottles, or a picture shown before it was sent. Then the pet turns gray with its last picture, shows no count and says why, and the stream starts again after one second, then twice as long each time, up to a minute. Each run starts with empty pictures, because their numbers only hold within one stream. A page that reloads gets everything again from the app.
 
 ## Alternatives
 
 **A local HTTP server that the hooks post to** would make the pet react sooner. It was not chosen: it is a port, a service that has to run, and a second way for events to arrive, beside the logs.
+
+**Tauri's plugin for the state of windows** saves the position of the window. It was not chosen, because it saves the corner at whatever size the window has, so the pet moved a bit with each restart.
 
 **A sidecar `buddy` in the app bundle** would remove the search for the program. It was not chosen, for the two versions it could put on one data directory.
 
@@ -45,5 +49,7 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 
 - The CLI gained `buddy open --raise` and `data_directory` in `buddy status --json`, and looks for `tmux` at known places.
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory.
+- With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
+- Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
 - Windows and Linux are not supported yet. On Wayland a window cannot place itself or stay on top, and the cursor cannot be read.
 - There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.

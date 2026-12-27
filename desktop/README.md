@@ -34,23 +34,29 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. No sound and no notification. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
-| Drag | Moves the pet. It remembers where it stands, and goes to the bottom right of the main screen if that screen is gone. |
-| Menu | The name, which pet is drawn and why, the data directory, the size, hide for an hour, open at login, the settings, restart and quit. |
+| Drag | Moves the pet. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
+| Menu | The name, which pet is drawn and why, the data directory, the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
 
 Wherever nothing is drawn, the mouse goes through to the window behind.
 
 The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in the strip and `buddy watch`. The menu offers no other pet. With several pets of your own and none chosen, the menu says why it draws the species instead.
 
-If `buddy frames` ends, or sends something the app cannot read, the pet turns gray and says why, and the app starts it again after a second, then after twice as long each time, up to a minute. A pet that holds still is not a fault: the stream writes only what changes.
+Near an edge of the screen, the bubble and the line of text go to the side where there is room, and the pet stays where it is.
+
+If `buddy frames` ends, or sends something the app cannot read, the pet turns gray, says why when you point at it, and the app starts it again after a second, then after twice as long each time, up to a minute. A pet that holds still is not a fault: the stream writes only what changes.
+
+## On and off
+
+`buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. `Hide for an hour` is the app's own and leaves the switch alone. With a `buddy` from before `buddy desktop`, the item is gray and the pet always shows.
 
 ## Settings
 
-`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. Nothing in it goes into Buddy's data directory or syncs.
+`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. If the file cannot be read, the pet says so and never replaces it: what you change in the menu then lasts only until you quit. Where the pet stands is in `position.json` beside it. Nothing in them goes into Buddy's data directory or syncs.
 
 | Field | Meaning |
 | --- | --- |
 | `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `/opt/homebrew/bin` or `/usr/local/bin` |
-| `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from the login shell` in the menu fills it in. |
+| `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `size` | `small`, `medium` or `large`: 64, 96 or 128 points high |
 
@@ -64,14 +70,19 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 
 ## To try on a Mac
 
-None of this has been tried on a Mac yet. The window and the menu were only run on Linux under Xvfb.
+None of this has been tried on a Mac yet. The window and the menu were only run on Linux under Xvfb, with one screen. The rules for several screens and scales are tested without a window.
 
 1. In Chrome, with Rex behind it and Remote Control on: a session that starts to wait makes the pet wave within about half a second. A click brings Rex to the front with the right session, and the bottle is gone in `buddy watch` and in the mod.
 2. The same in cmux with Automation mode on and off, and in tmux inside Rex.
-3. Started from the Finder with `BUDDY_HOME` set in the shell: the menu shows the right data directory after `Read BUDDY_HOME from the login shell`.
-4. No colored background around the pet. A click on a transparent part goes to the window behind, also right after the cursor moved in fast, during a drag, and while dragging between two screens with different scaling.
-5. Whether the pet shows above an app in full screen, on its Space.
-6. After `kill` of `buddy frames`, the pet turns gray and comes back. After quitting, no `buddy frames` is left.
+3. Started from the Finder with `BUDDY_HOME` set only in `.zshrc`: the menu shows the right data directory after `Read BUDDY_HOME from your shell`.
+4. No colored background around the pet. A click on a transparent part goes to the window behind, also right after the cursor moved in fast.
+5. Whether a drag starts at all, also after a moment of holding still, and whether the pet then stays where it was dropped, after pointing at it and after a restart.
+6. With a second screen, best with another scale than the first: dragging from one to the other, pointing at the pet and clicking it on both, and unplugging the one it stands on.
+7. At each edge of the screen, the bubble opens on the side with room. Whether the pet jumps for a moment while a bubble opens or closes.
+8. Whether a click takes the keyboard focus from the app in front. Type in that app before and after a click for which nobody waits.
+9. Whether the pet shows above an app in full screen, on its Space. It probably does not.
+10. After `kill` of `buddy frames`, the pet turns gray and comes back. After quitting, no `buddy frames` is left.
+11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 
 Results go into [Tried live](../docs/tried-live.md).
 

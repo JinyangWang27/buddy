@@ -15,6 +15,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::switch::News;
 use crate::text;
 
 /// The version of the stream this app reads.
@@ -130,6 +131,8 @@ pub enum Message {
     Buddy(Option<String>),
     State(State),
     Level(Level),
+    /// Whether the pet may show on this device. `None` if the CLI cannot know.
+    Desktop(Option<bool>),
     /// A type this app does not know. A newer CLI may send it, and it is skipped.
     Other,
 }
@@ -167,6 +170,11 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             level_xp: fields.number("level_xp", "level")?,
             next_level_xp: fields.number("next_level_xp", "level")?,
             rose: fields.flag("rose", "level")?,
+        }),
+        "desktop" => Message::Desktop(match object.get("on") {
+            Some(Value::Null) => None,
+            Some(Value::Bool(on)) => Some(*on),
+            _ => return Err(Fault::Malformed("desktop")),
         }),
         _ => Message::Other,
     })
@@ -304,6 +312,8 @@ pub struct Change {
     /// A picture to send to the page before the view.
     pub picture: Option<u64>,
     pub view: bool,
+    /// Something about the switch of the desktop pet.
+    pub switch: Option<News>,
 }
 
 /// All that one run of `buddy frames` has sent. A new run starts with a new one: the numbers of pictures only count
@@ -322,6 +332,8 @@ pub struct Stream {
     pub name: Option<Option<String>>,
     pub level: Option<Level>,
     pub state: Option<State>,
+    /// Whether a `desktop` line has come.
+    knows_switch: bool,
 }
 
 impl Stream {
@@ -337,6 +349,7 @@ impl Stream {
             name: None,
             level: None,
             state: None,
+            knows_switch: false,
         }
     }
 
@@ -378,17 +391,17 @@ impl Stream {
             Err(fault) => {
                 self.end(fault);
                 Change {
-                    picture: None,
                     view: true,
+                    ..Change::default()
                 }
             }
         }
     }
 
     fn apply(&mut self, message: Message) -> Result<Change, Fault> {
-        let view = Change {
-            picture: None,
+        let mut view = Change {
             view: true,
+            ..Change::default()
         };
         match message {
             Message::Frame(image) => self.shown = Some(Shown::Frame(image)),
@@ -402,7 +415,7 @@ impl Stream {
                 self.pictures.insert(id, image);
                 return Ok(Change {
                     picture: Some(id),
-                    view: false,
+                    ..Change::default()
                 });
             }
             Message::Show(id) => {
@@ -411,9 +424,22 @@ impl Stream {
                 }
                 self.shown = Some(Shown::Picture(id));
             }
-            Message::Notice(text) => self.notice = Some(text),
+            // An empty one takes back the last.
+            Message::Notice(text) => self.notice = Some(text).filter(|text| !text.is_empty()),
             Message::Buddy(name) => self.name = Some(name),
-            Message::State(state) => self.state = Some(state),
+            Message::State(state) => {
+                if self.state.is_none() && !self.knows_switch {
+                    view.switch = Some(News::Missing);
+                }
+                self.state = Some(state);
+            }
+            Message::Desktop(on) => {
+                self.knows_switch = true;
+                return Ok(Change {
+                    switch: Some(on.map_or(News::Unknown, News::Set)),
+                    ..Change::default()
+                });
+            }
             Message::Level(level) => self.level = Some(level),
             Message::Other => return Ok(Change::default()),
         }
@@ -690,6 +716,44 @@ mod tests {
     }
 
     #[test]
+    fn the_switch_is_heard_before_the_first_state_or_is_missing() {
+        let desktop = |on: &str| format!(r#"{{"v":1,"type":"desktop","on":{on}}}"#);
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(frame().as_bytes());
+        let off = stream.take(desktop("false").as_bytes());
+        assert_eq!(off.switch, Some(News::Set(false)));
+        // It is not the end of the stream, which goes on as ever.
+        assert_eq!(stream.take(STATE.as_bytes()).switch, None);
+        assert!(stream.is_live());
+        let on = stream.take(desktop("true").as_bytes());
+        assert_eq!(on.switch, Some(News::Set(true)));
+
+        let mut stream = Stream::new(2, Instant::now());
+        let unknown = stream.take(desktop("null").as_bytes());
+        assert_eq!(unknown.switch, Some(News::Unknown));
+        assert_eq!(stream.take(STATE.as_bytes()).switch, None);
+
+        // An older buddy: only its first state tells.
+        let mut stream = Stream::new(3, Instant::now());
+        assert_eq!(stream.take(frame().as_bytes()).switch, None);
+        assert_eq!(stream.take(STATE.as_bytes()).switch, Some(News::Missing));
+        assert_eq!(stream.take(STATE.as_bytes()).switch, None);
+
+        for bad in [&desktop("1"), r#"{"v":1,"type":"desktop"}"#] {
+            assert_eq!(parse(bad.as_bytes()), Err(Fault::Malformed("desktop")));
+        }
+    }
+
+    #[test]
+    fn an_empty_notice_takes_back_the_last() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(br#"{"v":1,"type":"notice","text":"pet x not shown"}"#);
+        assert_eq!(stream.notice.as_deref(), Some("pet x not shown"));
+        assert!(stream.take(br#"{"v":1,"type":"notice","text":""}"#).view);
+        assert_eq!(stream.notice, None);
+    }
+
+    #[test]
     fn a_notice_alone_is_no_start_and_a_slow_start_ends_the_stream() {
         let start = Instant::now();
         let mut stream = Stream::new(1, start);
@@ -709,7 +773,7 @@ mod tests {
             change,
             Change {
                 picture: Some(0),
-                view: false
+                ..Change::default()
             }
         );
         assert!(stream.take(br#"{"v":1,"type":"show","picture":0}"#).view);

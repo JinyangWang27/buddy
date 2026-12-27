@@ -24,15 +24,24 @@ pub enum Found {
     Unknown,
 }
 
-/// Asks the shell as a terminal starts it: interactive, since many set their variables in `.zshrc`, which a login
-/// shell alone does not read. If that gives no answer, for example because `.zshrc` starts something else, a login
-/// shell is asked, whose word counts only if it finds one.
+/// Asks the shell as terminals start it: interactive, since many set their variables in `.zshrc`, which a login shell
+/// alone does not read. With and without login, since bash reads `.bashrc` only without. The first that finds one
+/// counts, and "not set" only if both said so. If one did not answer, for example because `.zshrc` starts something
+/// else, a login shell is asked too, whose "not set" proves nothing.
 pub fn ask(shell: &OsStr) -> Found {
-    match run(shell, &["-l", "-i", "-c"]) {
-        Found::Unknown => match run(shell, &["-l", "-c"]) {
-            Found::NotSet => Found::Unknown,
-            found => found,
-        },
+    let mut all_said_no = true;
+    for options in [&["-l", "-i", "-c"][..], &["-i", "-c"]] {
+        match run(shell, options) {
+            Found::NotSet => {}
+            Found::Unknown => all_said_no = false,
+            found => return found,
+        }
+    }
+    if all_said_no {
+        return Found::NotSet;
+    }
+    match run(shell, &["-l", "-c"]) {
+        Found::NotSet => Found::Unknown,
         found => found,
     }
 }
@@ -128,23 +137,42 @@ mod tests {
             fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
             ask(file.as_os_str())
         };
-        // Like zsh, which reads the file with the variable only if it is interactive.
-        let rc = r#"if [ "$2" = -i ]; then export BUDDY_HOME=/from/rc; shift; fi
-echo noise
-eval "$3""#;
-        assert_eq!(stand_in("zsh", rc), Found::Set("/from/rc".into()));
-        // Interactive, it becomes something else. Then the login shell is asked, but its "not set" proves nothing.
-        let other = r#"[ "$2" = -i ] && exit 1
+        // The options before `-c`, and what the shell is asked to run.
+        let start = r#"options=
+while [ "$1" != -c ]; do options="$options$1"; shift; done
 unset BUDDY_HOME
-eval "$3""#;
-        assert_eq!(stand_in("other", other), Found::Unknown);
-        let login = r#"[ "$2" = -i ] && exit 1
-export BUDDY_HOME=/from/profile
-eval "$3""#;
-        assert_eq!(stand_in("login", login), Found::Set("/from/profile".into()));
-        let none = r#"unset BUDDY_HOME
-eval "$4""#;
-        assert_eq!(stand_in("none", none), Found::NotSet);
+"#;
+        for (name, script, found) in [
+            // Reads `.zshrc` whenever it is interactive.
+            (
+                "zsh",
+                "case $options in *-i*) BUDDY_HOME=/from/rc ;; esac",
+                Found::Set("/from/rc".into()),
+            ),
+            // Reads `.bashrc` only without login.
+            (
+                "bash",
+                "[ $options = -i ] && BUDDY_HOME=/from/bashrc",
+                Found::Set("/from/bashrc".into()),
+            ),
+            ("none", ":", Found::NotSet),
+            // Interactive, it becomes something else. That it is not set for a login shell proves nothing then.
+            (
+                "other",
+                "case $options in *-i*) exit 1 ;; esac",
+                Found::Unknown,
+            ),
+            (
+                "login",
+                "case $options in *-i*) exit 1 ;; esac; BUDDY_HOME=/from/profile",
+                Found::Set("/from/profile".into()),
+            ),
+        ] {
+            let script = format!(
+                "{start}{script}\n[ -n \"$BUDDY_HOME\" ] && export BUDDY_HOME\necho noise\neval \"$2\""
+            );
+            assert_eq!(stand_in(name, &script), found, "{name}");
+        }
         assert_eq!(ask(OsStr::new("/no/such/shell")), Found::Unknown);
     }
 }

@@ -13,24 +13,19 @@ const LARGEST: u64 = 1024 * 1024;
 pub struct Finished {
     pub code: Option<i32>,
     pub stdout: Vec<u8>,
+    /// For a reason to show. Never read for anything else.
+    pub stderr: Vec<u8>,
 }
 
-/// Runs the command without input and waits for it, for `patience` at most. Its stderr is dropped.
+/// Runs the command without input and waits for it, for `patience` at most.
 pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()?;
-    let stdout = child.stdout.take();
-    // Read along, a full pipe would stop the command.
-    let reader = thread::spawn(move || {
-        let mut output = Vec::new();
-        if let Some(stdout) = stdout {
-            let _ = stdout.take(LARGEST).read_to_end(&mut output);
-        }
-        output
-    });
+    let stdout = child.stdout.take().map(read_along);
+    let stderr = child.stderr.take().map(read_along);
     let deadline = Instant::now() + patience;
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -47,10 +42,19 @@ pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
         return Err(io::Error::new(io::ErrorKind::TimedOut, "it took too long"));
     };
     // Something the command started may still hold the pipe. Its answer is complete once it ended.
-    let stdout = wait_briefly(reader);
     Ok(Finished {
         code: status.code(),
-        stdout,
+        stdout: stdout.map(wait_briefly).unwrap_or_default(),
+        stderr: stderr.map(wait_briefly).unwrap_or_default(),
+    })
+}
+
+/// Reads a pipe while the command runs. A full one would stop it.
+fn read_along(pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut output = Vec::new();
+        let _ = pipe.take(LARGEST).read_to_end(&mut output);
+        output
     })
 }
 
@@ -87,7 +91,8 @@ mod tests {
             finished,
             Finished {
                 code: Some(3),
-                stdout: b"hello\n".to_vec()
+                stdout: b"hello\n".to_vec(),
+                stderr: b"noise\n".to_vec(),
             }
         );
     }

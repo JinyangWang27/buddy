@@ -13,4 +13,5 @@ pub mod settings;
 pub mod shell;
 pub mod status;
 pub mod stream;
+pub mod switch;
 pub mod text;

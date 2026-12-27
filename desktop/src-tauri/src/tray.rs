@@ -8,6 +8,7 @@ use std::sync::Arc;
 use buddy_desktop_core::settings::Size;
 use buddy_desktop_core::shell::{self, Found};
 use buddy_desktop_core::status::Status;
+use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::text;
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -16,6 +17,10 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::app::{self, PET, Shared};
 
+/// The item of the switch, `buddy desktop on` and `off`.
+const ON: &str = "Show on this device";
+const OFF: &str = "Show on this device (turned off now)";
+
 /// The items that change, kept to change their text.
 pub struct Menus {
     pub menu: Menu<Wry>,
@@ -23,6 +28,7 @@ pub struct Menus {
     drawn: MenuItem<Wry>,
     why_not: MenuItem<Wry>,
     data: MenuItem<Wry>,
+    switch: CheckMenuItem<Wry>,
     hide: MenuItem<Wry>,
     sizes: [(Size, CheckMenuItem<Wry>); 3],
     autostart: CheckMenuItem<Wry>,
@@ -55,6 +61,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     ];
     let size_menu =
         Submenu::with_items(app, "Size", true, &[&sizes[0].1, &sizes[1].1, &sizes[2].1])?;
+    let switch = check("switch", ON, true)?;
     let hide = action("hide", "Hide for an hour")?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = check("autostart", "Open at login", is_enabled)?;
@@ -72,6 +79,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &data,
             &separator()?,
             &size_menu,
+            &switch,
             &hide,
             &autostart,
             &separator()?,
@@ -98,6 +106,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         drawn,
         why_not,
         data,
+        switch,
         hide,
         sizes,
         autostart,
@@ -111,6 +120,12 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "size-small" => set_size(app, Size::Small),
         "size-medium" => set_size(app, Size::Medium),
         "size-large" => set_size(app, Size::Large),
+        "switch" => {
+            let switch = shared.lock().switch;
+            // The click has already changed the mark. It follows once the command has worked.
+            show_switch(app, switch);
+            app::turn(app, !switch.is_on());
+        }
         "hide" => {
             let is_hidden = shared.lock().hidden;
             app::set_hidden(app, !is_hidden);
@@ -227,6 +242,15 @@ pub fn show_name(app: &AppHandle, name: &str) {
     }
     if let Some(window) = app.get_webview_window(PET) {
         let _ = window.set_title(name);
+    }
+}
+
+/// Shows how `buddy desktop` is set. With an older `buddy` there is nothing to change.
+pub fn show_switch(app: &AppHandle, switch: Switch) {
+    if let Some(menus) = app.try_state::<Menus>() {
+        let _ = menus.switch.set_checked(switch.is_on());
+        let _ = menus.switch.set_enabled(switch.is_there());
+        let _ = menus.switch.set_text(if switch.is_on() { ON } else { OFF });
     }
 }
 

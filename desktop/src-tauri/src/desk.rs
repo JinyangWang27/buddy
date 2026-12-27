@@ -101,7 +101,7 @@ fn is_wanted(inner: &Inner) -> bool {
         .layout
         .as_ref()
         .is_some_and(|layout| layout.pet.is_some() || inner.stream.image().is_none());
-    inner.has_begun && is_drawn && !inner.hidden
+    inner.has_begun && is_drawn && !inner.hidden && inner.switch.is_on()
 }
 
 /// Fits the window to what the page drew, puts it where the pet stands, and shows or hides it. While the pet is

@@ -19,7 +19,7 @@ use buddy_desktop_core::status::{self, Status};
 use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, read_line};
 use tauri::AppHandle;
 
-use crate::app::{Shared, on_main, publish, settings_error};
+use crate::app::{Shared, follow_switch, on_main, publish, settings_error};
 use crate::tray;
 
 /// How long `buddy status --json` may take.
@@ -146,22 +146,27 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     let mut became_live = false;
     loop {
         let read = read_line(&mut reader, &mut line, LONGEST_LINE);
-        let (has_news, is_over) = {
+        let (has_news, is_turned_on, is_over) = {
             let mut inner = shared.lock();
             match read {
                 Ok(Read::Line) => {
                     let change = inner.stream.take(&line);
                     inner.unsent.extend(change.picture);
                     became_live |= inner.stream.is_live();
-                    (change.view, inner.stream.is_stale())
+                    // With the line itself, so that no view shows a pet that is off.
+                    let is_turned_on = change.switch.map(|news| inner.switch.hear(news));
+                    (change.view, is_turned_on, inner.stream.is_stale())
                 }
                 Ok(Read::TooLong) => {
                     inner.stream.end(Fault::TooLong);
-                    (true, true)
+                    (true, None, true)
                 }
-                Ok(Read::End) | Err(_) => (false, true),
+                Ok(Read::End) | Err(_) => (false, None, true),
             }
         };
+        if let Some(is_turned_on) = is_turned_on {
+            on_main(app, move |app| follow_switch(app, is_turned_on));
+        }
         if has_news {
             publish(app);
         }
