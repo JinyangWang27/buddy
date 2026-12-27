@@ -4,7 +4,7 @@ Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `b
 
 ```mermaid
 flowchart LR
-    Host[Claude Code or Codex] -->|payload on stdin| Hook[buddy hook]
+    Host[Claude Code, Codex or Copilot CLI] -->|payload on stdin| Hook[buddy hook]
     Hook -->|append| Own[events/this-device.jsonl]
     Own --> Fold[Fold]
     Own -->|copy| Sync[buddy sync]
@@ -142,7 +142,7 @@ An append is a single write to a file opened in append mode, so lines from concu
 A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it.
 
 - `panes.lock` covers reading `panes.json`, a look at what this device's log has gained since the hook wrote its event, and replacing the file if the pane is another one. That takes a few milliseconds, and some ten on a slow machine. A hook whose pane is on record already takes the lock too, because an older hook may be about to replace the file. Hooks that run at once queue up for it.
-- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. So waiting ends after 1.2 seconds for Claude Code and 3.2 for Codex, below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
+- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. So waiting ends after 1.2 seconds for Claude Code and Copilot CLI and 3.2 for Codex, below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
 - A hook that gives up says so on stderr. The session then keeps the pane it had on record, if any, and gets no strip until its next event.
 - **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane and the strip to the hook that wrote that. It reads only what was added since its own event. If that holds anything of the session, it reads the whole log once, because a line that is there twice [counts where it came first](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). So a hook that had to wait cannot bring back an older pane. If it cannot tell, for example because the log cannot be read, it records no pane and says so on stderr.
 
@@ -156,6 +156,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | Sync with git | Tested in CI, also that a hook does not wait for it. A command that is given up ends, but not what it started, such as git's helper for https. That needs a job object. |
 | `buddy connect claude` | Tested in CI through Git Bash. Without Git for Windows, Claude Code uses PowerShell, where the entries fail. That needs entries without a shell. |
 | `buddy connect codex` | Refuses. It needs a command for the shell that Codex uses there. |
+| `buddy connect copilot` | Refuses. Nobody has tried it there. |
 | `buddy frames` | Tested in CI only that it starts and ends with its reader. It does not notice the end of its parent. |
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |

@@ -36,7 +36,7 @@ There is no other secret than the token that GitHub gives each run, and none for
 
 ## What is checked before the archives are added
 
-[`tests/first_steps.sh`](../../tests/first_steps.sh) takes the commands of the [install section](../../README.md#install) out of the README and runs them: each archive on a machine of its kind, on Linux in a bare Debian. Then it connects both agents in a home of its own, hatches a Buddy and plays one session to it. If a step does not work as written, nothing is added to the release. The package is installed in the same way, with the oldest Rust that the README allows.
+[`tests/first_steps.sh`](../../tests/first_steps.sh) takes the commands of the [install section](../../README.md#install) out of the README and runs them: each archive on a machine of its kind, on Linux in a bare Debian. Then it connects each agent in a home of its own, hatches a Buddy and plays one session to it. If a step does not work as written, nothing is added to the release. The package is installed in the same way, with the oldest Rust that the README allows.
 
 ## Consequences
 

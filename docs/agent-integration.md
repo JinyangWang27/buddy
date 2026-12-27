@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code and Codex, how the jump to a session works, and what the strip and the pet inside Claude Code do. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex and GitHub Copilot CLI, how the jump to a session works, and what the strip and the pet inside Claude Code do. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -83,11 +83,34 @@ With none or several in the folder, or with anything in doubt, no pane is record
 - By the source, a resumed session keeps its ID. A fork gets a new one and is another session.
 - The ChatGPT desktop app reviews and runs the same hooks, so its Codex sessions should appear too, without a pane or with [the wrong one](#the-pane-of-a-codex-session).
 
+## Connect Copilot CLI
+
+```sh
+buddy connect copilot
+```
+
+This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli), the program `copilot` in a terminal, and not for Copilot in an editor. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect copilot` removes the entries. What differs:
+
+- The file is `hooks/buddy.json` in `COPILOT_HOME`, or in `~/.copilot` if that is not set. It is Buddy's own, so nothing of yours is in it.
+- Copilot runs the hooks without asking you to trust them.
+- It does not work on Windows yet.
+
+Restart the sessions that are open. The reference has [what each event means](integration-reference.md#copilot-cli-hook) and [the entries to paste by hand](integration-reference.md#copilot-hooks-by-hand).
+
+### Known limits of Copilot CLI
+
+- **If you refuse a request or interrupt a turn,** the turn ends without a word to the hooks. The Buddy waves until your next prompt or the end of the session.
+- **With several requests open at once, the Buddy stops waving too early:** as soon as the first tool call has ended, although others still wait on the screen. Copilot runs tool calls side by side, so this can happen in an ordinary turn. If one of two subagents in the background waits, the session can even show as finished.
+- In autopilot, each step counts as a turn of its own.
+- A turn that ends with an error of the model fires no `Stop`, so the session looks busy until it goes stale.
+- After an approval, the Buddy waves until the tool has finished. If a subagent asked that another subagent had started, it waves until the first of the two goes on.
+- The tool calls of a subagent count as work of its session. If one works on in the background after the turn, the finished bottle goes away, and comes back when it is done.
+
 ## What is stored
 
 This is the full list. Everything is in the [data directory](architecture.md#data-directory). On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
-**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (`claude` or `codex`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch and a rename add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
+**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (`claude`, `codex` or `copilot`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch and a rename add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
 **Only on this device**
 

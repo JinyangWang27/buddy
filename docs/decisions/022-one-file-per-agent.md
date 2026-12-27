@@ -6,7 +6,7 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 
 ## Decision
 
-**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`, because Claude Code and Codex share that.
+**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`: Claude Code and Codex share one layout, Copilot CLI has another, and an adapter names which one it uses.
 
 | Part of an adapter | What it says |
 | --- | --- |
@@ -14,11 +14,15 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 | `read` | What a payload means: a session, a kind of event, a folder, or nothing. Each agent has a type of its own for the fields Buddy reads, so no format leaks into another. |
 | `tells_when_it_waits` | Whether the pet can wave for it. If not, `buddy connect` says so before it asks. |
 | `pane` | Whether the hook's own variables name the pane, or a search has to find it |
-| `settings` | The file with its hooks, the entries, whether Buddy can connect it on Windows, and what to tell the user before and after |
+| `settings` | The file with its hooks and how hooks are laid out in it, the entries, whether Buddy can connect it on Windows, and what to tell the user before and after |
 
 - **An enum and a struct, no trait and no plugins of Buddy.** Buddy supports a short list of agents, and each is compiled in. Leaving out a part of an adapter does not compile. A plugin system would have to load code of others, and nobody needs that.
 - **An ability that is missing is declared, not discovered.** An agent that cannot say that it waits may be connected all the same, but its user learns that at once and not after a missed question.
 - **Each agent has a recording of a real session** in [`tests/payloads/`](../../tests/payloads/README.md). The tests connect the agent, pass on only what the new entries ask for, and compare what lands in the log. If an agent changes its format, recording again shows it. A payload that was written by hand never stands among them.
+
+## The first one that was added
+
+GitHub Copilot CLI showed what a recording is for. Its documentation names the events. That the hooks of a subagent come with a session ID of their own, that a plan waits without a notification, and that Copilot also runs the hooks that a project has for Claude Code, was only seen in the real program. It needed two things outside of its own file: a second way to lay out hooks in `entries`, and in `Report` that a session may be one that nobody knows.
 
 ## An agent that takes a plugin instead of hooks
 

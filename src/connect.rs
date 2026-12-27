@@ -3,7 +3,7 @@
 
 use std::env;
 use std::io::{self, Write};
-use std::path::{self, PathBuf};
+use std::path::{self, Path, PathBuf};
 
 use clap::Args;
 use serde::Serialize;
@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::agent::{self, Adapter, Agent, Settings};
 use crate::config_file::ConfigFile;
-use crate::entries::{self, Change};
+use crate::entries::{self, Change, Layout};
 use crate::json::{self, Numbers};
 use crate::stdio;
 
@@ -51,13 +51,27 @@ pub fn connect(request: &Request) -> io::Result<()> {
         request,
         "Buddy is already connected. Nothing to change in",
         settings.reminder,
-        |file| entries::connect(file, name, settings.entries, &command),
+        |file| {
+            if file.is_empty() && is_file_of_hooks(request) {
+                file.insert("version".into(), 1.into());
+            }
+            entries::connect(file, name, settings.layout, settings.entries, &command)
+        },
     )
 }
 
+/// Whether it is a file for nothing but hooks as Copilot has them, which says its version. Copilot warns of a version
+/// in its `settings.json`, which can hold hooks too.
+fn is_file_of_hooks(request: &Request) -> bool {
+    let named = request.file.as_deref().and_then(Path::file_name);
+    let is_settings = named.is_some_and(|name| name.to_string_lossy().starts_with("settings."));
+    request.host.adapter().settings.layout == Layout::Flat && !is_settings
+}
+
 pub fn disconnect(request: &Request) -> io::Result<()> {
-    change(request, "Buddy has no entries in", None, |settings| {
-        entries::disconnect(settings, request.host.name())
+    let Adapter { name, settings, .. } = request.host.adapter();
+    change(request, "Buddy has no entries in", None, |file| {
+        entries::disconnect(file, name, settings.layout)
     })
 }
 
