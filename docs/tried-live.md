@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where a virtual machine with Linux is named. Nobody has tried Buddy on a Linux machine of their own yet, nor on Windows.
+What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
@@ -21,7 +21,7 @@ What was seen working in real programs, and what was not, up to version 0.2.0. W
 | cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. While a bell rang in another window three times a second, the jump ended at the right window or answered `failed`. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
 | Ghostty on Omarchy, 2026-12-27 | Its user reported from a real computer that a click on the desktop pet brought Ghostty back to the front. The version of Ghostty was not noted. |
-| Ghostty on Hyprland, not tried | Splits, windows under XWayland |
+| Ghostty on Hyprland, not tried | A Ghostty that is known to be 1.4, the right one of several windows and tabs on a real computer, splits, windows under XWayland |
 | tmux | Not tried |
 | `buddy open --raise` | Brought Rex in front of Chrome, from the [desktop pet](#the-pet-on-the-desktop). Still to try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 
@@ -132,7 +132,7 @@ Not seen or not tried there: the wave as it moves, several sessions that wait, c
 
 **On Omarchy**, on 2026-12-27, on a real computer, its user reported that only the pet shows, without a window around it. The [jump to Ghostty](#the-jump) was tried there just before, with a build in which the pet still was an ordinary window.
 
-Not tried on a real computer: how smooth a drag is, what it costs, the tray and suspend.
+Not reported from there: a click on the pet as it is now, the bubble, the menu, a drag, what it takes, the tray and suspend.
 
 ## Sync
 

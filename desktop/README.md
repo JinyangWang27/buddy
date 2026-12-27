@@ -145,15 +145,17 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 9. Whether the pet shows above an app in full screen, on its Space. It probably does not.
 10. After `kill` of `buddy frames`, the pet turns gray and comes back. After quitting, no `buddy frames` is left.
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
+12. How much the pet takes with every session idle.
 
 ## To try on Linux
 
-In Hyprland on a real computer. There, so far, it was only [seen to show](../docs/tried-live.md#the-pet-on-the-desktop) without a window around it:
+In Hyprland on a real computer. So far, the pet [showed there](../docs/tried-live.md#the-pet-on-the-desktop) without a window around it, and a click brought Ghostty back in an earlier build:
 
-1. Whether a drag follows the cursor closely, also from one monitor to another with a different scale.
-2. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.
-3. Whether your bar shows the icon, and whether its menu works there.
-4. Suspend and resume, and closing the lid with a second monitor.
+1. A click, the bubble and the menu, and whether the keyboard stays in the window you type in.
+2. Whether a drag follows the cursor closely, also from one monitor to another with a different scale.
+3. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.
+4. Whether your bar shows the icon, and whether its menu works there.
+5. Suspend and resume, and closing the lid with a second monitor.
 
 Results go into [Tried live](../docs/tried-live.md).
 
