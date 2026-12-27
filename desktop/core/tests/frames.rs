@@ -1,0 +1,109 @@
+//! Reads the stream of the real `buddy frames` and answers of the real `buddy open` and `buddy status`. Set
+//! `BUDDY_BIN` to a built `buddy`, as the workflow of the desktop pet does. Without it, these tests pass without
+//! running anything and say so.
+
+use std::env;
+use std::fs;
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use buddy_desktop_core::locate::child_env;
+use buddy_desktop_core::open::{Answer, Opener};
+use buddy_desktop_core::process;
+use buddy_desktop_core::status;
+use buddy_desktop_core::stream::{LONGEST_LINE, Read, Stream, read_line};
+
+fn buddy() -> Option<PathBuf> {
+    let found = env::var_os("BUDDY_BIN").map(PathBuf::from);
+    if found.is_none() {
+        eprintln!("BUDDY_BIN is not set, so the real buddy is not tried");
+    }
+    found
+}
+
+/// A data directory with one session that waits.
+fn home() -> tempfile::TempDir {
+    let home = tempfile::tempdir().unwrap();
+    let events = home.path().join("events");
+    fs::create_dir(&events).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let device = "00000000-0000-4000-8000-00000000000a";
+    fs::write(home.path().join("device-id"), device).unwrap();
+    let line = format!(
+        "{{\"v\":1,\"id\":\"00000000-0000-4000-8000-0000000000e1\",\"device\":\"{device}\",\"device_label\":\"desk\",\
+         \"at\":{now},\"host\":\"claude\",\"session\":\"s1\",\"project\":\"web\",\"kind\":\"needs_you\"}}\n"
+    );
+    fs::write(events.join(format!("{device}.jsonl")), line).unwrap();
+    home
+}
+
+fn command(buddy: &Path, home: &Path) -> Command {
+    let mut command = Command::new(buddy);
+    command
+        .env("HOME", home)
+        .envs(child_env(None, None, Some(home), None));
+    command
+}
+
+#[test]
+fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
+    let Some(buddy) = buddy() else { return };
+    let home = home();
+    let mut child = command(&buddy, home.path())
+        .arg("frames")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut stream = Stream::new(1, Instant::now());
+    let mut buffer = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !stream.is_live() && Instant::now() < deadline {
+        assert_eq!(
+            read_line(&mut reader, &mut buffer, LONGEST_LINE).unwrap(),
+            Read::Line
+        );
+        stream.take(&buffer);
+    }
+    assert!(stream.is_live(), "{:?}", stream.phase);
+    let image = stream.image().unwrap();
+    assert_eq!((image.width, image.height), (20, 16));
+    let state = stream.state.as_ref().unwrap();
+    assert_eq!(state.waiting, 1);
+    assert!(state.bottles[0].lines[0].contains("waiting for you"));
+    // Closing its output ends it, as when the app quits.
+    drop(reader);
+    let _ = child.kill();
+    child.wait().unwrap();
+}
+
+#[test]
+fn the_real_open_and_status_are_understood() {
+    let Some(buddy) = buddy() else { return };
+    let home = home();
+    let env = child_env(None, None, Some(home.path()), None);
+    // `HOME` keeps the person who runs the tests out.
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+    let answer = Opener::default().open(&buddy, &env).unwrap();
+    let Answer::Opened(shown) = answer else {
+        panic!("{answer:?}")
+    };
+    assert_eq!(shown.jump, "unknown");
+    assert!(shown.lines[0].contains("waiting for you"));
+
+    let mut status = command(&buddy, home.path());
+    status.args(["status", "--json"]);
+    let finished = process::run(status, Duration::from_secs(10)).unwrap();
+    let status = status::parse(&finished.stdout).unwrap();
+    // A `buddy` from before `data_directory` leaves it out.
+    if let Some(directory) = status.data_directory {
+        assert_eq!(directory, home.path());
+    }
+}

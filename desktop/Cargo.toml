@@ -1,0 +1,17 @@
+# The desktop pet. A workspace of its own, apart from the package of `buddy`, so that `cargo install buddy-cli`
+# and the checks of the CLI never build Tauri. `core` holds what can be tested without a window.
+[workspace]
+members = ["core", "src-tauri"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/JinyangWang27/buddy"
+publish = false
+
+[workspace.dependencies]
+base64 = "0.22.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"

@@ -1,0 +1,116 @@
+//! Reads the cursor about 30 times a second and lets the mouse through the window wherever nothing is drawn.
+//!
+//! This needs no permission: `cursor_position` reads where the cursor is, and no global hook sees its events.
+//! The window takes the mouse from a press until its release, also while it is dragged, so that a frame that changes
+//! under the cursor cannot let the rest of a drag fall through to the app behind.
+
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use buddy_desktop_core::hit::{self, DRAGGING, FAR};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::app::{PET, Shared, on_main};
+use crate::desk;
+
+/// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
+const SCREENS: Duration = Duration::from_secs(2);
+
+/// Each reading is done on the main thread, where the cursor, the window and its scale are of the same moment. The
+/// thread here only keeps the time, and never sends a second one before the first is done.
+pub fn start(app: AppHandle) {
+    thread::spawn(move || {
+        let mut wait = FAR;
+        let mut screens_at = Instant::now();
+        loop {
+            thread::sleep(wait);
+            let checks_screens = screens_at.elapsed() >= SCREENS;
+            if checks_screens {
+                screens_at = Instant::now();
+            }
+            let (answer, reading) = mpsc::channel();
+            on_main(&app, move |app| {
+                if checks_screens {
+                    follow_screens(app);
+                }
+                let _ = answer.send(look(app).unwrap_or(FAR));
+            });
+            let Ok(next) = reading.recv() else {
+                // The app quits.
+                break;
+            };
+            wait = next;
+        }
+    });
+}
+
+/// Puts the pet in its place again if a screen came, went or changed.
+fn follow_screens(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(PET) else {
+        return;
+    };
+    let screens = desk::read_screens(&window);
+    // None at all is a moment of change, or a closed lid. The pet stays where it is.
+    let has_changed = {
+        let shared = app.state::<Arc<Shared>>();
+        let inner = shared.lock();
+        !screens.all.is_empty() && screens != inner.screens
+    };
+    if has_changed {
+        desk::settle(app);
+    }
+}
+
+/// One reading. Returns how long to wait for the next.
+fn look(app: &AppHandle) -> Option<Duration> {
+    let window = app.get_webview_window(PET)?;
+    let shared = app.state::<Arc<Shared>>();
+    // The page does not hear every release: not one outside the window, and none that ends a drag.
+    if desk::is_button_held(&window) == Some(false) {
+        let drag = {
+            let mut inner = shared.lock();
+            inner.held = false;
+            inner.dragging.take()
+        };
+        if let Some(drag) = drag {
+            desk::drop_pet(app, drag);
+        }
+    }
+    if !window.is_visible().ok()? {
+        return None;
+    }
+    let cursor = desk::cursor(app)?;
+    let drag = shared.lock().dragging;
+    if let Some(drag) = drag {
+        desk::drag_along(&window, drag, cursor);
+        return Some(DRAGGING);
+    }
+    let window_at = desk::position(&window)?;
+    let (through, hover, wait) = {
+        let mut inner = shared.lock();
+        let point = (cursor.0 - window_at.0, cursor.1 - window_at.1);
+        let layout = inner.layout.as_ref()?;
+        let is_hit = hit::hits(layout, inner.stream.image(), point);
+        let wait = hit::interval(layout, point);
+        let through = hit::lets_through(inner.held, is_hit);
+        let has_changed = inner.ignoring != Some(through);
+        inner.ignoring = Some(through);
+        let has_moved = inner.hovering != is_hit;
+        inner.hovering = is_hit;
+        (
+            has_changed.then_some(through),
+            has_moved.then_some(is_hit),
+            // Often while a drag may begin.
+            if inner.held { hit::NEAR } else { wait },
+        )
+    };
+    if let Some(through) = through {
+        let _ = window.set_ignore_cursor_events(through);
+    }
+    if let Some(hover) = hover {
+        let _ = app.emit_to(PET, "hover", hover);
+    }
+    Some(wait)
+}

@@ -1,0 +1,196 @@
+//! Finds `buddy`, and the environment its processes get.
+//!
+//! An app started from the Finder or the Dock has only `/usr/bin:/bin:/usr/sbin:/sbin` on its `PATH`, and none of
+//! the variables the user's shell sets. The hooks run with the agent's environment, so the pet has to be told about
+//! a `BUDDY_HOME` or `REX_CLIENT` that differs, and both of its processes get the same environment, so that what is
+//! read and what is written is the same data directory.
+
+use std::env;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+
+/// Where `buddy` usually is, after the `PATH`: below the home for `cargo install`, then Homebrew on Apple silicon
+/// and on Intel.
+const BELOW_HOME: &str = ".cargo/bin/buddy";
+const PLACES: [&str; 2] = ["/opt/homebrew/bin/buddy", "/usr/local/bin/buddy"];
+/// Folders added to the end of the `PATH` of the pet's processes, so that `buddy` finds `tmux`, `git` and the
+/// commands of the terminals as it does in a shell.
+const FOLDERS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+
+/// Whether the file is one this user may start.
+pub fn can_run(file: &Path) -> bool {
+    let Ok(meta) = file.metadata() else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.is_file() && meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        meta.is_file()
+    }
+}
+
+/// The `buddy` to run: the one in the settings, else the first on the `PATH`, else one at a usual place. The setting
+/// counts only if it can run, so that a wrong one is not silently replaced by another `buddy`.
+pub fn find_buddy(
+    setting: Option<&Path>,
+    path: Option<&OsStr>,
+    home: Option<&Path>,
+) -> Result<PathBuf, Missing> {
+    if let Some(setting) = setting {
+        return if setting.is_absolute() && can_run(setting) {
+            Ok(setting.to_path_buf())
+        } else {
+            Err(Missing::Setting(setting.to_path_buf()))
+        };
+    }
+    let name = if cfg!(windows) { "buddy.exe" } else { "buddy" };
+    let on_path = path
+        .into_iter()
+        .flat_map(env::split_paths)
+        .filter(|folder| folder.is_absolute());
+    let below_home = home
+        .filter(|home| home.is_absolute())
+        .map(|home| home.join(BELOW_HOME));
+    on_path
+        .map(|folder| folder.join(name))
+        .chain(below_home)
+        .chain(PLACES.map(PathBuf::from))
+        .find(|file| can_run(file))
+        .ok_or(Missing::Nowhere)
+}
+
+/// Why there is no `buddy` to run.
+#[derive(Debug, PartialEq)]
+pub enum Missing {
+    /// The settings name one that is not there or cannot run.
+    Setting(PathBuf),
+    Nowhere,
+}
+
+impl std::fmt::Display for Missing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Setting(path) => write!(
+                f,
+                "the buddy in the settings cannot run: {}",
+                path.display()
+            ),
+            Self::Nowhere => write!(
+                f,
+                "buddy is not installed. Install it first, then restart the pet"
+            ),
+        }
+    }
+}
+
+/// The `PATH` of the pet's processes: the app's own, then the usual folders it lacks, then `~/.cargo/bin`.
+pub fn child_path(path: Option<&OsStr>, home: Option<&Path>) -> OsString {
+    let mut folders: Vec<PathBuf> = path.into_iter().flat_map(env::split_paths).collect();
+    let cargo = home
+        .filter(|home| home.is_absolute())
+        .map(|home| home.join(".cargo/bin"));
+    for folder in FOLDERS.map(PathBuf::from).into_iter().chain(cargo) {
+        if !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    // A folder with the separator in its name cannot be on a `PATH`, and is left out rather than lose the rest.
+    folders.retain(|folder| env::join_paths([folder]).is_ok());
+    env::join_paths(folders).unwrap_or_default()
+}
+
+/// The variables the pet's processes get beside what they inherit. A setting that is set replaces an inherited
+/// value, and one that is not set leaves it as it is.
+pub fn child_env(
+    path: Option<&OsStr>,
+    home: Option<&Path>,
+    buddy_home: Option<&Path>,
+    rex_client: Option<&str>,
+) -> Vec<(OsString, OsString)> {
+    let mut vars = vec![("PATH".into(), child_path(path, home))];
+    if let Some(buddy_home) = buddy_home.filter(|dir| !dir.as_os_str().is_empty()) {
+        vars.push(("BUDDY_HOME".into(), buddy_home.into()));
+    }
+    if let Some(client) = rex_client.filter(|client| !client.is_empty()) {
+        vars.push(("REX_CLIENT".into(), client.into()));
+    }
+    vars
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    fn put(file: &Path, mode: u32) {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
+        fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[test]
+    fn buddy_is_found_by_the_setting_then_the_path_then_below_the_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let (on_path, below_home) = (dir.path().join("bin/buddy"), home.join(BELOW_HOME));
+        let path = env::join_paths([dir.path().join("empty"), dir.path().join("bin")]).unwrap();
+        let find = |setting: Option<&Path>| find_buddy(setting, Some(&path), Some(&home));
+
+        put(&below_home, 0o755);
+        assert_eq!(find(None), Ok(below_home.clone()));
+        put(&on_path, 0o644);
+        assert_eq!(find(None), Ok(below_home.clone()));
+        put(&on_path, 0o755);
+        assert_eq!(find(None), Ok(on_path.clone()));
+        assert_eq!(find(Some(&below_home)), Ok(below_home.clone()));
+        // A setting that is wrong is said to be, not replaced.
+        let gone = dir.path().join("gone/buddy");
+        assert_eq!(find(Some(&gone)), Err(Missing::Setting(gone.clone())));
+        assert_eq!(
+            find(Some(Path::new("buddy"))),
+            Err(Missing::Setting("buddy".into()))
+        );
+        // A relative folder on the `PATH` and a relative home count for nothing.
+        let relative = env::join_paths(["bin"]).unwrap();
+        let found = find_buddy(None, Some(&relative), Some(Path::new("home")));
+        assert!(found.is_err() || PLACES.iter().any(|place| found == Ok(PathBuf::from(place))));
+    }
+
+    #[test]
+    fn the_processes_get_the_usual_folders_and_the_settings() {
+        let home = Path::new("/Users/pat");
+        let path = OsString::from("/usr/bin:/bin:/usr/local/bin");
+        assert_eq!(
+            child_path(Some(&path), Some(home)),
+            OsString::from("/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:/Users/pat/.cargo/bin")
+        );
+        assert_eq!(
+            child_path(None, None),
+            OsString::from("/opt/homebrew/bin:/usr/local/bin")
+        );
+
+        let vars = child_env(
+            Some(&path),
+            Some(home),
+            Some(Path::new("/data/buddy")),
+            Some("studio"),
+        );
+        let names: Vec<_> = vars
+            .iter()
+            .map(|(name, _)| name.to_str().unwrap())
+            .collect();
+        assert_eq!(names, ["PATH", "BUDDY_HOME", "REX_CLIENT"]);
+        assert_eq!(vars[1].1, "/data/buddy");
+        // Settings that are empty leave what is inherited alone.
+        assert_eq!(
+            child_env(None, None, Some(Path::new("")), Some("")).len(),
+            1
+        );
+    }
+}

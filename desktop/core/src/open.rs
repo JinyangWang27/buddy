@@ -1,0 +1,270 @@
+//! A click on the pet: `buddy open --raise`, as Enter in `buddy watch`, and what to show of its answer.
+//!
+//! A second click within a minute passes the `id` of the last answer with `--after`, so that it moves on to the next
+//! session that waits, as in the mod. The pet never passes `--from`, because it belongs to no session.
+
+use std::ffi::OsString;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use crate::process::{self, Finished};
+use crate::text;
+
+/// How long `buddy open --raise` may take: five seconds for the terminal's commands and five for bringing its app
+/// to the front, and some to spare. The mod waits ten seconds, without `--raise`.
+pub const PATIENCE: Duration = Duration::from_secs(15);
+/// How long the last answer counts for `--after`.
+pub const AGAIN: Duration = Duration::from_secs(60);
+/// The exit code of a wrong option. A `buddy` from before `--raise` answers with it.
+const USAGE: i32 = 2;
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Answer {
+    Opened(Shown),
+    Waiting(Shown),
+    Nothing {
+        #[serde(default)]
+        working: u64,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Shown {
+    pub id: Option<String>,
+    pub lines: Vec<String>,
+    pub jump: String,
+    pub terminal: Option<String>,
+    #[serde(default)]
+    pub inferred: bool,
+}
+
+#[derive(Deserialize)]
+struct Versioned {
+    v: u64,
+}
+
+/// Reads one answer of version 1.
+pub fn parse(answer: &[u8]) -> Option<Answer> {
+    let versioned: Versioned = serde_json::from_slice(answer).ok()?;
+    if versioned.v != 1 {
+        return None;
+    }
+    serde_json::from_slice(answer).ok()
+}
+
+/// What the bubble shows after a click.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Outcome {
+    /// The text of the bottle from complete to shortest. Empty if there was none.
+    pub lines: Vec<String>,
+    /// A line about the jump or about what to do, if any.
+    pub note: Option<String>,
+}
+
+impl Outcome {
+    fn note(note: &str) -> Self {
+        Self {
+            lines: Vec::new(),
+            note: Some(note.into()),
+        }
+    }
+}
+
+/// What to tell about an answer. A jump that failed says what each terminal needs. Buddy never changes the settings
+/// of a terminal itself, cmux's Automation mode included.
+pub fn outcome(answer: &Answer) -> Outcome {
+    let shown = match answer {
+        Answer::Opened(shown) | Answer::Waiting(shown) => shown,
+        Answer::Nothing { working: 0 } => return Outcome::note("Nobody waits for you"),
+        Answer::Nothing { working } => {
+            return Outcome::note(&format!("Nobody waits for you · {working} working"));
+        }
+    };
+    let note = match (shown.jump.as_str(), shown.terminal.as_deref()) {
+        ("elsewhere", _) => Some("On another device".into()),
+        ("unknown", _) => Some("Buddy does not know its pane".into()),
+        ("failed", Some("rex")) => {
+            Some("Rex did not bring its pane to the front. Is Remote Control on in its settings? With several Rex apps, set rex_client in the settings.".into())
+        }
+        ("failed", Some("cmux")) => Some(
+            "cmux refused the jump from outside its terminals. Its Automation mode in Settings > Automation allows it, also for every other program of this user, so that is your choice."
+                .into(),
+        ),
+        ("failed", Some("tmux")) => {
+            Some("tmux did not switch. Is it installed, and is a terminal attached to its server?".into())
+        }
+        ("failed", _) => Some("The jump failed".into()),
+        ("done", _) if shown.inferred => Some("guessed pane".into()),
+        _ => None,
+    };
+    Outcome {
+        lines: shown
+            .lines
+            .iter()
+            .map(|line| text::clean(line, text::LONGEST_LINE))
+            .collect(),
+        note,
+    }
+}
+
+/// Remembers the last answer for `--after`.
+#[derive(Debug, Default)]
+pub struct Opener {
+    last: Option<(String, Instant)>,
+}
+
+impl Opener {
+    /// The arguments of the next `buddy open`.
+    pub fn args(&self, now: Instant, raise: bool) -> Vec<String> {
+        let mut args = vec!["open".to_string()];
+        if raise {
+            args.push("--raise".into());
+        }
+        if let Some((id, at)) = &self.last
+            && now.duration_since(*at) < AGAIN
+        {
+            args.push(format!("--after={id}"));
+        }
+        args
+    }
+
+    pub fn record(&mut self, answer: &Answer, now: Instant) {
+        self.last = match answer {
+            Answer::Opened(shown) | Answer::Waiting(shown) => shown.id.clone().map(|id| (id, now)),
+            Answer::Nothing { .. } => None,
+        };
+    }
+
+    /// Runs `buddy open` once. A `buddy` that does not know `--raise` is asked again without it, which only means
+    /// that the terminal may stay behind.
+    pub fn open(&mut self, buddy: &Path, env: &[(OsString, OsString)]) -> io::Result<Answer> {
+        let run = |raise| {
+            let mut command = Command::new(buddy);
+            command
+                .args(self.args(Instant::now(), raise))
+                .envs(env.iter().cloned());
+            process::run(command, PATIENCE)
+        };
+        let mut finished = run(true)?;
+        if is_usage_error(&finished) {
+            finished = run(false)?;
+        }
+        let answer = parse(&finished.stdout).ok_or_else(|| {
+            let code = finished
+                .code
+                .map_or("a signal".into(), |code| format!("exit code {code}"));
+            io::Error::other(format!("buddy open gave no answer ({code})"))
+        })?;
+        self.record(&answer, Instant::now());
+        Ok(answer)
+    }
+}
+
+fn is_usage_error(finished: &Finished) -> bool {
+    finished.code == Some(USAGE) && finished.stdout.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "00000000-0000-4000-8000-0000000000e1";
+
+    fn answer(jump: &str, terminal: Option<&str>) -> Answer {
+        Answer::Opened(Shown {
+            id: Some(ID.into()),
+            lines: vec![
+                "claude · web — waiting for you".into(),
+                "web — waiting".into(),
+            ],
+            jump: jump.into(),
+            terminal: terminal.map(Into::into),
+            inferred: false,
+        })
+    }
+
+    #[test]
+    fn answers_of_buddy_open_are_read() {
+        let opened = r#"{"v":1,"type":"opened","id":"00000000-0000-4000-8000-0000000000e1","lines":["claude · web — waiting for you","web — waiting"],"jump":"done","terminal":"rex","raised":true}"#;
+        assert_eq!(parse(opened.as_bytes()), Some(answer("done", Some("rex"))));
+        let nothing = br#"{"v":1,"type":"nothing","working":2}"#;
+        assert_eq!(parse(nothing), Some(Answer::Nothing { working: 2 }));
+        assert_eq!(parse(br#"{"v":2,"type":"nothing","working":2}"#), None);
+        assert_eq!(parse(br#"{"v":1,"type":"later"}"#), None);
+    }
+
+    #[test]
+    fn a_failed_jump_says_what_the_terminal_needs() {
+        let note = |jump, terminal| outcome(&answer(jump, terminal)).note;
+        assert_eq!(note("done", Some("rex")), None);
+        assert!(
+            note("failed", Some("rex"))
+                .unwrap()
+                .contains("Remote Control")
+        );
+        assert!(
+            note("failed", Some("cmux"))
+                .unwrap()
+                .contains("Automation mode")
+        );
+        assert!(note("failed", Some("tmux")).unwrap().contains("tmux"));
+        assert_eq!(
+            note("elsewhere", None).as_deref(),
+            Some("On another device")
+        );
+        assert_eq!(
+            note("unknown", None).as_deref(),
+            Some("Buddy does not know its pane")
+        );
+        assert_eq!(outcome(&answer("done", Some("rex"))).lines.len(), 2);
+        let calm = outcome(&Answer::Nothing { working: 3 });
+        assert_eq!(
+            calm.note.as_deref(),
+            Some("Nobody waits for you · 3 working")
+        );
+    }
+
+    #[test]
+    fn a_second_click_within_a_minute_moves_on() {
+        let start = Instant::now();
+        let mut opener = Opener::default();
+        assert_eq!(opener.args(start, true), ["open", "--raise"]);
+        opener.record(&answer("done", Some("rex")), start);
+        let after = format!("--after={ID}");
+        assert_eq!(
+            opener.args(start + Duration::from_secs(59), true),
+            ["open", "--raise", &after]
+        );
+        assert_eq!(opener.args(start + AGAIN, true), ["open", "--raise"]);
+        assert_eq!(opener.args(start, false), ["open", &after]);
+        opener.record(&Answer::Nothing { working: 0 }, start);
+        assert_eq!(opener.args(start, true), ["open", "--raise"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_buddy_without_raise_is_asked_again_without_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let buddy = dir.path().join("buddy");
+        let calls = dir.path().join("calls");
+        let script = format!(
+            "#!/bin/sh\necho \"$*\" >>'{}'\ncase \"$*\" in *--raise*) exit 2;; esac\n\
+             echo '{{\"v\":1,\"type\":\"nothing\",\"working\":0}}'\n",
+            calls.display()
+        );
+        std::fs::write(&buddy, script).unwrap();
+        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let answer = Opener::default().open(&buddy, &[]).unwrap();
+        assert_eq!(answer, Answer::Nothing { working: 0 });
+        assert_eq!(
+            std::fs::read_to_string(calls).unwrap(),
+            "open --raise\nopen\n"
+        );
+    }
+}

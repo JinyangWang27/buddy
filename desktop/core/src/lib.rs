@@ -1,0 +1,17 @@
+//! What the desktop pet does without a window. The app in `src-tauri` draws, polls the cursor and shows menus; the
+//! rules it follows are here, so that they can be tested on any system.
+//!
+//! The pet is one more reader of `buddy frames`, like the mod in Claude Code. Animation, the state of the sessions
+//! and which pet is drawn stay in the CLI. Nothing here reads the event logs.
+
+pub mod hit;
+pub mod locate;
+pub mod open;
+pub mod place;
+pub mod process;
+pub mod settings;
+pub mod shell;
+pub mod status;
+pub mod stream;
+pub mod switch;
+pub mod text;
