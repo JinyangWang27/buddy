@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS. Nothing was tried live on Linux or Windows.
+What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where a virtual machine with Linux is named. Nobody has tried Buddy on a Linux machine of their own yet, nor on Windows.
 
 ## Hooks
 
@@ -16,11 +16,11 @@ What was seen working in real programs, and what was not, up to version 0.2.0. W
 
 | Terminal | State |
 | --- | --- |
-| Rex 1.0.1 | Selected the right tab. Remote Control was off, so Rex refused the last step and `buddy open` answered `failed`. Not tried with Remote Control on, or with a server on another machine. |
+| Rex 1.0.1 | Selected the right tab. Remote Control was off, so Rex refused the last step and `buddy open` answered `failed`. With Remote Control on, a click on the [desktop pet](#the-pet-on-the-desktop) brought the right session to the front. Not tried with a server on another machine. |
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
 | cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | tmux | Not tried |
-| `buddy open --raise` | Not tried. To try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
+| `buddy open --raise` | Brought Rex in front of Chrome, from the [desktop pet](#the-pet-on-the-desktop). Still to try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 
 ## The strip
 
@@ -92,6 +92,36 @@ New in 0.2.0.
 ## One look for every view
 
 [`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
+
+## The pet on the desktop
+
+Not released yet. Built from the repository.
+
+**On macOS**, on 2026-12-27, with Rex, its Remote Control on and one session that waited for an approval:
+
+- The pet showed a red 1. Chrome was in front, and Rex was on another session.
+- After one click on the pet, Rex was in front at the first look, on the session that waited. The bubble said "waiting for you · just now".
+- The 1 stayed after the click, as it should: the session still waited for the approval.
+- That click was sent by a program (computer use) to the pet in the background, not made with a mouse. Its user also reported that a click goes back to Rex.
+
+Not seen or not tried there: the wave as it moves, several sessions that wait, cmux, tmux, dragging, the keyboard focus after a click, a second screen and `buddy desktop off`.
+
+**In Hyprland**, on 2026-12-27, version 0.56.2 with a configuration in Lua, in a virtual machine with Ubuntu 26.10, without a graphics card, driven by a virtual mouse and keyboard. The events were made up and written with `buddy hook claude`.
+
+| What | State |
+| --- | --- |
+| Above other windows | Yes, also above one in full screen and on every workspace |
+| The mouse | A click between the pixels of the pet reaches the window below, one on the pet does not. After it, keys still went to the window below. |
+| The bubble | Opens over the pet and on the side with room, without moving the pet |
+| A drag | The reports of the mouse and the places of the pet agree at each step. It moved to a second monitor with scale 1.6 and showed there before it was dropped. |
+| A monitor that is unplugged | The pet went to the one that was left, and back once it returned |
+| The menu | Opens with a right click. Size, `Hide for an hour`, `Open at login` and `Quit Buddy` worked. After quitting, no process was left. |
+| Started a second time | Brings back a pet that was hidden, and asks if it was turned off |
+| `buddy desktop off` and `on` | Hides it and shows it again within seconds |
+| `buddy` that is gone | The pet turns gray and says why, and is back after `buddy` is |
+| Weston, which has no `wlr-layer-shell`, and X11 | The app says that it cannot float there, and ends |
+
+Not tried there: a real graphics card, a real mouse, how smooth it is, what it costs, the tray, suspend, Omarchy itself, and any jump from the pet.
 
 ## Sync
 

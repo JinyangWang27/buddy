@@ -1,6 +1,6 @@
 # 020 — The pet on the desktop
 
-**Status** Proposed. Only on macOS for now.
+**Status** Proposed. On macOS, and on Linux where the compositor has `wlr-layer-shell`.
 
 The pet is seen in Claude Code and in the terminal. Whoever looks at a browser or an editor does not see it, and that is when it matters which session waits. So there is a third view: a small window on the desktop, above all others, with the same pet.
 
@@ -27,9 +27,22 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 
 - **Transparent parts let the mouse through.** The app reads the position of the cursor about 30 times a second and compares it with the pixels of the picture and the boxes of the bubble, the badge and the lines. This needs no permission, unlike a global hook of the mouse. While a button is held, also during a drag, the window keeps the mouse.
 - **What stays is the spot the pet stands on**, the middle of its lower edge, with its screen, and only a drag changes it. The window around it grows and shrinks with its texts, so its corner means nothing. Near an edge, the texts reach the other way, and the pet does not move. All of this is worked out in points, because on macOS Tauri multiplies positions with the scale of one screen or another.
+- **On Wayland, it is made in [another way](#on-wayland).** There a window can neither place itself nor stay above others, and the cursor cannot be read.
 - **No new art.** The five moods of the stream, a badge with the number of sessions that wait, and the text of the bottles. A species is enlarged by whole factors, so that its pixels stay square at any scale.
 - **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI.
 - **Whether it shows is a switch of the CLI too**, `buddy desktop on` and `off`, which the stream reports. The app follows it and changes it only when asked.
+
+## On Wayland
+
+An ordinary window cannot be the pet there. In Hyprland, rules for windows can make one float and stay, but clicks on its transparent parts are lost, and a click on the pet takes the focus. So the window becomes a surface of the protocol `wlr-layer-shell`, on the layer above everything. Hyprland, Sway and KDE Plasma have the protocol, GNOME does not. Without it, the app says so and ends, rather than show a pet that cannot be moved.
+
+- **Two surfaces, one over the other.** The page draws and never takes the mouse. The glove draws nothing and takes the mouse, only on the pixels that are drawn. The compositor sends the rest to the window below, so nothing asks 30 times a second where the cursor is.
+- **During a drag, the page moves and the glove stays.** Wayland reports the cursor relative to the surface that was pressed. If that one moved along, a report could be relative to its place before or after a move, and the pet jumped on the way. With the glove at rest, each report is exact, and the pet moves across monitors too.
+- **The surfaces have room for all texts from the start.** A surface that grew with a bubble would change its size, its place and its picture in steps that others can see. So the page puts the pet at a fixed point, and a bubble opens without moving anything.
+- **It never gets the keyboard.** So a click leaves the focus where it is.
+- **It binds nine functions of the C library gtk-layer-shell itself.** The crate for it is unmaintained and wants other bindings of GTK than Tauri.
+
+**What it costs.** GTK redraws the whole surface for each new picture of the pet, about twice a second while it naps. The surface has about 450 by 740 points. The other way to an exact drag, a surface that covers the monitor, would be redrawn whole as well: about six times as much on a monitor of 1920 by 1080, and 25 times on one of 3840 by 2160 at scale 1. Making it that large only during a drag would show the pet at a wrong place for a moment when it grows. The glove is drawn again only at one pixel, to send where the mouse goes. Hyprland itself redraws what the pet covers. Neither was measured on a real graphics card. Any surface above a window in full screen keeps Hyprland from passing that window straight to the screen, whatever its size.
 
 ## A stream that is quiet is not dead
 
@@ -51,5 +64,6 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
-- Windows and Linux are not supported yet. On Wayland a window cannot place itself or stay on top, and the cursor cannot be read.
+- Windows is not supported yet, nor are GNOME and X11.
+- On Linux, the build needs the headers of WebKitGTK and gtk-layer-shell. The app needs the libraries, and one for the icon in the tray.
 - There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.

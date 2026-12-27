@@ -17,7 +17,7 @@ It also sits above the prompt of Claude Code:
 *Captured in Claude Code, also with made-up sessions.*
 
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
-- **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). Seen working live so far is cmux. In Rex, the jump was seen only up to selecting the tab, and in tmux it was not tried at all. In any other terminal, the bottle tells you which session it is.
+- **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). The jump was seen working live in cmux and Rex. In tmux it was not tried at all. In any other terminal, the bottle tells you which session it is.
 - **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
 - **The pet can be your own.** The dragon is one of six that are built in. You can also use [a pet of yours](#your-own-pet), for example one that you made in ChatGPT or Codex.
 
@@ -166,7 +166,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Claude Code | Bottles, boats and waving for its sessions | [`buddy connect claude`](docs/agent-integration.md#set-it-up) |
 | Claude Code, with the mod | The pet above the prompt or in a side pane | [Step 5](#5-bring-it-into-claude-code) |
 | Codex | The same bottles, boats and waving. Codex cannot draw a pet itself. | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
-| Rex | The jump to a session, and the strip | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. Not tried with it on. |
+| Rex | The jump to a session, and the strip | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front |
 | cmux | The jump, and the strip | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
 | tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
