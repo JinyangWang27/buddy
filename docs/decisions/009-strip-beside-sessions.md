@@ -1,6 +1,6 @@
 # 009 — A strip that looks after itself
 
-**Status** Accepted
+**Status** Accepted, [deprecated](#deprecated) on 2026-12-27 in favor of [020](020-the-pet-on-the-desktop.md)
 
 Codex and other agents cannot draw a pet, so `buddy watch` should [open beside them](../agent-integration.md#the-strip) and go away with them. Something has to open it, know that it is there and close it.
 
@@ -48,3 +48,12 @@ cmux differs in four ways:
 - A strip that crashes does not come back in its window until `buddy strip on`. That also keeps one that cannot start from opening again and again.
 - If a session starts in the very moment in which the strip leaves, its next event opens a new one.
 - A third terminal needs one more implementation of the trait, and IDs that name their kind.
+
+## Deprecated
+
+The strip was made for agents that cannot draw a pet. The [pet on the desktop](020-the-pet-on-the-desktop.md) shows the sessions of all agents at once, in any terminal, and takes no rows from them. So the owner decided on 2026-12-27 that the strip will go:
+
+- **It works as before until then, and gets no new features.** `buddy strip on`, `buddy strip status` and the help say that it is deprecated. Hooks and the strip itself do not: a hook has nobody to tell, and a strip has no room for it.
+- **It is removed once the desktop pet can be downloaded and installed.** For now, that one has to be built from source and runs only on macOS. No version or date is set, and whether a release for macOS alone is enough is open: Rex also runs on Linux.
+
+What is lost then is a pet that opens by itself beside a session in Rex and cmux without another app. `buddy watch` in a pane of one's own stays.

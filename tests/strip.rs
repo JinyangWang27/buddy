@@ -541,6 +541,30 @@ fn a_device_opens_no_strips_until_its_user_says_so(kind: Kind) {
     assert_eq!(desk.calls("").len(), before);
 }
 
+/// The first line of each answer is the same as before the strip was deprecated.
+#[test]
+fn only_turning_strips_on_and_asking_for_them_say_that_they_are_deprecated() {
+    let desk = Desk::new(Rex);
+    let lines = |args: &[&str]| -> Vec<String> {
+        let said = desk.strip(args);
+        said.lines().map(String::from).collect()
+    };
+    let deprecated = "The strip is deprecated and will be removed in a later version. The desktop pet will take its place.";
+    let on = "The strip is on. Turn it off with `buddy strip off`.";
+    let off = "The strip is off. Turn it on with `buddy strip on`.";
+    let turned_on = "The strip is on. In Rex and cmux, it opens below an agent session with the session's next event.";
+    let turned_off = "The strip is off. Strips that are open close within seconds.";
+
+    assert_eq!(lines(&[]), [off, deprecated]);
+    assert_eq!(lines(&["on"]), [turned_on, deprecated]);
+    assert_eq!(lines(&[]), [on, deprecated]);
+    assert_eq!(lines(&["status"]), [on, deprecated]);
+    // What a hook starts. Every test here checks that the hook itself says nothing.
+    assert!(lines(&["open"]).is_empty());
+    assert_eq!(desk.splits(), 1);
+    assert_eq!(lines(&["off"]), [turned_off]);
+}
+
 #[test]
 fn a_window_gets_one_strip_below_the_session_without_the_focus() {
     let desk = Desk::with_strips(Rex);
