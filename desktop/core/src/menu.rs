@@ -1,8 +1,9 @@
 //! What the menu holds that follows the state: the lines at its top, which only tell something, and the submenus to
-//! choose from. All of it comes from the stream and from `buddy status` alone, and is decided here. The app only puts it
+//! choose from. All of it comes from the `Facts` alone, and is decided here. The app only puts it
 //! into the menu, whatever it is. So a further line is one more entry in `LINES`, and a further submenu one in
 //! `SUBMENUS`, with its own kind of `Choice` if it offers something new.
 
+use crate::hide::{Hiding, TIMES};
 use crate::look::Look;
 use crate::status::Status;
 use crate::stream::{Level, State, Stream};
@@ -11,6 +12,8 @@ use crate::stream::{Level, State, Stream};
 pub struct Facts<'a> {
     pub stream: &'a Stream,
     pub status: &'a Asked,
+    /// While the pet is hidden for a while.
+    pub hiding: Option<&'a Hiding>,
 }
 
 /// What `buddy status` has said.
@@ -91,6 +94,10 @@ pub enum Choice {
     /// The session with this event.
     Session(String),
     Look(Look),
+    /// For that many minutes.
+    Hide(u64),
+    /// The end of it.
+    Show,
 }
 
 impl Choice {
@@ -100,6 +107,8 @@ impl Choice {
             Self::Session(id) => format!("session:{id}"),
             Self::Look(Look::Pet { id }) => format!("pet:{id}"),
             Self::Look(Look::Species { species }) => format!("species:{species}"),
+            Self::Hide(minutes) => format!("hide:{minutes}"),
+            Self::Show => "show:".into(),
         }
     }
 
@@ -111,6 +120,8 @@ impl Choice {
             "session" => Some(Self::Session(what)),
             "pet" => Some(Self::Look(Look::Pet { id: what })),
             "species" => Some(Self::Look(Look::Species { species: what })),
+            "hide" => what.parse().ok().map(Self::Hide),
+            "show" => Some(Self::Show),
             _ => None,
         }
     }
@@ -123,7 +134,7 @@ type Line = fn(&Facts) -> Option<String>;
 const LINES: &[Line] = &[name, level, counts, usage, drawn, why_not, data_directory];
 
 /// From the top.
-const SUBMENUS: &[fn(&Facts) -> Submenu] = &[to_visit, looks];
+const SUBMENUS: &[fn(&Facts) -> Submenu] = &[to_visit, looks, hide];
 
 /// Most sessions in the menu.
 const MOST_SESSIONS: usize = 5;
@@ -238,20 +249,52 @@ fn looks(facts: &Facts) -> Submenu {
     }
 }
 
+/// How long to hide the pet, with a mark at the time that runs, and the way back before it is over.
+fn hide(facts: &Facts) -> Submenu {
+    let mut entries = Vec::new();
+    if facts.hiding.is_some() {
+        entries.push(Entry::Choice {
+            choice: Choice::Show,
+            text: "Show now".into(),
+            mark: None,
+        });
+        entries.push(Entry::Separator);
+    }
+    entries.extend(TIMES.map(|(minutes, text)| Entry::Choice {
+        choice: Choice::Hide(minutes),
+        text: text.into(),
+        mark: facts.hiding.map(|hiding| hiding.minutes == minutes),
+    }));
+    Submenu {
+        title: "Hide",
+        entries,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::time::{Instant, SystemTime};
 
     use super::*;
     use crate::status;
     use crate::stream::Fault;
 
     fn told(stream: &Stream, status: &Asked) -> Vec<String> {
-        contents(&Facts { stream, status }).lines
+        contents(&Facts {
+            stream,
+            status,
+            hiding: None,
+        })
+        .lines
     }
 
     fn submenus(stream: &Stream, status: &Asked) -> Vec<Submenu> {
-        contents(&Facts { stream, status }).submenus
+        contents(&Facts {
+            stream,
+            status,
+            hiding: None,
+        })
+        .submenus
     }
 
     const FRAME: &str = r#"{"v":1,"type":"frame","width":1,"height":1,"pixels":"AAAAAA=="}"#;
@@ -363,6 +406,43 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_pet_can_be_shown_and_the_time_that_runs_has_a_mark() {
+        let stream = Stream::new(1, Instant::now());
+        let entries = |hiding: Option<&Hiding>| {
+            let facts = Facts {
+                stream: &stream,
+                status: &Asked::NotYet,
+                hiding,
+            };
+            contents(&facts).submenus[2].entries.clone()
+        };
+        let time = |minutes, text: &str, mark| Entry::Choice {
+            choice: Choice::Hide(minutes),
+            text: text.into(),
+            mark,
+        };
+        assert_eq!(
+            entries(None),
+            [
+                time(30, "For 30 minutes", None),
+                time(60, "For 1 hour", None),
+                time(120, "For 2 hours", None),
+            ]
+        );
+        let hiding = Hiding::new(60, (Instant::now(), SystemTime::now()));
+        let entries = entries(Some(&hiding));
+        assert!(matches!(
+            &entries[0],
+            Entry::Choice {
+                choice: Choice::Show,
+                ..
+            }
+        ));
+        assert_eq!(entries[3], time(60, "For 1 hour", Some(true)));
+        assert_eq!(entries[4], time(120, "For 2 hours", Some(false)));
+    }
+
+    #[test]
     fn an_item_gives_back_what_was_chosen_and_only_becomes_the_same_choice() {
         let choices = [
             Choice::Session("e1".into()),
@@ -372,11 +452,13 @@ mod tests {
             Choice::Look(Look::Species {
                 species: "dragon".into(),
             }),
+            Choice::Hide(30),
+            Choice::Show,
         ];
         for choice in &choices {
             assert_eq!(Choice::of(&choice.id()).as_ref(), Some(choice));
         }
-        for other in ["quit", "size-small", "later:x"] {
+        for other in ["quit", "size-small", "later:x", "hide:long"] {
             assert_eq!(Choice::of(other), None);
         }
         let entry = |choice: &Choice, text: &str| Entry::Choice {

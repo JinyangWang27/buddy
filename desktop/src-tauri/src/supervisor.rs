@@ -23,7 +23,7 @@ use buddy_desktop_core::status::{self, Status};
 use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, read_line};
 use tauri::{AppHandle, Manager};
 
-use crate::app::{Shared, follow_switch, on_main, publish, settings_error};
+use crate::app::{Shared, end_hiding, follow_switch, on_main, publish, settings_error};
 use crate::tray;
 
 /// How long `buddy status --json` may take.
@@ -275,7 +275,7 @@ fn fail(app: &AppHandle, shared: &Shared, generation: u64, fault: Fault) {
     publish(app);
 }
 
-/// Ends a stream that takes too long to start.
+/// Ends a stream that takes too long to start, and the time for which the pet was hidden.
 fn tick(app: &AppHandle, shared: &Shared) {
     loop {
         thread::sleep(TICK);
@@ -284,6 +284,7 @@ fn tick(app: &AppHandle, shared: &Shared) {
             shared.stop_child();
             publish(app);
         }
+        end_hiding(app);
     }
 }
 

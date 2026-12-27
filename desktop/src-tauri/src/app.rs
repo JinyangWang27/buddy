@@ -8,8 +8,9 @@ use std::process::{self, Child};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use buddy_desktop_core::hide::Hiding;
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::look::Look;
 use buddy_desktop_core::menu::{self, Asked, Choice, Contents, Facts};
@@ -29,8 +30,6 @@ use crate::{desk, platform, pointer, supervisor, tray};
 pub const PET: &str = "pet";
 /// Two clicks closer than this are one, so that a double click opens one bottle, as in the mod.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
-/// How long "Hide for an hour" hides.
-const HIDDEN: Duration = Duration::from_secs(3600);
 /// The argument of a start at login, which is none by the user.
 const AT_LOGIN: &str = "--at-login";
 /// Names another folder for `settings.json` and `position.json`.
@@ -47,8 +46,6 @@ pub struct Shared {
     pub restart: AtomicBool,
     /// Counts the questions to `buddy status`, so that an older answer never takes the place of a newer one.
     pub asked: AtomicU64,
-    /// Counts hides, so that an hour that ends shows the pet only if nothing changed since.
-    pub hides: AtomicU64,
     pub settings_file: PathBuf,
     /// Where the pet stands, apart from the settings, which the user edits.
     pub spot_file: PathBuf,
@@ -83,8 +80,8 @@ pub struct Inner {
     pub hovering: bool,
     /// What the window was last told about letting the mouse through.
     pub ignoring: Option<bool>,
-    /// Hidden for an hour from the menu.
-    pub hidden: bool,
+    /// Hidden for a while from the menu.
+    pub hiding: Option<Hiding>,
     /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
     pub switch: Switch,
     /// The user opened the app, and is told if the pet is off once a stream says so.
@@ -132,7 +129,7 @@ impl Shared {
                 dragging: None,
                 hovering: false,
                 ignoring: None,
-                hidden: false,
+                hiding: None,
                 switch: Switch::default(),
                 asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
                 is_asking: false,
@@ -150,7 +147,6 @@ impl Shared {
             }),
             restart: AtomicBool::new(false),
             asked: AtomicU64::new(0),
-            hides: AtomicU64::new(0),
             settings_file,
             spot_file,
             is_publishing: AtomicBool::new(false),
@@ -307,6 +303,7 @@ fn publish_now(app: &AppHandle) {
         let facts = Facts {
             stream: &inner.stream,
             status: &inner.status,
+            hiding: inner.hiding.as_ref(),
         };
         let (name, contents) = (menu::known_name(&facts), menu::contents(&facts));
         let is_new_name = name.is_some() && name != inner.shown_name;
@@ -438,6 +435,8 @@ pub fn choose(app: &AppHandle, choice: Choice) {
             }
         }
         Choice::Look(look) => change_look(app, look),
+        Choice::Hide(minutes) => hide(app, Some(minutes)),
+        Choice::Show => hide(app, None),
     }
 }
 
@@ -561,8 +560,8 @@ pub fn hover(app: &AppHandle, is_over: bool) {
 /// Shows or hides the pet after the switch was heard of or changed. `is_turned_on` says that it was off before.
 pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
     if is_turned_on {
-        // The user just asked for the pet, so it does not stay hidden for an hour either.
-        set_hidden(app, false);
+        // The user just asked for the pet, so it does not stay hidden for a while either.
+        hide(app, None);
     } else {
         desk::settle(app);
     }
@@ -589,7 +588,7 @@ fn opened(app: &AppHandle) {
         inner.switch.is_on()
     };
     if is_on {
-        set_hidden(app, false);
+        hide(app, None);
     } else {
         ask_to_turn_on(app);
     }
@@ -640,26 +639,24 @@ pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
     }
 }
 
-/// Hides the pet for an hour, or shows it again. `buddy frames` keeps running, so that the state is fresh when it
-/// comes back.
-pub fn set_hidden(app: &AppHandle, hidden: bool) {
-    let shared = app.state::<Arc<Shared>>();
-    let hide = shared.hides.fetch_add(1, Ordering::Relaxed) + 1;
-    shared.lock().hidden = hidden;
+/// Hides the pet for that many minutes, or shows it again. `buddy frames` keeps running, so that the state is fresh when
+/// it comes back.
+fn hide(app: &AppHandle, minutes: Option<u64>) {
+    let now = (Instant::now(), SystemTime::now());
+    app.state::<Arc<Shared>>().lock().hiding = minutes.map(|minutes| Hiding::new(minutes, now));
     desk::settle(app);
-    tray::set_hidden(app, hidden);
-    if !hidden {
-        return;
+    publish(app);
+}
+
+/// Shows the pet again once its time is up. The supervisor asks, several times a second.
+pub fn end_hiding(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    let now = (Instant::now(), SystemTime::now());
+    let ended = shared.lock().hiding.take_if(|hiding| hiding.is_over(now));
+    if ended.is_some() {
+        on_main(app, desk::settle);
+        publish(app);
     }
-    let app = app.clone();
-    thread::spawn(move || {
-        thread::sleep(HIDDEN);
-        on_main(&app, move |app| {
-            if app.state::<Arc<Shared>>().hides.load(Ordering::Relaxed) == hide {
-                set_hidden(app, false);
-            }
-        });
-    });
 }
 
 /// Changes the settings, in the file too if it can be read, and lets the views follow.

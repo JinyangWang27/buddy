@@ -39,7 +39,7 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [go to session](#go-to-a-session), [change pet](#change-the-pet), the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), the size, [show on this device](#on-and-off), open at login, the settings, restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch. It still waves.
 
@@ -66,7 +66,7 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 ## On and off
 
-`buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. `Hide for an hour` is the app's own and leaves the switch alone. With a `buddy` from before `buddy desktop`, the item is gray and the pet always shows.
+`buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. `Hide` in the menu is the app's own and leaves the switch alone: it hides the pet for 30 minutes, 1 hour or 2 hours. Then the pet comes back by itself, also if the computer slept meanwhile. `Show now` there ends it sooner, as does opening the app again. With a `buddy` from before `buddy desktop`, the item is gray and the pet always shows.
 
 ## On Linux
 
@@ -93,7 +93,7 @@ Start it from a terminal inside Hyprland, or from Hyprland's configuration. Ever
 - **The main screen** is the first one that the compositor names, because Wayland knows no main one. The pet stands there until you drag it, and while its own screen is gone. Room for your bar is not left free.
 - **A click never takes the keyboard** from the window you type in.
 - **On an empty workspace, a drag reaches only about 200 points to the side at a time.** With no window there, Hyprland ends it at the edge of the pet's own surface. The pet stays where it got to, so drag it again.
-- **The pet shows above a window in full screen.** Hyprland cannot pass such a window straight to the screen while the pet is on that monitor, which matters for games. `Hide for an hour` helps.
+- **The pet shows above a window in full screen.** Hyprland cannot pass such a window straight to the screen while the pet is on that monitor, which matters for games. `Hide` in the menu helps.
 - **`Open at login`** writes `~/.config/autostart/Buddy.desktop`. Hyprland alone does not read that folder. If your session does not either, start the app with `--at-login` from Hyprland's configuration.
 - **The jump** works for tmux as on macOS, and for [Ghostty 1.4 or later in Hyprland](../docs/agent-integration.md#ghostty-on-hyprland). Rex and cmux were only tried on macOS. In any other terminal, the pet shows the text of the bottle.
 
@@ -145,7 +145,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 4. `Win+Tab` and a second virtual desktop. It should not be among the windows, and it should show on every desktop.
 5. A video or a game in full screen. It probably shows above it.
 6. A drag while a program that runs as administrator is in front, such as the Task Manager.
-7. The menu in the notification area: hide for an hour, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
+7. The menu in the notification area: hide, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
 
 ## To try on a Mac
 
@@ -163,6 +163,7 @@ A first trial with Rex is [on record](../docs/tried-live.md#the-pet-on-the-deskt
 10. After `kill` of `buddy frames`, the pet turns gray and comes back. After quitting, no `buddy frames` is left.
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 12. `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
+13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
 
 ## To try on Linux
 

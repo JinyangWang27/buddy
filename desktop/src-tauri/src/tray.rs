@@ -30,7 +30,6 @@ pub struct Menus {
     pub menu: Menu<Wry>,
     follows: Mutex<Follows>,
     switch: CheckMenuItem<Wry>,
-    hide: MenuItem<Wry>,
     sizes: [(Size, CheckMenuItem<Wry>); 3],
     autostart: CheckMenuItem<Wry>,
 }
@@ -128,7 +127,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let size_menu =
         Submenu::with_items(app, "Size", true, &[&sizes[0].1, &sizes[1].1, &sizes[2].1])?;
     let switch = check("switch", ON, true)?;
-    let hide = action("hide", "Hide for an hour")?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = check("autostart", "Open at login", is_enabled)?;
     let shell_home = action("shell-home", "Read BUDDY_HOME from your shell")?;
@@ -142,7 +140,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &separator()?,
             &size_menu,
             &switch,
-            &hide,
             &autostart,
             &separator()?,
             &shell_home,
@@ -174,7 +171,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         menu,
         follows: Mutex::default(),
         switch,
-        hide,
         sizes,
         autostart,
     });
@@ -192,10 +188,6 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
             // The click has already changed the mark. It follows once the command has worked.
             show_switch(app, switch);
             app::turn(app, !switch.is_on());
-        }
-        "hide" => {
-            let is_hidden = shared.lock().hidden;
-            app::set_hidden(app, !is_hidden);
         }
         "autostart" => {
             let launch = app.autolaunch();
@@ -401,15 +393,5 @@ pub fn show_switch(app: &AppHandle, switch: Switch) {
         let _ = menus.switch.set_checked(switch.is_on());
         let _ = menus.switch.set_enabled(switch.is_there());
         let _ = menus.switch.set_text(if switch.is_on() { ON } else { OFF });
-    }
-}
-
-pub fn set_hidden(app: &AppHandle, is_hidden: bool) {
-    if let Some(menus) = app.try_state::<Menus>() {
-        let _ = menus.hide.set_text(if is_hidden {
-            "Show Buddy"
-        } else {
-            "Hide for an hour"
-        });
     }
 }
