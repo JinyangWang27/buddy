@@ -99,13 +99,18 @@ function draw() {
     height = Math.round(view.size * ratio);
     width = Math.round((height * source.width) / source.height);
   }
-  canvas.width = width;
-  canvas.height = height;
+  // The canvas is never emptied before it is drawn, not even by setting its size again. WebKitGTK can show it empty
+  // in between, and the pet blinks.
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   canvas.style.width = `${width / ratio}px`;
   canvas.style.height = `${height / ratio}px`;
   const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   context.imageSmoothingEnabled = !sharp;
-  context.clearRect(0, 0, width, height);
+  // The new picture takes the place of the whole old one.
+  context.globalCompositeOperation = "copy";
   context.drawImage(source, 0, 0, width, height);
 }
 
@@ -149,6 +154,10 @@ function bubbleText() {
     lines.push(`and ${state.bottles.length - MOST_BOTTLES} more`);
   }
   const notes = [];
+  // Every bottle is opened, and their sessions still wait.
+  if (!lines.length && state.waiting > 0) {
+    notes.push(`${state.waiting} waiting`);
+  }
   if (state.working > 0) {
     notes.push(`${state.working} working`);
   }
@@ -229,6 +238,7 @@ function render() {
   root.dataset.bubble = view.sides.bubble;
   root.dataset.line = view.sides.line;
   fit();
+  stand();
   if (view.name) {
     document.title = view.name;
   }
@@ -243,6 +253,49 @@ function fit() {
   const own = pet.getBoundingClientRect().width;
   const side = Math.ceil((root.getBoundingClientRect().width - own) / 2 - 0.001);
   root.style.width = `${own + 2 * side}px`;
+}
+
+/** Puts the root so that the pet stands where the window has room for it, in a window that is larger than the page.
+ * Without a picture, the texts stand in its place and reach away from the edge of the screen as they would beside
+ * it. */
+function stand() {
+  const canvas = view?.canvas;
+  if (!canvas) {
+    return;
+  }
+  root.style.left = root.style.top = "0";
+  const box = root.getBoundingClientRect();
+  const style = getComputedStyle(root);
+  const inner = {
+    left: parseFloat(style.paddingLeft),
+    top: parseFloat(style.paddingTop),
+    right: box.width - parseFloat(style.paddingRight),
+    bottom: box.height - parseFloat(style.paddingBottom),
+  };
+  const own = element("canvas").hidden ? null : pet.getBoundingClientRect();
+  const [x, y] = canvas.foot;
+  const half = canvas.pet[0] / 2;
+  let left;
+  if (own) {
+    left = x - (own.left + own.width / 2);
+  } else if (view?.sides.across === "left") {
+    left = x - half - inner.left;
+  } else if (view?.sides.across === "right") {
+    left = x + half - inner.right;
+  } else {
+    left = x - box.width / 2;
+  }
+  let top;
+  if (own) {
+    top = y - own.bottom;
+  } else if (view?.sides.bubble === "below") {
+    top = y - canvas.pet[1] - inner.top;
+  } else {
+    top = y - inner.bottom;
+  }
+  // Whole pixels, or the pet's own would be blurred.
+  root.style.left = `${Math.round(left)}px`;
+  root.style.top = `${Math.round(top)}px`;
 }
 
 /** Tells the backend what is drawn where, so that the window fits and lets the mouse through elsewhere. */
