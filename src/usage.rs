@@ -41,6 +41,18 @@ impl Limits {
         let is_news = |new: Option<Window>, old| new.is_some() && new != old;
         is_news(self.five_hour, last.five_hour) || is_news(self.seven_day, last.seven_day)
     }
+
+    /// Whether this must be older than `other`: less is used of the same window, or the window is an earlier one.
+    fn is_behind(&self, other: &Self) -> bool {
+        let is_behind = |own: Option<Window>, other: Option<Window>| {
+            own.zip(other).is_some_and(|(own, other)| {
+                own.resets_at < other.resets_at
+                    || own.resets_at == other.resets_at
+                        && own.used_percentage < other.used_percentage
+            })
+        };
+        is_behind(self.five_hour, other.five_hour) || is_behind(self.seven_day, other.seven_day)
+    }
 }
 
 /// What one session said last.
@@ -74,21 +86,25 @@ fn parse(input: &[u8]) -> Option<(String, Limits)> {
 
 /// Adds a report, the latest first. `None` if the session only repeats itself: its status line is drawn again and again,
 /// also while it is idle, and another session may have said something newer since.
+///
+/// The first report of a session may be such a repetition too, as when `buddy usage` has just been set up. If its
+/// numbers show that, it goes behind the latest.
 fn add(mut reports: Vec<Report>, session: String, limits: Limits, now: u64) -> Option<Vec<Report>> {
     let last = reports.iter().position(|r| r.session == session);
     let last = last.map(|at| reports.remove(at));
-    if last.is_some_and(|last| !limits.is_news_after(&last.limits)) {
-        return None;
-    }
-    let at = now;
-    reports.insert(
-        0,
-        Report {
-            session,
-            at,
-            limits,
-        },
-    );
+    let is_old = match last {
+        Some(last) if !limits.is_news_after(&last.limits) => return None,
+        Some(_) => false,
+        None => reports
+            .first()
+            .is_some_and(|latest| limits.is_behind(&latest.limits)),
+    };
+    let report = Report {
+        session,
+        at: now,
+        limits,
+    };
+    reports.insert(usize::from(is_old), report);
     reports.truncate(SESSIONS);
     Some(reports)
 }
@@ -145,7 +161,7 @@ pub fn tee() -> io::Result<()> {
     };
     let store = Store::open()?;
     match add(reports(&store)?, session, limits, store::now()) {
-        // Of two sessions at once, one may be lost. It is noted with its next answer.
+        // Of two sessions at once, one may be lost. It is noted the next time its status line is drawn.
         Some(reports) => store.set_usage(&serde_json::to_vec(&reports)?),
         None => Ok(()),
     }
@@ -220,6 +236,34 @@ mod tests {
             many = add(many, session.to_string(), limits(3.0, 4.0), NOW).unwrap();
         }
         assert_eq!((many.len(), many[0].session.as_str()), (SESSIONS, "29"));
+    }
+
+    #[test]
+    fn the_first_report_of_a_session_does_not_hide_a_newer_one() {
+        let latest = |limits, session: &str| {
+            let old = add(Vec::new(), "busy".into(), self::limits(30.0, 41.0), NOW).unwrap();
+            add(old, session.into(), limits, NOW + 1).unwrap()
+        };
+        let sessions = |reports: Vec<Report>| reports.into_iter().map(|r| r.session);
+        // Less of the same window, or an earlier window.
+        let mut earlier = limits(90.0, 41.0);
+        earlier.five_hour.as_mut().unwrap().resets_at -= 1;
+        for idle in [limits(20.0, 41.0), limits(30.0, 40.0), earlier] {
+            assert!(sessions(latest(idle, "idle")).eq(["busy", "idle"]));
+        }
+        // From then on, what it says anew counts.
+        let both = latest(limits(20.0, 41.0), "idle");
+        let next = add(both, "idle".into(), limits(31.0, 41.0), NOW + 2).unwrap();
+        assert!(sessions(next).eq(["idle", "busy"]));
+
+        // A new window starts low, and one that is missing says nothing.
+        let mut new = limits(1.0, 41.0);
+        new.five_hour.as_mut().unwrap().resets_at += 1;
+        let mut week = limits(20.0, 42.0);
+        week.five_hour = None;
+        for newer in [new, week, limits(30.0, 41.0)] {
+            assert!(sessions(latest(newer, "next")).eq(["next", "busy"]));
+        }
     }
 
     #[test]

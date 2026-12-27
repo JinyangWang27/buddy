@@ -249,7 +249,7 @@ By [its documentation](https://code.claude.com/docs/en/statusline), Claude Code 
 
 ### The limits of Claude Code
 
-Claude Code tells the command of its status line how much of the 5-hour and the weekly limit is used up. `buddy usage --tee` in front of that command notes it, and the menu of the [desktop pet](../desktop/README.md) shows it. [Decision 024](decisions/024-the-limits-of-claude-code.md) explains the design. **Your status line stays as it is**, because everything is passed on. With `buddy line` it is:
+Claude Code tells the command of its status line how much of the 5-hour and the weekly limit is used up. `buddy usage --tee` in front of that command notes it, and the menu of the [desktop pet](../desktop/README.md) shows it. [Decision 024](decisions/024-the-limits-of-claude-code.md) explains the design. **Your status line stays as it is**, because everything is passed on, as long as Claude Code finds a `buddy` that has `buddy usage`. Without one, the command behind it gets no input. So take `buddy usage --tee | ` out again before you remove Buddy. With `buddy line` it is:
 
 ```json
 {
@@ -273,7 +273,9 @@ Claude usage: 5 hours 24% · week 41% · 3m ago
 - A limit that has reset since is left out until the next answer. If nothing is known, `buddy usage` says so, and the menu has no such line.
 - By [its documentation](https://code.claude.com/docs/en/statusline), Claude Code tells the limits only with a Claude subscription, and only after the first answer of a session.
 - Nothing is asked over the network, and no token or file of Claude Code is read. `usage.json` in the [data directory](architecture.md#data-directory) holds the numbers. It does not sync.
-- If the note fails, for example because the data directory cannot be written, the status line still gets everything. The reason is on stderr.
+- If the note fails, for example because the data directory cannot be written, the status line still gets everything. The reason is on stderr. The status line waits for the note, which takes a few milliseconds, or longer if the data directory is on a slow disk.
+- With two accounts at the same time, the line shows whichever got an answer last.
+- On Windows, the command is made for Git Bash, which Claude Code uses there if it is installed. Without it, Claude Code takes PowerShell, whose pipe can change letters outside ASCII. That is not tried.
 
 Not tried yet in a real Claude Code.
 

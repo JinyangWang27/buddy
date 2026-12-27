@@ -28,10 +28,13 @@ use crate::tray;
 
 /// How long `buddy status --json` may take.
 const STATUS_PATIENCE: Duration = Duration::from_secs(10);
-/// How often a stream that starts is checked for taking too long.
+/// How often `tick` looks.
 const TICK: Duration = Duration::from_millis(250);
 /// How soon the cursor may have `buddy status` asked again.
-const ASKED: Duration = Duration::from_secs(2);
+const SOON: Duration = Duration::from_secs(2);
+/// How often it is asked anyway: nothing tells that the menu at the icon opens, in Linux not even the cursor, and the
+/// line about the limits of Claude Code tells its age.
+const ANYWAY: Duration = Duration::from_secs(60);
 
 pub fn start(app: AppHandle, shared: Arc<Shared>) {
     let ticker = (app.clone(), Arc::clone(&shared));
@@ -110,11 +113,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .and_then(|status| status.data_directory.clone())
         .filter(|directory| status::has_no_logs(directory));
     shared.lock().hint = empty.as_deref().map(hint);
-    show_status(
-        app,
-        number,
-        status.map_or(Asked::NoAnswer, |status| Asked::Answer(status.into())),
-    );
+    show_status(app, number, Asked::from(status));
 
     // No `--pet` and no `--species`: the pet is the one every view draws by default.
     let mut command = Command::new(&buddy);
@@ -229,7 +228,7 @@ fn show_status(app: &AppHandle, number: u64, status: Asked) {
 }
 
 /// Asks `buddy status` again for the menu, which cannot ask as it opens: the look may have changed in a terminal, and
-/// a pet may be new. Without an answer, the menu keeps what it says.
+/// a pet may be new. Without an answer, the menu says so, rather than something old.
 pub fn ask_status(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
@@ -239,21 +238,28 @@ pub fn ask_status(app: &AppHandle) {
             let inner = shared.lock();
             (inner.buddy.clone(), inner.env.clone())
         };
-        if let Some(status) = buddy.and_then(|buddy| read_status(&buddy, &env)) {
-            show_status(&app, number, Asked::Answer(status.into()));
+        // Without a program, the supervisor has said so.
+        if let Some(buddy) = buddy {
+            let status = read_status(&buddy, &env);
+            show_status(&app, number, Asked::from(status));
         }
     });
 }
 
 /// The same when the menu may open soon, which happens often.
 pub fn ask_status_soon(app: &AppHandle) {
+    ask_status_after(app, SOON);
+}
+
+/// The same if the last time was that long ago.
+fn ask_status_after(app: &AppHandle, pause: Duration) {
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
     let is_due = {
         let mut inner = shared.lock();
         let is_due = inner
             .asked_at
-            .is_none_or(|last| now.duration_since(last) >= ASKED);
+            .is_none_or(|last| now.duration_since(last) >= pause);
         if is_due {
             inner.asked_at = Some(now);
         }
@@ -275,7 +281,7 @@ fn fail(app: &AppHandle, shared: &Shared, generation: u64, fault: Fault) {
     publish(app);
 }
 
-/// Ends a stream that takes too long to start, and the time for which the pet was hidden.
+/// Ends a stream that takes too long to start and the time for which the pet was hidden, and keeps the menu up to date.
 fn tick(app: &AppHandle, shared: &Shared) {
     loop {
         thread::sleep(TICK);
@@ -285,6 +291,7 @@ fn tick(app: &AppHandle, shared: &Shared) {
             publish(app);
         }
         end_hiding(app);
+        ask_status_after(app, ANYWAY);
     }
 }
 

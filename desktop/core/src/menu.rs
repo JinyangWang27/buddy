@@ -25,6 +25,12 @@ pub enum Asked {
     Answer(Box<Status>),
 }
 
+impl From<Option<Status>> for Asked {
+    fn from(answer: Option<Status>) -> Self {
+        answer.map_or(Self::NoAnswer, |status| Self::Answer(status.into()))
+    }
+}
+
 impl Asked {
     pub fn answer(&self) -> Option<&Status> {
         match self {
