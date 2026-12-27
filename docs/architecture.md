@@ -50,6 +50,7 @@ flowchart LR
 | infrastructure | `store` | Data directory, device ID, log files, pane record, device name, sync setup, request and record, the switch and record of strips, files of a pet and clock. |
 | infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
+| infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
 | infrastructure | `codex` | Tell whether Codex has a terminal of its own, and else [find its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
 | infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump and the strip. |
 | infrastructure | `cmux` | The same for cmux, and how high a strip should be there. |

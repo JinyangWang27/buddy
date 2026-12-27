@@ -20,6 +20,7 @@ What was seen working in real programs, and what was not, up to version 0.2.0. W
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
 | cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | tmux | Not tried |
+| `buddy open --raise` | Not tried. To try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 
 ## The strip
 

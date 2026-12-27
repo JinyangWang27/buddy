@@ -238,6 +238,7 @@ The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manu
 | --- | --- |
 | `--from=ID` | The Claude Code session it is called from. Its own finished bottle is left out, as in [the stream](#the-stream), and one that waits opens without a jump. With every bottle opened, the sessions that wait after it come first. |
 | `--after=ID` | The `id` of the last answer. With every bottle opened, the next session that waits follows. While there are bottles, it changes nothing. |
+| `--raise` | After the jump, also bring the terminal's app to the front. For a program outside the terminal, such as a desktop pet, behind whose window the terminal would stay. See [below](#bring-the-terminal-to-the-front). |
 
 Both take a UUID and nothing else. They are only compared with what the logs hold.
 
@@ -251,12 +252,29 @@ Both take a UUID and nothing else. They are only compared with what the logs hol
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
+| `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front |
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
 - If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
 - If the bottle cannot be opened, nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
 - SIGINT, SIGTERM and SIGHUP stop a jump that is still running.
 - Two calls at the same moment may both open the same bottle. Both then show it and go to the same pane, and the second `opened` event changes nothing.
+
+### Bring the terminal to the front
+
+With `--raise`, Buddy runs these after the terminal's own commands, also after a jump that failed. Rex may then still have moved the focus within its session, and cmux may have refused a program from outside its terminals:
+
+```sh
+/usr/bin/lsappinfo find bundleid=APP
+/usr/bin/open -b APP
+```
+
+`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. Off macOS, nothing is raised.
+
+- The first command tells whether the app runs, and only then does the second bring it to the front. If the app quits in between, `open` starts it again. Buddy uses no AppleScript, so macOS asks for no permission.
+- `open` also asks the app to reopen, which can bring back windows that were minimized or hidden.
+- Together they have five seconds, so `buddy open --raise` can take ten seconds with the jump. The same signals stop them. `raised` is `false` if the app does not run, is not known or a command fails.
+- `raised` says nothing about the pane. Only `jump` does: after `failed`, cmux may show what it showed before.
 
 ## The commands of the strip
 
