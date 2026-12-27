@@ -6,6 +6,7 @@
 
 use std::env;
 use std::io::BufReader;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -16,7 +17,7 @@ use buddy_desktop_core::locate::{child_env, find_buddy};
 use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
-use buddy_desktop_core::status::{self, Status};
+use buddy_desktop_core::status;
 use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, read_line};
 use tauri::AppHandle;
 
@@ -102,9 +103,13 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     let status = process::run(ask, STATUS_PATIENCE)
         .ok()
         .and_then(|finished| status::parse(&finished.stdout));
+    let mut empty = status
+        .as_ref()
+        .and_then(|status| status.data_directory.clone())
+        .filter(|directory| status::has_no_logs(directory));
     {
         let mut inner = shared.lock();
-        inner.hint = status.as_ref().and_then(hint);
+        inner.hint = empty.as_deref().map(hint);
         inner.status_name = status.as_ref().and_then(|status| status.name.clone());
     }
     on_main(app, move |app| tray::show_status(app, status.as_ref()));
@@ -149,6 +154,13 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     let mut became_live = false;
     loop {
         let read = read_line(&mut reader, &mut line, LONGEST_LINE);
+        // A session wrote the first log meanwhile.
+        let is_filled = empty
+            .take_if(|directory| !status::has_no_logs(directory))
+            .is_some();
+        if is_filled {
+            shared.lock().hint = None;
+        }
         let (has_news, is_turned_on, is_over) = {
             let mut inner = shared.lock();
             match read {
@@ -170,7 +182,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         if let Some(is_turned_on) = is_turned_on {
             on_main(app, move |app| follow_switch(app, is_turned_on));
         }
-        if has_news {
+        if has_news || is_filled {
             publish(app);
         }
         if is_over {
@@ -212,18 +224,17 @@ fn tick(app: &AppHandle, shared: &Shared) {
     }
 }
 
-/// A line beside the pet when the data directory holds no logs: the hooks may write to another one.
-fn hint(status: &Status) -> Option<String> {
-    let directory = status.data_directory.as_ref()?;
-    status::has_no_logs(directory).then(|| {
-        let advice = if shell::CAN_ASK {
-            "choose Read BUDDY_HOME from your shell in the menu"
-        } else {
-            "set buddy_home in the settings"
-        };
-        format!(
-            "No Buddy data in {}. If your shell sets BUDDY_HOME, {advice}.",
-            directory.display()
-        )
-    })
+/// A line beside the pet while the data directory holds no logs: no agent is connected, none has started since, or
+/// the hooks write to another one.
+fn hint(directory: &Path) -> String {
+    let advice = if shell::CAN_ASK {
+        "choose Read BUDDY_HOME from your shell in the menu"
+    } else {
+        "set buddy_home in the settings"
+    };
+    format!(
+        "No Buddy data in {} yet. Run buddy connect claude (or codex), then start that agent again. If your shell \
+         sets BUDDY_HOME, {advice}.",
+        directory.display()
+    )
 }

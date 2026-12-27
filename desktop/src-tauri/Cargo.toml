@@ -14,6 +14,10 @@ path = "src/main.rs"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[target.'cfg(target_os = "linux")'.build-dependencies]
+# Finds gtk-layer-shell.
+pkg-config = "0.3"
+
 [dependencies]
 buddy-desktop-core = { path = "../core" }
 serde.workspace = true
@@ -32,7 +36,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # window is in front, and a style that lasts. Tauri has it already.
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
-# The pet is not for Linux, but its window is tried there without a Mac.
+# The same version as Tauri's.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 
