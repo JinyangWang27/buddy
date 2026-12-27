@@ -1,9 +1,9 @@
 """Records what the hooks of a real agent program get, for the tests: `python3 record.py claude /path/to/claude`.
 
 It needs tmux and git, and no account. The agent runs in a terminal of its own, with a home folder and settings of its
-own, and a made-up model on this machine answers it (`model.py`). It is asked to run a command, the script approves
-it, and the session ends. The payloads replace those in the folder of that agent, with the paths, IDs and times
-changed to made-up ones. `README.md` says which versions were recorded.
+own, and a made-up model on this machine answers it (`model.py`). It is asked for something that needs an answer of the
+user, the script gives that, and the session ends. The payloads replace those in the folder of that session, with the
+paths, IDs and times changed to made-up ones. `README.md` says which versions were recorded.
 """
 
 import json
@@ -23,6 +23,7 @@ SOCKET = "buddy-payloads"
 CLAUDE = """SessionStart UserPromptSubmit PreToolUse PermissionRequest Notification PostToolUse PostToolUseFailure
     Stop SubagentStop SessionEnd""".split()
 CODEX = "SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop Interrupt SessionEnd".split()
+COPILOT = [*CLAUDE, "SubagentStart", "ErrorOccurred"]
 
 
 def grouped(events, command):
@@ -42,7 +43,7 @@ def claude(root, url, command):
         "ANTHROPIC_MODEL": "claude-sonnet-5-6",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     }
-    return env, ["--permission-mode", "default"], "Bash", {"command": "touch new", "description": "Make a file"}
+    return env, ["--permission-mode", "default"]
 
 
 def codex(root, url, command):
@@ -60,16 +61,45 @@ wire_api = "responses"
 trust_level = "trusted"
 """
     )
-    asks = {"cmd": "touch new", "sandbox_permissions": "require_escalated", "justification": "To try it"}
-    return {}, ["--no-daemon"], "exec_command", asks
+    return {}, ["--no-daemon"]
 
 
-AGENTS = {"claude": claude, "codex": codex}
+def copilot(root, url, command):
+    settings = root / ".copilot"
+    (settings / "hooks").mkdir(parents=True)
+    hooks = {event: [{"type": "command", "bash": command(event), "timeoutSec": 5}] for event in COPILOT}
+    (settings / "hooks" / "record.json").write_text(json.dumps({"version": 1, "hooks": hooks}))
+    (settings / "config.json").write_text(json.dumps({"trustedFolders": [str(root / "web")]}))
+    # Offline, it asks for no login and sends nothing to GitHub.
+    return {"COPILOT_OFFLINE": "true", "COPILOT_PROVIDER_BASE_URL": f"{url}/v1", "COPILOT_MODEL": "stand-in"}, []
+
+
+BASH = {"command": "touch new", "description": "Make a file"}
+ESCALATED = {"cmd": "touch new", "sandbox_permissions": "require_escalated", "justification": "To try it"}
+COLOR = {"type": "object", "properties": {"color": {"type": "string", "enum": ["red", "blue"]}}}
+HELPER = {
+    "agent_type": "general-purpose",
+    "name": "helper",
+    "description": "Help",
+    "mode": "sync",
+    "prompt": f"CALL bash {json.dumps(BASH)}",
+}
+PLAN = {"summary": "Do it", "actions": ["interactive", "exit_only"], "recommendedAction": "interactive"}
+# For each session the agent, the tool that the model calls, and what the agent then shows.
+SESSIONS = {
+    "claude": (claude, "Bash", BASH, "Do you want to"),
+    "codex": (codex, "exec_command", ESCALATED, "Would you like to"),
+    "copilot": (copilot, "bash", BASH, "Do you want to"),
+    "copilot-question": (copilot, "ask_user", {"message": "Which color?", "requestedSchema": COLOR}, "enter accept"),
+    "copilot-plan": (copilot, "exit_plan_mode", PLAN, "Accept plan"),
+    "copilot-subagent": (copilot, "task", HELPER, "Do you want to"),
+}
 
 
 class Terminal:
     def __init__(self, folder, env, command):
         self.tmux("kill-server", check=False)
+        time.sleep(0.5)
         env = ["env", "-i", *(f"{name}={value}" for name, value in env.items())]
         self.tmux("new-session", "-d", "-s", "agent", "-x", "120", "-y", "45", "-c", folder, *env, *command)
 
@@ -87,6 +117,7 @@ class Terminal:
                     time.sleep(0.5)
                     return text
             time.sleep(0.2)
+        self.tmux("kill-server", check=False)
         sys.exit(f"none of {texts} appeared:\n{screen}")
 
     def type(self, text):
@@ -98,10 +129,12 @@ class Terminal:
 def clean(text, root):
     """Takes out what belongs to this run. The same ID stays the same."""
     text = text.replace(str(root), "/home/you").replace(str(root).replace("/", "-"), "-home-you")
+    # Copilot puts instructions of its own around a prompt for a plan. They are not Buddy's to pass on.
+    text = re.sub(r"\[\[PLAN\]\].*?CALL", "[[PLAN]] CALL", text)
     ids = {}
     uuid = r"[0-9a-f]{8}-[0-9a-f]{4}-([0-9a-f])[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}"
     text = re.sub(uuid, lambda m: ids.setdefault(m[0], f"00000000-0000-{m[1]}000-8000-{len(ids) + 1:012}"), text)
-    text = re.sub(r"20\d\d-\d\d-\d\dT\d\d([:-])\d\d[:-]\d\d(\.\d+)?", r"2026-01-01T00\g<1>00\g<1>00\2", text)
+    text = re.sub(r"20\d\d-\d\d-\d\dT\d\d([:-])\d\d[:-]\d\d(\.\d+)?", lambda m: f"2026-01-01T00{m[1]}00{m[1]}00" + ".000" * bool(m[2]), text)
     text = re.sub(r"/20\d\d/\d\d/\d\d/", "/2026/01/01/", text)
     return re.sub(r'("timestamp":)1\d{12}', r"\g<1>1767225600000", text)
 
@@ -117,23 +150,25 @@ def main():
         (root / "web").mkdir()
         subprocess.run(["git", "init", "-q", root / "web"], check=True)
         command = lambda event: f"cat > {raw}/$(date +%s%N)-{event}"
-        env, options, tool, arguments = AGENTS[name](root, f"http://127.0.0.1:{server.server_port}", command)
+        agent, tool, arguments, question = SESSIONS[name]
+        env, options = agent(root, f"http://127.0.0.1:{server.server_port}", command)
+        options += ["--plan"] * (name == "copilot-plan")
         path = f"{Path(shutil.which('node') or '/usr/bin/node').parent}:/usr/local/bin:/usr/bin:/bin"
         env = {"HOME": root, "PATH": path, "LANG": "C.UTF-8", "TERM": "xterm-256color", **env}
         terminal = Terminal(root / "web", env, [Path(program).absolute(), *options])
-        if name == "codex":
+        if agent is codex:
             terminal.wait_for("Trust all and continue")
             terminal.tmux("send-keys", "-t", "agent", "2")
             time.sleep(0.5)
             terminal.tmux("send-keys", "-t", "agent", "Enter")
-        terminal.wait_for("manual mode on", "Ask Codex", seconds=30)
+        terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval")
         terminal.type(f"CALL {tool} {json.dumps(arguments)}")
-        terminal.wait_for("Do you want to", "Would you like to")
+        terminal.wait_for(question)
         # Claude Code says that it waits only after about six seconds.
-        time.sleep(8 if name == "claude" else 2)
+        time.sleep(8 if agent is claude else 2)
         terminal.tmux("send-keys", "-t", "agent", "Enter")
         terminal.wait_for("Done.")
-        terminal.type({"codex": "/quit"}.get(name, "/exit"))
+        terminal.type("/quit" if agent is codex else "/exit")
         time.sleep(3)
         terminal.tmux("kill-server", check=False)
 

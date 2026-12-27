@@ -5,7 +5,7 @@ mod pane;
 use serde::Deserialize;
 
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
-use crate::entries::{Change, Entry};
+use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -20,6 +20,7 @@ pub const ADAPTER: Adapter = Adapter {
         folder: ".codex",
         // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.
         file: "hooks.json",
+        layout: Layout::Grouped,
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),
@@ -66,6 +67,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     Ok(payload.kind().map(|kind| Report {
         kind,
         is_tool_call: payload.hook_event_name == "PostToolUse",
+        may_be_unknown: false,
         session: payload.session_id,
         folder: payload.cwd,
     }))

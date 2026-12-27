@@ -1,9 +1,11 @@
 //! Claude Code.
 
+use std::env;
+
 use serde::Deserialize;
 
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
-use crate::entries::{Change, Entry};
+use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -16,6 +18,7 @@ pub const ADAPTER: Adapter = Adapter {
         variable: "CLAUDE_CONFIG_DIR",
         folder: ".claude",
         file: "settings.json",
+        layout: Layout::Grouped,
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),
@@ -38,6 +41,9 @@ pub const ADAPTER: Adapter = Adapter {
     },
 };
 
+/// Copilot CLI sets it for every hook it runs, and it also runs those in `.claude/settings.json` of a project.
+const OF_COPILOT: &str = "COPILOT_HOOK_DEPTH";
+
 /// The only fields Buddy reads.
 #[derive(Deserialize)]
 struct Payload {
@@ -49,9 +55,14 @@ struct Payload {
 
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
+    // A session of Copilot is none of Claude Code. Its own entries tell about it.
+    if env::var_os(OF_COPILOT).is_some() {
+        return Ok(None);
+    }
     Ok(payload.kind().map(|kind| Report {
         kind,
         is_tool_call: payload.hook_event_name.starts_with("PostToolUse"),
+        may_be_unknown: false,
         session: payload.session_id,
         folder: payload.cwd,
     }))

@@ -6,20 +6,24 @@ What the hooks of an agent program got on stdin during one session, one file per
 | --- | --- | --- |
 | `claude` | Claude Code 2.1.358 | 2026-12-27, Linux |
 | `codex` | Codex CLI 0.180.0, with `--no-daemon` | 2026-12-27, Linux |
+| `copilot`, `copilot-question`, `copilot-plan`, `copilot-subagent` | GitHub Copilot CLI 1.0.129, with `COPILOT_OFFLINE` | 2026-12-27, Linux |
 
 - **The program is the real one, the model is not.** `model.py` answers in place of a model, on the same machine, so it takes no account, no subscription and no network. What the model says is made up. What the program does with it, and what it tells its hooks, is not.
-- In each session, the agent is asked to run `touch new`, it asks for approval, the script approves, the turn ends, and the session is closed.
-- The home folder, the IDs and the times are replaced by made-up ones. Nothing else is changed. **Do not write or edit a payload by hand.** What was never recorded, such as a question of the agent or a turn that was interrupted, is tested in `tests/hook.rs` with payloads that follow the documentation.
+- In each session, the agent is asked to run `touch new`, it asks for approval, the script approves, the turn ends, and the session is closed. In `copilot-question` it asks which color instead, in `copilot-plan` whether a plan is good, and in `copilot-subagent` a subagent runs the command.
+- The home folder, the IDs and the times are replaced by made-up ones. Copilot's own instructions around the prompt for a plan are cut. Nothing else is changed. **Do not write or edit a payload by hand.** What was never recorded, such as a question of Claude Code or a turn that was interrupted, is tested in `tests/hook.rs` with payloads that follow the documentation.
 - Nothing in this folder is in the published package.
 
 ## After a new release of an agent
 
-No test and no CI job runs the script. It needs Python 3, git and tmux, and takes about half a minute:
+No test and no CI job runs the script. It needs Python 3, git and tmux, and takes about a minute:
 
 ```sh
-npm install --prefix /some/empty/folder @anthropic-ai/claude-code @openai/codex
+npm install --prefix /some/empty/folder @anthropic-ai/claude-code @openai/codex @github/copilot
 python3 tests/payloads/record.py claude /some/empty/folder/node_modules/.bin/claude
 python3 tests/payloads/record.py codex /some/empty/folder/node_modules/.bin/codex
+for session in copilot copilot-question copilot-plan copilot-subagent; do
+  python3 tests/payloads/record.py $session /some/empty/folder/node_modules/.bin/copilot
+done
 git diff tests/payloads
 ```
 

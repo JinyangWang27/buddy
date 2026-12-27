@@ -4,7 +4,7 @@
 [![CI](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Buddy shows you which of your Claude Code and Codex sessions is waiting for you, and takes you there.** It happens to be a pet, and lives in a pane of your terminal on macOS or Linux.
+**Buddy shows you which of your Claude Code, Codex and Copilot CLI sessions is waiting for you, and takes you there.** It happens to be a pet, and lives in a pane of your terminal on macOS or Linux.
 
 ![A jade-green pixel-art dragon with golden antlers sits on a beach. A bottle with a red letter drifts ashore and the dragon waves. The bottle is opened, and a line says that the session "harbor" is waiting. A second bottle comes from a session that has finished. Then the sun sets, night falls and a new day begins.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/demo.gif)
 
@@ -25,7 +25,7 @@ It also sits above the prompt of Claude Code:
 
 ## Install
 
-You need macOS or Linux ([not Windows yet](#platforms)), Claude Code or Codex, and a terminal with 24-bit color, also called truecolor. To see whether yours has it, run this:
+You need macOS or Linux ([not Windows yet](#platforms)), Claude Code, Codex or GitHub Copilot CLI, and a terminal with 24-bit color, also called truecolor. To see whether yours has it, run this:
 
 ```sh
 awk 'BEGIN { for (i = 0; i < 64; i++) printf "\033[48;2;%d;%d;%dm ", 244 - 3 * i, 78 + 2 * i, 50 + 2 * i; print "\033[0m" }'
@@ -125,6 +125,12 @@ For Codex:
 buddy connect codex
 ```
 
+For GitHub Copilot CLI:
+
+```sh
+buddy connect copilot
+```
+
 Each shows the hooks it would add to the settings of that agent, and asks `[y/N]` before it writes. Answer `y`: Enter alone changes nothing. A hook is a command that the agent runs when something happens. Your other settings stay, and the file as it was is kept as a backup. Read more about [what it changes](docs/agent-integration.md#set-it-up).
 
 **Then restart the agent**, because sessions that are open may not use the hooks yet. Codex also wants you to trust them: at its next start it asks "Hooks need review". If you missed that, type `/hooks` at the prompt inside Codex. Until you agree, Codex skips them, and [Buddy cannot do it for you](docs/agent-integration.md#add-the-codex-hooks).
@@ -166,6 +172,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Claude Code | Bottles, boats and waving for its sessions | [`buddy connect claude`](docs/agent-integration.md#set-it-up) |
 | Claude Code, with the mod | The pet above the prompt or in a side pane | [Step 5](#5-bring-it-into-claude-code) |
 | Codex | The same bottles, boats and waving. Codex cannot draw a pet itself. | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
+| GitHub Copilot CLI | The same bottles, boats and waving. It cannot draw a pet itself. | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli) |
 | Rex | The jump to a session, and [the strip](#a-strip-beside-your-sessions), which is deprecated | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. Not tried with it on. |
 | cmux | The jump, and the strip, which is deprecated | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
 | tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |

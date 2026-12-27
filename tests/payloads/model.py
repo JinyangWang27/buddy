@@ -1,10 +1,12 @@
 """A stand-in for a model, so that a real agent program runs without an account and costs nothing.
 
 It answers in the formats of OpenAI (chat and responses) and Anthropic, on this machine only. It knows one trick: each
-line `CALL tool {"json": "arguments"}` of the last prompt is a tool to call, one after the other. Then it says "Done."
+`CALL tool {"json": "arguments"}` at the end of a line of the last prompt is a tool to call, one after the other. Then it
+says "Done."
 """
 
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -33,7 +35,9 @@ def next_call(items):
             done += 1
         elif item.get("role") == "user":
             lines = text_of(item["content"]).splitlines()
-            found = [line.split(" ", 2)[1:] for line in lines if line.startswith("CALL ")]
+            # An agent may put words of its own before a prompt. The first `CALL` of a line counts, the arguments may
+            # hold another one, for a subagent.
+            found = [match.groups() for match in map(re.compile(r"CALL (\w+) (\{.*\})").search, lines) if match]
             if found:
                 calls, done = found, 0
     return calls[done] if done < len(calls) else None

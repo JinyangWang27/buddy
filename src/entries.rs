@@ -1,12 +1,24 @@
 //! Buddy's entries among the hooks of an agent host: which ones are its own, and how to add, update and
 //! remove them without touching anything else. Knows no files and no terminal.
 
+use std::slice;
+
 use serde_json::{Map, Value, json};
 
 type Object = Map<String, Value>;
 
 /// What a command may end with, so that a missing binary never breaks a session.
 const TAIL: &str = " 2>/dev/null || true";
+
+/// How an agent lays out the list of an event.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Layout {
+    /// A list of groups, each with a matcher and a list of hooks: `[{"matcher": …, "hooks": [{"command": …}]}]`
+    Grouped,
+    /// A list of hooks, each with its matcher: `[{"matcher": …, "bash": …}]`. The file has a version. Copilot
+    /// understands groups in it too.
+    Flat,
+}
 
 /// One entry that a host needs to run `buddy hook`.
 pub struct Entry {
@@ -108,7 +120,7 @@ fn words(command: &str) -> Option<Vec<String>> {
 }
 
 /// Refuses settings whose hooks are not laid out as Buddy knows them.
-fn check(settings: &Object) -> Result<(), String> {
+fn check(settings: &Object, layout: Layout) -> Result<(), String> {
     let Some(hooks) = settings.get("hooks") else {
         return Ok(());
     };
@@ -118,6 +130,10 @@ fn check(settings: &Object) -> Result<(), String> {
             .as_array()
             .ok_or_else(|| format!("`hooks.{event}` is not a list"))?;
         for group in groups {
+            if layout == Layout::Flat && group.is_object() && group.get("hooks").is_none() {
+                // It is a hook itself.
+                continue;
+            }
             let list = group.get("hooks").and_then(Value::as_array);
             let list = list
                 .ok_or_else(|| format!("`hooks.{event}` has an entry without a list of `hooks`"))?;
@@ -129,6 +145,14 @@ fn check(settings: &Object) -> Result<(), String> {
     Ok(())
 }
 
+/// The hooks of a group. In a flat list, each item is a hook and stands for itself.
+fn hooks_in(group: &Value) -> &[Value] {
+    match group.get("hooks") {
+        Some(hooks) => hooks.as_array().map_or(&[], Vec::as_slice),
+        None => slice::from_ref(group),
+    }
+}
+
 /// The events in which a hook of someone else is at another place than before. A host may remember a
 /// hook by its place.
 pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
@@ -137,8 +161,7 @@ pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
         let hooks = settings.get("hooks").and_then(Value::as_object);
         for (event, groups) in hooks.into_iter().flatten() {
             for (i, group) in groups.as_array().into_iter().flatten().enumerate() {
-                let list = group.get("hooks").and_then(Value::as_array);
-                for (j, hook) in list.into_iter().flatten().enumerate() {
+                for (j, hook) in hooks_in(group).iter().enumerate() {
                     if own_command(hook, host).is_none() {
                         places.push((event.as_str(), i, j));
                     }
@@ -157,14 +180,16 @@ pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
     events
 }
 
-/// The command of a hook if it is Buddy's.
-fn own_command<'a>(hook: &'a Value, host: &str) -> Option<&'a str> {
+/// The command of a hook if it is Buddy's, after the name of the field that holds it.
+fn own_command<'a>(hook: &'a Value, host: &str) -> Option<(&'static str, &'a str)> {
     if hook.get("type")? != "command" {
         return None;
     }
-    hook.get("command")?
-        .as_str()
-        .filter(|command| is_own(command, host))
+    // Copilot knows both. The second is for Unix alone.
+    ["command", "bash"].into_iter().find_map(|field| {
+        let command = hook.get(field)?.as_str()?;
+        is_own(command, host).then_some((field, command))
+    })
 }
 
 /// Makes every entry of Buddy run `command`, and adds those that are missing. An entry that is there
@@ -172,23 +197,33 @@ fn own_command<'a>(hook: &'a Value, host: &str) -> Option<&'a str> {
 pub fn connect(
     settings: &mut Object,
     host: &str,
+    layout: Layout,
     entries: &[Entry],
     command: &str,
 ) -> Result<Vec<Change>, String> {
-    check(settings)?;
+    check(settings, layout)?;
+    if layout == Layout::Flat && settings.is_empty() {
+        settings.insert("version".into(), 1.into());
+    }
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let hooks = settings.get_mut("hooks").and_then(Value::as_object_mut);
     for (event, groups) in hooks.into_iter().flatten() {
         let groups = groups.as_array_mut().into_iter().flatten();
-        let lists = groups.filter_map(|group| group.get_mut("hooks")?.as_array_mut());
+        let lists = groups.map(|group| match group.get("hooks") {
+            Some(_) => group["hooks"]
+                .as_array_mut()
+                .map_or(&mut [][..], |list| list),
+            None => slice::from_mut(group),
+        });
         for hook in lists.flatten() {
-            let Some(old) = own_command(hook, host).map(String::from) else {
+            let Some((field, old)) = own_command(hook, host) else {
                 continue;
             };
+            let old = old.to_string();
             found.push(event.clone());
             if old != command {
-                hook["command"] = command.into();
+                hook[field] = command.into();
                 changes.push(Change::Update {
                     event: event.clone(),
                     from: old,
@@ -201,15 +236,26 @@ pub fn connect(
         if found.iter().any(|event| event == entry.event) {
             continue;
         }
-        let mut hook = json!({"type": "command", "command": command});
-        if let Some(timeout) = entry.timeout {
-            hook["timeout"] = timeout.into();
-        }
-        let mut group = Object::new();
+        let mut item = Object::new();
         if let Some(matcher) = entry.matcher {
-            group.insert("matcher".into(), matcher.into());
+            item.insert("matcher".into(), matcher.into());
         }
-        group.insert("hooks".into(), json!([hook]));
+        match layout {
+            Layout::Grouped => {
+                let mut hook = json!({"type": "command", "command": command});
+                if let Some(timeout) = entry.timeout {
+                    hook["timeout"] = timeout.into();
+                }
+                item.insert("hooks".into(), json!([hook]));
+            }
+            Layout::Flat => {
+                item.insert("type".into(), "command".into());
+                item.insert("bash".into(), command.into());
+                if let Some(timeout) = entry.timeout {
+                    item.insert("timeoutSec".into(), timeout.into());
+                }
+            }
+        }
         settings
             .entry("hooks")
             .or_insert_with(|| json!({}))
@@ -219,7 +265,7 @@ pub fn connect(
                 groups.as_array_mut()
             })
             .ok_or("`hooks` has an unknown shape")?
-            .push(group.into());
+            .push(item.into());
         changes.push(Change::Add {
             event: entry.event.into(),
             matcher: entry.matcher.map(String::from),
@@ -231,8 +277,12 @@ pub fn connect(
 }
 
 /// Removes every entry of Buddy, and what only they filled. What was empty before stays.
-pub fn disconnect(settings: &mut Object, host: &str) -> Result<Vec<Change>, String> {
-    check(settings)?;
+pub fn disconnect(
+    settings: &mut Object,
+    host: &str,
+    layout: Layout,
+) -> Result<Vec<Change>, String> {
+    check(settings, layout)?;
     let mut changes = Vec::new();
     let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
         return Ok(changes);
@@ -241,27 +291,34 @@ pub fn disconnect(settings: &mut Object, host: &str) -> Result<Vec<Change>, Stri
         let Some(groups) = groups.as_array_mut() else {
             return true;
         };
+        let mut is_foreign = |hook: &Value| {
+            let Some((_, command)) = own_command(hook, host) else {
+                return true;
+            };
+            changes.push(Change::Remove {
+                event: event.clone(),
+                command: command.into(),
+            });
+            false
+        };
         let before = groups.len();
         groups.retain_mut(|group| {
-            let Some(list) = group.get_mut("hooks").and_then(Value::as_array_mut) else {
+            if group.get("hooks").is_none() {
+                return is_foreign(group);
+            }
+            let Some(list) = group["hooks"].as_array_mut() else {
                 return true;
             };
             let before = list.len();
-            list.retain(|hook| {
-                let Some(command) = own_command(hook, host) else {
-                    return true;
-                };
-                changes.push(Change::Remove {
-                    event: event.clone(),
-                    command: command.into(),
-                });
-                false
-            });
+            list.retain(&mut is_foreign);
             list.len() == before || !list.is_empty()
         });
         groups.len() == before || !groups.is_empty()
     });
-    if !changes.is_empty() && hooks.is_empty() {
+    let is_empty = hooks.is_empty();
+    // Copilot reports a file of hooks without `hooks` as broken, each time it starts. Its settings have no version.
+    let is_file_of_hooks = layout == Layout::Flat && settings.contains_key("version");
+    if !changes.is_empty() && is_empty && !is_file_of_hooks {
         // Plain `remove` would move the last key here.
         settings.shift_remove("hooks");
     }
@@ -344,10 +401,17 @@ mod tests {
         }});
         let before = settings.as_object().unwrap();
         let mut after = before.clone();
-        disconnect(&mut after, "codex").unwrap();
+        disconnect(&mut after, "codex", Layout::Grouped).unwrap();
         assert_eq!(moved(before, &after, "codex"), ["Group", "Same"]);
         let mut after = before.clone();
-        connect(&mut after, "codex", &[], "/new/buddy hook codex").unwrap();
+        connect(
+            &mut after,
+            "codex",
+            Layout::Grouped,
+            &[],
+            "/new/buddy hook codex",
+        )
+        .unwrap();
         assert!(moved(before, &after, "codex").is_empty());
     }
 

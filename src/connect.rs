@@ -51,13 +51,14 @@ pub fn connect(request: &Request) -> io::Result<()> {
         request,
         "Buddy is already connected. Nothing to change in",
         settings.reminder,
-        |file| entries::connect(file, name, settings.entries, &command),
+        |file| entries::connect(file, name, settings.layout, settings.entries, &command),
     )
 }
 
 pub fn disconnect(request: &Request) -> io::Result<()> {
-    change(request, "Buddy has no entries in", None, |settings| {
-        entries::disconnect(settings, request.host.name())
+    let Adapter { name, settings, .. } = request.host.adapter();
+    change(request, "Buddy has no entries in", None, |file| {
+        entries::disconnect(file, name, settings.layout)
     })
 }
 

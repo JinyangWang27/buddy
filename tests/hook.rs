@@ -1,4 +1,4 @@
-//! Runs the real binary the way Claude Code and Codex run hooks.
+//! Runs the real binary the way Claude Code, Codex and Copilot CLI run hooks.
 
 #[cfg(unix)]
 mod executable;
@@ -752,4 +752,55 @@ fn a_hook_closes_the_usual_data_directory_and_leaves_one_that_the_user_named() {
         assert_eq!(mode(above), 0o755);
         assert_eq!(mode(&home.join("events")), 0o700);
     }
+}
+
+/// By a recording of two subagents, one started by the other. Only the first one's parent is the session.
+#[test]
+fn a_subagent_of_copilot_counts_as_work_of_a_session_that_is_known_and_never_as_a_session() {
+    let home = tempdir().unwrap();
+    let send = |event: &str, session: &str, parent: Option<&str>| {
+        let mut payload = json!({
+            "hook_event_name": event,
+            "session_id": session,
+            "cwd": "/Users/someone/secret-client/buddy",
+        });
+        if let Some(parent) = parent {
+            payload["agent_id"] = session.into();
+            payload["parent_agent_id"] = parent.into();
+        }
+        let errors = hook(home.path(), &["copilot"], payload.to_string().as_bytes());
+        assert_eq!(errors, "", "{event}");
+    };
+    send("PostToolUse", "outer", Some("session"));
+    assert_eq!(logs(&home), "");
+    send("Stop", "session", None);
+    for (session, parent) in [("outer", "session"), ("inner", "outer")] {
+        send("UserPromptSubmit", session, Some(parent));
+        send("Stop", session, Some(parent));
+    }
+    send("PostToolUse", "inner", Some("outer"));
+    assert_eq!(kinds(&home), ["finished"]);
+    send("PostToolUseFailure", "outer", Some("session"));
+    assert_eq!(kinds(&home), ["finished", "working"]);
+    let sessions = log(&home).matches("\"session\":\"session\"").count();
+    assert_eq!(sessions, 2);
+}
+
+/// Copilot runs the hooks in `.claude/settings.json` of a project too. In its own format of Claude Code's names, so
+/// that nothing else tells the two apart.
+#[test]
+fn a_hook_for_claude_code_that_copilot_runs_records_nothing() {
+    let input = json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": "/a/web"}).to_string();
+    let home = tempdir().unwrap();
+    let of_copilot = [("COPILOT_HOOK_DEPTH", "1")];
+    assert_eq!(
+        hook_in(&of_copilot, home.path(), &["claude"], input.as_bytes()),
+        ""
+    );
+    assert_eq!(logs(&home), "");
+    assert_eq!(
+        hook_in(&of_copilot, home.path(), &["copilot"], input.as_bytes()),
+        ""
+    );
+    assert_eq!(kinds(&home), ["finished"]);
 }
