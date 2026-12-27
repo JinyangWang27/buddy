@@ -268,7 +268,7 @@ With `--raise`, Buddy runs these after the terminal's own commands, also after a
 /usr/bin/open -b APP
 ```
 
-`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock` or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. Off macOS, nothing is raised.
+`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. Off macOS, nothing is raised.
 
 - The first command tells whether the app runs, and only then does the second bring it to the front. If the app quits in between, `open` starts it again. Buddy uses no AppleScript, so macOS asks for no permission.
 - `open` also asks the app to reopen, which can bring back windows that were minimized or hidden.

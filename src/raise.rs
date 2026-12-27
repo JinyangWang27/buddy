@@ -13,8 +13,9 @@ use crate::pane::Pane;
 /// has none.
 ///
 /// cmux NIGHTLY is a separate app with its own bundle ID and socket, and debug builds have sockets of their own too.
-/// Only the name of the socket tells them apart, so a socket that is not one of the two known ones raises nothing,
-/// rather than another cmux. Without a recorded socket, the jump went to the default one, that of the release.
+/// Only the name of the socket tells them apart. The release listens on `cmux.sock`, or on `cmux-501.sock` with the
+/// ID of the user when the first is taken. A socket with another name raises nothing, rather than another cmux.
+/// Without a recorded socket, the jump went to the default one, that of the release.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn app(pane: &Pane) -> Option<&'static str> {
     match pane {
@@ -26,10 +27,19 @@ pub fn app(pane: &Pane) -> Option<&'static str> {
         } => match Path::new(socket).file_name()?.to_str()? {
             "cmux.sock" => Some("com.cmuxterm.app"),
             "cmux-nightly.sock" => Some("com.cmuxterm.app.nightly"),
+            name if has_a_user_id(name) => Some("com.cmuxterm.app"),
             _ => None,
         },
         Pane::Tmux { .. } => None,
     }
+}
+
+/// Whether a socket has the name of the release's socket for one user, such as `cmux-501.sock`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn has_a_user_id(name: &str) -> bool {
+    name.strip_prefix("cmux-")
+        .and_then(|rest| rest.strip_suffix(".sock"))
+        .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// Brings the app of the pane to the front, if it has one and it runs. Whether that worked.
@@ -106,6 +116,8 @@ mod tests {
                 Some("/Users/pat/Library/cmux/cmux.sock"),
                 Some("com.cmuxterm.app"),
             ),
+            // The release's socket for one user, where the first name was taken.
+            (Some("/tmp/cmux-501.sock"), Some("com.cmuxterm.app")),
             (
                 Some("/tmp/cmux-nightly.sock"),
                 Some("com.cmuxterm.app.nightly"),
@@ -114,6 +126,9 @@ mod tests {
             (Some("/tmp/cmux-debug.sock"), None),
             (Some("/tmp/cmux-debug-feature.sock"), None),
             (Some("/tmp/cmux-staging.sock"), None),
+            (Some("/tmp/cmux-.sock"), None),
+            (Some("/tmp/cmux-501-debug.sock"), None),
+            (Some("/tmp/cmux-501"), None),
             (Some("/tmp/mine.sock"), None),
             (Some("/"), None),
         ] {
