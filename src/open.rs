@@ -102,7 +102,7 @@ struct Line {
 enum Answer {
     /// A bottle was opened.
     Opened(Shown),
-    /// No bottle was left, but this session still waits.
+    /// This session still waits after its bottle was opened. No bottle was left, or `--id` named it.
     Waiting(Shown),
     Nothing {
         working: usize,

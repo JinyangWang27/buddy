@@ -109,6 +109,8 @@ pub struct State {
     pub working: u64,
     pub bottles: Vec<Bottle>,
     pub incomplete: bool,
+    /// `false` also with a CLI that does not tell it yet.
+    pub napping: bool,
 }
 
 impl State {
@@ -342,6 +344,7 @@ fn state(fields: &Fields) -> Result<State, Fault> {
         working: fields.number("working", "state")?,
         bottles,
         incomplete: fields.optional_flag("incomplete", "state")?,
+        napping: fields.optional_flag("napping", "state")?,
     })
 }
 
@@ -350,7 +353,7 @@ fn sessions(fields: &Fields) -> Result<Sessions, Fault> {
     let sessions = fields.0.get("sessions").and_then(Value::as_array);
     let sessions = sessions.filter(|sessions| sessions.len() <= MOST_BOTTLES);
     let read = |session: &Value| {
-        let line = session.get("lines")?.get(0)?.as_str()?;
+        let line = session.get("line")?.as_str()?;
         Some(Visit {
             id: session.get("id").and_then(Value::as_str).map(Into::into),
             line: text::clean(line, text::LONGEST_LINE),
@@ -690,6 +693,10 @@ mod tests {
             (state.waiting, state.working, state.incomplete),
             (1, 2, false)
         );
+        assert!(!state.napping);
+        let naps = r#"{"v":1,"type":"state","waiting":0,"working":0,"bottles":[],"napping":true}"#;
+        let naps = parse(naps.as_bytes());
+        assert!(matches!(naps, Ok(Message::State(state)) if state.napping));
         assert_eq!(state.bottles[0].lines[1], "b — waiting");
         let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
         assert!(matches!(
@@ -700,7 +707,7 @@ mod tests {
                 ..
             }))
         ));
-        let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","lines":["a — waiting","a"]},{"lines":["b"]}],"rest":2}"#;
+        let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","line":"a — waiting"},{"line":"b"}],"rest":2}"#;
         let visit = |id: Option<&str>, line: &str| Visit {
             id: id.map(Into::into),
             line: line.into(),
@@ -800,7 +807,7 @@ mod tests {
             (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
             (
-                r#"{"v":1,"type":"sessions","sessions":[{"lines":[]}],"rest":0}"#.into(),
+                r#"{"v":1,"type":"sessions","sessions":[{"line":1}],"rest":0}"#.into(),
                 "sessions",
             ),
         ] {

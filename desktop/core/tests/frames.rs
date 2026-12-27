@@ -78,10 +78,8 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
     let state = stream.state.as_ref().unwrap();
     assert_eq!(state.waiting, 1);
     assert!(state.bottles[0].lines[0].contains("waiting for you"));
-    // A `buddy` from before the list sends none.
-    if let Some(list) = &stream.sessions {
-        assert_eq!(list.sessions[0].line, state.bottles[0].lines[0]);
-    }
+    let list = stream.sessions.as_ref().unwrap();
+    assert_eq!(list.sessions[0].line, state.bottles[0].lines[0]);
     // Closing its output ends it, as when the app quits.
     drop(reader);
     let _ = child.kill();

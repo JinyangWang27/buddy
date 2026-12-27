@@ -28,7 +28,9 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - **Transparent parts let the mouse through.** The app reads the position of the cursor about 30 times a second and compares it with the pixels of the picture and the boxes of the bubble, the badge and the lines. This needs no permission, unlike a global hook of the mouse. While a button is held, also during a drag, the window keeps the mouse.
 - **What stays is the spot the pet stands on**, the middle of its lower edge, with its screen, and only a drag changes it. The window around it grows and shrinks with its texts, so its corner means nothing. Near an edge, the texts reach the other way, and the pet does not move. All of this is worked out in points, because on macOS Tauri multiplies positions with the scale of one screen or another.
 - **On Wayland, it is made in [another way](#on-wayland).** There a window can neither place itself nor stay above others, and the cursor cannot be read.
-- **No new art.** The five moods of the stream, a badge with the number of sessions that wait, and the text of the bottles. A species is enlarged by whole factors, so that its pixels stay square at any scale.
+- **It moves without new art.** The page bends the picture that the stream shows: it dangles in a drag, jumps when a session finishes or the level rises, and stretches now and then. So every species and every pet of the user's own can do it, and the terminal stays as calm as it was. The unused rows of a sprite sheet were not taken for this, since the species have none. A session that waits comes before all of it, except in the user's own hand: the pet then only waves, so that the wave keeps its meaning. It never walks around, because it would cover what the user works on. During a motion, the mouse goes by the picture at rest.
+- **A motion is an object in a list.** It says when it starts and how it moves, and one player plays them all without knowing their names. So a new motion changes neither the player nor the others. There are no motions from files or plugins. The one hop when a session starts to wait is not in the list: it belongs to the wave and the badge.
+- **No new art otherwise.** The five moods of the stream, a badge with the number of sessions that wait, and the text of the bottles. A species is enlarged by whole factors, so that its pixels stay square at any scale.
 - **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI. The menu offers that one: it runs [`buddy look`](021-one-look-per-device.md), and `buddy status --json` says in `looks` what there is to choose. So the menu never offers a species that the installed `buddy` does not know.
 - **Whether it shows is a switch of the CLI too**, `buddy desktop on` and `off`, which the stream reports. The app follows it and changes it only when asked.
 
@@ -70,8 +72,8 @@ A test build comes from the workflow, unsigned. Signing it is a question for the
 
 ## Consequences
 
-- The CLI gained `buddy open --raise` and `data_directory` in `buddy status --json`, and looks for `tmux` at known places.
-- The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory.
+- The CLI gained `buddy open --raise` and `--id`, the line `sessions` of the stream, and `data_directory` and `looks` in `buddy status --json`, and looks for `tmux` at known places.
+- The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory. Without `sessions` or `looks`, the submenu for it is gray.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.

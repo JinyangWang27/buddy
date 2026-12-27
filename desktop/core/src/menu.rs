@@ -302,7 +302,7 @@ mod tests {
         // An older `buddy` only counts them.
         assert!(submenus(&stream, &Asked::NotYet)[0].entries.is_empty());
 
-        let one = |n: usize| format!(r#"{{"id":"e{n}","lines":["session {n}"]}}"#);
+        let one = |n: usize| format!(r#"{{"id":"e{n}","line":"session {n}"}}"#);
         let list = |all: Vec<String>, rest: usize| {
             let all = all.join(",");
             format!(r#"{{"v":1,"type":"sessions","sessions":[{all}],"rest":{rest}}}"#)
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(entries[1], second);
         assert_eq!(entries[5], Entry::Text("+5 more".into()));
         // Without an ID, it can only be read.
-        stream.take(list(vec![r#"{"lines":["far"]}"#.into()], 0).as_bytes());
+        stream.take(list(vec![r#"{"line":"far"}"#.into()], 0).as_bytes());
         let entries = submenus(&stream, &Asked::NotYet)[0].entries.clone();
         assert_eq!(entries, [Entry::Text("far".into())]);
 

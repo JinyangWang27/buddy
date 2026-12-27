@@ -158,7 +158,10 @@ impl Opener {
             .envs(env.iter().cloned());
         let answer = self.take(&process::run(command, PATIENCE)?)?;
         Ok(match answer {
-            Answer::Nothing { .. } => Outcome::note("Nothing waits there any more"),
+            // It may also wait for something else now, which is another event.
+            Answer::Nothing { .. } => {
+                Outcome::note("That session has gone on. Open the menu again")
+            }
             answer => outcome(&answer),
         })
     }
@@ -325,7 +328,7 @@ esac
         let outcome = opener.open_this("gone", &buddy, &[]).unwrap();
         assert_eq!(
             outcome.note.as_deref(),
-            Some("Nothing waits there any more")
+            Some("That session has gone on. Open the menu again")
         );
     }
 }

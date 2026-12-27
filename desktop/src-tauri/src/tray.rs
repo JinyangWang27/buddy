@@ -355,17 +355,15 @@ impl Group {
     }
 
     fn follow(&mut self, app: &AppHandle, wanted: &Wanted) {
-        let is_same = self.entries.len() == wanted.entries.len()
-            && self
-                .entries
-                .iter()
-                .zip(&wanted.entries)
-                .all(|((entry, _), wanted)| entry.is_same_item(wanted));
-        if !is_same {
+        let pairs = self.entries.iter().zip(&wanted.entries);
+        let same = pairs
+            .take_while(|((entry, _), wanted)| entry.is_same_item(wanted))
+            .count();
+        if same < self.entries.len().max(wanted.entries.len()) {
             if !may_change(app) {
                 return;
             }
-            let _ = self.fill(app, &wanted.entries);
+            let _ = self.refill(app, same, &wanted.entries);
             let _ = self.menu.set_enabled(!self.entries.is_empty());
         }
         for ((entry, item), wanted) in self.entries.iter_mut().zip(&wanted.entries) {
@@ -374,10 +372,14 @@ impl Group {
         }
     }
 
-    fn fill(&mut self, app: &AppHandle, wanted: &[Entry]) -> tauri::Result<()> {
-        self.entries.clear();
-        while self.menu.remove_at(0)?.is_some() {}
-        for entry in wanted {
+    /// Puts in what is wanted, and leaves the first `same` items alone. So in a menu at the icon that is open, nothing
+    /// above the first change moves.
+    fn refill(&mut self, app: &AppHandle, same: usize, wanted: &[Entry]) -> tauri::Result<()> {
+        while self.entries.len() > same {
+            self.menu.remove_at(self.entries.len() - 1)?;
+            self.entries.pop();
+        }
+        for entry in &wanted[same..] {
             let item = Item::new(app, entry)?;
             self.menu.append(item.as_item())?;
             self.entries.push((entry.clone(), item));

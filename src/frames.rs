@@ -86,6 +86,9 @@ enum Message {
         /// Part of the event logs cannot be read, so something may be missing. Left out otherwise.
         #[serde(skip_serializing_if = "Not::not")]
         incomplete: bool,
+        /// The Buddy naps. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        napping: bool,
     },
     /// Every session to go to, for a list to choose from. Other readers skip it.
     Sessions {
@@ -123,8 +126,8 @@ struct Visit {
     /// For `buddy open --id`. Left out if it has another shape than the IDs Buddy makes.
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<String>,
-    /// The text from complete to shortest, as of a bottle.
-    lines: Vec<String>,
+    /// The complete text, as of a bottle. A list has room for it.
+    line: String,
 }
 
 /// What moves.
@@ -342,6 +345,7 @@ fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> M
         working: state.working(now),
         bottles: bottles.collect(),
         incomplete,
+        napping: state.is_napping(now),
     }
 }
 
@@ -349,7 +353,7 @@ fn sessions(state: &State, now: u64, own: Option<&OwnDevice>) -> Message {
     let events = state.to_visit(now);
     let sessions = events.iter().take(MOST_SESSIONS).map(|event| Visit {
         id: Some(event.id.clone()).filter(|id| is_id(id)),
-        lines: event.lines(now, own),
+        line: event.lines(now, own).swap_remove(0),
     });
     Message::Sessions {
         sessions: sessions.collect(),

@@ -420,7 +420,8 @@ pub fn click(app: &AppHandle) {
     if last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK) {
         return;
     }
-    jump(app, |opener, buddy, env| {
+    // A click while the last jump still runs is one too many.
+    let _ = jump(app, |opener, buddy, env| {
         opener.open(buddy, env).map(|answer| open::outcome(&answer))
     });
 }
@@ -428,20 +429,25 @@ pub fn click(app: &AppHandle) {
 /// Does what the user chose in the menu.
 pub fn choose(app: &AppHandle, choice: Choice) {
     match choice {
-        Choice::Session(id) => jump(app, move |opener, buddy, env| {
-            opener.open_this(&id, buddy, env)
-        }),
+        Choice::Session(id) => {
+            let has_begun = jump(app, move |opener, buddy, env| {
+                opener.open_this(&id, buddy, env)
+            });
+            if !has_begun {
+                tell(app, "The last jump still runs");
+            }
+        }
         Choice::Look(look) => change_look(app, look),
     }
 }
 
-/// Runs `buddy open`, once at a time, and shows what came of it.
+/// Runs `buddy open`, once at a time, and shows what came of it. `false` if the last one still runs.
 fn jump(
     app: &AppHandle,
     open: impl FnOnce(&mut Opener, &Path, &[(OsString, OsString)]) -> io::Result<Outcome>
     + Send
     + 'static,
-) {
+) -> bool {
     let shared = app.state::<Arc<Shared>>();
     let (mut opener, buddy, env) = {
         let mut inner = shared.lock();
@@ -451,12 +457,12 @@ fn jump(
                 _ => "Starting…".into(),
             };
             drop(inner);
-            say(app, &reason);
-            return;
+            tell(app, &reason);
+            return true;
         };
-        // Taken while it runs, so that a second click does nothing.
+        // Taken while it runs.
         let Some(opener) = inner.opener.take() else {
-            return;
+            return false;
         };
         (opener, buddy, inner.env.clone())
     };
@@ -465,12 +471,25 @@ fn jump(
         let outcome = open(&mut opener, &buddy, &env)
             .unwrap_or_else(|e| note(&format!("The jump failed: {e}")));
         shared.lock().opener = Some(opener);
-        emit_outcome(&app, outcome);
+        on_main(&app, move |app| show_outcome(app, outcome));
     });
+    true
 }
 
-fn emit_outcome(app: &AppHandle, outcome: Outcome) {
-    let _ = app.emit_to(PET, "opened", outcome);
+/// Shows it in the bubble for a while. While the pet is not there, as after a choice in the menu at the icon, a window
+/// says it, but only what the user would not see by itself.
+fn show_outcome(app: &AppHandle, outcome: Outcome) {
+    let is_visible = app
+        .get_webview_window(PET)
+        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    if is_visible {
+        let _ = app.emit_to(PET, "opened", outcome);
+    } else if let Some(note) = outcome.note {
+        let mut lines = outcome.lines.into_iter().take(1).collect::<Vec<_>>();
+        lines.push(note);
+        let text = lines.join("\n");
+        app.dialog().message(text).title("Buddy").show(|_| {});
+    }
 }
 
 fn note(text: &str) -> Outcome {
@@ -480,21 +499,9 @@ fn note(text: &str) -> Outcome {
     }
 }
 
-/// Shows a line in the bubble for a while, as the answer to something the user did.
-pub fn say(app: &AppHandle, text: &str) {
-    emit_outcome(app, note(text));
-}
-
-/// Tells the user something that they have to see also while the pet is not there.
+/// Tells the user something as the answer to what they did.
 pub fn tell(app: &AppHandle, text: &str) {
-    let is_visible = app
-        .get_webview_window(PET)
-        .is_some_and(|window| window.is_visible().unwrap_or(false));
-    if is_visible {
-        say(app, text);
-    } else {
-        app.dialog().message(text).title("Buddy").show(|_| {});
-    }
+    show_outcome(app, note(text));
 }
 
 /// Runs a command of `buddy` that changes something, only because the user asked for it, with the program and the
