@@ -172,7 +172,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Ghostty on Linux | The jump, to the window, tab and split. No strip. | [Ghostty 1.4 and Hyprland](docs/agent-integration.md#ghostty-on-hyprland) |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
 
-For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears.
+For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears. That is not done for Ghostty, where only a Codex that [runs without its shared server](docs/agent-integration.md#the-pane-of-a-codex-session) has a pane.
 
 ### Platforms
 

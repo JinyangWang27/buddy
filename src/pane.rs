@@ -221,7 +221,10 @@ impl Pane {
             }
             Self::Ghostty { surface, shell } => {
                 let digits = surface.strip_prefix("0x").unwrap_or_default();
-                digits.len() == 16 && digits.bytes().all(|b| b.is_ascii_hexdigit()) && *shell > 1
+                digits.len() == 16
+                    && digits.bytes().all(|b| b.is_ascii_hexdigit())
+                    && digits.bytes().any(|b| b != b'0')
+                    && *shell > 1
             }
         }
     }

@@ -1,6 +1,5 @@
-use std::io::{BufRead, BufReader};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -104,35 +103,59 @@ fn the_path_follows_from_the_class() {
     }
 }
 
-/// What the stand-ins for Hyprland and `busctl` do.
-struct Desk {
-    dir: tempfile::TempDir,
-    /// Every request to Hyprland that changes something.
-    told: Arc<Mutex<Vec<String>>>,
-}
-
-/// How Hyprland is set up.
-#[derive(Clone, Copy, PartialEq)]
-enum Setup {
-    Lua,
-    Older,
-    /// It says that all is well and does nothing.
-    Deaf,
-}
-
 const CLASS: &str = "com.mitchellh.ghostty";
 const WINDOWS: &str = r#"[
     {"address": "0xaaa", "pid": 9, "class": "chromium"},
     {"address": "0xbbb", "pid": 300, "class": "com.mitchellh.ghostty"},
     {"address": "0xccc", "pid": 300, "class": "com.mitchellh.ghostty"}]"#;
+const LUA: &str = r#"dispatch hl.dsp.focus({ window = "address:0xccc" })"#;
+const OLDER: &str = "dispatch focuswindow address:0xccc";
+
+/// How the stand-ins for Hyprland and Ghostty behave.
+#[derive(Clone, Copy)]
+struct Setup {
+    /// The window with the focus.
+    active: &'static str,
+    /// The window of the surface, unless Ghostty does not find it, as behind a zoomed split.
+    wanted: Option<&'static str>,
+    /// Whether a window that asks for attention gets the focus.
+    is_let_in: bool,
+    /// The language in which Hyprland takes orders, if it follows any.
+    order: &'static str,
+    /// The windows whose bell rings right after Ghostty was asked, for each time.
+    bells: &'static [&'static str],
+    /// How many connections Ghostty has beside its name. With any, the name belongs to another one.
+    is_nameless: bool,
+    /// Whether the window with the focus is on a workspace that does not show.
+    is_hidden: bool,
+}
+
+const SETUP: Setup = Setup {
+    active: "aaa",
+    wanted: Some("ccc"),
+    is_let_in: false,
+    order: "dispatch hl.dsp.focus({ window = ",
+    bells: &[],
+    is_nameless: false,
+    is_hidden: false,
+};
+
+#[derive(Default)]
+struct Seen {
+    active: String,
+    is_hidden: bool,
+    /// Every request to Hyprland that changes something.
+    told: Vec<String>,
+}
+
+struct Desk {
+    dir: tempfile::TempDir,
+    seen: Arc<Mutex<Seen>>,
+    cancelled: Arc<AtomicBool>,
+}
 
 impl Desk {
-    /// `active` is the window with the focus. `events` is what Hyprland tells once Ghostty was asked.
-    fn new(setup: Setup, active: &str, events: &str) -> Self {
-        Self::with(setup, active, events, true)
-    }
-
-    fn with(setup: Setup, active: &str, events: &str, is_first: bool) -> Self {
+    fn new(setup: Setup) -> Self {
         let dir = tempfile::tempdir().unwrap();
         processes(&dir.path().join("proc"));
         // One that crashed left its folder and a socket that nobody listens to.
@@ -141,130 +164,136 @@ impl Desk {
         }
         let sockets = dir.path().join("hypr/now");
         drop(UnixListener::bind(dir.path().join("hypr/old/.socket.sock")).unwrap());
-        let told = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::new(Mutex::new(Seen {
+            active: setup.active.into(),
+            is_hidden: setup.is_hidden,
+            told: Vec::new(),
+        }));
 
         let requests = UnixListener::bind(sockets.join(".socket.sock")).unwrap();
-        let (mut active, log) = (active.to_string(), Arc::clone(&told));
+        let shared = Arc::clone(&seen);
         thread::spawn(move || {
             for socket in requests.incoming() {
                 let mut socket = socket.unwrap();
                 let mut request = [0; 1024];
                 let length = socket.read(&mut request).unwrap();
                 let request = String::from_utf8(request[..length].to_vec()).unwrap();
+                let mut seen = shared.lock().unwrap();
                 let answer = match request.as_str() {
                     "j/clients" => WINDOWS.to_string(),
-                    "j/activewindow" => format!(r#"{{"address": "{active}", "title": "x"}}"#),
-                    other => {
-                        log.lock().unwrap().push(other.to_string());
-                        let is_understood = match setup {
-                            Setup::Lua => other.contains("hl.dsp.focus({ window = "),
-                            Setup::Older => other.starts_with("dispatch focuswindow address:"),
-                            Setup::Deaf => false,
-                        };
-                        if is_understood {
-                            let (_, rest) = other.split_once("address:").unwrap();
-                            active = rest.trim_end_matches(['"', ' ', '}', ')']).to_string();
+                    "j/activewindow" => format!(
+                        r#"{{"address": "0x{}", "title": "x", "workspace": {{"id": 2, "name": "2"}}}}"#,
+                        seen.active
+                    ),
+                    "j/activeworkspace" => {
+                        let id = if seen.is_hidden { 3 } else { 2 };
+                        format!(r#"{{"id": {id}, "name": "x"}}"#)
+                    }
+                    order => {
+                        seen.told.push(order.to_string());
+                        if order.starts_with(setup.order) {
+                            let (_, rest) = order.split_once("address:0x").unwrap();
+                            seen.active = rest[..3].to_string();
+                            seen.is_hidden = false;
                         }
-                        if is_understood || setup == Setup::Deaf {
-                            "ok"
-                        } else {
-                            "error"
-                        }
-                        .into()
+                        // Also if it does nothing, so that nobody relies on it.
+                        "ok".into()
                     }
                 };
                 let _ = socket.write_all(answer.as_bytes());
             }
         });
 
-        // The events come once `busctl` has said that Ghostty was asked, through a pipe that both know.
-        let asked = UnixListener::bind(dir.path().join("asked.sock")).unwrap();
         let listeners = UnixListener::bind(sockets.join(".socket2.sock")).unwrap();
-        let (events, log) = (events.to_string(), dir.path().join("asked"));
+        let (log, shared) = (dir.path().join("asked"), Arc::clone(&seen));
         thread::spawn(move || {
             let mut listener = listeners.accept().unwrap().0;
-            while !log.exists() {
-                thread::sleep(Duration::from_millis(5));
+            // From before anyone was asked.
+            let _ = listener.write_all(b"workspace>>2\nurgent>>bbb\nurgent>>?\nurg");
+            let _ = listener.write_all(b"ent>>aaa\n");
+            let mut bells = setup.bells.iter();
+            for asked in 1.. {
+                while fs::read_to_string(&log).map_or(0, |text| text.lines().count()) < asked {
+                    if !log.parent().unwrap().exists() {
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(2));
+                }
+                for window in [bells.next(), setup.wanted.as_ref()].into_iter().flatten() {
+                    let mut seen = shared.lock().unwrap();
+                    if seen.active != *window {
+                        if setup.is_let_in {
+                            seen.active = window.to_string();
+                            seen.is_hidden = false;
+                        }
+                        drop(seen);
+                        let _ = writeln!(listener, "urgent>>{window}");
+                    }
+                }
             }
-            let _ = listener.write_all(events.as_bytes());
-            // Stays open, as Hyprland's does.
-            let _ = asked.accept();
         });
 
-        let busctl = dir.path().join("busctl");
-        // The first Ghostty has the name, and any other only connections without one.
-        let (owner, object) = if is_first {
-            ("300", CLASS)
-        } else {
-            ("301", ":1.8")
-        };
         // Written by another process, or Linux may refuse to start it while a test runs beside this one.
         let script = r#"#!/bin/sh
 case "$*" in
-*ListNames) echo 'as 5 "org.freedesktop.DBus" ":1.5" "com.mitchellh.ghostty" ":1.7" ":1.8"' ;;
-*ProcessID*:1.[78]) echo 'u 300' ;;
+*' list') printf '%s\n' ':1.5 9 chromium pat' ':1.6 - - -' ':1.7 300 ghostty pat' ':1.8 300 ghostty pat' ;;
 *ProcessID*ghostty) echo 'u OWNER' ;;
 *ProcessID*) echo 'u 9' ;;
-*' call OBJECT /com/'*) echo "$*" >"${0%/*}/draft"; mv "${0%/*}/draft" "${0%/*}/asked" ;;
+*' call OBJECT /com/'*Describe*) echo '(bgav) true "t" 0' ;;
+*' call OBJECT /com/'*) echo "$*" >>"${0%/*}/asked" ;;
 *) exit 1 ;;
 esac
 "#;
+        // The first Ghostty has the name, and any other only connections without one.
+        let (owner, object) = if setup.is_nameless {
+            ("301", ":1.8")
+        } else {
+            ("300", CLASS)
+        };
+        let script = script.replace("OWNER", owner).replace("OBJECT", object);
         let mut copy = Command::new("sh")
             .args(["-c", r#"cat >"$0" && chmod 755 "$0""#])
-            .arg(&busctl)
-            .stdin(std::process::Stdio::piped())
+            .arg(dir.path().join("busctl"))
+            .stdin(Stdio::piped())
             .spawn()
             .unwrap();
-        copy.stdin
-            .take()
-            .unwrap()
-            .write_all(
-                script
-                    .replace("OWNER", owner)
-                    .replace("OBJECT", object)
-                    .as_bytes(),
-            )
-            .unwrap();
+        let mut stdin = copy.stdin.take().unwrap();
+        stdin.write_all(script.as_bytes()).unwrap();
+        drop(stdin);
         assert!(copy.wait().unwrap().success());
-        assert_eq!(
-            busctl.metadata().unwrap().permissions().mode() & 0o777,
-            0o755
-        );
-        Self { dir, told }
+        let cancelled = Arc::default();
+        Self {
+            dir,
+            seen,
+            cancelled,
+        }
     }
 
-    fn focus(&self) -> Option<()> {
+    fn focus_until(&self, deadline: Instant) -> Option<()> {
         let system = System {
             proc: self.dir.path().join("proc"),
             hypr: self.dir.path().join("hypr"),
             busctl: self.dir.path().join("busctl"),
         };
-        let deadline = Instant::now() + Duration::from_secs(20);
-        focus_in(&system, ID, SHELL, deadline, &AtomicBool::new(false))
+        focus_in(&system, ID, SHELL, deadline, &self.cancelled)
+    }
+
+    fn focus(&self) -> Option<()> {
+        self.focus_until(Instant::now() + Duration::from_secs(60))
     }
 
     fn told(&self) -> Vec<String> {
-        self.told.lock().unwrap().clone()
+        self.seen.lock().unwrap().told.clone()
     }
 
-    fn asked(&self) -> Option<String> {
-        let file = fs::File::open(self.dir.path().join("asked")).ok()?;
-        BufReader::new(file).lines().next()?.ok()
+    fn active(&self) -> String {
+        self.seen.lock().unwrap().active.clone()
     }
-}
 
-const LUA: &str = r#"dispatch hl.dsp.focus({ window = "address:0xccc" })"#;
-const OLDER: &str = "dispatch focuswindow address:0xccc";
-/// The window of another app asks too, and a line that is no address.
-const URGENT: &str = "workspace>>2\nurgent>>aaa\nurgent>>?\nurgent>>ccc\nurgent>>bbb\n";
-
-#[test]
-fn the_window_that_asks_for_attention_comes_to_the_front() {
-    for (setup, told) in [(Setup::Lua, vec![LUA]), (Setup::Older, vec![LUA, OLDER])] {
-        let desk = Desk::new(setup, "0xaaa", URGENT);
-        assert_eq!(desk.focus(), Some(()));
-        assert_eq!(desk.told(), told);
-        assert_eq!(desk.asked().unwrap(), asked(CLASS));
+    /// What Ghostty was asked, each time.
+    fn asked(&self) -> Vec<String> {
+        let text = fs::read_to_string(self.dir.path().join("asked")).unwrap_or_default();
+        text.lines().map(Into::into).collect()
     }
 }
 
@@ -276,68 +305,167 @@ fn asked(name: &str) -> String {
 }
 
 #[test]
-fn a_second_ghostty_is_asked_at_its_own_connection() {
-    let desk = Desk::with(Setup::Lua, "0xaaa", URGENT, false);
-    assert_eq!(desk.focus(), Some(()));
-    assert_eq!(desk.asked().unwrap(), asked(":1.8"));
+fn the_window_that_asks_for_attention_comes_to_the_front() {
+    for (order, told) in [
+        (SETUP.order, vec![LUA]),
+        ("dispatch focuswindow address:", vec![LUA, OLDER]),
+    ] {
+        let desk = Desk::new(Setup { order, ..SETUP });
+        assert_eq!(desk.focus(), Some(()));
+        assert_eq!(desk.active(), "ccc");
+        assert_eq!(desk.told(), told);
+        assert_eq!(desk.asked(), [asked(CLASS), asked(CLASS), asked(CLASS)]);
+    }
 }
 
 #[test]
-fn a_window_that_came_to_the_front_by_itself_is_left_alone() {
-    let desk = Desk::new(Setup::Lua, "0xccc", URGENT);
+fn a_window_that_comes_to_the_front_by_itself_needs_no_order() {
+    for active in ["aaa", "bbb"] {
+        let desk = Desk::new(Setup {
+            active,
+            is_let_in: true,
+            ..SETUP
+        });
+        assert_eq!(desk.focus(), Some(()));
+        assert_eq!(desk.active(), "ccc");
+        assert!(desk.told().is_empty());
+    }
+}
+
+#[test]
+fn a_ghostty_without_the_name_is_asked_at_its_own_connection() {
+    let desk = Desk::new(Setup {
+        is_nameless: true,
+        ..SETUP
+    });
     assert_eq!(desk.focus(), Some(()));
+    assert_eq!(desk.asked()[0], asked(":1.8"));
+}
+
+#[test]
+fn a_window_that_has_the_focus_already_keeps_it() {
+    let desk = Desk::new(Setup {
+        active: "ccc",
+        ..SETUP
+    });
+    assert_eq!(desk.focus(), Some(()));
+    assert_eq!(desk.active(), "ccc");
     assert!(desk.told().is_empty());
 }
 
 #[test]
-fn without_a_word_from_hyprland_only_a_ghostty_that_has_the_focus_will_do() {
-    for (active, answer) in [("0xbbb", Some(())), ("0xaaa", None)] {
-        let desk = Desk::new(Setup::Lua, active, "urgent>>aaa\n");
-        assert_eq!(desk.focus(), answer, "{active}");
+fn a_window_that_has_the_focus_on_a_hidden_workspace_is_shown() {
+    let desk = Desk::new(Setup {
+        active: "ccc",
+        is_hidden: true,
+        ..SETUP
+    });
+    assert_eq!(desk.focus(), Some(()));
+    assert_eq!(desk.told(), [LUA]);
+}
+
+#[test]
+fn a_bell_in_another_window_does_not_lead_there() {
+    for active in ["aaa", "bbb", "ccc"] {
+        for is_let_in in [false, true] {
+            for bells in [&["bbb"][..], &["bbb", "bbb"], &["bbb", "aaa", "bbb"]] {
+                let setup = Setup {
+                    active,
+                    is_let_in,
+                    bells,
+                    ..SETUP
+                };
+                let desk = Desk::new(setup);
+                assert_eq!(desk.focus(), Some(()), "{active} {is_let_in} {bells:?}");
+                assert_eq!(desk.active(), "ccc", "{active} {is_let_in} {bells:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_surface_that_ghostty_does_not_find_moves_nothing() {
+    for bells in [&[][..], &["bbb"]] {
+        let desk = Desk::new(Setup {
+            wanted: None,
+            bells,
+            ..SETUP
+        });
+        assert_eq!(desk.focus(), None);
+        assert_eq!(desk.active(), "aaa");
         assert!(desk.told().is_empty());
-        assert!(desk.asked().is_some());
     }
 }
 
 #[test]
 fn a_window_that_stays_behind_is_a_failure() {
-    let desk = Desk::new(Setup::Deaf, "0xaaa", URGENT);
+    let desk = Desk::new(Setup {
+        order: "none",
+        ..SETUP
+    });
     assert_eq!(desk.focus(), None);
     assert_eq!(desk.told(), [LUA, OLDER]);
 }
 
 #[test]
 fn a_shell_that_is_gone_moves_nothing() {
-    let desk = Desk::new(Setup::Lua, "0xaaa", URGENT);
+    let desk = Desk::new(SETUP);
     // Its number belongs to another process now.
     let proc = desk.dir.path().join("proc");
     process(&proc, SHELL, "bash", [700, SHELL, TERMINAL], ID);
     process(&proc, 700, "foot", [1, 1, 0], "");
     assert_eq!(desk.focus(), None);
-    process(
-        &proc,
-        SHELL,
-        "bash",
-        [GHOSTTY, SHELL, TERMINAL],
-        "0x00000000000000cd",
-    );
+    let other = "0x00000000000000cd";
+    process(&proc, SHELL, "bash", [GHOSTTY, SHELL, TERMINAL], other);
     assert_eq!(desk.focus(), None);
     fs::remove_dir_all(proc.join(SHELL.to_string())).unwrap();
     assert_eq!(desk.focus(), None);
-    assert_eq!(desk.asked(), None);
+    assert!(desk.asked().is_empty());
     assert!(desk.told().is_empty());
 }
 
 #[test]
-fn a_jump_that_was_cancelled_asks_nobody() {
-    let desk = Desk::new(Setup::Lua, "0xaaa", URGENT);
-    let system = System {
-        proc: desk.dir.path().join("proc"),
-        hypr: desk.dir.path().join("hypr"),
-        busctl: desk.dir.path().join("busctl"),
-    };
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let done = focus_in(&system, ID, SHELL, deadline, &AtomicBool::new(true));
-    assert_eq!(done, None);
-    assert_eq!(desk.asked(), None);
+fn a_jump_that_was_cancelled_or_is_too_late_asks_nobody() {
+    let desk = Desk::new(SETUP);
+    assert_eq!(desk.focus_until(Instant::now()), None);
+    desk.cancelled.store(true, Ordering::Relaxed);
+    assert_eq!(desk.focus(), None);
+    assert!(desk.asked().is_empty());
+}
+
+#[test]
+fn a_jump_that_is_cancelled_while_it_waits_is_none() {
+    // It would end well by itself, and only after a while.
+    let desk = Desk::new(Setup {
+        active: "ccc",
+        ..SETUP
+    });
+    let cancelled = Arc::clone(&desk.cancelled);
+    let log = desk.dir.path().join("asked");
+    let watch = thread::spawn(move || {
+        while !log.exists() {
+            thread::sleep(Duration::from_millis(2));
+        }
+        cancelled.store(true, Ordering::Relaxed);
+    });
+    assert_eq!(desk.focus(), None);
+    watch.join().unwrap();
+    assert!(desk.told().is_empty());
+}
+
+#[test]
+fn hyprland_gets_no_order_after_the_end() {
+    let desk = Desk::new(SETUP);
+    let folder = desk.dir.path().join("hypr/now");
+    let (is_over, goes_on) = (AtomicBool::new(true), AtomicBool::new(false));
+    let later = Instant::now() + Duration::from_secs(60);
+    for (deadline, cancelled) in [(later, &is_over), (Instant::now(), &goes_on)] {
+        let hyprland = Hyprland {
+            folder: folder.clone(),
+            deadline,
+            cancelled,
+        };
+        assert_eq!(hyprland.focus(0xccc), None);
+    }
+    assert!(desk.told().is_empty());
 }

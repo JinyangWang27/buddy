@@ -1,9 +1,10 @@
 //! Goes to a tab or split of Ghostty on Linux, where Hyprland shows its windows.
 //!
 //! Ghostty has no command for this. Since 1.4, it gives each shell the ID of its surface, and presents a surface when
-//! it is asked over D-Bus, which selects the tab and the split. It then asks the compositor for attention, and only
-//! that tells which of its windows it was. Hyprland says so on its event socket, whether or not it lets the window
-//! come to the front by itself. No window is ever chosen by its title or its order.
+//! it is asked over D-Bus, which selects the tab and the split. Its window then asks the compositor for attention, and
+//! only that tells which one it was. Hyprland says so on its event socket, whether or not it lets the window come to
+//! the front by itself. A bell in another window asks for attention too, so one word is not enough. Ghostty is asked again
+//! until its window has the focus and none asks for attention any more. No window is ever chosen by its title or its order.
 
 use std::env;
 use std::fs;
@@ -27,9 +28,16 @@ const NAME: &str = "ghostty";
 const DEEPEST: usize = 64;
 /// How long Hyprland may take to name the window. Usually some milliseconds.
 const ATTENTION: Duration = Duration::from_secs(2);
-/// The same if Ghostty has the focus already. Its window is then most likely the wanted one, which has no need to
-/// ask for attention, and nothing comes.
+/// The same if Ghostty has the focus. A window that has it does not ask for attention, so most likely nothing comes.
 const NO_ATTENTION: Duration = Duration::from_millis(700);
+/// The least and the most of that once Hyprland has named a window, and it is known how long it takes.
+const NO_MORE: (Duration, Duration) = (Duration::from_millis(200), NO_ATTENTION);
+/// How long a word may still take once Ghostty has shown that it is not stuck.
+const LATE: Duration = Duration::from_millis(100);
+/// How often Ghostty is asked. Two or three times are usual, and more only if other windows ask for attention meanwhile.
+const MOST: usize = 7;
+/// How long one answer of Hyprland may take.
+const ANSWER: Duration = Duration::from_secs(1);
 /// How often a wait looks whether it was cancelled.
 const LOOK: Duration = Duration::from_millis(50);
 /// More than Hyprland ever says about its windows.
@@ -143,37 +151,62 @@ fn focus_in(
     let id = id_of(surface)?;
     let ghostty = host(&system.proc, shell, surface)?;
     let (hyprland, windows) = hyprland_with(&system.hypr, ghostty, deadline, cancelled)?;
-    // The ID of the application, unless it is shown in some other way than Ghostty's own.
-    let class = windows.first()?.class.clone();
-    let has_focus = hyprland
-        .active_window()
-        .is_some_and(|active| windows.iter().any(|w| w.address == active));
-
-    // Listened to before Ghostty is asked, so that nothing is missed.
-    let mut events = hyprland.events()?;
     let bus = Bus {
         busctl: &system.busctl,
         deadline,
         cancelled,
     };
-    if !bus.present(ghostty, &class, id) {
-        return None;
+    let door = bus.door(ghostty, &windows.first()?.class)?;
+    let is_its_own = |address: u64| windows.iter().any(|window| window.address == address);
+    // Listened to before Ghostty is asked, so that nothing is missed.
+    let mut events = hyprland.events()?;
+    let mut wait = |until: Instant| {
+        events.find(deadline.min(until), cancelled, |line| {
+            address_of(line.strip_prefix("urgent>>")?).filter(|address| is_its_own(*address))
+        })
+    };
+
+    // The window that Hyprland named last, and how long that took.
+    let mut last: Option<(u64, Duration)> = None;
+    for _ in 0..MOST {
+        let active = hyprland
+            .active_window()
+            .map(|(address, _)| address)
+            .filter(|address| is_its_own(*address));
+        // What came before has nothing to do with the answer.
+        while let Wait::Found(_) = wait(Instant::now()) {}
+        let start = Instant::now();
+        bus.show(&door, id)?;
+        let patience = match (last, active) {
+            (Some((_, took)), _) => (took * 4).clamp(NO_MORE.0, NO_MORE.1),
+            (None, Some(_)) => NO_ATTENTION,
+            (None, None) => ATTENTION,
+        };
+        let mut word = wait(start + patience);
+        if matches!(word, Wait::TimedOut) {
+            // It has done all that it was asked before this once it answers.
+            bus.greet(&door)?;
+            word = wait(Instant::now() + LATE);
+        }
+        match word {
+            // Named twice in a row, so it was hardly a bell, and it stayed behind. Whether it is the right one shows
+            // when Ghostty is asked once more.
+            Wait::Found(address)
+                if last.is_some_and(|(before, _)| before == address) && active != Some(address) =>
+            {
+                hyprland.focus(address)?;
+            }
+            Wait::Found(address) => last = Some((address, start.elapsed())),
+            // Only the window with the focus does not ask for attention. The surface is there, since its shell runs.
+            // One that is hidden behind a zoomed split is the exception, and nothing tells that from here.
+            Wait::TimedOut => {
+                let (now, _) = hyprland.active_window()?;
+                return hyprland.focus(active.filter(|address| *address == now)?);
+            }
+            Wait::Over => return None,
+        }
     }
-    let patience = if has_focus { NO_ATTENTION } else { ATTENTION };
-    let until = deadline.min(Instant::now() + patience);
-    let urgent = events.find(until, cancelled, |line| {
-        let address = address_of(line.strip_prefix("urgent>>")?)?;
-        windows
-            .iter()
-            .any(|w| w.address == address)
-            .then_some(address)
-    });
-    match urgent {
-        Some(address) => hyprland.focus(address),
-        // The window that has the focus does not ask for attention. The surface is there, since its shell runs, and it
-        // was selected in its window just now.
-        None => has_focus.then_some(()),
-    }
+    None
 }
 
 /// The session bus, through the command of systemd.
@@ -193,37 +226,70 @@ impl Bus<'_> {
         String::from_utf8(answer).ok()
     }
 
-    /// Asks the bus itself.
-    fn ask(&self, method: &str, arguments: &[&str]) -> Option<String> {
+    /// Whether a name on the bus belongs to this process.
+    fn is_of(&self, name: &str, pid: i32) -> bool {
         const BUS: &str = "org.freedesktop.DBus";
-        self.call(&[&[BUS, "/org/freedesktop/DBus", BUS, method], arguments].concat())
+        const OBJECT: &str = "/org/freedesktop/DBus";
+        let owner = self.call(&[BUS, OBJECT, BUS, "GetConnectionUnixProcessID", "s", name]);
+        owner.is_some_and(|owner| owner.trim_end() == format!("u {pid}"))
     }
 
-    /// Whether this Ghostty was asked to show the surface. It gives the same answer for one that it does not have.
-    fn present(&self, ghostty: i32, class: &str, id: u64) -> bool {
-        let Some(path) = object_path(class) else {
-            return false;
-        };
-        let is_its_own = |name: &str| {
-            let owner = self.ask("GetConnectionUnixProcessID", &["s", name]);
-            owner.is_some_and(|owner| owner.trim_end() == format!("u {ghostty}"))
-        };
-        let show = |name: &str| {
-            let action = [name, &path, "org.gtk.Actions", "Activate", "sava{sv}"];
-            let surface = ["present-surface", "1", "t", &id.to_string(), "0"];
-            self.call(&[&action[..], &surface].concat()).is_some()
-        };
-        if is_its_own(class) {
-            return show(class);
+    /// Where this Ghostty answers. The class of its windows is the ID of the application.
+    fn door(&self, ghostty: i32, class: &str) -> Option<Door> {
+        let path = object_path(class)?;
+        if self.is_of(class, ghostty) {
+            let name = class.into();
+            return Some(Door { name, path });
         }
-        // Only one Ghostty can have that name. Another answers at its nameless connections, and those without this
-        // action refuse.
-        let names = self.ask("ListNames", &[]).unwrap_or_default();
-        names
-            .split('"')
-            .filter(|name| name.starts_with(':'))
-            .any(|name| is_its_own(name) && show(name))
+        // Only one Ghostty can have that name, and one that was started with a command has none. Another answers at one
+        // of its nameless connections.
+        let mut command = Command::new(self.busctl);
+        command.args(["--user", "--timeout=2", "--no-pager", "--no-legend"]);
+        command.args(["--unique", "list"]);
+        let table = run(command, self.deadline, self.cancelled)?;
+        let table = String::from_utf8_lossy(&table);
+        table.lines().find_map(|line| {
+            let mut fields = line.split_whitespace();
+            let name = fields.next().filter(|name| name.starts_with(':'))?;
+            let is_its_own = match fields.next()? {
+                // It could not tell. The bus itself usually can.
+                "-" => self.is_of(name, ghostty),
+                pid => pid.parse() == Ok(ghostty),
+            };
+            let door = Door {
+                name: name.into(),
+                path: path.clone(),
+            };
+            (is_its_own && self.greet(&door).is_some()).then_some(door)
+        })
     }
+
+    /// Asks Ghostty to show the surface. The answer is the same if it has no such surface.
+    fn show(&self, door: &Door, id: u64) -> Option<()> {
+        let action = [&door.name, &door.path, "org.gtk.Actions", "Activate"];
+        let surface = [
+            "sava{sv}",
+            "present-surface",
+            "1",
+            "t",
+            &id.to_string(),
+            "0",
+        ];
+        self.call(&[&action[..], &surface].concat()).map(drop)
+    }
+
+    /// Asks for something that changes nothing. Fails at a connection without these actions.
+    fn greet(&self, door: &Door) -> Option<()> {
+        let action = ["org.gtk.Actions", "Describe", "s", "present-surface"];
+        self.call(&[&[&*door.name, &door.path], &action[..]].concat())
+            .map(drop)
+    }
+}
+
+/// A connection to the bus, and the object there that has the actions of the application.
+struct Door {
+    name: String,
+    path: String,
 }
 
 /// Where a GTK application answers, by its ID, which is also the class of its windows. `None` if that is no ID.
@@ -293,10 +359,16 @@ fn hyprland_with<'a>(
 
 impl Hyprland<'_> {
     fn request(&self, text: &str) -> Option<Vec<u8>> {
+        // Also not after the deadline: what it was told cannot be taken back.
+        if self.cancelled.load(Ordering::Relaxed) || Instant::now() >= self.deadline {
+            return None;
+        }
+        let until = self.deadline.min(Instant::now() + ANSWER);
         let mut socket = UnixStream::connect(self.folder.join(".socket.sock")).ok()?;
+        socket.set_write_timeout(Some(ANSWER)).ok()?;
         socket.write_all(text.as_bytes()).ok()?;
         let mut answer = Vec::new();
-        while let Some(part) = read(&mut socket, self.deadline, self.cancelled) {
+        while let Wait::Found(part) = read(&mut socket, until, self.cancelled) {
             // It closes the socket after the answer.
             if part.is_empty() {
                 return Some(answer);
@@ -313,13 +385,23 @@ impl Hyprland<'_> {
         serde_json::from_slice(&self.request(text)?).ok()
     }
 
-    /// `None` also if no window has the focus.
-    fn active_window(&self) -> Option<u64> {
+    /// The window that has the focus, and whether its workspace shows. After a monitor was unplugged, that can be one
+    /// that does not.
+    fn active_window(&self) -> Option<(u64, bool)> {
+        #[derive(Deserialize)]
+        struct Workspace {
+            id: i64,
+        }
         #[derive(Deserialize)]
         struct Active {
             address: String,
+            workspace: Workspace,
         }
-        address_of(&self.ask::<Active>("j/activewindow")?.address)
+        let active: Active = self.ask("j/activewindow")?;
+        // A special workspace shows above the others and has a negative number.
+        let is_shown = active.workspace.id < 0
+            || self.ask::<Workspace>("j/activeworkspace")?.id == active.workspace.id;
+        Some((address_of(&active.address)?, is_shown))
     }
 
     fn events(&self) -> Option<Events> {
@@ -330,10 +412,10 @@ impl Hyprland<'_> {
         })
     }
 
-    /// Hyprland may have done it already, if it lets windows that ask for attention come to the front. Otherwise it is
-    /// told to, in the language of its configuration: Lua since 0.55, or the older one.
+    /// Hyprland may have done it already, if it lets windows that ask for attention come to the front, and the window may
+    /// have been there before. Otherwise it is told to, in the language of its configuration: Lua since 0.55, or the older one.
     fn focus(&self, address: u64) -> Option<()> {
-        let is_done = || self.active_window() == Some(address);
+        let is_done = || self.active_window() == Some((address, true));
         let tell = |command: String| self.request(&command).is_some() && is_done();
         let is_in_front = is_done()
             || tell(format!(
@@ -344,6 +426,14 @@ impl Hyprland<'_> {
     }
 }
 
+/// How a wait ended.
+enum Wait<T> {
+    Found(T),
+    TimedOut,
+    /// It was cancelled, or nothing can come any more.
+    Over,
+}
+
 /// What Hyprland tells as it happens, a line for each event.
 struct Events {
     socket: UnixStream,
@@ -351,49 +441,57 @@ struct Events {
 }
 
 impl Events {
-    /// The first line that means something, unless none comes in time.
+    /// The first line that means something. Looks at least at what is there already.
     fn find<T>(
         &mut self,
         until: Instant,
         cancelled: &AtomicBool,
         meaning: impl Fn(&str) -> Option<T>,
-    ) -> Option<T> {
+    ) -> Wait<T> {
         loop {
             while let Some(end) = self.text.iter().position(|&byte| byte == b'\n') {
                 let line: Vec<u8> = self.text.drain(..=end).collect();
                 if let Some(found) = meaning(&String::from_utf8_lossy(&line)) {
-                    return Some(found);
+                    return Wait::Found(found);
                 }
             }
-            let part = read(&mut self.socket, until, cancelled)?;
-            if part.is_empty() || self.text.len() > LONGEST {
-                return None;
+            match read(&mut self.socket, until, cancelled) {
+                Wait::Found(part) if part.is_empty() || self.text.len() > LONGEST => {
+                    return Wait::Over;
+                }
+                Wait::Found(part) => self.text.extend(part),
+                Wait::TimedOut => return Wait::TimedOut,
+                Wait::Over => return Wait::Over,
             }
-            self.text.extend(part);
         }
     }
 }
 
-/// What comes next. Nothing at the end, and `None` if that takes too long, was cancelled or fails.
-fn read(socket: &mut UnixStream, until: Instant, cancelled: &AtomicBool) -> Option<Vec<u8>> {
+/// What comes next, or nothing at the end. Looks at least once.
+fn read(socket: &mut UnixStream, until: Instant, cancelled: &AtomicBool) -> Wait<Vec<u8>> {
     let mut part = vec![0; 16 * 1024];
     loop {
-        let left = until.checked_duration_since(Instant::now())?;
-        if left.is_zero() || cancelled.load(Ordering::Relaxed) {
-            return None;
+        if cancelled.load(Ordering::Relaxed) {
+            return Wait::Over;
         }
-        socket.set_read_timeout(Some(left.min(LOOK))).ok()?;
+        let left = until.saturating_duration_since(Instant::now());
+        // Zero would mean without a limit.
+        let look = left.clamp(Duration::from_millis(1), LOOK);
+        if socket.set_read_timeout(Some(look)).is_err() {
+            return Wait::Over;
+        }
         match socket.read(&mut part) {
             Ok(length) => {
                 part.truncate(length);
-                return Some(part);
+                return Wait::Found(part);
             }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
-                ) => {}
-            Err(_) => return None,
+            Err(e) => match e.kind() {
+                ErrorKind::WouldBlock | ErrorKind::TimedOut if Instant::now() >= until => {
+                    return Wait::TimedOut;
+                }
+                ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted => {}
+                _ => return Wait::Over,
+            },
         }
     }
 }

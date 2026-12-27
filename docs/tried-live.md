@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS. Nothing was tried live on Linux or Windows.
+What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where a virtual machine with Linux is named. Nobody has tried Buddy on a Linux machine of their own yet, nor on Windows.
 
 ## Hooks
 
@@ -19,8 +19,8 @@ What was seen working in real programs, and what was not, up to version 0.2.0. W
 | Rex 1.0.1 | Selected the right tab. Remote Control was off, so Rex refused the last step and `buddy open` answered `failed`. Not tried with Remote Control on, or with a server on another machine. |
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
 | cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
-| Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
-| Ghostty on Hyprland, not tried | Ghostty 1.4 itself, splits, its quick terminal, windows under XWayland, a real computer, Omarchy |
+| Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. While a bell rang in another window three times a second, the jump ended at the right window or answered `failed`. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
+| Ghostty on Hyprland, not tried | Ghostty 1.4 itself, splits, windows under XWayland, a real computer, Omarchy |
 | tmux | Not tried |
 | `buddy open --raise` | Not tried. To try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 

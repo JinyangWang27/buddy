@@ -236,18 +236,20 @@ The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manu
 **For Ghostty,** Buddy first checks again that the shell runs and belongs to a Ghostty. Then it does this, for five seconds at most in total:
 
 1. It asks each Hyprland that has a folder in `$XDG_RUNTIME_DIR/hypr` for `j/clients`, on its socket `.socket.sock`. The one with windows of that Ghostty process counts.
-2. It listens to `.socket2.sock` there.
-3. It asks Ghostty to show the surface, through the action behind a click on its notifications. `NAME` is the class of the window, which is Ghostty's application ID, or a connection of the process if another Ghostty has that name. `PATH` follows from the class.
-4. It waits for `urgent>>ADDRESS` with the address of a window of that process, for two seconds at most.
-5. If that window does not have the focus yet, it tells Hyprland to focus it, in Lua or in the older language, and looks whether it did.
+2. It finds where that Ghostty is on the session bus. `NAME` is the class of its windows, which is Ghostty's application ID, if that name belongs to the process. Otherwise it is the first connection of the process that knows the action. `PATH` follows from the class.
+3. It listens to `.socket2.sock` of Hyprland, and asks Ghostty to show the surface, through the action behind a click on its notifications.
+4. It waits for `urgent>>ADDRESS` with the address of a window of that process: two seconds at most, or 0.7 if Ghostty has the focus, and less once one was named. If none comes, it makes sure with `Describe` that Ghostty is not stuck.
+5. If a window was named, it goes back to step 3. One that is named twice in a row and does not have the focus is given it, in Lua or in the older language of Hyprland.
+6. If no window was named and one of Ghostty has the focus, that is the right one, since only a window with the focus does not ask for attention. Its workspace is shown if it is not. Otherwise the jump failed, also after seven rounds.
 
 ```sh
 busctl --user --timeout=2 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s NAME
-busctl --user --timeout=2 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ListNames
+busctl --user --timeout=2 --no-pager --no-legend --unique list
+busctl --user --timeout=2 call NAME PATH org.gtk.Actions Describe s present-surface
 busctl --user --timeout=2 call NAME PATH org.gtk.Actions Activate 'sava{sv}' present-surface 1 t SURFACE 0
 ```
 
-The second one runs only if another process has the name. `busctl` is the one on the `PATH`, else `/usr/bin/busctl`.
+The list is read only if the name belongs to another process. `busctl` is the one on the `PATH`, else `/usr/bin/busctl`.
 
 ## Open from a program
 

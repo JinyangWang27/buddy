@@ -143,10 +143,14 @@ The jump selects the tab and the split of the session, and brings their window t
 
 - **It needs Ghostty 1.4,** the first that tells a shell which surface it runs in. In an older one, only the text appears. `ghostty --version` says which one you have. After an update, close all windows of Ghostty and open them again.
 - **It needs Hyprland.** Only the compositor can say which window shows a surface, and Buddy asks no other one. Elsewhere the jump fails and changes nothing.
-- **It never picks a window by its title or its order.** Ghostty shows the surface, its window asks for attention, and Hyprland names that window. If it names none, the jump fails and no window moves. If a window of the same Ghostty has the focus already, no answer counts as the right window, because that one has no need to ask.
+- **It never picks a window by its title or its order.** Ghostty shows the surface, its window asks for attention, and Hyprland names that window. A bell in another window asks for attention too, so Buddy has Ghostty show the surface again until its window has the focus and none asks any more. If that does not come about, the jump fails. Ghostty may have selected the tab by then.
+- **A split that is hidden behind a zoomed one cannot be shown,** and Ghostty does not say so. If a window of the same Ghostty has the focus, Buddy takes it for the right one, although nothing changed. Otherwise the jump fails.
+- In the quick terminal, the jump does not work, because Hyprland does not count it as a window. With another window of Ghostty in front, Buddy does not notice that either.
+- It takes about half a second to be sure. The window is in front before that.
 - `misc:focus_on_activate` can be on or off.
 - If the shell of the session has ended, the jump fails. Its next event records the new place.
 - A terminal that was started from Ghostty inherits its variables. Buddy looks whether the shell really is a child of Ghostty, so such a session has no pane.
+- A Codex session has a pane only without its shared server, as with `codex --no-daemon`. Buddy does not look for [the one Codex in the folder](#the-pane-of-a-codex-session) here.
 - On macOS, a session in Ghostty has no pane yet.
 
 ### cmux from outside
