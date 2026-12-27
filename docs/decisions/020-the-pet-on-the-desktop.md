@@ -50,6 +50,7 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - The CLI gained `buddy open --raise` and `data_directory` in `buddy status --json`, and looks for `tmux` at known places.
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
+- The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
 - Windows and Linux are not supported yet. On Wayland a window cannot place itself or stay on top, and the cursor cannot be read.
 - There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.

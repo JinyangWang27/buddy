@@ -166,8 +166,8 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Claude Code | Bottles, boats and waving for its sessions | [`buddy connect claude`](docs/agent-integration.md#set-it-up) |
 | Claude Code, with the mod | The pet above the prompt or in a side pane | [Step 5](#5-bring-it-into-claude-code) |
 | Codex | The same bottles, boats and waving. Codex cannot draw a pet itself. | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
-| Rex | The jump to a session, and the strip | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. Not tried with it on. |
-| cmux | The jump, and the strip | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
+| Rex | The jump to a session, and [the strip](#a-strip-beside-your-sessions), which is deprecated | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. Not tried with it on. |
+| cmux | The jump, and the strip, which is deprecated | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
 | tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
 
@@ -207,7 +207,7 @@ In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` sh
 
 In Rex and cmux, the pet can open by itself in a small pane below a session, also beside Codex. `buddy strip on` turns that on. It never takes the focus, and closes after the last session there. Read more about [when it opens](docs/agent-integration.md#the-strip).
 
-**The strip is deprecated.** It still works, but gets no new features and will be removed in a later version, once the [desktop pet](desktop/README.md) that takes its place can be downloaded and installed. For now, you have to build that one from source, and it runs only on macOS.
+**The strip is deprecated.** It still works, but gets no new features and will be removed in a later version, once the [desktop pet](desktop/README.md) that will take its place can be downloaded and installed. For now, you have to build that one from source, and it runs only on macOS.
 
 ### On several devices
 

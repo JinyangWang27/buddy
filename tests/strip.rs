@@ -549,7 +549,7 @@ fn only_turning_strips_on_and_asking_for_them_say_that_they_are_deprecated() {
         let said = desk.strip(args);
         said.lines().map(String::from).collect()
     };
-    let deprecated = "The strip is deprecated and will be removed in a later version. The desktop pet takes its place.";
+    let deprecated = "The strip is deprecated and will be removed in a later version. The desktop pet will take its place.";
     let on = "The strip is on. Turn it off with `buddy strip off`.";
     let off = "The strip is off. Turn it on with `buddy strip on`.";
     let turned_on = "The strip is on. In Rex and cmux, it opens below an agent session with the session's next event.";

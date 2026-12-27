@@ -205,6 +205,8 @@ If Buddy was killed with SIGKILL, the program it had started goes on until it en
 
 ## The strip
 
+The strip is [deprecated](agent-integration.md#the-strip), but still works.
+
 **It does not open.** The reason is never shown, so check these:
 
 - `buddy strip status` says that it is on.

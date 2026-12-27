@@ -26,7 +26,7 @@ use crate::stdio::say;
 use crate::store::{self, Reader, Store};
 
 /// What `buddy strip on` and `status` add for the person who runs them. Hooks and the strip itself never say it.
-const DEPRECATED: &str = "The strip is deprecated and will be removed in a later version. The desktop pet takes its place.";
+const DEPRECATED: &str = "The strip is deprecated and will be removed in a later version. The desktop pet will take its place.";
 
 /// The hidden command that a hook starts. It calls `open`.
 pub const OPEN: &str = "open";

@@ -181,9 +181,9 @@ enum Command {
         #[command(subcommand)]
         action: Option<SyncAction>,
     },
-    /// Deprecated, to be removed in a later version: the desktop pet takes its place. Let `buddy watch` open by
-    /// itself in a small pane below agent sessions, once per window in Rex and once per workspace in cmux. Without
-    /// a subcommand, print whether it does.
+    /// Deprecated, to be removed in a later version: the desktop pet will take its place. Let `buddy watch` open
+    /// by itself in a small pane below agent sessions, once per window in Rex and once per workspace in cmux.
+    /// Without a subcommand, print whether it does.
     Strip {
         #[command(subcommand)]
         action: Option<StripAction>,
