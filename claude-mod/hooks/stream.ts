@@ -46,7 +46,7 @@ export type Message =
   | { type: 'level'; level: Level; rose: boolean }
   /** What the Buddy is called, or `null` if there is none any more. */
   | { type: 'buddy'; name: string | null }
-  /** Something the user should know. */
+  /** Something the user should know. An empty text takes back the last one. */
   | { type: 'notice'; text: string }
 
 const VERSION = 1
@@ -56,7 +56,7 @@ const LONGEST_LINE = 1024 * 1024
 /** Turns pieces of output, cut anywhere, into messages. Throws on anything that is not Buddy's stream. */
 export class Lines {
   private rest = ''
-  /** Pictures are sent once and shown by their ID, always as the same object. */
+  /** Pictures are sent once and shown by their ID, always as the same object. Those of another pet replace them. */
   private pictures = new Map<number, Picture>()
 
   push(text: string): Message[] {

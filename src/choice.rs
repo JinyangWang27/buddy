@@ -1,44 +1,155 @@
 //! Which pet is drawn, decided once for every view, and what it does.
 
+use std::io;
+
+use serde::{Deserialize, Serialize};
+
 use crate::events::State;
 use crate::pet::{self, Mood, Pet};
 use crate::species::Species;
 use crate::store::Store;
 
-/// The user's own pet with its ID, or `None` for a species.
-#[derive(Default)]
-pub struct Choice {
-    pub own: Option<(String, Pet)>,
-    /// One line that says why no pet of the user's own is drawn, although there is or was asked for one.
-    pub why: Option<String>,
+/// What Buddy looks like on this device in every view that was not asked for anything else. `buddy look` sets it.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DeviceLook {
+    /// A pet of the user's own.
+    Pet {
+        id: String,
+    },
+    Species {
+        species: Species,
+    },
+    /// The species of the hatched Buddy, also beside a pet of the user's own.
+    Hatched,
 }
 
-/// `pet` and `species` are what the user asked for. A pet by its ID comes first, then a species. Without
-/// either, the only readable pet in the data directory is drawn. With none or several, it is a species.
-pub fn choose(store: Option<&Store>, pet: Option<&str>, species: Option<Species>) -> Choice {
-    let mut choice = Choice::default();
-    if let Some(id) = pet {
-        match load(store, id) {
-            Ok(pet) => choice.own = Some((id.into(), pet)),
-            Err(why) => choice.why = Some(why),
+impl DeviceLook {
+    /// What to keep in the file. With the time, each choice changes it, also the same one again. So an open view
+    /// reads a pet anew that was repaired or repainted.
+    pub fn file(&self, now: u64) -> io::Result<Vec<u8>> {
+        #[derive(Serialize)]
+        struct Chosen<'a> {
+            #[serde(flatten)]
+            look: &'a DeviceLook,
+            at: u64,
         }
-        return choice;
+        Ok(serde_json::to_vec(&Chosen {
+            look: self,
+            at: now,
+        })?)
     }
-    if species.is_some() {
-        return choice;
+
+    /// `None` if the user has set none. Fails with one line that says why it cannot be told.
+    pub fn of(store: &Store) -> Result<Option<Self>, String> {
+        Self::parse(store, store.look())
     }
+
+    fn parse(store: &Store, file: io::Result<Option<Vec<u8>>>) -> Result<Option<Self>, String> {
+        let not_used = |why: &str| format!("look.json not used: {why}");
+        let text = match file {
+            Ok(Some(text)) => text,
+            Ok(None) => return Ok(None),
+            // The whole data directory is out of reach then, and one line about that is enough.
+            Err(_) if store.is_away() => return Ok(None),
+            Err(e) => return Err(not_used(&e.to_string())),
+        };
+        // An ID is printed, so nothing but an ID gets in.
+        let is_sound = |look: &Self| !matches!(look, Self::Pet { id } if !pet::is_id(id));
+        let look = serde_json::from_slice(&text).ok().filter(is_sound);
+        look.map(Some)
+            .ok_or_else(|| not_used("it is damaged, or a newer version of Buddy wrote it"))
+    }
+}
+
+/// What to draw: the user's own pet, else a species.
+#[derive(Default)]
+pub struct Choice {
+    /// The user's own pet with its ID, or `None` for a species.
+    pub own: Option<(String, Pet)>,
+    /// The species somebody asked for. Without one it is that of the hatched Buddy.
+    pub species: Option<Species>,
+    /// One line that says why no pet of the user's own is drawn, although there is or was asked for one.
+    pub why: Option<String>,
+    /// Whether `why` is about something the user asked for, and not only about what lies in the data directory.
+    pub is_asked: bool,
+}
+
+impl Choice {
+    /// The species to draw where `own` is `None`.
+    pub fn species(&self, hatched: Option<Species>) -> Species {
+        self.species.or(hatched).unwrap_or_default()
+    }
+
+    /// The pet with this ID. If it cannot be read, a species stands in for it, and never another pet.
+    fn of_pet(store: Option<&Store>, id: &str) -> Self {
+        match load(store, id) {
+            Ok(pet) => Self {
+                own: Some((id.into(), pet)),
+                ..Self::default()
+            },
+            Err(why) => Self::missed(why),
+        }
+    }
+
+    /// Something the user asked for cannot be drawn.
+    fn missed(why: String) -> Self {
+        Self {
+            why: Some(why),
+            is_asked: true,
+            ..Self::default()
+        }
+    }
+}
+
+/// `pet` and `species` are what the user asked this view for. A pet by its ID comes first, then a species. Without
+/// either, the look of this device decides. Without one too, the only readable pet in the data directory is drawn,
+/// and with none or several a species.
+pub fn choose(store: Option<&Store>, pet: Option<&str>, species: Option<Species>) -> Choice {
+    let look = store.map_or(Ok(None), DeviceLook::of);
+    decide(store, pet, species, look)
+}
+
+fn decide(
+    store: Option<&Store>,
+    pet: Option<&str>,
+    species: Option<Species>,
+    look: Result<Option<DeviceLook>, String>,
+) -> Choice {
+    let of_device = match &look {
+        Ok(Some(DeviceLook::Species { species })) => Some(*species),
+        _ => None,
+    };
+    let choice = match (pet, species, look) {
+        (Some(id), ..) => Choice::of_pet(store, id),
+        (None, Some(_), _) => Choice::default(),
+        (None, None, Ok(Some(DeviceLook::Pet { id }))) => Choice::of_pet(store, &id),
+        (None, None, Ok(Some(_))) => Choice::default(),
+        (None, None, Ok(None)) => only_pet(store),
+        (None, None, Err(why)) => Choice::missed(why),
+    };
+    Choice {
+        species: species.or(of_device),
+        ..choice
+    }
+}
+
+/// The only pet in the data directory that can be read.
+fn only_pet(store: Option<&Store>) -> Choice {
+    let mut choice = Choice::default();
     for id in store.map(Store::pets).unwrap_or_default() {
         match load(store, &id) {
             Ok(_) if choice.own.is_some() => {
+                let why = "no pet of your own shown: there are several, choose one with `buddy look --pet`";
                 return Choice {
-                    own: None,
-                    why: Some("no pet of your own shown: there are several, choose one".into()),
+                    why: Some(why.into()),
+                    ..Choice::default()
                 };
             }
             Ok(pet) => {
                 choice = Choice {
                     own: Some((id, pet)),
-                    why: None,
+                    ..Choice::default()
                 }
             }
             Err(why) if choice.own.is_none() => choice.why = choice.why.or(Some(why)),
@@ -48,8 +159,49 @@ pub fn choose(store: Option<&Store>, pet: Option<&str>, species: Option<Species>
     choice
 }
 
+/// What one view was asked for. It tells the view what to draw, also when the look of this device changes.
+#[derive(Default)]
+pub struct Wish {
+    pet: Option<String>,
+    species: Option<Species>,
+    /// What the last choice found in the file with the look of this device. `None` before the first one, and an
+    /// error if the file could not be read.
+    seen: Option<Result<Option<Vec<u8>>, ()>>,
+    /// Nothing the look says can change what is drawn.
+    is_settled: bool,
+}
+
+impl Wish {
+    pub fn new(pet: Option<&str>, species: Option<Species>) -> Self {
+        Self {
+            pet: pet.map(Into::into),
+            species,
+            ..Self::default()
+        }
+    }
+
+    /// What to draw from now on, or `None` if that is what it was. The first time there is always something. It
+    /// reads one small file, and the pet only if that changed.
+    pub fn look(&mut self, store: Option<&Store>) -> Option<Choice> {
+        if self.is_settled {
+            return None;
+        }
+        let file = store.map_or(Ok(None), Store::look);
+        match (&file, &self.seen) {
+            (Ok(file), Some(Ok(seen))) if file == seen => return None,
+            // It may be back soon, for example on a disk that is away.
+            (Err(_), Some(_)) => return None,
+            _ => self.seen = Some(file.as_ref().map(Clone::clone).map_err(drop)),
+        }
+        let look = store.map_or(Ok(None), |store| DeviceLook::parse(store, file));
+        let choice = decide(store, self.pet.as_deref(), self.species, look);
+        self.is_settled = self.species.is_some() || self.pet.is_some() && choice.own.is_some();
+        Some(choice)
+    }
+}
+
 /// A pet from the data directory, or one line that says why the species appears instead.
-fn load(store: Option<&Store>, id: &str) -> Result<Pet, String> {
+pub fn load(store: Option<&Store>, id: &str) -> Result<Pet, String> {
     if !pet::is_id(id) {
         return Err("pet not shown: an ID has only letters, digits, - and _, at most 64".into());
     }
@@ -69,4 +221,92 @@ pub fn mood(state: &State, now: u64) -> Mood {
         has_finished,
         state.working(now) > 0,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use clap::ValueEnum;
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[test]
+    fn a_look_reads_back_and_a_species_has_the_name_it_has_in_the_logs() {
+        let store = Store::at("nowhere".into());
+        let own = DeviceLook::Pet { id: "mine".into() };
+        let species = Species::value_variants();
+        let species = species
+            .iter()
+            .map(|&species| DeviceLook::Species { species });
+        for look in species.chain([own, DeviceLook::Hatched]) {
+            let text = look.file(7).unwrap();
+            if let DeviceLook::Species { species } = &look {
+                let key = species.key();
+                let expected = format!(r#"{{"kind":"species","species":"{key}","at":7}}"#);
+                assert_eq!(String::from_utf8(text.clone()).unwrap(), expected);
+            }
+            assert_eq!(DeviceLook::parse(&store, Ok(Some(text))), Ok(Some(look)));
+        }
+    }
+
+    #[test]
+    fn a_view_is_told_once_of_each_change_and_keeps_what_it_has_while_nobody_can_tell() {
+        let dir = tempdir().unwrap();
+        let here = Store::at(dir.path().join("home"));
+        let store = Some(&here);
+        let set = |look: &str| here.set_look(look.as_bytes()).unwrap();
+        let mut wish = Wish::new(None, None);
+        let mut explicit = Wish::new(None, Some(Species::Ember));
+        // A named pet that cannot be read leaves the species to the look.
+        let mut lost = Wish::new(Some("lost"), None);
+        assert_eq!(wish.look(store).unwrap().species, None);
+        assert_eq!(explicit.look(store).unwrap().species, Some(Species::Ember));
+        assert!(lost.look(store).unwrap().is_asked);
+        assert!(wish.look(store).is_none());
+
+        set(r#"{"kind":"species","species":"dragon"}"#);
+        assert_eq!(wish.look(store).unwrap().species, Some(Species::Dragon));
+        let choice = lost.look(store).unwrap();
+        assert_eq!(choice.species, Some(Species::Dragon));
+        assert!(choice.why.unwrap().starts_with("pet lost not shown"));
+        assert!(wish.look(store).is_none() && lost.look(store).is_none());
+
+        // It cannot be read for a while, and is then as it was.
+        let (file, away) = (dir.path().join("home/look.json"), dir.path().join("away"));
+        fs::rename(&file, &away).unwrap();
+        fs::create_dir(&file).unwrap();
+        assert!(wish.look(store).is_none());
+        // A view that opens meanwhile says so, and follows once it is back.
+        let mut late = Wish::new(None, None);
+        let choice = late.look(store).unwrap();
+        let why = "look.json not used: it is a link or no file";
+        assert_eq!(choice.why.unwrap(), why);
+        fs::remove_dir(&file).unwrap();
+        fs::rename(&away, &file).unwrap();
+        assert!(wish.look(store).is_none());
+        assert_eq!(late.look(store).unwrap().species, Some(Species::Dragon));
+
+        for unknown in [
+            "",
+            "{",
+            r#"{"kind":"species","species":"unicorn"}"#,
+            r#"{"kind":"hat"}"#,
+            r#"{"kind":"pet","id":"../mine"}"#,
+        ] {
+            set(unknown);
+            let choice = wish.look(store).unwrap();
+            assert!(choice.is_asked && choice.species.is_none(), "{unknown}");
+            let why = choice.why.unwrap();
+            assert!(
+                why.starts_with("look.json not used: it is damaged, or"),
+                "{why}"
+            );
+        }
+        here.forget_look().unwrap();
+        let choice = wish.look(store).unwrap();
+        assert!(choice.why.is_none() && !choice.is_asked);
+        assert!(explicit.look(store).is_none());
+    }
 }

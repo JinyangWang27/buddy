@@ -322,9 +322,9 @@ Every Claude Code config directory needs its own install. To try a checkout with
 - VS Code and mobile apps get one line of text.
 - The desktop app gets the same line, with [the pet as a picture](#the-desktop-app) to its left. In the pane, a larger one stands above the text.
 - The one line of the band starts with the name of the [hatched Buddy](domain-model.md#the-buddy), or `Buddy` without one. A long name is cut to at most 12 columns, and to 5 where the text needs the room. The pane has the whole name as its title, which Claude Code draws only while more than one pane is open.
-- Three options in `/config` set the program (`buddy`), the species (`hatched`) and the ID of [your own pet](#your-own-pet) (empty).
+- Three options in `/config` set the program (`buddy`), the species (`hatched`) and the ID of [your own pet](#your-own-pet) (empty). The last two hold only for Claude Code. As they are by default, the mod follows [`buddy look`](#one-look-for-every-view) like every other view.
 
-**Which pet appears** Your own pet comes first, if the option names one. Then comes the species set in `/config`. A program from before the dragon does not know that choice. Until you update it, the mod shows the pet as with `hatched`. With `hatched`, the default, it is [your own pet if there is exactly one](#your-own-pet), else the species of the hatched Buddy, or `sprout` without one.
+**Which pet appears** Your own pet comes first, if the option names one. Then comes the species set in `/config`. A program from before the dragon does not know that choice. Until you update it, the mod shows the pet as with `hatched`. With `hatched`, the default, it is what [`buddy look`](#one-look-for-every-view) says. Without that, it is [your own pet if there is exactly one](#your-own-pet), else the species of the hatched Buddy, or `sprout` without one.
 
 ### Update the mod
 
@@ -366,18 +366,38 @@ A pet lives in `pets/<id>/` in the [data directory](architecture.md#data-directo
 
 1. The pet that `--pet ID` names. In the mod, that is the option "Your own pet".
 2. The species that `--species` names. In the mod, that is the option "Species".
-3. Your own pet, if exactly one in `pets/` can be read.
-4. The species of the hatched Buddy, else `sprout`.
+3. The [look of this device](#one-look-for-every-view), if `buddy look` has set one. The strip has no options, so for it this is the first point.
+4. Your own pet, if exactly one in `pets/` can be read.
+5. The species of the hatched Buddy, else `sprout`.
 
-If the pet named with `--pet` cannot be read, `--species` or point 4 decides. With several pets and no choice, a species is drawn. So the strip, which has no options, shows your own pet only if it is the only one.
+If the pet that `--pet` or the look names cannot be read, a species stands in for it, and never another pet: that of `--species`, else that of the look, else point 5. With several pets and no choice, a species is drawn.
 
-`buddy status` tells which pet is drawn if nothing is chosen, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. The strip says nothing. `buddy frames` sends a notice only about a pet that was named. The pets are read when a view starts, so a new one appears in views and strips that open later.
+`buddy status` tells which pet is drawn if a view is asked for nothing, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. The strip says nothing. `buddy frames` sends a notice only about a pet or a look that was chosen. The pets are read when a view starts and when the look changes, so a new one appears in views and strips that open later, or once you choose it.
+
+#### One look for every view
+
+`buddy look` chooses once for every view on this device: `buddy watch`, the strip and the mod. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
+
+| Command | What the views draw |
+| --- | --- |
+| `buddy look --pet ID` | This pet of your own. If it cannot be read, the command says why, ends with 1 and changes nothing. |
+| `buddy look --species SPECIES` | This species, whichever hatched and whatever is in `pets/` |
+| `buddy look --hatched` | The species of the hatched Buddy, also beside a pet of your own |
+| `buddy look --reset` | What they drew before the first `buddy look`: points 4 and 5 above |
+| `buddy look` | Changes nothing and prints the choice |
+
+- **It is only a look.** The name, the hatched species, the level and the other devices stay as they are. `buddy status` then leaves the species out of the name and says ``Drawn as the dragon, which `buddy look` chose``.
+- Views that are open follow within about half a second, and so do Claude Code sessions. They also read a pet again if you choose the same one again, so do that after you have changed its files. Those that a version from before `buddy look` started have to be started again.
+- A view with a choice of its own keeps it: one that was started with `--species` or `--pet`, and the mod if "Species" or "Your own pet" is set in `/config`. So if Claude Code does not follow, set "Species" to `hatched` and empty "Your own pet".
+- If `look.json` in the data directory is damaged, a link or no file, or a newer version wrote it, the hatched species is drawn and the reason is told as for a pet that cannot be read. Any of the commands above that change the look replaces it. Only a folder with that name you have to remove yourself.
+
+#### The files of a pet
 
 Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
 
 It waits, naps, reviews, runs or idles with your sessions. The reference tells [which row of the sheet shows when](integration-reference.md#rows-of-a-sprite-sheet).
 
-- If the pet named in the option of the mod cannot be read, the species appears, and a line beside it says why. Where the whole line does not fit, only the reason is shown. The one-line form of the band leaves it out. The pet is read when the stream starts. To try again, change an option or start a new session.
+- If the pet named in the option of the mod or by `buddy look` cannot be read, a species appears, and a line beside it says why. Where the whole line does not fit, only the reason is shown. The one-line form of the band leaves it out. The pet is read when the stream starts and when the look changes. To try again, run `buddy look --pet` again, or change an option or start a new session if the option names it.
 - Where Claude Code can draw images, the pet is a picture, elsewhere a mosaic of block characters of the same size. The types name kitty, Ghostty and, in fullscreen, iTerm2 3.5. In Rex, Claude Code 2.1.357 draws no images. tmux needs `allow-passthrough` and `focus-events`.
 
 ### The desktop app
@@ -388,4 +408,4 @@ The desktop app shows the same pet in the same poses as the terminal, a species 
 - The pet never cuts the news in the band. If the news and the button do not fit beside 6 rows, the pet gets 4, and if they still do not fit, it is left out. So in a narrow window it can come and go with the length of the news. For a species beside `1 waiting for you · 1 finished · 1 working` and the button, 6 rows need 75 columns and 4 rows need 70. The name and the level do give way to the pet.
 - It changes at most four times a second, because the app replaces the whole picture each time. A new pose appears within a quarter of a second. The text beside it changes at once.
 - Where the app cannot draw a picture, the place stays empty and the text says everything. By the types of the mod API, that is so in a cloud session and for a remote viewer.
-- If the pet named in the option cannot be read, there is no picture. The reason is shown only in the terminal. `buddy status` gives it for a pet that is not named.
+- If the pet named in the option or by `buddy look` cannot be read, there is no picture. The reason is shown only in the terminal. `buddy status` gives it for a pet that is not named.

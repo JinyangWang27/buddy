@@ -1685,6 +1685,48 @@ describe('a pet of the user\'s own', () => {
     await ui.unmount()
   })
 
+  test('changes places with a species while the stream runs, as an image too', SLOW, async ($, on) => {
+    const { clock, latest, blits, screen, children } = engine(on)
+    screen.showsImages = true
+    await $.session.start(START)
+    latest().write(...WAITING)
+    await clock.settle()
+    const ui = await $.ui.mount(BAND)
+    expect((await ui.find({ type: 'Raster' }))?.props).toMatchObject({ columns: 20, rows: 8 })
+    // What `buddy frames` sends after `buddy look --pet`.
+    latest().write(...OWN_PET.filter(line => /"(picture|show)"/.test(line)))
+    await clock.settle()
+    for (let i = 0; i < 10; i++) latest().write(...shows)
+    await clock.settle()
+    expect(await ui.find({ type: 'Raster' })).toBeUndefined()
+    expect((await ui.findAll({ type: 'Image' }))[0]?.props).toMatchObject({ key: 'pet', columns: 16, rows: 10 })
+    // And after `buddy look --species`. The species is repainted at once, not only after refusals.
+    const frames = framesOf(WAITING)
+    latest().write(frames[0] ?? '')
+    await clock.settle()
+    expect((await ui.find({ type: 'Raster' }))?.props).toMatchObject({ columns: 20, rows: 8 })
+    blits.length = 0
+    latest().write(frames.at(-1) ?? '')
+    await clock.settle()
+    expect(blits.map(({ key, rgba }) => [key, rgba])).toEqual([['pet', undefined]])
+    expect(decode(blits[0]?.cells, 20, 8)).toEqual(recorded(frames.at(-1)))
+    expect(children).toHaveLength(1)
+    await ui.unmount()
+  })
+
+  test('has a notice that an empty one takes back', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...NO_PET)
+    await clock.settle()
+    const ui = await $.ui.mount(BAND)
+    expect(await wordsOf(ui)).toHaveLength(2)
+    latest().write(`${JSON.stringify({ v: 1, type: 'notice', text: '' })}\n`)
+    await clock.settle()
+    expect(await wordsOf(ui)).toEqual(['nothing waiting · 2 working'])
+    await ui.unmount()
+  })
+
   test('that cannot be read leaves the species and says why', OPTIONS, async ($, on) => {
     const { clock, latest } = engine(on)
     await $.session.start(START)

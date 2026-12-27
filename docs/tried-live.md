@@ -89,6 +89,10 @@ New in 0.2.0.
 | A person in a real terminal | Not tried |
 | Linux | Not tried. The tests run there in CI. |
 
+## One look for every view
+
+[`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
+
 ## Sync
 
 Two Macs synced by themselves through a private repository on GitHub. An event of one arrived on the other within a minute, without a command on either. How long it takes in general has not been measured.

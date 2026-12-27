@@ -671,6 +671,130 @@ fn without_a_choice_the_only_readable_pet_is_sent() {
     assert_eq!(first(&["--pet=other"])["type"], "picture");
 }
 
+/// Runs `buddy look`, as the user does while views are open.
+fn look(home: &Path, choice: &str) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    command.args(["look", choice]).env("BUDDY_HOME", home);
+    let output = {
+        let _alone = alone();
+        command.output().unwrap()
+    };
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{choice}: {errors}");
+}
+
+#[test]
+fn the_look_of_the_device_comes_after_a_choice_for_the_view_and_before_the_only_pet() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    hatch(home, "other", 5, "Momo", "ember");
+    install(home, "mine", "sheet.png", &good_sheet());
+    let first = |args: &[&str]| Stream::start(home, args).next();
+    look(home, "--species=pebble");
+    assert_eq!(species_in(&first(&[])), "pebble");
+    assert_eq!(species_in(&first(&["--species=sprout"])), "sprout");
+    assert_eq!(first(&["--pet=mine"])["type"], "picture");
+    // A species stands in for a named pet that cannot be read: that of the view, else that of the device.
+    for (args, species) in [
+        (&["--pet=nowhere", "--species=sprout"][..], "sprout"),
+        (&["--pet=nowhere"], "pebble"),
+    ] {
+        let stream = Stream::start(home, args);
+        assert_eq!(stream.next()["type"], "notice");
+        assert_eq!(species_in(&stream.next()), species);
+    }
+    look(home, "--hatched");
+    assert_eq!(species_in(&first(&[])), "ember");
+    // Several pets are no obstacle once one is chosen.
+    install(home, "other", "sheet.png", &good_sheet());
+    look(home, "--pet=other");
+    assert_eq!(first(&[])["type"], "picture");
+    assert_eq!(species_in(&first(&["--species=sprout"])), "sprout");
+    look(home, "--reset");
+    assert_eq!(species_in(&first(&[])), "ember");
+}
+
+#[test]
+fn a_running_stream_follows_the_look_unless_it_was_asked_for_something() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    hatch(home, "other", 5, "Momo", "ember");
+    install(home, "mine", "sheet.png", &good_sheet());
+    install(home, "other", "sheet.png", &good_sheet());
+    let stream = Stream::start(home, &[]);
+    let explicit = Stream::start(home, &["--species=sprout"]);
+    let own = Stream::start(home, &["--pet=mine"]);
+    let is_drawn = |m: &Value| ["frame", "picture"].iter().any(|t| m["type"] == *t);
+    assert_eq!(species_in(&stream.wait_for("a frame", is_drawn)), "ember");
+    stream.state();
+    // The one before may still move until the stream sees it.
+    let shows =
+        |species: &'static str| move |m: &Value| m["type"] == "frame" && species_in(m) == species;
+    look(home, "--species=pebble");
+    stream.wait_for("the pebble", shows("pebble"));
+
+    // Each pet comes with its own pictures, also one that was there before. They take the place of the last ones, so
+    // that a reader never keeps more than those of one pet.
+    let mut ids = HashSet::new();
+    for pet in ["mine", "other", "mine"] {
+        look(home, &format!("--pet={pet}"));
+        let picture = stream.wait_for("a picture", |m| m["type"] == "picture");
+        let show = json!({"v": 1, "type": "show", "picture": picture["id"]});
+        assert_eq!(stream.next(), show, "{pet}");
+        ids.insert(picture["id"].as_u64());
+    }
+    assert_eq!(ids.len(), 1, "{ids:?}");
+
+    // The pet is gone since, and a look that can be drawn takes the notice back.
+    fs::rename(home.join("pets/other"), home.join("pets/away")).unwrap();
+    fs::write(home.join("look.json"), r#"{"kind":"pet","id":"other"}"#).unwrap();
+    let is_notice = |m: &Value| m["type"] == "notice";
+    let notice = stream.wait_for("a notice", is_notice);
+    assert_eq!(notice["text"], "pet other not shown: pet.json is missing");
+    assert_eq!(species_in(&stream.next()), "ember");
+    look(home, "--species=sprout");
+    assert_eq!(stream.wait_for("a notice", is_notice)["text"], "");
+    assert_eq!(species_in(&stream.wait_for("a frame", is_drawn)), "sprout");
+
+    // All that happened since says nothing to those that were asked for something.
+    look(home, "--species=pebble");
+    stream.wait_for("the pebble", shows("pebble"));
+    drop(stream);
+    let seen: Vec<Value> = explicit.messages.try_iter().collect();
+    assert!(
+        seen.iter()
+            .filter(|m| m["type"] == "frame")
+            .all(|m| species_in(m) == "sprout")
+    );
+    let seen: Vec<Value> = seen.into_iter().chain(own.messages.try_iter()).collect();
+    assert!(!seen.iter().any(is_notice));
+    assert_eq!(seen.iter().filter(|m| m["type"] == "picture").count(), 1);
+}
+
+#[test]
+fn a_pet_that_was_repaired_or_repainted_is_read_again_when_it_is_chosen_again() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &good_sheet());
+    look(home, "--pet=mine");
+    let sheet = home.join("pets/mine/sheet.png");
+    let good = fs::read(&sheet).unwrap();
+    fs::write(&sheet, b"no picture").unwrap();
+    let stream = Stream::start(home, &[]);
+    let is_notice = |m: &Value| m["type"] == "notice";
+    let text = stream.next()["text"].clone();
+    assert!(text.as_str().unwrap().contains("damaged"), "{text}");
+
+    fs::write(&sheet, good).unwrap();
+    look(home, "--pet=mine");
+    assert_eq!(stream.wait_for("a notice", is_notice)["text"], "");
+    let first = stream.wait_for("a picture", |m| m["type"] == "picture");
+    fs::write(&sheet, png(&draw_sheet(&[2; 9]), sheet_size(9))).unwrap();
+    look(home, "--pet=mine");
+    let second = stream.wait_for("a picture", |m| m["type"] == "picture");
+    assert_eq!(first["id"], second["id"]);
+}
+
 #[test]
 fn a_reader_that_skips_what_it_does_not_know_misses_nothing_else() {
     let home = tempdir().unwrap();

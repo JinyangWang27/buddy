@@ -84,7 +84,7 @@ export type Pet =
  */
 export type Stage = {
   binary: string
-  /** One of the species, or `HATCHED`. */
+  /** One of the species, or `HATCHED`, which leaves it to `buddy look`. */
   species: string
   /** The ID of the user's own pet. If empty, `buddy frames` decides, see `species`. */
   ownPet: string
@@ -240,7 +240,8 @@ async function listen(
           level = message.level
           if (message.rose) announce($, stage, level)
         } else if (message.type === 'buddy') name = message.name
-        else notice = message.text
+        // An empty one takes back the last, as when the look of the device can be drawn again.
+        else notice = message.text || null
       }
       picture = frame ?? picture
       if (picture === null || news === null) continue
@@ -251,7 +252,8 @@ async function listen(
       stage.pet = { link: 'live', name, width, height, news, notice, level }
       if (!isTitled || nameOf(stage.pet) !== before) void retitle($, stage)
       isTitled = true
-      const wanted = JSON.stringify(stage.pet)
+      // A species and a painted pet have other sizes on screen, even if their pictures are equally large.
+      const wanted = JSON.stringify([stage.pet, picture.isPainted])
       if (wanted !== drawn) $.ui.invalidate('ui.render')
       drawn = wanted
       if (frame !== null) {
@@ -321,7 +323,8 @@ function paint($: EngineInterface, stage: Stage, picture: Picture): void {
   const { sites } = stage
   for (const [requestId, site] of sites) {
     const isCurrent = () => sites.get(requestId) === site
-    if (site.isImage) {
+    // Only a painted picture is drawn as an image. A species may have taken its place since, by `buddy look`.
+    if (site.isImage && picture.isPainted) {
       offer(site.pet, () => $.ui.blit({ requestId, key: KEY, source: imageOf(picture) }), () => {
         // The terminal shows images no longer, or this one is off screen. The mosaic is right for both.
         if (site.pet.misses !== PATIENCE || !isCurrent()) return

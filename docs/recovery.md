@@ -275,7 +275,7 @@ Until all your devices have the same version, they can show different levels. If
 
 ## Start over
 
-A Buddy hatches once. There is no command to change its species, to let it go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.
+A Buddy hatches once. [`buddy look`](agent-integration.md#one-look-for-every-view) shows another species on this device. There is no command to change the one it hatched as, to let it go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.
 
 **Before you delete anything**, copy the folders `events/` and `pets/` to a place outside the data directory, unless you are sure that you want to lose them.
 

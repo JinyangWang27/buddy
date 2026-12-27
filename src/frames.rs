@@ -17,12 +17,12 @@ use signal_hook::flag;
 
 use crate::background::{self, STOPPING};
 use crate::beach;
-use crate::choice::{self, choose};
+use crate::choice::{self, Choice, Wish};
 use crate::events::{OwnDevice, State};
 use crate::identity::Buddy;
 use crate::pet::{Mood, Pet, Play};
 use crate::progression::{Progress, Rises};
-use crate::species::{Look, Species};
+use crate::species::Species;
 use crate::stdio::hung_up;
 use crate::store::{self, Store};
 use crate::sync::Receiving;
@@ -55,7 +55,8 @@ enum Message {
         /// Alpha is 255, or 0 where nothing is drawn.
         pixels: String,
     },
-    /// A picture to keep. It is shown when a `Show` names it.
+    /// A picture to keep, in place of an earlier one with this ID, which was of another pet. It is shown when a
+    /// `Show` names it.
     Picture {
         id: usize,
         width: usize,
@@ -65,7 +66,7 @@ enum Message {
     },
     /// Stands for a frame with the pixels of a picture that was sent before.
     Show { picture: usize },
-    /// Something the user should know, in one line.
+    /// Something the user should know, in one line. An empty one takes back the last.
     Notice { text: String },
     /// Whether the user wants the desktop pet on this device. `None` only at the start, if nobody can know yet.
     /// Other readers skip it.
@@ -107,11 +108,9 @@ struct Bottle {
 
 /// What moves.
 enum Figure {
-    Species {
-        look: &'static Look,
-        last: Option<Vec<Option<[u8; 3]>>>,
-    },
-    Pet(Player),
+    /// With the pixels that were sent last.
+    Species(Option<Vec<Option<[u8; 3]>>>),
+    Pet(Box<Player>),
 }
 
 /// Plays the pictures of a pet and remembers what the reader has.
@@ -177,18 +176,9 @@ pub fn run(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> i
 fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io::Result<()> {
     let parent = background::parent();
     let store = Store::from_env();
-    let mut figure = Figure::Species {
-        look: species.unwrap_or_default().look(),
-        last: None,
-    };
-    let choice = choose(store.as_ref(), pet, species);
-    // Whoever asked for no pet gets no line about one. `buddy status` tells it.
-    if let Some(text) = choice.why.filter(|_| pet.is_some()) {
-        send(&Message::Notice { text })?;
-    }
-    if let Some((_, pet)) = choice.own {
-        figure = Figure::Pet(Player::new(pet));
-    }
+    let mut wish = Wish::new(pet, species);
+    let (mut choice, mut figure) = (Choice::default(), Figure::Species(None));
+    let (mut notice, mut hatched) = (String::new(), None);
     let start = Instant::now();
     let mut reader = store.as_ref().map(Store::reader);
     let mut receiving = Receiving::default();
@@ -199,6 +189,23 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let mut last_desktop = None;
     for tick in 0_u32.. {
         let now = store::now();
+        if tick % POLL == 0
+            && let Some(new) = wish.look(store.as_ref())
+        {
+            choice = new;
+            // Whoever asked for no pet gets no line about one. `buddy status` tells it.
+            let why = choice.why.take().filter(|_| choice.is_asked);
+            let text = why.unwrap_or_default();
+            if text != notice {
+                notice.clone_from(&text);
+                send(&Message::Notice { text })?;
+            }
+            if let Some((_, pet)) = choice.own.take() {
+                figure = Figure::Pet(Box::new(Player::new(pet)));
+            } else if let Figure::Pet(_) = figure {
+                figure = Figure::Species(None);
+            }
+        }
         if tick % POLL == 0
             && let Some(store) = &store
         {
@@ -212,10 +219,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             progress = Progress::fold(reader.logs());
             let buddy = Buddy::find(reader.logs());
             name = buddy.as_ref().map(Buddy::shown_name);
-            if let Figure::Species { look, .. } = &mut figure {
-                let hatched = buddy.map(|buddy| buddy.drawn_as());
-                *look = species.or(hatched).unwrap_or_default().look();
-            }
+            hatched = buddy.map(|buddy| buddy.drawn_as());
             // Without an ID, this device has not written any event yet. The first hook creates it.
             if let Some(session) = from
                 && let Some(device) = store.as_ref().and_then(Store::known_device)
@@ -228,8 +232,9 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         let elapsed = start.elapsed();
         match &mut figure {
-            Figure::Species { look, last } => {
+            Figure::Species(last) => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
+                let look = choice.species(hatched).look();
                 let pixels = beach::portrait(t, look, mood);
                 if last.as_ref() != Some(&pixels) {
                     send(&frame(&pixels))?;

@@ -488,6 +488,40 @@ fn what_was_asked_for_comes_before_the_only_pet_and_the_species_before_none_or_s
 }
 
 #[test]
+fn an_open_view_and_a_strip_follow_the_look_of_the_device() {
+    const PEBBLE: &[u8] = b"2;160;123;94";
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &block_sheet(200));
+    install(home, "other", "sheet.png", &block_sheet(100));
+    turn_strip_on(home);
+    let mine = code(color(0, 0, 200), true);
+    for args in [&[][..], &["--strip"]] {
+        let look = |choice: &str| {
+            let command = Command::new(env!("CARGO_BIN_EXE_buddy"))
+                .args(["look", choice])
+                .env("BUDDY_HOME", home)
+                .output();
+            assert!(command.unwrap().status.success(), "{choice}");
+        };
+        look("--species=pebble");
+        let (mut child, _tty, mut master) =
+            spawn_watch_with(home, &home.join("no-commands"), args, false);
+        let output = read_in_background(master.try_clone().unwrap());
+        assert!(wait_for(&output, PEBBLE), "{args:?}: not the look");
+        look("--pet=mine");
+        assert!(wait_for(&output, &mine), "{args:?}: never became the pet");
+        look("--hatched");
+        assert!(
+            wait_for(&output, SPROUT),
+            "{args:?}: never became the species"
+        );
+        master.write_all(b"q").unwrap();
+        assert!(wait(&mut child).success());
+    }
+}
+
+#[test]
 fn a_session_that_works_has_a_boat_until_it_finishes() {
     let hull = String::from_utf8(code([120, 72, 52], true)).unwrap();
     let home = tempdir().unwrap();
