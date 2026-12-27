@@ -63,6 +63,7 @@ An ordinary window cannot be the pet there. In Hyprland, rules for windows can m
 - The CLI gained `buddy open --raise` and `data_directory` in `buddy status --json`, and looks for `tmux` at known places.
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
+- The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
 - Windows is not supported yet, nor are GNOME and X11.
 - On Linux, the build needs the headers of WebKitGTK and gtk-layer-shell. The app needs the libraries, and one for the icon in the tray.
