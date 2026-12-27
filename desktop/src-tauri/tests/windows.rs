@@ -31,7 +31,11 @@ const DETACHED_PROCESS: u32 = 0x0000_0008;
 
 /// Tries until it is so, for a while.
 fn until(what: &str, is_so: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    within(Duration::from_secs(20), what, is_so);
+}
+
+fn within(patience: Duration, what: &str, is_so: impl Fn() -> bool) {
+    let deadline = Instant::now() + patience;
     while !is_so() {
         if Instant::now() > deadline {
             picture("failed");
@@ -291,7 +295,12 @@ impl Pet {
         };
         until("the pet has no window", || own().is_some());
         pet.window = own().unwrap().0;
-        until("the pet does not show", || pet.is_visible());
+        // The first start of WebView2 on a new machine took 6 to 15 seconds in 16 runs, and the next ones half of one.
+        let start = Instant::now();
+        within(Duration::from_secs(120), "the pet does not show", || {
+            pet.is_visible()
+        });
+        eprintln!("the pet shows after {:.1?}", start.elapsed());
         pet
     }
 
