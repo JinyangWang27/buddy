@@ -208,7 +208,11 @@ fn answer(from: Option<&str>, after: Option<&str>, raise: bool) -> io::Result<An
             // Also after a failed jump. Rex may still have moved the focus within the session, and the app then
             // shows it or its neighbour. A cmux that refused a program from outside its terminals, or whose surface
             // is gone, did nothing and shows what it showed before. Only `jump` tells whether the pane is there.
-            let raised = raise.then(|| raise::raise(pane, &cancelled));
+            let raised = raise.then(|| match pane {
+                // The jump itself ends with the window in front, or fails.
+                Pane::Ghostty { .. } => matches!(jump, Jump::Done),
+                _ => raise::raise(pane, &cancelled),
+            });
             (jump, Some(pane.terminal()), raised)
         }
     };

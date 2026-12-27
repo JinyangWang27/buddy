@@ -30,6 +30,8 @@ pub fn app(pane: &Pane) -> Option<&'static str> {
             name if has_a_user_id(name) => Some("com.cmuxterm.app"),
             _ => None,
         },
+        // Its jump brings the window to the front by itself.
+        Pane::Ghostty { .. } => None,
         Pane::Tmux { .. } => None,
     }
 }

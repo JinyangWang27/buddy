@@ -98,6 +98,10 @@ pub fn outcome(answer: &Answer) -> Outcome {
         ("failed", Some("tmux")) => {
             Some("tmux did not switch. Is it installed, and is a terminal attached to its server?".into())
         }
+        ("failed", Some("ghostty")) => Some(
+            "Ghostty did not bring its window to the front. The jump needs Hyprland, and the session's tab may be closed."
+                .into(),
+        ),
         ("failed", _) => Some("The jump failed".into()),
         ("done", _) if shown.inferred => Some("guessed pane".into()),
         _ => None,
@@ -213,6 +217,11 @@ mod tests {
                 .contains("Automation mode")
         );
         assert!(note("failed", Some("tmux")).unwrap().contains("tmux"));
+        assert!(
+            note("failed", Some("ghostty"))
+                .unwrap()
+                .contains("Hyprland")
+        );
         assert_eq!(
             note("elsewhere", None).as_deref(),
             Some("On another device")

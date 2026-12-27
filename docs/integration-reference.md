@@ -193,8 +193,11 @@ With each event it records, the hook also notes the terminal pane it runs in. It
 | tmux | `tmux` | `TMUX_PANE`, `TMUX` | Pane ID and socket path |
 | Rex | `rex` | `REX_BLOCK`, `REX_SERVER` | Block ID and server address |
 | cmux | `ghostty` | `CMUX_SURFACE_ID`, `CMUX_SOCKET_PATH` | Surface ID and socket path, if there is one |
+| Ghostty on Linux | `ghostty` | `GHOSTTY_SURFACE_ID`, without `CMUX_SURFACE_ID` | Surface ID, and the process ID of the shell |
 
-**Only the innermost terminal counts.** A program started from a terminal inherits its variables, also if it is a terminal or an editor itself. cmux started from a Rex pane hands `REX_BLOCK` to all its tabs. But each terminal sets `TERM_PROGRAM` anew. So the variables of a terminal count only if `TERM_PROGRAM` has exactly the value in its row. With any other value, such as `vscode`, `zed`, `Apple_Terminal` or `iTerm.app`, no pane is recorded, whatever else is set. cmux says `ghostty` because it draws with Ghostty. A window of Ghostty itself has no `CMUX_SURFACE_ID` and records nothing.
+**Only the innermost terminal counts.** A program started from a terminal inherits its variables, also if it is a terminal or an editor itself. cmux started from a Rex pane hands `REX_BLOCK` to all its tabs. But each terminal sets `TERM_PROGRAM` anew. So the variables of a terminal count only if `TERM_PROGRAM` has exactly the value in its row. With any other value, such as `vscode`, `zed`, `Apple_Terminal` or `iTerm.app`, no pane is recorded, whatever else is set. cmux says `ghostty` because it draws with Ghostty. A window of Ghostty itself has no `CMUX_SURFACE_ID`.
+
+For Ghostty, the variables alone are not enough, because a terminal that sets no `TERM_PROGRAM` hands on those of the Ghostty it was started from. So Buddy goes up from the hook in `/proc` to the first process that leads a session with a terminal. That is the shell. It counts only if its parent is called `ghostty` and it was started with the same `GHOSTTY_SURFACE_ID`. Of its environment, nothing else is looked at. The variable is there since Ghostty 1.4, `0x` and 16 digits.
 
 - tmux inside Rex or cmux says `tmux`, so the tmux pane is recorded. Without a valid `TMUX_PANE`, nothing is.
 - If `TERM_PROGRAM` is not set, the first terminal in the table whose first variable is set counts. Set to an empty value or to something that is not text, it names no terminal in the table, and no pane is recorded. tmux usually runs inside another terminal, and a Rex server started from a cmux terminal keeps the variables of cmux.
@@ -230,6 +233,22 @@ The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manu
 - If cmux is not running or the surface is gone, its command fails and only the text appears. Buddy never starts cmux.
 - `REX_SERVER` can name a server on another machine. For the strip, Buddy would have to be at the same path there.
 
+**For Ghostty,** Buddy first checks again that the shell runs and belongs to a Ghostty. Then it does this, for five seconds at most in total:
+
+1. It asks each Hyprland that has a folder in `$XDG_RUNTIME_DIR/hypr` for `j/clients`, on its socket `.socket.sock`. The one with windows of that Ghostty process counts.
+2. It listens to `.socket2.sock` there.
+3. It asks Ghostty to show the surface, through the action behind a click on its notifications. `NAME` is the class of the window, which is Ghostty's application ID, or a connection of the process if another Ghostty has that name. `PATH` follows from the class.
+4. It waits for `urgent>>ADDRESS` with the address of a window of that process, for two seconds at most.
+5. If that window does not have the focus yet, it tells Hyprland to focus it, in Lua or in the older language, and looks whether it did.
+
+```sh
+busctl --user --timeout=2 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s NAME
+busctl --user --timeout=2 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ListNames
+busctl --user --timeout=2 call NAME PATH org.gtk.Actions Activate 'sava{sv}' present-surface 1 t SURFACE 0
+```
+
+The second one runs only if another process has the name. `busctl` is the one on the `PATH`, else `/usr/bin/busctl`.
+
 ## Open from a program
 
 `buddy open` does once what Enter does in `buddy watch`. It waits for the jump, writes one JSON object to stdout and ends. The [mod](agent-integration.md#open-a-bottle) uses it.
@@ -248,11 +267,11 @@ Both take a UUID and nothing else. They are only compared with what the logs hol
 | `type` | `opened` for a bottle, `waiting` for a session that still waits after its bottle was opened, or `nothing` |
 | `lines` | The text from complete to shortest. Not with `nothing`. |
 | `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane. Not with `nothing`. |
-| `terminal` | `rex`, `tmux` or `cmux`, only after a jump that is `done` or `failed` |
+| `terminal` | `rex`, `tmux`, `cmux` or `ghostty`, only after a jump that is `done` or `failed` |
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
-| `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front |
+| `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front. For Ghostty, the same as `jump` being `done`. |
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
 - If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
@@ -269,7 +288,7 @@ With `--raise`, Buddy runs these after the terminal's own commands, also after a
 /usr/bin/open -b APP
 ```
 
-`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. Off macOS, nothing is raised.
+`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. Off macOS, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
 
 - The first command tells whether the app runs, and only then does the second bring it to the front. If the app quits in between, `open` starts it again. Buddy uses no AppleScript, so macOS asks for no permission.
 - `open` also asks the app to reopen, which can bring back windows that were minimized or hidden.
