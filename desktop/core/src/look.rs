@@ -25,14 +25,6 @@ pub enum Look {
 }
 
 impl Look {
-    /// The ID of its item in the menu, which is the same each time the menu is filled.
-    pub fn item(&self) -> String {
-        match self {
-            Self::Pet { id } => format!("look-pet-{id}"),
-            Self::Species { species } => format!("look-species-{species}"),
-        }
-    }
-
     /// How the menu calls it. An ID stays as the user wrote it.
     pub fn title(&self) -> String {
         match self {

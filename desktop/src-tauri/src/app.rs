@@ -2,6 +2,7 @@
 
 use std::env;
 use std::ffi::OsString;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{self, Child};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::look::Look;
-use buddy_desktop_core::menu::{self, Asked, Facts};
+use buddy_desktop_core::menu::{self, Asked, Choice, Contents, Facts};
 use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
@@ -94,8 +95,8 @@ pub struct Inner {
     pub last_click: Option<Instant>,
     /// The name that the window has.
     pub shown_name: Option<String>,
-    /// The lines that the menu has.
-    pub shown_lines: Vec<String>,
+    /// What the menu holds that follows the state.
+    pub shown_menu: Contents,
     /// What `buddy status` said last, and the number of that question.
     pub status: Asked,
     pub answered: u64,
@@ -138,7 +139,7 @@ impl Shared {
                 opener: Some(Opener::default()),
                 last_click: None,
                 shown_name: None,
-                shown_lines: Vec::new(),
+                shown_menu: Contents::default(),
                 status: Asked::default(),
                 answered: 0,
                 asked_at: None,
@@ -287,7 +288,7 @@ fn publish_now(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     // First, so that a change from now on is sent again.
     shared.is_publishing.store(false, Ordering::Release);
-    let (pictures, view, name, has_new_lines, begins) = {
+    let (pictures, view, name, is_new_menu, begins) = {
         let mut inner = shared.lock();
         let unsent = std::mem::take(&mut inner.unsent);
         let pictures: Vec<_> = unsent
@@ -307,20 +308,20 @@ fn publish_now(app: &AppHandle) {
             stream: &inner.stream,
             status: &inner.status,
         };
-        let (name, lines) = (menu::known_name(&facts), menu::lines(&facts));
+        let (name, contents) = (menu::known_name(&facts), menu::contents(&facts));
         let is_new_name = name.is_some() && name != inner.shown_name;
         if is_new_name {
             inner.shown_name.clone_from(&name);
         }
-        let has_new_lines = lines != inner.shown_lines;
-        if has_new_lines {
-            inner.shown_lines = lines;
+        let is_new_menu = contents != inner.shown_menu;
+        if is_new_menu {
+            inner.shown_menu = contents;
         }
         let has_something = inner.stream.is_live() || inner.stream.is_stale();
         let begins = has_something && !inner.has_begun;
         inner.has_begun |= has_something;
         let name = name.filter(|_| is_new_name);
-        (pictures, view(&inner), name, has_new_lines, begins)
+        (pictures, view(&inner), name, is_new_menu, begins)
     };
     for picture in pictures {
         let _ = app.emit_to(PET, "picture", picture);
@@ -331,8 +332,8 @@ fn publish_now(app: &AppHandle) {
     {
         let _ = window.set_title(&name);
     }
-    if has_new_lines {
-        tray::show_lines(app);
+    if is_new_menu {
+        tray::follow(app);
     }
     if begins {
         desk::settle(app);
@@ -411,19 +412,39 @@ fn open(app: AppHandle) {
     click(&app);
 }
 
-/// A click: opens the most urgent bottle and jumps to its pane, once at a time.
+/// A click: opens the most urgent bottle and jumps to its pane.
 pub fn click(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
-    let (opener, buddy, env) = {
+    let last = shared.lock().last_click.replace(now);
+    if last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK) {
+        return;
+    }
+    jump(app, |opener, buddy, env| {
+        opener.open(buddy, env).map(|answer| open::outcome(&answer))
+    });
+}
+
+/// Does what the user chose in the menu.
+pub fn choose(app: &AppHandle, choice: Choice) {
+    match choice {
+        Choice::Session(id) => jump(app, move |opener, buddy, env| {
+            opener.open_this(&id, buddy, env)
+        }),
+        Choice::Look(look) => change_look(app, look),
+    }
+}
+
+/// Runs `buddy open`, once at a time, and shows what came of it.
+fn jump(
+    app: &AppHandle,
+    open: impl FnOnce(&mut Opener, &Path, &[(OsString, OsString)]) -> io::Result<Outcome>
+    + Send
+    + 'static,
+) {
+    let shared = app.state::<Arc<Shared>>();
+    let (mut opener, buddy, env) = {
         let mut inner = shared.lock();
-        let is_double = inner
-            .last_click
-            .is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK);
-        inner.last_click = Some(now);
-        if is_double {
-            return;
-        }
         let Some(buddy) = inner.buddy.clone() else {
             let reason = match &inner.stream.phase {
                 Phase::Stale(fault) => fault.to_string(),
@@ -441,11 +462,8 @@ pub fn click(app: &AppHandle) {
     };
     let (app, shared) = (app.clone(), Arc::clone(&shared));
     thread::spawn(move || {
-        let mut opener = opener;
-        let outcome = match opener.open(&buddy, &env) {
-            Ok(answer) => open::outcome(&answer),
-            Err(e) => note(&format!("The jump failed: {e}")),
-        };
+        let outcome = open(&mut opener, &buddy, &env)
+            .unwrap_or_else(|e| note(&format!("The jump failed: {e}")));
         shared.lock().opener = Some(opener);
         emit_outcome(&app, outcome);
     });
@@ -514,7 +532,7 @@ pub fn turn(app: &AppHandle, on: bool) {
 }
 
 /// Runs `buddy look`. The stream then brings the new pet, as to every view.
-pub fn change_look(app: &AppHandle, look: Look) {
+fn change_look(app: &AppHandle, look: Look) {
     let run = move |buddy: &Path, env: &[_]| look.choose(buddy, env);
     run_buddy(app, run, |app, chosen| {
         if let Err(why) = chosen {
@@ -611,8 +629,7 @@ pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
         open();
         shared.has_menu.store(false, Ordering::Release);
         // What came meanwhile.
-        tray::show_lines(app);
-        tray::show_looks(app);
+        tray::follow(app);
     }
 }
 

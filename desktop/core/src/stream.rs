@@ -135,6 +135,22 @@ impl State {
     }
 }
 
+/// The sessions to go to, the most urgent first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sessions {
+    pub sessions: Vec<Visit>,
+    /// How many there are besides.
+    pub rest: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Visit {
+    /// For `buddy open --id`. `None` if the CLI gave none.
+    pub id: Option<String>,
+    /// The complete text.
+    pub line: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Level {
     pub level: u64,
@@ -177,6 +193,7 @@ pub enum Message {
     Buddy(Option<String>),
     State(State),
     Level(Level),
+    Sessions(Sessions),
     /// Whether the pet may show on this device. `None` if the CLI cannot know.
     Desktop(Option<bool>),
     /// A type this app does not know. A newer CLI may send it, and it is skipped.
@@ -217,6 +234,7 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             next_level_xp: fields.number("next_level_xp", "level")?,
             rose: fields.flag("rose", "level")?,
         }),
+        "sessions" => Message::Sessions(sessions(&fields)?),
         "desktop" => Message::Desktop(match object.get("on") {
             Some(Value::Null) => None,
             Some(Value::Bool(on)) => Some(*on),
@@ -327,6 +345,24 @@ fn state(fields: &Fields) -> Result<State, Fault> {
     })
 }
 
+fn sessions(fields: &Fields) -> Result<Sessions, Fault> {
+    let bad = || Fault::Malformed("sessions");
+    let sessions = fields.0.get("sessions").and_then(Value::as_array);
+    let sessions = sessions.filter(|sessions| sessions.len() <= MOST_BOTTLES);
+    let read = |session: &Value| {
+        let line = session.get("lines")?.get(0)?.as_str()?;
+        Some(Visit {
+            id: session.get("id").and_then(Value::as_str).map(Into::into),
+            line: text::clean(line, text::LONGEST_LINE),
+        })
+    };
+    let sessions: Option<Vec<Visit>> = sessions.ok_or_else(bad)?.iter().map(read).collect();
+    Ok(Sessions {
+        sessions: sessions.ok_or_else(bad)?,
+        rest: fields.number("rest", "sessions")?,
+    })
+}
+
 /// Where a stream stands.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
@@ -378,6 +414,8 @@ pub struct Stream {
     pub name: Option<Option<String>>,
     pub level: Option<Level>,
     pub state: Option<State>,
+    /// `None` from a CLI that does not list them yet.
+    pub sessions: Option<Sessions>,
     /// Whether a `desktop` line has come.
     knows_switch: bool,
 }
@@ -395,6 +433,7 @@ impl Stream {
             name: None,
             level: None,
             state: None,
+            sessions: None,
             knows_switch: false,
         }
     }
@@ -487,6 +526,7 @@ impl Stream {
                 });
             }
             Message::Level(level) => self.level = Some(level),
+            Message::Sessions(sessions) => self.sessions = Some(sessions),
             Message::Other => return Ok(Change::default()),
         }
         Ok(view)
@@ -660,6 +700,18 @@ mod tests {
                 ..
             }))
         ));
+        let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","lines":["a — waiting","a"]},{"lines":["b"]}],"rest":2}"#;
+        let visit = |id: Option<&str>, line: &str| Visit {
+            id: id.map(Into::into),
+            line: line.into(),
+        };
+        assert_eq!(
+            parse(sessions.as_bytes()),
+            Ok(Message::Sessions(Sessions {
+                sessions: vec![visit(Some("x"), "a — waiting"), visit(None, "b")],
+                rest: 2,
+            }))
+        );
         let gone = r#"{"v":1,"type":"buddy","name":null}"#;
         assert_eq!(parse(gone.as_bytes()), Ok(Message::Buddy(None)));
         let notice = r#"{"v":1,"type":"notice","text":"pet x not shown\u001b"}"#;
@@ -747,6 +799,10 @@ mod tests {
             (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
             (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
+            (
+                r#"{"v":1,"type":"sessions","sessions":[{"lines":[]}],"rest":0}"#.into(),
+                "sessions",
+            ),
         ] {
             assert_eq!(
                 parse(bad.as_bytes()),

@@ -1,17 +1,19 @@
-//! The menu, in the menu bar and at the pointer on a right click. Its first lines tell about the Buddy, as `menu` of the
-//! core crate words them, and the rest are the settings of this view. Another pet is chosen with `buddy look`, so that
-//! every view on this device changes and all show the same one.
+//! The menu, in the menu bar and at the pointer on a right click. What follows the state comes first, and `menu` of the
+//! core crate decides what that is. The rest are the settings of this view. Another pet is chosen with `buddy look`, so
+//! that every view on this device changes and all show the same one.
 
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use buddy_desktop_core::look::{Look, Looks};
+use buddy_desktop_core::menu::{Choice, Entry, Submenu as Wanted};
 use buddy_desktop_core::settings::Size;
 use buddy_desktop_core::shell::{self, Found};
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::text;
-use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{
+    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
@@ -26,21 +28,75 @@ const OFF: &str = "Show on this device (turned off now)";
 /// The items that change, kept to change their text.
 pub struct Menus {
     pub menu: Menu<Wry>,
-    /// Those at the top, which only tell something. What each says is decided in `menu` of the core crate.
-    lines: Mutex<Vec<MenuItem<Wry>>>,
+    follows: Mutex<Follows>,
     switch: CheckMenuItem<Wry>,
     hide: MenuItem<Wry>,
     sizes: [(Size, CheckMenuItem<Wry>); 3],
     autostart: CheckMenuItem<Wry>,
-    look_menu: Submenu<Wry>,
-    looks: Mutex<LookItems>,
 }
 
-/// What the menu offers to look like.
+/// What follows the state.
 #[derive(Default)]
-struct LookItems {
-    all: Vec<(Look, CheckMenuItem<Wry>)>,
-    drawn: Option<Look>,
+struct Follows {
+    lines: Vec<MenuItem<Wry>>,
+    groups: Vec<Group>,
+}
+
+struct Group {
+    menu: Submenu<Wry>,
+    entries: Vec<(Entry, Item)>,
+}
+
+enum Item {
+    Plain(MenuItem<Wry>),
+    Marked(CheckMenuItem<Wry>),
+    Separator(PredefinedMenuItem<Wry>),
+}
+
+impl Item {
+    fn new(app: &AppHandle, entry: &Entry) -> tauri::Result<Self> {
+        Ok(match entry {
+            Entry::Separator => Self::Separator(PredefinedMenuItem::separator(app)?),
+            Entry::Text(_) => Self::Plain(MenuItem::new(app, "", false, None::<&str>)?),
+            Entry::Choice { choice, mark, .. } => match mark {
+                None => Self::Plain(MenuItem::with_id(app, choice.id(), "", true, None::<&str>)?),
+                Some(mark) => Self::Marked(CheckMenuItem::with_id(
+                    app,
+                    choice.id(),
+                    "",
+                    true,
+                    *mark,
+                    None::<&str>,
+                )?),
+            },
+        })
+    }
+
+    fn as_item(&self) -> &dyn IsMenuItem<Wry> {
+        match self {
+            Self::Plain(item) => item,
+            Self::Marked(item) => item,
+            Self::Separator(item) => item,
+        }
+    }
+
+    fn show(&self, entry: &Entry) {
+        match (self, entry) {
+            (Self::Plain(item), Entry::Text(text) | Entry::Choice { text, .. }) => {
+                let _ = item.set_text(label(text));
+            }
+            (Self::Marked(item), Entry::Choice { text, mark, .. }) => {
+                let _ = item.set_text(label(text));
+                let _ = item.set_checked(*mark == Some(true));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A single ampersand would mark a letter for the keyboard, as in a name like "Tom & Jerry".
+fn label(text: &str) -> String {
+    text.replace('&', "&&")
 }
 
 fn lock<T>(items: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -71,8 +127,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     ];
     let size_menu =
         Submenu::with_items(app, "Size", true, &[&sizes[0].1, &sizes[1].1, &sizes[2].1])?;
-    // Empty and gray until `buddy status` says what there is.
-    let look_menu = Submenu::new(app, "Change pet", false)?;
     let switch = check("switch", ON, true)?;
     let hide = action("hide", "Hide for an hour")?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
@@ -86,7 +140,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         app,
         &[
             &separator()?,
-            &look_menu,
             &size_menu,
             &switch,
             &hide,
@@ -119,13 +172,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     tray.build(app)?;
     app.manage(Menus {
         menu,
-        lines: Mutex::default(),
+        follows: Mutex::default(),
         switch,
         hide,
         sizes,
         autostart,
-        look_menu,
-        looks: Mutex::default(),
     });
     Ok(())
 }
@@ -163,82 +214,14 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "settings" => edit_settings(app, &shared.settings_file),
         "restart" => shared.request_restart(),
         "quit" => app.exit(0),
-        _ => choose_look(app, &event.id),
-    }
-}
-
-/// Does nothing if no look has this item.
-fn choose_look(app: &AppHandle, id: &MenuId) {
-    let menus = app.state::<Menus>();
-    // The click has already changed the mark. It follows once the command has worked.
-    show_drawn(&menus);
-    let chosen = {
-        let looks = lock(&menus.looks);
-        let mut all = looks.all.iter();
-        all.find(|(_, item)| item.id() == id)
-            .map(|(look, _)| look.clone())
-    };
-    if let Some(look) = chosen {
-        app::change_look(app, look);
-    }
-}
-
-/// Marks what is drawn now.
-fn show_drawn(menus: &Menus) {
-    let looks = lock(&menus.looks);
-    for (look, item) in &looks.all {
-        let _ = item.set_checked(looks.drawn.as_ref() == Some(look));
-    }
-}
-
-/// Offers the looks that `buddy status` named last. An older `buddy` names none, and then the item is gray.
-pub fn show_looks(app: &AppHandle) {
-    let menus = app.state::<Menus>();
-    let new: Option<Looks> = {
-        let shared = app.state::<Arc<Shared>>();
-        let inner = shared.lock();
-        inner
-            .status
-            .answer()
-            .and_then(|status| status.looks.clone())
-    };
-    let all = new.as_ref().map(Looks::all).unwrap_or_default();
-    let is_same = {
-        let looks = lock(&menus.looks);
-        looks.all.iter().map(|(look, _)| look).eq(&all)
-    };
-    if !is_same {
-        if !may_change(app) {
-            return;
+        id => {
+            if let Some(choice) = Choice::of(id) {
+                // The click has already changed the mark. It follows once the command has worked.
+                follow(app);
+                app::choose(app, choice);
+            }
         }
-        let items = offer(app, &menus.look_menu, all).unwrap_or_default();
-        let _ = menus.look_menu.set_enabled(!items.is_empty());
-        lock(&menus.looks).all = items;
     }
-    lock(&menus.looks).drawn = new.map(|new| new.drawn);
-    show_drawn(&menus);
-}
-
-/// Fills the submenu anew: the species, a line and the user's own pets.
-fn offer(
-    app: &AppHandle,
-    menu: &Submenu<Wry>,
-    all: Vec<Look>,
-) -> tauri::Result<Vec<(Look, CheckMenuItem<Wry>)>> {
-    while menu.remove_at(0)?.is_some() {}
-    let mut items: Vec<(Look, CheckMenuItem<Wry>)> = Vec::new();
-    for look in all {
-        let is_first_pet = matches!(look, Look::Pet { .. })
-            && matches!(items.last(), Some((Look::Species { .. }, _)));
-        if is_first_pet {
-            menu.append(&PredefinedMenuItem::separator(app)?)?;
-        }
-        let item =
-            CheckMenuItem::with_id(app, look.item(), look.title(), true, false, None::<&str>)?;
-        menu.append(&item)?;
-        items.push((look, item));
-    }
-    Ok(items)
 }
 
 fn set_size(app: &AppHandle, size: Size) {
@@ -315,19 +298,29 @@ fn edit_settings(app: &AppHandle, file: &Path) {
     let _ = std::process::Command::new(opener.0).args(opener.1).spawn();
 }
 
-/// Shows the lines that hold now.
-pub fn show_lines(app: &AppHandle) {
+/// Has the menu show what follows the state as it is now.
+pub fn follow(app: &AppHandle) {
     let menus = app.state::<Menus>();
-    let texts = app.state::<Arc<Shared>>().lock().shown_lines.clone();
-    let mut items = lock(&menus.lines);
-    if texts.len() != items.len() && may_change(app) {
-        let _ = resize(app, &menus.menu, &mut items, texts.len());
+    let contents = app.state::<Arc<Shared>>().lock().shown_menu.clone();
+    let mut follows = lock(&menus.follows);
+    let Follows { lines, groups } = &mut *follows;
+    if lines.len() != contents.lines.len() && may_change(app) {
+        let _ = resize(app, &menus.menu, lines, contents.lines.len());
     }
-    if texts.len() == items.len() {
-        for (item, text) in items.iter().zip(texts) {
-            // A single one would mark a letter for the keyboard, as in a name like "Tom & Jerry".
-            let _ = item.set_text(text.replace('&', "&&"));
+    if lines.len() == contents.lines.len() {
+        for (item, text) in lines.iter().zip(&contents.lines) {
+            let _ = item.set_text(label(text));
         }
+    }
+    for (at, wanted) in contents.submenus.iter().enumerate() {
+        if at == groups.len() {
+            // Below the lines and a separator, in this order. Only the first time.
+            let Ok(group) = Group::new(app, &menus.menu, wanted.title, lines.len() + 1 + at) else {
+                return;
+            };
+            groups.push(group);
+        }
+        groups[at].follow(app, wanted);
     }
 }
 
@@ -349,6 +342,48 @@ fn resize(
         menu.remove(&item)?;
     }
     Ok(())
+}
+
+impl Group {
+    fn new(app: &AppHandle, menu: &Menu<Wry>, title: &str, at: usize) -> tauri::Result<Self> {
+        let group = Submenu::new(app, title, false)?;
+        menu.insert(&group, at)?;
+        Ok(Self {
+            menu: group,
+            entries: Vec::new(),
+        })
+    }
+
+    fn follow(&mut self, app: &AppHandle, wanted: &Wanted) {
+        let is_same = self.entries.len() == wanted.entries.len()
+            && self
+                .entries
+                .iter()
+                .zip(&wanted.entries)
+                .all(|((entry, _), wanted)| entry.is_same_item(wanted));
+        if !is_same {
+            if !may_change(app) {
+                return;
+            }
+            let _ = self.fill(app, &wanted.entries);
+            let _ = self.menu.set_enabled(!self.entries.is_empty());
+        }
+        for ((entry, item), wanted) in self.entries.iter_mut().zip(&wanted.entries) {
+            entry.clone_from(wanted);
+            item.show(entry);
+        }
+    }
+
+    fn fill(&mut self, app: &AppHandle, wanted: &[Entry]) -> tauri::Result<()> {
+        self.entries.clear();
+        while self.menu.remove_at(0)?.is_some() {}
+        for entry in wanted {
+            let item = Item::new(app, entry)?;
+            self.menu.append(item.as_item())?;
+            self.entries.push((entry.clone(), item));
+        }
+        Ok(())
+    }
 }
 
 /// Whether items may come and go now. They do not while the menu is open at the pointer, where another one would slip

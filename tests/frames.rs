@@ -312,6 +312,55 @@ fn a_state_lists_the_longest_wait_and_then_the_latest_finish() {
 }
 
 #[test]
+fn the_sessions_to_go_to_are_listed_also_after_a_wait_was_opened() {
+    let home = tempdir().unwrap();
+    let at = now();
+    for session in 0..25 {
+        let ago = session * 60_000;
+        record(
+            home.path(),
+            "own",
+            &format!("f{session}"),
+            "finished",
+            at - ago,
+        );
+    }
+    let id = "00000000-0000-4000-8000-0000000000e1";
+    let note = |id: &str, session: &str, kind: Value| {
+        let mut event = json!({
+            "v": 1, "id": id, "device": "own", "device_label": "own-label", "at": at,
+            "host": "claude", "session": session, "project": "web",
+        });
+        let fields = event.as_object_mut().unwrap();
+        fields.extend(kind.as_object().unwrap().clone());
+        let log = home.path().join("events/own.jsonl");
+        let mut log = OpenOptions::new().append(true).open(log).unwrap();
+        log.write_all(format!("{event}\n").as_bytes()).unwrap();
+    };
+    note(id, "n", json!({ "kind": "needs_you" }));
+    let stream = Stream::start(home.path(), &[]);
+    let list = stream.wait_for("the sessions", |m| m["type"] == "sessions");
+    assert_eq!(list["sessions"].as_array().unwrap().len(), 20);
+    assert_eq!(list["rest"], 6);
+    let first = "claude · web · own-label — waiting for you · just now";
+    assert_eq!(list["sessions"][0]["lines"][0], first);
+    assert_eq!(list["sessions"][0]["id"], id);
+    // An ID of another shape than Buddy's own cannot be chosen.
+    assert_eq!(list["sessions"][1].get("id"), None);
+    // Its bottle is opened, and it still waits. The next one leaves the list with its bottle.
+    note("o1", "n", json!({ "kind": "opened", "bottle": id }));
+    note(
+        "o2",
+        "f0",
+        json!({ "kind": "opened", "bottle": "own-f0-finished" }),
+    );
+    let list = stream.wait_for("one less", |m| m["type"] == "sessions" && m["rest"] == 5);
+    assert_eq!(list["sessions"][0]["id"], id);
+    let second = "claude · web · own-label — finished · 1m ago";
+    assert_eq!(list["sessions"][1]["lines"][0], second);
+}
+
+#[test]
 fn a_state_carries_the_two_hundred_most_urgent_bottles() {
     let home = tempdir().unwrap();
     let at = now();
@@ -838,7 +887,7 @@ fn only_changes_are_sent() {
     let (frames, others): (Vec<_>, Vec<_>) =
         messages.into_iter().partition(|m| m["type"] == "frame");
     let types: Vec<_> = others.iter().map(|m| &m["type"]).collect();
-    assert_eq!(types, ["level", "desktop", "state"]);
+    assert_eq!(types, ["level", "desktop", "sessions", "state"]);
     assert!((2..=most).contains(&frames.len()), "{}", frames.len());
     assert!(frames.windows(2).all(|f| f[0] != f[1]));
 }

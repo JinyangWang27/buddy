@@ -226,7 +226,6 @@ fn show_status(app: &AppHandle, number: u64, status: Asked) {
         inner.status = status;
     }
     publish(app);
-    on_main(app, tray::show_looks);
 }
 
 /// Asks `buddy status` again for the menu, which cannot ask as it opens: the look may have changed in a terminal, and

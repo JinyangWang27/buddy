@@ -37,13 +37,19 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
 | Drag | Moves the pet. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, which pet is drawn and why, and the data directory. Below them, [change pet](#change-the-pet), the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, which pet is drawn and why, and the data directory. Below them, [go to session](#go-to-a-session), [change pet](#change-the-pet), the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
 
 Wherever nothing is drawn, the mouse goes through to the window behind.
 
 Near an edge of the screen, the bubble and the line of text go to the side where there is room, and the pet stays where it is.
 
 If `buddy frames` ends, or sends something the app cannot read, the pet turns gray, says why when you point at it, and the app starts it again after a second, then after twice as long each time, up to a minute. A pet that holds still is not a fault: the stream writes only what changes.
+
+## Go to a session
+
+A click on the pet opens the most urgent session. `Go to session` in the menu lists up to five: those that wait, with the longest wait first, and then those that have finished. A click there opens that one and jumps to it, with `buddy open --id`. If it has gone on meanwhile, the pet says so and opens no other.
+
+While the menu is open at the pointer, the list stays as it is. The one at the icon can change while you look at it. With a `buddy` whose stream has no `sessions`, the item is gray, as it is when there is no such session.
 
 ## Change the pet
 

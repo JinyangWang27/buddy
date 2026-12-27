@@ -98,6 +98,9 @@ enum Command {
         /// The `id` of the last answer. Without bottles, the next session that waits follows.
         #[arg(long, value_name = "ID", value_parser = id)]
         after: Option<String>,
+        /// This one instead of the most urgent, by the `id` that `buddy frames` gives it. Opens nothing if it is gone.
+        #[arg(long, value_name = "ID", value_parser = id, conflicts_with = "after")]
+        id: Option<String>,
         /// After the jump, bring the terminal's app to the front, for a program outside the terminal such as a
         /// desktop pet. Only on macOS, only for Rex and cmux, and only if the app runs.
         #[arg(long)]
@@ -375,9 +378,12 @@ fn main() {
             );
         }
         // These two tell by themselves what went wrong.
-        Command::Open { from, after, raise } => {
-            open::run(from.as_deref(), after.as_deref(), raise);
-        }
+        Command::Open {
+            from,
+            after,
+            id,
+            raise,
+        } => open::run(from.as_deref(), after.as_deref(), id.as_deref(), raise),
         Command::Hook { args } => hook::run(args.first().map(String::as_str)),
         Command::Frames { wish, from } => {
             let result = frames::run(wish.species, wish.pet.as_deref(), from.as_deref());
