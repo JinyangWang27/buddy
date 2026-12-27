@@ -20,8 +20,10 @@ const TOP: f64 = 10.0;
 const BOTTOM: f64 = 4.0;
 /// Space between the window and the edges of the main screen where the pet stands at first.
 const MARGIN: f64 = 24.0;
-/// Room that half of the widest bubble needs beside the middle of the pet, `max-width` in `style.css` included.
-const HALF_BUBBLE: f64 = 130.0 + SIDE;
+/// The widest text, `max-width` in `style.css`.
+const WIDEST: f64 = 260.0;
+/// Room that half of the widest bubble needs beside the middle of the pet.
+const HALF_BUBBLE: f64 = WIDEST / 2.0 + SIDE;
 /// Room that a bubble of five bottles and a long note needs above the pet.
 const BUBBLE: f64 = 200.0;
 /// Room that the line of text below the pet needs, wrapped.
@@ -140,8 +142,17 @@ pub fn dropped(window: Point, layout: &Layout, screens: &[Screen]) -> Option<Spo
     let foot = foot(layout);
     let at = (window.0 + foot.0, window.1 + foot.1);
     let pet = layout.pet.map_or((0.0, 0.0), |pet| (pet.width, pet.height));
-    // The screen that shows the middle of the pet, not its feet, which may already be on the one below.
-    let screen = nearest(screens, (at.0, at.1 - pet.1 / 2.0))?;
+    dropped_at(at, pet, screens)
+}
+
+/// The screen that shows the middle of a pet that stands at `at`, not its feet, which may already be on the one below.
+pub fn screen_under(at: Point, pet: Point, screens: &[Screen]) -> Option<&Screen> {
+    nearest(screens, (at.0, at.1 - pet.1 / 2.0))
+}
+
+/// The spot after a drag that left the feet of the pet at `at`. `None` without any screen.
+pub fn dropped_at(at: Point, pet: Point, screens: &[Screen]) -> Option<Spot> {
+    let screen = screen_under(at, pet, screens)?;
     let at = keep_on(&screen.work, at, pet);
     Some(Spot {
         screen: screen.name.clone(),
@@ -173,6 +184,47 @@ pub fn window(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
         onto(x, layout.width, work.x, work.width).round(),
         onto(y, layout.height, work.y, work.height).round(),
     )
+}
+
+/// A window with room for every text on every side of the pet, for a system on which a window that changes its size
+/// and its place at once shows the pet at a wrong place in between. It stays the same while texts come and go, and may
+/// reach beyond the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Canvas {
+    pub width: f64,
+    pub height: f64,
+    /// Where the feet of the pet are in it.
+    pub foot: Point,
+    /// The size of the pet, for the texts that stand in its place while there is no picture.
+    pub pet: Point,
+}
+
+impl Canvas {
+    pub fn new(pet: Point) -> Self {
+        // In steps, so that a pet that changes by a pixel does not change the window.
+        let step = |room: f64| (room / 32.0).ceil() * 32.0;
+        let half = pet.0 / 2.0;
+        // With its edge in line with that of the pet, a text reaches farthest on the other side.
+        let side = step((WIDEST - half).max(half).max(WIDEST / 2.0) + SIDE);
+        // The bubble and the line can be on one side, with the text of a new level between them.
+        let texts = BUBBLE + LINE;
+        let above = step(pet.1 + TOP + texts);
+        let below = step(BOTTOM + texts);
+        Self {
+            width: 2.0 * side,
+            height: above + below,
+            foot: (side, above),
+            pet,
+        }
+    }
+
+    /// The top left of the window, in whole points, so that the pet stands at `stand`.
+    pub fn at(&self, stand: Point) -> Point {
+        (
+            (stand.0 - self.foot.0).round(),
+            (stand.1 - self.foot.1).round(),
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -445,6 +497,53 @@ mod tests {
             screens[1].clone(),
         ];
         assert_eq!(stand(Some(&spot), PET, &twins), Some(there));
+    }
+
+    #[test]
+    fn a_canvas_has_room_for_the_texts_on_every_side() {
+        for pet in [PET, (80.0, 64.0), (40.0, 128.0), (400.0, 96.0)] {
+            let canvas = Canvas::new(pet);
+            let (x, y) = canvas.foot;
+            let texts = BUBBLE + LINE;
+            for across in [Across::Left, Across::Middle, Across::Right] {
+                let left = match across {
+                    Across::Left => x - pet.0 / 2.0,
+                    Across::Middle => x - WIDEST / 2.0,
+                    Across::Right => x + pet.0 / 2.0 - WIDEST,
+                };
+                assert!(left >= SIDE, "{pet:?} {across:?}");
+                assert!(left + WIDEST + SIDE <= canvas.width, "{pet:?} {across:?}");
+            }
+            assert!(x - pet.0 / 2.0 >= SIDE && x + pet.0 / 2.0 + SIDE <= canvas.width);
+            assert!(y - pet.1 - TOP - texts >= 0.0, "{pet:?}");
+            assert!(y + BOTTOM + texts <= canvas.height, "{pet:?}");
+        }
+        // It is far smaller than a screen, and a pixel more or less changes nothing.
+        let canvas = Canvas::new(PET);
+        assert!(canvas.width * canvas.height < 1920.0 * 1080.0 / 4.0);
+        let next = Canvas::new((PET.0 + 1.0, PET.1 - 1.0));
+        assert_eq!((next.width, next.foot), (canvas.width, canvas.foot));
+    }
+
+    #[test]
+    fn a_pet_in_a_canvas_is_dropped_where_it_stands() {
+        let screens = desk();
+        let canvas = Canvas::new(PET);
+        for stand in [(700.0, 500.0), (2000.4, 300.6)] {
+            let window = canvas.at(stand);
+            let at = (window.0 + canvas.foot.0, window.1 + canvas.foot.1);
+            assert_eq!(at, (stand.0.round(), stand.1.round()));
+            let mut spot = dropped_at(at, PET, &screens).unwrap();
+            for _ in 0..5 {
+                let again = super::stand(Some(&spot), PET, &screens).unwrap();
+                assert_eq!(again, at);
+                spot = dropped_at(again, PET, &screens).unwrap();
+            }
+        }
+        // Between two screens, the one with the middle of the pet.
+        let name = |at| screen_under(at, PET, &screens).unwrap().name.clone();
+        assert_eq!(name((1500.0, 500.0)).as_deref(), Some("built-in"));
+        assert_eq!(name((1520.0, 500.0)).as_deref(), Some("external"));
     }
 
     #[test]

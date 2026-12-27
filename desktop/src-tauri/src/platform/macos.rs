@@ -1,8 +1,9 @@
 use tauri::{App, WebviewWindow};
 
 /// No icon in the Dock and no menu bar of its own: the menu is in the menu bar's tray.
-pub fn prepare(app: &mut App) {
+pub fn prepare(app: &mut App) -> Result<bool, String> {
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    Ok(false)
 }
 
 /// Reading it needs no permission.

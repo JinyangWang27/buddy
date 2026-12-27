@@ -81,6 +81,67 @@ pub fn hits(layout: &Layout, image: Option<&Image>, point: (f64, f64)) -> bool {
         .is_some_and(|&alpha| alpha > VISIBLE)
 }
 
+/// The points that take the mouse as whole pixels, for a system that lets the mouse through by itself once it knows
+/// them: left, top, width and height of areas that may overlap. A pixel counts if `hits` holds anywhere in it.
+pub fn region(layout: &Layout, image: Option<&Image>) -> Vec<[i32; 4]> {
+    let outwards = |rect: &Rect| {
+        let (x, y) = (rect.x.floor(), rect.y.floor());
+        let (right, bottom) = (rect.x + rect.width, rect.y + rect.height);
+        let (width, height) = (right.ceil() - x, bottom.ceil() - y);
+        [x as i32, y as i32, width as i32, height as i32]
+    };
+    let mut region: Vec<_> = layout
+        .rects
+        .iter()
+        .filter(|rect| rect.is_usable())
+        .map(outwards)
+        .collect();
+    let (Some(pet), Some(image)) = (layout.pet.filter(Rect::is_usable), image) else {
+        return region;
+    };
+    let (columns, rows) = (image.width as usize, image.height as usize);
+    // The pixels of the picture under a pixel of the window, or none beside the picture.
+    let under = |at: i32, start: f64, size: f64, count: usize| {
+        let place = |edge: f64| (edge - start) / size * count as f64;
+        let first = place(f64::from(at)).floor().max(0.0) as usize;
+        let last = place(f64::from(at) + 1.0).ceil().max(0.0) as usize;
+        first.min(count)..last.min(count)
+    };
+    let [left, top, width, height] = outwards(&pet);
+    // The runs of the row above, which grow downwards as long as the next row has the same.
+    let mut above: Vec<[i32; 4]> = Vec::new();
+    for y in top..top.saturating_add(height) {
+        let rows = under(y, pet.y, pet.height, rows);
+        let is_drawn = |x: i32| {
+            let columns_under = under(x, pet.x, pet.width, columns);
+            rows.clone().any(|row| {
+                let row = &image.alpha[row * columns..];
+                columns_under.clone().any(|column| row[column] > VISIBLE)
+            })
+        };
+        let mut runs: Vec<[i32; 4]> = Vec::new();
+        for x in (left..left.saturating_add(width)).filter(|x| is_drawn(*x)) {
+            match runs.last_mut() {
+                Some(run) if run[0] + run[2] == x => run[2] += 1,
+                _ => runs.push([x, y, 1, 1]),
+            }
+        }
+        let is_same = runs.len() == above.len()
+            && runs
+                .iter()
+                .zip(&above)
+                .all(|(a, b)| (a[0], a[2]) == (b[0], b[2]));
+        if is_same {
+            above.iter_mut().for_each(|run| run[3] += 1);
+        } else {
+            region.append(&mut above);
+            above = runs;
+        }
+    }
+    region.append(&mut above);
+    region
+}
+
 /// How long to wait before the cursor is read again.
 pub fn interval(layout: &Layout, point: (f64, f64)) -> Duration {
     let dx = (-point.0).max(point.0 - layout.width).max(0.0);
@@ -148,6 +209,57 @@ mod tests {
         // Nothing drawn, nothing taken, but the rects still are.
         assert!(!hits(&layout, None, (35.0, 35.0)));
         assert!(hits(&layout, None, (75.0, 5.0)));
+    }
+
+    #[test]
+    fn the_region_holds_every_point_that_is_hit_and_no_pixel_without_one() {
+        // Also drawn at places and sizes that are no whole pixels, and smaller than the picture.
+        for (x, y, width, height) in [
+            (20.0, 30.0, 40.0, 20.0),
+            (20.25, 30.5, 33.3, 17.7),
+            (5.0, 5.0, 3.0, 1.5),
+            (-4.5, -3.0, 40.0, 20.0),
+        ] {
+            let layout = Layout {
+                pet: Some(Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                }),
+                ..layout()
+            };
+            let image = image();
+            let region = region(&layout, Some(&image));
+            for (px, py) in (-6..100).flat_map(|px| (-6..60).map(move |py| (px, py))) {
+                let is_in = region
+                    .iter()
+                    .any(|[x, y, w, h]| (*x..x + w).contains(&px) && (*y..y + h).contains(&py));
+                // Sixteen points on each side of the pixel are close enough to find a part that is drawn.
+                let point = |n: i32, at: i32| f64::from(at) + (f64::from(n) + 0.5) / 16.0;
+                let is_hit = (0..256).any(|n| {
+                    let point = (point(n % 16, px), point(n / 16, py));
+                    hits(&layout, Some(&image), point)
+                });
+                assert_eq!(is_in, is_hit, "{px} {py} of {:?}", layout.pet);
+            }
+        }
+    }
+
+    #[test]
+    fn rows_that_are_alike_are_one_area() {
+        let region = region(&layout(), Some(&image()));
+        assert_eq!(
+            region,
+            [[70, 0, 20, 10], [30, 30, 10, 10], [50, 40, 10, 10]]
+        );
+        // Without a picture, and with one that makes no sense, only the rest.
+        assert_eq!(super::region(&layout(), None), [[70, 0, 20, 10]]);
+        let broken = Layout {
+            pet: Some(Rect::default()),
+            ..layout()
+        };
+        assert_eq!(super::region(&broken, Some(&image())), [[70, 0, 20, 10]]);
     }
 
     #[test]

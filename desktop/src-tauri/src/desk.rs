@@ -10,10 +10,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use buddy_desktop_core::hit::Rect;
-use buddy_desktop_core::place::{self, Point, Screen, Spot, points};
+use buddy_desktop_core::place::{self, Point, Screen, Sides, Spot, points};
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, WebviewWindow};
 
 use crate::app::{Inner, PET, Shared, publish};
+use crate::platform;
 
 /// Largest window, in points, whatever the page asks for.
 const LARGEST: f64 = 2000.0;
@@ -97,6 +98,21 @@ pub struct Drag {
     grip: Point,
 }
 
+impl Drag {
+    /// Of a window at `start`, by a point of it.
+    pub fn new(start: Point, grip: Point) -> Self {
+        Self { start, grip }
+    }
+
+    /// Where the window belongs for this place of the cursor, in whole points.
+    pub fn window(&self, cursor: Point) -> Point {
+        (
+            (cursor.0 - self.grip.0).round(),
+            (cursor.1 - self.grip.1).round(),
+        )
+    }
+}
+
 /// The cursor in points. The lock is taken for a moment.
 pub fn cursor(app: &AppHandle) -> Option<Point> {
     let at = app.cursor_position().ok()?;
@@ -108,18 +124,12 @@ pub fn cursor(app: &AppHandle) -> Option<Point> {
 /// the page has told that the mouse moves.
 pub fn grab(app: &AppHandle, window: &WebviewWindow) -> Option<Drag> {
     let (cursor, start) = (cursor(app)?, position(window)?);
-    Some(Drag {
-        start,
-        grip: (cursor.0 - start.0, cursor.1 - start.1),
-    })
+    Some(Drag::new(start, (cursor.0 - start.0, cursor.1 - start.1)))
 }
 
 /// Moves the window along with the cursor.
 pub fn drag_along(window: &WebviewWindow, drag: Drag, cursor: Point) {
-    let at = (
-        (cursor.0 - drag.grip.0).round(),
-        (cursor.1 - drag.grip.1).round(),
-    );
+    let at = drag.window(cursor);
     if position(window) != Some(at) {
         let _ = window.set_position(LogicalPosition::new(at.0, at.1));
     }
@@ -141,34 +151,60 @@ fn is_wanted(inner: &Inner) -> bool {
     inner.has_begun && is_drawn && !inner.hidden && inner.switch.is_on()
 }
 
+/// Where the pet belongs now, on every system.
+pub struct Aim {
+    /// The middle of its lower edge. `None` without any screen.
+    pub stand: Option<Point>,
+    pub pet: Point,
+    pub screens: Vec<Screen>,
+    /// The texts go to other sides than before, which the page does not know yet.
+    pub has_new_sides: bool,
+    /// Whether it should show.
+    pub is_wanted: bool,
+    pub is_dragged: bool,
+}
+
+/// Works out where the pet belongs on these screens, and keeps them and the sides of the texts.
+pub fn aim(app: &AppHandle, screens: Screens) -> Aim {
+    let shared = app.state::<Arc<Shared>>();
+    let mut inner = shared.lock();
+    inner.screens = screens;
+    let pet = pet_size(&inner);
+    let screens = inner.screens.all.clone();
+    let stand = place::stand(inner.spot.as_ref(), pet, &screens);
+    let sides: Sides = stand.map_or(inner.sides, |stand| place::sides(stand, pet, &screens));
+    let has_new_sides = std::mem::replace(&mut inner.sides, sides) != sides;
+    Aim {
+        stand,
+        pet,
+        screens,
+        has_new_sides,
+        is_wanted: is_wanted(&inner),
+        is_dragged: inner.dragging.is_some(),
+    }
+}
+
 /// Fits the window to what the page drew, puts it where the pet stands, and shows or hides it. While the pet is
 /// dragged, the window is the user's, and this happens at the end.
 pub fn settle(app: &AppHandle) {
+    if platform::settle(app) {
+        return;
+    }
     let Some(window) = app.get_webview_window(PET) else {
         return;
     };
-    let shared = app.state::<Arc<Shared>>();
-    let screens = read_screens(&window);
-    let (place, is_wanted, has_new_sides) = {
-        let mut inner = shared.lock();
-        inner.screens = screens;
-        let pet = pet_size(&inner);
-        let screens = &inner.screens.all;
-        let stand = place::stand(inner.spot.as_ref(), pet, screens);
-        let sides = stand.map_or(inner.sides, |stand| place::sides(stand, pet, screens));
-        let place = match (&inner.layout, stand) {
-            (Some(layout), Some(stand)) if inner.dragging.is_none() => Some((
-                (
-                    layout.width.clamp(1.0, LARGEST),
-                    layout.height.clamp(1.0, LARGEST),
-                ),
-                place::window(stand, layout, screens),
-            )),
-            _ => None,
-        };
-        let has_new_sides = sides != inner.sides;
-        inner.sides = sides;
-        (place, is_wanted(&inner), has_new_sides)
+    let aim = aim(app, read_screens(&window));
+    let layout = app.state::<Arc<Shared>>().lock().layout.clone();
+    let (is_wanted, has_new_sides) = (aim.is_wanted, aim.has_new_sides);
+    let place = match (layout, aim.stand) {
+        (Some(layout), Some(stand)) if !aim.is_dragged => Some((
+            (
+                layout.width.clamp(1.0, LARGEST),
+                layout.height.clamp(1.0, LARGEST),
+            ),
+            place::window(stand, &layout, &aim.screens),
+        )),
+        _ => None,
     };
     if let Some(((width, height), (x, y))) = place {
         let _ = window.set_size(LogicalSize::new(width, height));
@@ -197,19 +233,24 @@ pub fn drop_pet(app: &AppHandle, drag: Drag) {
         && at != drag.start
     {
         let screens = read_screens(&window);
-        let spot = {
-            let mut inner = shared.lock();
-            let layout = inner.layout.clone().unwrap_or_default();
-            let spot = place::dropped(at, &layout, &screens.all);
-            if spot.is_some() {
-                inner.spot.clone_from(&spot);
-            }
-            spot
-        };
-        if let Some(spot) = spot {
-            let _ = save_spot(&shared.spot_file, &spot);
-        }
+        let layout = shared.lock().layout.clone().unwrap_or_default();
+        keep_spot(&shared, place::dropped(at, &layout, &screens.all));
     }
     settle(app);
     publish(app);
+}
+
+/// The pet stands with its feet at this place from now on, where a drag left them.
+#[cfg(target_os = "linux")]
+pub fn stand_at(app: &AppHandle, at: Point, pet: Point) {
+    let shared = app.state::<Arc<Shared>>();
+    let screens = shared.lock().screens.all.clone();
+    keep_spot(&shared, place::dropped_at(at, pet, &screens));
+}
+
+fn keep_spot(shared: &Shared, spot: Option<Spot>) {
+    if let Some(spot) = spot {
+        shared.lock().spot = Some(spot.clone());
+        let _ = save_spot(&shared.spot_file, &spot);
+    }
 }

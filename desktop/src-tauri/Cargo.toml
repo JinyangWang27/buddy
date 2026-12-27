@@ -14,6 +14,10 @@ path = "src/main.rs"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[target.'cfg(target_os = "linux")'.build-dependencies]
+# Finds gtk-layer-shell.
+pkg-config = "0.3"
+
 [dependencies]
 buddy-desktop-core = { path = "../core" }
 serde.workspace = true
@@ -27,7 +31,7 @@ tauri-plugin-single-instance = "2"
 # Only whether a button of the mouse is held. Tauri has it already.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
 
-# The pet is not for Linux, but its window is tried there without a Mac.
+# The same version as Tauri's.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 

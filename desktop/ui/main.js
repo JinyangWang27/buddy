@@ -229,6 +229,7 @@ function render() {
   root.dataset.bubble = view.sides.bubble;
   root.dataset.line = view.sides.line;
   fit();
+  stand();
   if (view.name) {
     document.title = view.name;
   }
@@ -243,6 +244,41 @@ function fit() {
   const own = pet.getBoundingClientRect().width;
   const side = Math.ceil((root.getBoundingClientRect().width - own) / 2 - 0.001);
   root.style.width = `${own + 2 * side}px`;
+}
+
+/** Puts the root so that the pet stands where the window has room for it, in a window that is larger than the page.
+ * Without a picture, the texts stand in its place and reach away from the edge of the screen as they would beside
+ * it. */
+function stand() {
+  const canvas = view?.canvas;
+  if (!canvas) {
+    return;
+  }
+  root.style.left = root.style.top = "0";
+  const box = root.getBoundingClientRect();
+  const style = getComputedStyle(root);
+  const inner = {
+    left: parseFloat(style.paddingLeft),
+    right: box.width - parseFloat(style.paddingRight),
+    bottom: box.height - parseFloat(style.paddingBottom),
+  };
+  const own = element("canvas").hidden ? null : pet.getBoundingClientRect();
+  const [x, y] = canvas.foot;
+  const half = canvas.pet[0] / 2;
+  let left;
+  if (own) {
+    left = x - (own.left + own.width / 2);
+  } else if (view?.sides.across === "left") {
+    left = x - half - inner.left;
+  } else if (view?.sides.across === "right") {
+    left = x + half - inner.right;
+  } else {
+    left = x - box.width / 2;
+  }
+  const top = y - (own ? own.bottom : inner.bottom);
+  // Whole pixels, or the pet's own would be blurred.
+  root.style.left = `${Math.round(left)}px`;
+  root.style.top = `${Math.round(top)}px`;
 }
 
 /** Tells the backend what is drawn where, so that the window fits and lets the mouse through elsewhere. */

@@ -327,6 +327,7 @@ dependencies = [
  "buddy-desktop-core",
  "gtk",
  "objc2-app-kit",
+ "pkg-config",
  "serde",
  "serde_json",
  "tauri",

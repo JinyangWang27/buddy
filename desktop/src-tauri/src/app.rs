@@ -3,7 +3,7 @@
 use std::env;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::Child;
+use std::process::{self, Child};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::open::{self, Opener, Outcome};
-use buddy_desktop_core::place::{Sides, Spot};
+use buddy_desktop_core::place::{Canvas, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
@@ -67,6 +67,8 @@ pub struct Inner {
     pub spot: Option<Spot>,
     /// Where the page puts the texts around the pet.
     pub sides: Sides,
+    /// The window, if it has a size of its own and does not follow that of the page.
+    pub canvas: Option<Canvas>,
     /// From a press on the pet until it is released. The window then takes the mouse.
     pub held: bool,
     /// The drag that runs.
@@ -113,6 +115,7 @@ impl Shared {
                 screens: Screens::default(),
                 spot: desk::load_spot(&spot_file),
                 sides: Sides::default(),
+                canvas: None,
                 held: false,
                 dragging: None,
                 hovering: false,
@@ -185,6 +188,8 @@ struct View {
     /// A line of text beside the pet.
     line: Option<String>,
     sides: Sides,
+    /// Where in the window the pet stands. Without it, the page fills the window.
+    canvas: Option<Canvas>,
     /// While the pet is dragged, only its picture changes, so that it does not slip in a window that is not placed.
     dragging: bool,
     /// The height the pet aims for, in CSS pixels.
@@ -248,6 +253,7 @@ fn view(inner: &Inner) -> View {
             .or(inner.hint.as_ref())
             .cloned(),
         sides: inner.sides,
+        canvas: inner.canvas,
         dragging: inner.dragging.is_some(),
         size: inner.settings.size.height(),
     }
@@ -303,6 +309,7 @@ fn publish_now(app: &AppHandle) {
     if begins {
         desk::settle(app);
     }
+    platform::follow_view();
 }
 
 /// The page has (re)loaded: it gets the whole state again, the pictures first.
@@ -357,9 +364,14 @@ fn dragging(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<
     publish(&app);
 }
 
-/// A click: opens the most urgent bottle and jumps to its pane, once at a time.
 #[tauri::command]
-fn open(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
+fn open(app: AppHandle) {
+    click(&app);
+}
+
+/// A click: opens the most urgent bottle and jumps to its pane, once at a time.
+pub fn click(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
     let (opener, buddy, env) = {
         let mut inner = shared.lock();
@@ -376,7 +388,7 @@ fn open(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
                 _ => "Starting…".into(),
             };
             drop(inner);
-            say(&app, &reason);
+            say(app, &reason);
             return;
         };
         // Taken while it runs, so that a second click does nothing.
@@ -385,7 +397,7 @@ fn open(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
         };
         (opener, buddy, inner.env.clone())
     };
-    let shared = Arc::clone(&shared);
+    let (app, shared) = (app.clone(), Arc::clone(&shared));
     thread::spawn(move || {
         let mut opener = opener;
         let outcome = match opener.open(&buddy, &env) {
@@ -511,15 +523,18 @@ fn ask_to_turn_on(app: &AppHandle) {
 
 /// The menu at the pointer, the same as that of the menu bar.
 #[tauri::command]
-fn menu(
-    window: WebviewWindow,
-    shared: tauri::State<'_, Arc<Shared>>,
-    menus: tauri::State<'_, tray::Menus>,
-) {
-    // This returns once the menu is closed. A second one meanwhile would end the app: `muda` borrows the menu for as
-    // long as it is open.
-    if !shared.has_menu.swap(true, Ordering::AcqRel) {
+fn menu(app: AppHandle, window: WebviewWindow, menus: tauri::State<'_, tray::Menus>) {
+    with_menu(&app, || {
         let _ = window.popup_menu(&menus.menu);
+    });
+}
+
+/// Opens the menu at the pointer, unless it is open. Opening it returns once it is closed. A second one meanwhile
+/// would end the app: `muda` borrows the menu for as long as it is open.
+pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
+    let shared = app.state::<Arc<Shared>>();
+    if !shared.has_menu.swap(true, Ordering::AcqRel) {
+        open();
         shared.has_menu.store(false, Ordering::Release);
     }
 }
@@ -588,13 +603,17 @@ pub fn run() {
             ready, layout, hold, dragging, open, menu
         ])
         .on_window_event(|window, event| {
+            platform::on_window_event(event);
             // The page draws the pet anew for a screen with another scale.
             if let WindowEvent::ScaleFactorChanged { .. } = event {
                 publish(window.app_handle());
             }
         })
         .setup(|app| {
-            platform::prepare(app);
+            let hears_mouse = platform::prepare(app).unwrap_or_else(|why| {
+                platform::refuse(&why, env::args().any(|arg| arg == AT_LOGIN));
+                process::exit(1);
+            });
             let folder = app
                 .path()
                 .app_config_dir()
@@ -607,7 +626,9 @@ pub fn run() {
             tray::build(app.handle())?;
             desk::settle(app.handle());
             supervisor::start(app.handle().clone(), shared);
-            pointer::start(app.handle().clone());
+            if !hears_mouse {
+                pointer::start(app.handle().clone());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

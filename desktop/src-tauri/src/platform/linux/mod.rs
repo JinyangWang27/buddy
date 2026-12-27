@@ -1,0 +1,57 @@
+//! Linux, on compositors with the protocol `wlr-layer-shell`, such as Hyprland. Wayland lets an ordinary window
+//! neither place itself nor stay above others, and tells nobody where the cursor is.
+//!
+//! Elsewhere, as in GNOME and on X11, the app says so and ends.
+
+mod layer;
+mod shell;
+
+use std::env;
+
+use gtk::prelude::*;
+use tauri::{App, WebviewWindow};
+
+pub use layer::{follow_view, on_window_event, settle};
+
+/// Leaves the pet an ordinary window, moved and polled as on macOS, to try that code on X11 without a Mac.
+const PLAIN: &str = "BUDDY_DESKTOP_PLAIN";
+
+pub fn prepare(app: &mut App) -> Result<bool, String> {
+    if env::var_os(PLAIN).is_some() {
+        return Ok(false);
+    }
+    if !shell::is_supported() {
+        let is_wayland = gtk::gdk::Display::default()
+            .is_some_and(|display| display.type_().name().contains("Wayland"));
+        return Err(if is_wayland {
+            "The desktop pet cannot float here: this desktop has no wlr-layer-shell, the protocol for windows above all others. Hyprland has it, GNOME does not. buddy watch and buddy strip work everywhere.".into()
+        } else {
+            "The desktop pet needs Wayland with wlr-layer-shell, as in Hyprland, and this session or GDK_BACKEND makes it use X11. buddy watch and buddy strip work everywhere.".into()
+        });
+    }
+    layer::start(app.handle()).map_err(|e| format!("The desktop pet cannot start: {e}"))?;
+    Ok(true)
+}
+
+pub fn refuse(why: &str, is_at_login: bool) {
+    eprintln!("buddy-desktop: {why}");
+    // Not at each login, where nobody asked.
+    if !is_at_login {
+        let dialog = gtk::MessageDialog::new(
+            None::<&gtk::Window>,
+            gtk::DialogFlags::empty(),
+            gtk::MessageType::Info,
+            gtk::ButtonsType::Close,
+            why,
+        );
+        dialog.set_title("Buddy");
+        dialog.run();
+    }
+}
+
+pub fn is_button_held(window: &WebviewWindow) -> Option<bool> {
+    let window = window.gtk_window().ok()?.window()?;
+    let pointer = window.display().default_seat()?.pointer()?;
+    let (_, _, _, held) = window.device_position(&pointer);
+    Some(held.contains(gtk::gdk::ModifierType::BUTTON1_MASK))
+}

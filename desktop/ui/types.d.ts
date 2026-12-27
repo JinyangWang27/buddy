@@ -31,6 +31,14 @@ export interface Sides {
   line: "above" | "below";
 }
 
+/** A window with a size of its own, where the pet stands in it, and how large the pet is. */
+export interface Canvas {
+  width: number;
+  height: number;
+  foot: [number, number];
+  pet: [number, number];
+}
+
 export interface View {
   generation: number;
   phase: "starting" | "live" | "stale";
@@ -41,6 +49,7 @@ export interface View {
   state: State | null;
   line: string | null;
   sides: Sides;
+  canvas: Canvas | null;
   dragging: boolean;
   size: number;
 }
