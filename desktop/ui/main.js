@@ -259,6 +259,7 @@ function stand() {
   const style = getComputedStyle(root);
   const inner = {
     left: parseFloat(style.paddingLeft),
+    top: parseFloat(style.paddingTop),
     right: box.width - parseFloat(style.paddingRight),
     bottom: box.height - parseFloat(style.paddingBottom),
   };
@@ -275,7 +276,14 @@ function stand() {
   } else {
     left = x - box.width / 2;
   }
-  const top = y - (own ? own.bottom : inner.bottom);
+  let top;
+  if (own) {
+    top = y - own.bottom;
+  } else if (view?.sides.bubble === "below") {
+    top = y - canvas.pet[1] - inner.top;
+  } else {
+    top = y - inner.bottom;
+  }
   // Whole pixels, or the pet's own would be blurred.
   root.style.left = `${Math.round(left)}px`;
   root.style.top = `${Math.round(top)}px`;

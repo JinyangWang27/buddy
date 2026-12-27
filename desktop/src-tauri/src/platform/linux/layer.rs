@@ -30,6 +30,8 @@ use crate::tray;
 
 /// How far a press may move before it is a drag, as in `main.js`.
 const DRAG: f64 = 4.0;
+/// How often to look whether the menu is still there while it is open.
+const MENU: Duration = Duration::from_millis(100);
 /// One change of the monitors comes in several steps.
 const MONITORS_SETTLE: Duration = Duration::from_millis(300);
 
@@ -113,18 +115,24 @@ pub fn settle(app: &AppHandle) -> bool {
         return true;
     };
     let aim = desk::aim(app, desk::read_screens(&window));
-    let canvas = Canvas::new(aim.pet);
-    let has_new_canvas = {
+    let (canvas, has_new_canvas) = {
         let shared = app.state::<Arc<Shared>>();
-        shared.lock().canvas.replace(canvas) != Some(canvas)
+        let mut inner = shared.lock();
+        let canvas = Canvas::new(desk::pet_size(&inner));
+        (canvas, inner.canvas.replace(canvas) != Some(canvas))
     };
+    let is_wanted = aim.is_wanted && aim.stand.is_some();
+    if !is_wanted {
+        // The surface that would hear the release of the button goes.
+        stage.let_go();
+    }
     // While the pet is dragged, it is where the user has it.
-    if !aim.is_dragged
+    if !(aim.is_dragged && is_wanted)
         && let Some(stand) = aim.stand
     {
         stage.put(stand, canvas, &aim.screens);
     }
-    stage.show(aim.is_wanted && aim.stand.is_some());
+    stage.show(is_wanted);
     stage.shape();
     if aim.has_new_sides || has_new_canvas {
         publish(app);
@@ -144,10 +152,16 @@ impl Stage {
         self.glove.add_events(
             gdk::EventMask::BUTTON_PRESS_MASK
                 | gdk::EventMask::BUTTON_RELEASE_MASK
-                | gdk::EventMask::BUTTON1_MOTION_MASK
+                | gdk::EventMask::POINTER_MOTION_MASK
                 | gdk::EventMask::ENTER_NOTIFY_MASK
                 | gdk::EventMask::LEAVE_NOTIFY_MASK,
         );
+        // Else GTK keeps the second movement of a drag until the next event.
+        self.glove.connect_realize(|glove| {
+            if let Some(surface) = glove.window() {
+                surface.set_event_compression(false);
+            }
+        });
         let stage = Rc::clone(self);
         self.glove.connect_button_press_event(move |_, event| {
             // The second press of a double click comes a second time, as a double one.
@@ -162,7 +176,12 @@ impl Stage {
         });
         let stage = Rc::clone(self);
         self.glove.connect_motion_notify_event(move |_, event| {
-            stage.motion(event.position());
+            if event.state().contains(gdk::ModifierType::BUTTON1_MASK) {
+                stage.motion(event.position());
+            } else {
+                stage.lost();
+                stage.hover(true);
+            }
             glib::Propagation::Stop
         });
         let stage = Rc::clone(self);
@@ -173,7 +192,10 @@ impl Stage {
             glib::Propagation::Stop
         });
         let stage = Rc::clone(self);
-        self.glove.connect_enter_notify_event(move |_, _| {
+        self.glove.connect_enter_notify_event(move |_, event| {
+            if !event.state().contains(gdk::ModifierType::BUTTON1_MASK) {
+                stage.lost();
+            }
             stage.hover(true);
             glib::Propagation::Stop
         });
@@ -213,11 +235,10 @@ impl Stage {
                 // The numbers of the monitors may be the same while the monitors are not.
                 state.page_on = None;
                 state.glove_on = None;
-                // The surface that was pressed may be gone, and its release with it.
-                state.press = None;
                 std::mem::take(&mut state.is_closed)
             };
-            stage.app.state::<Arc<Shared>>().lock().dragging = None;
+            // The surface that was pressed may be gone, and its release with it.
+            stage.let_go();
             // Nor does a surface that is gone say that the cursor has left it.
             stage.hover(false);
             if is_closed {
@@ -257,7 +278,6 @@ impl Stage {
             margin(at.0, screen.bounds.x),
             margin(at.1, screen.bounds.y),
         );
-        self.glove.queue_draw();
     }
 
     /// Moves what is seen of the pet.
@@ -270,8 +290,6 @@ impl Stage {
             margin(at.0, screen.bounds.x),
             margin(at.1, screen.bounds.y),
         );
-        // The place goes out with a frame, and the page may have none to draw.
-        self.page.queue_draw_area(0, 0, 1, 1);
     }
 
     /// The monitor of this screen, if the surface is not on it yet. It counts as being there from now on.
@@ -342,7 +360,24 @@ impl Stage {
         }
     }
 
+    /// Forgets a press and a drag, without a click or a new place.
+    fn let_go(&self) {
+        self.state.borrow_mut().press = None;
+        self.app.state::<Arc<Shared>>().lock().dragging = None;
+    }
+
+    /// The mouse is here and the button is not held, so its release went elsewhere, as to a lock screen. The pet
+    /// goes back to where it stood.
+    fn lost(&self) {
+        if self.state.borrow().press.is_some() {
+            self.let_go();
+            desk::settle(&self.app);
+            publish(&self.app);
+        }
+    }
+
     fn press(&self, at: Point) {
+        self.let_go();
         self.hover(true);
         self.state.borrow_mut().press = Some(at);
     }
@@ -386,7 +421,10 @@ impl Stage {
             let cursor = (glove_at.0 + at.0, glove_at.1 + at.1);
             let page_at = drag.window(cursor);
             let canvas = self.state.borrow().canvas;
-            if let Some(canvas) = canvas {
+            // Back where it began is no drag, and keeps the spot of a monitor that is gone.
+            if let Some(canvas) = canvas
+                && !drag.is_back(cursor)
+            {
                 let stand = (page_at.0 + canvas.foot.0, page_at.1 + canvas.foot.1);
                 desk::stand_at(&self.app, stand, canvas.pet);
             }
@@ -399,15 +437,38 @@ impl Stage {
 
     /// The same menu as in the tray, which Hyprland itself does not show. Not from within the event, because it only
     /// returns once the menu is closed.
+    ///
+    /// While it is open, `muda` runs a loop of its own, in which the pet stands still. The loop waits for GTK to say
+    /// that an item was chosen or the menu was cancelled. GTK says neither if the compositor closes the menu, as after
+    /// a click elsewhere, so that is looked for here.
     fn menu(&self, at: Point) {
-        let app = self.app.clone();
+        // It would take the release of the other button.
+        if self.state.borrow().press.is_some() {
+            return;
+        }
+        let (app, page) = (self.app.clone(), self.page.clone());
         glib::idle_add_local_once(move || {
             let Some(window) = app.get_webview_window(PET) else {
                 return;
             };
             let menus = app.state::<tray::Menus>();
             app::with_menu(&app, || {
+                let watch = glib::timeout_add_local(MENU, move || {
+                    for menu in gtk::Menu::for_attach_widget(&page) {
+                        if let Some(menu) = menu.downcast_ref::<gtk::Menu>()
+                            && !menu.is_visible()
+                        {
+                            menu.cancel();
+                        }
+                    }
+                    glib::ControlFlow::Continue
+                });
                 let _ = window.popup_menu_at(&menus.menu, LogicalPosition::new(at.0, at.1));
+                watch.remove();
+                // The menu took the news that the cursor left. If it did not, its next movement says so.
+                if let Some(stage) = stage() {
+                    stage.hover(false);
+                }
             });
         });
     }

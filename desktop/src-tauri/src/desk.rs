@@ -104,6 +104,12 @@ impl Drag {
         Self { start, grip }
     }
 
+    /// Whether this place of the cursor is the one it began with.
+    #[cfg(target_os = "linux")]
+    pub fn is_back(&self, cursor: Point) -> bool {
+        self.window(cursor) == self.start
+    }
+
     /// Where the window belongs for this place of the cursor, in whole points.
     pub fn window(&self, cursor: Point) -> Point {
         (
@@ -136,7 +142,7 @@ pub fn drag_along(window: &WebviewWindow, drag: Drag, cursor: Point) {
 }
 
 /// The size of the pet as it is drawn, or as it will be before the page has drawn it.
-fn pet_size(inner: &Inner) -> Point {
+pub fn pet_size(inner: &Inner) -> Point {
     let height = f64::from(inner.settings.size.height());
     let drawn = inner.layout.as_ref().and_then(|layout| layout.pet);
     drawn.map_or((height * 1.25, height), |pet| (pet.width, pet.height))
@@ -155,7 +161,6 @@ fn is_wanted(inner: &Inner) -> bool {
 pub struct Aim {
     /// The middle of its lower edge. `None` without any screen.
     pub stand: Option<Point>,
-    pub pet: Point,
     pub screens: Vec<Screen>,
     /// The texts go to other sides than before, which the page does not know yet.
     pub has_new_sides: bool,
@@ -176,7 +181,6 @@ pub fn aim(app: &AppHandle, screens: Screens) -> Aim {
     let has_new_sides = std::mem::replace(&mut inner.sides, sides) != sides;
     Aim {
         stand,
-        pet,
         screens,
         has_new_sides,
         is_wanted: is_wanted(&inner),

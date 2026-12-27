@@ -12,6 +12,8 @@ use crate::stream::Image;
 
 /// Alpha above which a pixel of the pet takes the mouse. `pet::VISIBLE` in the CLI.
 pub const VISIBLE: u8 = 16;
+/// The largest picture on the screen that `region` looks at, in pixels, whatever the page says.
+const LARGEST: f64 = 4096.0;
 /// How often the cursor is read near the window, and farther away.
 pub const NEAR: Duration = Duration::from_millis(33);
 pub const FAR: Duration = Duration::from_millis(250);
@@ -96,7 +98,8 @@ pub fn region(layout: &Layout, image: Option<&Image>) -> Vec<[i32; 4]> {
         .filter(|rect| rect.is_usable())
         .map(outwards)
         .collect();
-    let (Some(pet), Some(image)) = (layout.pet.filter(Rect::is_usable), image) else {
+    let is_sane = |pet: &Rect| pet.is_usable() && pet.width.max(pet.height) <= LARGEST;
+    let (Some(pet), Some(image)) = (layout.pet.filter(is_sane), image) else {
         return region;
     };
     let (columns, rows) = (image.width as usize, image.height as usize);
@@ -255,11 +258,17 @@ mod tests {
         );
         // Without a picture, and with one that makes no sense, only the rest.
         assert_eq!(super::region(&layout(), None), [[70, 0, 20, 10]]);
-        let broken = Layout {
-            pet: Some(Rect::default()),
-            ..layout()
-        };
-        assert_eq!(super::region(&broken, Some(&image())), [[70, 0, 20, 10]]);
+        for size in [0.0, 1e9] {
+            let broken = Layout {
+                pet: Some(Rect {
+                    width: size,
+                    height: size,
+                    ..Rect::default()
+                }),
+                ..layout()
+            };
+            assert_eq!(super::region(&broken, Some(&image())), [[70, 0, 20, 10]]);
+        }
     }
 
     #[test]

@@ -37,12 +37,12 @@ jobs:
           git checkout --quiet FETCH_HEAD
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update && rustup default stable
-      # As in desktop/README.md. Weston is a compositor without wlr-layer-shell.
+      # As in desktop/README.md. Of the two compositors, Sway has wlr-layer-shell and Weston does not.
       - name: Install the libraries of the window
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-layer-shell-dev libayatana-appindicator3-1 weston dbus
+          sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-layer-shell-dev libayatana-appindicator3-1 sway weston dbus
       # The tests read the stream and the answers of the real program.
       - name: Build buddy
         run: cargo build --locked
@@ -64,21 +64,55 @@ jobs:
         run: |
           npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
           codesign --verify --verbose ../target/debug/bundle/macos/Buddy.app
-      # No compositor with wlr-layer-shell runs here without a graphics card. This much shows that the app starts, and
-      # says what is missing.
-      - name: Build the app and start it without wlr-layer-shell
+      - name: Build the app
         if: matrix.os == 'ubuntu-latest'
         working-directory: desktop
+        run: cargo build -p buddy-desktop --locked
+      # Without a graphics card, so nobody looks at the picture. By what the app tells the compositor, its two surfaces
+      # have to come, to go with `buddy desktop off` and to come again.
+      - name: Start the app in Sway
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 3
+        env:
+          WLR_BACKENDS: headless
+          WLR_LIBINPUT_NO_DEVICES: 1
+          WLR_RENDERER: pixman
         run: |
-          cargo build -p buddy-desktop --locked
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP/run"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/sway" BUDDY_HOME="$RUNNER_TEMP/buddy" PATH="$PWD/target/debug:$PATH"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          sway --config /dev/null &
+          trap 'kill $(jobs -p)' EXIT
+          export WAYLAND_DISPLAY=wayland-1
+          until [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do sleep 0.2; done
+          said="$RUNNER_TEMP/said"
+          # How often it said something, once that is as often as it should be.
+          wait_for() {
+            for _ in $(seq 100); do
+              [ "$(grep --count "$2" "$said")" = "$1" ] && return
+              sleep 0.3
+            done
+            grep --invert-match wl_ "$said" | tail -n 50
+            exit 1
+          }
+          WAYLAND_DEBUG=client dbus-run-session -- desktop/target/debug/buddy-desktop > "$said" 2>&1 &
+          wait_for 2 'get_layer_surface(.*"buddy-pet")'
+          wait_for 0 'layer_surface_v1[#@][0-9]*.destroy()'
+          buddy desktop off
+          wait_for 2 'layer_surface_v1[#@][0-9]*.destroy()'
+          buddy desktop on
+          wait_for 4 'get_layer_surface(.*"buddy-pet")'
+      - name: Start the app without wlr-layer-shell
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 2
+        run: |
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/weston"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --socket=buddy &
-          trap 'kill %1' EXIT
+          trap 'kill $(jobs -p)' EXIT
           until [ -S "$XDG_RUNTIME_DIR/buddy" ]; do sleep 0.2; done
           export WAYLAND_DISPLAY=buddy
           status=0
-          said=$(timeout 60 dbus-run-session -- target/debug/buddy-desktop --at-login 2>&1) || status=$?
+          said=$(timeout 60 dbus-run-session -- desktop/target/debug/buddy-desktop --at-login 2>&1) || status=$?
           echo "$said"
           [ "$status" = 1 ]
           grep --quiet "cannot float here" <<< "$said"
