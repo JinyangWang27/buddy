@@ -13,7 +13,7 @@ use buddy_desktop_core::hit::{self, DRAGGING, FAR};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::app::{PET, Shared, on_main};
-use crate::desk;
+use crate::{desk, platform};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
 const SCREENS: Duration = Duration::from_secs(2);
@@ -68,7 +68,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let window = app.get_webview_window(PET)?;
     let shared = app.state::<Arc<Shared>>();
     // The page does not hear every release: not one outside the window, and none that ends a drag.
-    if desk::is_button_held(&window) == Some(false) {
+    if platform::is_button_held(&window) == Some(false) {
         let drag = {
             let mut inner = shared.lock();
             inner.held = false;

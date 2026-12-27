@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::desk::{Drag, Screens};
-use crate::{desk, pointer, supervisor, tray};
+use crate::{desk, platform, pointer, supervisor, tray};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -330,7 +330,7 @@ fn layout(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>, layout: Layout)
 #[tauri::command]
 fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>, held: bool) {
     // Another button, or the window losing the focus, is no release.
-    if !held && desk::is_button_held(&window) == Some(true) {
+    if !held && platform::is_button_held(&window) == Some(true) {
         return;
     }
     let drag = {
@@ -594,9 +594,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            // No icon in the Dock and no menu bar of its own: the menu is in the menu bar's tray.
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            platform::prepare(app);
             let folder = app
                 .path()
                 .app_config_dir()

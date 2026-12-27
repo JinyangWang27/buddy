@@ -213,25 +213,3 @@ pub fn drop_pet(app: &AppHandle, drag: Drag) {
     settle(app);
     publish(app);
 }
-
-/// Whether the left button of the mouse is held anywhere. `None` where that is not known. Reading it needs no
-/// permission.
-#[cfg(target_os = "macos")]
-pub fn is_button_held(_window: &WebviewWindow) -> Option<bool> {
-    Some(objc2_app_kit::NSEvent::pressedMouseButtons() & 1 == 1)
-}
-
-#[cfg(target_os = "linux")]
-pub fn is_button_held(window: &WebviewWindow) -> Option<bool> {
-    use gtk::prelude::*;
-
-    let window = window.gtk_window().ok()?.window()?;
-    let pointer = window.display().default_seat()?.pointer()?;
-    let (_, _, _, held) = window.device_position(&pointer);
-    Some(held.contains(gtk::gdk::ModifierType::BUTTON1_MASK))
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub fn is_button_held(_window: &WebviewWindow) -> Option<bool> {
-    None
-}

@@ -10,6 +10,7 @@
 
 mod app;
 mod desk;
+mod platform;
 mod pointer;
 mod supervisor;
 mod tray;
