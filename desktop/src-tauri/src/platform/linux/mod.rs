@@ -24,9 +24,9 @@ pub fn prepare(app: &mut App) -> Result<bool, String> {
         let is_wayland = gtk::gdk::Display::default()
             .is_some_and(|display| display.type_().name().contains("Wayland"));
         return Err(if is_wayland {
-            "The desktop pet cannot float here: this desktop has no wlr-layer-shell, the protocol for windows above all others. Hyprland has it, GNOME does not. buddy watch and buddy strip work everywhere.".into()
+            "The desktop pet cannot float here: this desktop has no wlr-layer-shell, the protocol for windows above all others. Hyprland has it, GNOME does not. buddy watch shows the same pet in any terminal.".into()
         } else {
-            "The desktop pet needs Wayland with wlr-layer-shell, as in Hyprland, and this session or GDK_BACKEND makes it use X11. buddy watch and buddy strip work everywhere.".into()
+            "The desktop pet needs Wayland with wlr-layer-shell, as in Hyprland, and this session or GDK_BACKEND makes it use X11. buddy watch shows the same pet in any terminal.".into()
         });
     }
     layer::start(app.handle()).map_err(|e| format!("The desktop pet cannot start: {e}"))?;
