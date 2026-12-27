@@ -78,6 +78,7 @@ function draw() {
   let sharp = true;
   if (image?.kind === "frame") {
     source = decode(image.width, image.height, image.pixels);
+    sharp = image.sharp;
   } else if (image?.kind === "picture") {
     source = pictures.get(image.id);
     sharp = false;
@@ -108,6 +109,21 @@ function draw() {
   context.drawImage(source, 0, 0, width, height);
 }
 
+/** The line beside the pet: what is wrong with the stream, else the one from the backend. */
+function lineText() {
+  if (!view) {
+    return null;
+  }
+  if (view.phase === "live" || (hovering && view.image)) {
+    return view.line;
+  }
+  if (view.phase === "starting") {
+    return "Starting…";
+  }
+  // Without a pet to point at, the reason itself.
+  return view.image ? "Out of date" : (view.reason ?? "Out of date");
+}
+
 /** The text of the bubble: the answer of a click for a while, else the bottles while the cursor is over the pet. */
 function bubbleText() {
   if (!view) {
@@ -125,7 +141,7 @@ function bubbleText() {
     return { text: "", note: `Out of date: ${view.reason ?? "the stream ended"}` };
   }
   const state = view.state;
-  if (!state) {
+  if (!state || view.phase === "starting") {
     return { text: "", note: "Starting…" };
   }
   const lines = state.bottles.slice(0, MOST_BOTTLES).map((bottle) => fitting(bottle.lines));
@@ -152,6 +168,9 @@ function render() {
   const isStale = view.phase !== "live";
   pet.classList.toggle("stale", isStale);
   draw();
+  if (view.dragging) {
+    return;
+  }
 
   // The badge counts sessions that wait, else unopened bottles. A stream that is out of date shows no count.
   const state = view.state;
@@ -202,14 +221,28 @@ function render() {
     }
   }
 
-  const below = isStale && !hovering ? "Out of date" : (view.notice ?? view.hint);
-  line.hidden = !below;
-  line.textContent = below ?? "";
+  const text = lineText();
+  line.hidden = !text;
+  line.textContent = text ?? "";
+  // Where there is room for the texts, so that the pet stays where it stands.
+  root.dataset.across = view.sides.across;
+  root.dataset.bubble = view.sides.bubble;
+  root.dataset.line = view.sides.line;
+  fit();
   if (view.name) {
     document.title = view.name;
   }
-  // Not with requestAnimationFrame: a hidden window draws no frames, and it is shown only after its first layout.
-  setTimeout(report);
+  // At once: a hidden window draws no frames and slows timers down, and it is shown only after its first layout.
+  report();
+}
+
+/** Makes the root as wide as its widest part, by whole pixels on each side of the pet, so that the pet's own pixels
+ * stay sharp and it does not move by a fraction when a text comes. */
+function fit() {
+  root.style.width = "";
+  const own = pet.getBoundingClientRect().width;
+  const side = Math.ceil((root.getBoundingClientRect().width - own) / 2 - 0.001);
+  root.style.width = `${own + 2 * side}px`;
 }
 
 /** Tells the backend what is drawn where, so that the window fits and lets the mouse through elsewhere. */
@@ -310,11 +343,6 @@ const listeningOpened = listen("opened", (/** @type {{ payload: Outcome }} */ ev
   render();
 });
 
-window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener("change", render);
-
 // Everything again, also after a reload of the page. The listeners are registered first, or what `ready` sends
 // would get lost.
-await Promise.all([listeningPicture, listeningView, listeningHover, listeningOpened]);
-invoke("ready");
-// A module, for the `await` above.
-export {};
+Promise.all([listeningPicture, listeningView, listeningHover, listeningOpened]).then(() => invoke("ready"));

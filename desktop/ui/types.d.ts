@@ -22,8 +22,14 @@ export interface Level {
 }
 
 export type Image =
-  | { kind: "frame"; width: number; height: number; pixels: string }
+  | { kind: "frame"; width: number; height: number; pixels: string; sharp: boolean }
   | { kind: "picture"; id: number };
+
+export interface Sides {
+  across: "left" | "middle" | "right";
+  bubble: "above" | "below";
+  line: "above" | "below";
+}
 
 export interface View {
   generation: number;
@@ -33,8 +39,9 @@ export interface View {
   name: string | null;
   level: Level | null;
   state: State | null;
-  notice: string | null;
-  hint: string | null;
+  line: string | null;
+  sides: Sides;
+  dragging: boolean;
   size: number;
 }
 

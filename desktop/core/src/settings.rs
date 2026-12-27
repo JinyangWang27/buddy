@@ -56,6 +56,15 @@ impl Settings {
         }
     }
 
+    /// Changes the file and gives what is in it now. It is read first, so that what was edited meanwhile stays. A file
+    /// that cannot be read is an error and stays as it is, since it may hold settings that the user can still repair.
+    pub fn change(file: &Path, change: impl FnOnce(&mut Self)) -> io::Result<Self> {
+        let mut settings = Self::load(file)?;
+        change(&mut settings);
+        settings.save(file)?;
+        Ok(settings)
+    }
+
     /// Writes the file whole, through a file beside it, so that a crash leaves the old one.
     pub fn save(&self, file: &Path) -> io::Result<()> {
         if let Some(folder) = file.parent() {
@@ -95,6 +104,23 @@ mod tests {
         assert_eq!(Settings::load(&file).unwrap().size, Size::Small);
         fs::write(&file, "{").unwrap();
         assert!(Settings::load(&file).is_err());
+    }
+
+    #[test]
+    fn a_change_keeps_the_rest_of_the_file_and_never_replaces_a_broken_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let small = |settings: &mut Settings| settings.size = Size::Small;
+        // Edited by the user while the pet runs.
+        fs::write(&file, r#"{"buddy_home":"/data/buddy","rex_client":"r1"}"#).unwrap();
+        let changed = Settings::change(&file, small).unwrap();
+        assert_eq!(changed.rex_client.as_deref(), Some("r1"));
+        assert_eq!(Settings::load(&file).unwrap(), changed);
+        // A comma too many.
+        let broken = r#"{"buddy_home":"/data/buddy","rex_client":"r1",}"#;
+        fs::write(&file, broken).unwrap();
+        assert!(Settings::change(&file, small).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), broken);
     }
 
     #[test]

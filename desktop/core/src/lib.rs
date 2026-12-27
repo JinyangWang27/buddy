@@ -7,8 +7,10 @@
 pub mod hit;
 pub mod locate;
 pub mod open;
+pub mod place;
 pub mod process;
 pub mod settings;
+pub mod shell;
 pub mod status;
 pub mod stream;
 pub mod text;

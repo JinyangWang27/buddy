@@ -79,16 +79,6 @@ pub fn hits(layout: &Layout, image: Option<&Image>, point: (f64, f64)) -> bool {
         .is_some_and(|&alpha| alpha > VISIBLE)
 }
 
-/// Converts the cursor and the window's position, both in physical pixels, to CSS pixels in the window.
-pub fn in_window(cursor: (f64, f64), window: (f64, f64), scale: f64) -> (f64, f64) {
-    let scale = if scale.is_finite() && scale > 0.0 {
-        scale
-    } else {
-        1.0
-    };
-    ((cursor.0 - window.0) / scale, (cursor.1 - window.1) / scale)
-}
-
 /// How long to wait before the cursor is read again.
 pub fn interval(layout: &Layout, point: (f64, f64)) -> Duration {
     let dx = (-point.0).max(point.0 - layout.width).max(0.0);
@@ -187,13 +177,6 @@ mod tests {
         ] {
             assert!(!hits(&broken(pet), Some(&image), (1.0, 1.0)), "{pet:?}");
         }
-    }
-
-    #[test]
-    fn physical_pixels_become_css_pixels_of_the_window() {
-        assert_eq!(in_window((250.0, 130.0), (200.0, 100.0), 2.0), (25.0, 15.0));
-        assert_eq!(in_window((250.0, 130.0), (200.0, 100.0), 0.0), (50.0, 30.0));
-        assert_eq!(in_window((150.0, 90.0), (200.0, 100.0), 1.5).0, -50.0 / 1.5);
     }
 
     #[test]

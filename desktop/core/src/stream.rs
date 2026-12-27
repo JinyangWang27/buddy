@@ -291,6 +291,13 @@ pub enum Shown {
     Picture(u64),
 }
 
+/// The last picture of a stream that ended.
+#[derive(Clone, Debug, PartialEq)]
+struct Kept {
+    image: Image,
+    is_frame: bool,
+}
+
 /// What changed with a line, for the page.
 #[derive(Debug, Default, PartialEq)]
 pub struct Change {
@@ -308,6 +315,8 @@ pub struct Stream {
     pub pictures: HashMap<u64, Image>,
     cached: usize,
     pub shown: Option<Shown>,
+    /// What the stream before this one showed last. Drawn gray until this one shows something.
+    kept: Option<Kept>,
     pub notice: Option<String>,
     /// `None` before the first `buddy` line, which does not come before a Buddy has hatched.
     pub name: Option<Option<String>>,
@@ -323,6 +332,7 @@ impl Stream {
             pictures: HashMap::new(),
             cached: 0,
             shown: None,
+            kept: None,
             notice: None,
             name: None,
             level: None,
@@ -330,11 +340,15 @@ impl Stream {
         }
     }
 
-    /// A stream that never started.
-    pub fn failed(generation: u64, fault: Fault) -> Self {
-        let mut stream = Self::new(generation, Instant::now());
-        stream.phase = Phase::Stale(fault);
-        stream
+    /// The stream that follows this one. It starts empty, and keeps only the last picture, so that the pet does not
+    /// vanish in between.
+    pub fn next(&self, generation: u64, now: Instant) -> Self {
+        let mut next = Self::new(generation, now);
+        next.kept = self.image().map(|image| Kept {
+            image: image.clone(),
+            is_frame: self.is_frame(),
+        });
+        next
     }
 
     pub fn is_live(&self) -> bool {
@@ -424,11 +438,21 @@ impl Stream {
         }
     }
 
-    /// The image that is shown now, with its alpha channel.
+    /// The image that is shown now, with its alpha channel: that of this stream, or the last one of the stream before
+    /// it.
     pub fn image(&self) -> Option<&Image> {
-        match self.shown.as_ref()? {
-            Shown::Frame(image) => Some(image),
-            Shown::Picture(id) => self.pictures.get(id),
+        match &self.shown {
+            Some(Shown::Frame(image)) => Some(image),
+            Some(Shown::Picture(id)) => self.pictures.get(id),
+            None => self.kept.as_ref().map(|kept| &kept.image),
+        }
+    }
+
+    /// Whether the image is a frame of a species, whose pixels stay square, and no picture of the user's own pet.
+    pub fn is_frame(&self) -> bool {
+        match &self.shown {
+            Some(shown) => matches!(shown, Shown::Frame(_)),
+            None => self.kept.as_ref().is_some_and(|kept| kept.is_frame),
         }
     }
 
@@ -632,6 +656,37 @@ mod tests {
         assert_eq!(stream.take(STATE.as_bytes()), Change::default());
         // What it showed is kept, to be drawn gray.
         assert!(stream.image().is_some());
+    }
+
+    #[test]
+    fn the_next_stream_keeps_the_last_picture_until_it_has_its_own() {
+        let mut first = Stream::new(1, Instant::now());
+        first.take(picture(0, 40, 50).as_bytes());
+        first.take(br#"{"v":1,"type":"show","picture":0}"#);
+        first.take(STATE.as_bytes());
+        first.end(Fault::Ended(None));
+        // Also over starts that fail.
+        let mut second = first.next(2, Instant::now());
+        second.end(Fault::Unstartable("gone".into()));
+        let mut third = second.next(3, Instant::now());
+        assert_eq!(third.image().unwrap().height, 50);
+        assert!(!third.is_frame());
+        // Nothing else is kept, and the picture does not count as one of its own.
+        assert_eq!(
+            (&third.state, &third.name, third.pictures.len()),
+            (&None, &None, 0)
+        );
+        third.take(STATE.as_bytes());
+        assert!(!third.is_live());
+        third.take(frame().as_bytes());
+        assert!(third.is_live() && third.is_frame());
+        assert_eq!(third.image().unwrap().height, 16);
+        assert!(
+            Stream::new(1, Instant::now())
+                .next(2, Instant::now())
+                .image()
+                .is_none()
+        );
     }
 
     #[test]

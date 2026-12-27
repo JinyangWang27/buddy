@@ -1,8 +1,8 @@
 //! Runs `buddy frames`, reads its lines and starts it again when it ends.
 //!
 //! Each run is a stream of its own, with a new generation: the numbers of its pictures, its state, level and name
-//! start empty, and the page drops the pictures of the one before. While a stream starts or after it ended, the pet
-//! is drawn gray with the reason.
+//! start empty, and the page drops the pictures of the one before. While a stream starts or after it ended, the last
+//! picture stays, drawn gray, with the reason.
 
 use std::env;
 use std::io::BufReader;
@@ -16,10 +16,10 @@ use buddy_desktop_core::locate::{child_env, find_buddy};
 use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::status::{self, Status};
-use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, Stream, read_line};
+use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, read_line};
 use tauri::AppHandle;
 
-use crate::app::{Shared, emit_picture, emit_view, fail};
+use crate::app::{Shared, on_main, publish, settings_error};
 use crate::tray;
 
 /// How long `buddy status --json` may take.
@@ -38,7 +38,7 @@ fn supervise(app: &AppHandle, shared: &Shared) {
     let mut generation = 0;
     loop {
         generation += 1;
-        shared.restart.store(false, Ordering::Relaxed);
+        shared.restart.store(false, Ordering::SeqCst);
         let became_live = run_once(app, shared, generation);
         if became_live {
             backoff.reset();
@@ -46,10 +46,10 @@ fn supervise(app: &AppHandle, shared: &Shared) {
         let wait = backoff.wait();
         let until = Instant::now() + wait;
         // A restart from the menu does not wait.
-        while Instant::now() < until && !shared.restart.load(Ordering::Relaxed) {
+        while Instant::now() < until && !shared.restart.load(Ordering::SeqCst) {
             thread::sleep(Duration::from_millis(100));
         }
-        if shared.restart.load(Ordering::Relaxed) {
+        if shared.restart.load(Ordering::SeqCst) {
             backoff.reset();
         }
     }
@@ -57,12 +57,18 @@ fn supervise(app: &AppHandle, shared: &Shared) {
 
 /// One run of `buddy frames`, from its start to its end. Whether it became live.
 fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
-    let settings = match Settings::load(&shared.settings_file) {
-        Ok(settings) => settings,
-        Err(e) => {
-            shared.lock().hint = Some(format!("The settings file cannot be read: {e}"));
-            shared.lock().settings.clone()
+    let loaded = Settings::load(&shared.settings_file);
+    let settings = {
+        let mut inner = shared.lock();
+        match loaded {
+            Ok(settings) => {
+                inner.settings = settings;
+                inner.settings_error = None;
+            }
+            // What counted so far still does.
+            Err(e) => inner.settings_error = Some(settings_error(&e)),
         }
+        inner.settings.clone()
     };
     let home = env::home_dir();
     let path = env::var_os("PATH");
@@ -75,7 +81,6 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     );
     {
         let mut inner = shared.lock();
-        inner.settings = settings;
         inner.env = env.clone();
         inner.buddy = found.as_ref().ok().cloned();
     }
@@ -83,12 +88,8 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         Ok(buddy) => buddy,
         Err(missing) => {
             shared.lock().hint = None;
-            fail(
-                app,
-                shared,
-                generation,
-                Fault::Unstartable(missing.to_string()),
-            );
+            let fault = Fault::Unstartable(missing.to_string());
+            fail(app, shared, generation, fault);
             return false;
         }
     };
@@ -99,13 +100,12 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     let status = process::run(ask, STATUS_PATIENCE)
         .ok()
         .and_then(|finished| status::parse(&finished.stdout));
-    let hint = status.as_ref().and_then(hint);
-    tray::show_status(app, status.as_ref());
     {
         let mut inner = shared.lock();
-        inner.status = status;
-        inner.hint = hint;
+        inner.hint = status.as_ref().and_then(hint);
+        inner.status_name = status.as_ref().and_then(|status| status.name.clone());
     }
+    on_main(app, move |app| tray::show_status(app, status.as_ref()));
 
     // No `--pet` and no `--species`: the pet is the one every view draws by default.
     let mut command = Command::new(&buddy);
@@ -130,42 +130,43 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     };
     {
         let mut inner = shared.lock();
-        inner.stream = Stream::new(generation, Instant::now());
+        inner.stream = inner.stream.next(generation, Instant::now());
+        inner.unsent.clear();
+        // A restart asked for since the settings were read, as during `buddy status`, found no child to end. The
+        // flag is set before the child is looked for, so one of the two sees the other.
+        if shared.restart.load(Ordering::SeqCst) {
+            let _ = child.kill();
+        }
         inner.child = Some(child);
-        emit_view(app, &inner);
     }
+    publish(app);
 
     let mut reader = BufReader::new(stdout);
     let mut line = Vec::new();
     let mut became_live = false;
     loop {
         let read = read_line(&mut reader, &mut line, LONGEST_LINE);
-        let mut inner = shared.lock();
-        if inner.stream.generation != generation {
-            break;
+        let (has_news, is_over) = {
+            let mut inner = shared.lock();
+            match read {
+                Ok(Read::Line) => {
+                    let change = inner.stream.take(&line);
+                    inner.unsent.extend(change.picture);
+                    became_live |= inner.stream.is_live();
+                    (change.view, inner.stream.is_stale())
+                }
+                Ok(Read::TooLong) => {
+                    inner.stream.end(Fault::TooLong);
+                    (true, true)
+                }
+                Ok(Read::End) | Err(_) => (false, true),
+            }
+        };
+        if has_news {
+            publish(app);
         }
-        match read {
-            Ok(Read::Line) => {
-                let change = inner.stream.take(&line);
-                if let Some(id) = change.picture {
-                    emit_picture(app, &inner.stream, id);
-                }
-                if change.view {
-                    emit_view(app, &inner);
-                    if let Some(name) = inner.stream.name() {
-                        tray::show_name(app, &name);
-                    }
-                }
-                became_live |= inner.stream.is_live();
-                if inner.stream.is_stale() {
-                    break;
-                }
-            }
-            Ok(Read::TooLong) => {
-                inner.stream.end(Fault::TooLong);
-                break;
-            }
-            Ok(Read::End) | Err(_) => break,
+        if is_over {
+            break;
         }
     }
 
@@ -175,24 +176,30 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         let _ = child.kill();
         child.wait().ok().and_then(|status| status.code())
     });
-    let mut inner = shared.lock();
-    if inner.stream.generation == generation {
-        inner.stream.end(Fault::Ended(code));
-        emit_view(app, &inner);
-    }
+    shared.lock().stream.end(Fault::Ended(code));
+    publish(app);
     became_live
+}
+
+/// A stream that never started.
+fn fail(app: &AppHandle, shared: &Shared, generation: u64, fault: Fault) {
+    {
+        let mut inner = shared.lock();
+        inner.stream = inner.stream.next(generation, Instant::now());
+        inner.stream.end(fault);
+        inner.unsent.clear();
+    }
+    publish(app);
 }
 
 /// Ends a stream that takes too long to start.
 fn tick(app: &AppHandle, shared: &Shared) {
     loop {
         thread::sleep(TICK);
-        let mut inner = shared.lock();
-        if inner.stream.check(Instant::now()) {
-            if let Some(child) = inner.child.as_mut() {
-                let _ = child.kill();
-            }
-            emit_view(app, &inner);
+        let is_too_slow = shared.lock().stream.check(Instant::now());
+        if is_too_slow {
+            shared.stop_child();
+            publish(app);
         }
     }
 }
@@ -202,7 +209,7 @@ fn hint(status: &Status) -> Option<String> {
     let directory = status.data_directory.as_ref()?;
     status::has_no_logs(directory).then(|| {
         format!(
-            "No Buddy data in {}. If your shell sets BUDDY_HOME, choose Read BUDDY_HOME from the login shell in the menu.",
+            "No Buddy data in {}. If your shell sets BUDDY_HOME, choose Read BUDDY_HOME from your shell in the menu.",
             directory.display()
         )
     })

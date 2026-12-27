@@ -325,13 +325,14 @@ name = "buddy-desktop"
 version = "0.1.0"
 dependencies = [
  "buddy-desktop-core",
+ "gtk",
+ "objc2-app-kit",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
  "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
 ]
 
 [[package]]
@@ -339,6 +340,7 @@ name = "buddy-desktop-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -3287,21 +3289,6 @@ dependencies = [
  "tracing",
  "windows-sys 0.61.2",
  "zbus",
-]
-
-[[package]]
-name = "tauri-plugin-window-state"
-version = "2.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c7ac6e8c4ace7deb355d922d1fb82cce3d5b9801b1b64ce0243f2f2d0040219"
-dependencies = [
- "bitflags",
- "log",
- "serde",
- "serde_json",
- "tauri",
- "tauri-plugin",
- "thiserror 2.0.24",
 ]
 
 [[package]]

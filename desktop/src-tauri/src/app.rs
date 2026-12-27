@@ -11,17 +11,14 @@ use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::open::{self, Opener, Outcome};
+use buddy_desktop_core::place::{Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
-use buddy_desktop_core::status::Status;
-use buddy_desktop_core::stream::{Fault, Level, Phase, Shown, State, Stream};
+use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use serde::Serialize;
-use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewWindow,
-    WindowEvent,
-};
-use tauri_plugin_window_state::StateFlags;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 
-use crate::{pointer, supervisor, tray};
+use crate::desk::Screens;
+use crate::{desk, pointer, supervisor, tray};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -29,10 +26,12 @@ pub const PET: &str = "pet";
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// How long "Hide for an hour" hides.
 const HIDDEN: Duration = Duration::from_secs(3600);
-/// Space between the pet and the edges of the screen when it is put back on one.
-const MARGIN: f64 = 24.0;
 
-/// Everything the threads share, behind one lock that is never held while a command runs.
+/// Everything the threads share, behind one lock.
+///
+/// **Nothing is called on the window, the menu or the page while the lock is held.** Such a call from another thread
+/// waits for the main thread, which may itself wait for the lock, and then the app hangs for good. So the lock is
+/// taken to read or change the state, and given back before anything is shown.
 pub struct Shared {
     pub inner: Mutex<Inner>,
     /// Asks the supervisor to start `buddy frames` anew, with the settings read again.
@@ -40,58 +39,87 @@ pub struct Shared {
     /// Counts hides, so that an hour that ends shows the pet only if nothing changed since.
     pub hides: AtomicU64,
     pub settings_file: PathBuf,
+    /// Where the pet stands, apart from the settings, which the user edits.
+    pub spot_file: PathBuf,
+    /// The view is about to be sent anyway.
+    is_publishing: AtomicBool,
 }
 
 pub struct Inner {
     pub settings: Settings,
+    /// Why the settings file cannot be read. Until that is mended, changes last only as long as the app runs.
+    pub settings_error: Option<String>,
     pub stream: Stream,
-    pub layout: Layout,
+    /// Pictures of the stream that the page does not have yet.
+    pub unsent: Vec<u64>,
+    /// What the page drew. `None` before it drew anything.
+    pub layout: Option<Layout>,
+    /// Whether there is something to show: a first picture and state, or the reason why there is none.
+    pub has_begun: bool,
+    pub screens: Screens,
+    /// Where the pet stands. Only a drag changes it. `None` before the first one.
+    pub spot: Option<Spot>,
+    /// Where the page puts the texts around the pet.
+    pub sides: Sides,
     /// From a press on the pet until it is released. The window then takes the mouse.
     pub held: bool,
-    /// A drag runs, and the time the window last moved.
-    pub dragging: Option<Instant>,
+    /// A drag runs, and where the window was when it began.
+    pub dragging: Option<Point>,
     pub hovering: bool,
     /// What the window was last told about letting the mouse through.
     pub ignoring: Option<bool>,
+    /// Hidden for an hour from the menu.
+    pub hidden: bool,
     pub opener: Option<Opener>,
     pub last_click: Option<Instant>,
-    pub status: Option<Status>,
+    /// The name from `buddy status`, until the stream sends it.
+    pub status_name: Option<String>,
+    /// The name that the menu and the window have.
+    pub shown_name: Option<String>,
     /// A line about the setup, such as an empty data directory.
     pub hint: Option<String>,
     pub buddy: Option<PathBuf>,
     pub env: Vec<(OsString, OsString)>,
     /// The `buddy frames` that runs, to end it from elsewhere.
     pub child: Option<Child>,
-    pub has_shown: bool,
-    /// No position was saved yet, as on the first start.
-    pub is_new: bool,
 }
 
 impl Shared {
-    pub fn new(settings_file: PathBuf, is_new: bool) -> Self {
-        let settings = Settings::load(&settings_file).unwrap_or_default();
+    pub fn new(settings_file: PathBuf, spot_file: PathBuf) -> Self {
+        let (settings, settings_error) = match Settings::load(&settings_file) {
+            Ok(settings) => (settings, None),
+            Err(e) => (Settings::default(), Some(settings_error(&e))),
+        };
         Self {
             inner: Mutex::new(Inner {
                 settings,
+                settings_error,
                 stream: Stream::new(0, Instant::now()),
-                layout: Layout::default(),
+                unsent: Vec::new(),
+                layout: None,
+                has_begun: false,
+                screens: Screens::default(),
+                spot: desk::load_spot(&spot_file),
+                sides: Sides::default(),
                 held: false,
                 dragging: None,
                 hovering: false,
                 ignoring: None,
+                hidden: false,
                 opener: Some(Opener::default()),
                 last_click: None,
-                status: None,
+                status_name: None,
+                shown_name: None,
                 hint: None,
                 buddy: None,
                 env: Vec::new(),
                 child: None,
-                has_shown: false,
-                is_new,
             }),
             restart: AtomicBool::new(false),
             hides: AtomicU64::new(0),
             settings_file,
+            spot_file,
+            is_publishing: AtomicBool::new(false),
         }
     }
 
@@ -110,203 +138,206 @@ impl Shared {
     }
 
     pub fn request_restart(&self) {
-        self.restart.store(true, Ordering::Relaxed);
+        self.restart.store(true, Ordering::SeqCst);
         self.stop_child();
     }
 }
 
+/// What to say about a settings file that cannot be read.
+pub fn settings_error(e: &std::io::Error) -> String {
+    format!(
+        "settings.json cannot be read, so changes last only until you quit. Choose Edit settings, mend it, then Restart: {e}"
+    )
+}
+
+/// Runs something on the main thread, soon, or at once if this is it. The caller must not hold the lock.
+pub fn on_main(app: &AppHandle, run: impl FnOnce(&AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || run(&handle));
+}
+
 /// What the page draws. It keeps nothing itself but the pictures of the current stream.
 #[derive(Clone, Serialize)]
-struct View<'a> {
+struct View {
     generation: u64,
     phase: &'static str,
     reason: Option<String>,
-    image: Option<ImageView<'a>>,
+    image: Option<ImageView>,
     name: Option<String>,
-    level: Option<&'a Level>,
-    state: Option<&'a State>,
-    notice: Option<&'a str>,
-    hint: Option<&'a str>,
+    level: Option<Level>,
+    state: Option<State>,
+    /// A line of text beside the pet.
+    line: Option<String>,
+    sides: Sides,
+    /// While the pet is dragged, only its picture changes, so that it does not slip in a window that is not placed.
+    dragging: bool,
     /// The height the pet aims for, in CSS pixels.
     size: u32,
 }
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum ImageView<'a> {
+enum ImageView {
+    /// Pixels to draw once.
     Frame {
         width: u32,
         height: u32,
-        pixels: &'a str,
+        pixels: String,
+        /// Whether its pixels stay square, as those of a species.
+        sharp: bool,
     },
-    Picture {
-        id: u64,
-    },
+    /// A picture that the page has.
+    Picture { id: u64 },
 }
 
 #[derive(Clone, Serialize)]
-struct PictureView<'a> {
+struct PictureView {
     generation: u64,
     id: u64,
     width: u32,
     height: u32,
-    pixels: &'a str,
+    pixels: String,
 }
 
-/// Sends the view as it is now.
-pub fn emit_view(app: &AppHandle, inner: &Inner) {
+fn view(inner: &Inner) -> View {
     let stream = &inner.stream;
     let (phase, reason) = match &stream.phase {
         Phase::Starting(_) => ("starting", None),
         Phase::Live => ("live", None),
         Phase::Stale(fault) => ("stale", Some(fault.to_string())),
     };
-    let image = stream.shown.as_ref().map(|shown| match shown {
-        Shown::Frame(image) => ImageView::Frame {
+    let image = match stream.shown {
+        Some(Shown::Picture(id)) => Some(ImageView::Picture { id }),
+        // Also the last picture of the stream before this one, which the page no longer has by its number.
+        _ => stream.image().map(|image| ImageView::Frame {
             width: image.width,
             height: image.height,
-            pixels: &image.pixels,
-        },
-        Shown::Picture(id) => ImageView::Picture { id: *id },
-    });
-    let view = View {
+            pixels: image.pixels.clone(),
+            sharp: stream.is_frame(),
+        }),
+    };
+    View {
         generation: stream.generation,
         phase,
         reason,
         image,
         name: stream.name(),
-        level: stream.level.as_ref(),
-        state: stream.state.as_ref(),
-        notice: stream.notice.as_deref(),
-        hint: inner.hint.as_deref(),
+        level: stream.level.clone(),
+        state: stream.state.clone(),
+        // What the user has to mend comes first.
+        line: inner
+            .settings_error
+            .as_ref()
+            .or(stream.notice.as_ref())
+            .or(inner.hint.as_ref())
+            .cloned(),
+        sides: inner.sides,
+        dragging: inner.dragging.is_some(),
         size: inner.settings.size.height(),
-    };
-    let _ = app.emit_to(PET, "view", view);
+    }
 }
 
-/// Sends one picture of the stream.
-pub fn emit_picture(app: &AppHandle, stream: &Stream, id: u64) {
-    if let Some(image) = stream.pictures.get(&id) {
-        let picture = PictureView {
-            generation: stream.generation,
-            id,
-            width: image.width,
-            height: image.height,
-            pixels: &image.pixels,
-        };
+/// Sends the page the view as it is once the main thread gets to it, with the pictures it lacks before it. All views
+/// go this way, so none can overtake a newer one. The caller must not hold the lock.
+pub fn publish(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    if !shared.is_publishing.swap(true, Ordering::AcqRel) {
+        on_main(app, publish_now);
+    }
+}
+
+fn publish_now(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    // First, so that a change from now on is sent again.
+    shared.is_publishing.store(false, Ordering::Release);
+    let (pictures, view, name, begins) = {
+        let mut inner = shared.lock();
+        let unsent = std::mem::take(&mut inner.unsent);
+        let pictures: Vec<_> = unsent
+            .into_iter()
+            .filter_map(|id| {
+                let image = inner.stream.pictures.get(&id)?;
+                Some(PictureView {
+                    generation: inner.stream.generation,
+                    id,
+                    width: image.width,
+                    height: image.height,
+                    pixels: image.pixels.clone(),
+                })
+            })
+            .collect();
+        let name = inner.stream.name().or_else(|| inner.status_name.clone());
+        let is_new_name = name.is_some() && name != inner.shown_name;
+        if is_new_name {
+            inner.shown_name.clone_from(&name);
+        }
+        let has_something = inner.stream.is_live() || inner.stream.is_stale();
+        let begins = has_something && !inner.has_begun;
+        inner.has_begun |= has_something;
+        (pictures, view(&inner), name.filter(|_| is_new_name), begins)
+    };
+    for picture in pictures {
         let _ = app.emit_to(PET, "picture", picture);
+    }
+    let _ = app.emit_to(PET, "view", view);
+    if let Some(name) = name {
+        tray::show_name(app, &name);
+    }
+    if begins {
+        desk::settle(app);
     }
 }
 
 /// The page has (re)loaded: it gets the whole state again, the pictures first.
 #[tauri::command]
 fn ready(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
-    let inner = shared.lock();
-    let mut ids: Vec<_> = inner.stream.pictures.keys().copied().collect();
-    ids.sort_unstable();
-    for id in ids {
-        emit_picture(&app, &inner.stream, id);
-    }
-    emit_view(&app, &inner);
-    let _ = app.emit_to(PET, "hover", inner.hovering);
-}
-
-/// Where the page drew what, and how large the window should be. The window grows and shrinks around the bottom
-/// middle, where the pet stands.
-#[tauri::command]
-fn layout(window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>, layout: Layout) {
-    let (first, is_new) = {
+    let hovering = {
         let mut inner = shared.lock();
-        let changed = (inner.layout.width, inner.layout.height) != (layout.width, layout.height);
-        inner.layout = layout.clone();
-        if !changed && inner.has_shown {
-            return;
-        }
-        (!std::mem::replace(&mut inner.has_shown, true), inner.is_new)
+        let mut ids: Vec<_> = inner.stream.pictures.keys().copied().collect();
+        ids.sort_unstable();
+        inner.unsent = ids;
+        inner.hovering
     };
-    let (width, height) = (
-        layout.width.clamp(1.0, 2000.0),
-        layout.height.clamp(1.0, 2000.0),
-    );
-    let scale = window.scale_factor().unwrap_or(1.0);
-    if let (Ok(position), Ok(size)) = (window.inner_position(), window.inner_size()) {
-        let (new_width, new_height) = (width * scale, height * scale);
-        let x = f64::from(position.x) + (f64::from(size.width) - new_width) / 2.0;
-        let y = f64::from(position.y) + f64::from(size.height) - new_height;
-        let _ = window.set_size(LogicalSize::new(width, height));
-        if !first {
-            let (x, y) = on_its_screen(&window, (x, y), (new_width, new_height));
-            let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
-        }
-    }
-    if first {
-        // The new size, since the window may not report it yet.
-        put_on_a_screen(&window, is_new, (width * scale, height * scale));
-        let _ = window.show();
-    }
+    publish(&app);
+    let _ = app.emit_to(PET, "hover", hovering);
 }
 
-/// Keeps a window that grew within the screen it is on, so that a bubble does not reach beyond its edge.
-fn on_its_screen(
-    window: &WebviewWindow,
-    (x, y): (f64, f64),
-    (width, height): (f64, f64),
-) -> (f64, f64) {
-    let Ok(Some(monitor)) = window.monitor_from_point(x + width / 2.0, y + height / 2.0) else {
-        return (x, y);
-    };
-    let area = monitor.work_area();
-    let (left, top) = (f64::from(area.position.x), f64::from(area.position.y));
-    let (right, bottom) = (
-        left + f64::from(area.size.width),
-        top + f64::from(area.size.height),
-    );
-    (
-        x.min(right - width).max(left),
-        y.min(bottom - height).max(top),
-    )
-}
-
-/// On the first start, and when a screen no longer shows the saved position, as after unplugging one, the pet goes
-/// to the bottom right of the main screen.
-fn put_on_a_screen(window: &WebviewWindow, is_new: bool, size: (f64, f64)) {
-    let Ok(position) = window.outer_position() else {
-        return;
-    };
-    let middle = (
-        f64::from(position.x) + size.0 / 2.0,
-        f64::from(position.y) + size.1 / 2.0,
-    );
-    if !is_new && let Ok(Some(_)) = window.monitor_from_point(middle.0, middle.1) {
-        return;
-    }
-    let Ok(Some(monitor)) = window.primary_monitor() else {
-        return;
-    };
-    let area = monitor.work_area();
-    let margin = MARGIN * monitor.scale_factor();
-    let x = f64::from(area.position.x) + f64::from(area.size.width) - size.0 - margin;
-    let y = f64::from(area.position.y) + f64::from(area.size.height) - size.1 - margin;
-    let _ = window.set_position(PhysicalPosition::new(x as i32, y as i32));
+/// Where the page drew what, and how large the window should be.
+#[tauri::command]
+fn layout(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>, layout: Layout) {
+    shared.lock().layout = Some(layout);
+    desk::settle(&app);
 }
 
 /// A press on the pet, or its release.
 #[tauri::command]
-fn hold(window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>, held: bool) {
-    let mut inner = shared.lock();
-    inner.held = held;
+fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>, held: bool) {
+    // The start of a drag takes the mouse from the page, which can look like a release to it.
+    if !held && desk::is_button_held(&window) == Some(true) {
+        return;
+    }
+    let dragged_from = {
+        let mut inner = shared.lock();
+        inner.held = held;
+        if held {
+            inner.ignoring = Some(false);
+        }
+        inner.dragging.take()
+    };
     if held {
-        inner.ignoring = Some(false);
         let _ = window.set_ignore_cursor_events(false);
-    } else {
-        inner.dragging = None;
+    }
+    if let Some(start) = dragged_from {
+        desk::drop_pet(&app, start);
     }
 }
 
-/// The page has started a drag. It ends once the window stops moving, because the page may not hear the release.
+/// The page is about to start a drag. `pointer` notices its end, because the page may not hear the release.
 #[tauri::command]
-fn dragging(shared: tauri::State<'_, Arc<Shared>>) {
-    shared.lock().dragging = Some(Instant::now());
+fn dragging(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>) {
+    let start = desk::position(&window);
+    shared.lock().dragging = start;
+    publish(&app);
 }
 
 /// A click: opens the most urgent bottle and jumps to its pane, once at a time.
@@ -323,17 +354,12 @@ fn open(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
             return;
         }
         let Some(buddy) = inner.buddy.clone() else {
-            let note = inner
-                .hint
-                .clone()
-                .unwrap_or_else(|| "buddy is not installed".into());
-            emit_outcome(
-                &app,
-                Outcome {
-                    lines: Vec::new(),
-                    note: Some(note),
-                },
-            );
+            let reason = match &inner.stream.phase {
+                Phase::Stale(fault) => fault.to_string(),
+                _ => "Starting…".into(),
+            };
+            drop(inner);
+            say(&app, &reason);
             return;
         };
         // Taken while it runs, so that a second click does nothing.
@@ -347,10 +373,7 @@ fn open(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
         let mut opener = opener;
         let outcome = match opener.open(&buddy, &env) {
             Ok(answer) => open::outcome(&answer),
-            Err(e) => Outcome {
-                lines: Vec::new(),
-                note: Some(format!("The jump failed: {e}")),
-            },
+            Err(e) => note(&format!("The jump failed: {e}")),
         };
         shared.lock().opener = Some(opener);
         emit_outcome(&app, outcome);
@@ -361,64 +384,77 @@ fn emit_outcome(app: &AppHandle, outcome: Outcome) {
     let _ = app.emit_to(PET, "opened", outcome);
 }
 
+fn note(text: &str) -> Outcome {
+    Outcome {
+        lines: Vec::new(),
+        note: Some(text.into()),
+    }
+}
+
+/// Shows a line in the bubble for a while, as the answer to something the user did.
+pub fn say(app: &AppHandle, text: &str) {
+    emit_outcome(app, note(text));
+}
+
 /// The menu at the pointer, the same as that of the menu bar.
 #[tauri::command]
 fn menu(window: WebviewWindow, menus: tauri::State<'_, tray::Menus>) {
     let _ = window.popup_menu(&menus.menu);
 }
 
-/// Hides the pet for an hour. `buddy frames` keeps running, so that the state is fresh when it comes back.
-pub fn hide_for_an_hour(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(PET) else {
-        return;
-    };
+/// Hides the pet for an hour, or shows it again. `buddy frames` keeps running, so that the state is fresh when it
+/// comes back.
+pub fn set_hidden(app: &AppHandle, hidden: bool) {
     let shared = app.state::<Arc<Shared>>();
     let hide = shared.hides.fetch_add(1, Ordering::Relaxed) + 1;
-    let _ = window.hide();
-    tray::set_hidden(app, true);
+    shared.lock().hidden = hidden;
+    desk::settle(app);
+    tray::set_hidden(app, hidden);
+    if !hidden {
+        return;
+    }
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(HIDDEN);
-        let shared = app.state::<Arc<Shared>>();
-        if shared.hides.load(Ordering::Relaxed) == hide {
-            show(&app);
-        }
+        on_main(&app, move |app| {
+            if app.state::<Arc<Shared>>().hides.load(Ordering::Relaxed) == hide {
+                set_hidden(app, false);
+            }
+        });
     });
 }
 
-pub fn show(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(PET) {
-        app.state::<Arc<Shared>>()
-            .hides
-            .fetch_add(1, Ordering::Relaxed);
-        let _ = window.show();
-        tray::set_hidden(app, false);
-    }
-}
-
-/// Saves the settings and lets the views follow.
-pub fn change_settings(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
+/// Changes the settings, in the file too if it can be read, and lets the views follow.
+pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
     let shared = app.state::<Arc<Shared>>();
-    let mut inner = shared.lock();
-    let mut settings = inner.settings.clone();
-    change(&mut settings);
-    settings.save(&shared.settings_file)?;
-    inner.settings = settings;
-    emit_view(app, &inner);
-    Ok(())
+    let changed = Settings::change(&shared.settings_file, &change);
+    let was_mended = {
+        let mut inner = shared.lock();
+        match changed {
+            Ok(settings) => {
+                inner.settings = settings;
+                inner.settings_error.take().is_some()
+            }
+            Err(e) => {
+                change(&mut inner.settings);
+                inner.settings_error = Some(settings_error(&e));
+                false
+            }
+        }
+    };
+    publish(app);
+    if was_mended {
+        // The rest of the file counts from now on too.
+        shared.request_restart();
+    }
 }
 
 pub fn run() {
     let app = tauri::Builder::default()
         // A second start shows the pet that runs instead of a second one.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show(app)
+            on_main(app, |app| set_hidden(app, false));
         }))
-        .plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_state_flags(StateFlags::POSITION)
-                .build(),
-        )
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -427,12 +463,9 @@ pub fn run() {
             ready, layout, hold, dragging, open, menu
         ])
         .on_window_event(|window, event| {
-            if let WindowEvent::Moved(_) = event {
-                let shared = window.state::<Arc<Shared>>();
-                let mut inner = shared.lock();
-                if inner.dragging.is_some() {
-                    inner.dragging = Some(Instant::now());
-                }
+            // The page draws the pet anew for a screen with another scale.
+            if let WindowEvent::ScaleFactorChanged { .. } = event {
+                publish(window.app_handle());
             }
         })
         .setup(|app| {
@@ -443,30 +476,25 @@ pub fn run() {
                 .path()
                 .app_config_dir()
                 .unwrap_or_else(|_| env::temp_dir().join("buddy-desktop"));
-            let is_new = !folder
-                .join(tauri_plugin_window_state::DEFAULT_FILENAME)
-                .exists();
-            let shared = Arc::new(Shared::new(folder.join("settings.json"), is_new));
+            let shared = Arc::new(Shared::new(
+                folder.join("settings.json"),
+                folder.join("position.json"),
+            ));
             app.manage(Arc::clone(&shared));
             tray::build(app.handle())?;
-            supervisor::start(app.handle().clone(), Arc::clone(&shared));
-            pointer::start(app.handle().clone(), shared);
+            desk::settle(app.handle());
+            supervisor::start(app.handle().clone(), shared);
+            pointer::start(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the app could not be built");
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            // `buddy frames` ends by itself when its parent is gone, but not on every system.
-            let shared = app.state::<Arc<Shared>>();
-            shared.stop_child();
-        }
+    app.run(|app, event| match event {
+        // The user opened the app while it runs. macOS then starts no second one.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => set_hidden(app, false),
+        // `buddy frames` ends by itself when its parent is gone, but not on every system.
+        RunEvent::Exit => app.state::<Arc<Shared>>().stop_child(),
+        _ => {}
     });
-}
-
-/// Ends the stream with a fault that the page shows.
-pub fn fail(app: &AppHandle, shared: &Shared, generation: u64, fault: Fault) {
-    let mut inner = shared.lock();
-    inner.stream = Stream::failed(generation, fault);
-    emit_view(app, &inner);
 }

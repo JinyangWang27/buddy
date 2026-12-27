@@ -21,7 +21,14 @@ serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-window-state = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Only whether a button of the mouse is held. Tauri has it already.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
+
+# The pet is not for Linux, but its window is tried there without a Mac.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
 
 [features]
 # Without it, a debug build would wait for a dev server. The pages are plain files, so they are always embedded.

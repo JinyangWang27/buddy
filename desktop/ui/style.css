@@ -20,9 +20,48 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Room for the badge, which stands out over the top right of the pet. */
+  box-sizing: border-box;
+  /* Room for the badge, which stands out over the top right of the pet. `place.rs` knows these numbers. */
   padding: 10px 14px 4px;
   gap: 4px;
+}
+
+/* Near the edge of the screen, the texts reach away from it and the pet stays where it is. */
+#root[data-across="left"] {
+  align-items: flex-start;
+}
+
+#root[data-across="right"] {
+  align-items: flex-end;
+}
+
+/* From top to bottom: the bubble, the level, the pet and the line, unless there is no room on that side. */
+#bubble {
+  order: 1;
+}
+
+#rise {
+  order: 2;
+}
+
+#pet {
+  order: 4;
+}
+
+#line {
+  order: 5;
+}
+
+#root[data-line="above"] #line {
+  order: 3;
+}
+
+#root[data-bubble="below"] #rise {
+  order: 6;
+}
+
+#root[data-bubble="below"] #bubble {
+  order: 7;
 }
 
 [hidden] {
@@ -32,6 +71,8 @@ body {
 #bubble,
 #line,
 #rise {
+  box-sizing: border-box;
+  /* `HALF_BUBBLE` in `place.rs` is half of this and the padding of the root. */
   max-width: 260px;
   padding: 4px 8px;
   border-radius: 8px;
