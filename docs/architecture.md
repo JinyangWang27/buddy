@@ -70,7 +70,8 @@ flowchart LR
 | infrastructure | `child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `git` and `run`. |
 | application | `recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
 | application | `run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
-| application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, and what a pet of your own does in a state. |
+| application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. |
+| application | `look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy status`, the last as text or as one JSON object. |
 | application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |
 | application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. Its `Host` holds what is particular to one agent program: the settings file, the entries, and what to tell the user before and after a change. |
@@ -101,6 +102,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `hatch.lock` | Empty, held while a Buddy hatches or is renamed | Never |
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
+| `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one. Missing if nothing is chosen. | Never |
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
 | `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
@@ -222,7 +224,7 @@ SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its termi
 
 ## The stream
 
-`buddy frames` looks at the event logs every 250 ms like `buddy watch`, and at the pet every 125 ms. It writes a line only when one of them changed. The [format](integration-reference.md#the-stream) is versioned. A [pet of your own](agent-integration.md#your-own-pet) is read once at the start, and each of its pictures is sent once. The command opens no bottles and writes no files. If sync is set up, it starts [background syncs](sync.md#syncing-by-itself), which do write.
+`buddy frames` looks at the event logs every 250 ms like `buddy watch`, and at the pet every 125 ms. It writes a line only when one of them changed. The [format](integration-reference.md#the-stream) is versioned. A [pet of your own](agent-integration.md#your-own-pet) is read at the start and when the [look of the device](agent-integration.md#one-look-for-every-view) changes, for which `buddy frames` looks as often as at the logs. Each of its pictures is sent once. The command opens no bottles and writes no files. If sync is set up, it starts [background syncs](sync.md#syncing-by-itself), which do write.
 
 It runs for as long as someone reads. It ends with success when:
 
@@ -275,3 +277,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md)
 - [018 — The owner of a log may replace its copy](decisions/018-an-owner-may-replace-the-copy.md)
 - [019 — Archives of the program for each release](decisions/019-archives-for-each-release.md)
+- [021 — One look for all views of a device](decisions/021-one-look-per-device.md)

@@ -1,0 +1,223 @@
+//! Runs the real binary to check `buddy look` and what it changes in `buddy hatch` and `buddy status`. How the
+//! views follow it is checked in `frames.rs` and `watch.rs`.
+
+mod sheet;
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+use serde_json::{Value, json};
+use tempfile::tempdir;
+
+use sheet::{install, png, sheet_size};
+
+const FOLLOW: &str = "Open views follow, except those with a pet or species of their own.\n";
+const NONE: &str = "No look is chosen on this device. Buddy looks like your own pet if there is exactly one, else \
+                    like the species it hatched as.";
+
+fn run(home: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .args(args)
+        .env("BUDDY_HOME", home)
+        // Nothing of the person who runs the tests is found.
+        .env("HOME", home)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
+}
+
+fn ok(home: &Path, args: &[&str]) -> String {
+    let output = run(home, args);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{args:?}: {errors}");
+    assert_eq!(errors, "", "{args:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// Exit code and stderr of a command that fails and prints nothing else.
+fn fails(home: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let output = run(home, args);
+    assert!(!output.status.success(), "{args:?}");
+    assert!(output.stdout.is_empty(), "{args:?}");
+    let errors = String::from_utf8(output.stderr).unwrap();
+    (output.status.code(), errors)
+}
+
+fn status(home: &Path) -> Value {
+    serde_json::from_str(&ok(home, &["status", "--json"])).unwrap()
+}
+
+/// A pet that can be read: one block in the first frame of the idle row.
+fn own_sheet() -> Vec<u8> {
+    let (width, height) = sheet_size(9);
+    let is_drawn = |i: u32| i % width < 90 && i / width < 90;
+    let pixels = (0..width * height).flat_map(|i| [if is_drawn(i) { 255 } else { 0 }; 4]);
+    png(&pixels.collect::<Vec<u8>>(), (width, height))
+}
+
+#[test]
+fn a_look_is_kept_told_and_forgotten() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &own_sheet());
+    assert_eq!(ok(home, &["look"]), format!("{NONE}\n"));
+    // Asking writes nothing.
+    assert!(!home.join("look.json").exists());
+    assert_eq!(status(home).get("look"), None);
+    for (args, said, look, drawn) in [
+        (
+            &["--species", "dragon"][..],
+            "Buddy looks like the dragon on this device.",
+            json!({"kind": "species", "species": "dragon"}),
+            None,
+        ),
+        (
+            &["--pet", "mine"],
+            "Buddy looks like your own pet mine on this device.",
+            json!({"kind": "pet", "id": "mine"}),
+            Some("mine"),
+        ),
+        (
+            &["--hatched"],
+            "Buddy looks like the species it hatched as on this device.",
+            json!({"kind": "hatched"}),
+            None,
+        ),
+    ] {
+        let args = [&["look"], args].concat();
+        assert_eq!(ok(home, &args), format!("{said} {FOLLOW}"));
+        assert_eq!(ok(home, &["look"]), format!("{said}\n"));
+        let answer = status(home);
+        assert_eq!(answer["look"], look);
+        assert_eq!(answer["own_pet"]["drawn"].as_str(), drawn, "{args:?}");
+    }
+    for _ in 0..2 {
+        assert_eq!(ok(home, &["look", "--reset"]), format!("{NONE} {FOLLOW}"));
+        assert!(!home.join("look.json").exists());
+    }
+    assert_eq!(status(home)["own_pet"]["drawn"], "mine");
+    // No draft is left, and nothing got into the logs.
+    let names = fs::read_dir(home).unwrap().map(|e| e.unwrap().file_name());
+    assert_eq!(names.collect::<Vec<_>>(), ["pets"]);
+}
+
+#[test]
+fn what_cannot_be_drawn_is_refused_and_changes_nothing() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "torn", "sheet.png", b"no picture");
+    ok(home, &["look", "--species=ember"]);
+    for (pet, why) in [
+        ("torn", "pet torn not shown: its sprite sheet is damaged"),
+        ("nowhere", "pet nowhere not shown: pet.json is missing"),
+        ("../pets/torn", "pet not shown: an ID has only letters"),
+        ("", "pet not shown: an ID has only letters"),
+    ] {
+        let (code, text) = fails(home, &["look", &format!("--pet={pet}")]);
+        assert_eq!(code, Some(1), "{pet}");
+        assert!(text.starts_with(&format!("buddy look: {why}")), "{text}");
+        assert!(
+            text.ends_with("The look of this device stays as it was\n"),
+            "{text}"
+        );
+    }
+    for args in [
+        &["look", "--species=unicorn"][..],
+        &["look", "--species=ember", "--hatched"],
+        &["look", "--pet=torn", "--reset"],
+        &["look", "ember"],
+    ] {
+        assert_eq!(fails(home, args).0, Some(2), "{args:?}");
+    }
+    assert_eq!(
+        ok(home, &["look"]),
+        "Buddy looks like the ember on this device.\n"
+    );
+}
+
+#[test]
+fn a_pet_that_is_gone_since_leaves_a_species_and_never_another_pet() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &own_sheet());
+    ok(home, &["look", "--pet=mine"]);
+    fs::rename(home.join("pets/mine"), home.join("pets/other")).unwrap();
+    let why = "pet mine not shown: pet.json is missing";
+    assert_eq!(
+        ok(home, &["look"]),
+        format!(
+            "Buddy looks like your own pet mine on this device.\nA species stands in for it: {why}.\n"
+        )
+    );
+    let answer = status(home);
+    assert_eq!(answer["own_pet"], json!({"drawn": null, "why_not": why}));
+    assert_eq!(answer["look"], json!({"kind": "pet", "id": "mine"}));
+    let text = ok(home, &["status"]);
+    assert!(
+        text.ends_with(&format!("\nDrawn as a species: {why}\n")),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_file_that_makes_no_sense_is_told_and_can_be_replaced() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &own_sheet());
+    let why = "look.json not used: it is damaged, or a newer version of Buddy wrote it";
+    for again in ["--hatched", "--reset"] {
+        fs::write(home.join("look.json"), r#"{"kind":"hat","hat":"red"}"#).unwrap();
+        let (code, text) = fails(home, &["look"]);
+        assert_eq!(code, Some(1));
+        assert!(text.starts_with(&format!("buddy look: {why}")), "{text}");
+        let answer = status(home);
+        assert_eq!(answer["own_pet"], json!({"drawn": null, "why_not": why}));
+        assert_eq!(answer.get("look"), None);
+        ok(home, &["look", again]);
+        ok(home, &["look"]);
+    }
+}
+
+#[test]
+fn the_name_goes_without_the_species_where_another_one_is_drawn() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    ok(home, &["look", "--species=dragon"]);
+    let drawn = "as the dragon, which `buddy look` chose";
+    let said = ok(home, &["hatch", "Momo", "--species=ember"]);
+    assert_eq!(said, format!("Momo has hatched. It is drawn {drawn}.\n"));
+    let text = ok(home, &["status"]);
+    assert!(text.starts_with("Momo\nLevel 1"), "{text}");
+    assert!(text.ends_with(&format!("\nDrawn {drawn}\n")), "{text}");
+    // Who it is stays the same.
+    assert_eq!(status(home)["buddy"]["species"], "ember");
+    for look in ["--species=ember", "--hatched", "--reset"] {
+        ok(home, &["look", look]);
+        let text = ok(home, &["status"]);
+        assert!(text.starts_with("Momo the ember\n"), "{look}: {text}");
+        assert!(!text.contains("Drawn"), "{look}: {text}");
+    }
+}
+
+#[test]
+fn a_species_only_a_newer_version_knows_is_not_said_to_be_drawn_as_a_sprout_beside_another_look() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::create_dir(home.join("events")).unwrap();
+    let hatch = json!({
+        "v": 1, "id": "1", "device": "other", "device_label": "desk", "at": 1,
+        "host": "", "session": "", "project": "", "kind": "hatched",
+        "buddy": "00000000-0000-4000-8000-00000000000b", "name": "Momo", "species": "unicorn",
+    });
+    fs::write(home.join("events/other.jsonl"), format!("{hatch}\n")).unwrap();
+    for species in ["pebble", "sprout"] {
+        ok(home, &["look", "--species", species]);
+        let text = ok(home, &["status"]);
+        let end = format!(
+            "\nDrawn as the {species}, which `buddy look` chose\n\
+             This version of Buddy does not know the unicorn. A newer version of Buddy may know it.\n"
+        );
+        assert!(text.starts_with("Momo\n") && text.ends_with(&end), "{text}");
+    }
+}

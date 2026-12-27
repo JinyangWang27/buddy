@@ -1,11 +1,13 @@
 //! How each species looks. One letter is one pixel, see `Look::color` for the keys.
 
 use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
 
 type Rgb = [f32; 3];
 
 /// One species for each of the five elements, and a dragon that belongs to none of them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, ValueEnum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
 pub enum Species {
     /// Metal: a little bell with a golden ring
     Glint,

@@ -6,7 +6,7 @@ use std::ops::Not;
 
 use serde::Serialize;
 
-use crate::choice::{Choice, choose};
+use crate::choice::{Choice, DeviceLook, choose};
 use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
 use crate::identity::Buddy;
 use crate::progression::Progress;
@@ -85,13 +85,12 @@ fn after_hatch(
         return format!("{here} The new hatch counts for nothing.");
     }
     let choice = choose(Some(store), None, None);
-    let hatched = format!(
-        "{} has hatched.",
-        title(name, &asked.unwrap_or_default().key(), &choice)
-    );
-    match &choice.own {
-        Some((id, _)) => format!("{hatched} It is drawn {}.", own_text(id, asked)),
-        None => hatched,
+    let species = asked.unwrap_or_default().key();
+    let hatched = format!("{} has hatched.", title(name, &species, &choice));
+    match (&choice.own, other_species(&choice, &species)) {
+        (Some((id, _)), _) => format!("{hatched} It is drawn {}.", own_text(id, asked)),
+        (None, Some(other)) => format!("{hatched} It is drawn {}.", look_text(other)),
+        (None, None) => hatched,
     }
 }
 
@@ -210,10 +209,19 @@ fn present(store: &Store) -> io::Result<Option<String>> {
 /// seem to say what that is.
 fn title(name: &str, species: &str, choice: &Choice) -> String {
     let name = clean(name);
-    match choice.own {
-        Some(_) => name,
-        None => format!("{name} the {species}"),
+    if choice.own.is_some() || other_species(choice, species).is_some() {
+        return name;
     }
+    format!("{name} the {species}")
+}
+
+/// The species that `buddy look` chose, if it is another one than this.
+fn other_species(choice: &Choice, species: &str) -> Option<Species> {
+    choice.species.filter(|chosen| chosen.key() != species)
+}
+
+fn look_text(species: Species) -> String {
+    format!("as the {}, which `buddy look` chose", species.key())
 }
 
 /// `species` stands in for the pet, for example on a device that does not have it.
@@ -240,7 +248,10 @@ struct Answer<'a> {
     buddy: Option<Identity<'a>>,
     level: u64,
     xp: u64,
-    /// Left out if the data directory holds no pet of the user's own.
+    /// What `buddy look` chose. Left out if that is nothing or cannot be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    look: Option<DeviceLook>,
+    /// Left out if the data directory holds no pet of the user's own and none was chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_pet: Option<OwnPet<'a>>,
     /// Whether this device's log would not be sent. Left out if not. `held_back` says more.
@@ -341,6 +352,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         buddy,
         level: progress.level,
         xp: progress.xp,
+        look: DeviceLook::of(&store).ok().flatten(),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),
         held_back: held_back.map(Into::into),
@@ -360,20 +372,23 @@ fn describe(
     now: u64,
 ) -> String {
     let level = format!("Level {}, {} XP", progress.level, progress.xp);
+    let other = other_species(choice, buddy.map_or("", |buddy| buddy.species));
     let drawn = match (&choice.own, &choice.why) {
         (Some((id, _)), _) => {
             let species = buddy.map(Buddy::drawn_as);
             format!("\nDrawn {}", own_text(id, species))
         }
         (None, Some(why)) => format!("\nDrawn as a species: {why}"),
-        (None, None) => String::new(),
+        (None, None) => {
+            other.map_or_else(String::new, |other| format!("\nDrawn {}", look_text(other)))
+        }
     };
     let unknown = buddy.filter(|buddy| Species::from_key(buddy.species).is_none());
     let unknown = unknown.map(|buddy| {
-        // With a pet of the user's own, the line above says what is drawn.
-        let instead = match choice.own {
-            Some(_) => String::new(),
-            None => format!(" and draws a {} instead", buddy.drawn_as().key()),
+        // With another look, the line above says what is drawn.
+        let instead = match choice.own.is_some() || other.is_some() {
+            true => String::new(),
+            false => format!(" and draws a {} instead", buddy.drawn_as().key()),
         };
         let species = buddy.species;
         format!("\nThis version of Buddy does not know the {species}{instead}. A newer version of Buddy may know it.")

@@ -21,6 +21,7 @@ mod json;
 mod level;
 mod line;
 mod line_fields;
+mod look;
 mod names;
 mod nap;
 mod open;
@@ -64,8 +65,8 @@ struct Cli {
 // What the user wants to see. No doc comment, because clap would take it for that of the command.
 #[derive(Args)]
 struct Wish {
-    /// Without it and `--pet`, the only pet of your own, else the species of the hatched Buddy, else
-    /// sprout.
+    /// Without it and `--pet`, what `buddy look` says. Without that, the only pet of your own, else the species
+    /// of the hatched Buddy, else sprout.
     #[arg(long, value_enum)]
     species: Option<Species>,
     /// Show the pet in this folder of `pets/` in the data directory instead of the species.
@@ -117,6 +118,9 @@ enum Command {
         #[arg(value_name = "NAME", value_parser = names::parse_name)]
         name: String,
     },
+    /// Choose what your Buddy looks like on this device, in every view at once. Without an option, print it.
+    /// It stays the same Buddy, with its name and its level, and your other devices do not follow.
+    Look(look::Request),
     /// Print who your Buddy is, when and where it hatched, and its level. Fails if an event log cannot be
     /// read, and names it.
     Status {
@@ -345,6 +349,7 @@ fn main() {
         }
         Command::Hatch { name, species } => finish("hatch", hatch::hatch(&name, species)),
         Command::Rename { name } => finish("rename", hatch::rename(&name)),
+        Command::Look(request) => finish("look", look::run(&request)),
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),

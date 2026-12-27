@@ -2268,6 +2268,7 @@ fn whatever_buddy_creates_is_for_the_user_only() {
         a.ask(text);
         a.ok(&["device-name", text]);
         a.ok(&["strip", "on"]);
+        a.ok(&["look", "--hatched"]);
         a.set_up();
         a.settle();
         a.ok(&["sync"]);
@@ -2298,6 +2299,7 @@ fn whatever_buddy_creates_is_for_the_user_only() {
         "hatch.lock",
         "log-before-restore.jsonl",
         "log.lock",
+        "look.json",
         "strip-on",
         "strips.lock",
         "sync",

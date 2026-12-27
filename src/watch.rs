@@ -15,7 +15,7 @@ use ratatui::crossterm::execute;
 
 use crate::background::cancelled_by_signals;
 use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene};
-use crate::choice::{self, choose};
+use crate::choice::{self, Choice, Wish, choose};
 use crate::clock::TimeOfDay;
 use crate::events::{Event, State};
 use crate::hatch::DEFAULT_NAME;
@@ -63,6 +63,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
 
     let start = Instant::now();
     let mut watch = Watch::new(Store::from_env());
+    watch.wish = Wish::new(pet, species);
     if is_strip && let Some(store) = Store::from_env() {
         lock(&watch.helpers).tending = Tending::start(store, Arc::clone(&stop), || {
             let (_, rows) = ratatui::crossterm::terminal::size().ok()?;
@@ -72,8 +73,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
     let helpers = Arc::clone(&watch.helpers);
     let (guarded, asked) = (Arc::clone(&helpers), Arc::clone(&stop));
     thread::Builder::new().spawn(move || guard(&asked, &guarded))?;
-    let choice = choose(watch.store.as_ref(), pet, species);
-    let mut own = choice.own.map(|(_, pet)| Sprite::new(pet));
+    watch.look_at_pet();
     let mut view = |terminal: &mut ratatui::DefaultTerminal| -> io::Result<()> {
         while !stop.load(Ordering::Relaxed) {
             let t = start.elapsed().as_secs_f32();
@@ -86,12 +86,12 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
             terminal.autoresize()?;
             watch.moor(beach::boat_room(terminal.get_frame().area()));
             let scene = watch.scene(t);
-            let look = species.or(watch.hatched).unwrap_or_default().look();
-            let has_own = own.is_some();
+            let look = watch.choice.species(watch.hatched).look();
+            let has_own = watch.own.is_some();
             let area = terminal
                 .draw(|frame| {
                     let area = frame.area();
-                    let body = match &mut own {
+                    let body = match &mut watch.own {
                         Some(own) => {
                             Body::Own(own.picture(scene.mood, start.elapsed(), beach::room(area)))
                         }
@@ -131,7 +131,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
     ratatui::restore();
     // On the view itself it would leave a mess. Nobody reads what a strip leaves behind.
     if !is_strip {
-        explain(choice.why);
+        explain(watch.choice.why.take());
         tell_gaps("watch", watch.gaps());
     }
     result
@@ -236,6 +236,10 @@ struct Watch {
     reader: Option<Reader>,
     last_read: Option<Instant>,
     receiving: Receiving,
+    wish: Wish,
+    /// What to draw. The pet in it has moved to `own`.
+    choice: Choice,
+    own: Option<Sprite>,
     /// The species of the Buddy in the logs. It can arrive or change with a sync.
     hatched: Option<Species>,
     state: State,
@@ -270,6 +274,9 @@ impl Watch {
             store,
             last_read: None,
             receiving: Receiving::default(),
+            wish: Wish::default(),
+            choice: Choice::default(),
+            own: None,
             hatched: None,
             state: State::default(),
             progress: Progress::default(),
@@ -286,6 +293,14 @@ impl Watch {
         }
     }
 
+    /// Takes over what `buddy look` says, if that changed.
+    fn look_at_pet(&mut self) {
+        if let Some(mut choice) = self.wish.look(self.store.as_ref()) {
+            self.own = choice.own.take().map(|(_, pet)| Sprite::new(pet));
+            self.choice = choice;
+        }
+    }
+
     fn look_out(&mut self, t: f32) {
         if self.last_read.is_some_and(|read| read.elapsed() < POLL) {
             return;
@@ -293,6 +308,7 @@ impl Watch {
         // Bottles from before the view opened already lie on the sand.
         let arrival = self.last_read.map(|_| t);
         self.last_read = Some(Instant::now());
+        self.look_at_pet();
         if let Some(store) = &self.store {
             self.receiving.keep_up(store);
         }

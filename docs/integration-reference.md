@@ -312,17 +312,17 @@ For a Codex session in the shared server, the workspace is the `CMUX_WORKSPACE_I
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `level` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `level` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` or [`buddy look`](agent-integration.md#one-look-for-every-view) names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
 | `frame` | `width`, `height` | Size in pixels, currently 20 by 16 |
 | | `pixels` | Base64 of four bytes per pixel, red, green, blue and alpha, row by row from the top. Alpha is 255, or 0 where nothing is drawn. |
-| `picture` | `id` | Number of a picture to keep. Each is sent once, right before it is first shown. Only for a [pet of your own](agent-integration.md#your-own-pet). |
-| | `width`, `height` | At most 192 by 208. All pictures of a stream have the same size. |
+| `picture` | `id` | Number of a picture to keep. Each is sent once, right before it is first shown. After a [change of the look](#a-look-that-changes), a picture takes the place of an earlier one with its number. Only for a [pet of your own](agent-integration.md#your-own-pet). |
+| | `width`, `height` | At most 192 by 208. All pictures of a pet have the same size. After a [change of the look](#a-look-that-changes), those of another pet can have another one. |
 | | `pixels` | As in a frame, with any alpha |
 | `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
-| `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. |
+| `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. It holds until the next one, and an empty text takes it back. |
 | `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
 | `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. No field tells of a [nap](domain-model.md#napping), only the pictures show it. |
 | | `working` | Sessions that work |
@@ -338,7 +338,15 @@ Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 
-Without `--species` and a [pet of your own](agent-integration.md#your-own-pet), the frames show the species of the hatched Buddy. A hatch that arrives while the stream runs, as with a [sync](sync.md#syncing-by-itself), changes the name and the frames at the next look at the logs, within about 0.4 seconds. A rename changes the name in the same way, and with it the band and the title of an open pane. The mod checks the name again: it removes control characters and those that turn the direction of text, and keeps at most 32 characters.
+Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and a [pet of your own](agent-integration.md#your-own-pet), the frames show the species of the hatched Buddy. A hatch that arrives while the stream runs, as with a [sync](sync.md#syncing-by-itself), changes the name and the frames at the next look at the logs, within about 0.4 seconds. A rename changes the name in the same way, and with it the band and the title of an open pane. The mod checks the name again: it removes control characters and those that turn the direction of text, and keeps at most 32 characters.
+
+#### A look that changes
+
+`buddy look` changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes.
+
+- For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back is sent again.
+- For a species, a `frame` follows.
+- A `notice` comes before them if the new pet cannot be drawn, and an empty one if there was one that no longer holds. Versions of the mod from before this show an empty line for it until the stream starts again.
 
 ### What the mod reads
 

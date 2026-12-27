@@ -33,6 +33,8 @@ const PANES: usize = 200;
 const LONGEST_SESSION: usize = 256;
 /// Longest file a device name is read from. Room for 32 characters of four bytes and some space.
 const LONGEST_NAME_FILE: u64 = 256;
+/// Longest file with the look of this device in bytes. The ID of a pet has at most 64.
+const LONGEST_LOOK: u64 = 1024;
 
 /// How long an event waits for its log. A hook must not hang because another process does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
@@ -731,6 +733,35 @@ impl Store {
         remove_if_any(fs::remove_file(&switch))?;
         // Behind a dead link, it may still be there.
         dead_link(&switch).map_or(Ok(()), Err)
+    }
+
+    fn look_file(&self) -> PathBuf {
+        self.home.join("look.json")
+    }
+
+    /// Whether the data directory is behind a link that leads nowhere. The gap in the logs tells the user.
+    pub fn is_away(&self) -> bool {
+        dead_link(&self.home).is_some()
+    }
+
+    /// What `set_look` kept, if anything. Views ask again and again, so nothing here can block.
+    pub fn look(&self) -> io::Result<Option<Vec<u8>>> {
+        read_plain_if_any(&self.look_file(), LONGEST_LOOK)
+    }
+
+    /// Remembers what Buddy looks like on this device. It stays outside `events/`.
+    pub fn set_look(&self, look: &[u8]) -> io::Result<()> {
+        self.prepare_home()?;
+        // Of two at once, either one is kept, and never a part.
+        let draft = self.home.join(format!("look.json.{}", Uuid::new_v4()));
+        replace_file(&self.look_file(), &draft, look, &Access::Private, false)
+    }
+
+    pub fn forget_look(&self) -> io::Result<()> {
+        let file = self.look_file();
+        remove_if_any(fs::remove_file(&file))?;
+        // Behind a dead link, it may still be there.
+        dead_link(&file).map_or(Ok(()), Err)
     }
 
     fn strips_file(&self) -> PathBuf {
