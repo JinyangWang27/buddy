@@ -2,7 +2,7 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{self, Child};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -10,6 +10,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::Layout;
+use buddy_desktop_core::look::Look;
+use buddy_desktop_core::menu::{self, Asked, Facts};
 use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
@@ -42,6 +44,8 @@ pub struct Shared {
     pub inner: Mutex<Inner>,
     /// Asks the supervisor to start `buddy frames` anew, with the settings read again.
     pub restart: AtomicBool,
+    /// Counts the questions to `buddy status`, so that an older answer never takes the place of a newer one.
+    pub asked: AtomicU64,
     /// Counts hides, so that an hour that ends shows the pet only if nothing changed since.
     pub hides: AtomicU64,
     pub settings_file: PathBuf,
@@ -50,7 +54,7 @@ pub struct Shared {
     /// The view is about to be sent anyway.
     is_publishing: AtomicBool,
     /// The menu is open at the pointer.
-    has_menu: AtomicBool,
+    pub has_menu: AtomicBool,
 }
 
 pub struct Inner {
@@ -88,10 +92,15 @@ pub struct Inner {
     is_asking: bool,
     pub opener: Option<Opener>,
     pub last_click: Option<Instant>,
-    /// The name from `buddy status`, until the stream sends it.
-    pub status_name: Option<String>,
-    /// The name that the menu and the window have.
+    /// The name that the window has.
     pub shown_name: Option<String>,
+    /// The lines that the menu has.
+    pub shown_lines: Vec<String>,
+    /// What `buddy status` said last, and the number of that question.
+    pub status: Asked,
+    pub answered: u64,
+    /// When the cursor on the pet last had `buddy status` asked.
+    pub asked_at: Option<Instant>,
     /// A line about the setup, such as an empty data directory.
     pub hint: Option<String>,
     pub buddy: Option<PathBuf>,
@@ -128,14 +137,18 @@ impl Shared {
                 is_asking: false,
                 opener: Some(Opener::default()),
                 last_click: None,
-                status_name: None,
                 shown_name: None,
+                shown_lines: Vec::new(),
+                status: Asked::default(),
+                answered: 0,
+                asked_at: None,
                 hint: None,
                 buddy: None,
                 env: Vec::new(),
                 child: None,
             }),
             restart: AtomicBool::new(false),
+            asked: AtomicU64::new(0),
             hides: AtomicU64::new(0),
             settings_file,
             spot_file,
@@ -274,7 +287,7 @@ fn publish_now(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     // First, so that a change from now on is sent again.
     shared.is_publishing.store(false, Ordering::Release);
-    let (pictures, view, name, begins) = {
+    let (pictures, view, name, has_new_lines, begins) = {
         let mut inner = shared.lock();
         let unsent = std::mem::take(&mut inner.unsent);
         let pictures: Vec<_> = unsent
@@ -290,23 +303,36 @@ fn publish_now(app: &AppHandle) {
                 })
             })
             .collect();
-        let name = inner.stream.name().or_else(|| inner.status_name.clone());
+        let facts = Facts {
+            stream: &inner.stream,
+            status: &inner.status,
+        };
+        let (name, lines) = (menu::known_name(&facts), menu::lines(&facts));
         let is_new_name = name.is_some() && name != inner.shown_name;
         if is_new_name {
             inner.shown_name.clone_from(&name);
+        }
+        let has_new_lines = lines != inner.shown_lines;
+        if has_new_lines {
+            inner.shown_lines = lines;
         }
         let has_something = inner.stream.is_live() || inner.stream.is_stale();
         let begins = has_something && !inner.has_begun;
         inner.has_begun |= has_something;
         let name = name.filter(|_| is_new_name);
-        (pictures, view(&inner), name, begins)
+        (pictures, view(&inner), name, has_new_lines, begins)
     };
     for picture in pictures {
         let _ = app.emit_to(PET, "picture", picture);
     }
     let _ = app.emit_to(PET, "view", view);
-    if let Some(name) = name {
-        tray::show_name(app, &name);
+    if let Some(name) = name
+        && let Some(window) = app.get_webview_window(PET)
+    {
+        let _ = window.set_title(&name);
+    }
+    if has_new_lines {
+        tray::show_lines(app);
     }
     if begins {
         desk::settle(app);
@@ -453,9 +479,13 @@ pub fn tell(app: &AppHandle, text: &str) {
     }
 }
 
-/// Runs `buddy desktop on` or `off`, only because the user asked for it. If it worked, it counts at once, also while
-/// no stream runs that would say so.
-pub fn turn(app: &AppHandle, on: bool) {
+/// Runs a command of `buddy` that changes something, only because the user asked for it, with the program and the
+/// environment of the stream. What came of it goes to the main thread.
+fn run_buddy(
+    app: &AppHandle,
+    run: impl FnOnce(&Path, &[(OsString, OsString)]) -> Result<(), String> + Send + 'static,
+    then: impl FnOnce(&AppHandle, Result<(), String>) + Send + 'static,
+) {
     let app = app.clone();
     thread::spawn(move || {
         let (buddy, env) = {
@@ -463,18 +493,44 @@ pub fn turn(app: &AppHandle, on: bool) {
             let inner = shared.lock();
             (inner.buddy.clone(), inner.env.clone())
         };
-        let turned = match buddy {
-            Some(buddy) => switch::turn(on, &buddy, &env),
+        let result = match buddy {
+            Some(buddy) => run(&buddy, &env),
             None => Err("buddy is not installed, or cannot run.".into()),
         };
-        on_main(&app, move |app| match turned {
-            Ok(()) => {
-                let is_turned_on = app.state::<Arc<Shared>>().lock().switch.set(on);
-                follow_switch(app, is_turned_on);
-            }
-            Err(why) => tell(app, &why),
-        });
+        on_main(&app, move |app| then(app, result));
     });
+}
+
+/// Runs `buddy desktop on` or `off`. If it worked, it counts at once, also while no stream runs that would say so.
+pub fn turn(app: &AppHandle, on: bool) {
+    let run = move |buddy: &Path, env: &[_]| switch::turn(on, buddy, env);
+    run_buddy(app, run, move |app, turned| match turned {
+        Ok(()) => {
+            let is_turned_on = app.state::<Arc<Shared>>().lock().switch.set(on);
+            follow_switch(app, is_turned_on);
+        }
+        Err(why) => tell(app, &why),
+    });
+}
+
+/// Runs `buddy look`. The stream then brings the new pet, as to every view.
+pub fn change_look(app: &AppHandle, look: Look) {
+    let run = move |buddy: &Path, env: &[_]| look.choose(buddy, env);
+    run_buddy(app, run, |app, chosen| {
+        if let Err(why) = chosen {
+            tell(app, &why);
+        }
+        supervisor::ask_status(app);
+    });
+}
+
+/// The cursor came onto the pet or left it.
+pub fn hover(app: &AppHandle, is_over: bool) {
+    let _ = app.emit_to(PET, "hover", is_over);
+    if is_over {
+        // A right click may follow.
+        supervisor::ask_status_soon(app);
+    }
 }
 
 /// Shows or hides the pet after the switch was heard of or changed. `is_turned_on` says that it was off before.
@@ -554,6 +610,9 @@ pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
     if !shared.has_menu.swap(true, Ordering::AcqRel) {
         open();
         shared.has_menu.store(false, Ordering::Release);
+        // What came meanwhile.
+        tray::show_lines(app);
+        tray::show_looks(app);
     }
 }
 

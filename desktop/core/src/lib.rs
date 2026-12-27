@@ -8,6 +8,8 @@ pub mod hit;
 #[cfg(windows)]
 mod job;
 pub mod locate;
+pub mod look;
+pub mod menu;
 pub mod open;
 pub mod pixels;
 pub mod place;

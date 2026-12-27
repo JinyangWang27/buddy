@@ -22,7 +22,7 @@ use buddy_desktop_core::place::{self, Canvas, Point, Screen};
 use gtk::cairo::{RectangleInt, Region};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use tauri::{AppHandle, Emitter, LogicalPosition, Manager, WindowEvent};
+use tauri::{AppHandle, LogicalPosition, Manager, WindowEvent};
 
 use super::shell;
 use crate::app::{self, PET, Shared, publish};
@@ -365,7 +365,7 @@ impl Stage {
             std::mem::replace(&mut shared.lock().hovering, is_over) != is_over
         };
         if has_changed {
-            let _ = self.app.emit_to(PET, "hover", is_over);
+            app::hover(&self.app, is_over);
         }
     }
 

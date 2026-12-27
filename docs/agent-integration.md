@@ -395,7 +395,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 
 #### One look for every view
 
-`buddy look` chooses once for every view on this device: `buddy watch`, the strip and the mod. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
+`buddy look` chooses once for every view on this device: `buddy watch`, the strip, the mod and the [desktop pet](../desktop/README.md#change-the-pet), whose menu runs it too. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
 
 | Command | What the views draw |
 | --- | --- |

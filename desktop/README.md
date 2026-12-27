@@ -37,15 +37,22 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
 | Drag | Moves the pet. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, which pet is drawn and why, the data directory, the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, which pet is drawn and why, and the data directory. Below them, [change pet](#change-the-pet), the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
 
 Wherever nothing is drawn, the mouse goes through to the window behind.
-
-The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in the strip and `buddy watch`. The menu offers no other pet. With several pets of your own and none chosen, the menu says why it draws the species instead.
 
 Near an edge of the screen, the bubble and the line of text go to the side where there is room, and the pet stays where it is.
 
 If `buddy frames` ends, or sends something the app cannot read, the pet turns gray, says why when you point at it, and the app starts it again after a second, then after twice as long each time, up to a minute. A pet that holds still is not a fault: the stream writes only what changes.
+
+## Change the pet
+
+The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in the strip and `buddy watch`. `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
+
+- To go back to no choice at all, run `buddy look --reset` in a terminal.
+- With several pets of your own and none chosen, the menu says why it draws the species instead.
+- What there is to choose and which one has the mark is asked anew each time the cursor comes onto the pet, and onto the icon of the menu, but not onto that icon on Linux.
+- With a `buddy` whose `buddy status --json` has no `looks`, the item is gray.
 
 ## On and off
 

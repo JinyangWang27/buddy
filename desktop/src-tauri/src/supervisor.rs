@@ -5,6 +5,7 @@
 //! picture stays, drawn gray, with the reason.
 
 use std::env;
+use std::ffi::OsString;
 use std::io::BufReader;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -14,12 +15,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use buddy_desktop_core::locate::{child_env, find_buddy};
+use buddy_desktop_core::menu::Asked;
 use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
-use buddy_desktop_core::status;
+use buddy_desktop_core::status::{self, Status};
 use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, read_line};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::app::{Shared, follow_switch, on_main, publish, settings_error};
 use crate::tray;
@@ -28,6 +30,8 @@ use crate::tray;
 const STATUS_PATIENCE: Duration = Duration::from_secs(10);
 /// How often a stream that starts is checked for taking too long.
 const TICK: Duration = Duration::from_millis(250);
+/// How soon the cursor may have `buddy status` asked again.
+const ASKED: Duration = Duration::from_secs(2);
 
 pub fn start(app: AppHandle, shared: Arc<Shared>) {
     let ticker = (app.clone(), Arc::clone(&shared));
@@ -98,21 +102,14 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     };
 
     // The menu names the Buddy and the data directory that the CLI reads with this environment.
-    let mut ask = Command::new(&buddy);
-    ask.args(["status", "--json"]).envs(env.iter().cloned());
-    let status = process::run(ask, STATUS_PATIENCE)
-        .ok()
-        .and_then(|finished| status::parse(&finished.stdout));
+    let number = next_question(shared);
+    let status = read_status(&buddy, &env);
     let mut empty = status
         .as_ref()
         .and_then(|status| status.data_directory.clone())
         .filter(|directory| status::has_no_logs(directory));
-    {
-        let mut inner = shared.lock();
-        inner.hint = empty.as_deref().map(hint);
-        inner.status_name = status.as_ref().and_then(|status| status.name.clone());
-    }
-    on_main(app, move |app| tray::show_status(app, status.as_ref()));
+    shared.lock().hint = empty.as_deref().map(hint);
+    show_status(app, number, status.map_or(Asked::NoAnswer, Asked::Answer));
 
     // No `--pet` and no `--species`: the pet is the one every view draws by default.
     let mut command = Command::new(&buddy);
@@ -199,6 +196,68 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     shared.lock().stream.end(Fault::Ended(code));
     publish(app);
     became_live
+}
+
+fn next_question(shared: &Shared) -> u64 {
+    shared.asked.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+fn read_status(buddy: &Path, env: &[(OsString, OsString)]) -> Option<Status> {
+    let mut ask = Command::new(buddy);
+    ask.args(["status", "--json"]).envs(env.iter().cloned());
+    let finished = process::run(ask, STATUS_PATIENCE).ok()?;
+    status::parse(&finished.stdout)
+}
+
+/// Has the menu show an answer, unless it has a newer one.
+fn show_status(app: &AppHandle, number: u64, status: Asked) {
+    {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        if number < inner.answered {
+            return;
+        }
+        inner.answered = number;
+        inner.status = status;
+    }
+    publish(app);
+    on_main(app, tray::show_looks);
+}
+
+/// Asks `buddy status` again for the menu, which cannot ask as it opens: the look may have changed in a terminal, and
+/// a pet may be new. Without an answer, the menu keeps what it says.
+pub fn ask_status(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let shared = app.state::<Arc<Shared>>();
+        let number = next_question(&shared);
+        let (buddy, env) = {
+            let inner = shared.lock();
+            (inner.buddy.clone(), inner.env.clone())
+        };
+        if let Some(status) = buddy.and_then(|buddy| read_status(&buddy, &env)) {
+            show_status(&app, number, Asked::Answer(status));
+        }
+    });
+}
+
+/// The same when the menu may open soon, which happens often.
+pub fn ask_status_soon(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    let now = Instant::now();
+    let is_due = {
+        let mut inner = shared.lock();
+        let is_due = inner
+            .asked_at
+            .is_none_or(|last| now.duration_since(last) >= ASKED);
+        if is_due {
+            inner.asked_at = Some(now);
+        }
+        is_due
+    };
+    if is_due {
+        ask_status(app);
+    }
 }
 
 /// A stream that never started.

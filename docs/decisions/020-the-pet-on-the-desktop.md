@@ -29,7 +29,7 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - **What stays is the spot the pet stands on**, the middle of its lower edge, with its screen, and only a drag changes it. The window around it grows and shrinks with its texts, so its corner means nothing. Near an edge, the texts reach the other way, and the pet does not move. All of this is worked out in points, because on macOS Tauri multiplies positions with the scale of one screen or another.
 - **On Wayland, it is made in [another way](#on-wayland).** There a window can neither place itself nor stay above others, and the cursor cannot be read.
 - **No new art.** The five moods of the stream, a badge with the number of sessions that wait, and the text of the bottles. A species is enlarged by whole factors, so that its pixels stay square at any scale.
-- **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI.
+- **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI. The menu offers that one: it runs [`buddy look`](021-one-look-per-device.md), and `buddy status --json` says in `looks` what there is to choose. So the menu never offers a species that the installed `buddy` does not know.
 - **Whether it shows is a switch of the CLI too**, `buddy desktop on` and `off`, which the stream reports. The app follows it and changes it only when asked.
 
 ## On Wayland

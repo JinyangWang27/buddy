@@ -99,6 +99,7 @@ Access to skills and system permissions remains independent of level.
 | `buddy watch`, also as a [strip](agent-integration.md#the-strip) | `Lv 6 ▰▱▱▱▱▱▱▱` at the right end of the sky, in panes of at least 40 columns and 10 rows. Smaller ones stay quiet. A strip asks for 8 rows, so it shows the level only if you make it higher. |
 | [Inside Claude Code](agent-integration.md#the-level), above the prompt | The same beside the button |
 | Inside Claude Code, with `/pet` | The same and the XP |
+| [The pet on the desktop](../desktop/README.md#what-it-does) | The same and the XP, in one line of its menu |
 
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 

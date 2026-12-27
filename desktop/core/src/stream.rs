@@ -111,6 +111,30 @@ pub struct State {
     pub incomplete: bool,
 }
 
+impl State {
+    /// How many sessions wait, have finished and work, worded as by `buddy line`.
+    pub fn counts(&self) -> String {
+        let finished = self.bottles.iter().filter(|bottle| !bottle.urgent).count() as u64;
+        let counts = [
+            (self.waiting, "waiting"),
+            (finished, "finished"),
+            (self.working, "working"),
+        ];
+        let mut parts: Vec<_> = counts
+            .iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, what)| format!("{count} {what}"))
+            .collect();
+        if parts.is_empty() {
+            parts.push("nothing waiting".into());
+        }
+        if self.incomplete {
+            parts.push("some logs unread".into());
+        }
+        parts.join(" · ")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Level {
     pub level: u64,
@@ -118,6 +142,28 @@ pub struct Level {
     pub level_xp: u64,
     pub next_level_xp: u64,
     pub rose: bool,
+}
+
+/// Steps of the bar beside the level, as in `buddy watch` and the mod.
+const STEPS: u64 = 8;
+
+impl Level {
+    /// One line for the menu: the level with the bar of the way to the next one, and the XP, worded as in the mod.
+    /// A step is filled once it is complete.
+    pub fn text(&self) -> String {
+        let way = self.next_level_xp.saturating_sub(self.level_xp).max(1);
+        let done = self.xp.saturating_sub(self.level_xp);
+        let steps = (done.saturating_mul(STEPS) / way).min(STEPS) as usize;
+        format!(
+            "Lv {} {}{} · {} XP, {} more for level {}",
+            self.level,
+            "▰".repeat(steps),
+            "▱".repeat(STEPS as usize - steps),
+            self.xp,
+            self.next_level_xp.saturating_sub(self.xp),
+            self.level.saturating_add(1),
+        )
+    }
 }
 
 /// One line of the stream.
@@ -626,6 +672,58 @@ mod tests {
         // A field this app does not know is left alone.
         let more = r#"{"v":1,"type":"show","picture":4,"mood":"calm"}"#;
         assert_eq!(parse(more.as_bytes()), Ok(Message::Show(4)));
+    }
+
+    #[test]
+    fn the_sessions_are_counted_as_by_buddy_line() {
+        let bottle = |urgent| Bottle {
+            urgent,
+            at: 0,
+            lines: Vec::new(),
+        };
+        let mut state = State::default();
+        assert_eq!(state.counts(), "nothing waiting");
+        state.incomplete = true;
+        assert_eq!(state.counts(), "nothing waiting · some logs unread");
+        // One of the two that wait has its bottle opened.
+        (state.waiting, state.working, state.incomplete) = (2, 3, false);
+        state.bottles = vec![bottle(true), bottle(false)];
+        assert_eq!(state.counts(), "2 waiting · 1 finished · 3 working");
+    }
+
+    #[test]
+    fn a_level_is_told_as_in_the_other_views() {
+        let text = |level, xp, level_xp, next_level_xp| {
+            Level {
+                level,
+                xp,
+                level_xp,
+                next_level_xp,
+                rose: false,
+            }
+            .text()
+        };
+        // Without any event yet.
+        assert_eq!(
+            text(1, 0, 0, 100),
+            "Lv 1 ▱▱▱▱▱▱▱▱ · 0 XP, 100 more for level 2"
+        );
+        // The example of docs/progression.md.
+        assert_eq!(
+            text(6, 1610, 1500, 2100),
+            "Lv 6 ▰▱▱▱▱▱▱▱ · 1610 XP, 490 more for level 7"
+        );
+        // One XP before the next level, the last step is still open.
+        assert_eq!(
+            text(6, 2099, 1500, 2100),
+            "Lv 6 ▰▰▰▰▰▰▰▱ · 2099 XP, 1 more for level 7"
+        );
+        // Numbers that make no sense still give a line.
+        assert_eq!(
+            text(3, 5, 300, 300),
+            "Lv 3 ▱▱▱▱▱▱▱▱ · 5 XP, 295 more for level 4"
+        );
+        assert!(text(u64::MAX, u64::MAX, 0, 1).starts_with(&format!("Lv {} ▰▰▰▰▰▰▰▰ ·", u64::MAX)));
     }
 
     #[test]
