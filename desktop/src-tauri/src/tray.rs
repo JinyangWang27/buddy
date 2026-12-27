@@ -153,6 +153,12 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
 
 fn set_size(app: &AppHandle, size: Size) {
     app::change_settings(app, |settings| settings.size = size);
+    show_size(app);
+}
+
+/// Marks the size in the settings, which may have been edited in the file.
+pub fn show_size(app: &AppHandle) {
+    let size = app.state::<Arc<Shared>>().lock().settings.size;
     let menus = app.state::<Menus>();
     for (each, item) in &menus.sizes {
         let _ = item.set_checked(*each == size);
@@ -195,7 +201,8 @@ fn read_shell_home(app: &AppHandle) {
                 shell.display()
             ),
         };
-        app::say(&app, &text::clean(&answer, text::LONGEST_LINE * 2));
+        let answer = text::clean(&answer, text::LONGEST_LINE * 2);
+        app::on_main(&app, move |app| app::tell(app, &answer));
     });
 }
 

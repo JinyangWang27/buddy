@@ -70,7 +70,6 @@ declare global {
     __TAURI__: {
       core: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> };
       event: { listen<T>(event: string, handler: (event: { payload: T }) => void): Promise<() => void> };
-      window: { getCurrentWindow(): { startDragging(): Promise<void> } };
     };
   }
 }

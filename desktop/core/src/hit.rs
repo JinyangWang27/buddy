@@ -15,6 +15,8 @@ pub const VISIBLE: u8 = 16;
 /// How often the cursor is read near the window, and farther away.
 pub const NEAR: Duration = Duration::from_millis(33);
 pub const FAR: Duration = Duration::from_millis(250);
+/// While the pet is dragged, and the window follows the cursor.
+pub const DRAGGING: Duration = Duration::from_millis(16);
 /// How far from the window the cursor is still near, in CSS pixels.
 pub const NEARBY: f64 = 64.0;
 

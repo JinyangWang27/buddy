@@ -183,7 +183,7 @@ function render() {
     // Someone starts to wait: a jump, and no sound or notification.
     /** @type {[HTMLElement, string][]} */
     const animations = [
-      [pet, "bounce"],
+      [canvas, "bounce"],
       [badge, "pulse"],
     ];
     for (const [node, name] of animations) {
@@ -257,7 +257,8 @@ function report() {
   const layout = {
     width: Math.ceil(box.width),
     height: Math.ceil(box.height),
-    pet: canvas.hidden ? null : rect(canvas),
+    // What the canvas is in, which does not jump with it.
+    pet: canvas.hidden ? null : rect(pet),
     rects,
   };
   const text = JSON.stringify(layout);
@@ -272,7 +273,8 @@ function report() {
 let press = null;
 
 root.addEventListener("mousedown", (event) => {
-  if (event.button !== 0) {
+  // With the control key, it is the right click of macOS.
+  if (event.button !== 0 || event.ctrlKey) {
     return;
   }
   press = { x: event.screenX, y: event.screenY, dragging: false };
@@ -283,10 +285,16 @@ window.addEventListener("mousemove", (event) => {
   if (!press || press.dragging) {
     return;
   }
+  if (!(event.buttons & 1)) {
+    // Released where the page did not hear it, as while a menu was open.
+    press = null;
+    invoke("hold", { held: false });
+    return;
+  }
   if (Math.hypot(event.screenX - press.x, event.screenY - press.y) > DRAG) {
     press.dragging = true;
+    // The backend moves the window along with the cursor.
     invoke("dragging");
-    tauri.window.getCurrentWindow().startDragging();
   }
 });
 

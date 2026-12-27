@@ -9,8 +9,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use buddy_desktop_core::hit::{self, FAR};
-use buddy_desktop_core::place::points;
+use buddy_desktop_core::hit::{self, DRAGGING, FAR};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::app::{PET, Shared, on_main};
@@ -70,23 +69,27 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let shared = app.state::<Arc<Shared>>();
     // The page does not hear every release: not one outside the window, and none that ends a drag.
     if desk::is_button_held(&window) == Some(false) {
-        let dragged_from = {
+        let drag = {
             let mut inner = shared.lock();
             inner.held = false;
             inner.dragging.take()
         };
-        if let Some(start) = dragged_from {
-            desk::drop_pet(app, start);
+        if let Some(drag) = drag {
+            desk::drop_pet(app, drag);
         }
     }
     if !window.is_visible().ok()? {
         return None;
     }
-    let cursor = app.cursor_position().ok()?;
+    let cursor = desk::cursor(app)?;
+    let drag = shared.lock().dragging;
+    if let Some(drag) = drag {
+        desk::drag_along(&window, drag, cursor);
+        return Some(DRAGGING);
+    }
     let window_at = desk::position(&window)?;
     let (through, hover, wait) = {
         let mut inner = shared.lock();
-        let cursor = points((cursor.x, cursor.y), inner.screens.main_scale);
         let point = (cursor.0 - window_at.0, cursor.1 - window_at.1);
         let layout = inner.layout.as_ref()?;
         let is_hit = hit::hits(layout, inner.stream.image(), point);
@@ -94,15 +97,12 @@ fn look(app: &AppHandle) -> Option<Duration> {
         let through = hit::lets_through(inner.held, is_hit);
         let has_changed = inner.ignoring != Some(through);
         inner.ignoring = Some(through);
-        // During a drag, the cursor may run ahead of the window. What is open stays open.
-        let has_moved = inner.hovering != is_hit && inner.dragging.is_none();
-        if has_moved {
-            inner.hovering = is_hit;
-        }
+        let has_moved = inner.hovering != is_hit;
+        inner.hovering = is_hit;
         (
             has_changed.then_some(through),
             has_moved.then_some(is_hit),
-            // Faster while a drag may end.
+            // Often while a drag may begin.
             if inner.held { hit::NEAR } else { wait },
         )
     };

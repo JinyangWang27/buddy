@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::open::{self, Opener, Outcome};
-use buddy_desktop_core::place::{Point, Sides, Spot};
+use buddy_desktop_core::place::{Sides, Spot};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
@@ -19,7 +19,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-use crate::desk::Screens;
+use crate::desk::{Drag, Screens};
 use crate::{desk, pointer, supervisor, tray};
 
 /// The label of the one window, as in `tauri.conf.json`.
@@ -47,6 +47,8 @@ pub struct Shared {
     pub spot_file: PathBuf,
     /// The view is about to be sent anyway.
     is_publishing: AtomicBool,
+    /// The menu is open at the pointer.
+    has_menu: AtomicBool,
 }
 
 pub struct Inner {
@@ -67,8 +69,8 @@ pub struct Inner {
     pub sides: Sides,
     /// From a press on the pet until it is released. The window then takes the mouse.
     pub held: bool,
-    /// A drag runs, and where the window was when it began.
-    pub dragging: Option<Point>,
+    /// The drag that runs.
+    pub dragging: Option<Drag>,
     pub hovering: bool,
     /// What the window was last told about letting the mouse through.
     pub ignoring: Option<bool>,
@@ -76,7 +78,7 @@ pub struct Inner {
     pub hidden: bool,
     /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
     pub switch: Switch,
-    /// The user started the app, and is told if the pet is off.
+    /// The user opened the app, and is told if the pet is off once a stream says so.
     asks_if_off: bool,
     /// The question about it is open.
     is_asking: bool,
@@ -133,6 +135,7 @@ impl Shared {
             settings_file,
             spot_file,
             is_publishing: AtomicBool::new(false),
+            has_menu: AtomicBool::new(false),
         }
     }
 
@@ -263,7 +266,7 @@ fn publish_now(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     // First, so that a change from now on is sent again.
     shared.is_publishing.store(false, Ordering::Release);
-    let (pictures, view, name, begins, asks) = {
+    let (pictures, view, name, begins) = {
         let mut inner = shared.lock();
         let unsent = std::mem::take(&mut inner.unsent);
         let pictures: Vec<_> = unsent
@@ -287,9 +290,8 @@ fn publish_now(app: &AppHandle) {
         let has_something = inner.stream.is_live() || inner.stream.is_stale();
         let begins = has_something && !inner.has_begun;
         inner.has_begun |= has_something;
-        let asks = begins && inner.asks_if_off && !inner.switch.is_on();
         let name = name.filter(|_| is_new_name);
-        (pictures, view(&inner), name, begins, asks)
+        (pictures, view(&inner), name, begins)
     };
     for picture in pictures {
         let _ = app.emit_to(PET, "picture", picture);
@@ -300,9 +302,6 @@ fn publish_now(app: &AppHandle) {
     }
     if begins {
         desk::settle(app);
-    }
-    if asks {
-        ask_to_turn_on(app);
     }
 }
 
@@ -330,11 +329,11 @@ fn layout(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>, layout: Layout)
 /// A press on the pet, or its release.
 #[tauri::command]
 fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>, held: bool) {
-    // The start of a drag takes the mouse from the page, which can look like a release to it.
+    // Another button, or the window losing the focus, is no release.
     if !held && desk::is_button_held(&window) == Some(true) {
         return;
     }
-    let dragged_from = {
+    let drag = {
         let mut inner = shared.lock();
         inner.held = held;
         if held {
@@ -345,16 +344,16 @@ fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shar
     if held {
         let _ = window.set_ignore_cursor_events(false);
     }
-    if let Some(start) = dragged_from {
-        desk::drop_pet(&app, start);
+    if let Some(drag) = drag {
+        desk::drop_pet(&app, drag);
     }
 }
 
-/// The page is about to start a drag. `pointer` notices its end, because the page may not hear the release.
+/// The mouse moved with the button held on the pet. From now on `pointer` moves the window along, until the release.
 #[tauri::command]
 fn dragging(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>) {
-    let start = desk::position(&window);
-    shared.lock().dragging = start;
+    let drag = desk::grab(&app, &window);
+    shared.lock().dragging = drag;
     publish(&app);
 }
 
@@ -415,7 +414,7 @@ pub fn say(app: &AppHandle, text: &str) {
 }
 
 /// Tells the user something that they have to see also while the pet is not there.
-fn tell(app: &AppHandle, text: &str) {
+pub fn tell(app: &AppHandle, text: &str) {
     let is_visible = app
         .get_webview_window(PET)
         .is_some_and(|window| window.is_visible().unwrap_or(false));
@@ -458,13 +457,28 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
     } else {
         desk::settle(app);
     }
-    let switch = app.state::<Arc<Shared>>().lock().switch;
+    let (switch, asks) = {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        let is_known = inner.switch.is_known();
+        let asks = is_known && std::mem::take(&mut inner.asks_if_off) && !inner.switch.is_on();
+        (inner.switch, asks)
+    };
     tray::show_switch(app, switch);
+    if asks {
+        ask_to_turn_on(app);
+    }
 }
 
 /// The user opened the app while it runs: shows the pet, or says why it does not show.
 fn opened(app: &AppHandle) {
-    let is_on = app.state::<Arc<Shared>>().lock().switch.is_on();
+    let is_on = {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        // Nothing has said so yet. If the pet turns out to be off, the question comes then.
+        inner.asks_if_off |= !inner.switch.is_known();
+        inner.switch.is_on()
+    };
     if is_on {
         set_hidden(app, false);
     } else {
@@ -497,8 +511,17 @@ fn ask_to_turn_on(app: &AppHandle) {
 
 /// The menu at the pointer, the same as that of the menu bar.
 #[tauri::command]
-fn menu(window: WebviewWindow, menus: tauri::State<'_, tray::Menus>) {
-    let _ = window.popup_menu(&menus.menu);
+fn menu(
+    window: WebviewWindow,
+    shared: tauri::State<'_, Arc<Shared>>,
+    menus: tauri::State<'_, tray::Menus>,
+) {
+    // This returns once the menu is closed. A second one meanwhile would end the app: `muda` borrows the menu for as
+    // long as it is open.
+    if !shared.has_menu.swap(true, Ordering::AcqRel) {
+        let _ = window.popup_menu(&menus.menu);
+        shared.has_menu.store(false, Ordering::Release);
+    }
 }
 
 /// Hides the pet for an hour, or shows it again. `buddy frames` keeps running, so that the state is fresh when it
@@ -594,7 +617,11 @@ pub fn run() {
     app.run(|app, event| match event {
         // The user opened the app while it runs. macOS then starts no second one.
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => opened(app),
+        RunEvent::Reopen { .. } => {
+            // Not at once, since tao may still hold its own lock while it tells this.
+            let app = app.clone();
+            thread::spawn(move || on_main(&app, opened));
+        }
         // `buddy frames` ends by itself when its parent is gone, but not on every system.
         RunEvent::Exit => app.state::<Arc<Shared>>().stop_child(),
         _ => {}

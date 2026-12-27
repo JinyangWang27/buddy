@@ -70,6 +70,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         }
         inner.settings.clone()
     };
+    on_main(app, tray::show_size);
     let home = env::home_dir();
     let path = env::var_os("PATH");
     let found = find_buddy(settings.buddy.as_deref(), path.as_deref(), home.as_deref());

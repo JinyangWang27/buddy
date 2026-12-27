@@ -37,6 +37,11 @@ impl Switch {
         self.on.unwrap_or(true)
     }
 
+    /// Whether anything has said so yet.
+    pub fn is_known(self) -> bool {
+        self.on.is_some()
+    }
+
     /// Whether there is a switch to change.
     pub fn is_there(self) -> bool {
         !self.is_missing
@@ -93,9 +98,9 @@ mod tests {
         // Nothing said yet, and a stream that does not know.
         assert!(switch.is_on());
         assert!(!switch.hear(News::Unknown));
-        assert!(switch.is_on());
+        assert!(switch.is_on() && !switch.is_known());
         assert!(!switch.hear(News::Set(false)));
-        assert!(!switch.is_on());
+        assert!(!switch.is_on() && switch.is_known());
         // The next stream does not know: still off.
         assert!(!switch.hear(News::Unknown));
         assert!(!switch.is_on() && switch.is_there());

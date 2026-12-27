@@ -107,7 +107,7 @@ body {
   opacity: 0.55;
 }
 
-#pet.bounce {
+#canvas.bounce {
   animation: bounce 0.5s ease-out;
 }
 

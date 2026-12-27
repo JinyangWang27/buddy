@@ -57,10 +57,13 @@ jobs:
         env:
           BUDDY_BIN: ${{ github.workspace }}/target/debug/buddy
         run: cargo test -p buddy-desktop-core --locked --no-fail-fast
+      # As in desktop/README.md, but without optimization.
       - name: Build the app
         if: matrix.os == 'macos-latest'
-        working-directory: desktop
-        run: cargo build -p buddy-desktop --locked
+        working-directory: desktop/src-tauri
+        run: |
+          npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
+          codesign --verify --verbose ../target/debug/bundle/macos/Buddy.app
       - name: Type-check the page
         if: matrix.os == 'macos-latest'
         working-directory: desktop

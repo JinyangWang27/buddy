@@ -7,7 +7,7 @@ A small transparent window above all other windows, with the same pet as in Clau
 ## What it needs
 
 - `buddy` with `buddy open --raise` and `data_directory` in `buddy status --json`. With an older one the pet still runs, but the terminal may stay behind the app you look at after a click, and the menu does not show the data directory.
-- Rust, and for an app that you open from the Finder, the Tauri CLI: `cargo install tauri-cli --version "^2" --locked`.
+- Rust, and for an app that you open from the Finder, Node.js, whose `npx` fetches the Tauri CLI. Without Node.js, `cargo install tauri-cli --version "^2" --locked` builds it, and `cargo tauri` takes the place of `npx --yes @tauri-apps/cli@2`.
 
 ## Build and run
 
@@ -21,7 +21,7 @@ That starts it from your terminal, with your shell's `PATH` and variables. To tr
 
 ```sh
 cd src-tauri
-cargo tauri build --bundles app
+npx --yes @tauri-apps/cli@2 build --bundles app
 open ../target/release/bundle/macos/Buddy.app
 ```
 
@@ -76,7 +76,7 @@ None of this has been tried on a Mac yet. The window and the menu were only run 
 2. The same in cmux with Automation mode on and off, and in tmux inside Rex.
 3. Started from the Finder with `BUDDY_HOME` set only in `.zshrc`: the menu shows the right data directory after `Read BUDDY_HOME from your shell`.
 4. No colored background around the pet. A click on a transparent part goes to the window behind, also right after the cursor moved in fast.
-5. Whether a drag starts at all, also after a moment of holding still, and whether the pet then stays where it was dropped, after pointing at it and after a restart.
+5. Whether a drag starts at all and follows the cursor closely, also after a moment of holding still, and whether the pet then stays where it was dropped, after pointing at it and after a restart.
 6. With a second screen, best with another scale than the first: dragging from one to the other, pointing at the pet and clicking it on both, and unplugging the one it stands on.
 7. At each edge of the screen, the bubble opens on the side with room. Whether the pet jumps for a moment while a bubble opens or closes.
 8. Whether a click takes the keyboard focus from the app in front. Type in that app before and after a click for which nobody waits.

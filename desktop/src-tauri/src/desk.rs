@@ -88,6 +88,43 @@ pub fn position(window: &WebviewWindow) -> Option<Point> {
     Some(points((at.x.into(), at.y.into()), scale))
 }
 
+/// A drag that runs.
+#[derive(Clone, Copy, Debug)]
+pub struct Drag {
+    /// Where the window was when it began.
+    start: Point,
+    /// Where the cursor holds the window, from its top left.
+    grip: Point,
+}
+
+/// The cursor in points. The lock is taken for a moment.
+pub fn cursor(app: &AppHandle) -> Option<Point> {
+    let at = app.cursor_position().ok()?;
+    let scale = app.state::<Arc<Shared>>().lock().screens.main_scale;
+    Some(points((at.x, at.y), scale))
+}
+
+/// Begins a drag. The app moves the window itself: the system's way needs the event of the press, which is over once
+/// the page has told that the mouse moves.
+pub fn grab(app: &AppHandle, window: &WebviewWindow) -> Option<Drag> {
+    let (cursor, start) = (cursor(app)?, position(window)?);
+    Some(Drag {
+        start,
+        grip: (cursor.0 - start.0, cursor.1 - start.1),
+    })
+}
+
+/// Moves the window along with the cursor.
+pub fn drag_along(window: &WebviewWindow, drag: Drag, cursor: Point) {
+    let at = (
+        (cursor.0 - drag.grip.0).round(),
+        (cursor.1 - drag.grip.1).round(),
+    );
+    if position(window) != Some(at) {
+        let _ = window.set_position(LogicalPosition::new(at.0, at.1));
+    }
+}
+
 /// The size of the pet as it is drawn, or as it will be before the page has drawn it.
 fn pet_size(inner: &Inner) -> Point {
     let height = f64::from(inner.settings.size.height());
@@ -149,15 +186,15 @@ pub fn settle(app: &AppHandle) {
     }
 }
 
-/// The end of a drag that began with the window at `start`. The pet stands where it was dropped from now on.
-pub fn drop_pet(app: &AppHandle, start: Point) {
+/// The end of a drag. The pet stands where it was dropped from now on.
+pub fn drop_pet(app: &AppHandle, drag: Drag) {
     let Some(window) = app.get_webview_window(PET) else {
         return;
     };
     let shared = app.state::<Arc<Shared>>();
     // A drag that moved nothing is none, and leaves the spot of a screen that is gone as it is.
     if let Some(at) = position(&window)
-        && at != start
+        && at != drag.start
     {
         let screens = read_screens(&window);
         let spot = {
