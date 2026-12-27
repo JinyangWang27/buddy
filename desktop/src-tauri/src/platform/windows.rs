@@ -19,9 +19,9 @@ pub const SHARES_PIXELS: bool = true;
 
 /// A click never takes the keyboard from the app in front, and the pet is not among the windows of the taskbar and of
 /// Alt+Tab.
-pub fn prepare(app: &mut App) {
+pub fn prepare(app: &mut App) -> Result<bool, String> {
     let Some(window) = app.get_webview_window(PET) else {
-        return;
+        return Ok(false);
     };
     if let Some(handle) = handle(&window) {
         // SAFETY: the handle is that of a window of this app, on the thread that made it, and `keep_style` stays.
@@ -29,6 +29,7 @@ pub fn prepare(app: &mut App) {
     }
     // Also has the style set anew, through `keep_style`.
     let _ = window.set_focusable(false);
+    Ok(false)
 }
 
 /// tao asks for a button in the taskbar with each style it sets, and it sets one whenever the mouse is let through or

@@ -2,7 +2,7 @@
 
 A small transparent window above all other windows, with the same pet as in Claude Code and `buddy watch`. It waves when a session waits for you, and a click opens the most urgent bottle and jumps to its session, like Enter in `buddy watch`. Why it is built this way is in [decision 020](../docs/decisions/020-the-pet-on-the-desktop.md).
 
-**Not released.** It is for macOS, and [on trial on Windows](#on-windows). There is no signed app yet. You build it yourself.
+**Not released.** It runs on macOS, on Linux in [Hyprland](#on-linux), and [on trial on Windows](#on-windows). There is no signed app yet. You build it yourself.
 
 ## What it needs
 
@@ -25,6 +25,8 @@ npx --yes @tauri-apps/cli@2 build --bundles app
 open ../target/release/bundle/macos/Buddy.app
 ```
 
+On Linux, see [below](#on-linux).
+
 The app is signed for this Mac only. It has no icon in the Dock: its menu is in the menu bar, and a right click on the pet opens the same menu.
 
 ## What it does
@@ -32,7 +34,7 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | Action | What happens |
 | --- | --- |
 | A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. No sound and no notification. |
-| Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, and `some logs unread` if part of the logs cannot be read. |
+| Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
 | Drag | Moves the pet. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
 | Menu | The name, which pet is drawn and why, the data directory, the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
@@ -49,9 +51,38 @@ If `buddy frames` ends, or sends something the app cannot read, the pet turns gr
 
 `buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. `Hide for an hour` is the app's own and leaves the switch alone. With a `buddy` from before `buddy desktop`, the item is gray and the pet always shows.
 
+## On Linux
+
+It needs a Wayland compositor with the protocol `wlr-layer-shell`, by which bars and launchers float above windows. It was tried in [Hyprland](../docs/tried-live.md#the-pet-on-the-desktop). Others have the protocol too, such as Sway and KDE Plasma, and were not tried. **On GNOME and on X11, the app says that it cannot float there and ends.** `buddy watch` shows the same pet in any terminal.
+
+On Arch Linux and Omarchy, this installs what building and running it takes, besides Rust 1.97 or later:
+
+```sh
+sudo pacman -S --needed base-devel webkit2gtk-4.1 gtk-layer-shell libayatana-appindicator xdg-utils
+```
+
+On Ubuntu 24.04 or later, the packages are `build-essential`, `pkg-config`, `libwebkit2gtk-4.1-dev`, `libgtk-layer-shell-dev` and `libayatana-appindicator3-1`.
+
+From this folder:
+
+```sh
+cargo build --release -p buddy-desktop
+target/release/buddy-desktop
+```
+
+Start it from a terminal inside Hyprland, or from Hyprland's configuration. Everything in the table above holds here too, with these differences:
+
+- **The menu** opens with a right click on the pet. It is also in the tray, if your bar has one. Hyprland itself has none. If the pet is hidden, start the app again to get it back. While the menu is open, the pet stands still.
+- **The main screen** is the first one that the compositor names, because Wayland knows no main one. The pet stands there until you drag it, and while its own screen is gone. Room for your bar is not left free.
+- **A click never takes the keyboard** from the window you type in.
+- **On an empty workspace, a drag reaches only about 200 points to the side at a time.** With no window there, Hyprland ends it at the edge of the pet's own surface. The pet stays where it got to, so drag it again.
+- **The pet shows above a window in full screen.** Hyprland cannot pass such a window straight to the screen while the pet is on that monitor, which matters for games. `Hide for an hour` helps.
+- **`Open at login`** writes `~/.config/autostart/Buddy.desktop`. Hyprland alone does not read that folder. If your session does not either, start the app with `--at-login` from Hyprland's configuration.
+- **The jump** works for tmux as on macOS, and for [Ghostty 1.4 or later in Hyprland](../docs/agent-integration.md#ghostty-on-hyprland). Rex and cmux were only tried on macOS. In any other terminal, the pet shows the text of the bottle.
+
 ## Settings
 
-`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. If the file cannot be read, the pet says so and never replaces it: what you change in the menu then lasts only until you quit. Where the pet stands is in `position.json` beside it. Nothing in them goes into Buddy's data directory or syncs.
+`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`, and on Linux `~/.config/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. If the file cannot be read, the pet says so and never replaces it: what you change in the menu then lasts only until you quit. Where the pet stands is in `position.json` beside it. Nothing in them goes into Buddy's data directory or syncs.
 
 | Field | Meaning |
 | --- | --- |
@@ -101,7 +132,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 
 ## To try on a Mac
 
-None of this has been tried on a Mac yet. The window and the menu were only run on Linux under Xvfb, with one screen. The rules for several screens and scales are tested without a window.
+A first trial with Rex is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 worked. The rest is still to be tried.
 
 1. In Chrome, with Rex behind it and Remote Control on: a session that starts to wait makes the pet wave within about half a second. A click brings Rex to the front with the right session, and the bottle is gone in `buddy watch` and in the mod.
 2. The same in cmux with Automation mode on and off, and in tmux inside Rex.
@@ -115,6 +146,15 @@ None of this has been tried on a Mac yet. The window and the menu were only run 
 10. After `kill` of `buddy frames`, the pet turns gray and comes back. After quitting, no `buddy frames` is left.
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 
+## To try on Linux
+
+In Hyprland on a real machine, since so far it only ran in a virtual one without a graphics card:
+
+1. Whether a drag follows the cursor closely, also from one monitor to another with a different scale.
+2. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.
+3. Whether your bar shows the icon, and whether its menu works there.
+4. Suspend and resume, and closing the lid with a second monitor.
+
 Results go into [Tried live](../docs/tried-live.md).
 
 ## Checks
@@ -122,11 +162,11 @@ Results go into [Tried live](../docs/tried-live.md).
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-BUDDY_BIN=../target/debug/buddy cargo test -p buddy-desktop-core --locked
+BUDDY_BIN="$PWD/../target/debug/buddy" cargo test -p buddy-desktop-core --locked
 npx -p typescript tsc -p .
 ```
 
-`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, the first three on Windows, and those without the window on Linux.
+`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows.
 
 On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the desktop. It moves the mouse and covers the screen for half a minute, so it runs only if `BUDDY_PET` names a pet that was built with `--release`. It has a data directory and settings of its own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
 
@@ -134,4 +174,4 @@ On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the d
 cargo test -p buddy-desktop --test windows --locked
 ```
 
-What differs between the systems is in `src-tauri/src/platform/`, one file for each.
+What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.

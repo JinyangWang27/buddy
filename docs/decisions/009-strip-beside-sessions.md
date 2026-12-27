@@ -54,6 +54,6 @@ cmux differs in four ways:
 The strip was made for agents that cannot draw a pet. The [pet on the desktop](020-the-pet-on-the-desktop.md) shows the sessions of all agents at once, in any terminal, and takes no rows from them. So the owner decided on 2026-12-27 that the strip will go:
 
 - **It works as before until then, and gets no new features.** `buddy strip on`, `buddy strip status` and the help say that it is deprecated. Hooks and the strip itself do not: a hook has nobody to tell, and a strip has no room for it.
-- **It is removed once the desktop pet can be downloaded and installed.** For now, that one has to be built from source and runs only on macOS. No version or date is set, and whether a release for macOS alone is enough is open: Rex also runs on Linux.
+- **It is removed once the desktop pet can be downloaded and installed.** For now, that one has to be built from source and runs on macOS, in Hyprland on Linux, and on trial on Windows. No version or date is set, and whether a release for macOS alone is enough is open: Rex also runs on Linux.
 
 What is lost then is a pet that opens by itself beside a session in Rex and cmux without another app. `buddy watch` in a pane of one's own stays.

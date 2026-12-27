@@ -1,18 +1,10 @@
+//! For a system on which each screen has points of its own: the window is moved and sized in those.
+
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::place::{self, Point};
-use gtk::prelude::*;
-use tauri::{App, LogicalPosition, LogicalSize, WebviewWindow};
+use tauri::{LogicalPosition, LogicalSize, WebviewWindow};
 
 use crate::desk::Screens;
-
-pub fn prepare(_app: &mut App) {}
-
-pub fn is_button_held(window: &WebviewWindow) -> Option<bool> {
-    let window = window.gtk_window().ok()?.window()?;
-    let pointer = window.display().default_seat()?.pointer()?;
-    let (_, _, _, held) = window.device_position(&pointer);
-    Some(held.contains(gtk::gdk::ModifierType::BUTTON1_MASK))
-}
 
 pub const SHARES_PIXELS: bool = false;
 
