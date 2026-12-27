@@ -332,9 +332,10 @@ Then `buddy open` or `buddy watch` restores the window if it is minimized, shows
 | --- | --- |
 | `--from=ID` | The Claude Code session it is called from. Its own finished bottle is left out, as in [the stream](#the-stream), and one that waits opens without a jump. With every bottle opened, the sessions that wait after it come first. |
 | `--after=ID` | The `id` of the last answer. With every bottle opened, the next session that waits follows. While there are bottles, it changes nothing. |
+| `--id=ID` | The session or bottle with this `id` of [`sessions`](#the-stream) instead of the most urgent. If its session has gone on, also if it waits for something else now, or the finished bottle was opened meanwhile, the answer is `nothing`, and no other one is opened in its place. Not together with `--after`. |
 | `--raise` | After the jump, also bring the terminal's app to the front. For a program outside the terminal, such as a desktop pet, behind whose window the terminal would stay. See [below](#bring-the-terminal-to-the-front). |
 
-Both take a UUID and nothing else. They are only compared with what the logs hold.
+The first three take a UUID and nothing else. They are only compared with what the logs hold.
 
 | Field | Meaning |
 | --- | --- |
@@ -427,7 +428,7 @@ For a Codex session in the shared server, the workspace is the `CMUX_WORKSPACE_I
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
@@ -445,13 +446,15 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
 | | `napping` | `true` while the Buddy [naps](domain-model.md#napping), which its pictures show too. Otherwise left out. |
 | `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device, or `null` at the start if nobody can know. Only a desktop pet needs it. |
+| `sessions` | `sessions` | Every session to go to, for a list to choose from, at most 20: those that wait, also after their bottles were opened, with the longest wait first, and then those with an unopened finished bottle, the latest first. With `--from`, without the finished bottle of that session. Only a desktop pet needs it. |
+| | `rest` | How many there are besides |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 
-The first `level` and `desktop`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
+The first `level`, `desktop` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
 
-Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest.
+Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 

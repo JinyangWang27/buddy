@@ -10,9 +10,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::{self, DRAGGING, FAR};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
-use crate::app::{PET, Shared, on_main};
+use crate::app::{self, PET, Shared, on_main};
 use crate::{desk, platform};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
@@ -112,7 +112,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
         let _ = window.set_ignore_cursor_events(through);
     }
     if let Some(hover) = hover {
-        let _ = app.emit_to(PET, "hover", hover);
+        app::hover(app, hover);
     }
     Some(wait)
 }

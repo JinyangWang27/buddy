@@ -283,6 +283,38 @@ The single quotes matter. With double quotes, the line is worked out once and ne
 
 By [its documentation](https://code.claude.com/docs/en/statusline), Claude Code runs the command at events of its own session, and these can stop while that session is idle, which is just when others may wait. So the entry needs `refreshInterval`, in seconds and at least 1. The line stays blank in a folder that is not trusted, after an exit code other than 0 and without output. If you have a status line already, this entry takes its place.
 
+### The limits of Claude Code
+
+Claude Code tells the command of its status line how much of the 5-hour and the weekly limit is used up. `buddy usage --tee` in front of that command notes it, and the menu of the [desktop pet](../desktop/README.md) shows it. [Decision 024](decisions/024-the-limits-of-claude-code.md) explains the design. **Your status line stays as it is**, because everything is passed on, as long as Claude Code finds a `buddy` that has `buddy usage`. Without one, the command behind it gets no input. So take `buddy usage --tee | ` out again before you remove Buddy. With `buddy line` it is:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "buddy usage --tee | buddy line",
+    "refreshInterval": 5
+  }
+}
+```
+
+If you have another one, put `buddy usage --tee | ` in front of its command, as in `buddy usage --tee | ~/.claude/statusline.sh`. A command that is more than one goes into parentheses.
+
+`buddy usage` prints what is known:
+
+```text
+Claude usage: 5 hours 24% · week 41% · 3m ago
+```
+
+- **The end says how old the numbers are.** They come with each answer that Claude Code gets on this device. What you use elsewhere meanwhile, on another device or in the Claude app, shows with the next answer here.
+- A limit that has reset since is left out until the next answer. If nothing is known, `buddy usage` says so, and the menu has no such line.
+- By [its documentation](https://code.claude.com/docs/en/statusline), Claude Code tells the limits only with a Claude subscription, and only after the first answer of a session.
+- Nothing is asked over the network, and no token or file of Claude Code is read. `usage.json` in the [data directory](architecture.md#data-directory) holds the numbers. It does not sync.
+- If the note fails, for example because the data directory cannot be written, the status line still gets everything. The reason is on stderr. The status line waits for the note, which takes a few milliseconds, or longer if the data directory is on a slow disk.
+- With two accounts at the same time, the line shows whichever got an answer last.
+- On Windows, the command is made for Git Bash, which Claude Code uses there if it is installed. Without it, Claude Code takes PowerShell, whose pipe can change letters outside ASCII. That is not tried.
+
+Not tried yet in a real Claude Code.
+
 ### In tmux
 
 Not tried yet. In `~/.tmux.conf`:
@@ -431,7 +463,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 
 #### One look for every view
 
-`buddy look` chooses once for every view on this device: `buddy watch`, the strip and the mod. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
+`buddy look` chooses once for every view on this device: `buddy watch`, the strip, the mod and the [desktop pet](../desktop/README.md#change-the-pet), whose menu runs it too. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
 
 | Command | What the views draw |
 | --- | --- |

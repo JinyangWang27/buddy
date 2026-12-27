@@ -35,6 +35,8 @@ const LONGEST_SESSION: usize = 256;
 const LONGEST_NAME_FILE: u64 = 256;
 /// Longest file with the look of this device in bytes. The ID of a pet has at most 64.
 const LONGEST_LOOK: u64 = 1024;
+/// The same for that with the limits of Claude Code.
+const LONGEST_USAGE: u64 = 64 * 1024;
 
 /// How long an event waits for its log. A hook must not hang because another process does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
@@ -809,6 +811,22 @@ impl Store {
         remove_if_any(fs::remove_file(&file))?;
         // Behind a dead link, it may still be there.
         dead_link(&file).map_or(Ok(()), Err)
+    }
+
+    fn usage_file(&self) -> PathBuf {
+        self.home.join("usage.json")
+    }
+
+    /// What `set_usage` kept, if anything.
+    pub fn usage(&self) -> io::Result<Option<Vec<u8>>> {
+        read_plain_if_any(&self.usage_file(), LONGEST_USAGE)
+    }
+
+    /// Remembers what Claude Code said about its limits. It stays outside `events/`.
+    pub fn set_usage(&self, usage: &[u8]) -> io::Result<()> {
+        self.prepare_home()?;
+        let draft = self.home.join(format!("usage.json.{}", Uuid::new_v4()));
+        replace_file(&self.usage_file(), &draft, usage, &Access::Private, false)
     }
 
     fn strips_file(&self) -> PathBuf {

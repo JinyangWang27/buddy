@@ -301,6 +301,8 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
    buddy disconnect copilot
    ```
 
+   If you put `buddy line` or `buddy usage` into the status line of Claude Code, take it out of `statusLine` in its `settings.json` yourself. Without the program, `buddy usage --tee | ` leaves the command behind it without input.
+
 2. Close the strips and stop syncing:
 
    ```sh

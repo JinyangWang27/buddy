@@ -155,6 +155,28 @@ impl Opener {
         };
     }
 
+    /// Opens the session that the user chose from a list, and never another one if it is gone. Only a `buddy` that
+    /// knows `--id` gives a list.
+    pub fn open_this(
+        &mut self,
+        id: &str,
+        buddy: &Path,
+        env: &[(OsString, OsString)],
+    ) -> io::Result<Outcome> {
+        let mut command = Command::new(buddy);
+        command
+            .args(["open", "--raise", &format!("--id={id}")])
+            .envs(env.iter().cloned());
+        let answer = self.take(&process::run(command, PATIENCE)?)?;
+        Ok(match answer {
+            // It may also wait for something else now, which is another event.
+            Answer::Nothing { .. } => {
+                Outcome::note("That session has gone on. Open the menu again")
+            }
+            answer => outcome(&answer),
+        })
+    }
+
     /// Runs `buddy open` once. A `buddy` that does not know `--raise` is asked again without it, which only means
     /// that the terminal may stay behind.
     pub fn open(&mut self, buddy: &Path, env: &[(OsString, OsString)]) -> io::Result<Answer> {
@@ -169,6 +191,11 @@ impl Opener {
         if is_usage_error(&finished) {
             finished = run(false)?;
         }
+        self.take(&finished)
+    }
+
+    /// Reads the answer and remembers it.
+    fn take(&mut self, finished: &Finished) -> io::Result<Answer> {
         let answer = parse(&finished.stdout).ok_or_else(|| {
             let code = finished
                 .code
@@ -303,6 +330,34 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(calls).unwrap(),
             "open --raise\nopen\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_chosen_session_that_is_gone_opens_no_other() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let buddy = dir.path().join("buddy");
+        let script = r#"#!/bin/sh
+case "$*" in
+"open --raise --id=here") echo '{"v":1,"type":"waiting","id":"here","lines":["web"],"jump":"done","terminal":"rex"}' ;;
+"open --raise --id=gone") echo '{"v":1,"type":"nothing","working":2}' ;;
+*) exit 2 ;;
+esac
+"#;
+        std::fs::write(&buddy, script).unwrap();
+        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut opener = Opener::default();
+        let outcome = opener.open_this("here", &buddy, &[]).unwrap();
+        assert_eq!((outcome.lines, outcome.note), (vec!["web".into()], None));
+        // A click on the pet then moves on from there.
+        let args = opener.args(Instant::now(), true);
+        assert_eq!(args, ["open", "--raise", "--after=here"]);
+        let outcome = opener.open_this("gone", &buddy, &[]).unwrap();
+        assert_eq!(
+            outcome.note.as_deref(),
+            Some("That session has gone on. Open the menu again")
         );
     }
 }

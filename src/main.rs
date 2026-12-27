@@ -48,6 +48,7 @@ mod strip;
 mod sync;
 mod test_failures;
 mod transport;
+mod usage;
 mod watch;
 mod witness;
 
@@ -100,6 +101,9 @@ enum Command {
         /// The `id` of the last answer. Without bottles, the next session that waits follows.
         #[arg(long, value_name = "ID", value_parser = id)]
         after: Option<String>,
+        /// This one instead of the most urgent, by the `id` that `buddy frames` gives it. Opens nothing if it is gone.
+        #[arg(long, value_name = "ID", value_parser = id, conflicts_with = "after")]
+        id: Option<String>,
         /// After the jump, bring the terminal's app to the front, for a program outside the terminal such as a
         /// desktop pet. On macOS only for Rex and cmux, and only if the app runs. On Windows, a jump brings the
         /// window anyway, and with this the answer says whether it came.
@@ -148,6 +152,13 @@ enum Command {
     /// Print how many sessions wait for you, have finished and work, in one line for a status line. Fails if
     /// the folder of the event logs cannot be read.
     Line,
+    /// Print how much of its 5-hour and weekly limit Claude Code has used, as far as it told its status line.
+    Usage {
+        /// For the status line of Claude Code, in front of its command, as in `buddy usage --tee | buddy line`. Notes
+        /// the limits in what Claude Code sends and passes everything on.
+        #[arg(long)]
+        tee: bool,
+    },
     /// Run a skill on what comes in through a pipe, or a recipe that was learned here. Exits with 1 if the answer is
     /// bad news, such as a failed test, with 2 if there is no answer that can be trusted, and with 3 or more if the
     /// recipe did not run to its end.
@@ -389,9 +400,12 @@ fn main() {
             );
         }
         // These two tell by themselves what went wrong.
-        Command::Open { from, after, raise } => {
-            open::run(from.as_deref(), after.as_deref(), raise);
-        }
+        Command::Open {
+            from,
+            after,
+            id,
+            raise,
+        } => open::run(from.as_deref(), after.as_deref(), id.as_deref(), raise),
         Command::Hook { args } => hook::run(args.first().map(String::as_str)),
         #[cfg(windows)]
         Command::FindConsole { process, born, tab } => console::find(process, born, tab),
@@ -405,6 +419,8 @@ fn main() {
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),
+        Command::Usage { tee: true } => finish("usage", usage::tee()),
+        Command::Usage { tee: false } => finish("usage", usage::show()),
         Command::Run { skill, json } => run(&skill, json),
         Command::Skills => finish("skills", recipes::list()),
         Command::Learn { name } => finish("learn", recipes::learn(&name)),

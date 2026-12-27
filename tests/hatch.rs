@@ -107,6 +107,8 @@ fn a_hatched_buddy_is_the_same_in_another_process() {
             "hatched_at": buddy["hatched_at"], "hatched_on": "studio",
         },
         "level": 1, "xp": 0,
+        // What is in it has a test in `look.rs`.
+        "looks": answer["looks"],
         "data_directory": home.to_str().unwrap(),
     });
     assert_eq!(answer, expected);
@@ -502,10 +504,11 @@ fn logs_without_a_hatch_have_a_level_but_no_buddy() {
     let missing = old.path().join("missing");
     for (home, xp) in [(old.path(), 10), (&missing, 0)] {
         let before = files(old.path());
+        let answer = status(home);
         assert_eq!(
-            status(home),
+            answer,
             json!({
-                "v": 1, "buddy": null, "level": 1, "xp": xp,
+                "v": 1, "buddy": null, "level": 1, "xp": xp, "looks": answer["looks"],
                 "data_directory": home.to_str().unwrap(),
             })
         );

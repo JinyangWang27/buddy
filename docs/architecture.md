@@ -68,6 +68,7 @@ flowchart LR
 | application | `open` | Open the next bottle and find its pane, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
 | application | `line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
+| application | `usage` | The command `buddy usage`: note the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) that its status line gets, and say them in one line. |
 | domain | `recipe` | The definition of a [recipe](skills.md#recipes-in-the-terminal), what an approval holds and when it fits, how an argument is shown, and whether the reducer and the exit code agree. |
 | infrastructure | `repository` | Which git repository a folder belongs to, and whether that lists it. Reads files and starts nothing. |
 | infrastructure | `child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `git` and `run`. |
@@ -122,6 +123,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `sync.wanted` | Empty, there while something recorded here waits to be sent | Never |
 | `sync-background.lock` | Empty, held by the one process that syncs in the background | Never |
 | `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, the last reason, and how many events and lines of this device the other side was last seen to hold, with [checksums](sync.md#between-two-syncs) of what they say. Also a [mark of that copy](sync.md#a-copy-that-is-not-what-this-device-sent), for git the ID of the commit, and of one that may be on its way, and whether that one was to [replace what was there](sync.md#keep-the-log-of-this-device). If the log is held back, how many events differ, whose copy it is and a checksum of the log. The ID of the device that all this is about: if `device-id` holds another one, it does not count. The same goes for the address, of which it holds only a checksum without the login. | Never |
+| `usage.json` | The [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) as each of the 20 latest sessions told them last: the ID of the session, when, and for each limit how much is used and when it resets. Only with `buddy usage --tee` in the status line. A run that Claude Code ends at the wrong moment can leave a draft beside it, `usage.json.` and an ID, which can be deleted. | Never |
 | `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Buddy only reads it. | Never |
 
 **Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.
@@ -291,3 +293,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [021 — One look for all views of a device](decisions/021-one-look-per-device.md)
 - [022 — One file for each agent program](decisions/022-one-file-per-agent.md)
 - [023 — A mark in the title finds the tab of Windows Terminal](decisions/023-a-mark-in-the-title.md)
+- [024 — The limits of Claude Code, from its status line](decisions/024-the-limits-of-claude-code.md)

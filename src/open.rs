@@ -40,16 +40,9 @@ pub enum Place {
     },
 }
 
-/// Opens the most urgent bottle. Without one, finds the session to return to and records nothing.
-///
-/// `previous` is the event that was shown last, if the user has just seen it.
-pub fn open_next(
-    store: &Store,
-    state: &State,
-    now: u64,
-    previous: Option<&str>,
-) -> io::Result<Option<Opened>> {
-    let (event, is_new) = match state.next(now, previous) {
+/// Opens the bottle that `next` names. For a session that only waits, it records nothing.
+pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Opened>> {
+    let (event, is_new) = match next {
         Some(Next::Bottle(bottle)) => {
             let device = store.device()?;
             store.append(&Event {
@@ -109,7 +102,7 @@ struct Line {
 enum Answer {
     /// A bottle was opened.
     Opened(Shown),
-    /// No bottle was left, but this session still waits.
+    /// This session still waits after its bottle was opened. No bottle was left, or `--id` named it.
     Waiting(Shown),
     Nothing {
         working: usize,
@@ -147,8 +140,8 @@ enum Jump {
 }
 
 /// Does what Enter does in `buddy watch`, once, and writes one JSON object about it.
-pub fn run(from: Option<&str>, after: Option<&str>, raise: bool) {
-    let result = answer(from, after, raise).and_then(|answer| {
+pub fn run(from: Option<&str>, after: Option<&str>, id: Option<&str>, raise: bool) {
+    let result = answer(from, after, id, raise).and_then(|answer| {
         let mut line = serde_json::to_vec(&Line { v: VERSION, answer })?;
         line.push(b'\n');
         io::stdout().write_all(&line)
@@ -163,7 +156,12 @@ pub fn run(from: Option<&str>, after: Option<&str>, raise: bool) {
     }
 }
 
-fn answer(from: Option<&str>, after: Option<&str>, raise: bool) -> io::Result<Answer> {
+fn answer(
+    from: Option<&str>,
+    after: Option<&str>,
+    id: Option<&str>,
+    raise: bool,
+) -> io::Result<Answer> {
     // A signal gives up the jump, so that the terminal's command never outlives this one.
     let cancelled = cancelled_by_signals()?;
     let Some(store) = Store::from_env() else {
@@ -192,7 +190,12 @@ fn answer(from: Option<&str>, after: Option<&str>, raise: bool) -> io::Result<An
     // What was shown last may wait no longer, as a finished session's bottle. Then it says nothing.
     let after = after.filter(|id| waiting.iter().any(|event| event.id == *id));
     let previous = after.or(here.map(|event| event.id.as_str()));
-    let Some(opened) = open_next(&store, &state, now, previous)? else {
+    let next = match id {
+        // Never another one in its place, which the user did not choose.
+        Some(id) => state.chosen(now, id),
+        None => state.next(now, previous),
+    };
+    let Some(opened) = open(&store, next, now)? else {
         let working = state.working(now);
         return Ok(Answer::Nothing { working });
     };

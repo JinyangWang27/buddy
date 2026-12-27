@@ -312,6 +312,55 @@ fn a_state_lists_the_longest_wait_and_then_the_latest_finish() {
 }
 
 #[test]
+fn the_sessions_to_go_to_are_listed_also_after_a_wait_was_opened() {
+    let home = tempdir().unwrap();
+    let at = now();
+    for session in 0..25 {
+        let ago = session * 60_000;
+        record(
+            home.path(),
+            "own",
+            &format!("f{session}"),
+            "finished",
+            at - ago,
+        );
+    }
+    let id = "00000000-0000-4000-8000-0000000000e1";
+    let note = |id: &str, session: &str, kind: Value| {
+        let mut event = json!({
+            "v": 1, "id": id, "device": "own", "device_label": "own-label", "at": at,
+            "host": "claude", "session": session, "project": "web",
+        });
+        let fields = event.as_object_mut().unwrap();
+        fields.extend(kind.as_object().unwrap().clone());
+        let log = home.path().join("events/own.jsonl");
+        let mut log = OpenOptions::new().append(true).open(log).unwrap();
+        log.write_all(format!("{event}\n").as_bytes()).unwrap();
+    };
+    note(id, "n", json!({ "kind": "needs_you" }));
+    let stream = Stream::start(home.path(), &[]);
+    let list = stream.wait_for("the sessions", |m| m["type"] == "sessions");
+    assert_eq!(list["sessions"].as_array().unwrap().len(), 20);
+    assert_eq!(list["rest"], 6);
+    let first = "claude · web · own-label — waiting for you · just now";
+    assert_eq!(list["sessions"][0]["line"], first);
+    assert_eq!(list["sessions"][0]["id"], id);
+    // An ID of another shape than Buddy's own cannot be chosen.
+    assert_eq!(list["sessions"][1].get("id"), None);
+    // Its bottle is opened, and it still waits. The next one leaves the list with its bottle.
+    note("o1", "n", json!({ "kind": "opened", "bottle": id }));
+    note(
+        "o2",
+        "f0",
+        json!({ "kind": "opened", "bottle": "own-f0-finished" }),
+    );
+    let list = stream.wait_for("one less", |m| m["type"] == "sessions" && m["rest"] == 5);
+    assert_eq!(list["sessions"][0]["id"], id);
+    let second = "claude · web · own-label — finished · 1m ago";
+    assert_eq!(list["sessions"][1]["line"], second);
+}
+
+#[test]
 fn a_state_carries_the_two_hundred_most_urgent_bottles() {
     let home = tempdir().unwrap();
     let at = now();
@@ -358,7 +407,8 @@ fn the_level_is_sent_at_the_start_and_when_xp_changes_and_a_rise_once() {
     record(home, "own", "quick", "finished", now());
     record(home, "own", "ask", "needs_you", now());
     let next = stream.wait_for("news", |m| {
-        m["type"] != "frame" && m["bottles"][0]["urgent"] != false
+        // The list to choose from comes with each state, and says nothing about the level.
+        m["type"] != "frame" && m["type"] != "sessions" && m["bottles"][0]["urgent"] != false
     });
     assert_eq!(
         (&next["type"], &next["waiting"]),
@@ -432,6 +482,7 @@ fn the_hatched_buddy_gives_its_name_and_the_species_unless_one_was_asked_for() {
         assert_eq!(stream.next(), named(json!("Momo")));
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
+        assert_eq!(stream.next()["type"], "sessions");
         assert_eq!(stream.next()["type"], "state");
     }
 }
@@ -577,6 +628,7 @@ fn a_hatch_that_arrives_changes_a_running_stream() {
         assert_eq!(species_in(&stream.next()), species);
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
+        assert_eq!(stream.next()["type"], "sessions");
         assert_eq!(stream.next()["type"], "state");
     }
     let expect = |name: Value, species: &str| {
@@ -631,10 +683,12 @@ fn a_pet_of_the_users_own_stays_and_takes_the_name() {
     );
     hatch(home, "other", 5, "Momo", "ember");
     let stream = Stream::start(home, &["--pet=own-pet"]);
-    let types: Vec<Value> = (0..6).map(|_| stream.next()["type"].clone()).collect();
+    let types: Vec<Value> = (0..7).map(|_| stream.next()["type"].clone()).collect();
     assert_eq!(
         types,
-        ["picture", "show", "buddy", "level", "desktop", "state"]
+        [
+            "picture", "show", "buddy", "level", "desktop", "sessions", "state"
+        ]
     );
     // If it cannot be read, the hatched species stands in for it.
     let stream = Stream::start(home, &["--pet=nowhere"]);
@@ -838,7 +892,7 @@ fn only_changes_are_sent() {
     let (frames, others): (Vec<_>, Vec<_>) =
         messages.into_iter().partition(|m| m["type"] == "frame");
     let types: Vec<_> = others.iter().map(|m| &m["type"]).collect();
-    assert_eq!(types, ["level", "desktop", "state"]);
+    assert_eq!(types, ["level", "desktop", "sessions", "state"]);
     assert!((2..=most).contains(&frames.len()), "{}", frames.len());
     assert!(frames.windows(2).all(|f| f[0] != f[1]));
 }
@@ -1049,7 +1103,7 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
                             columns.push(column);
                         }
                     }
-                    "level" | "desktop" | "state" => {}
+                    "level" | "desktop" | "sessions" | "state" => {}
                     other => panic!("{name}: unexpected {other}"),
                 }
             }
@@ -1193,6 +1247,7 @@ fn a_pet_that_cannot_be_read_leaves_the_species_and_a_notice() {
         assert!(is_calm(&stream.next()), "{id}");
         assert_eq!(stream.next()["type"], "level", "{id}");
         assert_eq!(stream.next()["type"], "desktop", "{id}");
+        assert_eq!(stream.next()["type"], "sessions", "{id}");
         assert_eq!(stream.next()["type"], "state", "{id}");
     }
 }

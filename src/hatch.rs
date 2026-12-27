@@ -4,16 +4,19 @@
 use std::io::{self, Write};
 use std::ops::Not;
 
+use clap::ValueEnum;
 use serde::Serialize;
 
 use crate::choice::{Choice, DeviceLook, choose};
 use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
 use crate::identity::Buddy;
+use crate::pet::is_id;
 use crate::progression::Progress;
 use crate::species::Species;
 use crate::stdio::say;
 use crate::store::{self, Gap, Reader, Store};
 use crate::sync::{self, HeldBack, Kind as Held};
+use crate::usage;
 use crate::witness::{self, Finding, Rewrite};
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
@@ -251,6 +254,11 @@ struct Answer<'a> {
     /// What `buddy look` chose. Left out if that is nothing or cannot be read.
     #[serde(skip_serializing_if = "Option::is_none")]
     look: Option<DeviceLook>,
+    /// What `buddy look` can choose from, for a menu.
+    looks: Looks,
+    /// A line about the limits of Claude Code, from [`usage`]. Left out if nothing is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage: Option<String>,
     /// Left out if the data directory holds no pet of the user's own and none was chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_pet: Option<OwnPet<'a>>,
@@ -268,6 +276,15 @@ struct Answer<'a> {
     /// The data directory this answer comes from, as an absolute path. `null` if its path is no text. A program
     /// started elsewhere, such as from the Finder, may lack the `BUDDY_HOME` of the user's shell and read another one.
     data_directory: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Looks {
+    /// What the views draw now if they are not asked for anything else, also when nothing was chosen.
+    drawn: DeviceLook,
+    species: Vec<String>,
+    /// The IDs of the user's own pets. Whether each can be drawn shows when it is chosen.
+    pets: Vec<String>,
 }
 
 /// How this device's log and the copy in the sync repository disagree.
@@ -343,6 +360,19 @@ pub fn status(json: bool) -> io::Result<bool> {
         drawn: choice.own.as_ref().map(|(id, _)| id.as_str()),
         why_not: choice.why.as_deref(),
     };
+    let looks = Looks {
+        drawn: match &choice.own {
+            Some((id, _)) => DeviceLook::Pet { id: id.clone() },
+            None => DeviceLook::Species {
+                species: choice.species(buddy.as_ref().map(Buddy::drawn_as)),
+            },
+        },
+        species: Species::value_variants()
+            .iter()
+            .map(|species| species.key())
+            .collect(),
+        pets: store.pets().into_iter().filter(|id| is_id(id)).collect(),
+    };
     let buddy = buddy.map(|buddy| Identity {
         id: buddy.id,
         name: buddy.shown_name(),
@@ -356,6 +386,8 @@ pub fn status(json: bool) -> io::Result<bool> {
         level: progress.level,
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
+        looks,
+        usage: usage::known(&store, store::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),
         held_back: held_back.map(Into::into),
