@@ -790,6 +790,46 @@ fn a_subagent_of_copilot_counts_as_work_of_a_session_that_is_known_and_never_as_
     assert_eq!(sessions, 3);
 }
 
+/// A session that waits says nothing, while others can add any number of events.
+#[test]
+fn a_subagent_of_copilot_ends_the_waiting_however_much_others_did_meanwhile() {
+    let home = tempdir().unwrap();
+    let send = |mut payload: Value| {
+        payload["cwd"] = "/a/web".into();
+        let errors = hook(home.path(), &["copilot"], payload.to_string().as_bytes());
+        assert_eq!(errors, "");
+    };
+    let waits = json!({"hook_event_name": "Notification", "session_id": "session",
+        "notification_type": "permission_prompt"});
+    let goes_on = |parent: &str| {
+        json!({"hook_event_name": "PostToolUse", "session_id": "sub", "agent_id": "sub",
+            "parent_agent_id": parent})
+    };
+    send(waits);
+    // More than the end of the log that Buddy looks at first.
+    let device = fs::read_to_string(home.path().join("device-id")).unwrap();
+    let path = home.path().join(format!("events/{device}.jsonl"));
+    let line = fs::read_to_string(&path).unwrap();
+    let mut others = String::new();
+    for n in 0.. {
+        if others.len() > 200 * 1024 {
+            break;
+        }
+        let mut event: Value = serde_json::from_str(&line).unwrap();
+        event["id"] = format!("other-{n}").into();
+        event["session"] = "other".into();
+        others += &format!("{event}\n");
+    }
+    fs::write(&path, format!("{line}{others}")).unwrap();
+    send(goes_on("nobody"));
+    let added = || fs::read_to_string(&path).unwrap()[line.len() + others.len()..].to_owned();
+    assert_eq!(added(), "");
+    send(goes_on("session"));
+    let event: Value = serde_json::from_str(&added()).unwrap();
+    assert_eq!(event["session"], "session");
+    assert_eq!(event["kind"], "working");
+}
+
 /// Copilot runs the hooks in `.claude/settings.json` of a project too, and gives them the names of Claude Code. A
 /// session of Claude Code that a hook of Copilot started inherits the variable, and counts.
 #[test]

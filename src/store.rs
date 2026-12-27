@@ -288,14 +288,25 @@ impl Store {
 
     /// The last state this device recorded for a session, if it is recent enough to matter.
     pub fn last_state(&self, device: &str, host: &str, session: &str) -> Option<Event> {
+        self.last_state_in(TAIL, device, host, session)
+    }
+
+    /// The last state this device recorded for a session, however much of others came after it.
+    pub fn last_state_ever(&self, device: &str, host: &str, session: &str) -> Option<Event> {
+        self.last_state(device, host, session)
+            .or_else(|| self.last_state_in(u64::MAX, device, host, session))
+    }
+
+    /// Looks only at that many bytes at the end of the log.
+    fn last_state_in(&self, end: u64, device: &str, host: &str, session: &str) -> Option<Event> {
         let mut file = File::open(self.log(device)).ok()?;
-        let start = file.metadata().ok()?.len().saturating_sub(TAIL);
+        let start = file.metadata().ok()?.len().saturating_sub(end);
         file.seek(SeekFrom::Start(start)).ok()?;
-        let mut tail = Vec::new();
-        file.read_to_end(&mut tail).ok()?;
+        let mut log = Vec::new();
+        file.read_to_end(&mut log).ok()?;
         // What follows the last line break is unfinished, and readers ignore it too.
-        tail.truncate(complete(&tail));
-        states_of(&tail, host, session).last()
+        log.truncate(complete(&log));
+        states_of(&log, host, session).last()
     }
 
     /// Whether the session of this event has no later one that says how it is. An error means that nobody
