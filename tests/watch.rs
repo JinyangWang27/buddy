@@ -1529,3 +1529,36 @@ fn a_sync_that_starts_by_itself_has_no_terminal() {
     let git = seen("git");
     assert!(git.contains("none") && !git.contains("terminal"), "{git}");
 }
+
+#[test]
+fn open_raises_the_terminal_only_when_asked_and_only_with_a_pane() {
+    let desk = Desk::new(OWN, &tmux_pane("%12"));
+    desk.stub("tmux", NOISE);
+    desk.note(OWN, LAST, "s2", "web", "finished", 3600);
+    // Without `--raise`, the answer is as it was.
+    assert_eq!(desk.answer(&[])["raised"], Value::Null);
+    // tmux runs inside a terminal that is not known, so nothing comes to the front.
+    let raised = desk.answer(&["--raise"]);
+    assert_eq!(raised["id"], LAST);
+    assert_eq!(raised["jump"], "unknown");
+    assert_eq!(raised["raised"], Value::Null);
+    let raised = desk.answer(&["--raise"]);
+    assert_eq!(raised["type"], "waiting");
+    assert_eq!(raised["jump"], "done");
+    assert_eq!(raised["raised"], false);
+}
+
+// On a Mac, the test would bring a Rex that runs to the front.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn open_raises_no_app_off_macos() {
+    for failing in [false, true] {
+        let desk = Desk::new(OWN, &rex_pane(BLOCK));
+        let rex = if failing { "exit 1".into() } else { answer() };
+        desk.stub("rex", &rex);
+        let answer = desk.answer(&["--raise"]);
+        let jump = if failing { "failed" } else { "done" };
+        assert_eq!(answer["jump"], jump);
+        assert_eq!(answer["raised"], false);
+    }
+}

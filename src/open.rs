@@ -10,6 +10,7 @@ use crate::background::cancelled_by_signals;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::names::is_id;
 use crate::pane::Pane;
+use crate::raise;
 use crate::store::{self, Store};
 use crate::sync;
 
@@ -128,6 +129,9 @@ struct Shown {
     /// Whether the pane was found by the session's working directory and could be another session's.
     #[serde(skip_serializing_if = "Not::not")]
     inferred: bool,
+    /// Whether the terminal's app came to the front. Only with `--raise` and a known pane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    raised: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -142,8 +146,8 @@ enum Jump {
 }
 
 /// Does what Enter does in `buddy watch`, once, and writes one JSON object about it.
-pub fn run(from: Option<&str>, after: Option<&str>) {
-    let result = answer(from, after).and_then(|answer| {
+pub fn run(from: Option<&str>, after: Option<&str>, raise: bool) {
+    let result = answer(from, after, raise).and_then(|answer| {
         let mut line = serde_json::to_vec(&Line { v: VERSION, answer })?;
         line.push(b'\n');
         io::stdout().write_all(&line)
@@ -158,7 +162,7 @@ pub fn run(from: Option<&str>, after: Option<&str>) {
     }
 }
 
-fn answer(from: Option<&str>, after: Option<&str>) -> io::Result<Answer> {
+fn answer(from: Option<&str>, after: Option<&str>, raise: bool) -> io::Result<Answer> {
     // A signal gives up the jump, so that the terminal's command never outlives this one.
     let cancelled = cancelled_by_signals()?;
     let Some(store) = Store::from_env() else {
@@ -192,16 +196,20 @@ fn answer(from: Option<&str>, after: Option<&str>) -> io::Result<Answer> {
         return Ok(Answer::Nothing { working });
     };
     let event = &opened.event;
-    let (jump, terminal) = match &opened.place {
-        _ if is_here(event) => (Jump::Here, None),
-        Place::Elsewhere => (Jump::Elsewhere, None),
-        Place::Unknown => (Jump::Unknown, None),
+    let (jump, terminal, raised) = match &opened.place {
+        _ if is_here(event) => (Jump::Here, None, None),
+        Place::Elsewhere => (Jump::Elsewhere, None, None),
+        Place::Unknown => (Jump::Unknown, None, None),
         Place::Pane { pane, .. } => {
             let jump = match pane.focus(&cancelled) {
                 Some(()) => Jump::Done,
                 None => Jump::Failed,
             };
-            (jump, Some(pane.terminal()))
+            // Also after a failed jump: Rex may have moved the focus within its session, and cmux may have
+            // refused a program outside its terminals. The app in front then shows the text's session or its
+            // neighbour.
+            let raised = raise.then(|| raise::raise(pane.terminal(), &cancelled));
+            (jump, Some(pane.terminal()), raised)
         }
     };
     let shown = Shown {
@@ -211,6 +219,7 @@ fn answer(from: Option<&str>, after: Option<&str>) -> io::Result<Answer> {
         terminal,
         // Without a jump, it does not matter which pane it would have been.
         inferred: terminal.is_some() && matches!(opened.place, Place::Pane { inferred: true, .. }),
+        raised,
     };
     Ok(if opened.is_new {
         Answer::Opened(shown)

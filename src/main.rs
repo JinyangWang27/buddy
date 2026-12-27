@@ -28,6 +28,7 @@ mod pane;
 mod pet;
 mod program;
 mod progression;
+mod raise;
 mod recipe;
 mod recipes;
 mod repository;
@@ -93,6 +94,10 @@ enum Command {
         /// The `id` of the last answer. Without bottles, the next session that waits follows.
         #[arg(long, value_name = "ID", value_parser = id)]
         after: Option<String>,
+        /// After the jump, bring the terminal's app to the front, for a program outside the terminal such as a
+        /// desktop pet. Only on macOS, only for Rex and cmux, and only if the app runs.
+        #[arg(long)]
+        raise: bool,
     },
     /// Stream the Buddy alone and the sessions' state as JSON lines, for a program that draws them.
     Frames {
@@ -337,7 +342,9 @@ fn main() {
             );
         }
         // These two tell by themselves what went wrong.
-        Command::Open { from, after } => open::run(from.as_deref(), after.as_deref()),
+        Command::Open { from, after, raise } => {
+            open::run(from.as_deref(), after.as_deref(), raise);
+        }
         Command::Hook { args } => hook::run(args.first().map(String::as_str)),
         Command::Frames { wish, from } => {
             let result = frames::run(wish.species, wish.pet.as_deref(), from.as_deref());
