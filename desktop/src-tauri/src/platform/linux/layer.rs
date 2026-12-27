@@ -2,7 +2,8 @@
 //!
 //! - **The page** is Tauri's window. It draws and never takes the mouse.
 //! - **The glove** lies over it, draws nothing and takes the mouse, only where the page has drawn something. For the
-//!   rest of it, the compositor sends the mouse to the window below, so nobody has to ask where the cursor is.
+//!   rest of it, the compositor sends the mouse to the window below, so nobody has to ask where the cursor is. While
+//!   the button is held, it takes the mouse everywhere, see `shape`.
 //!
 //! **During a drag, the page moves and the glove stays.** Wayland reports the mouse relative to the surface that was
 //! pressed. If that one moved along, each report would be relative to a place that may have changed since, and the

@@ -27,7 +27,7 @@ const HALF_BUBBLE: f64 = WIDEST / 2.0 + SIDE;
 /// Room that a bubble of five bottles and a long note needs above the pet.
 const BUBBLE: f64 = 200.0;
 /// Room that the line of text below the pet needs, wrapped.
-const LINE: f64 = 90.0;
+const LINE: f64 = 110.0;
 /// By how much a window may reach beyond the screen before it is moved. The page rounds its size up.
 const SLACK: f64 = 1.0;
 
