@@ -51,14 +51,16 @@ fn follow_screens(app: &AppHandle) {
     let Some(window) = app.get_webview_window(PET) else {
         return;
     };
-    let screens = desk::read_screens(&window);
+    let spot = app.state::<Arc<Shared>>().lock().spot.clone();
+    let screens = desk::read_screens(&window, spot.as_ref());
     // None at all is a moment of change, or a closed lid. The pet stays where it is.
     let has_changed = {
         let shared = app.state::<Arc<Shared>>();
         let inner = shared.lock();
         !screens.all.is_empty() && screens != inner.screens
     };
-    if has_changed {
+    // Windows may have moved the window itself, also while a screen was away for less than the time between two looks.
+    if has_changed || platform::SHARES_PIXELS {
         desk::settle(app);
     }
 }
@@ -81,10 +83,10 @@ fn look(app: &AppHandle) -> Option<Duration> {
     if !window.is_visible().ok()? {
         return None;
     }
-    let cursor = desk::cursor(app)?;
+    let cursor = desk::cursor(app, &window)?;
     let drag = shared.lock().dragging;
     if let Some(drag) = drag {
-        desk::drag_along(&window, drag, cursor);
+        desk::drag_along(app, &window, drag, cursor);
         return Some(DRAGGING);
     }
     let window_at = desk::position(&window)?;

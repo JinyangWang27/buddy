@@ -90,6 +90,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &quit,
         ],
     )?;
+    if !shell::CAN_ASK {
+        menu.remove(&shell_home)?;
+    }
     let _ = why_not.set_enabled(false);
     let mut tray = TrayIconBuilder::with_id("buddy")
         .tooltip("Buddy")
@@ -218,7 +221,9 @@ fn edit_settings(app: &AppHandle, file: &Path) {
         "/usr/bin/open",
         vec!["-t".into(), file.as_os_str().to_owned()],
     );
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    let opener = ("notepad.exe", vec![file.as_os_str().to_owned()]);
+    #[cfg(not(any(windows, target_os = "macos")))]
     let opener = ("xdg-open", vec![file.as_os_str().to_owned()]);
     let _ = std::process::Command::new(opener.0).args(opener.1).spawn();
 }

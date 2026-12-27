@@ -114,7 +114,8 @@ pub fn settle(app: &AppHandle) -> bool {
     let Some(window) = app.get_webview_window(PET) else {
         return true;
     };
-    let aim = desk::aim(app, desk::read_screens(&window));
+    let spot = app.state::<Arc<Shared>>().lock().spot.clone();
+    let aim = desk::aim(app, desk::read_screens(&window, spot.as_ref()));
     let (canvas, has_new_canvas) = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
@@ -130,7 +131,7 @@ pub fn settle(app: &AppHandle) -> bool {
     if !(aim.is_dragged && is_wanted)
         && let Some(stand) = aim.stand
     {
-        stage.put(stand, canvas, &aim.screens);
+        stage.put(stand, canvas, &aim.screens.all);
     }
     stage.show(is_wanted);
     stage.shape();

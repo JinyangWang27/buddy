@@ -77,7 +77,7 @@ fn distance(a: Point, b: Point) -> f64 {
 }
 
 /// How far a point is from an area, 0 inside it.
-fn beyond(area: &Rect, (x, y): Point) -> f64 {
+pub(crate) fn beyond(area: &Rect, (x, y): Point) -> f64 {
     let dx = (area.x - x).max(x - (area.x + area.width)).max(0.0);
     let dy = (area.y - y).max(y - (area.y + area.height)).max(0.0);
     dx.hypot(dy)
@@ -129,7 +129,7 @@ pub fn stand(spot: Option<&Spot>, pet: Point, screens: &[Screen]) -> Option<Poin
 
 /// Where the pet is in its window: the middle of its lower edge, from the top left. Without a picture, the lines of
 /// text stand in its place.
-fn foot(layout: &Layout) -> Point {
+pub(crate) fn foot(layout: &Layout) -> Point {
     layout
         .pet
         .map_or((layout.width / 2.0, layout.height - BOTTOM), |pet| {
@@ -153,21 +153,33 @@ pub fn screen_under(at: Point, pet: Point, screens: &[Screen]) -> Option<&Screen
 /// The spot after a drag that left the feet of the pet at `at`. `None` without any screen.
 pub fn dropped_at(at: Point, pet: Point, screens: &[Screen]) -> Option<Spot> {
     let screen = screen_under(at, pet, screens)?;
+    Some(spot_on(screen, at, pet))
+}
+
+/// The spot nearest to `at` for a pet of this size on this screen.
+pub(crate) fn spot_on(screen: &Screen, at: Point, pet: Point) -> Spot {
     let at = keep_on(&screen.work, at, pet);
-    Some(Spot {
+    Spot {
         screen: screen.name.clone(),
         screen_at: (screen.bounds.x, screen.bounds.y),
         at: (at.0 - screen.bounds.x, at.1 - screen.bounds.y),
-    })
+    }
 }
 
-/// The top left of the window, so that the pet stands at `stand`. `sides` has the page put the bubble where there is
-/// room, so the window fits on the screen. If it does not, it is moved onto it for as long as that lasts.
+/// The top left of the window, so that the pet stands at `stand`, in whole points, or the pixels of the pet would be
+/// blurred on a screen without Retina.
 pub fn window(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
+    let (x, y) = corner(stand, layout, screens);
+    (x.round(), y.round())
+}
+
+/// The same, not rounded. `sides` has the page put the bubble where there is room, so the window fits on the screen.
+/// If it does not, it is moved onto it for as long as that lasts.
+pub(crate) fn corner(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
     let foot = foot(layout);
     let (x, y) = (stand.0 - foot.0, stand.1 - foot.1);
     let Some(screen) = nearest(screens, stand) else {
-        return (x.round(), y.round());
+        return (x, y);
     };
     let onto = |at: f64, size: f64, start: f64, room: f64| {
         if at + size > start + room + SLACK {
@@ -179,10 +191,9 @@ pub fn window(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
         }
     };
     let work = &screen.work;
-    // Whole points, or the pixels of the pet would be blurred on a screen without Retina.
     (
-        onto(x, layout.width, work.x, work.width).round(),
-        onto(y, layout.height, work.y, work.height).round(),
+        onto(x, layout.width, work.x, work.width),
+        onto(y, layout.height, work.y, work.height),
     )
 }
 

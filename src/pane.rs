@@ -64,6 +64,12 @@ pub enum Pane {
         surface: String,
         socket: Option<String>,
     },
+    /// Ghostty itself, only on Linux.
+    Ghostty {
+        surface: String,
+        /// The process that Ghostty started in this surface.
+        shell: i32,
+    },
 }
 
 type Vars<'a> = &'a dyn Fn(&str) -> Option<String>;
@@ -91,7 +97,7 @@ const TERMINALS: [Terminal; 3] = [
         marker: "REX_BLOCK",
         read: read_rex,
     },
-    // It draws with Ghostty and says so. A window of Ghostty itself has no surface ID.
+    // It draws with Ghostty and says so. Ghostty itself has another ID, and `ghostty::own` reads that.
     Terminal {
         program: "ghostty",
         marker: "CMUX_SURFACE_ID",
@@ -124,12 +130,15 @@ fn read_cmux(var: Vars) -> Option<Pane> {
 impl Pane {
     /// The pane this process runs in, if its terminal is known.
     pub fn from_env() -> Option<Self> {
-        Self::from_vars(|name| match env::var(name) {
+        let known = Self::from_vars(|name| match env::var(name) {
             Ok(value) => Some(value),
             Err(env::VarError::NotPresent) => None,
             // Set, but to nothing Buddy can read. A control character never passes for a value.
             Err(env::VarError::NotUnicode(_)) => Some(NOT_TEXT.into()),
-        })
+        });
+        #[cfg(target_os = "linux")]
+        let known = known.or_else(crate::ghostty::own);
+        known
     }
 
     /// The pane these variables name, as they are set. `var` is only asked for those in `VARIABLES`.
@@ -168,7 +177,7 @@ impl Pane {
                 (WORKSPACE, Some(workspace.filter(|id| is_id(id))?)),
             ]
             .to_vec(),
-            Self::Tmux { .. } => return None,
+            Self::Tmux { .. } | Self::Ghostty { .. } => return None,
         };
         Some(VARIABLES.map(|name| {
             let value = values.iter().find(|(known, _)| *known == name);
@@ -210,6 +219,13 @@ impl Pane {
                         .as_deref()
                         .is_none_or(|socket| plain(socket) && Path::new(socket).is_absolute())
             }
+            Self::Ghostty { surface, shell } => {
+                let digits = surface.strip_prefix("0x").unwrap_or_default();
+                digits.len() == 16
+                    && digits.bytes().all(|b| b.is_ascii_hexdigit())
+                    && digits.bytes().any(|b| b != b'0')
+                    && *shell > 1
+            }
         }
     }
 
@@ -218,6 +234,7 @@ impl Pane {
             Self::Rex { .. } => "rex",
             Self::Tmux { .. } => "tmux",
             Self::Cmux { .. } => "cmux",
+            Self::Ghostty { .. } => "ghostty",
         }
     }
 
@@ -233,6 +250,12 @@ impl Pane {
                 command.args(["-S", socket, "switch-client", "-t", pane]);
                 run(command, Instant::now() + PATIENCE, cancelled)?;
             }
+            #[cfg(target_os = "linux")]
+            Self::Ghostty { surface, shell } => {
+                crate::ghostty::focus(surface, *shell, cancelled)?;
+            }
+            #[cfg(not(target_os = "linux"))]
+            Self::Ghostty { .. } => return None,
         }
         Some(())
     }

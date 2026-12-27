@@ -10,6 +10,9 @@ use std::time::Duration;
 
 use crate::process;
 
+/// Whether there is such a shell. On Windows, an app gets the variables of the user as a terminal does.
+pub const CAN_ASK: bool = cfg!(unix);
+
 const PATIENCE: Duration = Duration::from_secs(10);
 const START: &str = "buddy-home-starts";
 const END: &str = "buddy-home-ends";
@@ -90,7 +93,7 @@ fn parse(output: &[u8]) -> Found {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -124,7 +127,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_shell_is_asked_as_a_terminal_starts_it() {
         use std::fs;

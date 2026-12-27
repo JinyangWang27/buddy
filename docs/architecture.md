@@ -23,7 +23,7 @@ flowchart LR
     Frames -->|pixels and state| Mod[mod in Claude Code]
     Hook -->|pane| Panes[panes.json]
     Panes --> Watch
-    Watch -->|focus| Terminal[Rex, tmux or cmux]
+    Watch -->|focus| Terminal[Rex, tmux, cmux or Ghostty]
     Mod -->|button or command| Open[buddy open]
     Fold --> Open
     Fold --> Level[buddy level, status and line]
@@ -54,6 +54,7 @@ flowchart LR
 | infrastructure | `codex` | Tell whether Codex has a terminal of its own, and else [find its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
 | infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump and the strip. |
 | infrastructure | `cmux` | The same for cmux, and how high a strip should be there. |
+| infrastructure | `ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
 | infrastructure | `program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `rex`, `cmux` and `pane`, which looks for `tmux`. |
 | infrastructure | `background` | Start a hidden command of this binary without waiting, leave the terminal, and stop on signals. Shared by `sync` and `strip`. `watch`, `open` and `frames` use its signals. |
 | infrastructure | `stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
@@ -161,6 +162,8 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | The pane of a Codex session | None. Nobody looks into other processes there. |
 | Recipes | Refused, with a clear error. Ending all that a command started needs a job object. `buddy skills` works. |
 | The mod | Never tried |
+| [The desktop pet](../desktop/README.md#on-windows) | On trial. CI starts it on a desktop of Windows Server and tries its window with a mouse that Windows makes up. |
+| Sessions inside WSL | They have a data directory inside WSL, as on Linux, which nothing on the side of Windows reads. |
 
 ## The live view
 

@@ -1,6 +1,6 @@
 # 020 — The pet on the desktop
 
-**Status** Proposed. On macOS, and on Linux where the compositor has `wlr-layer-shell`.
+**Status** Proposed. On macOS, on Linux where the compositor has `wlr-layer-shell`, and on trial on Windows.
 
 The pet is seen in Claude Code and in the terminal. Whoever looks at a browser or an editor does not see it, and that is when it matters which session waits. So there is a third view: a small window on the desktop, above all others, with the same pet.
 
@@ -44,6 +44,16 @@ An ordinary window cannot be the pet there. In Hyprland, rules for windows can m
 
 **What it costs.** GTK redraws the whole surface for each new picture of the pet, about twice a second while it naps. The surface has about 450 by 740 points. The other way to an exact drag, a surface that covers the monitor, would be redrawn whole as well: about six times as much on a monitor of 1920 by 1080, and 25 times on one of 3840 by 2160 at scale 1. Making it that large only during a drag would show the pet at a wrong place for a moment when it grows. A drag draws it again for each move. The glove has nothing to draw, and sends one pixel when other pixels are to take the mouse. None of this was measured on a real graphics card. Any surface above a window in full screen keeps Hyprland from passing that window straight to the screen, whatever its size.
 
+## Windows
+
+The app is the same. What differs is in files of its own, and three things are decided otherwise there:
+
+- **One scale divides all screens.** Windows gives every position in the same physical pixels, whatever the scale of a screen is. Divided by their own scales, as on macOS, two screens would overlap or leave a gap. So all are divided by the scale of the screen the pet stands on.
+- **The window can never be activated.** On Windows a click brings a window to the front, which would take the keyboard from the app the user types in. Only the menu comes to the front, because it could not be closed otherwise, and gives the keyboard back.
+- **A job object ends `buddy frames` with the app.** There, it does not notice that its parent is gone.
+
+A test build comes from the workflow, unsigned. Signing it is a question for the first release.
+
 ## A stream that is quiet is not dead
 
 `buddy frames` writes only what changed. A pet of the user's own that naps holds one picture, and the state may stay the same for hours. So the pet never takes silence for a fault. A stream counts once its first picture and state have come, and stops counting when its process ends, its output closes, or a line breaks a rule: another version, a line over 512 KiB, a picture over 192×208 or pixels that do not fit it, more than 48 MiB of pictures, more than 200 bottles, or a picture shown before it was sent. Then the pet turns gray with its last picture, shows no count and says why, and the stream starts again after one second, then twice as long each time, up to a minute. Each run starts with empty pictures, because their numbers only hold within one stream. A page that reloads gets everything again from the app.
@@ -65,6 +75,7 @@ An ordinary window cannot be the pet there. In Hyprland, rules for windows can m
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
-- Windows is not supported yet, nor are GNOME and X11.
+- On Windows, a click opens the bottle and does not jump, because `buddy open` knows no terminal there.
+- GNOME and X11 are not supported.
 - On Linux, the build needs the headers of WebKitGTK and gtk-layer-shell. The app needs the libraries, and one for the icon in the tray.
 - There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.

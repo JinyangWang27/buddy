@@ -56,6 +56,24 @@ pub struct Layout {
     pub rects: Vec<Rect>,
 }
 
+impl Layout {
+    /// The same in units that are smaller by this factor.
+    pub fn times(&self, factor: f64) -> Self {
+        let times = |rect: &Rect| Rect {
+            x: rect.x * factor,
+            y: rect.y * factor,
+            width: rect.width * factor,
+            height: rect.height * factor,
+        };
+        Self {
+            width: self.width * factor,
+            height: self.height * factor,
+            pet: self.pet.as_ref().map(times),
+            rects: self.rects.iter().map(times).collect(),
+        }
+    }
+}
+
 /// Whether the point takes the mouse. `image` is the picture drawn into `layout.pet`.
 pub fn hits(layout: &Layout, image: Option<&Image>, point: (f64, f64)) -> bool {
     if layout
@@ -245,6 +263,23 @@ mod tests {
                     hits(&layout, Some(&image), point)
                 });
                 assert_eq!(is_in, is_hit, "{px} {py} of {:?}", layout.pet);
+            }
+        }
+    }
+
+    #[test]
+    fn a_layout_in_other_units_takes_the_same_places() {
+        let (layout, image) = (layout(), image());
+        let larger = layout.times(1.5);
+        assert_eq!((larger.width, larger.height), (150.0, 90.0));
+        for x in 0..100 {
+            for y in 0..60 {
+                let (x, y) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                assert_eq!(
+                    hits(&larger, Some(&image), (x * 1.5, y * 1.5)),
+                    hits(&layout, Some(&image), (x, y)),
+                    "{x} {y}"
+                );
             }
         }
     }

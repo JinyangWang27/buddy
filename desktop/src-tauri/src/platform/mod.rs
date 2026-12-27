@@ -5,24 +5,35 @@
 //!   the mouse, so that `pointer` need not read the cursor, or why the pet cannot run here.
 //! - `refuse` tells the user so.
 //! - `is_button_held` tells whether the left button of the mouse is held anywhere, or `None` where that is not known.
-//! - `settle` puts the pet where it stands if the system has its own way to, and else returns false.
+//! - `settle` puts the pet where it stands if the system has its own way to, and else returns false. Then `fit` moves
+//!   and sizes the window, so that the pet stands on its spot.
 //! - `follow_view` hears of each view that the page is about to draw, and `on_window_event` of what happens to the
 //!   window.
+//! - `SHARES_PIXELS` tells whether the screens share one grid of physical pixels. Otherwise each has points of its own.
+//! - `page_unit` is the size of a CSS pixel in the units of the window, for a page with this `devicePixelRatio`.
+//! - `with_menu` shows the menu at the pointer.
+//!
+//! Two files hold what several systems have in common: `plain`, where the pet always is an ordinary window, and
+//! `points`, where each screen has points of its own.
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-mod other;
 #[cfg(not(target_os = "linux"))]
 mod plain;
+#[cfg(not(windows))]
+mod points;
+#[cfg(windows)]
+mod windows;
 
 #[cfg(target_os = "linux")]
 pub use linux::*;
 #[cfg(target_os = "macos")]
 pub use macos::*;
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use other::*;
 #[cfg(not(target_os = "linux"))]
 pub use plain::*;
+#[cfg(not(windows))]
+pub use points::*;
+#[cfg(windows)]
+pub use windows::*;

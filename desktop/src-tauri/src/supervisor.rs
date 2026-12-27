@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use buddy_desktop_core::locate::{child_env, find_buddy};
 use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
+use buddy_desktop_core::shell;
 use buddy_desktop_core::status::{self, Status};
 use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, read_line};
 use tauri::AppHandle;
@@ -116,13 +117,14 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = match command.spawn() {
+    let mut child = match process::without_window(&mut command).spawn() {
         Ok(child) => child,
         Err(e) => {
             fail(app, shared, generation, Fault::Unstartable(e.to_string()));
             return false;
         }
     };
+    process::end_with_the_app(&child);
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
         let _ = child.wait();
@@ -214,8 +216,13 @@ fn tick(app: &AppHandle, shared: &Shared) {
 fn hint(status: &Status) -> Option<String> {
     let directory = status.data_directory.as_ref()?;
     status::has_no_logs(directory).then(|| {
+        let advice = if shell::CAN_ASK {
+            "choose Read BUDDY_HOME from your shell in the menu"
+        } else {
+            "set buddy_home in the settings"
+        };
         format!(
-            "No Buddy data in {}. If your shell sets BUDDY_HOME, choose Read BUDDY_HOME from your shell in the menu.",
+            "No Buddy data in {}. If your shell sets BUDDY_HOME, {advice}.",
             directory.display()
         )
     })

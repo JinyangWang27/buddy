@@ -13,6 +13,8 @@ mod entries;
 mod events;
 mod files;
 mod frames;
+#[cfg(target_os = "linux")]
+mod ghostty;
 mod git;
 mod hatch;
 mod hook;
