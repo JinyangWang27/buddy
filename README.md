@@ -168,7 +168,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Codex | The same bottles, boats and waving. Codex cannot draw a pet itself. | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
 | Rex | The jump to a session, and the strip | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. Not tried with it on. |
 | cmux | The jump, and the strip | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
-| tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH` |
+| tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
 
 For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears.
