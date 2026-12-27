@@ -72,8 +72,8 @@ A test build comes from the workflow, unsigned. Signing it is a question for the
 
 ## Consequences
 
-- The CLI gained `buddy open --raise` and `--id`, the line `sessions` of the stream, and `data_directory` and `looks` in `buddy status --json`, and looks for `tmux` at known places.
-- The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory. Without `sessions` or `looks`, the submenu for it is gray.
+- The CLI gained `buddy open --raise` and `--id`, the line `sessions` of the stream, and `data_directory`, `looks` and `usage` in `buddy status --json`, and looks for `tmux` at known places.
+- The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory. Without `sessions` or `looks`, the submenu for it is gray. Without `usage`, there is no line for it.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.

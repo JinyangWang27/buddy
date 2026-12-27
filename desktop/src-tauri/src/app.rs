@@ -100,7 +100,7 @@ pub struct Inner {
     /// What `buddy status` said last, and the number of that question.
     pub status: Asked,
     pub answered: u64,
-    /// When the cursor on the pet last had `buddy status` asked.
+    /// When `buddy status` was last asked for the menu.
     pub asked_at: Option<Instant>,
     /// A line about the setup, such as an empty data directory.
     pub hint: Option<String>,

@@ -61,7 +61,7 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 - To go back to no choice at all, run `buddy look --reset` in a terminal.
 - With several pets of your own and none chosen, the menu says why it draws the species instead.
-- What there is to choose and which one has the mark is asked anew when the cursor comes onto the pet or, except on Linux, onto the icon of the menu, at most every two seconds.
+- What there is to choose and which one has the mark is asked anew once a minute, and also when the cursor comes onto the pet or, except on Linux, onto the icon of the menu.
 - With a `buddy` whose `buddy status --json` has no `looks`, the item is gray.
 
 ## On and off
