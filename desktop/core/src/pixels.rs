@@ -171,14 +171,14 @@ mod tests {
     /// The page with nothing but the pet, or with a bubble of 260 by 60 above it.
     fn layout(has_bubble: bool) -> Layout {
         let (width, above) = if has_bubble {
-            (288.0, 64.0)
+            (292.0, 64.0)
         } else {
-            (148.0, 0.0)
+            (152.0, 0.0)
         };
         Layout {
             width,
-            height: 110.0 + above,
-            pet: Some(rect((width - PET.0) / 2.0, 10.0 + above, PET.0, PET.1)),
+            height: 124.0 + above,
+            pet: Some(rect((width - PET.0) / 2.0, 24.0 + above, PET.0, PET.1)),
             rects: Vec::new(),
         }
     }
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(scale, 1.5);
         // 24 points from the edges, above the taskbar.
         assert_eq!((x + width, y + height), (2880 - 36, 1800 - 72 - 36));
-        assert_eq!((width, height), (222, 165));
+        assert_eq!((width, height), (228, 186));
     }
 
     #[test]
@@ -235,7 +235,7 @@ mod tests {
             // Near the edge, it moves onto its screen as a whole.
             let edge = f64::from(is.0) - 2880.0;
             assert!(
-                (f64::from(is.0) - was.0).abs() <= 1.0 || edge == 60.0 + 14.0,
+                (f64::from(is.0) - was.0).abs() <= 1.0 || edge == 60.0 + 16.0,
                 "{name}: {is:?} {was:?}"
             );
         }

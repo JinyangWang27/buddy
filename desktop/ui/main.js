@@ -6,6 +6,10 @@
 /** @typedef {import("./types").Picture} Picture */
 /** @typedef {import("./types").Outcome} Outcome */
 /** @typedef {import("./types").Rect} Rect */
+/** @typedef {import("./types").Signals} Signals */
+
+import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
+import { MOTIONS } from "./motions.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri.core.invoke;
@@ -19,6 +23,10 @@ const RISE_FOR = 10000;
 /** Most bottles in the bubble, and its widest line. */
 const MOST_BOTTLES = 5;
 const WIDEST = 244;
+/** How often a pet that moves is looked at, in milliseconds. It is drawn only if it then looks different. */
+const STEP = 33;
+/** The shortest and the longest time from one beat to the next, see `Signals`. */
+const BEAT = [25000, 60000];
 
 const element = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const root = element("root");
@@ -43,6 +51,20 @@ let risenUntil = 0;
 let lastLevel = 0;
 let lastWaiting = 0;
 let lastLayout = "";
+/** What is drawn at rest, and whether its pixels stay square.
+ * @type {{ picture: HTMLCanvasElement, sharp: boolean } | null} */
+let source = null;
+const player = createPlayer(MOTIONS, Math.random);
+let ticking = 0;
+let beats = 0;
+let rises = 0;
+/** Those of the last state that was live, see `Signals`.
+ * @type {number[] | null} */
+let finished = null;
+/** What the user set for all apps. */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+/** Where a pose is put together. */
+const bench = document.createElement("canvas");
 
 /** Decodes Base64 RGBA into a canvas of its own size. */
 function decode(/** @type {number} */ width, /** @type {number} */ height, /** @type {string} */ pixels) {
@@ -68,51 +90,136 @@ function fitting(/** @type {string[]} */ lines) {
   return lines.find((text) => measure.measureText(text).width <= WIDEST) ?? lines[lines.length - 1] ?? "";
 }
 
+/** Takes the picture of a new view. */
+function look() {
+  const image = view?.image;
+  if (image?.kind === "frame") {
+    source = { picture: decode(image.width, image.height, image.pixels), sharp: image.sharp };
+  } else {
+    const picture = image && pictures.get(image.id);
+    source = picture ? { picture, sharp: false } : null;
+  }
+}
+
+/** Draws the picture as the motion that runs bends it. */
 function draw() {
   if (!view) {
     return;
   }
-  const image = view.image;
-  /** @type {HTMLCanvasElement | undefined} */
-  let source;
-  let sharp = true;
-  if (image?.kind === "frame") {
-    source = decode(image.width, image.height, image.pixels);
-    sharp = image.sharp;
-  } else if (image?.kind === "picture") {
-    source = pictures.get(image.id);
-    sharp = false;
-  }
-  const ratio = window.devicePixelRatio || 1;
+  canvas.hidden = !source;
   if (!source) {
-    canvas.hidden = true;
+    pet.style.width = pet.style.height = "0";
     return;
   }
-  canvas.hidden = false;
+  const { picture, sharp } = source;
+  const ratio = window.devicePixelRatio || 1;
   let width, height;
   if (sharp) {
     // Whole physical pixels per pixel of the pet, so that each stays square at any scale.
-    const k = Math.max(1, Math.round((view.size * ratio) / source.height));
-    width = source.width * k;
-    height = source.height * k;
+    const k = Math.max(1, Math.round((view.size * ratio) / picture.height));
+    width = picture.width * k;
+    height = picture.height * k;
   } else {
     height = Math.round(view.size * ratio);
-    width = Math.round((height * source.width) / source.height);
+    width = Math.round((height * picture.width) / picture.height);
   }
+  const unit = height / UNITS;
+  // The canvas has room for every pose, so that it keeps its size.
+  const [above, beside] = [Math.ceil(ROOM.above * unit), Math.ceil(ROOM.beside * unit)];
+  const [fullWidth, fullHeight] = [width + 2 * beside, above + height];
   // The canvas is never emptied before it is drawn, not even by setting its size again. WebKitGTK can show it empty
   // in between, and the pet blinks.
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
+  if (canvas.width !== fullWidth || canvas.height !== fullHeight) {
+    canvas.width = fullWidth;
+    canvas.height = fullHeight;
   }
-  canvas.style.width = `${width / ratio}px`;
-  canvas.style.height = `${height / ratio}px`;
-  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  pet.style.width = `${width / ratio}px`;
+  pet.style.height = `${height / ratio}px`;
+  canvas.style.width = `${fullWidth / ratio}px`;
+  canvas.style.height = `${fullHeight / ratio}px`;
+  canvas.style.left = `${-beside / ratio}px`;
+  canvas.style.top = `${-above / ratio}px`;
+
+  bench.width = fullWidth;
+  bench.height = fullHeight;
+  const context = /** @type {CanvasRenderingContext2D} */ (bench.getContext("2d"));
+  const pose = player.pose(performance.now()) ?? REST;
   context.imageSmoothingEnabled = !sharp;
+  context.translate(beside, fullHeight - snap(pose.lift) * unit);
+  if (sharp) {
+    // Row by row, each moved by whole pixels of the pet, like the leaves that the wind moves in the picture itself.
+    const rows = picture.height;
+    for (let row = 0; row < rows; row++) {
+      const x = Math.round(aside(pose, (rows - 1 - row) / Math.max(rows - 1, 1))) * unit;
+      const [top, bottom] = [row, row + 1].map((edge) => Math.round((edge / rows - 1) * height * pose.height));
+      context.drawImage(picture, 0, row, picture.width, 1, x, top, width, bottom - top);
+    }
+  } else {
+    const [feet, head] = [aside(pose, 0) * unit, aside(pose, 1) * unit];
+    context.transform(1, 0, (feet - head) / height, pose.height, feet, 0);
+    context.drawImage(picture, 0, -height, width, height);
+  }
+  const shown = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   // The new picture takes the place of the whole old one.
-  context.globalCompositeOperation = "copy";
-  context.drawImage(source, 0, 0, width, height);
+  shown.globalCompositeOperation = "copy";
+  shown.drawImage(bench, 0, 0);
 }
+
+/** Whole pixels of a species, and any part of one for another pet. */
+function snap(/** @type {number} */ units) {
+  return source?.sharp ? Math.round(units) : units;
+}
+
+/** Tells the player what goes on, and draws the pet for as long as something moves it. */
+function followSignals() {
+  const state = view?.state;
+  const isLive = view?.phase === "live";
+  if (isLive && state) {
+    finished = state.bottles.filter((bottle) => !bottle.urgent).map((bottle) => bottle.at);
+  }
+  /** @type {Signals} */
+  const now = {
+    dragging: view?.dragging ?? false,
+    waiting: isLive && (state?.waiting ?? 0) > 0,
+    awake: isLive && !state?.napping,
+    touched: hovering || press !== null,
+    finished,
+    rises,
+    beats,
+    reduced: reduced.matches,
+  };
+  player.follow(now, performance.now());
+  if (!ticking && player.pose(performance.now())) {
+    let last = "";
+    ticking = setInterval(() => {
+      const pose = player.pose(performance.now());
+      const { lift, height, lean, swing } = pose ?? REST;
+      const text = [snap(lift), height.toFixed(3), snap(lean), snap(swing)].join();
+      if (text !== last) {
+        last = text;
+        draw();
+      }
+      if (!pose) {
+        clearInterval(ticking);
+        ticking = 0;
+      }
+    }, STEP);
+  }
+}
+
+/** Now and then, for what the pet does without another reason. */
+function beat() {
+  const [least, most] = BEAT;
+  setTimeout(
+    () => {
+      beats += 1;
+      followSignals();
+      beat();
+    },
+    least + Math.random() * (most - least),
+  );
+}
+beat();
 
 /** The line beside the pet: what is wrong with the stream, else the one from the backend. */
 function lineText() {
@@ -176,6 +283,17 @@ function render() {
   }
   const isStale = view.phase !== "live";
   pet.classList.toggle("stale", isStale);
+  // A new level is told after a drag, when there is room for the text.
+  const level = view.level;
+  if (level && !view.dragging) {
+    if (level.rose && level.level > lastLevel && lastLevel > 0) {
+      rises += 1;
+      risenUntil = Date.now() + RISE_FOR;
+      setTimeout(render, RISE_FOR + 50);
+    }
+    lastLevel = Math.max(lastLevel, level.level);
+  }
+  followSignals();
   draw();
   if (view.dragging) {
     return;
@@ -204,14 +322,6 @@ function render() {
   }
   lastWaiting = isStale ? lastWaiting : waiting;
 
-  const level = view.level;
-  if (level && level.rose && level.level > lastLevel && lastLevel > 0) {
-    risenUntil = Date.now() + RISE_FOR;
-    setTimeout(render, RISE_FOR + 50);
-  }
-  if (level) {
-    lastLevel = Math.max(lastLevel, level.level);
-  }
   rise.hidden = !(risenUntil > Date.now() && level);
   rise.textContent = level ? `Level ${level.level}` : "";
 
@@ -405,6 +515,7 @@ const listeningView = listen("view", (/** @type {{ payload: View }} */ event) =>
   }
   follow(event.payload.generation);
   view = event.payload;
+  look();
   render();
 });
 

@@ -21,8 +21,9 @@ body {
   flex-direction: column;
   align-items: center;
   box-sizing: border-box;
-  /* Room for the badge, which stands out over the top right of the pet. `place.rs` knows these numbers. */
-  padding: 10px 14px 4px;
+  /* Room for the badge, which stands out over the top right of the pet, and for the pet itself when it jumps or leans,
+   * see `ROOM` in `motion.js`. `place.rs` knows these numbers. */
+  padding: 24px 16px 4px;
   gap: 4px;
 }
 
@@ -102,6 +103,10 @@ body {
   line-height: 0;
 }
 
+#canvas {
+  position: absolute;
+}
+
 #pet.stale canvas {
   filter: grayscale(1);
   opacity: 0.55;
@@ -147,5 +152,12 @@ body {
 @keyframes pulse {
   40% {
     transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #canvas.bounce,
+  #badge.pulse {
+    animation: none;
   }
 }

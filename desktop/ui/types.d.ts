@@ -11,6 +11,7 @@ export interface State {
   working: number;
   bottles: Bottle[];
   incomplete: boolean;
+  napping: boolean;
 }
 
 export interface Level {
@@ -60,6 +61,49 @@ export interface Picture {
   width: number;
   height: number;
   pixels: string;
+}
+
+/** What the page knows and motions go by. A motion that needs to know more gets a field here. */
+export interface Signals {
+  dragging: boolean;
+  /** A session waits for the user. */
+  waiting: boolean;
+  /** The stream is live and the Buddy does not nap. */
+  awake: boolean;
+  /** The cursor is on the pet, or holds it. */
+  touched: boolean;
+  /** When the finished sessions of the unopened bottles finished, or null before the first state. */
+  finished: number[] | null;
+  /** How often the level rose. */
+  rises: number;
+  /** Grows by one now and then, for motions without another reason. */
+  beats: number;
+  /** The user has set the system to reduce motion. */
+  reduced: boolean;
+}
+
+export interface Motion {
+  name: string;
+  /** A motion that is called ends one that runs with a lower priority. */
+  priority: number;
+  /** It answers the user's own hand, so it also moves a pet while a session waits. */
+  isByHand: boolean;
+  /** Whether the change from one look at the signals to the next calls for it. */
+  starts(before: Signals, now: Signals): boolean;
+  /** The pose after it has run for some milliseconds, or null once it is over. */
+  pose(elapsed: number, now: Signals): Pose | null;
+}
+
+/** How the picture is bent, in units of `UNITS` in `motion.js`. */
+export interface Pose {
+  /** How far the feet are over the ground. */
+  lift: number;
+  /** The height, as a part of that at rest. */
+  height: number;
+  /** How far the head is moved to the right. */
+  lean: number;
+  /** How far the feet are moved to the right. */
+  swing: number;
 }
 
 export interface Outcome {
