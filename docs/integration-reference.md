@@ -253,7 +253,7 @@ The list is read only if the name belongs to another process. `busctl` is the on
 
 **On Windows,** no variable names the tab. `WT_SESSION` of Windows Terminal is an ID that no command and no interface of it takes. But each program with a console can be asked for the window of that console, and in Windows Terminal that is a hidden one, which belongs to the window with the tab.
 
-If no variable names a pane, the hook goes up through its parents, and joins the console of each for a moment. The first one whose console has a window decides. An agent usually runs its hooks without one, so that is the agent itself. If a window of the class `CASCADIA_HOSTING_WINDOW_CLASS` owns it, or if it is a visible `ConsoleWindowClass`, Buddy records the highest parent in the same console, usually the shell: its process ID, and when it was started. Otherwise there is no pane. A parent that is younger than its child is none, since Windows gives the ID of an ended process to a new one.
+If no variable names a pane, the hook goes up through its parents, and joins the console of each for a moment. The first one whose console has a window decides. An agent usually runs its hooks without one, so that is the agent itself. If a window of the class `CASCADIA_HOSTING_WINDOW_CLASS` owns it, or if it is a visible `ConsoleWindowClass`, Buddy records the highest parent in the same console, usually the shell: its process ID, and when it was started. Otherwise there is no pane. Nor is there one if a parent on the way there has no console and is no program for one, by the head of its file. That is an editor or another app, which may have been started from a tab, and what runs inside it does not show there. A parent that is younger than its child is none, since Windows gives the ID of an ended process to a new one.
 
 For the jump, Buddy runs itself without a console, for five seconds at most:
 
@@ -266,7 +266,7 @@ buddy find-console PROCESS STARTED --tab
 3. It adds 32 characters to the title of the console, each U+200B or U+200C, and waits 0.7 seconds at most until the name of a tab has them. Then it puts the title back, unless the agent has set another one meanwhile. In that case it tries again, for three seconds at most. A window that shows no tabs, as in full screen, has the title of its tab. A tab with splits has the title of the one with the focus.
 4. It selects that tab, and prints the window and whether that now shows the session.
 
-Then `buddy open` or `buddy watch` restores the window if it is minimized, and asks Windows to bring it to the front. The jump is done only if the tab is certain and the window is in front.
+Then `buddy open` or `buddy watch` restores the window if it is minimized, shows it if it is hidden, and asks Windows to bring it to the front, which may take 1.4 seconds more. The jump is done only if the tab is certain and the window is in front.
 
 ## Open from a program
 
@@ -309,11 +309,11 @@ With `--raise`, Buddy runs these after the terminal's own commands, also after a
 
 `APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. On Linux, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
 
-On Windows, the jump does that too. If it failed because Buddy cannot tell the tab, `--raise` still brings the window to the front, and `raised` says whether it is there.
+On Windows, the jump brings the window to the front too, also if it fails because Buddy cannot tell the tab. `--raise` asks for that once more, and `raised` says whether the window is there.
 
 - The first command tells whether the app runs, and only then does the second bring it to the front. If the app quits in between, `open` starts it again. Buddy uses no AppleScript, so macOS asks for no permission.
 - `open` also asks the app to reopen, which can bring back windows that were minimized or hidden.
-- Together they have five seconds, so `buddy open --raise` can take ten seconds with the jump. The same signals stop them. `raised` is `false` if the app does not run, is not known or a command fails.
+- Together they have five seconds, so `buddy open --raise` can take ten seconds with the jump. On Windows, it can take three more. The same signals stop them. `raised` is `false` if the app does not run, is not known or a command fails.
 - `raised` says nothing about the pane. Only `jump` does: after `failed`, cmux may show what it showed before.
 
 ## The commands of the strip

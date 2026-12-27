@@ -673,22 +673,17 @@ fn title(window: HWND) -> String {
 struct Sessions {
     folder: tempfile::TempDir,
     buddy: PathBuf,
-    /// The agents, to end them.
-    agents: Vec<String>,
+    names: Vec<String>,
 }
 
 impl Drop for Sessions {
     fn drop(&mut self) {
-        for agent in &self.agents {
-            end(agent);
+        for session in &self.names {
+            self.end(session);
         }
+        // They look for that all the time, and the folder is gone after this.
+        thread::sleep(Duration::from_secs(1));
     }
-}
-
-/// Ends a process, and with it the tab or the window that it was started in.
-fn end(process: &str) {
-    let mut command = Command::new("taskkill");
-    let _ = command.args(["/F", "/PID", process]).output();
 }
 
 const SHELL: &str = "cmd /c";
@@ -700,12 +695,17 @@ impl Sessions {
 
     /// Starts an agent with this title in what the first words say, and waits until its hook has run.
     fn open(&mut self, terminal: &str, session: &str, title: &str) {
+        self.open_with(&format!("{terminal} node"), session, title);
+    }
+
+    /// The same with another Node.
+    fn open_with(&mut self, terminal: &str, session: &str, title: &str) {
         let agent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/agent.js");
         let mut words = terminal.split_whitespace();
         let mut command = Command::new(words.next().unwrap());
         command
             .args(words)
-            .args(["node".as_ref(), agent.as_os_str()])
+            .arg(agent)
             .args([self.folder.path(), &self.buddy])
             .arg(session)
             .args(title.split_whitespace())
@@ -718,7 +718,12 @@ impl Sessions {
         });
         let ready = fs::read_to_string(ready).unwrap();
         eprintln!("{session}: {ready}");
-        self.agents.push(ready.split(' ').next().unwrap().into());
+        self.names.push(session.into());
+    }
+
+    /// Ends an agent, and with it the tab or the window that it was started in.
+    fn end(&self, session: &str) {
+        let _ = fs::write(self.folder.path().join(format!("{session}.stop")), "");
     }
 
     /// What the keyboard has sent to this session.
@@ -770,7 +775,28 @@ impl Sessions {
         let done = "\"jump\":\"done\",\"terminal\":\"console\",\"raised\":true";
         assert!(answer.contains(done), "{answer}");
         self.has_the_keyboard(session);
+        until("a title keeps the mark", || !shows_a_mark());
     }
+}
+
+/// Whether the title of any window has characters without a width.
+fn shows_a_mark() -> bool {
+    let mut all = windows().into_iter();
+    all.any(|(window, _)| title(window).contains(['\u{200b}', '\u{200c}']))
+}
+
+/// Makes a program with windows of its own, as Windows sees it, out of Node: the head of its file says so.
+fn make_an_editor(path: &Path) {
+    let node = Command::new("node")
+        .args(["-p", "process.execPath"])
+        .output()
+        .unwrap();
+    let node = String::from_utf8(node.stdout).unwrap();
+    let mut program = fs::read(node.trim()).unwrap();
+    let head = u32::from_le_bytes(program[0x3c..0x40].try_into().unwrap()) as usize;
+    assert_eq!(program[head + 92], 3);
+    program[head + 92] = 2;
+    fs::write(path, program).unwrap();
 }
 
 /// The windows of Windows Terminal, from front to back.
@@ -790,7 +816,7 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     let mut sessions = Sessions {
         folder: tempfile::tempdir().unwrap(),
         buddy: buddy.clone(),
-        agents: Vec::new(),
+        names: Vec::new(),
     };
     let one = "wt -w buddy-one --pos 200,40 --size 60,10 new-tab";
     let two = "wt -w buddy-two --pos 240,80 --size 60,10 new-tab";
@@ -829,7 +855,8 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     assert!(terminals().contains(&front) && front != far);
     sessions.goes_to(&mut last, "plain");
     // All wait on, so it goes round. A tab that is closed brings nothing to the front.
-    end(&sessions.agents[0]);
+    sessions.end("first");
+    thread::sleep(Duration::from_secs(1));
     let answer = sessions.jump(&mut last);
     assert!(
         answer.contains("· first") && answer.contains(failed),
@@ -839,15 +866,6 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     assert!(work::is_in_front());
     sessions.goes_to(&mut last, "second");
     sessions.goes_to(&mut last, "busy");
-    // The mark is gone from every title.
-    let marked = || -> Vec<_> {
-        windows()
-            .into_iter()
-            .map(|(window, _)| (class(window), title(window)))
-            .filter(|(_, title)| title.contains(['\u{200b}', '\u{200c}']))
-            .collect()
-    };
-    until("a title keeps the mark", || marked().is_empty());
 
     let shown = consoles.shown();
     assert!(shown.is_empty(), "{shown:?}");
@@ -863,8 +881,19 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     );
     assert_eq!(unsafe { GetForegroundWindow() }, far);
 
-    // A click on the pet does the same.
+    // An editor that was started in a tab runs an agent of its own, which that tab does not show.
+    let editor = sessions.folder.path().join("editor.exe");
+    make_an_editor(&editor);
+    let in_editor = format!("{one} cmd /c start /wait {}", editor.display());
+    sessions.open_with(&in_editor, "inside", "web editor");
+    let answer = sessions.jump(&mut last_split);
+    assert!(answer.contains("· inside"), "{answer}");
+    assert!(answer.contains("\"jump\":\"unknown\""), "{answer}");
+    assert!(work::is_in_front());
+
+    // A click on the pet does the same, to a tab that is not the one that shows.
     sessions.open(one, "clicked", "web");
+    sessions.open(one, "later", "web");
     work::go_there();
     let pet = Pet::start(&pet, &buddy, &sessions.home());
     let body = pet.body();

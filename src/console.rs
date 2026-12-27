@@ -11,7 +11,10 @@
 
 use std::collections::HashMap;
 use std::env;
-use std::io::{self, Write};
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::os::windows::ffi::OsStringExt;
 use std::os::windows::process::CommandExt;
 use std::process::{self, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,7 +32,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
@@ -40,9 +44,9 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOTOWNER, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindowTextW, IsIconic,
-    IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
+    IsWindowVisible, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindowAsync,
 };
-use windows::core::HSTRING;
+use windows::core::{HSTRING, PWSTR};
 
 use crate::pane::{PATIENCE, Pane, run};
 
@@ -54,6 +58,8 @@ const DETACHED_PROCESS: u32 = 0x0000_0008;
 const TERMINAL: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
 /// The class of a console that has a window of its own.
 const CONSOLE: &str = "ConsoleWindowClass";
+/// What the file of a program with a console says about itself.
+const FOR_CONSOLES: u16 = 3;
 /// Processes between a hook and the shell of its tab. There are a handful.
 const DEEPEST: usize = 64;
 /// How long the mark may take to show on the tab. Usually some ten milliseconds.
@@ -92,6 +98,9 @@ pub fn own() -> Option<Pane> {
             (None, Some((Some(console), Some(_)))) => {
                 found = Some((console, pane(last, born)));
             }
+            // A program with windows of its own, such as an editor, may have been started from a tab. What runs inside
+            // it does not show there.
+            (None, None) if !is_for_consoles(last) => return None,
             // It has no console, or one without a window.
             (None, _) => {}
             // The highest one in the same tab stays as long as the tab does.
@@ -141,6 +150,39 @@ fn born(process: u32) -> Option<u64> {
     }
     let [start, ..] = times;
     Some(u64::from(start.dwHighDateTime) << 32 | u64::from(start.dwLowDateTime))
+}
+
+/// Whether the program of this process is made for a console. If that cannot be read, it does not count as one.
+fn is_for_consoles(process: u32) -> bool {
+    let path = || {
+        let mut path = [0; 2 * LONGEST];
+        let mut length = path.len() as u32;
+        let text = PWSTR(path.as_mut_ptr());
+        // SAFETY: the handle is this function's own, and the call gets the length of the place it writes to.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+            let result = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, text, &mut length);
+            let _ = CloseHandle(process);
+            result.ok()?;
+        }
+        Some(OsString::from_wide(path.get(..length as usize)?))
+    };
+    let subsystem = path().and_then(|path| subsystem(File::open(path).ok()?));
+    subsystem == Some(FOR_CONSOLES)
+}
+
+/// What a program is made for, as the head of its file says.
+fn subsystem(mut file: impl Read + Seek) -> Option<u16> {
+    let mut read = |at: u64| {
+        let mut bytes = [0; 4];
+        file.seek(SeekFrom::Start(at)).ok()?;
+        file.read_exact(&mut bytes).ok()?;
+        Some(u32::from_le_bytes(bytes))
+    };
+    let head = read(0x3c)?.into();
+    let is_program = read(head)? == u32::from_le_bytes(*b"PE\0\0");
+    // Behind the signature, the 20 bytes of the file header and 68 of the next one.
+    is_program.then(|| read(head + 92))?.map(|word| word as u16)
 }
 
 /// The console of another process, which this one belongs to until the value is dropped.
@@ -259,13 +301,18 @@ fn bring_to_front(window: HWND, cancelled: &AtomicBool) -> bool {
     }
     // SAFETY: a window that is gone does nothing.
     unsafe {
+        // Windows Terminal can hide instead of minimizing.
+        if !IsWindowVisible(window).as_bool() {
+            let _ = ShowWindowAsync(window, SW_SHOW);
+        }
         if IsIconic(window).as_bool() {
             let _ = ShowWindowAsync(window, SW_RESTORE);
             wait(SHOWN, || (!IsIconic(window).as_bool()).then_some(()));
         }
         // What it returns says little: it also says yes when nothing happens.
         let _ = SetForegroundWindow(window);
-        wait(SHOWN, || (GetForegroundWindow() == window).then_some(())).is_some()
+        let is_there = || GetForegroundWindow() == window && IsWindowVisible(window).as_bool();
+        wait(SHOWN, || is_there().then_some(())).is_some()
     }
 }
 
@@ -457,6 +504,18 @@ fn mark(number: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_says_whether_it_is_made_for_a_console() {
+        let own = File::open(env::current_exe().unwrap()).unwrap();
+        assert_eq!(subsystem(own), Some(FOR_CONSOLES));
+        let explorer = env::var("SystemRoot").unwrap() + r"\explorer.exe";
+        assert_eq!(subsystem(File::open(explorer).unwrap()), Some(2));
+        for broken in [&b""[..], &[0; 64], &[0xff; 400]] {
+            assert_eq!(subsystem(io::Cursor::new(broken)), None);
+        }
+        assert!(is_for_consoles(process::id()));
+    }
 
     #[test]
     fn each_mark_is_another_and_none_is_part_of_another() {

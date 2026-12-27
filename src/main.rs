@@ -102,7 +102,7 @@ enum Command {
         after: Option<String>,
         /// After the jump, bring the terminal's app to the front, for a program outside the terminal such as a
         /// desktop pet. On macOS only for Rex and cmux, and only if the app runs. On Windows, a jump brings the
-        /// window anyway, and with this also if its tab is not certain.
+        /// window anyway, and with this the answer says whether it came.
         #[arg(long)]
         raise: bool,
     },

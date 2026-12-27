@@ -47,14 +47,6 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
         }
     }
     let is_over = kind == Kind::Ended;
-    let pane = Pane::from_env();
-    // Not in `from_env`, since it leaves the console of this process.
-    #[cfg(windows)]
-    let pane = pane.or_else(crate::console::own);
-    let mut found = pane.map(|pane| Found {
-        known: KnownPane::certain(pane),
-        workspace: env::var(WORKSPACE).ok(),
-    });
     // The event comes first and waits for nothing about the pane. Its place in the log also decides which of
     // several hooks of the session has the last word about the pane, so no hook can bring back an older one,
     // however long it waits for the record.
@@ -71,6 +63,14 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     };
     let written = store.append(&event)?;
     sync::request(&store);
+    let pane = Pane::from_env();
+    // Not in `from_env`, since it leaves the console of this process. Claude Code gives the last hook little time.
+    #[cfg(windows)]
+    let pane = pane.or_else(|| (!is_over).then(crate::console::own)?);
+    let mut found = pane.map(|pane| Found {
+        known: KnownPane::certain(pane),
+        workspace: env::var(WORKSPACE).ok(),
+    });
     // Some agents need a look at the processes to know the pane, which takes time. Until then no pane is on record,
     // only the ID of this search. What it finds counts only if no later hook has decided about the session.
     // An ended session needs no pane.

@@ -129,7 +129,7 @@ Opening a bottle goes to the pane of its session if it runs on this device, in R
 | [Windows Terminal](#windows-terminal), or the plain console window of Windows | Nothing. Windows is [not supported yet](architecture.md#windows). |
 
 - The program inside which the agent runs counts, so a session in tmux inside Rex jumps in tmux. The Rex pane around it does not get the focus.
-- The terminal has five seconds. A jump that fails leaves the text.
+- The terminal has five seconds, and on Windows its window one more to come to the front. A jump that fails leaves the text.
 - After cmux was quit and opened again, its restored tabs have new surface IDs. The jump to a session fails until its next event records the new one.
 - A Ghostty window started from a cmux terminal inherits `CMUX_SURFACE_ID` and also says `ghostty`. Its sessions are recorded with that cmux surface, which is wrong.
 - By its source, `cmux claude-teams` imitates tmux through `TMUX` and `TMUX_PANE` and removes `TERM_PROGRAM`. Such a session is recorded as a tmux pane, and the jump fails.
@@ -163,7 +163,7 @@ The jump selects the tab of the session and brings its window to the front, also
 - Buddy cannot give the focus to a split. If the session is in the one that has it, the jump works.
 - **A terminal that runs as administrator** can only be reached by a Buddy that does too. Otherwise the jump fails.
 - Windows lets a program bring a window to the front only right after the user has used that program. A click on the desktop pet counts. If Windows says no, the jump fails and the button in the taskbar may blink.
-- Other terminals, such as the one of VS Code or the window of Git Bash, do not say which window shows a session, so it has no pane. Neither has a session inside WSL, which the side of Windows does not see at all.
+- Other terminals, such as the one of VS Code or the window of Git Bash, do not say which window shows a session, so it has no pane. The same holds for a session that an editor or another app runs without a terminal. Neither has a session inside WSL, which the side of Windows does not see at all.
 - When the tab is closed, the jump fails.
 
 ### cmux from outside
