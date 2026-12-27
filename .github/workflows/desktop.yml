@@ -1,0 +1,67 @@
+name: Desktop pet
+
+# Only for changes to the pet, its workflow, or the program whose stream and answers it reads.
+on:
+  pull_request:
+    paths: ["desktop/**", "src/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+  push:
+    branches: [main]
+    paths: ["desktop/**", "src/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The pet is for macOS first. On Linux only the part without a window is built, which needs no WebKit.
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      # As in ci.yml: git itself, so that the workflow needs no action of others for it.
+      - name: Check out
+        shell: bash
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update && rustup default stable
+      # The tests read the stream and the answers of the real program.
+      - name: Build buddy
+        run: cargo build --locked
+      - name: Format
+        working-directory: desktop
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        if: matrix.os == 'macos-latest'
+        working-directory: desktop
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy, without the window
+        if: matrix.os != 'macos-latest'
+        working-directory: desktop
+        run: cargo clippy -p buddy-desktop-core --all-targets --locked -- -D warnings
+      - name: Test
+        working-directory: desktop
+        env:
+          BUDDY_BIN: ${{ github.workspace }}/target/debug/buddy
+        run: cargo test -p buddy-desktop-core --locked --no-fail-fast
+      - name: Build the app
+        if: matrix.os == 'macos-latest'
+        working-directory: desktop
+        run: cargo build -p buddy-desktop --locked
+      - name: Type-check the page
+        if: matrix.os == 'macos-latest'
+        working-directory: desktop
+        run: npx --yes -p typescript@7.1.2 tsc -p .

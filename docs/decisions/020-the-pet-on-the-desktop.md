@@ -1,0 +1,49 @@
+# 020 — The pet on the desktop
+
+**Status** Proposed. Only on macOS for now.
+
+The pet is seen in Claude Code and in the terminal. Whoever looks at a browser or an editor does not see it, and that is when it matters which session waits. So there is a third view: a small window on the desktop, above all others, with the same pet.
+
+## A view, like `buddy watch`
+
+**It runs while it is open and starts nothing that outlives it.** No hook starts it, it opens no port and runs no service, and it does not sync. If it crashes, `buddy frames` ends with it. So Buddy still has no daemon, as in [decision 008](008-who-runs-sync.md#alternatives).
+
+**It reads `buddy frames` as a child process, as the mod does, and runs `buddy open` for a click.** Animation, the state of the sessions and which pet is drawn stay in the CLI, so the desktop always shows what the mod shows. It does not link Buddy's Rust code: the CLI has no library target, and the loop in `frames` is what the pet needs as a whole. A second process costs about 3 MB for a species. Calling Buddy inside the app may be weighed again once the pet is released.
+
+**It uses the `buddy` the user installed and brings none of its own.** The hooks run that one. Two versions writing to one data directory would be a risk.
+
+**It lives in `desktop/`, a Cargo workspace of its own.** `cargo install buddy-cli`, the package on crates.io and the checks of the CLI never build Tauri. Its part without a window, `buddy-desktop-core`, holds every rule and is tested on Linux too.
+
+## The jump from the desktop
+
+A jump started from the desktop is not one from a terminal. That jump is what the pet is for, so it is the first thing to try live, before the rest of the pet counts:
+
+- **An app started from the Finder has a short `PATH` and none of the shell's variables.** The pet adds the usual folders to the `PATH` of its processes and passes `BUDDY_HOME` and `REX_CLIENT` from its settings, the same to `buddy frames` and to `buddy open`, so that what is read and what is written is one data directory. `buddy status --json` names the data directory, and the menu shows it.
+- **tmux** is also looked for where Homebrew and MacPorts put it.
+- **The terminal may stay behind the app in front.** `buddy open --raise` brings Rex or cmux to the front with the system's `open`, without AppleScript, and only an app it has just seen running. The mod does not pass it. The terminal around tmux is not known, so nothing is raised for it.
+- **Buddy never changes the settings of a terminal.** cmux refuses programs from outside its terminals unless its Automation mode is on, which allows every program of the user. After a refused jump, the pet says what that mode does and leaves the choice to the user. It never writes the configuration of cmux.
+
+## The window
+
+- **Transparent parts let the mouse through.** The app reads the position of the cursor about 30 times a second and compares it with the pixels of the picture and the boxes of the bubble, the badge and the lines. This needs no permission, unlike a global hook of the mouse. While a button is held, also during a drag, the window keeps the mouse.
+- **No new art.** The five moods of the stream, a badge with the number of sessions that wait, and the text of the bottles. A species is enlarged by whole factors, so that its pixels stay square at any scale.
+- **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI.
+
+## A stream that is quiet is not dead
+
+`buddy frames` writes only what changed. A pet of the user's own that naps holds one picture, and the state may stay the same for hours. So the pet never takes silence for a fault. A stream counts once its first picture and state have come, and stops counting when its process ends, its output closes, or a line breaks a rule: another version, a line over 512 KiB, a picture over 192×208 or pixels that do not fit it, more than 48 MiB of pictures, more than 200 bottles, or a picture shown before it was sent. Then the pet turns gray, shows no count and says why, and the stream starts again after one second, then twice as long each time, up to a minute. Each run starts with empty pictures, because their numbers only hold within one stream. A page that reloads gets everything again from the app.
+
+## Alternatives
+
+**A local HTTP server that the hooks post to** would make the pet react sooner. It was not chosen: it is a port, a service that has to run, and a second way for events to arrive, beside the logs.
+
+**A sidecar `buddy` in the app bundle** would remove the search for the program. It was not chosen, for the two versions it could put on one data directory.
+
+**A global mouse hook for the click-through**, as some Tauri plugins do it, would see every movement at once. It needs the permission for input monitoring on macOS, for a pet.
+
+## Consequences
+
+- The CLI gained `buddy open --raise` and `data_directory` in `buddy status --json`, and looks for `tmux` at known places.
+- The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory.
+- Windows and Linux are not supported yet. On Wayland a window cannot place itself or stay on top, and the cursor cannot be read.
+- There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.

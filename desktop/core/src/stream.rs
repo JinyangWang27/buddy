@@ -1,0 +1,731 @@
+//! The stream of `buddy frames`: its lines, the limits they must keep and whether the stream still counts.
+//!
+//! `buddy frames` writes a line only when something changes. A pet of the user's own that naps holds one picture,
+//! and the state may stay the same for hours, so a quiet stream is a healthy one. A stream counts once a picture
+//! and a state have arrived, and stops counting only when its process ends, its output closes, or a line breaks a
+//! rule. Nothing here goes by how long the stream has been silent.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::io::{self, BufRead};
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use crate::text;
+
+/// The version of the stream this app reads.
+pub const VERSION: u64 = 1;
+/// Longest line. The largest picture takes about 213,000 characters.
+pub const LONGEST_LINE: usize = 512 * 1024;
+/// Largest picture, by the protocol. A frame of a species is 20 by 16.
+pub const WIDEST: u32 = 192;
+pub const HIGHEST: u32 = 208;
+/// Most bytes of decoded pictures kept at once: a sprite sheet of 17 rows and 8 columns and the nap, at about 160 KB
+/// each.
+pub const CACHE: usize = 48 * 1024 * 1024;
+/// Most bottles in a state, by the protocol.
+pub const MOST_BOTTLES: usize = 200;
+/// How long a stream may take for its first picture and state, as in the mod.
+pub const START: Duration = Duration::from_secs(10);
+/// The first wait before a stream is started again, and the longest.
+pub const FIRST_RETRY: Duration = Duration::from_secs(1);
+pub const LAST_RETRY: Duration = Duration::from_secs(60);
+
+/// Why a stream no longer counts.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fault {
+    /// The line was longer than `LONGEST_LINE`.
+    TooLong,
+    /// The line was no JSON object.
+    NotJson,
+    /// Another version of the stream. The CLI is newer or older than this app.
+    Version,
+    /// A field is missing or has the wrong type or size. It names the type of the line.
+    Malformed(&'static str),
+    /// Pictures took more than `CACHE`.
+    TooMuch,
+    /// `show` named a picture that this stream never sent.
+    UnknownPicture(u64),
+    /// No picture and state within `START`.
+    Slow,
+    /// The process ended, or closed its output. With its exit code if it has one.
+    Ended(Option<i32>),
+    /// The process could not be started.
+    Unstartable(String),
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooLong => write!(f, "buddy frames sent a line that is too long"),
+            Self::NotJson => write!(f, "buddy frames sent a line that is no JSON object"),
+            Self::Version => write!(f, "this version of buddy does not fit the app. Update both"),
+            Self::Malformed(kind) => write!(f, "buddy frames sent a {kind} this app cannot read"),
+            Self::TooMuch => write!(f, "the pictures of the pet take too much memory"),
+            Self::UnknownPicture(id) => {
+                write!(f, "buddy frames showed picture {id} before sending it")
+            }
+            Self::Slow => write!(f, "buddy frames sent no picture within 10 seconds"),
+            Self::Ended(Some(code)) => write!(f, "buddy frames ended with exit code {code}"),
+            Self::Ended(None) => write!(f, "buddy frames ended"),
+            Self::Unstartable(why) => write!(f, "buddy frames could not start: {why}"),
+        }
+    }
+}
+
+/// A picture as the stream sends it. `pixels` stays Base64 for the page, and the alpha channel is kept apart for hit
+/// testing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: String,
+    pub alpha: Vec<u8>,
+}
+
+impl Image {
+    /// Bytes it takes once decoded, as a page holds it.
+    pub fn size(&self) -> usize {
+        self.alpha.len() * 4
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Bottle {
+    pub urgent: bool,
+    pub at: u64,
+    /// From complete to shortest, each at most `text::LONGEST_LINE` characters.
+    pub lines: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct State {
+    pub waiting: u64,
+    pub working: u64,
+    pub bottles: Vec<Bottle>,
+    pub incomplete: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Level {
+    pub level: u64,
+    pub xp: u64,
+    pub level_xp: u64,
+    pub next_level_xp: u64,
+    pub rose: bool,
+}
+
+/// One line of the stream.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Message {
+    Frame(Image),
+    Picture(u64, Image),
+    Show(u64),
+    Notice(String),
+    /// `None` if the Buddy is gone from the logs.
+    Buddy(Option<String>),
+    State(State),
+    Level(Level),
+    /// A type this app does not know. A newer CLI may send it, and it is skipped.
+    Other,
+}
+
+/// Reads one line, the stream's own rules included. Fields that are not known are left alone.
+pub fn parse(line: &[u8]) -> Result<Message, Fault> {
+    if line.len() > LONGEST_LINE {
+        return Err(Fault::TooLong);
+    }
+    let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(line) else {
+        return Err(Fault::NotJson);
+    };
+    if object.get("v").and_then(Value::as_u64) != Some(VERSION) {
+        return Err(Fault::Version);
+    }
+    let fields = Fields(&object);
+    let kind = fields.text("type", "line")?;
+    Ok(match kind {
+        "frame" => Message::Frame(image(&fields, "frame")?),
+        "picture" => Message::Picture(fields.number("id", "picture")?, image(&fields, "picture")?),
+        "show" => Message::Show(fields.number("picture", "show")?),
+        "notice" => Message::Notice(text::clean(
+            fields.text("text", "notice")?,
+            text::LONGEST_LINE,
+        )),
+        "buddy" => Message::Buddy(match object.get("name") {
+            Some(Value::Null) => None,
+            Some(Value::String(name)) => Some(name.clone()),
+            _ => return Err(Fault::Malformed("buddy")),
+        }),
+        "state" => Message::State(state(&fields)?),
+        "level" => Message::Level(Level {
+            level: fields.number("level", "level")?,
+            xp: fields.number("xp", "level")?,
+            level_xp: fields.number("level_xp", "level")?,
+            next_level_xp: fields.number("next_level_xp", "level")?,
+            rose: fields.flag("rose", "level")?,
+        }),
+        _ => Message::Other,
+    })
+}
+
+struct Fields<'a>(&'a Map<String, Value>);
+
+impl Fields<'_> {
+    fn text(&self, name: &str, kind: &'static str) -> Result<&str, Fault> {
+        self.0
+            .get(name)
+            .and_then(Value::as_str)
+            .ok_or(Fault::Malformed(kind))
+    }
+
+    fn number(&self, name: &str, kind: &'static str) -> Result<u64, Fault> {
+        self.0
+            .get(name)
+            .and_then(Value::as_u64)
+            .ok_or(Fault::Malformed(kind))
+    }
+
+    fn flag(&self, name: &str, kind: &'static str) -> Result<bool, Fault> {
+        self.0
+            .get(name)
+            .and_then(Value::as_bool)
+            .ok_or(Fault::Malformed(kind))
+    }
+
+    /// Left out means `false`.
+    fn optional_flag(&self, name: &str, kind: &'static str) -> Result<bool, Fault> {
+        match self.0.get(name) {
+            None => Ok(false),
+            Some(value) => value.as_bool().ok_or(Fault::Malformed(kind)),
+        }
+    }
+}
+
+fn image(fields: &Fields, kind: &'static str) -> Result<Image, Fault> {
+    let bad = Fault::Malformed(kind);
+    let width = u32::try_from(fields.number("width", kind)?).map_err(|_| bad.clone())?;
+    let height = u32::try_from(fields.number("height", kind)?).map_err(|_| bad.clone())?;
+    if !(1..=WIDEST).contains(&width) || !(1..=HIGHEST).contains(&height) {
+        return Err(bad);
+    }
+    let pixels = fields.text("pixels", kind)?;
+    let decoded = STANDARD.decode(pixels).map_err(|_| bad.clone())?;
+    if decoded.len() != width as usize * height as usize * 4 {
+        return Err(bad);
+    }
+    let alpha = decoded
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|pixel| pixel[3])
+        .collect();
+    Ok(Image {
+        width,
+        height,
+        pixels: pixels.to_string(),
+        alpha,
+    })
+}
+
+fn state(fields: &Fields) -> Result<State, Fault> {
+    let bad = || Fault::Malformed("state");
+    let bottles = fields
+        .0
+        .get("bottles")
+        .and_then(Value::as_array)
+        .ok_or_else(bad)?;
+    if bottles.len() > MOST_BOTTLES {
+        return Err(bad());
+    }
+    let bottles = bottles
+        .iter()
+        .map(|bottle| {
+            let bottle = Fields(bottle.as_object().ok_or_else(bad)?);
+            let lines = bottle
+                .0
+                .get("lines")
+                .and_then(Value::as_array)
+                .ok_or_else(bad)?;
+            let lines = lines
+                .iter()
+                .map(|line| {
+                    line.as_str()
+                        .map(|line| text::clean(line, text::LONGEST_LINE))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(bad)?;
+            Ok(Bottle {
+                urgent: bottle.flag("urgent", "state")?,
+                at: bottle.number("at", "state")?,
+                lines,
+            })
+        })
+        .collect::<Result<_, Fault>>()?;
+    Ok(State {
+        waiting: fields.number("waiting", "state")?,
+        working: fields.number("working", "state")?,
+        bottles,
+        incomplete: fields.optional_flag("incomplete", "state")?,
+    })
+}
+
+/// Where a stream stands.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Phase {
+    /// Started at that moment, and no picture or state yet.
+    Starting(Instant),
+    /// Everything has arrived. It stays so, however quiet, until something ends it.
+    Live,
+    /// It ended. What it showed is out of date.
+    Stale(Fault),
+}
+
+/// What is shown: a frame of a species, or a picture of the user's own pet by its number.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shown {
+    Frame(Image),
+    Picture(u64),
+}
+
+/// What changed with a line, for the page.
+#[derive(Debug, Default, PartialEq)]
+pub struct Change {
+    /// A picture to send to the page before the view.
+    pub picture: Option<u64>,
+    pub view: bool,
+}
+
+/// All that one run of `buddy frames` has sent. A new run starts with a new one: the numbers of pictures only count
+/// within one stream.
+#[derive(Debug)]
+pub struct Stream {
+    pub generation: u64,
+    pub phase: Phase,
+    pub pictures: HashMap<u64, Image>,
+    cached: usize,
+    pub shown: Option<Shown>,
+    pub notice: Option<String>,
+    /// `None` before the first `buddy` line, which does not come before a Buddy has hatched.
+    pub name: Option<Option<String>>,
+    pub level: Option<Level>,
+    pub state: Option<State>,
+}
+
+impl Stream {
+    pub fn new(generation: u64, now: Instant) -> Self {
+        Self {
+            generation,
+            phase: Phase::Starting(now),
+            pictures: HashMap::new(),
+            cached: 0,
+            shown: None,
+            notice: None,
+            name: None,
+            level: None,
+            state: None,
+        }
+    }
+
+    /// A stream that never started.
+    pub fn failed(generation: u64, fault: Fault) -> Self {
+        let mut stream = Self::new(generation, Instant::now());
+        stream.phase = Phase::Stale(fault);
+        stream
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.phase == Phase::Live
+    }
+
+    pub fn is_stale(&self) -> bool {
+        matches!(self.phase, Phase::Stale(_))
+    }
+
+    /// Takes one line. A line that breaks a rule ends the stream, and what came after it does not count.
+    pub fn take(&mut self, line: &[u8]) -> Change {
+        if self.is_stale() {
+            return Change::default();
+        }
+        match parse(line).and_then(|message| self.apply(message)) {
+            Ok(mut change) => {
+                if matches!(self.phase, Phase::Starting(_))
+                    && self.shown.is_some()
+                    && self.state.is_some()
+                {
+                    self.phase = Phase::Live;
+                    change.view = true;
+                }
+                change
+            }
+            Err(fault) => {
+                self.end(fault);
+                Change {
+                    picture: None,
+                    view: true,
+                }
+            }
+        }
+    }
+
+    fn apply(&mut self, message: Message) -> Result<Change, Fault> {
+        let view = Change {
+            picture: None,
+            view: true,
+        };
+        match message {
+            Message::Frame(image) => self.shown = Some(Shown::Frame(image)),
+            Message::Picture(id, image) => {
+                let earlier = self.pictures.get(&id).map_or(0, Image::size);
+                let cached = self.cached - earlier + image.size();
+                if cached > CACHE {
+                    return Err(Fault::TooMuch);
+                }
+                self.cached = cached;
+                self.pictures.insert(id, image);
+                return Ok(Change {
+                    picture: Some(id),
+                    view: false,
+                });
+            }
+            Message::Show(id) => {
+                if !self.pictures.contains_key(&id) {
+                    return Err(Fault::UnknownPicture(id));
+                }
+                self.shown = Some(Shown::Picture(id));
+            }
+            Message::Notice(text) => self.notice = Some(text),
+            Message::Buddy(name) => self.name = Some(name),
+            Message::State(state) => self.state = Some(state),
+            Message::Level(level) => self.level = Some(level),
+            Message::Other => return Ok(Change::default()),
+        }
+        Ok(view)
+    }
+
+    /// Ends the stream once a start takes too long. Whether it ended now.
+    pub fn check(&mut self, now: Instant) -> bool {
+        match self.phase {
+            Phase::Starting(since) if now.duration_since(since) >= START => {
+                self.end(Fault::Slow);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The first fault counts. What the stream sent stays, to be drawn gray.
+    pub fn end(&mut self, fault: Fault) {
+        if !self.is_stale() {
+            self.phase = Phase::Stale(fault);
+        }
+    }
+
+    /// The image that is shown now, with its alpha channel.
+    pub fn image(&self) -> Option<&Image> {
+        match self.shown.as_ref()? {
+            Shown::Frame(image) => Some(image),
+            Shown::Picture(id) => self.pictures.get(id),
+        }
+    }
+
+    /// The name for titles and menus, cleaned.
+    pub fn name(&self) -> Option<String> {
+        self.name.clone().flatten().as_deref().and_then(text::name)
+    }
+}
+
+/// The wait before the next start: one second, then twice as long each time, up to a minute. A stream that became
+/// live starts it over.
+#[derive(Debug)]
+pub struct Backoff {
+    next: Duration,
+}
+
+impl Default for Backoff {
+    fn default() -> Self {
+        Self { next: FIRST_RETRY }
+    }
+}
+
+impl Backoff {
+    pub fn wait(&mut self) -> Duration {
+        let wait = self.next;
+        self.next = (self.next * 2).min(LAST_RETRY);
+        wait
+    }
+
+    pub fn reset(&mut self) {
+        self.next = FIRST_RETRY;
+    }
+}
+
+/// What reading a line gave.
+#[derive(Debug, PartialEq)]
+pub enum Read {
+    /// A line without its end, in the buffer.
+    Line,
+    /// Longer than the limit. The rest of it is not read.
+    TooLong,
+    /// The output is closed.
+    End,
+}
+
+/// Reads up to the next newline, but never more than `limit` bytes, so that a line without end cannot take all
+/// memory. A last line without a newline still counts.
+pub fn read_line(
+    reader: &mut impl BufRead,
+    buffer: &mut Vec<u8>,
+    limit: usize,
+) -> io::Result<Read> {
+    buffer.clear();
+    loop {
+        let available = match reader.fill_buf() {
+            Ok(available) => available,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        if available.is_empty() {
+            return Ok(if buffer.is_empty() {
+                Read::End
+            } else {
+                Read::Line
+            });
+        }
+        let (taken, done) = match available.iter().position(|&b| b == b'\n') {
+            Some(at) => (at + 1, true),
+            None => (available.len(), false),
+        };
+        let line_part = &available[..if done { taken - 1 } else { taken }];
+        if buffer.len() + line_part.len() > limit {
+            reader.consume(taken);
+            return Ok(Read::TooLong);
+        }
+        buffer.extend_from_slice(line_part);
+        reader.consume(taken);
+        if done {
+            return Ok(Read::Line);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pixels(width: u32, height: u32, alpha: u8) -> String {
+        let pixel = [10, 20, 30, alpha];
+        STANDARD.encode(pixel.repeat((width * height) as usize))
+    }
+
+    fn frame() -> String {
+        format!(
+            r#"{{"v":1,"type":"frame","width":20,"height":16,"pixels":"{}"}}"#,
+            pixels(20, 16, 255)
+        )
+    }
+
+    fn picture(id: u64, width: u32, height: u32) -> String {
+        format!(
+            r#"{{"v":1,"type":"picture","id":{id},"width":{width},"height":{height},"pixels":"{}"}}"#,
+            pixels(width, height, 0)
+        )
+    }
+
+    const STATE: &str = r#"{"v":1,"type":"state","waiting":1,"working":2,"bottles":[{"urgent":true,"at":5,"lines":["a · b — waiting for you","b — waiting"]}]}"#;
+
+    #[test]
+    fn every_type_is_read_and_an_unknown_one_is_skipped() {
+        let Message::Frame(image) = parse(frame().as_bytes()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            (image.width, image.height, image.alpha.len()),
+            (20, 16, 320)
+        );
+        assert_eq!(image.size(), 1280);
+        let Message::State(state) = parse(STATE.as_bytes()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            (state.waiting, state.working, state.incomplete),
+            (1, 2, false)
+        );
+        assert_eq!(state.bottles[0].lines[1], "b — waiting");
+        let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
+        assert!(matches!(
+            parse(level.as_bytes()),
+            Ok(Message::Level(Level {
+                level: 3,
+                rose: true,
+                ..
+            }))
+        ));
+        let gone = r#"{"v":1,"type":"buddy","name":null}"#;
+        assert_eq!(parse(gone.as_bytes()), Ok(Message::Buddy(None)));
+        let notice = r#"{"v":1,"type":"notice","text":"pet x not shown\u001b"}"#;
+        assert_eq!(
+            parse(notice.as_bytes()),
+            Ok(Message::Notice("pet x not shown".into()))
+        );
+        let newer = r#"{"v":1,"type":"journal","entries":[]}"#;
+        assert_eq!(parse(newer.as_bytes()), Ok(Message::Other));
+        // A field this app does not know is left alone.
+        let more = r#"{"v":1,"type":"show","picture":4,"mood":"calm"}"#;
+        assert_eq!(parse(more.as_bytes()), Ok(Message::Show(4)));
+    }
+
+    #[test]
+    fn lines_that_break_a_rule_are_refused_and_say_why() {
+        assert_eq!(parse(b"not json"), Err(Fault::NotJson));
+        assert_eq!(parse(b"[1]"), Err(Fault::NotJson));
+        assert_eq!(parse(br#"{"v":2,"type":"frame"}"#), Err(Fault::Version));
+        assert_eq!(parse(br#"{"type":"frame"}"#), Err(Fault::Version));
+        assert_eq!(parse(br#"{"v":1}"#), Err(Fault::Malformed("line")));
+        let long = vec![b' '; LONGEST_LINE + 1];
+        assert_eq!(parse(&long), Err(Fault::TooLong));
+        for (bad, kind) in [
+            // The pixels do not fit the size.
+            (frame().replace(r#""width":20"#, r#""width":21"#), "frame"),
+            (frame().replace(r#""pixels":""#, r#""pixels":"!"#), "frame"),
+            (picture(1, 193, 1), "picture"),
+            (picture(1, 1, 209), "picture"),
+            (picture(1, 0, 1), "picture"),
+            (STATE.replace(r#""waiting":1"#, r#""waiting":"1""#), "state"),
+            (STATE.replace(r#""lines":["#, r#""lines":[1,"#), "state"),
+            (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
+            (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
+            (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
+        ] {
+            assert_eq!(
+                parse(bad.as_bytes()),
+                Err(Fault::Malformed(kind)),
+                "{bad:.80}"
+            );
+        }
+        let bottle = r#"{"urgent":false,"at":1,"lines":[]}"#;
+        let many = vec![bottle; MOST_BOTTLES + 1].join(",");
+        let too_many =
+            format!(r#"{{"v":1,"type":"state","waiting":0,"working":0,"bottles":[{many}]}}"#);
+        assert_eq!(parse(too_many.as_bytes()), Err(Fault::Malformed("state")));
+    }
+
+    #[test]
+    fn a_stream_counts_once_a_picture_and_a_state_have_come_and_stays_so_however_quiet() {
+        let start = Instant::now();
+        let mut stream = Stream::new(1, start);
+        assert!(stream.take(STATE.as_bytes()).view);
+        assert!(!stream.is_live());
+        stream.take(frame().as_bytes());
+        assert!(stream.is_live());
+        // Hours without a line change nothing.
+        assert!(!stream.check(start + Duration::from_secs(4 * 3600)));
+        assert!(stream.is_live());
+        stream.end(Fault::Ended(Some(1)));
+        assert_eq!(stream.phase, Phase::Stale(Fault::Ended(Some(1))));
+        // The first reason stays, and nothing counts after it.
+        stream.end(Fault::Ended(None));
+        assert_eq!(stream.phase, Phase::Stale(Fault::Ended(Some(1))));
+        assert_eq!(stream.take(STATE.as_bytes()), Change::default());
+        // What it showed is kept, to be drawn gray.
+        assert!(stream.image().is_some());
+    }
+
+    #[test]
+    fn a_notice_alone_is_no_start_and_a_slow_start_ends_the_stream() {
+        let start = Instant::now();
+        let mut stream = Stream::new(1, start);
+        stream.take(br#"{"v":1,"type":"notice","text":"pet x not shown"}"#);
+        stream.take(STATE.as_bytes());
+        assert!(!stream.check(start + Duration::from_secs(9)));
+        assert!(stream.check(start + START));
+        assert_eq!(stream.phase, Phase::Stale(Fault::Slow));
+        assert_eq!(stream.notice.as_deref(), Some("pet x not shown"));
+    }
+
+    #[test]
+    fn pictures_are_kept_by_number_within_their_stream_and_have_a_limit() {
+        let mut stream = Stream::new(1, Instant::now());
+        let change = stream.take(picture(0, 192, 208).as_bytes());
+        assert_eq!(
+            change,
+            Change {
+                picture: Some(0),
+                view: false
+            }
+        );
+        assert!(stream.take(br#"{"v":1,"type":"show","picture":0}"#).view);
+        assert_eq!(stream.image().unwrap().width, 192);
+        // A number that was never sent ends the stream.
+        stream.take(br#"{"v":1,"type":"show","picture":1}"#);
+        assert_eq!(stream.phase, Phase::Stale(Fault::UnknownPicture(1)));
+
+        // About 300 pictures of the largest size are more than the limit.
+        let mut stream = Stream::new(2, Instant::now());
+        let line = picture(0, 192, 208);
+        let mut fault = None;
+        for id in 0..400 {
+            stream.take(
+                line.replace(r#""id":0"#, &format!(r#""id":{id}"#))
+                    .as_bytes(),
+            );
+            if let Phase::Stale(why) = &stream.phase {
+                fault = Some((id, why.clone()));
+                break;
+            }
+        }
+        let (id, why) = fault.unwrap();
+        assert_eq!(why, Fault::TooMuch);
+        assert_eq!(id, CACHE / (192 * 208 * 4));
+        // The same number again replaces the picture and takes no more room.
+        let mut stream = Stream::new(3, Instant::now());
+        for _ in 0..400 {
+            stream.take(line.as_bytes());
+        }
+        assert!(!stream.is_stale());
+    }
+
+    #[test]
+    fn a_bad_line_ends_the_stream_with_its_reason() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(frame().as_bytes());
+        stream.take(STATE.as_bytes());
+        assert!(stream.take(br#"{"v":2,"type":"state"}"#).view);
+        assert_eq!(stream.phase, Phase::Stale(Fault::Version));
+        assert_eq!(
+            Fault::Version.to_string(),
+            "this version of buddy does not fit the app. Update both"
+        );
+    }
+
+    #[test]
+    fn the_wait_before_a_restart_doubles_up_to_a_minute() {
+        let mut backoff = Backoff::default();
+        let waits: Vec<u64> = (0..9).map(|_| backoff.wait().as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
+        backoff.reset();
+        assert_eq!(backoff.wait(), FIRST_RETRY);
+    }
+
+    #[test]
+    fn lines_are_read_up_to_a_limit() {
+        let input = b"short\nmuch too long for it\nlast".to_vec();
+        let mut reader = io::BufReader::with_capacity(4, &input[..]);
+        let mut buffer = Vec::new();
+        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::Line);
+        assert_eq!(buffer, b"short");
+        assert_eq!(
+            read_line(&mut reader, &mut buffer, 10).unwrap(),
+            Read::TooLong
+        );
+        // The app ends the stream there. Read on, the rest of that line would come next.
+        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::Line);
+        assert!(b"much too long for it".ends_with(&buffer));
+        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::Line);
+        assert_eq!(buffer, b"last");
+        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::End);
+    }
+}

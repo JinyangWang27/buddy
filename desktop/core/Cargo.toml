@@ -1,0 +1,16 @@
+[package]
+name = "buddy-desktop-core"
+description = "What the desktop pet does without a window: the stream of `buddy frames`, `buddy open` and hit testing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
