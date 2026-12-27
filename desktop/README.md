@@ -2,7 +2,7 @@
 
 A small transparent window above all other windows, with the same pet as in Claude Code and `buddy watch`. It waves when a session waits for you, and a click opens the most urgent bottle and jumps to its session, like Enter in `buddy watch`. Why it is built this way is in [decision 020](../docs/decisions/020-the-pet-on-the-desktop.md).
 
-**Not released, and only for macOS so far.** There is no signed app yet. You build it yourself.
+**Not released.** It is for macOS, and [on trial on Windows](#on-windows). There is no signed app yet. You build it yourself.
 
 ## What it needs
 
@@ -68,6 +68,37 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 - **cmux** refuses programs from outside its terminals unless you turn on its Automation mode, in Settings > Automation in cmux. That allows every program of your macOS user to control cmux, so it is your choice. Buddy never changes it. Without it, the pet shows the text of the bottle and brings cmux to the front as it is.
 - **tmux** switches its client, but the terminal around it is not known and is not brought to the front. The pet adds `/opt/homebrew/bin` and `/usr/local/bin` to the `PATH` of its processes, so a tmux from Homebrew is found.
 
+## On Windows
+
+The pet is the same, and what is said above holds, with these differences:
+
+- **Its menu is in the notification area** of the taskbar, maybe behind the arrow there, and a right click on the pet opens it too. The pet has no button in the taskbar.
+- `buddy` is looked for on the `PATH` and in `%USERPROFILE%\.cargo\bin`. The settings are in `%APPDATA%\com.github.jinyangwang27.buddy.desktop\`.
+- **`Read BUDDY_HOME from your shell` is not in the menu**, since an app gets the same variables of the user as a terminal. Set `buddy_home` in the settings if only a profile of PowerShell or Git Bash sets `BUDDY_HOME`.
+- **A click does not jump yet.** `buddy open` knows no terminal of Windows, so the bubble shows the text of the bottle and `Buddy does not know its pane`.
+- **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.
+- The pet needs Microsoft's WebView2, which is part of Windows 11 and of a current Windows 10.
+
+What Buddy itself can do on Windows is in [the architecture](../docs/architecture.md#windows). Its hooks for Claude Code need Git for Windows, and Codex cannot be connected yet.
+
+### Build it, or try the build of the workflow
+
+From this folder, `cargo run --release -p buddy-desktop`. A debug build also opens a console.
+
+Each run of [the workflow](../.github/workflows/desktop.yml) that touched the pet keeps `buddy-desktop-windows-x64-unsigned` for two weeks, with the pet and a `buddy.exe` of the same commit. It is for trying, and to download it, one has to be signed in to GitHub. **Neither file is signed**, so Windows warns at the first start of the pet with "Windows protected your PC". `More info` and then `Run anyway` start it. Where Smart App Control is on, there is no such button and the pet does not start: [Windows has no exception for one app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
+
+### To try on Windows
+
+Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. What it cannot tell:
+
+1. How it looks while it moves: whether it flickers or jumps while a bubble opens or the cursor comes and goes.
+2. A real mouse or touchpad: click, drag, and a click right after the cursor came in fast.
+3. Two screens with different scales, beside and above each other: dragging from one to the other, pointing at it and clicking it on both, and unplugging the one it stands on and plugging it in again. Windows may then give the screens other numbers, and the pet knows a screen by its number.
+4. `Win+Tab` and a second virtual desktop. It should not be among the windows, and it should show on every desktop.
+5. A video or a game in full screen. It probably shows above it.
+6. A drag while a program that runs as administrator is in front, such as the Task Manager.
+7. The menu in the notification area: hide for an hour, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
+
 ## To try on a Mac
 
 None of this has been tried on a Mac yet. The window and the menu were only run on Linux under Xvfb, with one screen. The rules for several screens and scales are tested without a window.
@@ -95,4 +126,12 @@ BUDDY_BIN=../target/debug/buddy cargo test -p buddy-desktop-core --locked
 npx -p typescript tsc -p .
 ```
 
-`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and those without the window on Linux.
+`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, the first three on Windows, and those without the window on Linux.
+
+On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the desktop. It moves the mouse and covers the screen for half a minute, so it runs only if `BUDDY_PET` names a pet that was built with `--release`. It has a data directory and settings of its own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
+
+```sh
+cargo test -p buddy-desktop --test windows --locked
+```
+
+What differs between the systems is in `src-tauri/src/platform/`, one file for each.

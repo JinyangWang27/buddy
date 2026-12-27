@@ -261,15 +261,30 @@ function report() {
     pet: canvas.hidden ? null : rect(pet),
     rects,
   };
-  const text = JSON.stringify(layout);
+  const ratio = window.devicePixelRatio;
+  const text = JSON.stringify([layout, ratio]);
   if (text !== lastLayout) {
     lastLayout = text;
-    invoke("layout", { layout });
+    invoke("layout", { layout, ratio });
   }
 }
 
+/** Draws anew once the scale of the page has changed, which it may do after the window has told of its own. */
+function followScale() {
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      render();
+      followScale();
+    },
+    { once: true },
+  );
+}
+followScale();
+
 // A press on the pet: a click opens the most urgent bottle, a move starts a drag.
-/** @type {{ x: number, y: number, dragging: boolean } | null} */
+/** Where on the screen, and where on the page.
+ * @type {{ x: number, y: number, at: [number, number], dragging: boolean } | null} */
 let press = null;
 
 root.addEventListener("mousedown", (event) => {
@@ -277,7 +292,7 @@ root.addEventListener("mousedown", (event) => {
   if (event.button !== 0 || event.ctrlKey) {
     return;
   }
-  press = { x: event.screenX, y: event.screenY, dragging: false };
+  press = { x: event.screenX, y: event.screenY, at: [event.clientX, event.clientY], dragging: false };
   invoke("hold", { held: true });
 });
 
@@ -294,7 +309,7 @@ window.addEventListener("mousemove", (event) => {
   if (Math.hypot(event.screenX - press.x, event.screenY - press.y) > DRAG) {
     press.dragging = true;
     // The backend moves the window along with the cursor.
-    invoke("dragging");
+    invoke("dragging", { press: press.at, ratio: window.devicePixelRatio });
   }
 });
 

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::open::{self, Opener, Outcome};
-use buddy_desktop_core::place::{Sides, Spot};
+use buddy_desktop_core::place::{Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::desk::{Drag, Screens};
-use crate::{desk, pointer, supervisor, tray};
+use crate::{desk, platform, pointer, supervisor, tray};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -30,6 +30,8 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 const HIDDEN: Duration = Duration::from_secs(3600);
 /// The argument of a start at login, which is none by the user.
 const AT_LOGIN: &str = "--at-login";
+/// Names another folder for `settings.json` and `position.json`.
+const FOLDER: &str = "BUDDY_DESKTOP_HOME";
 
 /// Everything the threads share, behind one lock.
 ///
@@ -319,9 +321,16 @@ fn ready(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
     let _ = app.emit_to(PET, "hover", hovering);
 }
 
-/// Where the page drew what, and how large the window should be.
+/// Where the page drew what, and how large the window should be. `ratio` is the page's own scale.
 #[tauri::command]
-fn layout(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>, layout: Layout) {
+fn layout(
+    app: AppHandle,
+    window: WebviewWindow,
+    shared: tauri::State<'_, Arc<Shared>>,
+    layout: Layout,
+    ratio: f64,
+) {
+    let layout = layout.times(platform::page_unit(&window, ratio));
     shared.lock().layout = Some(layout);
     desk::settle(&app);
 }
@@ -330,7 +339,7 @@ fn layout(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>, layout: Layout)
 #[tauri::command]
 fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>, held: bool) {
     // Another button, or the window losing the focus, is no release.
-    if !held && desk::is_button_held(&window) == Some(true) {
+    if !held && platform::is_button_held(&window) == Some(true) {
         return;
     }
     let drag = {
@@ -349,10 +358,17 @@ fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shar
     }
 }
 
-/// The mouse moved with the button held on the pet. From now on `pointer` moves the window along, until the release.
+/// The mouse moved with the button held on the pet, since a press at `press` on the page. From now on `pointer` moves the window along, until the release.
 #[tauri::command]
-fn dragging(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>) {
-    let drag = desk::grab(&app, &window);
+fn dragging(
+    app: AppHandle,
+    window: WebviewWindow,
+    shared: tauri::State<'_, Arc<Shared>>,
+    press: Point,
+    ratio: f64,
+) {
+    let unit = platform::page_unit(&window, ratio);
+    let drag = desk::grab(&app, &window, (press.0 * unit, press.1 * unit));
     shared.lock().dragging = drag;
     publish(&app);
 }
@@ -519,7 +535,9 @@ fn menu(
     // This returns once the menu is closed. A second one meanwhile would end the app: `muda` borrows the menu for as
     // long as it is open.
     if !shared.has_menu.swap(true, Ordering::AcqRel) {
-        let _ = window.popup_menu(&menus.menu);
+        platform::with_menu(&window, || {
+            let _ = window.popup_menu(&menus.menu);
+        });
         shared.has_menu.store(false, Ordering::Release);
     }
 }
@@ -591,16 +609,20 @@ pub fn run() {
             // The page draws the pet anew for a screen with another scale.
             if let WindowEvent::ScaleFactorChanged { .. } = event {
                 publish(window.app_handle());
+                // Windows has sized the window anew, and may have moved it.
+                if platform::SHARES_PIXELS {
+                    on_main(window.app_handle(), desk::settle);
+                }
             }
         })
         .setup(|app| {
-            // No icon in the Dock and no menu bar of its own: the menu is in the menu bar's tray.
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            let folder = app
-                .path()
-                .app_config_dir()
-                .unwrap_or_else(|_| env::temp_dir().join("buddy-desktop"));
+            platform::prepare(app);
+            // The variable keeps a test away from the settings of whoever runs it.
+            let folder = env::var_os(FOLDER).map(PathBuf::from).unwrap_or_else(|| {
+                app.path()
+                    .app_config_dir()
+                    .unwrap_or_else(|_| env::temp_dir().join("buddy-desktop"))
+            });
             let shared = Arc::new(Shared::new(
                 folder.join("settings.json"),
                 folder.join("position.json"),

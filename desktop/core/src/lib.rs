@@ -5,8 +5,11 @@
 //! and which pet is drawn stay in the CLI. Nothing here reads the event logs.
 
 pub mod hit;
+#[cfg(windows)]
+mod job;
 pub mod locate;
 pub mod open;
+pub mod pixels;
 pub mod place;
 pub mod process;
 pub mod settings;

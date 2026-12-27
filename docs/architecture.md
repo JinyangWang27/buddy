@@ -161,6 +161,8 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | The pane of a Codex session | None. Nobody looks into other processes there. |
 | Recipes | Refused, with a clear error. Ending all that a command started needs a job object. `buddy skills` works. |
 | The mod | Never tried |
+| [The desktop pet](../desktop/README.md#on-windows) | On trial. CI starts it on a desktop of Windows Server and tries its window with a mouse that Windows makes up. |
+| Sessions inside WSL | They have a data directory inside WSL, as on Linux, which nothing on the side of Windows reads. |
 
 ## The live view
 

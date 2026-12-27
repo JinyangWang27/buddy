@@ -1,7 +1,7 @@
 //! Runs a short command of `buddy`, such as `buddy open`, and gives it up after a while.
 
 use std::io::{self, Read};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -17,9 +17,30 @@ pub struct Finished {
     pub stderr: Vec<u8>,
 }
 
+/// Lets a command of `buddy` run without a window. An app without a console that starts a program for the console would
+/// otherwise show one, for a moment or for as long as that runs. What `buddy` itself starts shares the hidden one.
+pub fn without_window(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// Has the system end this child when the app ends in any way. On macOS and Linux, `buddy frames` notices by itself
+/// that its parent is gone. On Windows it does not, and would run on until it next has something to write.
+pub fn end_with_the_app(child: &Child) {
+    #[cfg(windows)]
+    crate::job::add(child);
+    #[cfg(not(windows))]
+    let _ = child;
+}
+
 /// Runs the command without input and waits for it, for `patience` at most.
 pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
-    let mut child = command
+    let mut child = without_window(&mut command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -111,5 +132,35 @@ mod tests {
         let finished = run(sh("echo done; sleep 10 &"), Duration::from_secs(5)).unwrap();
         assert_eq!(finished.code, Some(0));
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    fn cmd(script: &str) -> Command {
+        let mut command = Command::new("cmd.exe");
+        command.args(["/d", "/c", script]);
+        command
+    }
+
+    #[test]
+    fn the_answer_and_the_exit_code_come_back() {
+        let script = "echo hello& echo noise>&2& exit 3";
+        let finished = run(cmd(script), Duration::from_secs(20)).unwrap();
+        assert_eq!(finished.code, Some(3));
+        assert_eq!(finished.stdout, b"hello\r\n");
+        assert_eq!(finished.stderr, b"noise\r\n");
+    }
+
+    #[test]
+    fn a_command_that_hangs_is_given_up() {
+        let start = Instant::now();
+        let mut ping = Command::new("ping.exe");
+        ping.args(["-n", "30", "127.0.0.1"]);
+        let error = run(ping, Duration::from_millis(500)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(20));
     }
 }

@@ -13,7 +13,7 @@ use buddy_desktop_core::hit::{self, DRAGGING, FAR};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::app::{PET, Shared, on_main};
-use crate::desk;
+use crate::{desk, platform};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
 const SCREENS: Duration = Duration::from_secs(2);
@@ -51,14 +51,16 @@ fn follow_screens(app: &AppHandle) {
     let Some(window) = app.get_webview_window(PET) else {
         return;
     };
-    let screens = desk::read_screens(&window);
+    let spot = app.state::<Arc<Shared>>().lock().spot.clone();
+    let screens = desk::read_screens(&window, spot.as_ref());
     // None at all is a moment of change, or a closed lid. The pet stays where it is.
     let has_changed = {
         let shared = app.state::<Arc<Shared>>();
         let inner = shared.lock();
         !screens.all.is_empty() && screens != inner.screens
     };
-    if has_changed {
+    // Windows may have moved the window itself, also while a screen was away for less than the time between two looks.
+    if has_changed || platform::SHARES_PIXELS {
         desk::settle(app);
     }
 }
@@ -68,7 +70,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let window = app.get_webview_window(PET)?;
     let shared = app.state::<Arc<Shared>>();
     // The page does not hear every release: not one outside the window, and none that ends a drag.
-    if desk::is_button_held(&window) == Some(false) {
+    if platform::is_button_held(&window) == Some(false) {
         let drag = {
             let mut inner = shared.lock();
             inner.held = false;
@@ -81,10 +83,10 @@ fn look(app: &AppHandle) -> Option<Duration> {
     if !window.is_visible().ok()? {
         return None;
     }
-    let cursor = desk::cursor(app)?;
+    let cursor = desk::cursor(app, &window)?;
     let drag = shared.lock().dragging;
     if let Some(drag) = drag {
-        desk::drag_along(&window, drag, cursor);
+        desk::drag_along(app, &window, drag, cursor);
         return Some(DRAGGING);
     }
     let window_at = desk::position(&window)?;
