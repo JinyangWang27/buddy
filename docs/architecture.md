@@ -23,7 +23,7 @@ flowchart LR
     Frames -->|pixels and state| Mod[mod in Claude Code]
     Hook -->|pane| Panes[panes.json]
     Panes --> Watch
-    Watch -->|focus| Terminal[Rex, tmux, cmux or Ghostty]
+    Watch -->|focus| Terminal[Rex, tmux, cmux, Ghostty or Windows Terminal]
     Mod -->|button or command| Open[buddy open]
     Fold --> Open
     Fold --> Level[buddy level, status and line]
@@ -55,6 +55,7 @@ flowchart LR
 | infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump and the strip. |
 | infrastructure | `cmux` | The same for cmux, and how high a strip should be there. |
 | infrastructure | `ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
+| infrastructure | `console` | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
 | infrastructure | `program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `rex`, `cmux` and `pane`, which looks for `tmux`. |
 | infrastructure | `background` | Start a hidden command of this binary without waiting, leave the terminal, and stop on signals. Shared by `sync` and `strip`. `watch`, `open` and `frames` use its signals. |
 | infrastructure | `stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
@@ -158,7 +159,8 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | `buddy frames` | Tested in CI only that it starts and ends with its reader. It does not notice the end of its parent. |
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |
-| Jump and strip | None. Buddy knows no terminal program there. |
+| Jump | To [Windows Terminal](agent-integration.md#windows-terminal) and to a console window. CI tries it with the real one, and with a stand-in for the agent. |
+| Strip | None |
 | The pane of a Codex session | None. Nobody looks into other processes there. |
 | Recipes | Refused, with a clear error. Ending all that a command started needs a job object. `buddy skills` works. |
 | The mod | Never tried |
@@ -287,3 +289,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [019 — Archives of the program for each release](decisions/019-archives-for-each-release.md)
 - [021 — One look for all views of a device](decisions/021-one-look-per-device.md)
 - [022 — One file for each agent program](decisions/022-one-file-per-agent.md)
+- [023 — A mark in the title finds the tab of Windows Terminal](decisions/023-a-mark-in-the-title.md)

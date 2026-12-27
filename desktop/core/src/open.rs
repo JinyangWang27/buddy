@@ -41,6 +41,9 @@ pub struct Shown {
     pub terminal: Option<String>,
     #[serde(default)]
     pub inferred: bool,
+    /// Whether the terminal came to the front, which it may although the jump failed.
+    #[serde(default)]
+    pub raised: bool,
 }
 
 #[derive(Deserialize)]
@@ -100,6 +103,14 @@ pub fn outcome(answer: &Answer) -> Outcome {
         }
         ("failed", Some("ghostty")) => Some(
             "Ghostty did not bring its window to the front. The jump needs Hyprland, and the session's tab may be closed."
+                .into(),
+        ),
+        ("failed", Some("console")) if shown.raised => Some(
+            "This is its window, but Buddy cannot tell the tab. That happens if the tab has a name of its own, or if the session is in a split without the focus."
+                .into(),
+        ),
+        ("failed", Some("console")) => Some(
+            "Its window did not come to the front. The tab may be closed, or its terminal runs as administrator."
                 .into(),
         ),
         ("failed", _) => Some("The jump failed".into()),
@@ -189,13 +200,22 @@ mod tests {
             jump: jump.into(),
             terminal: terminal.map(Into::into),
             inferred: false,
+            raised: false,
         })
     }
 
     #[test]
     fn answers_of_buddy_open_are_read() {
         let opened = r#"{"v":1,"type":"opened","id":"00000000-0000-4000-8000-0000000000e1","lines":["claude · web — waiting for you","web — waiting"],"jump":"done","terminal":"rex","raised":true}"#;
-        assert_eq!(parse(opened.as_bytes()), Some(answer("done", Some("rex"))));
+        let Some(Answer::Opened(shown)) = parse(opened.as_bytes()) else {
+            panic!("{opened}");
+        };
+        assert!(shown.raised);
+        let shown = Shown {
+            raised: false,
+            ..shown
+        };
+        assert_eq!(Answer::Opened(shown), answer("done", Some("rex")));
         let nothing = br#"{"v":1,"type":"nothing","working":2}"#;
         assert_eq!(parse(nothing), Some(Answer::Nothing { working: 2 }));
         assert_eq!(parse(br#"{"v":2,"type":"nothing","working":2}"#), None);
@@ -221,6 +241,15 @@ mod tests {
             note("failed", Some("ghostty"))
                 .unwrap()
                 .contains("Hyprland")
+        );
+        assert!(note("failed", Some("console")).unwrap().contains("closed"));
+        let failed = r#"{"v":1,"type":"waiting","lines":[],"jump":"failed","terminal":"console","raised":true}"#;
+        let only_the_window = outcome(&parse(failed.as_bytes()).unwrap());
+        assert!(
+            only_the_window
+                .note
+                .unwrap()
+                .contains("cannot tell the tab")
         );
         assert_eq!(
             note("elsewhere", None).as_deref(),

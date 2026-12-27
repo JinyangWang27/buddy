@@ -251,6 +251,23 @@ busctl --user --timeout=2 call NAME PATH org.gtk.Actions Activate 'sava{sv}' pre
 
 The list is read only if the name belongs to another process. `busctl` is the one on the `PATH`, else `/usr/bin/busctl`.
 
+**On Windows,** no variable names the tab. `WT_SESSION` of Windows Terminal is an ID that no command and no interface of it takes. But each program with a console can be asked for the window of that console, and in Windows Terminal that is a hidden one, which belongs to the window with the tab.
+
+If no variable names a pane, the hook goes up through its parents, and joins the console of each for a moment. The first one whose console has a window decides. An agent usually runs its hooks without one, so that is the agent itself. If a window of the class `CASCADIA_HOSTING_WINDOW_CLASS` owns it, or if it is a visible `ConsoleWindowClass`, Buddy records the highest parent in the same console, usually the shell: its process ID, and when it was started. Otherwise there is no pane. A parent that is younger than its child is none, since Windows gives the ID of an ended process to a new one.
+
+For the jump, Buddy runs itself without a console, for five seconds at most:
+
+```sh
+buddy find-console PROCESS STARTED --tab
+```
+
+1. It joins the console of that process, if the process still is the one that was recorded, and asks for the window again. A tab may have moved to another one.
+2. It asks UI Automation, the interface for screen readers, for the tabs of that window.
+3. It adds 32 characters to the title of the console, each U+200B or U+200C, and waits 0.7 seconds at most until the name of a tab has them. Then it puts the title back, unless the agent has set another one meanwhile. In that case it tries again, for three seconds at most. A window that shows no tabs, as in full screen, has the title of its tab. A tab with splits has the title of the one with the focus.
+4. It selects that tab, and prints the window and whether that now shows the session.
+
+Then `buddy open` or `buddy watch` restores the window if it is minimized, and asks Windows to bring it to the front. The jump is done only if the tab is certain and the window is in front.
+
 ## Open from a program
 
 `buddy open` does once what Enter does in `buddy watch`. It waits for the jump, writes one JSON object to stdout and ends. The [mod](agent-integration.md#open-a-bottle) uses it.
@@ -269,7 +286,7 @@ Both take a UUID and nothing else. They are only compared with what the logs hol
 | `type` | `opened` for a bottle, `waiting` for a session that still waits after its bottle was opened, or `nothing` |
 | `lines` | The text from complete to shortest. Not with `nothing`. |
 | `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane. Not with `nothing`. |
-| `terminal` | `rex`, `tmux`, `cmux` or `ghostty`, only after a jump that is `done` or `failed` |
+| `terminal` | `rex`, `tmux`, `cmux`, `ghostty`, or `console` for Windows Terminal and a console window, only after a jump that is `done` or `failed` |
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
@@ -290,7 +307,9 @@ With `--raise`, Buddy runs these after the terminal's own commands, also after a
 /usr/bin/open -b APP
 ```
 
-`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. Off macOS, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
+`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. On Linux, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
+
+On Windows, the jump does that too. If it failed because Buddy cannot tell the tab, `--raise` still brings the window to the front, and `raised` says whether it is there.
 
 - The first command tells whether the app runs, and only then does the second bring it to the front. If the app quits in between, `open` starts it again. Buddy uses no AppleScript, so macOS asks for no permission.
 - `open` also asks the app to reopen, which can bring back windows that were minimized or hidden.

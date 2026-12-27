@@ -91,7 +91,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 **Only on this device**
 
-- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory.
+- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started.
 - Which windows have a strip, whether strips are on, and whether the desktop pet is off
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
@@ -118,7 +118,7 @@ A bottle's text is composed from its kind, agent, project and device name. For e
 
 ## Jump to the pane
 
-Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, or in Ghostty on Linux. Otherwise only the text appears. Each needs something:
+Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, in Ghostty on Linux, or in Windows Terminal. Otherwise only the text appears. Each needs something:
 
 | Terminal | What the jump needs |
 | --- | --- |
@@ -126,6 +126,7 @@ Opening a bottle goes to the pane of its session if it runs on this device, in R
 | cmux | Nothing if you jump from a terminal of cmux. From outside, its [Automation mode](#cmux-from-outside). |
 | tmux | `tmux` on the `PATH` of `buddy watch`, or of Claude Code for the mod, or where Homebrew or MacPorts put it, and a terminal attached to the same server. With several attached, tmux chooses one. |
 | Ghostty, on Linux only | Ghostty 1.4 or later, [Hyprland](#ghostty-on-hyprland) and `busctl` of systemd |
+| [Windows Terminal](#windows-terminal), or the plain console window of Windows | Nothing. Windows is [not supported yet](architecture.md#windows). |
 
 - The program inside which the agent runs counts, so a session in tmux inside Rex jumps in tmux. The Rex pane around it does not get the focus.
 - The terminal has five seconds. A jump that fails leaves the text.
@@ -152,6 +153,18 @@ The jump selects the tab and the split of the session, and brings their window t
 - A terminal that was started from Ghostty inherits its variables. Buddy looks whether the shell really is a child of Ghostty, so such a session has no pane.
 - A Codex session has a pane only without its shared server, as with `codex --no-daemon`. Buddy does not look for [the one Codex in the folder](#the-pane-of-a-codex-session) here.
 - On macOS, a session in Ghostty has no pane yet.
+
+### Windows Terminal
+
+The jump selects the tab of the session and brings its window to the front, also from the taskbar. A program in a console window of its own, without Windows Terminal, works too.
+
+- **Several tabs may have the same title,** and the title of a tab is all that Windows tells about it. So Buddy puts a mark of characters without a width at the end of the session's title, looks which tab shows it, and takes the mark away again. That takes a moment, and nobody sees it. Buddy never picks a tab because its title looks right.
+- **If the mark shows on no tab, only the window comes to the front,** and the jump counts as failed. That happens if you gave the tab a name of its own, if its profile has `suppressApplicationTitle`, and for a split without the focus.
+- Buddy cannot give the focus to a split. If the session is in the one that has it, the jump works.
+- **A terminal that runs as administrator** can only be reached by a Buddy that does too. Otherwise the jump fails.
+- Windows lets a program bring a window to the front only right after the user has used that program. A click on the desktop pet counts. If Windows says no, the jump fails and the button in the taskbar may blink.
+- Other terminals, such as the one of VS Code or the window of Git Bash, do not say which window shows a session, so it has no pane. Neither has a session inside WSL, which the side of Windows does not see at all.
+- When the tab is closed, the jump fails.
 
 ### cmux from outside
 

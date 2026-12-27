@@ -106,7 +106,7 @@ The pet is the same, and what is said above holds, with these differences:
 - **Its menu is in the notification area** of the taskbar, maybe behind the arrow there, and a right click on the pet opens it too. The pet has no button in the taskbar.
 - `buddy` is looked for on the `PATH` and in `%USERPROFILE%\.cargo\bin`. The settings are in `%APPDATA%\com.github.jinyangwang27.buddy.desktop\`.
 - **`Read BUDDY_HOME from your shell` is not in the menu**, since an app gets the same variables of the user as a terminal. Set `buddy_home` in the settings if only a profile of PowerShell or Git Bash sets `BUDDY_HOME`.
-- **A click does not jump yet.** `buddy open` knows no terminal of Windows, so the bubble shows the text of the bottle and `Buddy does not know its pane`.
+- **A click jumps to the tab of the session** in [Windows Terminal](../docs/agent-integration.md#windows-terminal), or to its console window. If Buddy cannot tell the tab, its window comes to the front and the bubble says so. A session in another terminal, such as that of VS Code, has no pane.
 - **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.
 - The pet needs Microsoft's WebView2, which is part of Windows 11 and of a current Windows 10.
 
@@ -120,7 +120,7 @@ Each run of [the workflow](../.github/workflows/desktop.yml) that touched the pe
 
 ### To try on Windows
 
-Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. What it cannot tell:
+Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. A second test opens Windows Terminal with several tabs and windows, and a console window, jumps to each and types there. A script stands for the agent. What they cannot tell:
 
 1. How it looks while it moves: whether it flickers or jumps while a bubble opens or the cursor comes and goes.
 2. A real mouse or touchpad: click, drag, and a click right after the cursor came in fast.
@@ -128,7 +128,8 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 4. `Win+Tab` and a second virtual desktop. It should not be among the windows, and it should show on every desktop.
 5. A video or a game in full screen. It probably shows above it.
 6. A drag while a program that runs as administrator is in front, such as the Task Manager.
-7. The menu in the notification area: hide for an hour, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
+7. The jump with Claude Code itself: two sessions in tabs of one window, whose titles change, one in a second window, and one in a split. A click brings the right tab to the front, and typing goes there.
+8. The menu in the notification area: hide for an hour, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
 
 ## To try on a Mac
 
@@ -168,7 +169,7 @@ npx -p typescript tsc -p .
 
 `BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows.
 
-On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the desktop. It moves the mouse and covers the screen for half a minute, so it runs only if `BUDDY_PET` names a pet that was built with `--release`. It has a data directory and settings of its own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
+On Windows, `BUDDY_BIN` ends in `.exe`, and two more tests try the pet and the jump on the desktop. They move the mouse, cover the screen and open terminals for a minute, so they run only if `BUDDY_PET` names a pet that was built with `--release`. They need Windows Terminal, Git for Windows and Node. They have a data directory and settings of their own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
 
 ```sh
 cargo test -p buddy-desktop --test windows --locked

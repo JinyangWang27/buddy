@@ -75,7 +75,7 @@ A test build comes from the workflow, unsigned. Signing it is a question for the
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
-- On Windows, a click opens the bottle and does not jump, because `buddy open` knows no terminal there.
+- On Windows, a click jumps to [Windows Terminal](023-a-mark-in-the-title.md) and to console windows, and to no other terminal.
 - GNOME and X11 are not supported.
 - On Linux, the build needs the headers of WebKitGTK and gtk-layer-shell. The app needs the libraries, and one for the icon in the tray.
 - There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.

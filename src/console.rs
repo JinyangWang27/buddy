@@ -1,0 +1,470 @@
+//! Goes to the tab of Windows Terminal or to the console window that a session runs in, on Windows.
+//!
+//! Every program with a console can be asked for the window of that console. In Windows Terminal, that is a hidden one,
+//! which belongs to the window that shows the tab now, also after the tab was dragged elsewhere. Nothing names the tab
+//! itself. Only the title of the console shows on it, and two tabs may have the same. So the title gets a mark at its
+//! end for a moment, of characters that nobody sees, and the tab that shows the mark is the one. No tab is ever chosen
+//! because its title looks right.
+//!
+//! A process has one console at most, and has to leave its own to look at another. Only a hook may do that. For
+//! everything else, `buddy` runs itself once more, which also ends a look that hangs.
+
+use std::collections::HashMap;
+use std::env;
+use std::io::{self, Write};
+use std::os::windows::process::CommandExt;
+use std::process::{self, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+};
+use windows::Win32::System::Console::{
+    AttachConsole, FreeConsole, GetConsoleTitleW, GetConsoleWindow, SetConsoleTitleW,
+};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationCondition,
+    IUIAutomationElement, IUIAutomationSelectionItemPattern, TreeScope_Descendants,
+    UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_SelectionItemPatternId,
+    UIA_TabItemControlTypeId,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOTOWNER, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindowTextW, IsIconic,
+    IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
+};
+use windows::core::HSTRING;
+
+use crate::pane::{PATIENCE, Pane, run};
+
+/// The hidden command that looks at the console of another process.
+pub const FIND: &str = "find-console";
+/// Its process has no console, so that it can go to another one.
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+/// The class of the windows of Windows Terminal, also of its Preview.
+const TERMINAL: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
+/// The class of a console that has a window of its own.
+const CONSOLE: &str = "ConsoleWindowClass";
+/// Processes between a hook and the shell of its tab. There are a handful.
+const DEEPEST: usize = 64;
+/// How long the mark may take to show on the tab. Usually some ten milliseconds.
+const MARKED: Duration = Duration::from_millis(700);
+/// How long the title gets the mark again and again. An agent that works may change its title ten times a second, and
+/// the mark is gone then, often before it could show.
+const CHANGING: Duration = Duration::from_secs(3);
+/// How long the terminal may take to select a tab, and Windows to bring a window to the front.
+const SHOWN: Duration = Duration::from_millis(700);
+const LOOK: Duration = Duration::from_millis(5);
+/// Longest title that gets a mark. One that did not fit could not be put back.
+const LONGEST: usize = 1024;
+
+/// The console this process belongs to by its parents: the one of the agent that runs this hook, or of the shell
+/// above the agent. An agent usually starts its hooks without a console or with a hidden one.
+///
+/// Leaves the console of this process for good, so only a hook may call it.
+pub fn own() -> Option<Pane> {
+    let parents = parents()?;
+    let mut last = process::id();
+    let mut born = born(last)?;
+    let mut found: Option<(isize, Pane)> = None;
+    for _ in 0..DEEPEST {
+        // The number of a parent that has ended may belong to another process, which is younger than its child.
+        let Some(parent) = parents.get(&last).copied().filter(|&parent| parent != 0) else {
+            break;
+        };
+        let Some(earlier) = self::born(parent).filter(|&earlier| earlier <= born) else {
+            break;
+        };
+        (last, born) = (parent, earlier);
+        let console = Console::of(last).map(|console| (console.handle(), console.window()));
+        match (&found, console) {
+            // Not a terminal, or a hidden window: nothing that could be shown.
+            (None, Some((Some(_), None))) => return None,
+            (None, Some((Some(console), Some(_)))) => {
+                found = Some((console, pane(last, born)));
+            }
+            // It has no console, or one without a window.
+            (None, _) => {}
+            // The highest one in the same tab stays as long as the tab does.
+            (Some((known, _)), Some((Some(console), _))) if *known == console => {
+                found = Some((console, pane(last, born)));
+            }
+            (Some(_), _) => break,
+        }
+    }
+    found.map(|(_, pane)| pane)
+}
+
+fn pane(process: u32, born: u64) -> Pane {
+    Pane::Console { process, born }
+}
+
+/// Every process with its parent.
+fn parents() -> Option<HashMap<u32, u32>> {
+    let mut parents = HashMap::new();
+    // SAFETY: the snapshot is a handle of this function's own, and the entry has the size it names.
+    unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut next = Process32FirstW(all, &mut entry);
+        while next.is_ok() {
+            parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+            next = Process32NextW(all, &mut entry);
+        }
+        let _ = CloseHandle(all);
+    }
+    Some(parents)
+}
+
+/// When a process was started, in units of 100 nanoseconds. With its number, that names it for good.
+fn born(process: u32) -> Option<u64> {
+    let mut times = [FILETIME::default(); 4];
+    let [start, end, kernel, user] = &mut times;
+    // SAFETY: the handle is this function's own, and each time is written to its own place.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let result = GetProcessTimes(process, start, end, kernel, user);
+        let _ = CloseHandle(process);
+        result.ok()?;
+    }
+    let [start, ..] = times;
+    Some(u64::from(start.dwHighDateTime) << 32 | u64::from(start.dwLowDateTime))
+}
+
+/// The console of another process, which this one belongs to until the value is dropped.
+struct Console;
+
+/// A window on the screen that shows a console.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Window {
+    /// Of Windows Terminal, with tabs.
+    Tabs(HWND),
+    /// The console's own.
+    Plain(HWND),
+}
+
+impl Window {
+    fn handle(self) -> HWND {
+        match self {
+            Self::Tabs(window) | Self::Plain(window) => window,
+        }
+    }
+}
+
+impl Console {
+    /// `None` if the process has none, or runs with more rights than this one.
+    fn of(process: u32) -> Option<Self> {
+        // SAFETY: these change nothing but the console of this process.
+        unsafe {
+            let _ = FreeConsole();
+            AttachConsole(process).ok()?;
+        }
+        Some(Self)
+    }
+
+    /// The window of the console itself, which stands for it. A console that was made without one has none.
+    fn handle(&self) -> Option<isize> {
+        // SAFETY: it only asks.
+        let window = unsafe { GetConsoleWindow() };
+        (!window.is_invalid()).then_some(window.0 as isize)
+    }
+
+    /// The window that shows it. Other terminals than Windows Terminal do not say which one that is.
+    fn window(&self) -> Option<Window> {
+        // SAFETY: they only ask, and a window that is gone has no class.
+        unsafe {
+            let own = GetConsoleWindow();
+            let top = GetAncestor(own, GA_ROOTOWNER);
+            match class(top).as_str() {
+                TERMINAL => Some(Window::Tabs(top)),
+                CONSOLE if top == own && IsWindowVisible(own).as_bool() => Some(Window::Plain(own)),
+                _ => None,
+            }
+        }
+    }
+
+    /// `None` without one, and if it is too long to be put back.
+    fn title(&self) -> Option<String> {
+        let mut title = [0; LONGEST];
+        // SAFETY: the call gets the length of the place it writes to.
+        let length = unsafe { GetConsoleTitleW(&mut title) } as usize;
+        let title = title.get(..length).filter(|_| length + 1 < LONGEST)?;
+        String::from_utf16(title).ok().filter(|t| !t.is_empty())
+    }
+
+    fn set_title(&self, title: &str) -> Option<()> {
+        // SAFETY: the text lives until the call is over.
+        unsafe { SetConsoleTitleW(&HSTRING::from(title)) }.ok()
+    }
+}
+
+impl Drop for Console {
+    fn drop(&mut self) {
+        // SAFETY: it changes nothing but the console of this process.
+        let _ = unsafe { FreeConsole() };
+    }
+}
+
+fn class(window: HWND) -> String {
+    let mut name = [0; 128];
+    // SAFETY: the call gets the length of the place it writes to.
+    let length = unsafe { GetClassNameW(window, &mut name) };
+    String::from_utf16_lossy(&name[..usize::try_from(length).unwrap_or(0)])
+}
+
+/// Brings the tab or the window to the front. `None` if Buddy cannot tell which tab it is, or if Windows did not let
+/// the window come. The window may be in front although the tab is not known.
+pub fn focus(process: u32, born: u64, cancelled: &AtomicBool) -> Option<()> {
+    let (window, is_shown) = ask(process, born, true, cancelled)?;
+    let is_in_front = bring_to_front(window, cancelled);
+    (is_shown && is_in_front).then_some(())
+}
+
+/// Brings only the window to the front, whichever tab it shows. Whether that worked.
+pub fn raise(process: u32, born: u64, cancelled: &AtomicBool) -> bool {
+    ask(process, born, false, cancelled)
+        .is_some_and(|(window, _)| bring_to_front(window, cancelled))
+}
+
+/// Asks the hidden command for the window, and whether it shows the session now.
+fn ask(process: u32, born: u64, tab: bool, cancelled: &AtomicBool) -> Option<(HWND, bool)> {
+    let mut command = Command::new(env::current_exe().ok()?);
+    command
+        .arg(FIND)
+        .args([process.to_string(), born.to_string()])
+        .args(tab.then_some("--tab"))
+        .creation_flags(DETACHED_PROCESS);
+    let answer = run(command, Instant::now() + PATIENCE, cancelled)?;
+    let (window, is_shown) = serde_json::from_slice::<(isize, bool)>(&answer).ok()?;
+    Some((HWND(window as *mut _), is_shown))
+}
+
+/// Windows allows it to the program that the user has just used and to what that program started, such as the pet
+/// after a click. To others it says no, and may let the button in the taskbar blink.
+fn bring_to_front(window: HWND, cancelled: &AtomicBool) -> bool {
+    if cancelled.load(Ordering::Relaxed) {
+        return false;
+    }
+    // SAFETY: a window that is gone does nothing.
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindowAsync(window, SW_RESTORE);
+            wait(SHOWN, || (!IsIconic(window).as_bool()).then_some(()));
+        }
+        // What it returns says little: it also says yes when nothing happens.
+        let _ = SetForegroundWindow(window);
+        wait(SHOWN, || (GetForegroundWindow() == window).then_some(())).is_some()
+    }
+}
+
+/// Looks until there is an answer, for a while.
+fn wait<T>(patience: Duration, look: impl Fn() -> Option<T>) -> Option<T> {
+    let deadline = Instant::now() + patience;
+    loop {
+        let found = look();
+        if found.is_some() || Instant::now() >= deadline {
+            return found;
+        }
+        thread::sleep(LOOK);
+    }
+}
+
+/// The hidden command. Selects the tab if it is asked to, and prints the window and whether that shows the session.
+/// Prints nothing if there is no window.
+pub fn find(process: u32, born: u64, tab: bool) {
+    let found = || {
+        let console = Console::of(process)?;
+        // Asked now that this process is in the console, so it is the one of that process and of no later one.
+        let window = (self::born(process)? == born).then(|| console.window())??;
+        let is_shown = match window {
+            Window::Plain(_) => true,
+            Window::Tabs(window) => tab && show_tab(window, &console).is_some(),
+        };
+        Some((window.handle().0 as isize, is_shown))
+    };
+    if let Some(answer) = found() {
+        let _ = write!(io::stdout(), "{}", serde_json::json!(answer));
+    }
+}
+
+/// Selects the tab of this console. `None` if none is certain to be it: its title is fixed, or the console is in a
+/// split without the focus, whose title does not show.
+fn show_tab(window: HWND, console: &Console) -> Option<()> {
+    let tabs = Tabs::of(window)?;
+    // Also with a single tab: it may be split, and only the mark tells that the session has the focus there.
+    let deadline = Instant::now() + CHANGING;
+    while Instant::now() < deadline {
+        let marked = Marked::new(console)?;
+        let found = wait(MARKED, || match tabs.with(&marked.mark) {
+            None if !marked.is_there() => Some(None),
+            shown => shown.map(Some),
+        })?;
+        drop(marked);
+        match found {
+            Some(Shown::On(tab)) => return select(&tab),
+            Some(Shown::Alone) => return Some(()),
+            // The agent has set another title meanwhile.
+            None => {}
+        }
+    }
+    None
+}
+
+fn select(tab: &IUIAutomationElement) -> Option<()> {
+    // SAFETY: all of these are calls to objects that count who uses them.
+    unsafe {
+        let item: IUIAutomationSelectionItemPattern =
+            tab.GetCurrentPatternAs(UIA_SelectionItemPatternId).ok()?;
+        let is_selected = || {
+            item.CurrentIsSelected()
+                .is_ok_and(|is| is.as_bool())
+                .then_some(())
+        };
+        if is_selected().is_some() {
+            return Some(());
+        }
+        item.Select().ok()?;
+        wait(SHOWN, is_selected)
+    }
+}
+
+/// Where a mark was found.
+enum Shown {
+    On(IUIAutomationElement),
+    /// The window shows no tabs, as in focus mode and in full screen. Its title is that of the tab it shows.
+    Alone,
+}
+
+/// The tabs of a window of Windows Terminal, by what it tells to programs such as screen readers.
+struct Tabs {
+    window: HWND,
+    element: IUIAutomationElement,
+    is_tab: IUIAutomationCondition,
+    /// Has the names come with the tabs, which is faster than to ask for each.
+    names: IUIAutomationCacheRequest,
+}
+
+impl Tabs {
+    fn of(window: HWND) -> Option<Self> {
+        // SAFETY: this process uses these objects on this thread only, and makes no window.
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
+            let automation: IUIAutomation =
+                CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+            let names = automation.CreateCacheRequest().ok()?;
+            names.AddProperty(UIA_NamePropertyId).ok()?;
+            let kind = VARIANT::from(UIA_TabItemControlTypeId.0);
+            Some(Self {
+                window,
+                element: automation.ElementFromHandle(window).ok()?,
+                is_tab: automation
+                    .CreatePropertyCondition(UIA_ControlTypePropertyId, &kind)
+                    .ok()?,
+                names,
+            })
+        }
+    }
+
+    fn all(&self) -> Option<Vec<IUIAutomationElement>> {
+        // SAFETY: as above, and each index is within the length.
+        unsafe {
+            let found = self
+                .element
+                .FindAllBuildCache(TreeScope_Descendants, &self.is_tab, &self.names)
+                .ok()?;
+            (0..found.Length().ok()?)
+                .map(|at| found.GetElement(at).ok())
+                .collect()
+        }
+    }
+
+    /// Where this mark shows. The name of a tab is its title.
+    fn with(&self, mark: &str) -> Option<Shown> {
+        let tabs = self.all()?;
+        if tabs.is_empty() {
+            let mut title = [0; LONGEST];
+            // SAFETY: the call gets the length of the place it writes to.
+            let length = unsafe { GetWindowTextW(self.window, &mut title) };
+            let title = String::from_utf16_lossy(&title[..usize::try_from(length).unwrap_or(0)]);
+            return title.contains(mark).then_some(Shown::Alone);
+        }
+        // SAFETY: as above.
+        let name = |tab: &IUIAutomationElement| unsafe { tab.CachedName() };
+        tabs.into_iter()
+            .find(|tab| name(tab).is_ok_and(|name| String::from_utf16_lossy(&name).contains(mark)))
+            .map(Shown::On)
+    }
+}
+
+/// The title of a console with a mark at its end, until this is dropped.
+struct Marked<'a> {
+    console: &'a Console,
+    title: String,
+    mark: String,
+}
+
+impl<'a> Marked<'a> {
+    fn new(console: &'a Console) -> Option<Self> {
+        let title = console.title()?;
+        let mark = mark(process::id());
+        console.set_title(&format!("{title}{mark}"))?;
+        Some(Self {
+            console,
+            title,
+            mark,
+        })
+    }
+
+    fn is_there(&self) -> bool {
+        let title = self.console.title();
+        title.is_some_and(|title| title.ends_with(&self.mark))
+    }
+}
+
+impl Drop for Marked<'_> {
+    fn drop(&mut self) {
+        // What the agent has set meanwhile stays.
+        if self.is_there() {
+            let _ = self.console.set_title(&self.title);
+        }
+    }
+}
+
+/// A number in characters without a width. Each process has another one, so two jumps at once do not mix.
+fn mark(number: u32) -> String {
+    let bit = |at| {
+        if number >> at & 1 == 0 {
+            '\u{200b}'
+        } else {
+            '\u{200c}'
+        }
+    };
+    (0..u32::BITS).map(bit).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_mark_is_another_and_none_is_part_of_another() {
+        let marks: Vec<_> = [0, 1, 2, 4, 1 << 31, u32::MAX].map(mark).into();
+        for (at, mark) in marks.iter().enumerate() {
+            assert_eq!(mark.chars().count(), 32);
+            let holding = marks.iter().filter(|other| other.contains(mark.as_str()));
+            assert_eq!(holding.count(), 1, "{at}");
+        }
+    }
+}

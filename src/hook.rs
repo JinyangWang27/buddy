@@ -47,7 +47,11 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
         }
     }
     let is_over = kind == Kind::Ended;
-    let mut found = Pane::from_env().map(|pane| Found {
+    let pane = Pane::from_env();
+    // Not in `from_env`, since it leaves the console of this process.
+    #[cfg(windows)]
+    let pane = pane.or_else(crate::console::own);
+    let mut found = pane.map(|pane| Found {
         known: KnownPane::certain(pane),
         workspace: env::var(WORKSPACE).ok(),
     });

@@ -7,6 +7,8 @@ mod clock;
 mod cmux;
 mod config_file;
 mod connect;
+#[cfg(windows)]
+mod console;
 mod daylight;
 mod desktop;
 mod entries;
@@ -99,7 +101,8 @@ enum Command {
         #[arg(long, value_name = "ID", value_parser = id)]
         after: Option<String>,
         /// After the jump, bring the terminal's app to the front, for a program outside the terminal such as a
-        /// desktop pet. Only on macOS, only for Rex and cmux, and only if the app runs.
+        /// desktop pet. On macOS only for Rex and cmux, and only if the app runs. On Windows, a jump brings the
+        /// window anyway, and with this also if its tab is not certain.
         #[arg(long)]
         raise: bool,
     },
@@ -210,6 +213,17 @@ enum Command {
             allow_hyphen_values = true
         )]
         args: Vec<String>,
+    },
+    /// What a jump runs. Prints where the console of a process shows.
+    #[cfg(windows)]
+    #[command(name = console::FIND, hide = true)]
+    FindConsole {
+        process: u32,
+        /// When it was started, or another process may have its number.
+        born: u64,
+        /// Select its tab too.
+        #[arg(long)]
+        tab: bool,
     },
 }
 
@@ -379,6 +393,8 @@ fn main() {
             open::run(from.as_deref(), after.as_deref(), raise);
         }
         Command::Hook { args } => hook::run(args.first().map(String::as_str)),
+        #[cfg(windows)]
+        Command::FindConsole { process, born, tab } => console::find(process, born, tab),
         Command::Frames { wish, from } => {
             let result = frames::run(wish.species, wish.pet.as_deref(), from.as_deref());
             finish("frames", result);
