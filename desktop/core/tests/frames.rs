@@ -102,6 +102,11 @@ fn the_real_open_and_status_are_understood() {
     status.args(["status", "--json"]);
     let finished = process::run(status, Duration::from_secs(10)).unwrap();
     let status = status::parse(&finished.stdout).unwrap();
+    // A `buddy` from before `looks` leaves it out, and one that named something in it otherwise would seem to.
+    if String::from_utf8_lossy(&finished.stdout).contains("\"looks\"") {
+        let looks = status.looks.unwrap();
+        assert!(looks.all().contains(&looks.drawn));
+    }
     // A `buddy` from before `data_directory` leaves it out.
     if let Some(directory) = status.data_directory {
         assert_eq!(directory, home.path());

@@ -17,7 +17,7 @@ pub enum Asked {
     #[default]
     NotYet,
     NoAnswer,
-    Answer(Status),
+    Answer(Box<Status>),
 }
 
 impl Asked {
@@ -109,7 +109,7 @@ mod tests {
             ]
         );
         let answer = br#"{"v":1,"buddy":{"name":"Levey","species":"sprout"},"own_pet":{"drawn":null,"why_not":"choose one"},"data_directory":"/data"}"#;
-        let status = Asked::Answer(status::parse(answer).unwrap());
+        let status = Asked::Answer(status::parse(answer).unwrap().into());
         assert_eq!(told(&stream, &status)[0], "Levey");
         for line in [
             r#"{"v":1,"type":"frame","width":1,"height":1,"pixels":"AAAAAA=="}"#,
@@ -131,7 +131,7 @@ mod tests {
                 "Data directory: /data",
             ]
         );
-        // The level is still the last one known, but who waits is not.
+        // What the stream said about the level holds until the next one starts, but who waits does not.
         stream.end(Fault::Ended(None));
         let lines = told(&stream, &Asked::NoAnswer);
         assert_eq!(lines[1..3], [level, "Sessions: not known now"]);

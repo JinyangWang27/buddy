@@ -233,7 +233,8 @@ fn offer(
         if is_first_pet {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         }
-        let item = CheckMenuItem::new(app, look.title(), true, false, None::<&str>)?;
+        let item =
+            CheckMenuItem::with_id(app, look.item(), look.title(), true, false, None::<&str>)?;
         menu.append(&item)?;
         items.push((look, item));
     }
@@ -324,7 +325,8 @@ pub fn show_lines(app: &AppHandle) {
     }
     if texts.len() == items.len() {
         for (item, text) in items.iter().zip(texts) {
-            let _ = item.set_text(text);
+            // A single one would mark a letter for the keyboard, as in a name like "Tom & Jerry".
+            let _ = item.set_text(text.replace('&', "&&"));
         }
     }
 }
@@ -350,7 +352,8 @@ fn resize(
 }
 
 /// Whether items may come and go now. They do not while the menu is open at the pointer, where another one would slip
-/// under the cursor. Whatever changes them is called again once the menu closes.
+/// under the cursor. Whatever changes them is called again once the menu closes. Of the menu at the icon, nothing tells
+/// whether it is open.
 fn may_change(app: &AppHandle) -> bool {
     !app.state::<Arc<Shared>>().has_menu.load(Ordering::Acquire)
 }

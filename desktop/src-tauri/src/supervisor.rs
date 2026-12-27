@@ -95,6 +95,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         Ok(buddy) => buddy,
         Err(missing) => {
             shared.lock().hint = None;
+            show_status(app, next_question(shared), Asked::NoAnswer);
             let fault = Fault::Unstartable(missing.to_string());
             fail(app, shared, generation, fault);
             return false;
@@ -109,7 +110,11 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .and_then(|status| status.data_directory.clone())
         .filter(|directory| status::has_no_logs(directory));
     shared.lock().hint = empty.as_deref().map(hint);
-    show_status(app, number, status.map_or(Asked::NoAnswer, Asked::Answer));
+    show_status(
+        app,
+        number,
+        status.map_or(Asked::NoAnswer, |status| Asked::Answer(status.into())),
+    );
 
     // No `--pet` and no `--species`: the pet is the one every view draws by default.
     let mut command = Command::new(&buddy);
@@ -236,7 +241,7 @@ pub fn ask_status(app: &AppHandle) {
             (inner.buddy.clone(), inner.env.clone())
         };
         if let Some(status) = buddy.and_then(|buddy| read_status(&buddy, &env)) {
-            show_status(&app, number, Asked::Answer(status));
+            show_status(&app, number, Asked::Answer(status.into()));
         }
     });
 }

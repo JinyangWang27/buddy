@@ -86,7 +86,7 @@ pub fn carry_out(command: Command, name: &str, too_old: &str) -> Result<(), Stri
         _ => {
             let why = String::from_utf8_lossy(&finished.stderr).replace('\n', " ");
             let why = text::clean(&why, text::LONGEST_LINE);
-            // The command begins its errors with its name.
+            // `buddy look` begins its errors with its name, and nobody has to read that twice.
             let why = why.strip_prefix(&format!("{name}: ")).unwrap_or(&why);
             Err(format!("{name} did not work: {why}"))
         }
