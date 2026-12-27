@@ -436,16 +436,20 @@ mod tests {
             ]
         );
         let hiding = Hiding::new(60, (Instant::now(), SystemTime::now()));
-        let entries = entries(Some(&hiding));
-        assert!(matches!(
-            &entries[0],
-            Entry::Choice {
-                choice: Choice::Show,
-                ..
-            }
-        ));
-        assert_eq!(entries[3], time(60, "For 1 hour", Some(true)));
-        assert_eq!(entries[4], time(120, "For 2 hours", Some(false)));
+        assert_eq!(
+            entries(Some(&hiding)),
+            [
+                Entry::Choice {
+                    choice: Choice::Show,
+                    text: "Show now".into(),
+                    mark: None,
+                },
+                Entry::Separator,
+                time(30, "For 30 minutes", Some(false)),
+                time(60, "For 1 hour", Some(true)),
+                time(120, "For 2 hours", Some(false)),
+            ]
+        );
     }
 
     #[test]

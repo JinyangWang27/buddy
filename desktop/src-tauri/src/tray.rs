@@ -208,7 +208,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "quit" => app.exit(0),
         id => {
             if let Some(choice) = Choice::of(id) {
-                // The click has already changed the mark. It follows once the command has worked.
+                // The click has already changed the mark. It follows what comes of the choice.
                 follow(app);
                 app::choose(app, choice);
             }

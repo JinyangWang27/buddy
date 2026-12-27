@@ -436,7 +436,7 @@ pub fn choose(app: &AppHandle, choice: Choice) {
         }
         Choice::Look(look) => change_look(app, look),
         Choice::Hide(minutes) => hide(app, Some(minutes)),
-        Choice::Show => hide(app, None),
+        Choice::Show => opened(app),
     }
 }
 
@@ -578,7 +578,7 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
     }
 }
 
-/// The user opened the app while it runs: shows the pet, or says why it does not show.
+/// The user wants to see the pet, or opened the app while it runs: shows it, or says why it does not show.
 fn opened(app: &AppHandle) {
     let is_on = {
         let shared = app.state::<Arc<Shared>>();

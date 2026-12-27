@@ -66,7 +66,9 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 ## On and off
 
-`buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. `Hide` in the menu is the app's own and leaves the switch alone: it hides the pet for 30 minutes, 1 hour or 2 hours. Then the pet comes back by itself, also if the computer slept meanwhile. `Show now` there ends it sooner, as does opening the app again. With a `buddy` from before `buddy desktop`, the item is gray and the pet always shows.
+`buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. With a `buddy` from before `buddy desktop`, `Show on this device` is gray and the pet always shows.
+
+`Hide` in the menu is the app's own and leaves the switch alone: it hides the pet for 30 minutes, 1 hour or 2 hours. Then the pet comes back by itself, also if the computer slept meanwhile. `Show now` there ends it sooner, as does opening the app again.
 
 ## On Linux
 
