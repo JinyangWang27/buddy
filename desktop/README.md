@@ -132,7 +132,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 
 ## To try on a Mac
 
-A first trial with Rex is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 worked. The rest is still to be tried.
+What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 with Rex, a drag, the menu, and `buddy desktop off` and `on`. The rest is still to be tried.
 
 1. In Chrome, with Rex behind it and Remote Control on: a session that starts to wait makes the pet wave within about half a second. A click brings Rex to the front with the right session, and the bottle is gone in `buddy watch` and in the mod.
 2. The same in cmux with Automation mode on and off, and in tmux inside Rex.
@@ -148,7 +148,7 @@ A first trial with Rex is [on record](../docs/tried-live.md#the-pet-on-the-deskt
 
 ## To try on Linux
 
-In Hyprland on a real machine, since so far it only ran in a virtual one without a graphics card:
+In Hyprland on a real computer. There, so far, it was only [seen to show](../docs/tried-live.md#the-pet-on-the-desktop) without a window around it:
 
 1. Whether a drag follows the cursor closely, also from one monitor to another with a different scale.
 2. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.

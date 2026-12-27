@@ -20,7 +20,8 @@ What was seen working in real programs, and what was not, up to version 0.2.0. W
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
 | cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. While a bell rang in another window three times a second, the jump ended at the right window or answered `failed`. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
-| Ghostty on Hyprland, not tried | Ghostty 1.4 itself, splits, windows under XWayland, a real computer, Omarchy |
+| Ghostty on Omarchy, 2026-12-27 | Its user reported from a real computer that a click on the desktop pet brought Ghostty back to the front. The version of Ghostty was not noted. |
+| Ghostty on Hyprland, not tried | Splits, windows under XWayland |
 | tmux | Not tried |
 | `buddy open --raise` | Brought Rex in front of Chrome, from the [desktop pet](#the-pet-on-the-desktop). Still to try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 
@@ -106,7 +107,13 @@ Not released yet. Built from the repository.
 - The 1 stayed after the click, as it should: the session still waited for the approval.
 - That click was sent by a program (computer use) to the pet in the background, not made with a mouse. Its user also reported that a click goes back to Rex.
 
-Not seen or not tried there: the wave as it moves, several sessions that wait, cmux, tmux, dragging, the keyboard focus after a click, a second screen and `buddy desktop off`.
+Later that day, with the code for Windows and Linux merged:
+
+- Its user reported that a click, a drag and the menu with a right click work.
+- `buddy desktop off` and `on` each took effect after about 0.3 seconds. The pet came back at the same place in the same size, by the system's list of windows. Nobody looked at the picture.
+- While the pet played its animation, at about 4 pictures a second, all its processes together took about 2.7% of one core and 97 MB. That is the processor time that `ps` counted over 60 seconds, and the sum of what `footprint` gives for the app, its three processes of WebKit and `buddy frames`. With every session idle, it was not measured.
+
+Not seen or not tried there: the wave as it moves, several sessions that wait, cmux, tmux, the keyboard focus after a click and a second screen.
 
 **In Hyprland**, on 2026-12-27, version 0.56.2 with a configuration in Lua, in a virtual machine with Ubuntu 26.10, without a graphics card, driven by a virtual mouse and keyboard. The events were made up and written with `buddy hook claude`.
 
@@ -123,7 +130,9 @@ Not seen or not tried there: the wave as it moves, several sessions that wait, c
 | `buddy` that is gone | The pet turns gray and says why, and is back after `buddy` is |
 | Weston, which has no `wlr-layer-shell`, and X11 | The app says that it cannot float there, and ends |
 
-Not tried there: a real graphics card, a real mouse, how smooth it is, what it costs, the tray, suspend and Omarchy itself.
+**On Omarchy**, on 2026-12-27, on a real computer, its user reported that only the pet shows, without a window around it. The [jump to Ghostty](#the-jump) was tried there just before, with a build in which the pet still was an ordinary window.
+
+Not tried on a real computer: how smooth a drag is, what it costs, the tray and suspend.
 
 ## Sync
 
