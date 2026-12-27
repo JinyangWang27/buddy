@@ -83,6 +83,9 @@ enum Message {
         /// Part of the event logs cannot be read, so something may be missing. Left out otherwise.
         #[serde(skip_serializing_if = "Not::not")]
         incomplete: bool,
+        /// The Buddy naps. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        napping: bool,
     },
     /// How far the Buddy has come. The names are those of `buddy level --json`.
     Level {
@@ -316,6 +319,7 @@ fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> M
         working: state.working(now),
         bottles: bottles.collect(),
         incomplete,
+        napping: state.is_napping(now),
     }
 }
 

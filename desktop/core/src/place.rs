@@ -14,9 +14,9 @@ use crate::hit::{Layout, Rect};
 
 pub type Point = (f64, f64);
 
-/// Room the page leaves around the pet for the badge and the shadow, as in `#root` of `style.css`.
-const SIDE: f64 = 14.0;
-const TOP: f64 = 10.0;
+/// Room the page leaves around the pet for the badge, the shadow and its motions, as in `#root` of `style.css`.
+const SIDE: f64 = 16.0;
+const TOP: f64 = 28.0;
 const BOTTOM: f64 = 4.0;
 /// Space between the window and the edges of the main screen where the pet stands at first.
 const MARGIN: f64 = 24.0;
@@ -435,7 +435,7 @@ mod tests {
         // Dropped with the bubble open, as always, since the cursor is on the pet.
         let spot = dropped((700.0, 400.0), &open, &screens).unwrap();
         let first = stand(Some(&spot), PET, &screens).unwrap();
-        assert_eq!(first, (700.0 + 144.0, 400.0 + 64.0 + TOP + 96.0));
+        assert_eq!(first, (700.0 + 130.0 + SIDE, 400.0 + 64.0 + TOP + 96.0));
         let mut kept = spot;
         for _ in 0..20 {
             let text = serde_json::to_string(&kept).unwrap();
