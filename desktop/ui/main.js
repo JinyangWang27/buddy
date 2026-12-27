@@ -261,12 +261,26 @@ function report() {
     pet: canvas.hidden ? null : rect(pet),
     rects,
   };
-  const text = JSON.stringify(layout);
+  const ratio = window.devicePixelRatio;
+  const text = JSON.stringify([layout, ratio]);
   if (text !== lastLayout) {
     lastLayout = text;
-    invoke("layout", { layout });
+    invoke("layout", { layout, ratio });
   }
 }
+
+/** Draws anew once the scale of the page has changed, which it may do after the window has told of its own. */
+function followScale() {
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      render();
+      followScale();
+    },
+    { once: true },
+  );
+}
+followScale();
 
 // A press on the pet: a click opens the most urgent bottle, a move starts a drag.
 /** Where on the screen, and where on the page.
@@ -295,7 +309,7 @@ window.addEventListener("mousemove", (event) => {
   if (Math.hypot(event.screenX - press.x, event.screenY - press.y) > DRAG) {
     press.dragging = true;
     // The backend moves the window along with the cursor.
-    invoke("dragging", { press: press.at });
+    invoke("dragging", { press: press.at, ratio: window.devicePixelRatio });
   }
 });
 

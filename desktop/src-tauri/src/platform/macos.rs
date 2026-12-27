@@ -16,6 +16,10 @@ pub fn is_button_held(_window: &WebviewWindow) -> Option<bool> {
 
 pub const SHARES_PIXELS: bool = false;
 
+pub fn page_unit(_window: &WebviewWindow, _ratio: f64) -> f64 {
+    1.0
+}
+
 pub fn fit(window: &WebviewWindow, stand: Point, layout: &Layout, screens: &Screens) {
     let (x, y) = place::window(stand, layout, &screens.all);
     let _ = window.set_size(LogicalSize::new(layout.width, layout.height));

@@ -321,9 +321,16 @@ fn ready(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
     let _ = app.emit_to(PET, "hover", hovering);
 }
 
-/// Where the page drew what, and how large the window should be.
+/// Where the page drew what, and how large the window should be. `ratio` is the page's own scale.
 #[tauri::command]
-fn layout(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>, layout: Layout) {
+fn layout(
+    app: AppHandle,
+    window: WebviewWindow,
+    shared: tauri::State<'_, Arc<Shared>>,
+    layout: Layout,
+    ratio: f64,
+) {
+    let layout = layout.times(platform::page_unit(&window, ratio));
     shared.lock().layout = Some(layout);
     desk::settle(&app);
 }
@@ -358,8 +365,10 @@ fn dragging(
     window: WebviewWindow,
     shared: tauri::State<'_, Arc<Shared>>,
     press: Point,
+    ratio: f64,
 ) {
-    let drag = desk::grab(&app, &window, press);
+    let unit = platform::page_unit(&window, ratio);
+    let drag = desk::grab(&app, &window, (press.0 * unit, press.1 * unit));
     shared.lock().dragging = drag;
     publish(&app);
 }

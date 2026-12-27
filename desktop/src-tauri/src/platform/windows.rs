@@ -62,6 +62,17 @@ pub fn is_button_held(_window: &WebviewWindow) -> Option<bool> {
     }
 }
 
+/// The page is also enlarged by the size of text that the user chose for all apps, under "Accessibility". The scale of
+/// the window knows nothing of that.
+pub fn page_unit(window: &WebviewWindow, ratio: f64) -> f64 {
+    let unit = window.scale_factor().map_or(1.0, |scale| ratio / scale);
+    if unit.is_finite() && unit > 0.0 {
+        unit
+    } else {
+        1.0
+    }
+}
+
 /// Moves and sizes the window at once, so that it never shows at one place with the size for another.
 pub fn fit(window: &WebviewWindow, stand: Point, layout: &Layout, screens: &Screens) {
     let Some(handle) = handle(window) else {
