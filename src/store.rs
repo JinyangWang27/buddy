@@ -131,6 +131,22 @@ fn drop_oldest(places: &mut Vec<Place>) {
     }
 }
 
+/// Whether the file of a switch is there. Only that counts, as for hooks and views, so nothing is read from it.
+fn is_there(switch: &Path) -> io::Result<bool> {
+    match fs::metadata(switch) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound => dead_link(switch).map_or(Ok(false), Err),
+        Err(e) => Err(e),
+    }
+}
+
+/// Removes the file of a switch, if it is there.
+fn take_away(switch: &Path) -> io::Result<()> {
+    remove_if_any(fs::remove_file(switch))?;
+    // Behind a dead link, it may still be there.
+    dead_link(switch).map_or(Ok(()), Err)
+}
+
 pub struct Store {
     home: PathBuf,
     /// Whether `BUDDY_HOME` named the data directory. It may be a folder that has other uses too.
@@ -706,15 +722,7 @@ impl Store {
 
     /// Whether the user wants strips on this device, for a command that tells it. Fails if nobody can know.
     pub fn strip_choice(&self) -> io::Result<bool> {
-        // Only whether it is there counts, as for hooks. So nothing is read from it.
-        let switch = self.strip_switch();
-        match fs::metadata(&switch) {
-            Ok(_) => Ok(true),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                dead_link(&switch).map_or(Ok(false), Err)
-            }
-            Err(e) => Err(e),
-        }
+        is_there(&self.strip_switch())
     }
 
     /// The same for hooks and views, which take what they cannot read for off. Costs one look at the disk.
@@ -727,10 +735,26 @@ impl Store {
     }
 
     pub fn turn_strip_off(&self) -> io::Result<()> {
-        let switch = self.strip_switch();
-        remove_if_any(fs::remove_file(&switch))?;
-        // Behind a dead link, it may still be there.
-        dead_link(&switch).map_or(Ok(()), Err)
+        take_away(&self.strip_switch())
+    }
+
+    /// There while the user wants no desktop pet. Whoever opens its app wants one, so that needs no file.
+    fn desktop_switch(&self) -> PathBuf {
+        self.home.join("desktop-off")
+    }
+
+    /// Whether the user wants the desktop pet on this device. Fails if nobody can know.
+    pub fn desktop_choice(&self) -> io::Result<bool> {
+        is_there(&self.desktop_switch()).map(Not::not)
+    }
+
+    pub fn turn_desktop_on(&self) -> io::Result<()> {
+        take_away(&self.desktop_switch())
+    }
+
+    pub fn turn_desktop_off(&self) -> io::Result<()> {
+        self.prepare_home()?;
+        create_private(&self.desktop_switch()).map(drop)
     }
 
     fn strips_file(&self) -> PathBuf {

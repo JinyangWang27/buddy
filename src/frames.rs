@@ -67,6 +67,8 @@ enum Message {
     Show { picture: usize },
     /// Something the user should know, in one line.
     Notice { text: String },
+    /// Whether the user wants the desktop pet on this device. Other readers skip it.
+    Desktop { on: bool },
     /// Who the Buddy is, `None` if it is gone from the logs. Not sent before one has hatched.
     Buddy { name: Option<String> },
     State {
@@ -193,6 +195,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut name, mut last_name) = (None, None);
     let (mut progress, mut rises, mut last_xp) = (Progress::default(), Rises::default(), None);
     let (mut mood, mut last_news) = (Mood::Idle, None);
+    let mut last_desktop = None;
     for tick in 0_u32.. {
         let now = store::now();
         if tick % POLL == 0
@@ -236,7 +239,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
                 player.messages(mood, elapsed).iter().try_for_each(send)?;
             }
         }
-        // This and the level come before the first state, after which a reader draws.
+        // This, the level and the switch come before the first state, after which a reader draws.
         if name != last_name {
             send(&Message::Buddy { name: name.clone() })?;
             last_name.clone_from(&name);
@@ -244,6 +247,15 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         if tick % POLL == 0 && last_xp != Some(progress.xp) {
             send(&level(&progress, rises.see(progress.level)))?;
             last_xp = Some(progress.xp);
+        }
+        if tick % POLL == 0 {
+            // A desktop pet that is off never shows, not even for a moment. If nobody can know, all stays as it was.
+            let choice = store.as_ref().and_then(|s| s.desktop_choice().ok());
+            let on = choice.or(last_desktop).unwrap_or(true);
+            if last_desktop != Some(on) {
+                send(&Message::Desktop { on })?;
+                last_desktop = Some(on);
+            }
         }
         if tick % POLL == 0 {
             // The user may rename the device at any time.

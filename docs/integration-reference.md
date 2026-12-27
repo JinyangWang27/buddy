@@ -328,17 +328,43 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `working` | Sessions that work |
 | | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
 | | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
+| `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device. Only a desktop pet needs it. |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 
-The first `level`, and before it `buddy` if there is one, come before the first `state`. Its number fields have the names that `buddy level --json` uses.
+The first `level` and `desktop`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
 
 Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest.
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 
 Without `--species` and a [pet of your own](agent-integration.md#your-own-pet), the frames show the species of the hatched Buddy. A hatch that arrives while the stream runs, as with a [sync](sync.md#syncing-by-itself), changes the name and the frames at the next look at the logs, within about 0.4 seconds. A rename changes the name in the same way, and with it the band and the title of an open pane. The mod checks the name again: it removes control characters and those that turn the direction of text, and keeps at most 32 characters.
+
+### The switch of the desktop pet
+
+A desktop pet is a window that shows Buddy outside the terminal. **Its app is not released yet.** The switch and the message about it are there, so that the app can rely on them.
+
+| Command | Effect |
+| --- | --- |
+| `buddy desktop on` | The pet shows on this device while its app is open. Opens and installs nothing. |
+| `buddy desktop off` | The pet does not show. One that is there hides within seconds. |
+| `buddy desktop` or `buddy desktop status` | Prints whether the pet may show |
+
+[`buddy strip`](agent-integration.md#the-strip) is a switch of its own: each of the two can be on or off, and neither changes the other. Like the strip's, this one holds for this device only and does not sync.
+
+**It is on until you turn it off**, unlike the strip. A strip opens by itself beside an agent, so it needs a yes first. The pet shows only after you opened its app, and that is the yes. With `off` at first, the app would open and show nothing.
+
+For the app, these rules hold:
+
+- It learns the switch from `desktop` in the [stream](#the-stream), and never looks for the file in the data directory. The first one comes before the first `state`, so an app that draws nothing before that never shows a pet that is off. A change comes within about 0.4 seconds.
+- While `on` is `false`, it hides the pet and all that belongs to it, such as the text of a bottle. It goes on running, with its menu, and keeps reading the stream. So the pet is up to date when `on` is `true` again. It must not take `false` for the end of the stream.
+- A stream without `desktop` before the first `state` comes from an older Buddy, which has no such switch. The pet then shows.
+- If the stream ends, the last `on` holds until the next stream says something else. So a pet that is off does not come back because of a restart.
+- If the user opens the app while the switch is off, the menu should say so and offer to turn it on. To change the switch, the app runs `buddy desktop on` or `buddy desktop off` with the program and the `BUDDY_HOME` of its stream. They end with 0 if it worked. It then waits for the stream to say so. Opening the app never changes the switch by itself.
+- Hiding the pet for a while in the app is its own matter and leaves the switch alone.
+
+If the switch cannot be read, for example because the data directory is on a disk that is gone, a running stream keeps to what it said last, and a new one says `true`. The commands fail then.
 
 ### What the mod reads
 

@@ -92,7 +92,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 **Only on this device**
 
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory.
-- Which windows have a strip
+- Which windows have a strip, whether strips are on, and whether the desktop pet is off
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
 - The device's ID and name, and the pets you put there

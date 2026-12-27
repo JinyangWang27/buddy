@@ -12,6 +12,7 @@ What to do when something is wrong, and how to update or remove Buddy. Buddy has
 | `buddy connect claude`, `buddy connect codex` | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
 | `buddy sync status` | Whether sync is set up, when it last worked and why it failed |
 | `buddy strip status` | Whether strips are on, but not why one did not open |
+| `buddy desktop status` | Whether the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) may show, but not whether its app is open |
 | `buddy skills` | Which recipes this repository has, and which of them were learned here |
 
 Everything Buddy knows is in its data directory:

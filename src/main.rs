@@ -8,6 +8,7 @@ mod codex;
 mod config_file;
 mod connect;
 mod daylight;
+mod desktop;
 mod entries;
 mod events;
 mod files;
@@ -177,6 +178,12 @@ enum Command {
         #[command(subcommand)]
         action: Option<StripAction>,
     },
+    /// Let the desktop pet show on this device while its app is open. It does until you turn it off. The strip
+    /// has a switch of its own. Without a subcommand, print whether the pet may show.
+    Desktop {
+        #[command(subcommand)]
+        action: Option<DesktopAction>,
+    },
     /// Add Buddy's hook entries to the settings of an agent program. Shows them and asks first.
     Connect(connect::Request),
     /// Remove Buddy's hook entries from the settings of an agent program. Shows them and asks first.
@@ -241,6 +248,16 @@ enum StripAction {
     Open,
 }
 
+#[derive(Subcommand)]
+enum DesktopAction {
+    /// Show the pet while its app is open. Does not open the app.
+    On,
+    /// Hide the pet, within seconds if it is there. Its app stays open.
+    Off,
+    /// Print whether the pet may show.
+    Status,
+}
+
 /// IDs are only compared, and yet nothing but an ID gets in.
 fn id(text: &str) -> Result<String, &'static str> {
     names::is_id(text)
@@ -296,6 +313,15 @@ fn strip(action: Option<StripAction>) -> io::Result<()> {
             strip::open(&store);
             Ok(())
         }
+    }
+}
+
+fn desktop(action: Option<DesktopAction>) -> io::Result<()> {
+    let store = Store::open()?;
+    match action {
+        None | Some(DesktopAction::Status) => desktop::status(&store),
+        Some(DesktopAction::On) => desktop::on(&store),
+        Some(DesktopAction::Off) => desktop::off(&store),
     }
 }
 
@@ -355,6 +381,7 @@ fn main() {
         Command::DeviceName { name } => finish("device-name", device_name(name)),
         Command::Sync { action } => finish("sync", sync(action)),
         Command::Strip { action } => finish("strip", strip(action)),
+        Command::Desktop { action } => finish("desktop", desktop(action)),
         Command::Connect(request) => finish("connect", connect::connect(&request)),
         Command::Disconnect(request) => finish("disconnect", connect::disconnect(&request)),
     }
