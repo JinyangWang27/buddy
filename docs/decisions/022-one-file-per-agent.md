@@ -6,7 +6,7 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 
 ## Decision
 
-**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`, because Claude Code and Codex share that.
+**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`: Claude Code and Codex share one layout, Copilot CLI has another, and an adapter names which one it uses.
 
 | Part of an adapter | What it says |
 | --- | --- |
