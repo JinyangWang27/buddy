@@ -1,6 +1,6 @@
 """A stand-in for a model, so that a real agent program runs without an account and costs nothing.
 
-It answers in the formats of OpenAI (chat and responses) and Anthropic, on this machine only. It knows one trick: each
+It answers in the formats of OpenAI (responses) and Anthropic, on this machine only. It knows one trick: each
 line `CALL tool {"json": "arguments"}` of the last prompt is a tool to call, one after the other. Then it says "Done."
 """
 
@@ -19,8 +19,7 @@ def is_result(item):
     """Whether an item of the conversation is the result of a tool."""
     content = item.get("content")
     return (
-        item.get("role") == "tool"
-        or item.get("type") in ("function_call_output", "custom_tool_call_output")
+        item.get("type") in ("function_call_output", "custom_tool_call_output")
         or isinstance(content, list) and any(part.get("type") == "tool_result" for part in content)
     )
 
@@ -37,18 +36,6 @@ def next_call(items):
             if found:
                 calls, done = found, 0
     return calls[done] if done < len(calls) else None
-
-
-def chat(call):
-    delta, reason = {"role": "assistant", "content": "Done."}, "stop"
-    if call:
-        function = {"name": call[0], "arguments": call[1]}
-        calls = [{"index": 0, "id": "call_1", "type": "function", "function": function}]
-        delta, reason = {"role": "assistant", "tool_calls": calls}, "tool_calls"
-    usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
-    base = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": "stand-in"}
-    yield None, {**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]}
-    yield None, {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": reason}], "usage": usage}
 
 
 def responses(call):
@@ -97,21 +84,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        self.server.requests.append((self.path, request))
-        formats = {"completions": chat, "responses": responses, "messages": messages}
+        formats = {"responses": responses, "messages": messages}
         write = formats.get(self.path.split("?")[0].rsplit("/", 1)[-1])
         if not write or not request.get("stream"):
             return self.answer("application/json", b'{"input_tokens": 1}')
         items = request.get("messages") or request.get("input")
         body = ""
         for event, data in write(next_call(items)):
-            body += (f"event: {event}\n" if event else "") + f"data: {json.dumps(data)}\n\n"
-        self.answer("text/event-stream", body.encode() + b"data: [DONE]\n\n" * (write is chat))
+            body += f"event: {event}\ndata: {json.dumps(data)}\n\n"
+        self.answer("text/event-stream", body.encode())
 
 
 def start():
     """Serves in the background. `server_port` of the result says where."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.requests = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
