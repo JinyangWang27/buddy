@@ -439,10 +439,11 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
 | `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. It holds until the next one, and an empty text takes it back. |
 | `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
-| `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. No field tells of a [nap](domain-model.md#napping), only the pictures show it. |
+| `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. |
 | | `working` | Sessions that work |
 | | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
 | | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
+| | `napping` | `true` while the Buddy [naps](domain-model.md#napping), which its pictures show too. Otherwise left out. |
 | `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device, or `null` at the start if nobody can know. Only a desktop pet needs it. |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |

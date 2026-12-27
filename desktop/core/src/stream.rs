@@ -109,6 +109,8 @@ pub struct State {
     pub working: u64,
     pub bottles: Vec<Bottle>,
     pub incomplete: bool,
+    /// `false` also with a CLI that does not tell it yet.
+    pub napping: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -278,6 +280,7 @@ fn state(fields: &Fields) -> Result<State, Fault> {
         working: fields.number("working", "state")?,
         bottles,
         incomplete: fields.optional_flag("incomplete", "state")?,
+        napping: fields.optional_flag("napping", "state")?,
     })
 }
 
@@ -604,6 +607,10 @@ mod tests {
             (state.waiting, state.working, state.incomplete),
             (1, 2, false)
         );
+        assert!(!state.napping);
+        let naps = r#"{"v":1,"type":"state","waiting":0,"working":0,"bottles":[],"napping":true}"#;
+        let naps = parse(naps.as_bytes());
+        assert!(matches!(naps, Ok(Message::State(state)) if state.napping));
         assert_eq!(state.bottles[0].lines[1], "b — waiting");
         let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
         assert!(matches!(

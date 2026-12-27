@@ -1210,8 +1210,10 @@ fn a_species_naps_despite_bottles_until_something_happens() {
     assert!(is_nap(&stream.next()));
     let state = stream.state();
     assert_eq!(state["bottles"].as_array().unwrap().len(), 1);
+    assert_eq!(state["napping"], true);
     record(home.path(), "c", "new", "ended", now());
     stream.wait_for("a frame without a nap", is_awake);
+    assert_eq!(stream.state().get("napping"), None);
     record(home.path(), "c", "new", "needs_you", now());
     stream.wait_for("a wave", is_waving);
 }
