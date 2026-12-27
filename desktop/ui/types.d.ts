@@ -72,8 +72,9 @@ export interface Signals {
   awake: boolean;
   /** The cursor is on the pet, or holds it. */
   touched: boolean;
-  /** When the finished sessions of the unopened bottles finished, or null before the first state. */
-  finished: number[] | null;
+  /** When the last session finished, by its own clock and as far as a bottle told it. Null before the first state. An
+   * older one that turns up later, as by a sync, does not count. */
+  finished: number | null;
   /** How often the level rose. */
   rises: number;
   /** Grows by one now and then, for motions without another reason. */

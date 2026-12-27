@@ -12,7 +12,7 @@
 export const UNITS = 16;
 /** How far the poses may reach beyond the picture at rest, in units: above it, and on each side. The padding of `#root`
  * in `style.css` leaves room for this at the largest size, where a unit has 8 CSS pixels. */
-export const ROOM = { above: 3, beside: 2 };
+export const ROOM = { above: 3.5, beside: 2 };
 
 /** @type {Pose} */
 export const REST = { lift: 0, height: 1, lean: 0, swing: 0 };

@@ -23,7 +23,7 @@ body {
   box-sizing: border-box;
   /* Room for the badge, which stands out over the top right of the pet, and for the pet itself when it jumps or leans,
    * see `ROOM` in `motion.js`. `place.rs` knows these numbers. */
-  padding: 24px 16px 4px;
+  padding: 28px 16px 4px;
   gap: 4px;
 }
 
@@ -82,6 +82,9 @@ body {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   white-space: pre-line;
   overflow-wrap: anywhere;
+  /* Over the pet, which may jump up to them. */
+  position: relative;
+  z-index: 1;
 }
 
 #bubble .note {

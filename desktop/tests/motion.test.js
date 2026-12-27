@@ -6,16 +6,20 @@ import { test } from "node:test";
 
 import { REST, ROOM, UNITS, along, aside, createPlayer } from "../ui/motion.js";
 import { MOTIONS } from "../ui/motions.js";
+import { signalsOf } from "../ui/signals.js";
 
 /** The height of the pet at the setting `large`, in CSS pixels. */
 const LARGEST = 128;
+const KEYS = Object.keys(REST);
+/** What turns each part of a pose into units. */
+const SCALE = { lift: 1, height: UNITS, lean: 1, swing: 1 };
 /** The Buddy is awake and nothing goes on. */
 const CALM = {
   dragging: false,
   waiting: false,
   awake: true,
   touched: false,
-  finished: [],
+  finished: 0,
   rises: 0,
   beats: 0,
   reduced: false,
@@ -56,7 +60,8 @@ function played(steps, motions = MOTIONS) {
 test("no pose reaches beyond the room that the page and its window have", () => {
   for (const motion of MOTIONS) {
     for (const pose of poses(motion)) {
-      const above = pose.lift + UNITS * (pose.height - 1);
+      // A species is lifted by whole units, see `snap` in `main.js`.
+      const above = Math.max(pose.lift, Math.round(pose.lift)) + UNITS * (pose.height - 1);
       assert.ok(above <= ROOM.above + 1e-9, `${motion.name}: ${above}`);
       assert.ok(pose.lift >= 0 && pose.height > 0.5, motion.name);
       for (const up of [0, 0.5, 1]) {
@@ -73,13 +78,15 @@ test("a motion goes from one pose to the next without a leap and ends at rest", 
   for (const motion of MOTIONS) {
     const all = poses(motion);
     for (let i = 1; i < all.length; i++) {
-      for (const key of ["lift", "height", "lean", "swing"]) {
-        assert.ok(Math.abs(all[i][key] - all[i - 1][key]) < 0.5, `${motion.name} ${key} ${i}`);
+      for (const key of KEYS) {
+        assert.ok(Math.abs(all[i][key] - all[i - 1][key]) * SCALE[key] < 0.8, `${motion.name} ${key} ${i}`);
       }
     }
     if (all.length < 2000) {
       const last = all[all.length - 1];
-      assert.ok(Math.abs(last.height - 1) < 0.01 && Math.abs(last.lift) < 0.01, motion.name);
+      for (const key of KEYS) {
+        assert.ok(Math.abs(last[key] - REST[key]) * SCALE[key] < 0.1, `${motion.name} ${key}`);
+      }
     }
   }
 });
@@ -98,13 +105,11 @@ test("the pet dangles for as long as it is dragged, and then lands", () => {
 });
 
 test("it jumps for a new finished session and a new level, not for what it finds or what goes", () => {
-  assert.deepEqual(played([[10, { finished: [5] }]]), ["jump"]);
+  assert.deepEqual(played([[10, { finished: 5 }]]), ["jump"]);
   assert.deepEqual(played([[10, { rises: 1 }]]), ["jump"]);
   const player = createPlayer(MOTIONS, () => 0);
   player.follow({ ...CALM, finished: null }, 0);
-  player.follow({ ...CALM, finished: [5, 6] }, 10);
-  assert.equal(player.pose(100), null);
-  player.follow({ ...CALM, finished: [6] }, 20);
+  player.follow({ ...CALM, finished: 6 }, 10);
   assert.equal(player.pose(100), null);
 });
 
@@ -124,7 +129,7 @@ test("who waits stops everything but the drag, and reduced motion stops that too
   const steps = [
     [10, { beats: 1 }],
     [20, { waiting: true }],
-    [30, { beats: 2, rises: 1, finished: [5] }],
+    [30, { beats: 2, rises: 1, finished: 5 }],
     [40, { dragging: true }],
     [50, { dragging: false }],
     [60, { reduced: true }],
@@ -157,6 +162,47 @@ test("a motion that the player has never heard of plays by being in the list", (
   player.follow(CALM, 1000);
   assert.equal(player.pose(1100).lean, 1);
   assert.equal(player.pose(1200), null);
+});
+
+test("a motion that runs is not started again by one that is no more urgent", () => {
+  const player = createPlayer(MOTIONS, () => 0);
+  player.follow(CALM, 0);
+  player.follow({ ...CALM, finished: 5 }, 10);
+  const pose = player.pose(400);
+  player.follow({ ...CALM, finished: 5, rises: 1 }, 400);
+  assert.deepEqual(player.pose(400), pose);
+  assert.ok(pose.lift > 2);
+});
+
+test("a pet that leans moves its head, and one that swings its feet", () => {
+  assert.deepEqual([aside({ ...REST, lean: 2 }, 1), aside({ ...REST, lean: 2 }, 0)], [2, 0]);
+  assert.deepEqual([aside({ ...REST, swing: 2 }, 1), aside({ ...REST, swing: 2 }, 0)], [0, 2]);
+});
+
+test("the signals tell of the latest finished session, and nothing of a stream that is out of date", () => {
+  const page = { touched: false, rises: 0, beats: 0, reduced: false };
+  const bottle = (at, urgent = false) => ({ at, urgent, lines: [] });
+  const view = (bottles, more = {}) => ({
+    phase: "live",
+    dragging: false,
+    state: { waiting: 0, working: 0, bottles, incomplete: false, napping: false },
+    ...more,
+  });
+  assert.deepEqual(signalsOf(null, page, null), { ...CALM, awake: false, finished: null });
+  const first = signalsOf(view([bottle(5), bottle(9, true)]), page, null);
+  assert.deepEqual(first, { ...CALM, finished: 5 });
+  // Opened, and an older one turns up.
+  assert.equal(signalsOf(view([bottle(3)]), page, first).finished, 5);
+  assert.equal(signalsOf(view([bottle(7), bottle(5)]), page, first).finished, 7);
+  const waits = view([]);
+  waits.state.waiting = 1;
+  assert.equal(signalsOf(waits, page, first).waiting, true);
+  const stale = signalsOf({ ...waits, phase: "stale" }, page, first);
+  assert.deepEqual(stale, { ...CALM, awake: false, finished: 5 });
+  const naps = view([]);
+  naps.state.napping = true;
+  assert.equal(signalsOf(naps, page, first).awake, false);
+  assert.equal(signalsOf(view([], { dragging: true }), page, first).dragging, true);
 });
 
 test("of several that are equally urgent, chance takes one", () => {

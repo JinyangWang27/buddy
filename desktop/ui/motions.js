@@ -49,10 +49,8 @@ export const MOTIONS = [
     name: "jump",
     priority: 2,
     isByHand: false,
-    starts: (before, now) => {
-      const known = before.finished;
-      return now.rises > before.rises || (known !== null && !!now.finished?.some((at) => !known.includes(at)));
-    },
+    starts: (before, now) =>
+      now.rises > before.rises || (before.finished !== null && (now.finished ?? 0) > before.finished),
     pose: along([
       [0, {}],
       [120, { height: 0.76 }],

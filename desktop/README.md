@@ -34,8 +34,8 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | Action | What happens |
 | --- | --- |
 | A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. No sound and no notification. |
-| A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits. |
-| Nothing for a while | It stretches every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
+| A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
+| Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
@@ -179,12 +179,12 @@ On Windows, `BUDDY_BIN` ends in `.exe`, and one more test tries the pet on the d
 cargo test -p buddy-desktop --test windows --locked
 ```
 
+What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.
+
 ### Add a motion
 
 Add one object to `MOTIONS` in `ui/motions.js`. It says how urgent the motion is, when it starts, by the change from one look at the signals to the next, and which pose the pet has after some time. The player in `ui/motion.js` plays whatever is in the list and stays as it is, and so do the other motions. The tests check each motion in the list for the room it has and for leaps.
 
 - **Say what it tells the user**, or leave it out. The wave stays for a session that waits, and then only a motion with `isByHand` moves the pet.
 - **For something the pet does now and then**, start it with a new beat, as `stretch` does. Of several with one priority, a beat plays any one.
-- **If the signals do not tell what it goes by**, add a field to `Signals` in `ui/types.d.ts` and fill it in `followSignals` in `ui/main.js`. What the page does not know either has to come through the stream.
-
-What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.
+- **If the signals do not tell what it goes by**, add a field to `Signals` in `ui/types.d.ts` and fill it in `ui/signals.js`. What the page does not know either has to come through the stream.

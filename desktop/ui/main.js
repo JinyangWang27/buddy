@@ -10,6 +10,7 @@
 
 import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
+import { signalsOf } from "./signals.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri.core.invoke;
@@ -58,9 +59,8 @@ const player = createPlayer(MOTIONS, Math.random);
 let ticking = 0;
 let beats = 0;
 let rises = 0;
-/** Those of the last state that was live, see `Signals`.
- * @type {number[] | null} */
-let finished = null;
+/** @type {Signals | null} */
+let signals = null;
 /** What the user set for all apps. */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 /** Where a pose is put together. */
@@ -172,23 +172,10 @@ function snap(/** @type {number} */ units) {
 
 /** Tells the player what goes on, and draws the pet for as long as something moves it. */
 function followSignals() {
-  const state = view?.state;
-  const isLive = view?.phase === "live";
-  if (isLive && state) {
-    finished = state.bottles.filter((bottle) => !bottle.urgent).map((bottle) => bottle.at);
-  }
-  /** @type {Signals} */
-  const now = {
-    dragging: view?.dragging ?? false,
-    waiting: isLive && (state?.waiting ?? 0) > 0,
-    awake: isLive && !state?.napping,
-    touched: hovering || press !== null,
-    finished,
-    rises,
-    beats,
-    reduced: reduced.matches,
-  };
-  player.follow(now, performance.now());
+  // Once the drag has begun, the page may not hear the release.
+  const touched = hovering || (press !== null && !press.dragging);
+  signals = signalsOf(view, { touched, rises, beats, reduced: reduced.matches }, signals);
+  player.follow(signals, performance.now());
   if (!ticking && player.pose(performance.now())) {
     let last = "";
     ticking = setInterval(() => {

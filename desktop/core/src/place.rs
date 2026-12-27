@@ -16,7 +16,7 @@ pub type Point = (f64, f64);
 
 /// Room the page leaves around the pet for the badge, the shadow and its motions, as in `#root` of `style.css`.
 const SIDE: f64 = 16.0;
-const TOP: f64 = 24.0;
+const TOP: f64 = 28.0;
 const BOTTOM: f64 = 4.0;
 /// Space between the window and the edges of the main screen where the pet stands at first.
 const MARGIN: f64 = 24.0;
