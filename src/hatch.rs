@@ -254,6 +254,9 @@ struct Answer<'a> {
     /// What could not be read. The rest is then worked out without it. Left out if that is nothing.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     gaps: &'a [Gap],
+    /// The data directory this answer comes from, as an absolute path. `null` if its path is no text. A program
+    /// started elsewhere, such as from the Finder, may lack the `BUDDY_HOME` of the user's shell and read another one.
+    data_directory: Option<String>,
 }
 
 /// How this device's log and the copy in the sync repository disagree.
@@ -346,6 +349,10 @@ pub fn status(json: bool) -> io::Result<bool> {
         held_back: held_back.map(Into::into),
         rewritten_logs: &rewritten,
         gaps,
+        data_directory: store
+            .absolute_home()
+            .ok()
+            .and_then(|home| home.to_str().map(Into::into)),
     })?)?;
     Ok(gaps.is_empty())
 }

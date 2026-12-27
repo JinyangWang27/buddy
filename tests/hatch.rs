@@ -107,6 +107,7 @@ fn a_hatched_buddy_is_the_same_in_another_process() {
             "hatched_at": buddy["hatched_at"], "hatched_on": "studio",
         },
         "level": 1, "xp": 0,
+        "data_directory": home.to_str().unwrap(),
     });
     assert_eq!(answer, expected);
     assert_eq!(
@@ -503,7 +504,10 @@ fn logs_without_a_hatch_have_a_level_but_no_buddy() {
         let before = files(old.path());
         assert_eq!(
             status(home),
-            json!({"v": 1, "buddy": null, "level": 1, "xp": xp})
+            json!({
+                "v": 1, "buddy": null, "level": 1, "xp": xp,
+                "data_directory": home.to_str().unwrap(),
+            })
         );
         assert_eq!(
             ok(home, &["status"]),
@@ -827,4 +831,52 @@ fn after_a_loss_the_status_leads_to_the_way_out_and_nothing_hatches() {
             assert_eq!(files(home), before);
         }
     }
+}
+
+#[test]
+fn the_status_names_the_data_directory_it_reads() {
+    let dir = tempdir().unwrap();
+    let named = dir.path().join("named");
+    // Without the slash at the end, as the data directory is used.
+    let with_slash = format!("{}/", named.display());
+    let answer = status(Path::new(&with_slash));
+    assert_eq!(answer["data_directory"], named.to_str().unwrap());
+    assert!(!named.exists(), "status created the data directory");
+
+    // A relative one is named as an absolute path, since the reader may run in another folder.
+    let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .args(["status", "--json"])
+        .env("BUDDY_HOME", "named")
+        .current_dir(dir.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The temporary folder may be reached through a link, as on macOS.
+    let folder = dir.path().canonicalize().unwrap();
+    let found = Path::new(answer["data_directory"].as_str().unwrap());
+    assert!(found.is_absolute(), "{found:?}");
+    assert!(found == named || found == folder.join("named"), "{found:?}");
+
+    // Without `BUDDY_HOME`, the place where this system keeps data.
+    let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    command
+        .args(["status", "--json"])
+        .env_remove("BUDDY_HOME")
+        .env("HOME", dir.path())
+        .env("XDG_DATA_HOME", dir.path().join("data"))
+        .env("LOCALAPPDATA", dir.path().join("local"))
+        .stdin(Stdio::null());
+    let output = command.output().unwrap();
+    assert!(output.status.success());
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let expected = if cfg!(target_os = "macos") {
+        dir.path().join("Library/Application Support/buddy")
+    } else if cfg!(windows) {
+        dir.path().join("local/buddy")
+    } else {
+        dir.path().join("data/buddy")
+    };
+    let expected: std::path::PathBuf = expected.components().collect();
+    assert_eq!(answer["data_directory"], expected.to_str().unwrap());
 }
