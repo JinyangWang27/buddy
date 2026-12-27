@@ -192,7 +192,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
-| `buddy sync`, `buddy strip` | [Sync](#on-several-devices) and [the strip](#a-strip-beside-your-sessions). `buddy sync status` says when it last worked. |
+| `buddy sync`, `buddy strip` | [Sync](#on-several-devices) and [the strip](#a-strip-beside-your-sessions), which is deprecated. `buddy sync status` says when it last worked. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures`, `pytest 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
 | `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
@@ -206,6 +206,8 @@ In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` sh
 ![A low, wide strip of the beach: the dragon waves beside two bottles, one of them with a red letter, and one boat is out at sea.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/strip.png)
 
 In Rex and cmux, the pet can open by itself in a small pane below a session, also beside Codex. `buddy strip on` turns that on. It never takes the focus, and closes after the last session there. Read more about [when it opens](docs/agent-integration.md#the-strip).
+
+**The strip is deprecated.** It still works, but gets no new features and will be removed in a later version, once the [desktop pet](desktop/README.md) that takes its place can be downloaded and installed. For now, you have to build that one from source, and it runs only on macOS.
 
 ### On several devices
 

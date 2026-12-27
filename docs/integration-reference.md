@@ -93,7 +93,7 @@ The hooks reference says that a subagent's tool calls fire the same `PostToolUse
 
 ## Codex hook
 
-Codex runs `buddy hook codex` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `codex · project · device`. Codex has no way to draw in its own interface, so nothing is shown there. The [strip](agent-integration.md#the-strip) shows the pet beside it.
+Codex runs `buddy hook codex` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `codex · project · device`. Codex has no way to draw in its own interface, so nothing is shown there. The [desktop pet](../desktop/README.md) counts them like those of Claude Code. The [strip](agent-integration.md#the-strip), which is deprecated, shows the pet beside them.
 
 The events and fields follow the [Codex hooks page](https://learn.chatgpt.com/docs/hooks), read in December 2026, and the source of Codex 0.179.0. In the source of 0.180.0, nothing about hooks that Buddy relies on is different.
 
