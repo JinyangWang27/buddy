@@ -2,34 +2,50 @@
 //!
 //! A jump from inside a terminal needs nothing more. From the desktop pet, the terminal may stay behind the app
 //! the user is looking at. This uses the system's way to open an app, never AppleScript, so macOS asks for no
-//! permission. It only ever brings forward an app that runs, and starts none.
+//! permission. It brings forward only an app that it has just seen running.
 
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
-/// The bundle ID of the app that shows a terminal's panes. tmux runs inside another terminal, which Buddy does
-/// not know, so it has none.
+use crate::pane::Pane;
+
+/// The bundle ID of the app that shows a pane. tmux runs inside another terminal, which Buddy does not know, so it
+/// has none.
+///
+/// cmux NIGHTLY is a separate app with its own bundle ID and socket, and debug builds have sockets of their own too.
+/// Only the name of the socket tells them apart, so a socket that is not one of the two known ones raises nothing,
+/// rather than another cmux. Without a recorded socket, the jump went to the default one, that of the release.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn app(terminal: &str) -> Option<&'static str> {
-    match terminal {
-        "rex" => Some("com.superlogical.rex"),
-        "cmux" => Some("com.cmuxterm.app"),
-        _ => None,
+pub fn app(pane: &Pane) -> Option<&'static str> {
+    match pane {
+        Pane::Rex { .. } => Some("com.superlogical.rex"),
+        Pane::Cmux { socket: None, .. } => Some("com.cmuxterm.app"),
+        Pane::Cmux {
+            socket: Some(socket),
+            ..
+        } => match Path::new(socket).file_name()?.to_str()? {
+            "cmux.sock" => Some("com.cmuxterm.app"),
+            "cmux-nightly.sock" => Some("com.cmuxterm.app.nightly"),
+            _ => None,
+        },
+        Pane::Tmux { .. } => None,
     }
 }
 
-/// Brings the terminal's app to the front, if it has one and it runs. Whether that worked.
+/// Brings the app of the pane to the front, if it has one and it runs. Whether that worked.
 #[cfg(target_os = "macos")]
-pub fn raise(terminal: &str, cancelled: &AtomicBool) -> bool {
+pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
     use std::process::Command;
     use std::time::Instant;
 
     use crate::pane::{PATIENCE, run};
 
-    let Some(app) = app(terminal) else {
+    let Some(app) = app(pane) else {
         return false;
     };
     let deadline = Instant::now() + PATIENCE;
-    // `open` would start an app that does not run, which Buddy never does.
+    // `open` would start an app that does not run, which Buddy must not do. If the app quits between the two commands,
+    // it would start again, which is a rare race that is accepted.
     let mut find = Command::new("/usr/bin/lsappinfo");
     find.args(["find", &format!("bundleid={app}")]);
     let is_running = run(find, deadline, cancelled).is_some_and(|found| names_an_app(&found));
@@ -43,7 +59,7 @@ pub fn raise(terminal: &str, cancelled: &AtomicBool) -> bool {
 
 /// Elsewhere, an app is not brought to the front.
 #[cfg(not(target_os = "macos"))]
-pub fn raise(_terminal: &str, _cancelled: &AtomicBool) -> bool {
+pub fn raise(_pane: &Pane, _cancelled: &AtomicBool) -> bool {
     false
 }
 
@@ -60,12 +76,48 @@ fn names_an_app(found: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    fn cmux(socket: Option<&str>) -> Pane {
+        Pane::Cmux {
+            surface: "00000000-0000-4000-8000-0000000000AB".into(),
+            socket: socket.map(Into::into),
+        }
+    }
+
     #[test]
     fn only_terminals_that_are_apps_themselves_have_one_to_raise() {
-        assert_eq!(app("rex"), Some("com.superlogical.rex"));
-        assert_eq!(app("cmux"), Some("com.cmuxterm.app"));
-        for terminal in ["tmux", "", "Rex", "ghostty"] {
-            assert_eq!(app(terminal), None, "{terminal}");
+        let rex = Pane::Rex {
+            block: "block:00000000-0000-7000-8000-000000000001".into(),
+            server: None,
+        };
+        assert_eq!(app(&rex), Some("com.superlogical.rex"));
+        let tmux = Pane::Tmux {
+            pane: "%1".into(),
+            socket: "/tmp/tmux-501/default".into(),
+        };
+        assert_eq!(app(&tmux), None);
+    }
+
+    #[test]
+    fn the_socket_tells_which_cmux_to_raise() {
+        for (socket, app_id) in [
+            (None, Some("com.cmuxterm.app")),
+            (Some("/tmp/cmux.sock"), Some("com.cmuxterm.app")),
+            (
+                Some("/Users/pat/Library/cmux/cmux.sock"),
+                Some("com.cmuxterm.app"),
+            ),
+            (
+                Some("/tmp/cmux-nightly.sock"),
+                Some("com.cmuxterm.app.nightly"),
+            ),
+            // Debug builds, tagged ones and any other socket raise nothing rather than the wrong app.
+            (Some("/tmp/cmux-debug.sock"), None),
+            (Some("/tmp/cmux-debug-feature.sock"), None),
+            (Some("/tmp/cmux-staging.sock"), None),
+            (Some("/tmp/mine.sock"), None),
+            (Some("/"), None),
+        ] {
+            assert_eq!(app(&cmux(socket)), app_id, "{socket:?}");
         }
     }
 
@@ -81,6 +133,6 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn nothing_is_raised_off_macos() {
-        assert!(!raise("rex", &AtomicBool::new(false)));
+        assert!(!raise(&cmux(None), &AtomicBool::new(false)));
     }
 }
