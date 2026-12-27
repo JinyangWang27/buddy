@@ -154,6 +154,10 @@ function bubbleText() {
     lines.push(`and ${state.bottles.length - MOST_BOTTLES} more`);
   }
   const notes = [];
+  // Every bottle is opened, and their sessions still wait.
+  if (!lines.length && state.waiting > 0) {
+    notes.push(`${state.waiting} waiting`);
+  }
   if (state.working > 0) {
     notes.push(`${state.working} working`);
   }
