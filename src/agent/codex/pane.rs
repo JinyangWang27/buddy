@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::agent::Found;
 use crate::pane::{Pane, WORKSPACE};
 use crate::store::KnownPane;
 
@@ -25,13 +26,6 @@ const MOST: usize = 8;
 /// The name of the program, and the command that makes it a server.
 const PROGRAM: &str = "codex";
 const SERVER: &str = "app-server";
-
-/// Where a session was found.
-pub struct Found {
-    pub known: KnownPane,
-    /// Of cmux, as the process has it in its environment. Not checked yet.
-    pub workspace: Option<String>,
-}
 
 /// The processes of this device at one moment, as far as a hook of Codex has to know them.
 struct Processes {

@@ -51,7 +51,7 @@ flowchart LR
 | infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
 | infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
-| infrastructure | `codex` | Tell whether Codex has a terminal of its own, and else [find its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
+| infrastructure | `agent` | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
 | infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump and the strip. |
 | infrastructure | `cmux` | The same for cmux, and how high a strip should be there. |
 | infrastructure | `ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
@@ -77,9 +77,9 @@ flowchart LR
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy status`, the last as text or as one JSON object. |
 | application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
-| application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. Its `Host` holds what is particular to one agent program: the settings file, the entries, and what to tell the user before and after a change. |
+| application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
 | application | `entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. No files and no terminal. |
-| presentation | `main`, `hook` | Parse commands with clap and translate host payloads into events. The hosts share one handler and differ in their event names and in when a pane counts. |
+| presentation | `main`, `hook` | Parse commands with clap, and record what an adapter in `agent` makes of a payload, with the pane of the session. |
 | presentation | `watch` | Terminal loop, keys and the plain text fallback. |
 | presentation | `frames` | The pet and the state as a stream for the mod. Clock and process end stay here. |
 | presentation | `beach`, `species` | Draw the scene. Rendering is a pure function of area, time, look or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, look and pose. |
@@ -286,3 +286,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [018 — The owner of a log may replace its copy](decisions/018-an-owner-may-replace-the-copy.md)
 - [019 — Archives of the program for each release](decisions/019-archives-for-each-release.md)
 - [021 — One look for all views of a device](decisions/021-one-look-per-device.md)
+- [022 — One file for each agent program](decisions/022-one-file-per-agent.md)

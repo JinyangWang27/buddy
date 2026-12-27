@@ -15,6 +15,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use signal_hook::flag;
 
+use crate::agent::Agent;
 use crate::background::{self, STOPPING};
 use crate::beach;
 use crate::choice::{self, Choice, Wish};
@@ -224,7 +225,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             if let Some(session) = from
                 && let Some(device) = store.as_ref().and_then(Store::known_device)
             {
-                state.hide_finished(&device, "claude", session);
+                state.hide_finished(&device, Agent::WITH_MOD.name(), session);
             }
         }
         if tick % POLL == 0 {
