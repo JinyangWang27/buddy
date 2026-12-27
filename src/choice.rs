@@ -25,23 +25,40 @@ pub enum DeviceLook {
 }
 
 impl DeviceLook {
+    /// What to keep in the file. With the time, each choice changes it, also the same one again. So an open view
+    /// reads a pet anew that was repaired or repainted.
+    pub fn file(&self, now: u64) -> io::Result<Vec<u8>> {
+        #[derive(Serialize)]
+        struct Chosen<'a> {
+            #[serde(flatten)]
+            look: &'a DeviceLook,
+            at: u64,
+        }
+        Ok(serde_json::to_vec(&Chosen {
+            look: self,
+            at: now,
+        })?)
+    }
+
     /// `None` if the user has set none. Fails with one line that says why it cannot be told.
     pub fn of(store: &Store) -> Result<Option<Self>, String> {
         Self::parse(store, store.look())
     }
 
     fn parse(store: &Store, file: io::Result<Option<Vec<u8>>>) -> Result<Option<Self>, String> {
-        let not_used = |why| format!("look.json not used: {why}");
+        let not_used = |why: &str| format!("look.json not used: {why}");
         let text = match file {
             Ok(Some(text)) => text,
             Ok(None) => return Ok(None),
             // The whole data directory is out of reach then, and one line about that is enough.
             Err(_) if store.is_away() => return Ok(None),
-            Err(_) => return Err(not_used("it cannot be read")),
+            Err(e) => return Err(not_used(&e.to_string())),
         };
-        serde_json::from_slice(&text)
-            .map(Some)
-            .map_err(|_| not_used("it is damaged, or a newer version of Buddy wrote it"))
+        // An ID is printed, so nothing but an ID gets in.
+        let is_sound = |look: &Self| !matches!(look, Self::Pet { id } if !pet::is_id(id));
+        let look = serde_json::from_slice(&text).ok().filter(is_sound);
+        look.map(Some)
+            .ok_or_else(|| not_used("it is damaged, or a newer version of Buddy wrote it"))
     }
 }
 
@@ -224,9 +241,10 @@ mod tests {
             .iter()
             .map(|&species| DeviceLook::Species { species });
         for look in species.chain([own, DeviceLook::Hatched]) {
-            let text = serde_json::to_vec(&look).unwrap();
+            let text = look.file(7).unwrap();
             if let DeviceLook::Species { species } = &look {
-                let expected = format!(r#"{{"kind":"species","species":"{}"}}"#, species.key());
+                let key = species.key();
+                let expected = format!(r#"{{"kind":"species","species":"{key}","at":7}}"#);
                 assert_eq!(String::from_utf8(text.clone()).unwrap(), expected);
             }
             assert_eq!(DeviceLook::parse(&store, Ok(Some(text))), Ok(Some(look)));
@@ -263,7 +281,8 @@ mod tests {
         // A view that opens meanwhile says so, and follows once it is back.
         let mut late = Wish::new(None, None);
         let choice = late.look(store).unwrap();
-        assert_eq!(choice.why.unwrap(), "look.json not used: it cannot be read");
+        let why = "look.json not used: it is a link or no file";
+        assert_eq!(choice.why.unwrap(), why);
         fs::remove_dir(&file).unwrap();
         fs::rename(&away, &file).unwrap();
         assert!(wish.look(store).is_none());
@@ -274,6 +293,7 @@ mod tests {
             "{",
             r#"{"kind":"species","species":"unicorn"}"#,
             r#"{"kind":"hat"}"#,
+            r#"{"kind":"pet","id":"../mine"}"#,
         ] {
             set(unknown);
             let choice = wish.look(store).unwrap();

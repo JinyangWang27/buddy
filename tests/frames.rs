@@ -601,8 +601,11 @@ fn a_running_stream_follows_the_look_unless_it_was_asked_for_something() {
     let is_drawn = |m: &Value| ["frame", "picture"].iter().any(|t| m["type"] == *t);
     assert_eq!(species_in(&stream.wait_for("a frame", is_drawn)), "ember");
     stream.state();
+    // The one before may still move until the stream sees it.
+    let shows =
+        |species: &'static str| move |m: &Value| m["type"] == "frame" && species_in(m) == species;
     look(home, "--species=pebble");
-    assert_eq!(species_in(&stream.wait_for("a frame", is_drawn)), "pebble");
+    stream.wait_for("the pebble", shows("pebble"));
 
     // Each pet comes with its own pictures, also one that was there before. They take the place of the last ones, so
     // that a reader never keeps more than those of one pet.
@@ -629,12 +632,7 @@ fn a_running_stream_follows_the_look_unless_it_was_asked_for_something() {
 
     // All that happened since says nothing to those that were asked for something.
     look(home, "--species=pebble");
-    assert_eq!(
-        species_in(&stream.wait_for("a frame", |m| {
-            m["type"] == "frame" && species_in(m) != "sprout"
-        })),
-        "pebble"
-    );
+    stream.wait_for("the pebble", shows("pebble"));
     drop(stream);
     let seen: Vec<Value> = explicit.messages.try_iter().collect();
     assert!(
@@ -645,6 +643,30 @@ fn a_running_stream_follows_the_look_unless_it_was_asked_for_something() {
     let seen: Vec<Value> = seen.into_iter().chain(own.messages.try_iter()).collect();
     assert!(!seen.iter().any(is_notice));
     assert_eq!(seen.iter().filter(|m| m["type"] == "picture").count(), 1);
+}
+
+#[test]
+fn a_pet_that_was_repaired_or_repainted_is_read_again_when_it_is_chosen_again() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &good_sheet());
+    look(home, "--pet=mine");
+    let sheet = home.join("pets/mine/sheet.png");
+    let good = fs::read(&sheet).unwrap();
+    fs::write(&sheet, b"no picture").unwrap();
+    let stream = Stream::start(home, &[]);
+    let is_notice = |m: &Value| m["type"] == "notice";
+    let text = stream.next()["text"].clone();
+    assert!(text.as_str().unwrap().contains("damaged"), "{text}");
+
+    fs::write(&sheet, good).unwrap();
+    look(home, "--pet=mine");
+    assert_eq!(stream.wait_for("a notice", is_notice)["text"], "");
+    let first = stream.wait_for("a picture", |m| m["type"] == "picture");
+    fs::write(&sheet, png(&draw_sheet(&[2; 9]), sheet_size(9))).unwrap();
+    look(home, "--pet=mine");
+    let second = stream.wait_for("a picture", |m| m["type"] == "picture");
+    assert_eq!(first["id"], second["id"]);
 }
 
 #[test]

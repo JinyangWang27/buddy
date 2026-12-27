@@ -90,7 +90,9 @@ fn a_look_is_kept_told_and_forgotten() {
         assert_eq!(ok(home, &["look"]), format!("{said}\n"));
         let answer = status(home);
         assert_eq!(answer["look"], look);
-        assert_eq!(answer["own_pet"]["drawn"].as_str(), drawn, "{args:?}");
+        // Nothing is said about a pet where a species was chosen.
+        let own = drawn.map(|id| json!({"drawn": id, "why_not": null}));
+        assert_eq!(answer.get("own_pet"), own.as_ref(), "{args:?}");
     }
     for _ in 0..2 {
         assert_eq!(ok(home, &["look", "--reset"]), format!("{NONE} {FOLLOW}"));
@@ -166,11 +168,17 @@ fn a_file_that_makes_no_sense_is_told_and_can_be_replaced() {
     let home = home.path();
     install(home, "mine", "sheet.png", &own_sheet());
     let why = "look.json not used: it is damaged, or a newer version of Buddy wrote it";
-    for again in ["--hatched", "--reset"] {
-        fs::write(home.join("look.json"), r#"{"kind":"hat","hat":"red"}"#).unwrap();
+    for (again, text) in [
+        ("--hatched", r#"{"kind":"hat","hat":"red"}"#),
+        // An ID that would move the cursor or leave the folder is never printed.
+        ("--reset", r#"{"kind":"pet","id":"\u001b[2J"}"#),
+        ("--reset", r#"{"kind":"pet","id":"../mine"}"#),
+    ] {
+        fs::write(home.join("look.json"), text).unwrap();
         let (code, text) = fails(home, &["look"]);
         assert_eq!(code, Some(1));
-        assert!(text.starts_with(&format!("buddy look: {why}")), "{text}");
+        let hint = "Choose again, or forget it with `buddy look --reset`";
+        assert_eq!(text, format!("buddy look: {why}. {hint}\n"));
         let answer = status(home);
         assert_eq!(answer["own_pet"], json!({"drawn": null, "why_not": why}));
         assert_eq!(answer.get("look"), None);
@@ -220,4 +228,27 @@ fn a_species_only_a_newer_version_knows_is_not_said_to_be_drawn_as_a_sprout_besi
         );
         assert!(text.starts_with("Momo\n") && text.ends_with(&end), "{text}");
     }
+}
+
+#[test]
+fn something_else_in_place_of_the_file_is_told_by_name() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let file = home.join("look.json");
+    fs::create_dir(&file).unwrap();
+    let (_, text) = fails(home, &["look"]);
+    let expected = "buddy look: look.json not used: it is a link or no file. ";
+    assert!(text.starts_with(expected), "{text}");
+    for choice in ["--hatched", "--reset"] {
+        let (_, text) = fails(home, &["look", choice]);
+        let expected = "buddy look: cannot replace look.json: ";
+        assert!(text.starts_with(expected), "{text}");
+    }
+    fs::remove_dir(&file).unwrap();
+    fs::write(&file, " ".repeat(5000)).unwrap();
+    let (_, text) = fails(home, &["look"]);
+    let expected = "buddy look: look.json not used: it is longer than 1024 bytes. ";
+    assert!(text.starts_with(expected), "{text}");
+    ok(home, &["look", "--hatched"]);
+    assert_eq!(status(home)["look"], json!({"kind": "hatched"}));
 }

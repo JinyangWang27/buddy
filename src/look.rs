@@ -8,7 +8,7 @@ use clap::Args;
 use crate::choice::{DeviceLook, load};
 use crate::species::Species;
 use crate::stdio::say;
-use crate::store::Store;
+use crate::store::{self, Store};
 
 /// At most one of these.
 // No doc comment for the command, because `main` has it.
@@ -40,6 +40,12 @@ impl Request {
 
 pub fn run(request: &Request) -> io::Result<()> {
     let store = Store::open()?;
+    if store.is_away() {
+        // Says which link leads nowhere, before a pet seems to be missing.
+        store.look()?;
+    }
+    // Most likely a folder with that name, which the system calls only a directory.
+    let named = |e| io::Error::other(format!("cannot replace look.json: {e}"));
     if let Some(look) = request.wanted() {
         // A choice that cannot be drawn is most likely a typo. The one before stays.
         if let DeviceLook::Pet { id } = &look {
@@ -47,15 +53,13 @@ pub fn run(request: &Request) -> io::Result<()> {
                 io::Error::other(format!("{why}. The look of this device stays as it was"))
             })?;
         }
-        store.set_look(&serde_json::to_vec(&look)?)?;
+        store.set_look(&look.file(store::now())?).map_err(named)?;
         return say(&format!("{} {FOLLOW}", describe(Some(&look))));
     }
     if request.reset {
-        store.forget_look()?;
+        store.forget_look().map_err(named)?;
         return say(&format!("{} {FOLLOW}", describe(None)));
     }
-    // Says itself why nobody can tell, for example that a disk is not connected.
-    store.look()?;
     let look = DeviceLook::of(&store).map_err(|why| {
         io::Error::other(format!(
             "{why}. Choose again, or forget it with `buddy look --reset`"

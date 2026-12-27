@@ -12,7 +12,7 @@ Each view was asked by itself which pet to draw: `buddy watch` by `--pet` and `-
 - **It is no part of the identity.** The name, the hatched species and the level belong to the Buddy, come from the event logs and are the same on every device. The look is a file in the data directory, `look.json`, and never leaves the device. The pets it can name do not leave it either.
 - **A species stands in for a pet that cannot be read, and never another pet.** That was so for `--pet` and is so for the look. A `look.json` that makes no sense counts the same way, and the reason is told.
 - **`buddy look --pet` refuses a pet that cannot be read,** and the look stays as it was. At that moment somebody is there to read why.
-- **Open views follow.** They look at the file as often as at the event logs. A pet is only read again if the file changed. If it cannot be read for a while, they keep what they draw.
+- **Open views follow.** They look at the file as often as at the event logs. A pet is only read again if the file changed. It holds the time of the choice, so choosing the same pet again reads it again, for example after its sheet was repaired. If it cannot be read for a while, they keep what they draw.
 
 ## The options of the mod stay
 
@@ -22,7 +22,7 @@ The option "Species" keeps its value `hatched` for "ask for nothing", although i
 
 ## The stream
 
-It stays at version 1. After a change it goes on with frames, or with the pictures of the new pet, which have the same numbers. They replace those a reader has, so its memory does not grow with every change. A notice about a pet that is drawn after all is taken back by one with an empty text. A mod from before this shows an empty line for that, which is better than a type it skips: then the old reason would stay.
+It stays at version 1. After a change it goes on with frames, or with the pictures of the new pet, which have the same numbers. They replace those a reader has, so its memory does not grow with every change. A notice about a pet that is drawn after all is taken back by one with an empty text. A mod from before this shows an empty line for that in the terminal, and goes on without a pet in the desktop app until the next session. A new type of message would not help it: it would skip that, and the old reason would stay as well.
 
 ## What was not chosen
 

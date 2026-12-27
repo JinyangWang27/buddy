@@ -387,9 +387,9 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 | `buddy look` | Changes nothing and prints the choice |
 
 - **It is only a look.** The name, the hatched species, the level and the other devices stay as they are. `buddy status` then leaves the species out of the name and says ``Drawn as the dragon, which `buddy look` chose``.
-- Views that are open follow within about half a second, and so do Claude Code sessions. Those that a version from before `buddy look` started have to be started again.
+- Views that are open follow within about half a second, and so do Claude Code sessions. They also read a pet again if you choose the same one again, so do that after you have changed its files. Those that a version from before `buddy look` started have to be started again.
 - A view with a choice of its own keeps it: one that was started with `--species` or `--pet`, and the mod if "Species" or "Your own pet" is set in `/config`. So if Claude Code does not follow, set "Species" to `hatched` and empty "Your own pet".
-- If `look.json` in the data directory is damaged, or a newer version wrote it, the hatched species is drawn and the reason is told as for a pet that cannot be read. Any of the commands above that change the look replaces it.
+- If `look.json` in the data directory is damaged, a link or no file, or a newer version wrote it, the hatched species is drawn and the reason is told as for a pet that cannot be read. Any of the commands above that change the look replaces it. Only a folder with that name you have to remove yourself.
 
 #### The files of a pet
 
@@ -397,7 +397,7 @@ Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder. The 
 
 It waits, naps, reviews, runs or idles with your sessions. The reference tells [which row of the sheet shows when](integration-reference.md#rows-of-a-sprite-sheet).
 
-- If the pet named in the option of the mod or by `buddy look` cannot be read, a species appears, and a line beside it says why. Where the whole line does not fit, only the reason is shown. The one-line form of the band leaves it out. The pet is read when the stream starts and when the look changes. To try again, choose it again after another look, change an option or start a new session.
+- If the pet named in the option of the mod or by `buddy look` cannot be read, a species appears, and a line beside it says why. Where the whole line does not fit, only the reason is shown. The one-line form of the band leaves it out. The pet is read when the stream starts and when the look changes. To try again, run `buddy look --pet` again, or change an option or start a new session if the option names it.
 - Where Claude Code can draw images, the pet is a picture, elsewhere a mosaic of block characters of the same size. The types name kitty, Ghostty and, in fullscreen, iTerm2 3.5. In Rex, Claude Code 2.1.357 draws no images. tmux needs `allow-passthrough` and `focus-events`.
 
 ### The desktop app

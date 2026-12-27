@@ -203,13 +203,14 @@ fn nothing_is_written_in_place_of_what_is_away() {
         if !matches!(part, Part::Events) {
             for args in [
                 &["device-name", "desk"][..],
+                &["look"],
+                &["look", "--pet=mine"],
+                &["look", "--hatched"],
+                &["look", "--reset"],
                 &["strip", "on"],
                 &["strip", "off"],
                 &["strip", "status"],
                 &["strip"],
-                &["look"],
-                &["look", "--hatched"],
-                &["look", "--reset"],
                 &["sync"],
                 &["sync", "status"],
                 &["sync", "restore"],

@@ -344,9 +344,9 @@ Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and 
 
 `buddy look` changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes.
 
-- For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back is sent again.
+- For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back, or is chosen again, is sent again.
 - For a species, a `frame` follows.
-- A `notice` comes before them if the new pet cannot be drawn, and an empty one if there was one that no longer holds. Versions of the mod from before this show an empty line for it until the stream starts again.
+- A `notice` comes before them if the new pet cannot be drawn, and an empty one if there was one that no longer holds. Versions of the mod from before this show an empty line for it in the terminal, and no pet in the desktop app, until the stream starts again. Where such a version draws images, a species that follows a pet can also stand still for a few seconds first.
 
 ### What the mod reads
 

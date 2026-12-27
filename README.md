@@ -246,7 +246,7 @@ Buddy can show a pet that you already have, in the sprite sheet layout of ChatGP
    { "spritesheetPath": "spritesheet.png" }
    ```
 
-4. **Check it** with `buddy status`. It says `Drawn as your own pet my-pet`, or why not. Then open `buddy watch`. Views that are open already, and Claude Code sessions, show it after you start them again, or at once if you choose it with `buddy look --pet my-pet`.
+4. **Check it** with `buddy status`. It says `Drawn as your own pet my-pet`, or why not. Then open `buddy watch`. Views that are open already, and Claude Code sessions, show it after you start them again, or at once when you run `buddy look --pet my-pet`. Run that again after you have changed its files.
 
 **The sheet** is a PNG or a lossless WebP with a transparent background. It is 1536 pixels wide and has 9 to 17 rows of 208 pixels, with up to 8 frames of 192 pixels in each. Buddy uses four of the rows: the first when nothing happens, the seventh when a session needs you, the eighth when one works, and the ninth when one has finished. If one of the last three is empty, it shows the first. A sheet of another size, a damaged one or one without transparency is not drawn. Then you see your species, and `buddy status` gives the reason.
 

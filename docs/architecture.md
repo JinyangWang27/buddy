@@ -102,7 +102,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `hatch.lock` | Empty, held while a Buddy hatches or is renamed | Never |
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
-| `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one. Missing if nothing is chosen. | Never |
+| `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one, and when. Missing if nothing is chosen. | Never |
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
 | `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
@@ -224,7 +224,9 @@ SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its termi
 
 ## The stream
 
-`buddy frames` looks at the event logs every 250 ms like `buddy watch`, and at the pet every 125 ms. It writes a line only when one of them changed. The [format](integration-reference.md#the-stream) is versioned. A [pet of your own](agent-integration.md#your-own-pet) is read at the start and when the [look of the device](agent-integration.md#one-look-for-every-view) changes, for which `buddy frames` looks as often as at the logs. Each of its pictures is sent once. The command opens no bottles and writes no files. If sync is set up, it starts [background syncs](sync.md#syncing-by-itself), which do write.
+`buddy frames` looks at the event logs every 250 ms like `buddy watch`, and at the pet every 125 ms. It writes a line only when one of them changed. The [format](integration-reference.md#the-stream) is versioned. A [pet of your own](agent-integration.md#your-own-pet) is read once at the start, and each of its pictures is sent once. The command opens no bottles and writes no files. If sync is set up, it starts [background syncs](sync.md#syncing-by-itself), which do write.
+
+When [`buddy look`](agent-integration.md#one-look-for-every-view) chooses while the stream runs, the pet it names is read then, and its pictures are sent. `buddy frames` looks for that as often as at the logs, in a file of a few bytes.
 
 It runs for as long as someone reads. It ends with success when:
 
