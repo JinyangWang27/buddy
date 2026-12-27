@@ -226,6 +226,7 @@ The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manu
 
 - For Rex, Buddy runs `rex` from the `PATH`, else the one below your home directory that Rex keeps there: on macOS `~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`, elsewhere `~/.local/bin/rex`, where [its install script](https://www.superlogical.com/rex/docs/linux/installation) puts it with `--user`. On macOS, Rex puts its command on the `PATH` of its own terminals only. Buddy does not use `REX_BIN_DIR`, and no recorded pane decides which program runs. A file on the `PATH` counts only if you may start it, and the one below the home directory only if that directory is an absolute path.
 - For cmux, Buddy runs `cmux` from the `PATH`, else `/Applications/cmux.app/Contents/Resources/bin/cmux`. cmux puts its command on the `PATH` of its own terminals only.
+- For tmux, Buddy runs `tmux` from the `PATH`, else the first one of `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`, `/opt/local/bin/tmux`, `/usr/bin/tmux` and `/home/linuxbrew/.linuxbrew/bin/tmux` that you may start: where Homebrew on Apple silicon and on Intel, MacPorts, the system and Homebrew on Linux put it. An app started from the Finder or the Dock has none of the first three on its `PATH`.
 - If cmux is not running or the surface is gone, its command fails and only the text appears. Buddy never starts cmux.
 - `REX_SERVER` can name a server on another machine. For the strip, Buddy would have to be at the same path there.
 

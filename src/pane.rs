@@ -5,7 +5,7 @@
 
 use std::env;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cmux::Cmux;
 use crate::names::is_id;
+use crate::program::find_among;
 use crate::rex::Rex;
 
 /// How long a terminal's commands may take together before they are given up.
@@ -26,6 +27,15 @@ const NOT_TEXT: &str = "\0";
 const LONGEST: usize = 1024;
 /// The workspace in which the shell of a cmux surface started. Only the strip needs it.
 pub const WORKSPACE: &str = "CMUX_WORKSPACE_ID";
+/// Where package managers put `tmux`, for a process whose `PATH` lacks them, such as an app that was started from
+/// the Finder or the Dock. Homebrew on Apple silicon and on Intel, MacPorts, then the usual places elsewhere.
+const TMUX_PLACES: [&str; 5] = [
+    "/opt/homebrew/bin/tmux",
+    "/usr/local/bin/tmux",
+    "/opt/local/bin/tmux",
+    "/usr/bin/tmux",
+    "/home/linuxbrew/.linuxbrew/bin/tmux",
+];
 /// Every variable that decides about a pane or the place of its strip. Nothing else is taken from the
 /// environment of another process.
 pub const VARIABLES: [&str; 8] = [
@@ -218,7 +228,7 @@ impl Pane {
             Self::Rex { .. } => Rex::of(self, cancelled)?.focus()?,
             Self::Cmux { .. } => Cmux::of(self, cancelled)?.focus()?,
             Self::Tmux { pane, socket } => {
-                let mut command = Command::new("tmux");
+                let mut command = Command::new(tmux());
                 // Given a pane, this changes session, window and pane.
                 command.args(["-S", socket, "switch-client", "-t", pane]);
                 run(command, Instant::now() + PATIENCE, cancelled)?;
@@ -226,6 +236,11 @@ impl Pane {
         }
         Some(())
     }
+}
+
+/// The `tmux` on the `PATH`, else the first one at a place where package managers put it.
+fn tmux() -> PathBuf {
+    find_among("tmux", TMUX_PLACES.map(Into::into))
 }
 
 /// Whether a text is such a prefix and a UUID.
