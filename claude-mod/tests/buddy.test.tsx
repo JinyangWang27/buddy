@@ -207,8 +207,11 @@ describe('the band', () => {
   test('is animated by repaints alone, and rests when it is not drawn', SLOW, async ($, on) => {
     const { clock, latest, blits, screen } = engine(on)
     await $.session.start(START)
-    const [first = '', level = '', state = '', ...rest] = WAITING
-    latest().write(first, level, state)
+    // Up to the state, whatever comes before it.
+    const start = WAITING.findIndex(line => line.includes('"state"')) + 1
+    const [first = ''] = WAITING
+    const rest = WAITING.slice(start)
+    latest().write(...WAITING.slice(0, start))
     await clock.settle()
     expect(blits).toEqual([])
 
@@ -1665,8 +1668,8 @@ describe('a pet of the user\'s own', () => {
     const { clock, latest, blits, screen } = engine(on)
     screen.showsImages = true
     await $.session.start(START)
-    // One picture, shown once, the level and the state. Nothing after them.
-    latest().write(...OWN_PET.slice(0, 4))
+    // One picture, shown once, and what comes with it up to the state. Nothing after them.
+    latest().write(...OWN_PET.slice(0, OWN_PET.findIndex(line => line.includes('"state"')) + 1))
     await clock.settle()
     const ui = await $.ui.mount(BAND)
     expect(await ui.find({ type: 'Raster' })).toBeDefined()

@@ -4,10 +4,10 @@
 mod sheet;
 
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, Permissions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
@@ -431,8 +431,130 @@ fn the_hatched_buddy_gives_its_name_and_the_species_unless_one_was_asked_for() {
         assert_eq!(species_in(&stream.next()), species);
         assert_eq!(stream.next(), named(json!("Momo")));
         assert_eq!(stream.next()["type"], "level");
+        assert_eq!(stream.next()["type"], "desktop");
         assert_eq!(stream.next()["type"], "state");
     }
+}
+
+#[test]
+fn the_switch_of_the_desktop_pet_comes_before_the_state_and_changes_a_running_stream() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let switch = |on: bool| json!({"v": 1, "type": "desktop", "on": on});
+    let is_drawn = |m: &Value| m["type"] == "state";
+    let is_switch = |m: &Value| m["type"] == "desktop";
+    let turn = |way: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command.args(["desktop", way]).env("BUDDY_HOME", home);
+        let output = {
+            let _alone = alone();
+            command.output().unwrap()
+        };
+        assert!(output.status.success(), "{way}");
+    };
+    // What comes before a reader draws.
+    let before = |stream: &Stream| {
+        let is_news = |m: &Value| is_switch(m) || is_drawn(m);
+        stream.wait_for("the switch or a state", is_news)
+    };
+    let stream = Stream::start(home, &[]);
+    assert_eq!(before(&stream), switch(true));
+    stream.state();
+    let asked = Instant::now();
+    turn("off");
+    assert_eq!(stream.wait_for("the switch", is_switch), switch(false));
+    // A quarter of a second, and more on a busy machine.
+    let took = asked.elapsed();
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    // All the rest goes on, so that the pet is up to date when it comes back.
+    record(home, "own", "s", "needs_you", now());
+    assert_eq!(stream.state()["waiting"], 1);
+    stream.wait_for("the waving pose", is_waving);
+    assert_eq!(before(&Stream::start(home, &[])), switch(false));
+    turn("on");
+    assert_eq!(stream.wait_for("the switch", is_switch), switch(true));
+}
+
+/// Turns the pet off and makes the data directory unreadable while a stream runs. `hide` does that, and `back`
+/// takes it back.
+fn stays_off(home: &Path, hide: impl Fn(), back: impl Fn()) {
+    record(home, "own", "s", "working", now());
+    fs::write(home.join("desktop-off"), "").unwrap();
+    let is_switch = |m: &Value| m["type"] == "desktop";
+    let switch = |stream: &Stream| stream.wait_for("the switch", is_switch)["on"].clone();
+    let news = |stream: &Stream| {
+        let is_news = |m: &Value| m["type"] == "state" || is_switch(m);
+        stream.wait_for("news", is_news)
+    };
+    let stream = Stream::start(home, &[]);
+    assert_eq!(switch(&stream), false);
+    assert_eq!(stream.state()["working"], 1);
+
+    hide();
+    // Time enough for several looks.
+    thread::sleep(Duration::from_secs(1));
+    // One that starts now cannot know, and says something once it does.
+    let late = Stream::start(home, &[]);
+    assert_eq!(switch(&late), Value::Null);
+    assert_eq!(news(&late)["type"], "state");
+    back();
+    assert_eq!(switch(&late), false);
+
+    // The first one has said nothing about it all the while.
+    assert!(!stream.messages.try_iter().any(|m| is_switch(&m)));
+    fs::remove_file(home.join("desktop-off")).unwrap();
+    assert_eq!(switch(&stream), true);
+    assert_eq!(switch(&late), true);
+}
+
+#[test]
+fn a_desktop_pet_that_is_off_does_not_come_back_when_a_linked_disk_goes_away() {
+    let dir = tempdir().unwrap();
+    let (disk, away) = (dir.path().join("disk"), dir.path().join("away"));
+    let home = dir.path().join("home");
+    fs::create_dir(&disk).unwrap();
+    symlink(&disk, &home).unwrap();
+    stays_off(
+        &home,
+        || fs::rename(&disk, &away).unwrap(),
+        || fs::rename(&away, &disk).unwrap(),
+    );
+}
+
+#[test]
+fn a_desktop_pet_that_is_off_does_not_come_back_when_the_data_directory_goes_away() {
+    let dir = tempdir().unwrap();
+    let (disk, away) = (dir.path().join("disk"), dir.path().join("away"));
+    let home = disk.join("buddy");
+    fs::create_dir_all(&home).unwrap();
+    stays_off(
+        &home,
+        || fs::rename(&disk, &away).unwrap(),
+        || fs::rename(&away, &disk).unwrap(),
+    );
+}
+
+#[test]
+fn a_desktop_pet_that_is_off_does_not_come_back_when_the_data_directory_may_not_be_read() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("home");
+    fs::create_dir(&home).unwrap();
+    let allow = |mode| fs::set_permissions(&home, Permissions::from_mode(mode)).unwrap();
+    stays_off(&home, || allow(0o000), || allow(0o700));
+}
+
+#[test]
+fn before_there_is_a_data_directory_the_stream_does_not_know_the_switch() {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("home");
+    let stream = Stream::start(&home, &[]);
+    let switch = || stream.wait_for("the switch", |m| m["type"] == "desktop")["on"].clone();
+    assert_eq!(switch(), Value::Null);
+    record(&home, "own", "s", "working", now());
+    assert_eq!(switch(), true);
 }
 
 #[test]
@@ -454,6 +576,7 @@ fn a_hatch_that_arrives_changes_a_running_stream() {
     for (stream, species) in [(&stream, "sprout"), (&explicit, "pebble")] {
         assert_eq!(species_in(&stream.next()), species);
         assert_eq!(stream.next()["type"], "level");
+        assert_eq!(stream.next()["type"], "desktop");
         assert_eq!(stream.next()["type"], "state");
     }
     let expect = |name: Value, species: &str| {
@@ -508,8 +631,11 @@ fn a_pet_of_the_users_own_stays_and_takes_the_name() {
     );
     hatch(home, "other", 5, "Momo", "ember");
     let stream = Stream::start(home, &["--pet=own-pet"]);
-    let types: Vec<Value> = (0..5).map(|_| stream.next()["type"].clone()).collect();
-    assert_eq!(types, ["picture", "show", "buddy", "level", "state"]);
+    let types: Vec<Value> = (0..6).map(|_| stream.next()["type"].clone()).collect();
+    assert_eq!(
+        types,
+        ["picture", "show", "buddy", "level", "desktop", "state"]
+    );
     // If it cannot be read, the hatched species stands in for it.
     let stream = Stream::start(home, &["--pet=nowhere"]);
     assert_eq!(stream.next()["type"], "notice");
@@ -588,7 +714,7 @@ fn only_changes_are_sent() {
     let (frames, others): (Vec<_>, Vec<_>) =
         messages.into_iter().partition(|m| m["type"] == "frame");
     let types: Vec<_> = others.iter().map(|m| &m["type"]).collect();
-    assert_eq!(types, ["level", "state"]);
+    assert_eq!(types, ["level", "desktop", "state"]);
     assert!((2..=most).contains(&frames.len()), "{}", frames.len());
     assert!(frames.windows(2).all(|f| f[0] != f[1]));
 }
@@ -799,7 +925,7 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
                             columns.push(column);
                         }
                     }
-                    "level" | "state" => {}
+                    "level" | "desktop" | "state" => {}
                     other => panic!("{name}: unexpected {other}"),
                 }
             }
@@ -942,6 +1068,7 @@ fn a_pet_that_cannot_be_read_leaves_the_species_and_a_notice() {
         assert!(!text.contains(['\n', '/']), "{id}: {text}");
         assert!(is_calm(&stream.next()), "{id}");
         assert_eq!(stream.next()["type"], "level", "{id}");
+        assert_eq!(stream.next()["type"], "desktop", "{id}");
         assert_eq!(stream.next()["type"], "state", "{id}");
     }
 }
