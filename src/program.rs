@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 ///
 /// `known` must not come from a record, a log or another program, since it decides what runs.
 pub fn find(name: &str, known: Option<PathBuf>) -> PathBuf {
-    find_on(env::var_os("PATH").as_deref(), name, known)
+    find_among(name, known)
 }
 
 /// The same with several known places, tried in their order. The first one that can be started counts.

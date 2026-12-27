@@ -347,6 +347,15 @@ impl Drop for Jumper {
 mod tests {
     use super::*;
 
+    #[test]
+    fn tmux_is_looked_for_only_at_absolute_places_of_tmux_itself() {
+        for place in TMUX_PLACES {
+            let place = Path::new(place);
+            assert!(place.has_root(), "{place:?}");
+            assert_eq!(place.file_name().unwrap(), "tmux", "{place:?}");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn nothing_is_started_once_the_deadline_has_passed() {
