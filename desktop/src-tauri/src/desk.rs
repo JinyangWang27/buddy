@@ -9,11 +9,13 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use buddy_desktop_core::hit::Rect;
+use buddy_desktop_core::hit::{Layout, Rect};
+use buddy_desktop_core::pixels::{self, Monitor as InPixels};
 use buddy_desktop_core::place::{self, Point, Screen, Spot, points};
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, WebviewWindow};
+use tauri::{AppHandle, LogicalPosition, Manager, Monitor, WebviewWindow};
 
 use crate::app::{Inner, PET, Shared, publish};
+use crate::platform::{self, SHARES_PIXELS};
 
 /// Largest window, in points, whatever the page asks for.
 const LARGEST: f64 = 2000.0;
@@ -32,14 +34,24 @@ fn save_spot(file: &Path, spot: &Spot) -> io::Result<()> {
     fs::rename(new, file)
 }
 
-/// The screens in points, and the scale of the main one, which the position of the cursor is multiplied with.
+/// The screens in points, and a scale. Where the screens share their pixels, it is the one that divided them all, and
+/// otherwise that of the main one, which the position of the cursor is multiplied with.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Screens {
     pub all: Vec<Screen>,
-    pub main_scale: f64,
+    pub scale: f64,
 }
 
-pub fn read_screens(window: &WebviewWindow) -> Screens {
+/// The screens for a pet with this spot.
+pub fn read_screens(window: &WebviewWindow, spot: Option<&Spot>) -> Screens {
+    if SHARES_PIXELS {
+        let monitors = read_pixels(window);
+        let scale = pixels::scale_for(spot, &monitors);
+        return Screens {
+            all: pixels::screens(&monitors, scale),
+            scale,
+        };
+    }
     let main = window.primary_monitor().ok().flatten();
     let is_main = |monitor: &Monitor| {
         main.as_ref().is_some_and(|main| {
@@ -76,8 +88,39 @@ pub fn read_screens(window: &WebviewWindow) -> Screens {
                 }
             })
             .collect(),
-        main_scale: main.map_or(1.0, |main| main.scale_factor()),
+        scale: main.map_or(1.0, |main| main.scale_factor()),
     }
+}
+
+/// The screens as Tauri gives them.
+fn read_pixels(window: &WebviewWindow) -> Vec<InPixels> {
+    let main = window.primary_monitor().ok().flatten();
+    let all = window.available_monitors().unwrap_or_default();
+    let rect = |x: i32, y: i32, width: u32, height: u32| Rect {
+        x: x.into(),
+        y: y.into(),
+        width: width.into(),
+        height: height.into(),
+    };
+    all.iter()
+        .map(|monitor| {
+            let (at, size, work) = (monitor.position(), monitor.size(), monitor.work_area());
+            InPixels {
+                name: monitor.name().cloned(),
+                bounds: rect(at.x, at.y, size.width, size.height),
+                work: rect(
+                    work.position.x,
+                    work.position.y,
+                    work.size.width,
+                    work.size.height,
+                ),
+                scale: monitor.scale_factor(),
+                is_main: main
+                    .as_ref()
+                    .is_some_and(|main| main.name() == monitor.name()),
+            }
+        })
+        .collect()
 }
 
 /// The top left of the window in points.
@@ -98,16 +141,21 @@ pub struct Drag {
 }
 
 /// The cursor in points. The lock is taken for a moment.
-pub fn cursor(app: &AppHandle) -> Option<Point> {
+pub fn cursor(app: &AppHandle, window: &WebviewWindow) -> Option<Point> {
     let at = app.cursor_position().ok()?;
-    let scale = app.state::<Arc<Shared>>().lock().screens.main_scale;
+    let scale = if SHARES_PIXELS {
+        // As `position` divides the window, so that the two can be compared.
+        window.scale_factor().ok()?
+    } else {
+        app.state::<Arc<Shared>>().lock().screens.scale
+    };
     Some(points((at.x, at.y), scale))
 }
 
 /// Begins a drag. The app moves the window itself: the system's way needs the event of the press, which is over once
 /// the page has told that the mouse moves.
 pub fn grab(app: &AppHandle, window: &WebviewWindow) -> Option<Drag> {
-    let (cursor, start) = (cursor(app)?, position(window)?);
+    let (cursor, start) = (cursor(app, window)?, position(window)?);
     Some(Drag {
         start,
         grip: (cursor.0 - start.0, cursor.1 - start.1),
@@ -148,31 +196,32 @@ pub fn settle(app: &AppHandle) {
         return;
     };
     let shared = app.state::<Arc<Shared>>();
-    let screens = read_screens(&window);
+    let spot = shared.lock().spot.clone();
+    let screens = read_screens(&window, spot.as_ref());
     let (place, is_wanted, has_new_sides) = {
         let mut inner = shared.lock();
-        inner.screens = screens;
+        inner.screens.clone_from(&screens);
         let pet = pet_size(&inner);
         let screens = &inner.screens.all;
         let stand = place::stand(inner.spot.as_ref(), pet, screens);
         let sides = stand.map_or(inner.sides, |stand| place::sides(stand, pet, screens));
         let place = match (&inner.layout, stand) {
-            (Some(layout), Some(stand)) if inner.dragging.is_none() => Some((
-                (
-                    layout.width.clamp(1.0, LARGEST),
-                    layout.height.clamp(1.0, LARGEST),
-                ),
-                place::window(stand, layout, screens),
-            )),
+            (Some(layout), Some(stand)) if inner.dragging.is_none() => {
+                let layout = Layout {
+                    width: layout.width.clamp(1.0, LARGEST),
+                    height: layout.height.clamp(1.0, LARGEST),
+                    ..layout.clone()
+                };
+                Some((stand, layout))
+            }
             _ => None,
         };
         let has_new_sides = sides != inner.sides;
         inner.sides = sides;
         (place, is_wanted(&inner), has_new_sides)
     };
-    if let Some(((width, height), (x, y))) = place {
-        let _ = window.set_size(LogicalSize::new(width, height));
-        let _ = window.set_position(LogicalPosition::new(x, y));
+    if let Some((stand, layout)) = place {
+        platform::fit(&window, stand, &layout, &screens);
     }
     if window.is_visible().unwrap_or(false) != is_wanted {
         let _ = if is_wanted {
@@ -186,6 +235,16 @@ pub fn settle(app: &AppHandle) {
     }
 }
 
+/// The spot of a window that was dropped at `at`, in points.
+fn dropped(window: &WebviewWindow, at: Point, layout: &Layout) -> Option<Spot> {
+    if SHARES_PIXELS {
+        let scale = window.scale_factor().ok()?;
+        let at = (at.0 * scale, at.1 * scale);
+        return pixels::dropped(at, scale, layout, &read_pixels(window));
+    }
+    place::dropped(at, layout, &read_screens(window, None).all)
+}
+
 /// The end of a drag. The pet stands where it was dropped from now on.
 pub fn drop_pet(app: &AppHandle, drag: Drag) {
     let Some(window) = app.get_webview_window(PET) else {
@@ -196,11 +255,10 @@ pub fn drop_pet(app: &AppHandle, drag: Drag) {
     if let Some(at) = position(&window)
         && at != drag.start
     {
-        let screens = read_screens(&window);
+        let layout = shared.lock().layout.clone().unwrap_or_default();
+        let spot = dropped(&window, at, &layout);
         let spot = {
             let mut inner = shared.lock();
-            let layout = inner.layout.clone().unwrap_or_default();
-            let spot = place::dropped(at, &layout, &screens.all);
             if spot.is_some() {
                 inner.spot.clone_from(&spot);
             }

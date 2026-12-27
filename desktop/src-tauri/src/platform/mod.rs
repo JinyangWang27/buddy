@@ -3,17 +3,20 @@
 //!
 //! - `prepare` runs once at the start, before the pet shows.
 //! - `is_button_held` tells whether the left button of the mouse is held anywhere, or `None` where that is not known.
+//! - `SHARES_PIXELS` tells whether the screens share one grid of physical pixels. Otherwise each has points of its own.
+//! - `fit` moves and sizes the window, so that the pet stands on its spot.
+//! - `with_menu` shows the menu at the pointer.
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-mod other;
+#[cfg(windows)]
+mod windows;
 
 #[cfg(target_os = "linux")]
 pub use linux::*;
 #[cfg(target_os = "macos")]
 pub use macos::*;
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use other::*;
+#[cfg(windows)]
+pub use windows::*;

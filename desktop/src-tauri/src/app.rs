@@ -519,7 +519,9 @@ fn menu(
     // This returns once the menu is closed. A second one meanwhile would end the app: `muda` borrows the menu for as
     // long as it is open.
     if !shared.has_menu.swap(true, Ordering::AcqRel) {
-        let _ = window.popup_menu(&menus.menu);
+        platform::with_menu(&window, || {
+            let _ = window.popup_menu(&menus.menu);
+        });
         shared.has_menu.store(false, Ordering::Release);
     }
 }

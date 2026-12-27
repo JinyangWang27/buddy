@@ -1,6 +1,6 @@
 # 020 — The pet on the desktop
 
-**Status** Proposed. Only on macOS for now.
+**Status** Proposed. On macOS, and on trial on Windows.
 
 The pet is seen in Claude Code and in the terminal. Whoever looks at a browser or an editor does not see it, and that is when it matters which session waits. So there is a third view: a small window on the desktop, above all others, with the same pet.
 
@@ -31,6 +31,16 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI.
 - **Whether it shows is a switch of the CLI too**, `buddy desktop on` and `off`, which the stream reports. The app follows it and changes it only when asked.
 
+## Windows
+
+The app is the same. What differs is in files of its own, and three things are decided otherwise there:
+
+- **One scale divides all screens.** Windows gives every position in the same physical pixels, whatever the scale of a screen is. Divided by their own scales, as on macOS, two screens would overlap or leave a gap. So all are divided by the scale of the screen the pet stands on.
+- **The window can never be activated.** On Windows a click brings a window to the front, which would take the keyboard from the app the user types in. Only the menu comes to the front, because it could not be closed otherwise, and gives the keyboard back.
+- **A job object ends `buddy frames` with the app.** There, it does not notice that its parent is gone.
+
+A test build comes from the workflow, unsigned. Signing it is a question for the first release.
+
 ## A stream that is quiet is not dead
 
 `buddy frames` writes only what changed. A pet of the user's own that naps holds one picture, and the state may stay the same for hours. So the pet never takes silence for a fault. A stream counts once its first picture and state have come, and stops counting when its process ends, its output closes, or a line breaks a rule: another version, a line over 512 KiB, a picture over 192×208 or pixels that do not fit it, more than 48 MiB of pictures, more than 200 bottles, or a picture shown before it was sent. Then the pet turns gray with its last picture, shows no count and says why, and the stream starts again after one second, then twice as long each time, up to a minute. Each run starts with empty pictures, because their numbers only hold within one stream. A page that reloads gets everything again from the app.
@@ -51,5 +61,6 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
-- Windows and Linux are not supported yet. On Wayland a window cannot place itself or stay on top, and the cursor cannot be read.
+- On Windows, a click opens the bottle and does not jump, because `buddy open` knows no terminal there.
+- Linux is not supported yet. On Wayland a window cannot place itself or stay on top, and the cursor cannot be read.
 - There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.
