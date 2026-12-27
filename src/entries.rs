@@ -1,7 +1,7 @@
 //! Buddy's entries among the hooks of an agent host: which ones are its own, and how to add, update and
 //! remove them without touching anything else. Knows no files and no terminal.
 
-use std::slice;
+use std::{mem, slice};
 
 use serde_json::{Map, Value, json};
 
@@ -15,8 +15,7 @@ const TAIL: &str = " 2>/dev/null || true";
 pub enum Layout {
     /// A list of groups, each with a matcher and a list of hooks: `[{"matcher": …, "hooks": [{"command": …}]}]`
     Grouped,
-    /// A list of hooks, each with its matcher: `[{"matcher": …, "bash": …}]`. The file has a version. Copilot
-    /// understands groups in it too.
+    /// A list of hooks, each with its matcher: `[{"matcher": …, "bash": …}]`. Copilot understands groups in it too.
     Flat,
 }
 
@@ -180,16 +179,26 @@ pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
     events
 }
 
-/// The command of a hook if it is Buddy's, after the name of the field that holds it.
-fn own_command<'a>(hook: &'a Value, host: &str) -> Option<(&'static str, &'a str)> {
-    if hook.get("type")? != "command" {
+/// The fields in which a hook can have a command. Claude Code and Codex know the first one. Copilot knows them all,
+/// and takes the one that fits the system best.
+const COMMANDS: [&str; 6] = ["command", "bash", "powershell", "linux", "osx", "windows"];
+
+/// The command of a hook if it is Buddy's. One that also has a command of someone else is not.
+fn own_command<'a>(hook: &'a Value, host: &str) -> Option<&'a str> {
+    // Copilot takes a hook without a type for a command.
+    let is_command = match hook.get("type") {
+        Some(kind) => kind == "command",
+        None => hook.get("bash").is_some(),
+    };
+    if !is_command {
         return None;
     }
-    // Copilot knows both. The second is for Unix alone.
-    ["command", "bash"].into_iter().find_map(|field| {
-        let command = hook.get(field)?.as_str()?;
-        is_own(command, host).then_some((field, command))
-    })
+    let mut own = None;
+    for command in COMMANDS.iter().filter_map(|field| hook.get(field)) {
+        let command = command.as_str().filter(|command| is_own(command, host))?;
+        own.get_or_insert(command);
+    }
+    own
 }
 
 /// Makes every entry of Buddy run `command`, and adds those that are missing. An entry that is there
@@ -202,9 +211,6 @@ pub fn connect(
     command: &str,
 ) -> Result<Vec<Change>, String> {
     check(settings, layout)?;
-    if layout == Layout::Flat && settings.is_empty() {
-        settings.insert("version".into(), 1.into());
-    }
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let hooks = settings.get_mut("hooks").and_then(Value::as_object_mut);
@@ -217,13 +223,18 @@ pub fn connect(
             None => slice::from_mut(group),
         });
         for hook in lists.flatten() {
-            let Some((field, old)) = own_command(hook, host) else {
+            if own_command(hook, host).is_none() {
                 continue;
-            };
-            let old = old.to_string();
+            }
             found.push(event.clone());
-            if old != command {
-                hook[field] = command.into();
+            let mut old = None;
+            for field in COMMANDS {
+                if let Some(value) = hook.get_mut(field).filter(|value| **value != command) {
+                    let before = mem::replace(value, command.into());
+                    old = old.or(before.as_str().map(String::from));
+                }
+            }
+            if let Some(old) = old {
                 changes.push(Change::Update {
                     event: event.clone(),
                     from: old,
@@ -292,7 +303,7 @@ pub fn disconnect(
             return true;
         };
         let mut is_foreign = |hook: &Value| {
-            let Some((_, command)) = own_command(hook, host) else {
+            let Some(command) = own_command(hook, host) else {
                 return true;
             };
             changes.push(Change::Remove {
@@ -316,8 +327,12 @@ pub fn disconnect(
         groups.len() == before || !groups.is_empty()
     });
     let is_empty = hooks.is_empty();
-    // Copilot reports a file of hooks without `hooks` as broken, each time it starts. Its settings have no version.
-    let is_file_of_hooks = layout == Layout::Flat && settings.contains_key("version");
+    // Copilot reports a file of hooks without `hooks` as broken, each time it starts. In its settings, with other keys
+    // than the version, nothing has to stay.
+    let is_file_of_hooks = layout == Layout::Flat
+        && settings
+            .keys()
+            .all(|key| key == "hooks" || key == "version");
     if !changes.is_empty() && is_empty && !is_file_of_hooks {
         // Plain `remove` would move the last key here.
         settings.shift_remove("hooks");

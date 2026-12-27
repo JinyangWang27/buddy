@@ -1,4 +1,5 @@
-//! Runs the real binary to check how it adds its hooks to the settings of the agent programs and removes them. Every run gets a home and config directories of its own.
+//! Runs the real binary to check how it adds its hooks to the settings of the agent programs and removes
+//! them. Every run gets a home and config directories of its own.
 #![cfg(unix)]
 
 mod terminal;
@@ -929,4 +930,62 @@ fn hooks_of_others_for_copilot_stay_in_either_layout() {
         "agentStop": [other("command")],
     }});
     assert_eq!(setup.json(), left);
+}
+
+/// Copilot warns of a version in its settings, and calls a file of hooks without `hooks` broken.
+#[test]
+fn copilot_can_read_what_is_left_without_a_complaint() {
+    for (file, before, after) in [
+        ("settings.json", "{}", r#"{"hooks": {}}"#),
+        (
+            "settings.json",
+            r#"{"theme": "dark"}"#,
+            r#"{"theme": "dark"}"#,
+        ),
+        ("mine.json", r#"{"hooks": {}}"#, r#"{"hooks": {}}"#),
+        ("mine.json", "{}", COPILOT.emptied),
+    ] {
+        let setup = Setup::new(&COPILOT);
+        let path = setup.root.path().join(file);
+        fs::write(&path, before).unwrap();
+        let args = ["copilot", "--yes", "--file", file];
+        setup.ok(&[&["connect"], &args[..]].concat());
+        let has_version = read(&path).get("version").is_some();
+        assert_eq!(has_version, after.contains("version"), "{file} {before}");
+        setup.ok(&[&["disconnect"], &args[..]].concat());
+        assert_eq!(read(&path), serde_json::from_str::<Value>(after).unwrap());
+    }
+}
+
+/// Copilot knows a command for each system. A hook is Buddy's only if all of them are.
+#[test]
+fn a_hook_of_copilot_that_someone_else_shares_is_theirs() {
+    let shared = json!([
+        {"type": "command", "bash": "buddy hook copilot", "powershell": "say done"},
+        {"type": "command", "command": "buddy hook copilot", "bash": "say done"},
+        {"type": "command", "bash": "buddy hook copilot", "osx": "say done"},
+    ]);
+    let settings = json!({"version": 1, "hooks": {"Stop": shared}});
+    let setup = Setup::with(&COPILOT, &settings.to_string());
+    setup.ok(&["connect", "copilot", "--yes"]);
+    let stop = setup.json()["hooks"]["Stop"].clone();
+    assert_eq!(
+        stop.as_array().unwrap()[..3],
+        shared.as_array().unwrap()[..]
+    );
+    assert_eq!(stop[3], COPILOT.group("Stop"));
+    setup.ok(&["disconnect", "copilot", "--yes"]);
+    assert_eq!(setup.json(), settings);
+
+    // Both are Buddy's, and one stands without a type.
+    let both = json!([
+        {"type": "command", "command": "buddy hook copilot", "bash": "/old/buddy hook copilot"},
+        {"bash": "/old/buddy hook copilot"},
+    ]);
+    let setup = Setup::with(&COPILOT, &json!({"hooks": {"Stop": both}}).to_string());
+    let out = setup.ok(&["connect", "copilot", "--yes"]);
+    assert_eq!(out.matches("Change in").count(), 2, "{out}");
+    let own = COPILOT.own();
+    let expected = json!([{"type": "command", "command": own, "bash": own}, {"bash": own}]);
+    assert_eq!(setup.json()["hooks"]["Stop"], expected);
 }

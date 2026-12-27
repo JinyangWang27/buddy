@@ -3,6 +3,7 @@
 use std::env;
 
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
 use crate::entries::{Change, Entry, Layout};
@@ -42,6 +43,7 @@ pub const ADAPTER: Adapter = Adapter {
 };
 
 /// Copilot CLI sets it for every hook it runs, and it also runs those in `.claude/settings.json` of a project.
+/// A session of Claude Code that such a hook starts inherits it, so a payload has to look like Copilot's too.
 const OF_COPILOT: &str = "COPILOT_HOOK_DEPTH";
 
 /// The only fields Buddy reads.
@@ -51,12 +53,14 @@ struct Payload {
     session_id: String,
     cwd: Option<String>,
     notification_type: Option<String>,
+    /// Only Copilot sends it.
+    timestamp: Option<IgnoredAny>,
 }
 
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
     // A session of Copilot is none of Claude Code. Its own entries tell about it.
-    if env::var_os(OF_COPILOT).is_some() {
+    if payload.timestamp.is_some() && env::var_os(OF_COPILOT).is_some() {
         return Ok(None);
     }
     Ok(payload.kind().map(|kind| Report {

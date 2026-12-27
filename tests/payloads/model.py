@@ -101,7 +101,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        self.server.requests.append((self.path, request))
         formats = {"completions": chat, "responses": responses, "messages": messages}
         write = formats.get(self.path.split("?")[0].rsplit("/", 1)[-1])
         if not write or not request.get("stream"):
@@ -116,6 +115,5 @@ class Handler(BaseHTTPRequestHandler):
 def start():
     """Serves in the background. `server_port` of the result says where."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.requests = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

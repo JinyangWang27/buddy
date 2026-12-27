@@ -70,19 +70,23 @@ struct Payload {
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
     let is_tool_call = payload.hook_event_name.starts_with("PostToolUse");
-    let kind = match payload.parent_agent_id {
-        None => payload.kind(),
-        // It starts and stops within a turn of its parent. That it goes on after an approval is news, because the
-        // approval was asked for in the name of the session.
-        Some(_) => is_tool_call.then_some(Kind::Working),
+    let kind = payload.kind();
+    let (session, is_of_subagent) = match payload.parent_agent_id {
+        // It has the ID of the session, whoever needs the user.
+        _ if payload.hook_event_name == "Notification" => (payload.session_id, false),
+        None => (payload.session_id, false),
+        // That a subagent goes on is news after an approval.
+        Some(parent) if is_tool_call => (parent, true),
+        // It starts and stops within a turn of its parent.
+        Some(_) => return Ok(None),
     };
     Ok(kind.map(|kind| Report {
+        session,
         kind,
+        folder: payload.cwd,
         is_tool_call,
         // The parent can be a subagent too, and nothing says of whom.
-        may_be_unknown: payload.parent_agent_id.is_some(),
-        session: payload.parent_agent_id.unwrap_or(payload.session_id),
-        folder: payload.cwd,
+        may_be_unknown: is_of_subagent,
     }))
 }
 

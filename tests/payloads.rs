@@ -162,17 +162,18 @@ fn a_real_session_of_codex_is_told_from_start_to_end() {
 /// hooks name it in place of the session, and its end is not that of the turn.
 #[test]
 fn a_real_session_of_copilot_is_told_from_start_to_end() {
-    for (session, asks) in [
-        ("copilot", "Notification"),
-        ("copilot-question", "Notification"),
-        ("copilot-plan", "PreToolUse"),
-        ("copilot-subagent", "Notification"),
+    for (session, asks, goes_on) in [
+        ("copilot", "Notification", "PostToolUse"),
+        ("copilot-question", "Notification", "PostToolUse"),
+        ("copilot-plan", "PreToolUse", "PostToolUse"),
+        ("copilot-failure", "Notification", "PostToolUseFailure"),
+        ("copilot-subagent", "Notification", "PostToolUse"),
     ] {
         println!("{session}");
         let expected = [
             ("UserPromptSubmit", "working"),
             (asks, "needs_you"),
-            ("PostToolUse", "working"),
+            (goes_on, "working"),
             ("Stop", "finished"),
             ("SessionEnd", "ended"),
         ];

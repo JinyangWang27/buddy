@@ -17,7 +17,7 @@ It also sits above the prompt of Claude Code:
 *Captured in Claude Code, also with made-up sessions.*
 
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
-- **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). Seen working live so far is cmux. In Rex, the jump was seen only up to selecting the tab, and in tmux it was not tried at all. In any other terminal, the bottle tells you which session it is.
+- **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). Seen working live so far is cmux. In Rex, the jump was seen only up to selecting the tab, and in tmux only on Linux. In any other terminal, the bottle tells you which session it is.
 - **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
 - **The pet can be your own.** The dragon is one of six that are built in. You can also use [a pet of yours](#your-own-pet), for example one that you made in ChatGPT or Codex.
 
@@ -175,7 +175,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | GitHub Copilot CLI | The same bottles, boats and waving. It cannot draw a pet itself. | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli) |
 | Rex | The jump to a session, and [the strip](#a-strip-beside-your-sessions), which is deprecated | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. Not tried with it on. |
 | cmux | The jump, and the strip, which is deprecated | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
-| tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |
+| tmux | The jump, tried live only on Linux. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |
 | Ghostty on Linux | The jump, to the window, tab and split. No strip. | [Ghostty 1.4 and Hyprland](docs/agent-integration.md#ghostty-on-hyprland) |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
 

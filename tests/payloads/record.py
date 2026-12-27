@@ -92,6 +92,7 @@ SESSIONS = {
     "copilot": (copilot, "bash", BASH, "Do you want to"),
     "copilot-question": (copilot, "ask_user", {"message": "Which color?", "requestedSchema": COLOR}, "enter accept"),
     "copilot-plan": (copilot, "exit_plan_mode", PLAN, "Accept plan"),
+    "copilot-failure": (copilot, "view", {"path": "/nowhere"}, "Do you want to"),
     "copilot-subagent": (copilot, "task", HELPER, "Do you want to"),
 }
 
@@ -128,15 +129,39 @@ class Terminal:
 
 def clean(text, root):
     """Takes out what belongs to this run. The same ID stays the same."""
-    text = text.replace(str(root), "/home/you").replace(str(root).replace("/", "-"), "-home-you")
+    # Claude Code names a folder after the path, with a dash for all but letters and digits.
+    text = text.replace(str(root), "/home/you").replace(re.sub("[^A-Za-z0-9]", "-", str(root)), "-home-you")
     # Copilot puts instructions of its own around a prompt for a plan. They are not Buddy's to pass on.
     text = re.sub(r"\[\[PLAN\]\].*?CALL", "[[PLAN]] CALL", text)
     ids = {}
     uuid = r"[0-9a-f]{8}-[0-9a-f]{4}-([0-9a-f])[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}"
     text = re.sub(uuid, lambda m: ids.setdefault(m[0], f"00000000-0000-{m[1]}000-8000-{len(ids) + 1:012}"), text)
-    text = re.sub(r"20\d\d-\d\d-\d\dT\d\d([:-])\d\d[:-]\d\d(\.\d+)?", lambda m: f"2026-01-01T00{m[1]}00{m[1]}00" + ".000" * bool(m[2]), text)
+    midnight = lambda m: f"2026-01-01T00{m[1]}00{m[1]}00" + ".000" * bool(m[2])
+    text = re.sub(r"20\d\d-\d\d-\d\dT\d\d([:-])\d\d[:-]\d\d(\.\d+)?", midnight, text)
     text = re.sub(r"/20\d\d/\d\d/\d\d/", "/2026/01/01/", text)
-    return re.sub(r'("timestamp":)1\d{12}', r"\g<1>1767225600000", text)
+    text = re.sub(r'("timestamp":)1\d{12}', r"\g<1>1767225600000", text)
+    for left in (root.name, re.sub("[^A-Za-z0-9]", "-", root.name), str(Path.home()) + "/"):
+        if left in text:
+            sys.exit(f"{left} is still in a payload, so nothing was written")
+    return text
+
+
+def run(terminal, agent, tool, arguments, question):
+    """Takes the agent through its session."""
+    if agent is codex:
+        terminal.wait_for("Trust all and continue")
+        terminal.tmux("send-keys", "-t", "agent", "2")
+        time.sleep(0.5)
+        terminal.tmux("send-keys", "-t", "agent", "Enter")
+    terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval")
+    terminal.type(f"CALL {tool} {json.dumps(arguments)}")
+    terminal.wait_for(question)
+    # Claude Code says that it waits only after about six seconds.
+    time.sleep(8 if agent is claude else 2)
+    terminal.tmux("send-keys", "-t", "agent", "Enter")
+    terminal.wait_for("Done.")
+    terminal.type("/quit" if agent is codex else "/exit")
+    time.sleep(3)
 
 
 def main():
@@ -156,29 +181,19 @@ def main():
         path = f"{Path(shutil.which('node') or '/usr/bin/node').parent}:/usr/local/bin:/usr/bin:/bin"
         env = {"HOME": root, "PATH": path, "LANG": "C.UTF-8", "TERM": "xterm-256color", **env}
         terminal = Terminal(root / "web", env, [Path(program).absolute(), *options])
-        if agent is codex:
-            terminal.wait_for("Trust all and continue")
-            terminal.tmux("send-keys", "-t", "agent", "2")
-            time.sleep(0.5)
-            terminal.tmux("send-keys", "-t", "agent", "Enter")
-        terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval")
-        terminal.type(f"CALL {tool} {json.dumps(arguments)}")
-        terminal.wait_for(question)
-        # Claude Code says that it waits only after about six seconds.
-        time.sleep(8 if agent is claude else 2)
-        terminal.tmux("send-keys", "-t", "agent", "Enter")
-        terminal.wait_for("Done.")
-        terminal.type("/quit" if agent is codex else "/exit")
-        time.sleep(3)
-        terminal.tmux("kill-server", check=False)
+        try:
+            run(terminal, agent, tool, arguments, question)
+        finally:
+            terminal.tmux("kill-server", check=False)
 
-        target = HERE / name
-        shutil.rmtree(target, ignore_errors=True)
-        target.mkdir()
         files = sorted(raw.iterdir())
         # All at once, so that an ID is the same in all of them.
         payloads = clean("\n".join(file.read_text().strip() for file in files), root).split("\n")
-        assert len(payloads) == len(files), "a payload has more than one line"
+        if len(payloads) != len(files) or not files[-1].name.endswith("-SessionEnd"):
+            sys.exit(f"the recording is not complete: {[file.name for file in files]}")
+        target = HERE / name
+        shutil.rmtree(target, ignore_errors=True)
+        target.mkdir()
         for number, (file, payload) in enumerate(zip(files, payloads), 1):
             event = file.name.split("-", 1)[1]
             (target / f"{number}-{event}.json").write_text(payload + "\n")

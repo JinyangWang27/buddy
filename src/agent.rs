@@ -2,7 +2,7 @@
 //!
 //! All that is particular to one of them is in its own file, as one `Adapter`. That is a value and not a
 //! trait, so a new agent does not compile until each part is there. Everything else in Buddy knows an agent
-//! only by this enum and by the `Report`s that its adapter makes of what the agent says.
+//! only by this enum and through its adapter.
 
 mod claude;
 mod codex;
@@ -28,6 +28,7 @@ pub enum Agent {
 }
 
 /// What Buddy has to know about an agent program.
+#[derive(Clone)]
 pub struct Adapter {
     /// The argument of `buddy hook`, and part of a session's identity in the log and in the pane record. So it
     /// can never change.
@@ -51,11 +52,13 @@ pub struct Report {
     pub folder: Option<String>,
     /// Whether it comes with every tool call, and so is often no news.
     pub is_tool_call: bool,
-    /// Whether the session may be one that no user knows. Then the report counts only if the session is on record.
+    /// Whether the session may be one that no user knows. Then the report counts only if the session is on record
+    /// and has not ended.
     pub may_be_unknown: bool,
 }
 
 /// How the pane of a session is found.
+#[derive(Clone)]
 pub enum PaneOf {
     /// The agent runs its hooks in the terminal of the session, so their variables name the pane.
     Hook,
@@ -72,6 +75,7 @@ pub struct Found {
 }
 
 /// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.
+#[derive(Clone)]
 pub struct Settings {
     /// Names the folder of the file, if it is set.
     pub variable: &'static str,

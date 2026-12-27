@@ -42,7 +42,8 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     let now = store::now();
     if report.is_tool_call {
         let last = store.last_state(&device, agent.name, &session);
-        let is_unknown = report.may_be_unknown && last.is_none();
+        let is_open = last.as_ref().is_some_and(|last| last.kind != Kind::Ended);
+        let is_unknown = report.may_be_unknown && !is_open;
         if is_unknown || !work_is_news(last.as_ref(), now) {
             return Ok(());
         }

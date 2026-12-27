@@ -195,13 +195,15 @@ The events and fields were recorded from [the real program](../tests/payloads/RE
 | `Notification` | `needs_you` | Only for `permission_prompt` and `elicitation_dialog`. It comes at the moment Copilot asks, and not when it approves by itself. |
 | `PreToolUse` | `needs_you` | Only for the tool `exit_plan_mode`, with which Copilot shows a plan and waits. There is no notification for that. |
 | `Stop` | `finished` | |
-| `SessionEnd` | `ended` | Also when the terminal is closed, and for the old session after `/clear` |
+| `SessionEnd` | `ended` | Also when the terminal is closed, and for the old session after `/clear`. After `/new`, the old one ends only with the program. |
 
-Everything else is ignored. `PermissionRequest` is not used: it also fires for what Copilot then approves by itself, and not for access to a path outside the folder. Other notifications say that a subagent or a command in the background is done.
+Everything else is ignored. `PermissionRequest` is not used: it also fires for what Copilot then approves by itself, and not for access to a path outside the folder. Other notifications say that a subagent or a command in the background is done. `ErrorOccurred` is not used either: it also fires for errors after which Copilot tries again.
 
 **Buddy never decides anything.** A hook on `PreToolUse` that fails denies the call. The entry always exits 0 and prints nothing, also if Buddy is missing, and Copilot goes on.
 
-**A subagent has a session ID of its own,** and its hooks fire like those of a session, also `Stop`. They name the parent in `parent_agent_id`. So Buddy counts only the tool calls of a subagent, as work of its parent, and only if that parent is a session on record. A subagent that another subagent started names that one, which is no session, and its tool calls are left out. When a subagent asks for approval, the notification has the ID of the session, so the Buddy waves for the right one.
+**A subagent has a session ID of its own,** and its hooks fire like those of a session, also `Stop`. They name the parent in `parent_agent_id`. So Buddy counts only the tool calls of a subagent, as work of its parent, and only if that parent is a session on record that has not ended. A subagent that another subagent started names that one, which is no session, and its tool calls are left out. When a subagent asks for approval, the notification has the ID of the session, so the Buddy waves for the right one.
+
+**Several requests at once** come as one notification each, all at the same time. None says which tool call it is about, so Buddy cannot count them down: the first tool call that ends counts as going on, also one that needed no approval.
 
 Of the payload, Buddy uses `hook_event_name`, `session_id` or `sessionId`, `parent_agent_id`, `notification_type`, `tool_name` and the last part of `cwd`. It only compares `tool_name` and does not store it.
 
@@ -209,9 +211,11 @@ Of the payload, Buddy uses `hook_event_name`, `session_id` or `sessionId`, `pare
 
 [`buddy connect copilot`](agent-integration.md#connect-copilot-cli) writes to `hooks/buddy.json` in Copilot's folder. Copilot reads every `.json` file there, so this one is Buddy's own, and [the same rules](#what-connect-changes) hold for it. With `--file`, you can name another one, for example `.github/hooks/buddy.json` or `~/.copilot/settings.json`.
 
-- An entry is a hook with its matcher, and not a group of hooks as in Claude Code. The command is in `bash`. Buddy also recognizes its own command in `command`, and in a group.
-- After `buddy disconnect copilot`, `{"version": 1, "hooks": {}}` stays, because Copilot reports a file with a version and without `hooks` as broken. You can delete it.
-- Copilot also runs the hooks in `.claude/settings.json` of a project, where [`--file`](agent-integration.md#set-it-up) can put those for Claude Code. `buddy hook claude` records nothing if Copilot runs it, which it sees by the variable `COPILOT_HOOK_DEPTH`. Otherwise each session would be there twice.
+- An entry is a hook with its matcher, and not a group of hooks as in Claude Code. The command is in `bash`. Buddy also recognizes its own command in the other fields that Copilot knows, such as `command`, and in a group.
+- After `buddy disconnect copilot`, `{"version": 1, "hooks": {}}` stays, because Copilot reports a file of hooks without `hooks` as broken. You can delete it.
+- A new file whose name begins with `settings.` gets no version. Copilot warns of one in its settings.
+- A hook can have a command for each system, such as `bash` and `powershell`. It counts as Buddy's own only if every one of them is.
+- Copilot also runs the hooks in `.claude/settings.json` of a project, where [`--file`](agent-integration.md#set-it-up) can put those for Claude Code. Otherwise each session would be there twice, so `buddy hook claude` records nothing if Copilot runs it. It sees that by the variable `COPILOT_HOOK_DEPTH` together with the field `timestamp`, which only Copilot sends. A session of Claude Code that a hook of Copilot started has the variable too, and counts.
 
 #### Copilot hooks by hand
 
