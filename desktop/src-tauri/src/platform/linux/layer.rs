@@ -322,9 +322,16 @@ impl Stage {
         }
     }
 
-    /// Has the mouse go to the pet and its texts only.
+    /// Has the mouse go to the pet and its texts only. While the button is held, it goes to the whole surface: with no
+    /// window on the workspace, Hyprland ends a press as soon as the cursor leaves what takes the mouse.
     fn shape(&self) {
-        let region = {
+        let held = {
+            let state = self.state.borrow();
+            state.press.and(state.canvas)
+        };
+        let region = if let Some(canvas) = held {
+            vec![[0, 0, canvas.width as i32, canvas.height as i32]]
+        } else {
             let shared = self.app.state::<Arc<Shared>>();
             let inner = shared.lock();
             let layout = inner.layout.as_ref();
@@ -381,6 +388,7 @@ impl Stage {
         self.let_go();
         self.hover(true);
         self.state.borrow_mut().press = Some(at);
+        self.shape();
     }
 
     fn motion(&self, at: Point) {
@@ -432,6 +440,7 @@ impl Stage {
             desk::settle(&self.app);
             publish(&self.app);
         } else {
+            self.shape();
             app::click(&self.app);
         }
     }

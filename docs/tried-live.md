@@ -115,7 +115,7 @@ Not seen or not tried there: the wave as it moves, several sessions that wait, c
 | Above other windows | Yes, also above one in full screen and on every workspace |
 | The mouse | A click between the pixels of the pet reaches the window below, one on the pet does not. After it, keys still went to the window below. |
 | The bubble | Opens over the pet and on the side with room, without moving the pet |
-| A drag | The reports of the mouse and the places of the pet agree at each step. It moved to a second monitor with scale 1.6 and showed there before it was dropped. When it changes monitors, it was gone for a second or two on this slow machine, because it gets a new surface there. |
+| A drag | The reports of the mouse and the places of the pet agree at each step. It moved to a second monitor with scale 1.6 and showed there before it was dropped. When it changes monitors, it was gone for a second or two on this slow machine, because it gets a new surface there. On a workspace without a window, Hyprland ended it as soon as the cursor left the place where the pet had stood. Since then the whole surface takes the mouse while the button is held, and it reached about 220 points. |
 | A monitor that is unplugged | The pet went to the one that was left, and back once it returned |
 | The menu | Opens with a right click. Size, `Hide for an hour`, `Open at login` and `Quit Buddy` worked. After quitting, no process was left. A click elsewhere closes the menu, and the pet goes on. |
 | Started a second time | Brings back a pet that was hidden, and asks if it was turned off |

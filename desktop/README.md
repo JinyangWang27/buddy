@@ -75,6 +75,7 @@ Start it from a terminal inside Hyprland, or from Hyprland's configuration. Ever
 - **The menu** opens with a right click on the pet. It is also in the tray, if your bar has one. Hyprland itself has none. If the pet is hidden, start the app again to get it back. While the menu is open, the pet stands still.
 - **The main screen** is the first one that the compositor names, because Wayland knows no main one. The pet stands there until you drag it, and while its own screen is gone. Room for your bar is not left free.
 - **A click never takes the keyboard** from the window you type in.
+- **On an empty workspace, a drag reaches only about 200 points at a time.** With no window there, Hyprland ends it at the edge of the pet's own surface. The pet stays where it got to, so drag it again.
 - **The pet shows above a window in full screen.** Hyprland cannot pass such a window straight to the screen while the pet is on that monitor, which matters for games. `Hide for an hour` helps.
 - **`Open at login`** writes `~/.config/autostart/Buddy.desktop`. Hyprland alone does not read that folder. If your session does not either, start the app with `--at-login` from Hyprland's configuration.
 - **The jump** works for tmux as on macOS, and for [Ghostty 1.4 or later in Hyprland](../docs/agent-integration.md#ghostty-on-hyprland). Rex and cmux were only tried on macOS. In any other terminal, the pet shows the text of the bottle.
