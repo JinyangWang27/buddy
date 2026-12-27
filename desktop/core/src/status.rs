@@ -20,6 +20,8 @@ pub struct Status {
     pub why_not: Option<String>,
     /// What the pet can look like. `None` from a CLI that does not report it yet, or in a way this app does not know.
     pub looks: Option<Looks>,
+    /// The line about the limits of Claude Code. `None` if the CLI knows nothing about them.
+    pub usage: Option<String>,
     /// `None` from a CLI that does not report it yet.
     pub data_directory: Option<PathBuf>,
 }
@@ -30,6 +32,7 @@ struct Answer {
     buddy: Option<Identity>,
     own_pet: Option<OwnPet>,
     looks: Option<Value>,
+    usage: Option<Value>,
     data_directory: Option<PathBuf>,
 }
 
@@ -73,6 +76,11 @@ pub fn parse(answer: &[u8]) -> Option<Status> {
         looks: answer
             .looks
             .and_then(|looks| serde_json::from_value(looks).ok()),
+        usage: answer
+            .usage
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(|usage| text::clean(usage, text::LONGEST_LINE)),
         data_directory: answer.data_directory,
     })
 }

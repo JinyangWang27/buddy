@@ -16,6 +16,7 @@ use crate::species::Species;
 use crate::stdio::say;
 use crate::store::{self, Gap, Reader, Store};
 use crate::sync::{self, HeldBack, Kind as Held};
+use crate::usage;
 use crate::witness::{self, Finding, Rewrite};
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
@@ -255,6 +256,9 @@ struct Answer<'a> {
     look: Option<DeviceLook>,
     /// What `buddy look` can choose from, for a menu.
     looks: Looks,
+    /// A line about the limits of Claude Code, from [`usage`]. Left out if nothing is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage: Option<String>,
     /// Left out if the data directory holds no pet of the user's own and none was chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_pet: Option<OwnPet<'a>>,
@@ -383,6 +387,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
         looks,
+        usage: usage::known(&store, store::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),
         held_back: held_back.map(Into::into),

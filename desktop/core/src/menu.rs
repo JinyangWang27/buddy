@@ -120,7 +120,7 @@ impl Choice {
 type Line = fn(&Facts) -> Option<String>;
 
 /// From the top.
-const LINES: &[Line] = &[name, level, counts, drawn, why_not, data_directory];
+const LINES: &[Line] = &[name, level, counts, usage, drawn, why_not, data_directory];
 
 /// From the top.
 const SUBMENUS: &[fn(&Facts) -> Submenu] = &[to_visit, looks];
@@ -151,6 +151,12 @@ fn live<'a>(facts: &'a Facts) -> Option<&'a Stream> {
 fn counts(facts: &Facts) -> Option<String> {
     let state = live(facts).and_then(|stream| stream.state.as_ref());
     Some(state.map_or_else(|| "Sessions: not known now".into(), State::counts))
+}
+
+/// How much of its limits Claude Code has used, with the age of that. Most users never set it up, so nothing tells that it
+/// is missing.
+fn usage(facts: &Facts) -> Option<String> {
+    facts.status.answer()?.usage.clone()
 }
 
 fn drawn(facts: &Facts) -> Option<String> {
@@ -264,8 +270,8 @@ mod tests {
                 "Data directory: not known yet",
             ]
         );
-        let answer = br#"{"v":1,"buddy":{"name":"Levey","species":"sprout"},"own_pet":{"drawn":null,"why_not":"choose one"},"data_directory":"/data"}"#;
-        let status = Asked::Answer(status::parse(answer).unwrap().into());
+        let answer = r#"{"v":1,"buddy":{"name":"Levey","species":"sprout"},"own_pet":{"drawn":null,"why_not":"choose one"},"usage":"Claude usage: week 41% · 3h ago","data_directory":"/data"}"#;
+        let status = Asked::Answer(status::parse(answer.as_bytes()).unwrap().into());
         assert_eq!(told(&stream, &status)[0], "Levey");
         for line in [
             FRAME,
@@ -282,6 +288,7 @@ mod tests {
                 "Momo",
                 level,
                 "1 waiting",
+                "Claude usage: week 41% · 3h ago",
                 "Drawn as the sprout",
                 "choose one",
                 "Data directory: /data",

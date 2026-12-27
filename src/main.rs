@@ -46,6 +46,7 @@ mod strip;
 mod sync;
 mod test_failures;
 mod transport;
+mod usage;
 mod watch;
 mod witness;
 
@@ -148,6 +149,13 @@ enum Command {
     /// Print how many sessions wait for you, have finished and work, in one line for a status line. Fails if
     /// the folder of the event logs cannot be read.
     Line,
+    /// Print how much of its 5-hour and weekly limit Claude Code has used, as far as it told its status line.
+    Usage {
+        /// For the status line of Claude Code, in front of its command, as in `buddy usage --tee | buddy line`. Notes
+        /// the limits in what Claude Code sends and passes everything on.
+        #[arg(long)]
+        tee: bool,
+    },
     /// Run a skill on what comes in through a pipe, or a recipe that was learned here. Exits with 1 if the answer is
     /// bad news, such as a failed test, with 2 if there is no answer that can be trusted, and with 3 or more if the
     /// recipe did not run to its end.
@@ -395,6 +403,8 @@ fn main() {
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),
+        Command::Usage { tee: true } => finish("usage", usage::tee()),
+        Command::Usage { tee: false } => finish("usage", usage::show()),
         Command::Run { skill, json } => run(&skill, json),
         Command::Skills => finish("skills", recipes::list()),
         Command::Learn { name } => finish("learn", recipes::learn(&name)),

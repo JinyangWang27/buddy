@@ -39,7 +39,7 @@ The app is signed for this Mac only. It has no icon in the Dock: its menu is in 
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, which pet is drawn and why, and the data directory. Below them, [go to session](#go-to-a-session), [change pet](#change-the-pet), the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [go to session](#go-to-a-session), [change pet](#change-the-pet), the size, [show on this device](#on-and-off), hide for an hour, open at login, the settings, restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch. It still waves.
 
