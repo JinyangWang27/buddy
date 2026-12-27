@@ -118,13 +118,14 @@ A bottle's text is composed from its kind, agent, project and device name. For e
 
 ## Jump to the pane
 
-Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux. Otherwise only the text appears. Each needs something:
+Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, or in Ghostty on Linux. Otherwise only the text appears. Each needs something:
 
 | Terminal | What the jump needs |
 | --- | --- |
 | Rex | Remote Control in the app's settings, which is off by default. Without it, the pane gets the focus in its session, but the app may keep showing another session. It also needs exactly one connected app, or `REX_CLIENT` to name one. |
 | cmux | Nothing if you jump from a terminal of cmux. From outside, its [Automation mode](#cmux-from-outside). |
 | tmux | `tmux` on the `PATH` of `buddy watch`, or of Claude Code for the mod, or where Homebrew or MacPorts put it, and a terminal attached to the same server. With several attached, tmux chooses one. |
+| Ghostty, on Linux only | Ghostty 1.4 or later, [Hyprland](#ghostty-on-hyprland) and `busctl` of systemd |
 
 - The program inside which the agent runs counts, so a session in tmux inside Rex jumps in tmux. The Rex pane around it does not get the focus.
 - The terminal has five seconds. A jump that fails leaves the text.
@@ -135,6 +136,22 @@ Opening a bottle goes to the pane of its session if it runs on this device, in R
 - tmux sets `TERM_PROGRAM` since version 3.2. An older one passes on the value of the terminal its server was started from. The pane of that Rex or cmux is then recorded instead of the tmux pane, or none in other terminals.
 - Pane IDs of a tmux server start again when it restarts. Until its next event, an old session may then lead to the wrong pane.
 - The hook notes the pane with each event, and it [never syncs](#what-is-stored). The reference has [the variables it reads and the commands it runs](integration-reference.md#the-jump).
+
+### Ghostty on Hyprland
+
+The jump selects the tab and the split of the session, and brings their window to the front, also from another workspace.
+
+- **It needs Ghostty 1.4,** the first that tells a shell which surface it runs in. In an older one, only the text appears. `ghostty --version` says which one you have. After an update, close all windows of Ghostty and open them again.
+- **It needs Hyprland.** Only the compositor can say which window shows a surface, and Buddy asks no other one. Elsewhere the jump fails and changes nothing.
+- **It never picks a window by its title or its order.** Ghostty shows the surface, its window asks for attention, and Hyprland names that window. A bell in another window asks for attention too, so Buddy has Ghostty show the surface again until its window has the focus and none asks any more. If that does not come about, the jump fails. Ghostty may have selected the tab by then.
+- **A split that is hidden behind a zoomed one cannot be shown,** and Ghostty does not say so. If a window of the same Ghostty has the focus, Buddy takes it for the right one, although nothing changed. Otherwise the jump fails.
+- In the quick terminal, the jump does not work, because Hyprland does not count it as a window. With another window of Ghostty in front, Buddy does not notice that either.
+- It takes about half a second to be sure. The window is in front before that.
+- `misc:focus_on_activate` can be on or off.
+- If the shell of the session has ended, the jump fails. Its next event records the new place.
+- A terminal that was started from Ghostty inherits its variables. Buddy looks whether the shell really is a child of Ghostty, so such a session has no pane.
+- A Codex session has a pane only without its shared server, as with `codex --no-daemon`. Buddy does not look for [the one Codex in the folder](#the-pane-of-a-codex-session) here.
+- On macOS, a session in Ghostty has no pane yet.
 
 ### cmux from outside
 
