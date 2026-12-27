@@ -1,0 +1,156 @@
+//! The agent programs that Buddy listens to.
+//!
+//! All that is particular to one of them is in its own file, as one `Adapter`. That is a value and not a
+//! trait, so a new agent does not compile until each part is there. Everything else in Buddy knows an agent
+//! only by this enum and through its adapter.
+
+mod claude;
+mod codex;
+
+use std::path::Path;
+
+use clap::ValueEnum;
+
+use crate::entries::{Change, Entry};
+use crate::events::Kind;
+use crate::store::KnownPane;
+
+// The comments are what `buddy connect --help` says.
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Agent {
+    /// Claude Code
+    Claude,
+    /// Codex
+    Codex,
+}
+
+/// What Buddy has to know about an agent program.
+#[derive(Clone)]
+pub struct Adapter {
+    /// The argument of `buddy hook`, and part of a session's identity in the log and in the pane record. So it
+    /// can never change.
+    pub name: &'static str,
+    /// What its users call it.
+    pub title: &'static str,
+    /// Makes a report of what the agent passed to `buddy hook`. `None` if that is nothing Buddy records.
+    pub read: fn(&[u8]) -> serde_json::Result<Option<Report>>,
+    /// Whether it says when it waits for the user. Without that, the pet never waves for it, and
+    /// `buddy connect` says so.
+    pub tells_when_it_waits: bool,
+    pub pane: PaneOf,
+    pub settings: Settings,
+}
+
+/// What a session did, in Buddy's terms. Prompts, messages and tool input are not in it.
+pub struct Report {
+    pub session: String,
+    pub kind: Kind,
+    /// The working directory of the session.
+    pub folder: Option<String>,
+    /// Whether it comes with every tool call, and so is often no news.
+    pub is_tool_call: bool,
+}
+
+/// How the pane of a session is found.
+#[derive(Clone)]
+pub enum PaneOf {
+    /// The agent runs its hooks in the terminal of the session, so their variables name the pane.
+    Hook,
+    /// The variables may be those of another terminal. This is given what they name, and the working directory
+    /// of the session. It takes time.
+    Search(fn(Option<Found>, Option<&Path>) -> Option<Found>),
+}
+
+/// Where a session was found.
+pub struct Found {
+    pub known: KnownPane,
+    /// Of cmux, as the process has it in its environment. Not checked yet.
+    pub workspace: Option<String>,
+}
+
+/// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.
+#[derive(Clone)]
+pub struct Settings {
+    /// Names the folder of the file, if it is set.
+    pub variable: &'static str,
+    /// The folder otherwise, in the home directory.
+    pub folder: &'static str,
+    pub file: &'static str,
+    pub entries: &'static [Entry],
+    /// Why Buddy cannot connect it on Windows, if so.
+    pub not_on_windows: Option<&'static str>,
+    /// What to know before agreeing. The second argument names the events in which hooks of others change places.
+    pub cautions: fn(&[Change], &[String]) -> Vec<String>,
+    /// What may still be missing although every entry is there.
+    pub reminder: Option<&'static str>,
+    /// What is left to the user after the change.
+    pub next_steps: fn(&[Change]) -> Vec<&'static str>,
+}
+
+impl Agent {
+    /// The one that can show Buddy inside its own interface, by the mod. Only its sessions call `buddy frames` and
+    /// `buddy open` with `--from`.
+    pub const WITH_MOD: Self = Self::Claude;
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::value_variants()
+            .iter()
+            .copied()
+            .find(|agent| agent.name() == name)
+    }
+
+    /// Every name, for a sentence: `claude or codex`.
+    pub fn names() -> String {
+        let names: Vec<_> = Self::value_variants().iter().map(|a| a.name()).collect();
+        match names.as_slice() {
+            [first @ .., last] if !first.is_empty() => format!("{} or {last}", first.join(", ")),
+            _ => names.concat(),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        self.adapter().name
+    }
+
+    pub fn adapter(self) -> &'static Adapter {
+        match self {
+            Self::Claude => &claude::ADAPTER,
+            Self::Codex => &codex::ADAPTER,
+        }
+    }
+}
+
+/// An entry for all of an event, with the time Buddy needs.
+const fn entry(event: &'static str) -> Entry {
+    Entry {
+        event,
+        matcher: None,
+        timeout: Some(5),
+    }
+}
+
+/// Whether the changes only take entries of Buddy away.
+pub fn only_removes(changes: &[Change]) -> bool {
+    changes.iter().all(|c| matches!(c, Change::Remove { .. }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_agent_is_called_the_same_everywhere() {
+        for agent in Agent::value_variants() {
+            let argument = agent.to_possible_value().unwrap();
+            assert_eq!(argument.get_name(), agent.name());
+            assert_eq!(
+                argument.get_help().unwrap().to_string(),
+                agent.adapter().title
+            );
+            let found = Agent::from_name(agent.name()).unwrap();
+            assert_eq!(found.name(), agent.name());
+        }
+        assert!(Agent::from_name("").is_none());
+        assert_eq!(Agent::names(), "claude or codex");
+    }
+}

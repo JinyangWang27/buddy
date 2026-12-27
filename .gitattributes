@@ -7,3 +7,4 @@
 /tests/pytest_output/*.out -text -whitespace
 /tests/pytest_output/*.json -text -whitespace
 /tests/pytest_output/*.err -text -whitespace
+/tests/payloads/*/*.json -text

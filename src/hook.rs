@@ -6,9 +6,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::time::Duration;
 
-use serde::Deserialize;
-
-use crate::codex::{self, Found};
+use crate::agent::{Agent, Found, PaneOf, Report};
 use crate::events::{Event, Kind, SCHEMA, work_is_news};
 use crate::pane::{Pane, WORKSPACE};
 use crate::store::{self, KnownPane, Store};
@@ -20,115 +18,30 @@ use crate::{strip, sync};
 /// timeout in its entry, which is five seconds, or three for hooks that need no search.
 const PATIENCE: Duration = Duration::from_secs(1);
 
-/// The only fields Buddy reads. Prompts, messages and tool input are never kept.
-#[derive(Deserialize)]
-struct Payload {
-    hook_event_name: String,
-    session_id: String,
-    cwd: Option<String>,
-    /// Only Claude Code sends it.
-    notification_type: Option<String>,
-    /// Only compared with the one tool that asks the user something.
-    tool_name: Option<String>,
-}
-
-/// An agent program that runs `buddy hook`.
-#[derive(Clone, Copy)]
-enum Host {
-    Claude,
-    Codex,
-}
-
-impl Host {
-    fn from_name(name: &str) -> Option<Self> {
-        [Self::Claude, Self::Codex]
-            .into_iter()
-            .find(|host| host.name() == name)
-    }
-
-    /// Part of a session's identity, in the log and in the pane record.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
-    }
-
-    fn kind(self, payload: &Payload) -> Option<Kind> {
-        match self {
-            Self::Claude => payload.claude_kind(),
-            Self::Codex => payload.codex_kind(),
-        }
-    }
-}
-
-impl Payload {
-    fn claude_kind(&self) -> Option<Kind> {
-        match self.hook_event_name.as_str() {
-            "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Kind::Working),
-            "Notification" => match self.notification_type.as_deref()? {
-                // Not `idle_prompt`. It follows every finished turn and would make all of them wave.
-                "permission_prompt" | "elicitation_dialog" | "elicitation_url_dialog" => {
-                    Some(Kind::NeedsYou)
-                }
-                _ => None,
-            },
-            "Stop" => Some(Kind::Finished),
-            "SessionEnd" => Some(Kind::Ended),
-            _ => None,
-        }
-    }
-
-    fn codex_kind(&self) -> Option<Kind> {
-        match self.hook_event_name.as_str() {
-            "UserPromptSubmit" | "PostToolUse" => Some(Kind::Working),
-            "PermissionRequest" => Some(Kind::NeedsYou),
-            // Codex waits for the answers before this tool returns.
-            "PreToolUse" if self.tool_name.as_deref() == Some("request_user_input") => {
-                Some(Kind::NeedsYou)
-            }
-            "Stop" => Some(Kind::Finished),
-            // The user stopped the turn, so it neither works nor waits, and there is no news to read.
-            "Interrupt" | "SessionEnd" => Some(Kind::Ended),
-            _ => None,
-        }
-    }
-
-    fn is_tool_call(&self) -> bool {
-        self.hook_event_name.starts_with("PostToolUse")
-    }
-
-    /// The last part of the working directory. The rest of the path stays on the device.
-    fn project(&self) -> String {
-        self.cwd
-            .as_deref()
-            .and_then(|cwd| Path::new(cwd).file_name())
-            .map_or("unknown".into(), |name| name.to_string_lossy().into_owned())
-    }
-}
-
 /// Never fails and never writes to stdout, because the host reacts to both.
-pub fn run(host: Option<&str>) {
-    if let Err(e) = record(host) {
+pub fn run(agent: Option<&str>) {
+    if let Err(e) = record(agent) {
         let _ = writeln!(io::stderr(), "buddy hook: {e}");
     }
 }
 
-fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
+fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     let mut input = Vec::new();
     io::stdin().read_to_end(&mut input)?;
-    let name = host.unwrap_or_default();
-    let host = Host::from_name(name)
-        .ok_or_else(|| format!("unknown host {name:?}, expected claude or codex"))?;
-    let payload: Payload = serde_json::from_slice(&input)?;
-    let Some(kind) = host.kind(&payload) else {
+    let name = agent.unwrap_or_default();
+    let agent = Agent::from_name(name)
+        .ok_or_else(|| format!("unknown host {name:?}, expected {}", Agent::names()))?
+        .adapter();
+    let Some(report) = (agent.read)(&input)? else {
         return Ok(());
     };
+    let Report { session, kind, .. } = report;
+    let folder = report.folder.as_deref().map(Path::new);
     let store = Store::open()?;
     let device = store.device()?;
     let now = store::now();
-    if payload.is_tool_call() {
-        let last = store.last_state(&device, host.name(), &payload.session_id);
+    if report.is_tool_call {
+        let last = store.last_state(&device, agent.name, &session);
         if !work_is_news(last.as_ref(), now) {
             return Ok(());
         }
@@ -147,25 +60,25 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
         device_label: store.device_name(&device),
         device,
         at: now,
-        host: host.name().into(),
-        project: payload.project(),
-        session: payload.session_id,
+        host: agent.name.into(),
+        project: project(folder),
+        session,
         kind,
     };
     let written = store.append(&event)?;
     sync::request(&store);
-    // Codex needs a look at the processes to know its pane, which takes time. Until then no pane is on record,
+    // Some agents need a look at the processes to know the pane, which takes time. Until then no pane is on record,
     // only the ID of this search. What it finds counts only if no later hook has decided about the session.
     // An ended session needs no pane.
     let mut search = None;
-    let is_recorded = match host {
-        Host::Claude => {
+    let is_recorded = match agent.pane {
+        PaneOf::Hook => {
             let pane = found.as_ref().map(|found| found.known.pane.clone());
             store.record_pane(&written, pane, PATIENCE)?
         }
-        Host::Codex if is_over => store.record_pane(&written, None, PATIENCE)?,
-        Host::Codex => {
-            let id = search.insert(store::new_id());
+        PaneOf::Search(_) if is_over => store.record_pane(&written, None, PATIENCE)?,
+        PaneOf::Search(find) => {
+            let (id, _) = search.insert((store::new_id(), find));
             store.begin_search(&written, id, PATIENCE)?
         }
     };
@@ -173,9 +86,8 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
     if !is_recorded {
         return Ok(());
     }
-    if let Some(id) = search {
-        let cwd = payload.cwd.as_deref().map(Path::new);
-        found = codex::find(found, cwd);
+    if let Some((id, find)) = search {
+        found = find(found, folder);
         let known = found.as_ref().map(|found| found.known.clone());
         let is_recorded = store.end_search(&written, &id, known, PATIENCE)?;
         if !is_recorded {
@@ -187,4 +99,11 @@ fn record(host: Option<&str>) -> Result<(), Box<dyn Error>> {
         strip::request(&store, &found.known.pane, found.workspace.as_deref());
     }
     Ok(())
+}
+
+/// The last part of the working directory. The rest of the path stays on the device.
+fn project(folder: Option<&Path>) -> String {
+    folder
+        .and_then(Path::file_name)
+        .map_or("unknown".into(), |name| name.to_string_lossy().into_owned())
 }

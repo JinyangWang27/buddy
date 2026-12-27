@@ -6,6 +6,7 @@ use std::process;
 
 use serde::Serialize;
 
+use crate::agent::Agent;
 use crate::background::cancelled_by_signals;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::names::is_id;
@@ -176,12 +177,12 @@ fn answer(from: Option<&str>, after: Option<&str>, raise: bool) -> io::Result<An
     if let Some(session) = from
         && let Some(device) = store.known_device()
     {
-        state.hide_finished(&device, "claude", session);
+        state.hide_finished(&device, Agent::WITH_MOD.name(), session);
     }
     let now = store::now();
     let is_here = |event: &Event| {
-        // Only Claude Code sessions call this. Another host's session may have the same ID.
-        event.host == "claude"
+        // Another agent's session may have the same ID.
+        event.host == Agent::WITH_MOD.name()
             && from.is_some_and(|session| session == event.session)
             && is_local(&store, event)
     };

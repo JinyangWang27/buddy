@@ -35,4 +35,4 @@ The tests replay output of the real binary. When the stream or the answer of `bu
 
 Never add a pet you do not own to the repository, or anything made from it. Tests draw their own sprite sheets.
 
-Use isolated fixtures for integration tests. Include a reproducible example for terminal changes and sanitized input/output for agent adapters. Call out migrations, permission changes and any checks you could not run in the PR.
+Use isolated fixtures for integration tests. Include a reproducible example for terminal changes. An [adapter for an agent](docs/decisions/022-one-file-per-agent.md) comes with a [recording of the real program](tests/payloads/README.md), which needs no account. Call out migrations, permission changes and any checks you could not run in the PR.
