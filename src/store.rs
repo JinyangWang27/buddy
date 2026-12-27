@@ -748,13 +748,25 @@ impl Store {
         is_there(&self.desktop_switch()).map(Not::not)
     }
 
+    /// The same for the stream, `None` if nobody can know. A data directory that is not there may be new, or on a
+    /// disk that is away, and then a pet that was turned off must not come back.
+    pub fn known_desktop_choice(&self) -> Option<bool> {
+        self.desktop_choice().ok().filter(|_| self.home.is_dir())
+    }
+
+    /// Creates the data directory too, because a running stream takes no word from one that is not there.
     pub fn turn_desktop_on(&self) -> io::Result<()> {
+        self.prepare_home()?;
         take_away(&self.desktop_switch())
     }
 
     pub fn turn_desktop_off(&self) -> io::Result<()> {
         self.prepare_home()?;
-        create_private(&self.desktop_switch()).map(drop)
+        // If it is a link, whatever that leads to is left alone.
+        if self.desktop_choice()? {
+            create_private(&self.desktop_switch())?;
+        }
+        Ok(())
     }
 
     fn strips_file(&self) -> PathBuf {

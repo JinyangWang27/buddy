@@ -312,7 +312,7 @@ For a Codex session in the shared server, the workspace is the `CMUX_WORKSPACE_I
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `level` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
@@ -328,7 +328,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `working` | Sessions that work |
 | | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
 | | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
-| `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device. Only a desktop pet needs it. |
+| `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device, or `null` at the start if nobody can know. Only a desktop pet needs it. |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
@@ -355,16 +355,26 @@ A desktop pet is a window that shows Buddy outside the terminal. **Its app is no
 
 **It is on until you turn it off**, unlike the strip. A strip opens by itself beside an agent, so it needs a yes first. The pet shows only after you opened its app, and that is the yes. With `off` at first, the app would open and show nothing.
 
-For the app, these rules hold:
+**If the pet does not follow the switch**, its app reads another [data directory](architecture.md#data-directory), because an app does not see a `BUDDY_HOME` that only your shell sets. Or it still runs a `buddy` from before the switch, until you open it again.
 
-- It learns the switch from `desktop` in the [stream](#the-stream), and never looks for the file in the data directory. The first one comes before the first `state`, so an app that draws nothing before that never shows a pet that is off. A change comes within about 0.4 seconds.
-- While `on` is `false`, it hides the pet and all that belongs to it, such as the text of a bottle. It goes on running, with its menu, and keeps reading the stream. So the pet is up to date when `on` is `true` again. It must not take `false` for the end of the stream.
-- A stream without `desktop` before the first `state` comes from an older Buddy, which has no such switch. The pet then shows.
-- If the stream ends, the last `on` holds until the next stream says something else. So a pet that is off does not come back because of a restart.
-- If the user opens the app while the switch is off, the menu should say so and offer to turn it on. To change the switch, the app runs `buddy desktop on` or `buddy desktop off` with the program and the `BUDDY_HOME` of its stream. They end with 0 if it worked. It then waits for the stream to say so. Opening the app never changes the switch by itself.
-- Hiding the pet for a while in the app is its own matter and leaves the switch alone.
+#### What the app does with it
 
-If the switch cannot be read, for example because the data directory is on a disk that is gone, a running stream keeps to what it said last, and a new one says `true`. The commands fail then.
+The app learns the switch from `desktop` in the [stream](#the-stream), never from the file in the data directory. It keeps one value for as long as it runs, also across streams:
+
+| What the stream says | What the app takes |
+| --- | --- |
+| `"on": true` or `"on": false` | That. One comes before the first `state`, and another within about 0.4 seconds of each change. |
+| `"on": null` | What it had, and on if it had nothing. The stream cannot know: there is no data directory yet, or it cannot be read, for example because its disk is away. This comes only before the first `state`. Later, the stream says nothing until it knows again. |
+| A `state`, and no `desktop` before it in this stream | On, whatever it had. This `buddy` is older than the switch and cannot turn it on again. |
+| Nothing, because the stream ended or did not start | What it had, and on if it had nothing, so that the pet can say what is wrong |
+
+- **While it is off**, the window is hidden, with all that belongs to the pet, such as the text of a bottle. The app goes on with its menu and reads the stream, so the pet is up to date when it comes back. `false` is not the end of a stream.
+- **At its start**, the app keeps the window hidden until the first `state`, or until it knows that no stream comes. Otherwise a pet that is off would show for a moment.
+- **If the app hides the pet for a while by itself**, that leaves the switch alone. The pet shows only if both allow it. When the switch goes from off to on, the app ends its own hiding too, because the user just asked for the pet.
+- **If the user opens the app while it is off**, the app tells them where they see it, not only in a closed menu, and offers to turn it on. It never changes the switch without being asked.
+- **To change the switch**, the app runs `buddy desktop on` or `buddy desktop off` with the program and the environment of its stream. Exit code 0 means that it holds, so the app takes the new value at once, also while no stream runs. After any other, it keeps the old value. With 1, stderr says why. With 2, this `buddy` is older than the switch.
+
+The commands fail if the switch cannot be read. A data directory that is not there counts as a new one for them, so there the pet is on.
 
 ### What the mod reads
 

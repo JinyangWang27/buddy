@@ -67,8 +67,9 @@ enum Message {
     Show { picture: usize },
     /// Something the user should know, in one line.
     Notice { text: String },
-    /// Whether the user wants the desktop pet on this device. Other readers skip it.
-    Desktop { on: bool },
+    /// Whether the user wants the desktop pet on this device. `None` only at the start, if nobody can know yet.
+    /// Other readers skip it.
+    Desktop { on: Option<bool> },
     /// Who the Buddy is, `None` if it is gone from the logs. Not sent before one has hatched.
     Buddy { name: Option<String> },
     State {
@@ -249,9 +250,10 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             last_xp = Some(progress.xp);
         }
         if tick % POLL == 0 {
-            // A desktop pet that is off never shows, not even for a moment. If nobody can know, all stays as it was.
-            let choice = store.as_ref().and_then(|s| s.desktop_choice().ok());
-            let on = choice.or(last_desktop).unwrap_or(true);
+            // A desktop pet that is off never shows, not even for a moment. What was said holds until something
+            // else is known.
+            let known = store.as_ref().and_then(Store::known_desktop_choice);
+            let on = known.or(last_desktop.flatten());
             if last_desktop != Some(on) {
                 send(&Message::Desktop { on })?;
                 last_desktop = Some(on);
