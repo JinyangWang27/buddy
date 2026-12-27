@@ -99,13 +99,18 @@ function draw() {
     height = Math.round(view.size * ratio);
     width = Math.round((height * source.width) / source.height);
   }
-  canvas.width = width;
-  canvas.height = height;
+  // The canvas is never emptied before it is drawn, not even by setting its size again. WebKitGTK can show it empty
+  // in between, and the pet blinks.
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   canvas.style.width = `${width / ratio}px`;
   canvas.style.height = `${height / ratio}px`;
   const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   context.imageSmoothingEnabled = !sharp;
-  context.clearRect(0, 0, width, height);
+  // The new picture takes the place of the whole old one.
+  context.globalCompositeOperation = "copy";
   context.drawImage(source, 0, 0, width, height);
 }
 
