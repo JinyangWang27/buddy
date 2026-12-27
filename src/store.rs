@@ -161,11 +161,6 @@ impl Store {
         Some(Self { home, is_named })
     }
 
-    /// The data directory, as a command reports it. It need not exist yet.
-    pub fn home(&self) -> &Path {
-        &self.home
-    }
-
     /// For commands that can do nothing without a data directory.
     pub fn open() -> io::Result<Self> {
         Self::from_env().ok_or_else(|| io::Error::other("no home directory"))

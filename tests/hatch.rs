@@ -843,6 +843,21 @@ fn the_status_names_the_data_directory_it_reads() {
     assert_eq!(answer["data_directory"], named.to_str().unwrap());
     assert!(!named.exists(), "status created the data directory");
 
+    // A relative one is named as an absolute path, since the reader may run in another folder.
+    let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .args(["status", "--json"])
+        .env("BUDDY_HOME", "named")
+        .current_dir(dir.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The temporary folder may be reached through a link, as on macOS.
+    let folder = dir.path().canonicalize().unwrap();
+    let found = Path::new(answer["data_directory"].as_str().unwrap());
+    assert!(found.is_absolute(), "{found:?}");
+    assert!(found == named || found == folder.join("named"), "{found:?}");
+
     // Without `BUDDY_HOME`, the place where this system keeps data.
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
     command
