@@ -116,6 +116,8 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started.
 - Which windows have a strip, whether strips are on, and whether the desktop pet is off
+- What [`buddy look`](#one-look-for-every-view) chose
+- With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
 - The device's ID and name, and the pets you put there
@@ -489,7 +491,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 
 #### The files of a pet
 
-Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
+Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder, as in `{ "spritesheetPath": "spritesheet.png" }`. Whoever makes the folder by hand runs `buddy look --pet ID` afterwards. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
 
 It waits, naps, reviews, runs or idles with your sessions. The reference tells [which row of the sheet shows when](integration-reference.md#rows-of-a-sprite-sheet).
 
@@ -504,7 +506,8 @@ A pet of your own is a real image there if the terminal says that it can show im
 | --- | --- |
 | Ghostty, kitty, Konsole | An image, [as tried](tried-live.md#a-pet-of-your-own-in-buddy-watch) |
 | iTerm2 3.6 | Should be an image, by its source. Nobody has tried it. |
-| Rex, cmux | An image if they answer as Ghostty does, whose code they are said to use. Nobody has tried it. |
+| cmux on macOS | An image, [as tried](tried-live.md#a-pet-of-your-own-in-buddy-watch) |
+| Rex | An image if it answers as Ghostty does, whose code it is said to use. Nobody has tried it. |
 | tmux and screen, whatever they run in | Blocks |
 | Terminal.app, Windows Terminal | Blocks |
 

@@ -100,7 +100,7 @@ Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. T
 - **Windows** says "Windows protected your PC". `More info` and then `Run anyway` start it.
 - **Smart App Control**, which some PCs with Windows 11 have on, refuses the pet however it was downloaded, and [has no exception for one app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
 
-[CI](../.github/workflows/desktop-archives.yml) runs these commands with archives that it just built: on macOS with Apple silicon and Intel, in a bare Arch Linux and Ubuntu, and on Windows Server. It does not download with a browser, and no person has tried these installs yet.
+[CI](../.github/workflows/desktop-archives.yml) runs these commands with archives that it just built: on macOS with Apple silicon and Intel, in a bare Arch Linux and Ubuntu, and on Windows Server. It does not download with a browser. `npx buddy-pet@latest` was also run on a Linux server, and nobody has reported any of these installs from a computer of their own [yet](../docs/tried-live.md#install).
 
 ### Remove it
 

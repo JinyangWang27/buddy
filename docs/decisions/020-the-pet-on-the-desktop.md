@@ -1,6 +1,6 @@
 # 020 — The pet on the desktop
 
-**Status** Proposed. On macOS, on Linux where the compositor has `wlr-layer-shell`, and on trial on Windows. [Decision 025](025-downloads-of-the-desktop-pet.md) is about its downloads.
+**Status** Accepted, and released since 0.3.0. On macOS, on Linux where the compositor has `wlr-layer-shell`, and on trial on Windows. [Decision 025](025-downloads-of-the-desktop-pet.md) is about its downloads.
 
 The pet is seen in Claude Code and in the terminal. Whoever looks at a browser or an editor does not see it, and that is when it matters which session waits. So there is a third view: a small window on the desktop, above all others, with the same pet.
 
@@ -8,7 +8,7 @@ The pet is seen in Claude Code and in the terminal. Whoever looks at a browser o
 
 **It runs while it is open and starts nothing that outlives it.** No hook starts it, it opens no port and runs no service, and it does not sync. If it crashes, `buddy frames` ends with it. So Buddy still has no daemon, as in [decision 008](008-who-runs-sync.md#alternatives).
 
-**It reads `buddy frames` as a child process, as the mod does, and runs `buddy open` for a click.** Animation, the state of the sessions and which pet is drawn stay in the CLI, so the desktop always shows what the mod shows. It does not link Buddy's Rust code: the CLI has no library target, and the loop in `frames` is what the pet needs as a whole. A second process costs about 3 MB for a species. Calling Buddy inside the app may be weighed again once the pet is released.
+**It reads `buddy frames` as a child process, as the mod does, and runs `buddy open` for a click.** Animation, the state of the sessions and which pet is drawn stay in the CLI, so the desktop always shows what the mod shows. It does not link Buddy's Rust code: the CLI has no library target, and the loop in `frames` is what the pet needs as a whole. A second process costs about 3 MB for a species. Calling Buddy inside the app may be weighed again later.
 
 **It uses the `buddy` the user installed and brings none of its own.** The hooks run that one. Two versions writing to one data directory would be a risk.
 
@@ -75,7 +75,7 @@ It is [not signed](025-downloads-of-the-desktop-pet.md#nothing-is-signed).
 - The CLI gained `buddy open --raise` and `--id`, the line `sessions` of the stream, and `data_directory`, `looks` and `usage` in `buddy status --json`, and looks for `tmux` at known places.
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory. Without `sessions` or `looks`, the submenu for it is gray. Without `usage`, there is no line for it.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
-- The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
+- The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. The pet is to take its place.
 - Changes to `desktop/` alone raise the version of both, because [they share it](025-downloads-of-the-desktop-pet.md#decision).
 - On Windows, a click jumps to [Windows Terminal](023-a-mark-in-the-title.md) and to console windows, and to no other terminal.
 - GNOME and X11 are not supported.

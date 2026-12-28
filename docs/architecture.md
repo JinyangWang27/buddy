@@ -300,6 +300,7 @@ An MCP process lives for its client connection. No always-on service is required
 - [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md)
 - [018 — The owner of a log may replace its copy](decisions/018-an-owner-may-replace-the-copy.md)
 - [019 — Archives of the program for each release](decisions/019-archives-for-each-release.md), and [029 — Publishing from the release](decisions/029-publishing-from-the-release.md)
+- [020 — The pet on the desktop](decisions/020-the-pet-on-the-desktop.md)
 - [021 — One look for all views of a device](decisions/021-one-look-per-device.md)
 - [022 — One file for each agent program](decisions/022-one-file-per-agent.md)
 - [023 — A mark in the title finds the tab of Windows Terminal](decisions/023-a-mark-in-the-title.md)

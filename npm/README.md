@@ -51,18 +51,6 @@ node --test npm/tests/parts.test.js
 
 `npm/tests/whole.js` installs, updates and removes with the real files. It replaces your own pet, so it runs only in [CI](https://github.com/JinyangWang27/buddy/blob/main/.github/workflows/archives.yml).
 
-### Before the first release
-
-The name `buddy-pet` belongs to whoever publishes it first, and the README of Buddy sends people to it. So the owner takes it before that README is on `main`, with an npm account and a checkout of the repository that has this folder:
-
-```sh
-cd npm
-npm login
-npm publish
-```
-
-That is version 0.0.0. It holds no release, installs nothing and only says so.
-
 ### After each release
 
 The workflow makes the package, with the sums of that release in it, attaches it to the release and [publishes it](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/029-publishing-from-the-release.md). A few minutes after the run of "Release" is green, `npx buddy-pet@latest --version` prints the new version.
@@ -71,10 +59,10 @@ A version on npm can never be replaced, only followed by the next one. So if the
 
 ### By hand
 
-If the workflow cannot publish it, the owner can, with the file of the release:
+If the workflow cannot publish it, the owner can, with the file of the release and its version in the first line. A checkout holds no release, so its version is 0.0.0 and it installs nothing.
 
 ```sh
-version=0.3.0
+version=X.Y.Z
 gh release download "v$version" --repo JinyangWang27/buddy --pattern 'buddy-pet-*'
 shasum -a 256 -c "buddy-pet-$version.tgz.sha256"
 npm login
