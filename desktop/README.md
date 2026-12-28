@@ -8,7 +8,7 @@ It runs on macOS 11 or later, on Linux in [Hyprland](#on-linux), and [on trial o
 
 The pet needs `buddy` of the same version or later, so [install that](../README.md#install) first and connect your agents. For Windows, both are below. With an older one the pet still runs, but it lacks what that one cannot do: the terminal may stay behind the app you look at after a click, and parts of the menu are gray.
 
-These commands need no administrator. They download the pet into the current folder, check that it arrived whole, and put it into your home. To update, quit the pet from its menu and run them again with the new version.
+These commands need no administrator. They download the pet into the current folder, check that it arrived whole, and put it into your home. In the fish shell, start `sh` first. To update, quit the pet from its menu and run them again with the new version.
 
 <!-- x-release-please-start-version -->
 
@@ -59,20 +59,23 @@ Start it from your launcher, where it is called Buddy, or as `~/.local/bin/buddy
 **On Windows**, in PowerShell, with x64. This brings `buddy` too:
 
 ```powershell
-$version = '0.3.0'
-$release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
-$pet = "$env:LOCALAPPDATA\Programs\Buddy"
-foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {
-    curl.exe -fLO "$release/$name.zip"
-    curl.exe -fLO "$release/$name.zip.sha256"
-    $sum = (-split (Get-Content "$name.zip.sha256"))[0]
-    if ((Get-FileHash "$name.zip").Hash -ne $sum) { throw "$name.zip did not arrive whole" }
-    tar.exe -xf "$name.zip"
+& {
+    $ErrorActionPreference = 'Stop'
+    $version = '0.3.0'
+    $release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
+    $pet = "$env:LOCALAPPDATA\Programs\Buddy"
+    foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {
+        curl.exe -fLO "$release/$name.zip"
+        curl.exe -fLO "$release/$name.zip.sha256"
+        $sum = (-split (Get-Content "$name.zip.sha256"))[0]
+        if ((Get-FileHash "$name.zip").Hash -ne $sum) { throw "$name.zip did not arrive whole" }
+        tar.exe -xf "$name.zip"
+    }
+    New-Item -ItemType Directory -Force "$HOME\.local\bin", $pet | Out-Null
+    Copy-Item "buddy-$version-*\buddy.exe" "$HOME\.local\bin\"
+    Copy-Item "buddy-desktop-$version-*\buddy-desktop.exe" $pet
+    & "$pet\buddy-desktop.exe"
 }
-New-Item -ItemType Directory -Force "$HOME\.local\bin", $pet | Out-Null
-Copy-Item "buddy-$version-*\buddy.exe" "$HOME\.local\bin\"
-Copy-Item "buddy-desktop-$version-*\buddy-desktop.exe" $pet
-& "$pet\buddy-desktop.exe"
 ```
 
 Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. That needs Git for Windows.
@@ -189,7 +192,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 
 | Field | Meaning |
 | --- | --- |
-| `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin` |
+| `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `~/.local/bin`, or where Homebrew puts it: `/opt/homebrew/bin`, `/usr/local/bin` or `/home/linuxbrew/.linuxbrew/bin` |
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `size` | `small`, `medium` or `large`: 64, 96 or 128 points high |

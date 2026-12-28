@@ -142,9 +142,11 @@ jobs:
       # The runner has the libraries already. Of the two, Arch is what Omarchy is made of, and has no image for ARM.
       - name: Walk the steps for Linux in a bare Arch
         if: matrix.target == 'x86_64-unknown-linux-gnu'
+        # Arch changes every day. What breaks there should be seen, but not hold back a release.
+        continue-on-error: ${{ inputs.tag != '' }}
         run: docker run --rm --env CI --volume "${PWD}:/buddy:ro" --workdir /buddy archlinux:latest bash desktop/tests/install.sh dist
       - name: Walk the steps for Linux in a bare Ubuntu
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: docker run --rm --env CI --volume "${PWD}:/buddy:ro" --workdir /buddy ubuntu:24.04 bash desktop/tests/install.sh dist
       - name: Walk the steps for Windows
         if: runner.os == 'Windows'

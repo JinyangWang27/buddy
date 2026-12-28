@@ -19,13 +19,13 @@ $repository = (Select-String '^repository = "(.*)"' "$PSScriptRoot/../../Cargo.t
 $address = "`"$repository/releases/download/v`$version`""
 if (-not $written.Contains($address)) { throw "The address of the README is not $address" }
 $here = 'file:///' + $Dist.Replace('\', '/')
-$commands = $written.Replace($address, "'$here'") -replace "(?m)^\`$version = .*", "`$version = '$released'"
+$commands = $written.Replace($address, "'$here'") -replace "(?m)^( *)\`$version = .*", "`$1`$version = '$released'"
 $work = New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
 Set-Content "$work/install.ps1" $commands
 
 # In the PowerShell that each Windows has, which is not the one that runs this.
 Push-Location $work
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$ErrorActionPreference = 'Stop'; . ./install.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1
 Pop-Location
 
 $pet = "$env:LOCALAPPDATA\Programs\Buddy\buddy-desktop.exe"
@@ -40,7 +40,8 @@ foreach ($i in 1..60) {
         Where-Object ExecutablePath -eq $buddy
     if ($stream -and $stream.CommandLine -match 'frames') {
         Stop-Process -Id $running.ProcessId
-        Write-Output 'The pet runs, and reads what buddy tells'
+        Write-Output 'The pet runs, and reads what buddy tells. It has these folders:'
+        Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Filter 'com.github.jinyangwang27.buddy*' | ForEach-Object FullName
         exit 0
     }
     Start-Sleep 1

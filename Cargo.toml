@@ -22,7 +22,11 @@ path = "src/main.rs"
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/buddy-{ version }-{ target }.tar.gz"
 pkg-fmt = "tgz"
-bin-dir = "buddy-{ version }-{ target }/{ bin }"
+bin-dir = "buddy-{ version }-{ target }/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/buddy-{ version }-{ target }.zip"
+pkg-fmt = "zip"
 
 [dependencies]
 base64 = "0.22.1"

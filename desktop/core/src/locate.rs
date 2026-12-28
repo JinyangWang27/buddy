@@ -19,12 +19,16 @@ const NAME: &str = "buddy.exe";
 const BELOW_HOME: &[&str] = &[".cargo/bin", ".local/bin"];
 #[cfg(windows)]
 const BELOW_HOME: &[&str] = &[r".cargo\bin", r".local\bin"];
-/// The folders after those: Homebrew on Apple silicon and on Intel. They are also added to the end of the `PATH` of
+/// The folders after those: Homebrew on Apple silicon, on Intel and on Linux. They are also added to the end of the `PATH` of
 /// the pet's processes, so that `buddy` finds `tmux`, `git` and the commands of the terminals as it does in a shell.
 const FOLDERS: &[&str] = if cfg!(windows) {
     &[]
 } else {
-    &["/opt/homebrew/bin", "/usr/local/bin"]
+    &[
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+    ]
 };
 
 /// Whether the file is one this user may start.
@@ -183,13 +187,13 @@ mod tests {
         assert_eq!(
             child_path(Some(&path), Some(home)),
             OsString::from(
-                "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:\
+                "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:\
                  /Users/pat/.cargo/bin:/Users/pat/.local/bin"
             )
         );
         assert_eq!(
             child_path(None, None),
-            OsString::from("/opt/homebrew/bin:/usr/local/bin")
+            OsString::from("/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin")
         );
 
         let vars = child_env(

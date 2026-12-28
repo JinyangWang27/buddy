@@ -68,7 +68,8 @@ case $(uname -s) in
             pet=$(pgrep -f "$app/Contents/MacOS/" || true)
             if [ -n "$pet" ] && pgrep -P "$pet" -f "buddy frames" > /dev/null; then
                 kill "$pet"
-                echo "The pet runs, and reads what buddy tells"
+                echo "The pet runs, and reads what buddy tells. It has these folders:"
+                ls -d ~/Library/*/com.github.jinyangwang27.buddy*
                 exit 0
             fi
             sleep 1
@@ -85,7 +86,8 @@ case $(uname -s) in
         if command -v pacman > /dev/null; then
             pacman -Syu --noconfirm > "$work/packages"
             block "sudo pacman" | sed 's/$/ --noconfirm/' > "$work/libraries"
-            sway="pacman -S --noconfirm sway dbus procps-ng"
+            # Arch lets Sway raise its own priority, which a container does not allow, so that it would not start there.
+            sway="eval pacman -S --noconfirm sway dbus procps-ng && setcap -r /usr/bin/sway"
         else
             apt-get update > "$work/packages"
             block "sudo apt" | sed 's/$/ --yes/' > "$work/libraries"

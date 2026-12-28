@@ -38,7 +38,7 @@ They are laid out like those of the program: one folder of the same name, the li
 | A bare Arch Linux on x86-64, and a bare Ubuntu 24.04 on x86-64 and ARM | Miss no library beyond those the README names. Show in Sway, and follow `buddy desktop off` and `on`. |
 | Windows Server on x64 | Start without the mark of a download, find `buddy.exe` and read its stream |
 
-Nobody looks at the picture there. A build that fails holds back the whole release, also the program, so that a release never has only half of its files.
+Nobody looks at the picture there. A build that fails holds back the whole release, also the program, so that a release never has only half of its files. Only Arch may fail in a release: it changes every day, so a fault there may be none of the pet. A pull request has to pass it.
 
 ## Nothing is signed
 

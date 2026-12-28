@@ -126,11 +126,13 @@ jobs:
           tag=${TAG:-$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)}
           # The only release from before the archives.
           if [ "${tag}" = v0.1.0 ]; then exit 0; fi
+          workflow=main
           if gh api --header "Accept: application/vnd.github.raw+json" \
             "repos/${GITHUB_REPOSITORY}/contents/packaging/release-files.txt?ref=${tag}" > list 2> error; then
             sed "s/@VERSION@/${tag#v}/" list > archives
           elif grep -q 'HTTP 404' error; then
-            # From before the list: the program for these four, and no pet.
+            # From before the list: the program for these four, and no pet. The workflow of today would need the list.
+            workflow=${tag}
             printf "buddy-${tag#v}-%s.tar.gz\n" {aarch64,x86_64}-{apple-darwin,unknown-linux-musl} > archives
           else
             cat error
@@ -145,6 +147,6 @@ jobs:
             done
           done < archives
           if [ "${missing}" = 1 ]; then
-            echo "::error::Add them with: gh workflow run release.yml --ref main -f tag=${tag}"
+            echo "::error::Add them with: gh workflow run release.yml --ref ${workflow} -f tag=${tag}"
             exit 1
           fi

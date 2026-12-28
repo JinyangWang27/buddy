@@ -30,6 +30,7 @@ for _ in $(seq 100); do
     [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break
     sleep 0.2
 done
+[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] || { echo "FAILED: Sway did not start" >&2; exit 1; }
 
 # wait_for COUNT PATTERN: until it said that as often as it should.
 wait_for() {
