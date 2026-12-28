@@ -204,6 +204,9 @@ impl Default for Progress {
 }
 
 impl Progress {
+    /// From this level on, the species can change once. That earns nothing, so it is none of the rules above.
+    pub const LEVEL_FOR_SPECIES: u64 = 10;
+
     /// Reads all logs once. A view only needs to ask again when they changed.
     pub fn fold(logs: &Logs) -> Self {
         let (counts, not_counted) = count(logs);
@@ -694,7 +697,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hatch_and_a_rename_earn_nothing_and_stand_between_no_events() {
+    fn what_happens_to_the_buddy_earns_nothing_and_stands_between_no_events() {
         use Kind::{Finished, NeedsYou, Working};
         let hatched = Kind::Hatched {
             buddy: "b".into(),
@@ -705,7 +708,11 @@ mod tests {
             buddy: "b".into(),
             name: "Momo".into(),
         };
-        for kind in [hatched, renamed] {
+        let transformed = Kind::Transformed {
+            buddy: "b".into(),
+            species: "dragon".into(),
+        };
+        for kind in [hatched, renamed, transformed] {
             assert_eq!(counts(std::slice::from_ref(&kind)), (0, 0, 0));
             let kinds = [Working, kind.clone(), Finished, opened("1")];
             assert_eq!(counts(&kinds), (1, 0, 0));

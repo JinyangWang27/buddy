@@ -1,5 +1,5 @@
-//! The commands `buddy hatch`, `buddy rename` and `buddy status`: bring the Buddy into the logs, give it
-//! another name, and tell who it is.
+//! The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy status`: bring the Buddy into the logs,
+//! give it another name or species, and tell who it is.
 
 use std::io::{self, Write};
 use std::ops::Not;
@@ -11,7 +11,7 @@ use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
 use crate::identity::Buddy;
 use crate::progression::Progress;
 use crate::species::Species;
-use crate::stdio::say;
+use crate::stdio::{self, say};
 use crate::store::{self, Gap, Reader, Store};
 use crate::sync::{self, HeldBack, Kind as Held};
 use crate::witness::{self, Finding, Rewrite};
@@ -86,12 +86,18 @@ fn after_hatch(
     }
     let choice = choose(Some(store), None, None);
     let species = asked.unwrap_or_default().key();
-    let hatched = format!("{} has hatched.", title(name, &species, &choice));
-    match (&choice.own, other_species(&choice, &species)) {
-        (Some((id, _)), _) => format!("{hatched} It is drawn {}.", own_text(id, asked)),
-        (None, Some(other)) => format!("{hatched} It is drawn {}.", look_text(other)),
-        (None, None) => hatched,
-    }
+    let title = title(name, &species, &choice);
+    format!("{title} has hatched.{}", drawn(&choice, &species, asked))
+}
+
+/// One more sentence if this device draws anything else than this species. `asked` is the species the user chose.
+fn drawn(choice: &Choice, species: &str, asked: Option<Species>) -> String {
+    let instead = match (&choice.own, other_species(choice, species)) {
+        (Some((id, _)), _) => own_text(id, asked),
+        (None, Some(other)) => look_text(other),
+        (None, None) => return String::new(),
+    };
+    format!(" It is drawn {instead}.")
 }
 
 /// The Buddy, if the last look at the logs can tell who it is. With a gap it cannot: the reader then keeps
@@ -120,58 +126,213 @@ fn append(store: &Store, at: u64, kind: Kind) -> io::Result<String> {
     Ok(id)
 }
 
-/// Gives the Buddy another name. Without a Buddy it fails, and if that is its name already, it writes
-/// nothing.
-pub fn rename(name: &str) -> io::Result<()> {
-    let store = Store::open()?;
-    let same = || {
-        say(&format!(
-            "Your Buddy is already called {}. Nothing was changed.",
-            clean(name)
-        ))
-    };
-    let mut reader = store.reader();
-    read_to_decide(&store, &mut reader)?;
-    if find(&store, reader.logs())?.name == name {
-        return same();
-    }
-    // Only one hatch or rename at a time, so each sees the one before.
-    let _lock = store.lock_hatch()?;
-    read_to_decide(&store, &mut reader)?;
-    let buddy = find(&store, reader.logs())?;
-    if buddy.name == name {
-        return same();
-    }
-    let choice = choose(Some(&store), None, None);
-    let (id, before) = (
-        buddy.id.to_string(),
-        title(buddy.name, buddy.species, &choice),
-    );
-    // Later than the name it replaces, also if that came from a device whose clock runs ahead.
-    let after = buddy.renamed.map_or(0, |event| event.at.saturating_add(1));
-    let kind = Kind::Renamed {
-        buddy: id.clone(),
-        name: name.into(),
-    };
-    append(&store, store::now().max(after), kind)?;
-    // As after a hatch, nothing is a failure.
-    reader.poll();
-    store::tell_gaps("rename", reader.gaps());
-    say(&after_rename(&reader, &id, name, &before, &choice))
+/// Something about the Buddy that a command changes after the hatch. `change` holds what is the same for all.
+trait Change {
+    const COMMAND: &'static str;
+    /// What changes, as in "The new name counts for nothing".
+    const WHAT: &'static str;
+
+    /// What it changes to, to be shown.
+    fn value(&self) -> String;
+    fn is_true_of(&self, buddy: &Buddy) -> bool;
+    /// Fails if this may not change now.
+    fn check(&self, buddy: &Buddy, logs: &Logs) -> io::Result<()>;
+    /// The earliest time at which the event would count.
+    fn earliest(&self, buddy: &Buddy) -> u64;
+    /// The event for the Buddy with this ID.
+    fn kind(&self, buddy: String) -> Kind;
+    /// Says that nothing has to change.
+    fn already(&self) -> String;
+    /// Says that this Buddy has changed.
+    fn done(&self, before: &Buddy, choice: &Choice) -> String;
 }
 
-/// What came of a rename that is recorded. `id` and `before` are the Buddy it was meant for.
-fn after_rename(reader: &Reader, id: &str, name: &str, before: &str, choice: &Choice) -> String {
+/// Its new name, as `parse_name` returns it.
+struct Name<'a>(&'a str);
+
+impl Change for Name<'_> {
+    const COMMAND: &'static str = "rename";
+    const WHAT: &'static str = "name";
+
+    fn value(&self) -> String {
+        clean(self.0)
+    }
+
+    fn is_true_of(&self, buddy: &Buddy) -> bool {
+        buddy.name == self.0
+    }
+
+    fn check(&self, _: &Buddy, _: &Logs) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// Later than the name it replaces, also if that came from a device whose clock runs ahead.
+    fn earliest(&self, buddy: &Buddy) -> u64 {
+        let last = buddy.renamed;
+        last.map_or(0, |event| event.at.saturating_add(1))
+    }
+
+    fn kind(&self, buddy: String) -> Kind {
+        let name = self.0.into();
+        Kind::Renamed { buddy, name }
+    }
+
+    fn already(&self) -> String {
+        format!("Your Buddy is already called {}.", self.value())
+    }
+
+    fn done(&self, before: &Buddy, choice: &Choice) -> String {
+        let before = title(before.name, before.species, choice);
+        format!("{before} is now called {}.", self.value())
+    }
+}
+
+/// Its new species. Of these, the first one counts.
+impl Change for Species {
+    const COMMAND: &'static str = "species";
+    const WHAT: &'static str = "species";
+
+    fn value(&self) -> String {
+        self.key()
+    }
+
+    fn is_true_of(&self, buddy: &Buddy) -> bool {
+        buddy.species == self.key()
+    }
+
+    /// The level is only checked here, and never by whoever reads the event: a reader may lack part of the logs or
+    /// count XP by other rules, and all devices have to agree on the species.
+    fn check(&self, buddy: &Buddy, logs: &Logs) -> io::Result<()> {
+        let Some(why) = why_it_stays(buddy, &Progress::fold(logs)) else {
+            return Ok(());
+        };
+        let species = self.key();
+        Err(io::Error::other(format!(
+            "your Buddy {why}. `buddy look --species {species}` shows this one on this device only"
+        )))
+    }
+
+    fn earliest(&self, _: &Buddy) -> u64 {
+        0
+    }
+
+    fn kind(&self, buddy: String) -> Kind {
+        let species = self.key();
+        Kind::Transformed { buddy, species }
+    }
+
+    fn already(&self) -> String {
+        format!("The species of your Buddy is already {}.", self.value())
+    }
+
+    /// With the species, whatever the views draw, because that is what it is about.
+    fn done(&self, before: &Buddy, _: &Choice) -> String {
+        let (name, old) = (before.shown_name(), before.species);
+        format!("{name} the {old} is now {name} the {}.", self.key())
+    }
+}
+
+/// Gives the Buddy another name.
+pub fn rename(name: &str) -> io::Result<()> {
+    change(&Name(name), |_, _| Ok(true))
+}
+
+/// Turns the Buddy into another species, if the user agrees or `is_agreed` already. Without a species, tells which it
+/// is and whether it can still change.
+pub fn species(wanted: Option<Species>, is_agreed: bool) -> io::Result<()> {
+    if let Some(species) = wanted {
+        return change(&species, |buddy, choice| {
+            let (name, old, new) = (buddy.shown_name(), buddy.species, species.key());
+            say(&format!(
+                "{name} the {old} becomes {name} the {new}, on all your devices.{}\n\
+                 This works only once and cannot be undone.",
+                drawn(choice, &new, Some(species))
+            ))?;
+            Ok(is_agreed || stdio::confirm("Change its species?")?)
+        });
+    }
+    let store = Store::open()?;
+    let mut reader = store.reader();
+    reader.read()?;
+    let buddy = find(&store, reader.logs())?;
+    let why = why_it_stays(&buddy, &Progress::fold(reader.logs()));
+    let can_change = why.map_or(CAN_CHANGE.into(), |why| format!("It {why}"));
+    let (name, species) = (buddy.shown_name(), buddy.species);
+    say(&format!("{name} the {species}\n{can_change}"))
+}
+
+const CAN_CHANGE: &str = "It can change its species once, with `buddy species SPECIES`";
+
+/// Why the species of this Buddy cannot change now, if so.
+fn why_it_stays(buddy: &Buddy, progress: &Progress) -> Option<String> {
+    if buddy.transformed.is_some() {
+        return Some("can change its species only once, and has done so".into());
+    }
+    let (level, needed) = (progress.level, Progress::LEVEL_FOR_SPECIES);
+    (level < needed).then(|| {
+        format!("can change its species once, from level {needed} on, and is at level {level}")
+    })
+}
+
+/// The Buddy, if this would change something about it. Fails if it may not.
+fn due<'a>(change: &impl Change, store: &Store, logs: &'a Logs) -> io::Result<Option<Buddy<'a>>> {
+    let buddy = find(store, logs)?;
+    if change.is_true_of(&buddy) {
+        return Ok(None);
+    }
+    change.check(&buddy, logs)?;
+    Ok(Some(buddy))
+}
+
+/// Changes something about the Buddy, if `agree` says yes. Without a Buddy, or if it may not change, it fails. If
+/// there is nothing to change, it writes nothing.
+fn change<C: Change>(
+    change: &C,
+    agree: impl FnOnce(&Buddy, &Choice) -> io::Result<bool>,
+) -> io::Result<()> {
+    let store = Store::open()?;
+    let same = || say(&format!("{} Nothing was changed.", change.already()));
+    let choice = choose(Some(&store), None, None);
+    let mut reader = store.reader();
+    read_to_decide(&store, &mut reader)?;
+    let Some(buddy) = due(change, &store, reader.logs())? else {
+        return same();
+    };
+    if !agree(&buddy, &choice)? {
+        return say("Nothing was changed.");
+    }
+    // Only one hatch or change at a time, so each sees the one before. Nobody holds the lock during a question.
+    let _lock = store.lock_hatch()?;
+    read_to_decide(&store, &mut reader)?;
+    let Some(buddy) = due(change, &store, reader.logs())? else {
+        return same();
+    };
+    let (id, done) = (buddy.id.to_string(), change.done(&buddy, &choice));
+    let at = store::now().max(change.earliest(&buddy));
+    append(&store, at, change.kind(id.clone()))?;
+    // As after a hatch, nothing is a failure.
+    reader.poll();
+    store::tell_gaps(C::COMMAND, reader.gaps());
+    say(&after_change(&reader, &id, change, &done, &choice))
+}
+
+/// What came of a change that is recorded. `id` is the Buddy it was meant for, and `done` what to say if it counts.
+fn after_change<C: Change>(
+    reader: &Reader,
+    id: &str,
+    change: &C,
+    done: &str,
+    choice: &Choice,
+) -> String {
+    let what = C::WHAT;
     match decided(reader) {
         None => format!(
-            "The name {} is recorded. Whether it counts cannot be told until all event logs can be read.",
-            clean(name)
+            "The {what} {} is recorded. Whether it counts cannot be told until all event logs can be read.",
+            change.value()
         ),
-        Some(buddy) if buddy.id == id && buddy.name == name => {
-            format!("{before} is now called {}.", clean(name))
-        }
+        Some(buddy) if buddy.id == id && change.is_true_of(&buddy) => done.into(),
         Some(buddy) => format!(
-            "Your Buddy is {}. The new name counts for nothing.",
+            "Your Buddy is {}. The new {what} counts for nothing.",
             title(buddy.name, buddy.species, choice)
         ),
     }
@@ -402,12 +563,19 @@ fn describe(
     });
     let own_id = own.map(|own| own.id.as_str());
     let text = match buddy {
-        Some(buddy) => format!(
-            "{}\n{level}\nIt {}\nID {}",
-            title(buddy.name, buddy.species, choice),
-            hatched(buddy.hatched, own, now),
-            buddy.id
-        ),
+        Some(buddy) => {
+            // If it cannot, only `buddy species` tells why.
+            let can_change = match why_it_stays(buddy, progress) {
+                Some(_) => String::new(),
+                None => format!("\n{CAN_CHANGE}"),
+            };
+            format!(
+                "{}\n{level}{can_change}\nIt {}\nID {}",
+                title(buddy.name, buddy.species, choice),
+                hatched(buddy.hatched, own, now),
+                buddy.id
+            )
+        }
         None if is_complete => match held_back.filter(|why| why.may_hide_events()) {
             Some(why) => format!("No Buddy here, but {}.\n{level}", maybe_there(why, own_id)),
             None => format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}"),
@@ -475,13 +643,17 @@ mod tests {
         };
         let (born, named) = (line("1", 1, hatch), line("2", 2, rename));
         let choice = choose(Some(&store), None, None);
-        let renamed = |reader: &Reader| after_rename(reader, BUDDY, "New", "Old", &choice);
+        let renamed = |reader: &Reader| after_change(reader, BUDDY, &Name("New"), "Done.", &choice);
+        let transformed =
+            |reader: &Reader| after_change(reader, BUDDY, &Species::Dragon, "Done.", &choice);
         let hatched = |reader: &Reader, id| after_hatch(&store, reader, id, "Other", None);
 
         fs::write(&log, &born).unwrap();
         let mut reader = store.reader();
         reader.read().unwrap();
         assert!(renamed(&reader).ends_with("The new name counts for nothing."));
+        let vain = "Your Buddy is Old the sprout. The new species counts for nothing.";
+        assert_eq!(transformed(&reader), vain);
         assert!(hatched(&reader, "9").ends_with("The new hatch counts for nothing."));
 
         // The event is written, and then the log cannot be read. The reader still knows the old name.
@@ -494,6 +666,7 @@ mod tests {
         let open =
             "is recorded. Whether it counts cannot be told until all event logs can be read.";
         assert_eq!(renamed(&reader), format!("The name New {open}"));
+        assert_eq!(transformed(&reader), format!("The species dragon {open}"));
         // Not even for a hatch that the reader knows, because an older one may be out of its sight.
         for id in ["1", "9"] {
             assert_eq!(hatched(&reader, id), format!("The hatch of Other {open}"));
@@ -502,7 +675,7 @@ mod tests {
         fs::remove_dir(&log).unwrap();
         fs::rename(&kept, &log).unwrap();
         reader.poll();
-        assert_eq!(renamed(&reader), "Old is now called New.");
+        assert_eq!(renamed(&reader), "Done.");
         assert_eq!(hatched(&reader, "1"), "Other the sprout has hatched.");
     }
 }

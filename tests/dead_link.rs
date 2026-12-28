@@ -194,9 +194,10 @@ fn nothing_is_written_in_place_of_what_is_away() {
     for part in PARTS {
         let setup = Setup::new(part);
         setup.disconnect();
-        // Both would decide by the logs what to write.
+        // All of these would decide by the logs what to write.
         setup.refuses(&["hatch", "Pip"]);
         setup.refuses(&["rename", "Pip"]);
+        setup.refuses(&["species", "dragon", "--yes"]);
         let errors = setup.hook("2");
         let expected = format!("buddy hook: {}", setup.reason());
         assert!(errors.starts_with(&expected), "{errors}");

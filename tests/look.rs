@@ -14,7 +14,7 @@ use sheet::{install, png, sheet_size};
 
 const FOLLOW: &str = "Open views follow, except those with a pet or species of their own.\n";
 const NONE: &str = "No look is chosen on this device. Buddy looks like your own pet if there is exactly one, else \
-                    like the species it hatched as.";
+                    like its own species.";
 
 fn run(home: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_buddy"))
@@ -80,7 +80,7 @@ fn a_look_is_kept_told_and_forgotten() {
         ),
         (
             &["--hatched"],
-            "Buddy looks like the species it hatched as on this device.",
+            "Buddy looks like its own species on this device.",
             json!({"kind": "hatched"}),
             None,
         ),

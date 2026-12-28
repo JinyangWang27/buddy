@@ -113,8 +113,13 @@ fn shows_gaps(home: &Path, names: &[&str], reason: &str) {
         );
     }
     let before = all(home);
-    for args in [["hatch", "Other"], ["rename", "Other"]] {
-        let (code, said, errors) = run(home, &args);
+    for args in [
+        &["hatch", "Other"][..],
+        &["rename", "Other"],
+        &["species"],
+        &["species", "dragon", "--yes"],
+    ] {
+        let (code, said, errors) = run(home, args);
         assert_eq!((code, said.as_str()), (1, ""), "{args:?}");
         assert_eq!(errors.lines().count(), 1, "{errors}");
         assert!(

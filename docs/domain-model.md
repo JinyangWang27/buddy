@@ -10,7 +10,7 @@
 | Session | Device, host and host session ID | All its events come from one device, in the order of that device's file. |
 | Bottle | ID of the event that left it | At most one per session, for its latest needs-you or finished state. |
 | Pane | Host and host session ID, on one device | Comes only from the environment of this device's own processes: the hook's or, for Codex in its shared server, that of [the one Codex process in the session's folder](agent-integration.md#the-pane-of-a-codex-session), and is then marked as inferred. Never syncs, and never part of an event. |
-| Buddy | Stable Buddy ID, shared by the devices that hold its hatch | The [earliest valid hatch](decisions/011-identity-from-the-event-logs.md) in all logs. A later hatch changes nothing, and neither does changing projects. Its name is the one of its latest valid rename, else the one it hatched with. Renaming changes nothing else. Never stored apart from the logs. |
+| Buddy | Stable Buddy ID, shared by the devices that hold its hatch | The [earliest valid hatch](decisions/011-identity-from-the-event-logs.md) in all logs. A later hatch changes nothing, and neither does changing projects. Its name is the one of its latest valid rename, else the one it hatched with. Its species is the one of its first valid change of species, else the one it hatched as. Neither changes anything else. Never stored apart from the logs. |
 | Progression | The event logs a device holds | XP and level follow from the events alone, under a numbered [rule set](progression.md). Never stored, never an event, and never a permission. |
 | Journal | The event logs a device holds, and the days of the device that shows it | Counts follow from the events alone. Never stored, never an event. |
 | Species | Stable catalog key | Appearance and animations never grant permissions. |
@@ -25,24 +25,35 @@
 | `at` | Milliseconds since the Unix epoch by the writer's clock |
 | `host`, `session` | `claude` or `codex`, and the host's session ID |
 | `project` | Last part of the session's working directory |
-| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched` or `renamed`. Readers skip kinds they do not know. |
+| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed` or `transformed`. Readers skip kinds they do not know. |
 | `bottle` | Only for `opened`, the ID of the event whose bottle was opened |
-| `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed`, the ID of the Buddy that gets the name. The name has 1 to 32 characters without control characters. |
-| `species` | Only for `hatched`: `glint`, `sprout`, `ripple`, `ember`, `pebble` or `dragon`. A newer version may write another one, of 1 to 32 lowercase letters. A reader ignores a hatch or a rename that breaks these rules. |
+| `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed` and `transformed`, the ID of the Buddy that changes. `transformed` has no `name`. The name has 1 to 32 characters without control characters. |
+| `species` | Only for `hatched` and `transformed`: `glint`, `sprout`, `ripple`, `ember`, `pebble` or `dragon`. A newer version may write another one, of 1 to 32 lowercase letters. A reader ignores a hatch, a rename or a change of species that breaks these rules. |
 
 Host, project, device names and the Buddy's name may come from another device. Where Buddy shows them, also in its JSON output, a `?` stands for each control character and for each character that sets the direction of the text: U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. Other invisible characters stay, such as the U+200D that joins the parts of an emoji. The event keeps the text as it was written, and a Buddy whose name holds direction characters counts, so that all versions agree on who it is.
 
-An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched or renamed event belongs to no session, so its host, session and project are empty.
+An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched, renamed or transformed event belongs to no session, so its host, session and project are empty.
 
 ### The Buddy
 
 It has one of six species. Five stand for the five elements: glint for metal, sprout for wood, ripple for water, ember for fire and pebble for earth. The dragon belongs to none of them. A species is only a look and changes nothing else.
 
-**A species is never picked by itself.** It is the one that `--species` names at the hatch, else the sprout. If the logs hold a Buddy of a species that only a newer version knows, it is still the Buddy: it is drawn as a sprout, no second one can be hatched, and `buddy status` says that a newer version may know it. [Versions before the dragon](sync.md#a-species-that-another-device-does-not-know) do not do that yet.
+**A species is never picked by itself.** It is the one that `--species` names at the hatch, else the sprout, until the user [changes it](#another-species). If the logs hold a Buddy of a species that only a newer version knows, it is still the Buddy: it is drawn as a sprout, no second one can be hatched, and `buddy status` says that a newer version may know it. [Versions before the dragon](sync.md#a-species-that-another-device-does-not-know) do not do that yet.
 
 `buddy hatch [NAME] [--species S]` hatches one, by default Levey the sprout. If the views draw [a pet of the user's own](agent-integration.md#your-own-pet), the answers of `buddy hatch` and `buddy status` leave the species out of the name: `Levey has hatched. It is drawn as your own pet dragon.` The species then only stands in for that pet, for example on a device without it. `buddy status` says so in its last line, `Drawn as your own pet dragon, and as the sprout where that cannot be drawn`, and `buddy hatch` if `--species` was given. If [`buddy look`](agent-integration.md#one-look-for-every-view) chose another species for this device, they leave it out as well and say ``Drawn as the dragon, which `buddy look` chose``. If the logs hold a Buddy already, it writes nothing. If [part of the logs cannot be read](#what-cannot-be-read), it fails and writes nothing, because that part may hold one. The same goes for a log that [has lost events](sync.md#a-log-that-lost-something) which the sync repository still holds: an older hatch in them would win once they are back. After hatching it reads the logs again, and says so if an older hatch counts instead.
 
 `buddy rename NAME` gives it another name, on every device that holds the event. The [latest rename](decisions/011-identity-from-the-event-logs.md#later-changes) counts. The species, the ID and the level stay. If it has that name already, or there is no Buddy or part of the logs cannot be read, nothing is written, and in the last two cases the command fails. Afterwards it reads the logs again, and says so if another name counts instead. A `buddy frames` that runs sends the new name after its next look at the logs. The live view of `buddy watch` shows no name.
+
+#### Another species
+
+`buddy species SPECIES` turns the Buddy into another species, on every device that holds the event. The name, the ID and the level stay.
+
+- **It works only once in the life of a Buddy, and from level 10 on.** The species at the hatch is free and does not count, and neither does choosing the one it already has. Before that level and afterwards, the command fails, writes nothing and says why.
+- **It asks first,** because it cannot be undone. What it shows before that names the old and the new species, and says so if this device draws something else, such as [a pet of the user's own](agent-integration.md#your-own-pet). `--yes` agrees in advance. Without it and without a terminal, nothing is changed and the command fails.
+- Without a species, it prints which one the Buddy is and whether it can still change. `buddy status` has a line about that only while it can.
+- **Every view follows,** also those that are open, after its next look at the logs, unless it draws something else than the species of the Buddy.
+- **If two devices each change it before they sync,** the [first change counts](decisions/011-identity-from-the-event-logs.md#later-changes) on both, and the other one for nothing. The level is only checked by the command and never by a reader.
+- If there is no Buddy, or part of the logs cannot be read, it fails like `buddy rename`. Afterwards it reads the logs again, and says so if another change counts instead.
 
 `buddy status` prints who it is and writes nothing either. It names every log it [cannot read](#what-cannot-be-read), answers from the rest, and then ends with exit code 1. Without a Buddy, it says how to hatch one, or how to get back what this device's log has lost. If the sync repository holds [another version of this device's log](sync.md#a-copy-that-is-not-what-this-device-sent), it says so, also with a Buddy. For 30 days, it names each other device whose [log was rewritten](sync.md#a-log-that-was-rewritten). `buddy status --json` writes one JSON object to stdout:
 
@@ -84,7 +95,7 @@ These are no gaps, and nothing is said:
 | `buddy open`, and `buddy watch` without a terminal | One line on stderr. Stdout and the exit code stay as they are. |
 | `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
-| `buddy hatch`, `buddy rename` | Fail and write nothing |
+| `buddy hatch`, `buddy rename`, `buddy species` | Fail and write nothing |
 | `buddy sync`, `buddy sync restore`, `buddy sync keep` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and neither this device's log nor the copy of it is replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
 | `buddy hook` | Never fails and never writes to stdout, as always. Behind a link that leads nowhere, its event is lost, and it says so on stderr. |
 
@@ -115,10 +126,10 @@ Other lines may cost more. An ordinary event has about ten fields.
 
 A crash, a power cut or a full disk can stop a write in the middle of a line. Whoever adds the next event first closes that line with a line break, and changes nothing else in the log.
 
-- **If only the line break was missing**, the event counts from then on. `buddy hatch` and `buddy rename` close the last line of this device's log before they decide anything, also whether there is a Buddy or the name is the same already.
+- **If only the line break was missing**, the event counts from then on. `buddy hatch`, `buddy rename` and `buddy species SPECIES` close the last line of this device's log before they decide anything, also whether there is a Buddy or the name or the species is the same already.
 - **If more was missing**, that one event is lost. It was never recorded, so no command mentions it, neither before the line is closed nor after. The rest of the line stays in the log, does no harm and never leaves the device.
 
-Whether a line is damaged does not depend on what follows it. So adding an event never turns a log that can be read into one with a gap. Once `buddy hatch` or `buddy rename` has recorded its event, it succeeds. If a log cannot be read any more by then, it says that on stderr, and on stdout that the event is recorded but may not count. It draws no conclusion from what it knew before.
+Whether a line is damaged does not depend on what follows it. So adding an event never turns a log that can be read into one with a gap. Once `buddy hatch`, `buddy rename` or `buddy species` has recorded its event, it succeeds. If a log cannot be read any more by then, it says that on stderr, and on stdout that the event is recorded but may not count. It draws no conclusion from what it knew before.
 
 ### State
 

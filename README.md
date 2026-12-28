@@ -93,7 +93,7 @@ Afterwards you can delete what was downloaded. If you download with a browser in
 
 ### 2. Hatch your Buddy
 
-**You can do this only once, and the species is final.** It is only a look, and [`buddy look`](#your-own-pet) can show another one on a device. The name can be changed later with `buddy rename`. Choose one of these six:
+**You can do this only once.** The name can be changed later with `buddy rename`, but the species only a single time, from level 10 on, with `buddy species`. It is only a look, and [`buddy look`](#your-own-pet) can show another one on a device at any time. Choose one of these six:
 
 ![Six pixel-art pets in a row: a jade dragon with antlers, a grey bell with a golden ring, a green seedling with a leaf, a blue droplet with a curl, an orange coal with a flame, and a brown stone with smaller stones on its head.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/species.png)
 
@@ -191,6 +191,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. In a pipe, it prints one line per unopened bottle. |
 | `buddy status`, `buddy level` | Who your Buddy is, and how it earns XP |
 | `buddy rename NAME` | Another name, on all your devices |
+| `buddy species SPECIES` | Another species, on all your devices. This works only once, from level 10 on, and asks first. Without `SPECIES`, it says whether your Buddy can still change. |
 | `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy sync`, `buddy strip` | [Sync](#on-several-devices) and [the strip](#a-strip-beside-your-sessions), which is deprecated. `buddy sync status` says when it last worked. |
@@ -253,7 +254,7 @@ Buddy can show a pet that you already have, in the sprite sheet layout of ChatGP
 
 **The sheet** is a PNG or a lossless WebP with a transparent background. It is 1536 pixels wide and has 9 to 17 rows of 208 pixels, with up to 8 frames of 192 pixels in each. Buddy uses four of the rows: the first when nothing happens, the seventh when a session needs you, the eighth when one works, and the ninth when one has finished. If one of the last three is empty, it shows the first. A sheet of another size, a damaged one or one without transparency is not drawn. Then you see your species, and `buddy status` gives the reason.
 
-**To choose:** with one pet in `pets/`, Buddy draws it by itself. With several, it draws your species until you choose one. `buddy look --pet my-pet` does that for every view on this device at once: `buddy watch`, the strip and Claude Code. `buddy look --species dragon` shows a species instead, `buddy look --hatched` the one you hatched, and `buddy look --reset` takes the choice back. For a single view, `buddy watch --pet my-pet` and `buddy watch --species dragon` come before that, and so do "Your own pet" and "Species" in `/config` for Claude Code. If Claude Code does not follow `buddy look`, one of these two is set.
+**To choose:** with one pet in `pets/`, Buddy draws it by itself. With several, it draws your species until you choose one. `buddy look --pet my-pet` does that for every view on this device at once: `buddy watch`, the strip and Claude Code. `buddy look --species dragon` shows a species instead, `buddy look --hatched` the one your Buddy is, and `buddy look --reset` takes the choice back. For a single view, `buddy watch --pet my-pet` and `buddy watch --species dragon` come before that, and so do "Your own pet" and "Species" in `/config` for Claude Code. If Claude Code does not follow `buddy look`, one of these two is set.
 
 **How it looks** depends on the terminal. Above the prompt of Claude Code, it was seen as a fine picture in cmux. In Rex, Claude Code 2.1.357 drew no pictures, so it is a mosaic of colored blocks there. Other terminals were not tried. `buddy watch` always draws it in large pixels, so a face is hard to read in a small pane. Read more about [your own pet](docs/agent-integration.md#your-own-pet).
 

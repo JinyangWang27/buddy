@@ -237,6 +237,10 @@ mod tests {
                 buddy: "b".into(),
                 name: "Kiki".into(),
             },
+            Kind::Transformed {
+                buddy: "b".into(),
+                species: "dragon".into(),
+            },
         ];
         let event = |kind| Event {
             schema: SCHEMA,

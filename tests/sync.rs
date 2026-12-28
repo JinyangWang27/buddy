@@ -410,6 +410,48 @@ fn a_rename_reaches_every_device_and_the_later_one_counts() {
 }
 
 #[test]
+fn a_change_of_species_reaches_every_device_and_the_first_one_counts() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    let species = |device: &Device| -> Value {
+        let answer: Value = serde_json::from_str(&device.ok(&["status", "--json"])).unwrap();
+        answer["buddy"]["species"].clone()
+    };
+    a.ok(&["hatch", "Momo"]);
+    // Enough for level 10, with a day for every 90 turns.
+    let turns: String = (0..450_u64)
+        .flat_map(|i| [("working", i, 0), ("finished", i, 6_000)])
+        .map(|(kind, i, after)| {
+            let mut event: Value =
+                serde_json::from_str(&line(&a.id(), &format!("{kind}-{i}"))).unwrap();
+            event["kind"] = kind.into();
+            event["session"] = format!("s{}", i / 90).into();
+            event["at"] = (i / 90 * 86_400_000 + i % 90 * 10_000 + after).into();
+            format!("{event}\n")
+        })
+        .collect();
+    let id = a.id();
+    fs::write(a.log_path(&id), a.log(&id).unwrap() + &turns).unwrap();
+    a.set_up();
+    b.set_up();
+    // On two devices before the next sync.
+    a.ok(&["species", "dragon", "--yes"]);
+    thread::sleep(Duration::from_millis(5));
+    b.ok(&["species", "ember", "--yes"]);
+    assert_eq!(
+        (species(&a), species(&b)),
+        ("dragon".into(), "ember".into())
+    );
+    for device in [&a, &b, &a] {
+        device.ok(&["sync"]);
+    }
+    assert_eq!(
+        (species(&a), species(&b)),
+        ("dragon".into(), "dragon".into())
+    );
+}
+
+#[test]
 fn a_hatch_and_a_rename_are_sent_by_themselves() {
     let world = World::new();
     let a = world.device("a");

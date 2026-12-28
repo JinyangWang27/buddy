@@ -29,8 +29,10 @@ flowchart LR
     Fold --> Level[buddy level, status and line]
     Hatch[buddy hatch] -->|hatched| Own
     Rename[buddy rename] -->|renamed| Own
+    Species[buddy species] -->|transformed| Own
     Hatch -.->|starts| Sync
     Rename -.->|starts| Sync
+    Species -.->|starts| Sync
     Panes --> Open
     Open -->|opened| Own
     Open -->|focus| Terminal
@@ -74,7 +76,7 @@ flowchart LR
 | application | `run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
 | application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. |
 | application | `look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
-| application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy status`, the last as text or as one JSON object. |
+| application | `hatch` | The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy status`, the last as text or as one JSON object. What can change about a hatched Buddy implements the trait `Change`. |
 | application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
@@ -88,7 +90,7 @@ flowchart LR
 | presentation | `sprite` | Scale the pictures of a pet of your own to the room it has on the beach. |
 | presentation | `claude-mod/` | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
 
-Introduce a trait where substitution or testing needs one. There are two, `Transport` in `transport` and `Terminal` in `strip`.
+Introduce a trait where substitution or testing needs one. There are three, `Transport` in `transport`, `Terminal` in `strip` and `Change` in `hatch`.
 
 ## Data directory
 
@@ -103,7 +105,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `device-name` | The name set with `buddy device-name`. If it is missing or invalid, the name is `device-` and the first four characters of the device ID. | Only the name, as the [label](sync.md#labels) of events |
 | `desktop-off` | Empty, there while the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) is off | Never |
 | `events/<device-id>.jsonl` | One [event](domain-model.md#events) per line. This device appends only to its own. The others are [copies that arrived](sync.md#the-contract-of-a-transport), replaced as a whole. | A copy of its own, if sync is set up |
-| `hatch.lock` | Empty, held while a Buddy hatches or is renamed | Never |
+| `hatch.lock` | Empty, held while a Buddy hatches, is renamed or changes its species | Never |
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
 | `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one, and when. Missing if nothing is chosen. | Never |

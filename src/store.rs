@@ -42,7 +42,8 @@ const HOOK_PATIENCE: Duration = Duration::from_millis(200);
 const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
 /// How long a sync waits for another one, which may have started by itself.
 const SYNC_PATIENCE: Duration = Duration::from_secs(5);
-/// How long `buddy hatch` and `buddy rename` wait for another one, which only has to read the logs and add a line.
+/// How long `buddy hatch`, `buddy rename` and `buddy species` wait for another one, which only has to read the logs and
+/// add a line.
 const HATCH_PATIENCE: Duration = Duration::from_secs(5);
 /// Bytes of the file with all approvals, far more than any person gives.
 const LARGEST_RECIPES: u64 = 16 * 1024 * 1024;
@@ -684,10 +685,10 @@ impl Store {
         }
     }
 
-    /// Held from looking for a Buddy until the new one is in the log.
+    /// Held from looking for a Buddy until the new one, or what changes about it, is in the log.
     pub fn lock_hatch(&self) -> io::Result<File> {
         self.prepare_home()?;
-        let busy = "another `buddy hatch` or `buddy rename` is running";
+        let busy = "another `buddy hatch`, `buddy rename` or `buddy species` is running";
         self.lock("hatch.lock", busy, HATCH_PATIENCE)
     }
 

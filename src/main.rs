@@ -126,6 +126,17 @@ enum Command {
         #[arg(value_name = "NAME", value_parser = names::parse_name)]
         name: String,
     },
+    /// Turn your Buddy into another species, on all your devices. This works only once, from level 10 on, and asks
+    /// first. It stays the same Buddy, with its name and its level. A pet of your own and what `buddy look` chose are
+    /// still drawn first.
+    Species {
+        /// Without it, print the species and whether it can still change.
+        #[arg(value_name = "SPECIES", value_enum)]
+        species: Option<Species>,
+        /// Agree in advance, for scripts.
+        #[arg(long, requires = "species")]
+        yes: bool,
+    },
     /// Choose what your Buddy looks like on this device, in every view at once. Without an option, print it.
     /// It stays the same Buddy, with its name and its level, and your other devices do not follow.
     Look(look::Request),
@@ -385,6 +396,7 @@ fn main() {
         }
         Command::Hatch { name, species } => finish("hatch", hatch::hatch(&name, species)),
         Command::Rename { name } => finish("rename", hatch::rename(&name)),
+        Command::Species { species, yes } => finish("species", hatch::species(species, yes)),
         Command::Look(request) => finish("look", look::run(&request)),
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
