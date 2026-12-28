@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 import { agentsHere } from './agents.js'
 import { put } from './files.js'
-import { compare, findBuddies, isOurPet, isThere, ourBuddy, ourPets, updateOf } from './programs.js'
+import { compare, findBuddies, isOurPet, isThere, ourBuddy, ourPets, updateOf, versionOf } from './programs.js'
 import { fetchFile } from './release.js'
 import { Refusal, canAsk, short } from './say.js'
 import { inPath } from './shell.js'
@@ -32,13 +32,20 @@ export async function install(system, release, { isYes }) {
       await unpacked(system, release, `buddy-desktop-${version}-${system.petTarget}`, work),
       needsBuddy ? await unpacked(system, release, `buddy-${version}-${system.programTarget}`, work) : null,
     ]
+    if (program && !versionOf(join(program, system.program))) {
+      throw new Refusal(`The buddy of the release does not start here. Nothing was changed. ${system.whyNoStart}`)
+    }
     warnings = system.problems(pet)
     for (const pet of running) system.stop(pet)
     if (program) await put({ from: join(program, system.program), to: ourBuddy(system) })
     for (const file of system.petFiles(pet)) await put(file)
   } catch (error) {
     // The one from before is still there, so it goes on.
-    if (running.length > 0 && ourPets(system).length === 0) system.start()
+    try {
+      if (running.length > 0 && ourPets(system).length === 0) system.start()
+    } catch {
+      // What went wrong first is what the user has to know.
+    }
     throw error
   } finally {
     await rm(work, { recursive: true, force: true })
@@ -46,7 +53,7 @@ export async function install(system, release, { isYes }) {
 
   // The one that a shell and the pet find first, which need not be the one from here.
   const buddy = findBuddies(system)[0]
-  if (!buddy) throw new Refusal(`${short(ourBuddy(system))} is installed, but does not start. ${system.whyNoStart}`.trim())
+  if (!buddy) throw new Refusal(`${short(ourBuddy(system))} is installed, but does not start. ${system.whyNoStart}`)
   console.log(`\nBuddy ${version} is installed.\n`)
   console.log(`  The pet   ${short(system.pet)}`)
   console.log(`  buddy     ${short(buddy.file)}${needsBuddy && buddy.isOurs ? '' : `, version ${buddy.version}, which was there already`}`)
@@ -65,8 +72,10 @@ export async function install(system, release, { isYes }) {
 }
 
 async function unpacked(system, release, name, work) {
-  const archive = await fetchFile(release, name + system.ending, work)
-  const { status, stderr, error } = spawnSync(system.tar, ['-xf', archive, '-C', work], { encoding: 'utf8', windowsHide: true })
+  await fetchFile(release, name + system.ending, work)
+  // In the folder and with bare names, because the tar of Windows may not take each letter of a user's name.
+  const args = ['-xf', name + system.ending]
+  const { status, stderr, error } = spawnSync(system.tar, args, { cwd: work, encoding: 'utf8', windowsHide: true })
   if (status !== 0) throw new Error(`${name} could not be unpacked: ${error?.message ?? stderr}`)
   return join(work, name)
 }

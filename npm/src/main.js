@@ -39,7 +39,7 @@ async function main(args) {
 
 main(process.argv.slice(2)).catch(error => {
   // A stack helps only with a fault of this program.
-  const isExpected = error instanceof Refusal || ['EACCES', 'EPERM', 'EBUSY', 'EROFS', 'ENOSPC'].includes(error.code)
+  const isExpected = error instanceof Refusal || ['EACCES', 'EPERM', 'EBUSY', 'EROFS', 'ENOSPC', 'ENOTDIR', 'EEXIST'].includes(error.code)
   console.error(isExpected ? error.message : error)
   process.exitCode = 1
 })

@@ -238,7 +238,8 @@ jobs:
           merge-multiple: true
       - name: Install, update and remove
         if: runner.os != 'Linux'
-        run: node npm/tests/whole.js dist
+        # As many on Windows start it, whose PowerShell 7 hands on settings that the older one stumbles over.
+        run: pwsh -Command "node npm/tests/whole.js dist"
       - name: Install, update and remove in Sway
         if: runner.os == 'Linux'
         run: |

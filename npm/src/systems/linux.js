@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { take } from '../files.js'
-import { namesOf } from '../programs.js'
+import { isNoPet, namesOf } from '../programs.js'
 import { IDENTIFIER } from './identifier.js'
 import { ARCHS, shell, stop } from './unix.js'
 
@@ -50,7 +50,7 @@ export function linux(arch) {
         to: entry,
       },
     ],
-    foreignPet: () => null,
+    foreignPet: () => (isNoPet(pet) ? pet : null),
     problems: folder => missingLibraries(join(folder, 'buddy-desktop')),
     running: () =>
       readdirSync('/proc').flatMap(id => {
@@ -79,7 +79,7 @@ export function linux(arch) {
       // Where it cannot float, it says why in a window as well, and stays until that is closed.
       return () => /^buddy-desktop: (.*)$/m.exec(textOf(said))?.[1] ?? end
     },
-    whyNoStart: '',
+    whyNoStart: 'If programs may not run in /tmp, set TMPDIR to another folder.',
     howToStart: 'open Buddy from your launcher',
     async loginEntry() {
       const file = join(config, 'autostart/Buddy.desktop')

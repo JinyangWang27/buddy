@@ -1,7 +1,5 @@
 // What macOS and Linux share.
 
-import { homedir } from 'node:os'
-
 import { short } from '../say.js'
 
 export const ARCHS = { arm64: 'aarch64', x64: 'x86_64' }
@@ -10,7 +8,7 @@ export const ARCHS = { arm64: 'aarch64', x64: 'x86_64' }
 export const shell = {
   quoted: file => (/^~[\w./-]+$/.test(short(file)) ? short(file) : `'${file.replaceAll("'", `'\\''`)}'`),
   addToPath(folder) {
-    const written = folder.startsWith(homedir()) ? `$HOME${folder.slice(homedir().length)}` : folder
+    const written = short(folder).replace(/^~/, '$HOME')
     const line = `export PATH="${written}:$PATH"`
     const file = {
       zsh: '~/.zshrc',

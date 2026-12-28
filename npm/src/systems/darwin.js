@@ -45,7 +45,7 @@ export function darwin(arch) {
       const { status, stderr } = spawnSync('/usr/bin/open', [pet], { encoding: 'utf8' })
       return () => (status === 0 ? null : stderr.trim())
     },
-    whyNoStart: '',
+    whyNoStart: 'It needs macOS 11 or later.',
     howToStart: 'open Buddy from ~/Applications',
     async loginEntry() {
       const file = join(home, 'Library/LaunchAgents/Buddy.plist')

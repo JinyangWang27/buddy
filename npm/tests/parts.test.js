@@ -130,6 +130,14 @@ test('a buddy that is there is found, first on the PATH, and others of that name
   )
 })
 
+test('a link to ours is ours', onUnix, () => {
+  const links = { 'bin/buddy': '.local/bin/buddy' }
+  assert.deepEqual(find({ '.local/bin/buddy': 'buddy 0.3.0' }, { links, path: ['bin'] }), [
+    { file: 'bin/buddy', version: '0.3.0', isOurs: true },
+    { file: '.local/bin/buddy', version: '0.3.0', isOurs: true },
+  ])
+})
+
 test('a link in our place is not ours to replace', onUnix, () => {
   assert.deepEqual(find({ 'build/buddy': 'buddy 0.3.0' }, { links: { '.local/bin/buddy': 'build/buddy' } }), [
     { file: '.local/bin/buddy', version: '0.3.0', isOurs: false },
@@ -172,7 +180,7 @@ test('what is in the place of buddy and is not buddy stays', onUnix, () => {
     const { status, stderr } = run()
     assert.equal(status, 1)
     assert.match(stderr, /~\/\.local\/bin\/buddy is there already and is not from Buddy/)
-    assert.match(run('remove', '--yes').stdout, /nothing here/)
+    assert.match(run('remove', '--yes').stdout, /buddy stays, because[^]*nothing here/)
     assert.deepEqual(readdirSync(dirname(theirs)), ['buddy'])
     rmSync(theirs)
   }

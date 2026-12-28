@@ -19,13 +19,13 @@ export async function release() {
   try {
     text = await readFile(LIST, 'utf8')
   } catch {
-    throw new Refusal('This version of buddy-pet holds no release of Buddy. Take the newest one: npx buddy-pet@latest')
+    throw new Refusal('This version of buddy-pet holds no release of Buddy. The first one that does is 0.3.0: npx buddy-pet@latest')
   }
   return JSON.parse(text)
 }
 
 /**
- * Fetches a file of the release into a folder, and gives its path. `BUDDY_PET_FROM` names another place for the files,
+ * Fetches a file of the release into a folder. `BUDDY_PET_FROM` names another place for the files,
  * an address or a folder. The sums stay the same.
  */
 export async function fetchFile({ version, files }, name, folder) {
@@ -37,9 +37,7 @@ export async function fetchFile({ version, files }, name, folder) {
   if (createHash('sha256').update(content).digest('hex') !== sum) {
     throw new Refusal(`${name} is not the file that was released: its sum differs. Nothing was installed. Try again.`)
   }
-  const file = join(folder, name)
-  await writeFile(file, content)
-  return file
+  await writeFile(join(folder, name), content)
 }
 
 async function copy(file) {
@@ -51,10 +49,10 @@ async function copy(file) {
 }
 
 async function download(address) {
-  // Node goes past a proxy unless it is told, and only newer ones can be told from here.
-  http.setGlobalProxyFromEnv?.()
   let answer
   try {
+    // Node goes past a proxy unless it is told, and only newer ones can be told from here.
+    http.setGlobalProxyFromEnv?.()
     answer = await fetch(address)
     if (answer.ok) return Buffer.from(await answer.arrayBuffer())
   } catch (error) {

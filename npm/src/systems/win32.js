@@ -3,6 +3,7 @@ import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { isNoPet } from '../programs.js'
 import { IDENTIFIER } from './identifier.js'
 
 /** Windows on ARM runs programs for x64 too. */
@@ -47,7 +48,7 @@ export function win32(arch) {
         return `The pet has no entry in the Start menu: ${error.message}`
       }
     },
-    foreignPet: () => null,
+    foreignPet: () => (isNoPet(pet) ? pet : null),
     problems: () => [],
     // PowerShell writes in the code page of the system, which may lack letters of the user's name.
     running: () =>
@@ -90,7 +91,9 @@ export function win32(arch) {
 /** Runs a few lines in the PowerShell that each Windows has. Paths go by variables, so that nothing has to be quoted. */
 function powershell(script, variables = {}) {
   const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'\n${script}\nexit 0`]
-  const { status, stdout, stderr, error } = spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true, env: { ...process.env, ...variables } })
+  // PowerShell 7 names the folders of its own modules there, which this older one cannot load.
+  const env = { ...process.env, ...variables, PSModulePath: undefined }
+  const { status, stdout, stderr, error } = spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true, env })
   if (status !== 0) throw error ?? new Error(`PowerShell failed: ${stderr}`)
   return stdout
 }

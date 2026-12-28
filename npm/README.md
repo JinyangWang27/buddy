@@ -53,9 +53,10 @@ node --test npm/tests/parts.test.js
 
 ### Before the first release
 
-The name `buddy-pet` belongs to whoever publishes it first, and the README of Buddy sends people to it. So the owner takes it before that README is on `main`, with an npm account and from a checkout of this folder:
+The name `buddy-pet` belongs to whoever publishes it first, and the README of Buddy sends people to it. So the owner takes it before that README is on `main`, with an npm account and a checkout of the repository that has this folder:
 
 ```sh
+cd npm
 npm login
 npm publish
 ```
