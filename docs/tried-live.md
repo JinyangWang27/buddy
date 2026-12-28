@@ -100,9 +100,9 @@ New in 0.2.0.
 
 ## One look for every view
 
-[`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
+`buddy pet add` was tried by tests alone, with sheets that they draw. Not tried yet: a sheet from ChatGPT, a folder from Codex, and macOS.
 
-`buddy pet add` was tried by tests alone too, with sheets that they draw. Not tried yet: a sheet from ChatGPT, a folder from Codex, and macOS.
+[`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
 
 ## The pet on the desktop
 
