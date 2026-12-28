@@ -65,7 +65,13 @@ That is version 0.0.0. It holds no release, installs nothing and only says so.
 
 ### After each release
 
-The workflow makes the package, with the sums of that release in it, and attaches it to the release. **The owner publishes it by hand**, once the run of "Release" is green:
+The workflow makes the package, with the sums of that release in it, attaches it to the release and [publishes it](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/027-publishing-from-the-release.md). Once the run of "Release" is green, `npx buddy-pet@latest --version` prints the new version.
+
+A version on npm can never be replaced, only followed by the next one. So if the files of a release are built anew after this, their sums no longer fit, and it takes a new release.
+
+### By hand
+
+If the workflow cannot publish it, the owner can, with the file of the release:
 
 ```sh
 version=0.3.0
@@ -74,7 +80,3 @@ shasum -a 256 -c "buddy-pet-$version.tgz.sha256"
 npm login
 npm publish "buddy-pet-$version.tgz"
 ```
-
-Then try it: `npx buddy-pet@latest --version` prints the new version. A version on npm can never be replaced, only followed by the next one. So if the files of a release are built anew after this, their sums no longer fit, and it takes a new release.
-
-After the first time, npm can also take a package from a workflow without a stored token, which npm calls Trusted Publishing. That is not set up.

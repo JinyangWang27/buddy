@@ -298,3 +298,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [024 — The limits of Claude Code, from its status line](decisions/024-the-limits-of-claude-code.md)
 - [025 — Downloads of the desktop pet](decisions/025-downloads-of-the-desktop-pet.md)
 - [026 — An npm package that installs Buddy](decisions/026-npm-package.md)
+- [027 — Publishing from the release](decisions/027-publishing-from-the-release.md)
