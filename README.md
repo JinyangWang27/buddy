@@ -285,7 +285,7 @@ Buddy can show a pet that you already have, in the sprite sheet layout of ChatGP
 
 **To choose:** with one pet in `pets/`, Buddy draws it by itself. With several, it draws your species until you choose one. `buddy look --pet my-pet` does that for every view on this device at once: `buddy watch`, the strip and Claude Code. `buddy look --species dragon` shows a species instead, `buddy look --hatched` the one your Buddy is, and `buddy look --reset` takes the choice back. For a single view, `buddy watch --pet my-pet` and `buddy watch --species dragon` come before that, and so do "Your own pet" and "Species" in `/config` for Claude Code. If Claude Code does not follow `buddy look`, one of these two is set.
 
-**How it looks** depends on the terminal. Above the prompt of Claude Code, it was seen as a fine picture in cmux. In Rex, Claude Code 2.1.357 drew no pictures, so it is a mosaic of colored blocks there. Other terminals were not tried. `buddy watch` always draws it in large pixels, so a face is hard to read in a small pane. Read more about [your own pet](docs/agent-integration.md#your-own-pet).
+**How it looks** depends on the terminal. Above the prompt of Claude Code, it was seen as a fine picture in cmux. In Rex, Claude Code 2.1.357 drew no pictures, so it is a mosaic of colored blocks there. Other terminals were not tried. `buddy watch` shows it as a fine picture where the terminal can show images, as Ghostty, kitty and Konsole do. Elsewhere it draws it in large pixels, so a face is hard to read in a small pane. Read more about [your own pet](docs/agent-integration.md#your-own-pet).
 
 ### Skills
 
