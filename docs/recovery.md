@@ -258,6 +258,8 @@ claude plugin update buddy@buddy
 
 With Homebrew, the first line is `brew upgrade buddy` instead. If you installed with `--git` or `--path`, or [by hand](../README.md#install), update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
 
+[The desktop pet](../desktop/README.md#install) needs an update of its own: quit it from its menu and install the new version the same way.
+
 ## Two installs
 
 If you installed Buddy with cargo and with Homebrew, or in any two ways, both stay, and an update renews only one.
@@ -316,7 +318,7 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
    claude plugin marketplace remove buddy
    ```
 
-4. Close `buddy watch` and restart your agent sessions. Open ones may still use the old hooks.
+4. Close `buddy watch`, [remove the desktop pet](../desktop/README.md#remove-it) if you have it, and restart your agent sessions. Open ones may still use the old hooks.
 5. Delete the [data directory](#see-what-buddy-knows). This deletes the history, the level and the Buddy on this device, and your own pets in it. Copies in the sync repository and on other devices stay, but [only those in the repository come back by themselves](#start-over). Delete the repository yourself if you do not need it.
 6. Remove the program:
 

@@ -1,6 +1,6 @@
 # 019 — Archives of the program for each release
 
-**Status** Accepted. Extends [decision 015](015-release-please.md).
+**Status** Accepted. Extends [decision 015](015-release-please.md), and is extended by [025](025-downloads-of-the-desktop-pet.md): since 0.3.0, a release also has the desktop pet, and the program for Windows on trial. The numbers of files here are those of 0.2.0.
 
 Until now the only way to install Buddy was `cargo install buddy-cli`, which needs Rust. Most people who run coding agents do not have it.
 
@@ -29,7 +29,7 @@ The workflow is [`release.yml`](../../.github/workflows/release.yml), which call
 | --- | --- |
 | `release-please` | Write to the repository, issues and pull requests, as before |
 | `archives`, which builds and installs | Read the repository. A build runs code of every dependency. |
-| `attach`, which adds the archives to the release | Write to the repository. It takes exactly the eight files, each archive with its own sum, and runs nothing that was built. |
+| `attach`, which adds the archives to the release | Write to the repository. It takes exactly the files of [the list](../../packaging/release-files.txt), each archive with its own sum, and runs nothing that was built. |
 | `complete`, which fails if the release lacks one of them | Read the repository |
 
 There is no other secret than the token that GitHub gives each run, and none for crates.io. A pull request, also one from a fork, runs only `archives.yml`. It builds and installs the same way and can write nothing. The archives stay with the run for 7 days.
@@ -49,9 +49,9 @@ There is no other secret than the token that GitHub gives each run, and none for
 
 ## A release, step by step
 
-1. **Look at the release pull request.** In its README, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in both blocks, and nothing else in the README may have changed. Approve the runs that wait there, and wait for them.
+1. **Look at the release pull request.** In its README and in `desktop/README.md`, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in every block, and nothing else in them may have changed. `desktop/Cargo.toml` and `desktop/Cargo.lock` have it too. Approve the runs that wait there, and wait for them.
 2. **The owner merges it.** The workflow makes the tag and the release, and adds the archives.
-3. **Wait until the run of "Release" is green,** and see that the release has eight files besides the source.
+3. **Wait until the run of "Release" is green,** and see that the release has eighteen files besides the source: nine archives and their sums.
 4. **Publish to crates.io** by hand from the tag, as before.
 5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
 
@@ -60,7 +60,7 @@ There is no other secret than the token that GitHub gives each run, and none for
 ## If a release has no archives
 
 - **On the page of the run, "Re-run failed jobs"**, for a fault that passes, such as a download that failed. Do not take "Re-run all jobs": then release-please runs again, finds nothing to release, and nothing is built. What was built is kept for 7 days. After that, only the other way is left.
-- **By hand, at any time:** `gh workflow run release.yml --ref main -f tag=v0.2.0` with the tag of the release, or on GitHub under Actions, Release, "Run workflow". It builds from that tag, checks as usual and adds the files. If the release has all eight already, nothing is changed, because others may rely on their sums.
+- **By hand, at any time:** `gh workflow run release.yml --ref main -f tag=v0.3.0` with the tag of the release, or on GitHub under Actions, Release, "Run workflow". It builds from that tag, checks as usual and adds the files. If the release has all of them already, nothing is changed, because others may rely on their sums.
 
 If the fault is in the tag itself, neither helps. Then mend it on `main` and make the next release.
 

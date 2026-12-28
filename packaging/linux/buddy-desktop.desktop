@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Buddy
+Comment=The pet that shows which coding agent session is waiting for you
+Exec=buddy-desktop
+Icon=buddy-desktop
+Categories=Development;
+Terminal=false

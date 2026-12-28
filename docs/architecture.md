@@ -169,7 +169,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | The pane of a Codex session | None. Nobody looks into other processes there. |
 | Recipes | Refused, with a clear error. Ending all that a command started needs a job object. `buddy skills` works. |
 | The mod | Never tried |
-| [The desktop pet](../desktop/README.md#on-windows) | On trial. CI starts it on a desktop of Windows Server and tries its window with a mouse that Windows makes up. |
+| [The desktop pet](../desktop/README.md#on-windows) | On trial, and [each release has it](decisions/025-downloads-of-the-desktop-pet.md) with a `buddy.exe`. CI starts it on a desktop of Windows Server and tries its window with a mouse that Windows makes up. |
 | Sessions inside WSL | They have a data directory inside WSL, as on Linux, which nothing on the side of Windows reads. |
 
 ## The live view
@@ -296,3 +296,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [022 — One file for each agent program](decisions/022-one-file-per-agent.md)
 - [023 — A mark in the title finds the tab of Windows Terminal](decisions/023-a-mark-in-the-title.md)
 - [024 — The limits of Claude Code, from its status line](decisions/024-the-limits-of-claude-code.md)
+- [025 — Downloads of the desktop pet](decisions/025-downloads-of-the-desktop-pet.md)
