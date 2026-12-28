@@ -1,8 +1,8 @@
 # 015 — Releases prepared by release-please
 
-**Status** Accepted. [Decision 019](019-archives-for-each-release.md) adds archives of the program to each release.
+**Status** Accepted. [Decision 019](019-archives-for-each-release.md) adds archives of the program to each release, and [025](025-downloads-of-the-desktop-pet.md) those of the desktop pet.
 
-Versions after 0.1.0 are not raised by hand. After each merge to `main`, [release-please](https://github.com/googleapis/release-please) opens or updates one pull request that raises the version in `Cargo.toml` and `Cargo.lock` and adds a section to the [changelog](../../CHANGELOG.md). Merging that pull request creates the tag and the release on GitHub. The workflow is [`release.yml`](../../.github/workflows/release.yml), its settings are `release-please-config.json`, and `.release-please-manifest.json` holds the last released version. A change to [`desktop/`](../../desktop/README.md) alone raises nothing, because the pet on the desktop is not in the package.
+Versions after 0.1.0 are not raised by hand. After each merge to `main`, [release-please](https://github.com/googleapis/release-please) opens or updates one pull request that raises the version in `Cargo.toml` and `Cargo.lock` and adds a section to the [changelog](../../CHANGELOG.md). Merging that pull request creates the tag and the release on GitHub. The workflow is [`release.yml`](../../.github/workflows/release.yml), its settings are `release-please-config.json`, and `.release-please-manifest.json` holds the last released version. A change to [`desktop/`](../../desktop/README.md) alone raises it too, because a release holds the pet on the desktop. Its own version, in `desktop/Cargo.toml` and `desktop/Cargo.lock`, is raised along.
 
 ## What it asks of a change
 

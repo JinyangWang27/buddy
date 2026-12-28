@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Starts the pet in Sway, which has wlr-layer-shell, without a graphics card.
+#
+#   bash desktop/tests/sway.sh PET BUDDY
+#
+# Nobody looks at the picture. By what the pet tells the compositor, its two surfaces have to come, to go with
+# `buddy desktop off` and to come again. It can only follow that switch if it has found a `buddy` to read.
+set -euo pipefail
+
+pet=$1
+buddy=$2
+work=$(mktemp -d)
+said=$work/said
+session=
+# The bus ends without its program, so that goes first.
+finish() {
+    [ -z "$session" ] || pkill --parent "$session" || true
+    # shellcheck disable=SC2046
+    kill $(jobs -p) 2> /dev/null || true
+    rm -rf "$work"
+}
+trap finish EXIT
+export XDG_RUNTIME_DIR=$work/run BUDDY_HOME=$work/buddy
+export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+
+sway --config /dev/null &
+export WAYLAND_DISPLAY=wayland-1
+for _ in $(seq 100); do
+    [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break
+    sleep 0.2
+done
+[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] || { echo "FAILED: Sway did not start" >&2; exit 1; }
+
+# wait_for COUNT PATTERN: until it said that as often as it should.
+wait_for() {
+    for _ in $(seq 100); do
+        [ "$(grep --count "$2" "$said")" = "$1" ] && return
+        sleep 0.3
+    done
+    echo "FAILED: expected $1 times: $2" >&2
+    grep --invert-match wl_ "$said" | tail -n 50 >&2
+    exit 1
+}
+
+WAYLAND_DEBUG=client dbus-run-session -- "$pet" > "$said" 2>&1 &
+session=$!
+wait_for 2 'get_layer_surface(.*"buddy-pet")'
+wait_for 0 'layer_surface_v1[#@][0-9]*.destroy()'
+"$buddy" desktop off
+wait_for 2 'layer_surface_v1[#@][0-9]*.destroy()'
+"$buddy" desktop on
+wait_for 4 'get_layer_surface(.*"buddy-pet")'
+echo "The pet came, went and came again"

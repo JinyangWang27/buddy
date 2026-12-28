@@ -159,6 +159,10 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 
 *Check:* the pet sits above the prompt. If there is only a line of text, [it says why](docs/recovery.md#the-pet-inside-claude-code-is-only-a-line-of-text).
 
+### 6. Put it on the desktop
+
+The same pet can float above all your windows, beside whatever you look at. It waves when a session waits, and a click goes there. It runs on macOS, in Hyprland on Linux, and on trial on Windows, and each release from 0.3.0 on has it ready. [Install the desktop pet](desktop/README.md#install).
+
 ### Later
 
 - [Nothing happens?](docs/recovery.md#no-bottles-appear) goes through what can be wrong.
@@ -218,7 +222,7 @@ In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` sh
 
 In Rex and cmux, the pet can open by itself in a small pane below a session, also beside Codex. `buddy strip on` turns that on. It never takes the focus, and closes after the last session there. Read more about [when it opens](docs/agent-integration.md#the-strip).
 
-**The strip is deprecated.** It still works, but gets no new features and will be removed in a later version, once the [desktop pet](desktop/README.md) that will take its place can be downloaded and installed. For now, you have to build that one from source, and it runs on macOS, in Hyprland on Linux, and on trial on Windows.
+**The strip is deprecated.** It still works, but gets no new features and will be removed in a later version, once the [desktop pet](desktop/README.md) has taken its place. You can [download that one](desktop/README.md#install) from version 0.3.0 on. It runs on macOS, in Hyprland on Linux, and on trial on Windows.
 
 ### On several devices
 

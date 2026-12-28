@@ -1,6 +1,6 @@
 # 020 — The pet on the desktop
 
-**Status** Proposed. On macOS, on Linux where the compositor has `wlr-layer-shell`, and on trial on Windows.
+**Status** Proposed. On macOS, on Linux where the compositor has `wlr-layer-shell`, and on trial on Windows. [Decision 025](025-downloads-of-the-desktop-pet.md) is about its downloads.
 
 The pet is seen in Claude Code and in the terminal. Whoever looks at a browser or an editor does not see it, and that is when it matters which session waits. So there is a third view: a small window on the desktop, above all others, with the same pet.
 
@@ -54,7 +54,7 @@ The app is the same. What differs is in files of its own, and three things are d
 - **The window can never be activated.** On Windows a click brings a window to the front, which would take the keyboard from the app the user types in. Only the menu comes to the front, because it could not be closed otherwise, and gives the keyboard back.
 - **A job object ends `buddy frames` with the app.** There, it does not notice that its parent is gone.
 
-A test build comes from the workflow, unsigned. Signing it is a question for the first release.
+It is [not signed](025-downloads-of-the-desktop-pet.md#nothing-is-signed).
 
 ## A stream that is quiet is not dead
 
@@ -76,8 +76,8 @@ A test build comes from the workflow, unsigned. Signing it is a question for the
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory. Without `sessions` or `looks`, the submenu for it is gray. Without `usage`, there is no line for it.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. It is removed once the pet can be downloaded and installed.
-- Changes to `desktop/` alone do not raise the version of the CLI. release-please leaves the folder out.
+- Changes to `desktop/` alone raise the version of both, because [they share it](025-downloads-of-the-desktop-pet.md#decision).
 - On Windows, a click jumps to [Windows Terminal](023-a-mark-in-the-title.md) and to console windows, and to no other terminal.
 - GNOME and X11 are not supported.
 - On Linux, the build needs the headers of WebKitGTK and gtk-layer-shell. The app needs the libraries, and one for the icon in the tray.
-- There is no signed build and no release yet. Building it needs Rust and the Tauri CLI.
+- There is no signed build. Building it needs Rust and the Tauri CLI, and each release from 0.3.0 on has it ready.

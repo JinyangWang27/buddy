@@ -1,0 +1,9 @@
+buddy-@VERSION@-aarch64-apple-darwin.tar.gz
+buddy-@VERSION@-aarch64-unknown-linux-musl.tar.gz
+buddy-@VERSION@-x86_64-apple-darwin.tar.gz
+buddy-@VERSION@-x86_64-pc-windows-msvc.zip
+buddy-@VERSION@-x86_64-unknown-linux-musl.tar.gz
+buddy-desktop-@VERSION@-aarch64-unknown-linux-gnu.tar.gz
+buddy-desktop-@VERSION@-universal-apple-darwin.tar.gz
+buddy-desktop-@VERSION@-x86_64-pc-windows-msvc.zip
+buddy-desktop-@VERSION@-x86_64-unknown-linux-gnu.tar.gz

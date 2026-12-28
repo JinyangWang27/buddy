@@ -10,22 +10,25 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-/// Where `buddy` usually is, after the `PATH`: below the home for `cargo install`, then Homebrew on Apple silicon
-/// and on Intel.
 #[cfg(not(windows))]
-const BELOW_HOME: &str = ".cargo/bin/buddy";
+const NAME: &str = "buddy";
+#[cfg(windows)]
+const NAME: &str = "buddy.exe";
+/// Folders in the home where `buddy` usually is, after the `PATH`: that of `cargo install`, then that of a download.
 #[cfg(not(windows))]
-const PLACES: &[&str] = &["/opt/homebrew/bin/buddy", "/usr/local/bin/buddy"];
+const BELOW_HOME: &[&str] = &[".cargo/bin", ".local/bin"];
 #[cfg(windows)]
-const BELOW_HOME: &str = r".cargo\bin\buddy.exe";
-#[cfg(windows)]
-const PLACES: &[&str] = &[];
-/// Folders added to the end of the `PATH` of the pet's processes, so that `buddy` finds `tmux`, `git` and the
-/// commands of the terminals as it does in a shell.
+const BELOW_HOME: &[&str] = &[r".cargo\bin", r".local\bin"];
+/// The folders after those: Homebrew on Apple silicon, on Intel and on Linux. They are also added to the end of the `PATH` of
+/// the pet's processes, so that `buddy` finds `tmux`, `git` and the commands of the terminals as it does in a shell.
 const FOLDERS: &[&str] = if cfg!(windows) {
     &[]
 } else {
-    &["/opt/homebrew/bin", "/usr/local/bin"]
+    &[
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+    ]
 };
 
 /// Whether the file is one this user may start.
@@ -58,20 +61,23 @@ pub fn find_buddy(
             Err(Missing::Setting(setting.to_path_buf()))
         };
     }
-    let name = if cfg!(windows) { "buddy.exe" } else { "buddy" };
     let on_path = path
         .into_iter()
         .flat_map(env::split_paths)
         .filter(|folder| folder.is_absolute());
-    let below_home = home
-        .filter(|home| home.is_absolute())
-        .map(|home| home.join(BELOW_HOME));
     on_path
-        .map(|folder| folder.join(name))
-        .chain(below_home)
-        .chain(PLACES.iter().map(PathBuf::from))
+        .chain(below(home))
+        .chain(FOLDERS.iter().map(PathBuf::from))
+        .map(|folder| folder.join(NAME))
         .find(|file| can_run(file))
         .ok_or(Missing::Nowhere)
+}
+
+/// The usual folders in the home. A relative home counts for nothing.
+fn below(home: Option<&Path>) -> impl Iterator<Item = PathBuf> {
+    home.filter(|home| home.is_absolute())
+        .into_iter()
+        .flat_map(|home| BELOW_HOME.iter().map(|folder| home.join(folder)))
 }
 
 /// Why there is no `buddy` to run.
@@ -98,13 +104,10 @@ impl std::fmt::Display for Missing {
     }
 }
 
-/// The `PATH` of the pet's processes: the app's own, then the usual folders it lacks, then `~/.cargo/bin`.
+/// The `PATH` of the pet's processes: the app's own, then the usual folders it lacks, those in the home last.
 pub fn child_path(path: Option<&OsStr>, home: Option<&Path>) -> OsString {
     let mut folders: Vec<PathBuf> = path.into_iter().flat_map(env::split_paths).collect();
-    let cargo = home
-        .filter(|home| home.is_absolute())
-        .map(|home| home.join(".cargo/bin"));
-    for folder in FOLDERS.iter().map(PathBuf::from).chain(cargo) {
+    for folder in FOLDERS.iter().map(PathBuf::from).chain(below(home)) {
         if !folders.contains(&folder) {
             folders.push(folder);
         }
@@ -149,10 +152,13 @@ mod tests {
     fn buddy_is_found_by_the_setting_then_the_path_then_below_the_home() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
-        let (on_path, below_home) = (dir.path().join("bin/buddy"), home.join(BELOW_HOME));
+        let on_path = dir.path().join("bin/buddy");
+        let [below_home, downloaded] = [0, 1].map(|n| home.join(BELOW_HOME[n]).join(NAME));
         let path = env::join_paths([dir.path().join("empty"), dir.path().join("bin")]).unwrap();
         let find = |setting: Option<&Path>| find_buddy(setting, Some(&path), Some(&home));
 
+        put(&downloaded, 0o755);
+        assert_eq!(find(None), Ok(downloaded));
         put(&below_home, 0o755);
         assert_eq!(find(None), Ok(below_home.clone()));
         put(&on_path, 0o644);
@@ -170,7 +176,8 @@ mod tests {
         // A relative folder on the `PATH` and a relative home count for nothing.
         let relative = env::join_paths(["bin"]).unwrap();
         let found = find_buddy(None, Some(&relative), Some(Path::new("home")));
-        assert!(found.is_err() || PLACES.iter().any(|place| found == Ok(PathBuf::from(place))));
+        let mut places = FOLDERS.iter().map(|folder| Path::new(folder).join(NAME));
+        assert!(found.is_err() || places.any(|place| found == Ok(place)));
     }
 
     #[test]
@@ -179,11 +186,14 @@ mod tests {
         let path = OsString::from("/usr/bin:/bin:/usr/local/bin");
         assert_eq!(
             child_path(Some(&path), Some(home)),
-            OsString::from("/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:/Users/pat/.cargo/bin")
+            OsString::from(
+                "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:\
+                 /Users/pat/.cargo/bin:/Users/pat/.local/bin"
+            )
         );
         assert_eq!(
             child_path(None, None),
-            OsString::from("/opt/homebrew/bin:/usr/local/bin")
+            OsString::from("/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin")
         );
 
         let vars = child_env(
@@ -216,7 +226,8 @@ mod tests {
     fn buddy_has_an_ending_and_is_found_on_the_path_then_below_the_home() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
-        let (on_path, below_home) = (dir.path().join(r"bin\buddy.exe"), home.join(BELOW_HOME));
+        let on_path = dir.path().join(r"bin\buddy.exe");
+        let [below_home, downloaded] = [0, 1].map(|n| home.join(BELOW_HOME[n]).join(NAME));
         let path = env::join_paths([dir.path().join("empty"), dir.path().join("bin")]).unwrap();
         let find = || find_buddy(None, Some(&path), Some(&home));
         let put = |file: &Path| {
@@ -225,6 +236,8 @@ mod tests {
         };
 
         assert_eq!(find(), Err(Missing::Nowhere));
+        put(&downloaded);
+        assert_eq!(find(), Ok(downloaded));
         put(&below_home);
         // The script that a Unix shell would start is not it.
         put(&dir.path().join(r"bin\buddy"));
@@ -234,13 +247,13 @@ mod tests {
     }
 
     #[test]
-    fn the_processes_get_only_the_folder_of_cargo_beside_their_own() {
+    fn the_processes_get_only_the_folders_in_the_home_beside_their_own() {
         assert_eq!(
             child_path(
                 Some(OsStr::new(r"C:\Windows")),
                 Some(Path::new(r"C:\Users\pat"))
             ),
-            OsString::from(r"C:\Windows;C:\Users\pat\.cargo/bin")
+            OsString::from(r"C:\Windows;C:\Users\pat\.cargo\bin;C:\Users\pat\.local\bin")
         );
         assert_eq!(child_path(None, None), OsString::new());
     }

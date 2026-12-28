@@ -6,8 +6,13 @@
     ".": {
       "release-type": "rust",
       "package-name": "buddy-cli",
-      "exclude-paths": ["desktop"],
-      "extra-files": [{ "type": "generic", "path": "README.md" }]
+      "extra-files": [
+        { "type": "generic", "path": "README.md" },
+        { "type": "generic", "path": "desktop/README.md" },
+        { "type": "toml", "path": "desktop/Cargo.toml", "jsonpath": "$.workspace.package.version" },
+        { "type": "toml", "path": "desktop/Cargo.lock", "jsonpath": "$.package[?(@.name.value=='buddy-desktop')].version" },
+        { "type": "toml", "path": "desktop/Cargo.lock", "jsonpath": "$.package[?(@.name.value=='buddy-desktop-core')].version" }
+      ]
     }
   }
 }

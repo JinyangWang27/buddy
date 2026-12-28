@@ -3,11 +3,11 @@ name: Release
 # After each merge to main, release-please opens or updates one pull request that raises the version in
 # Cargo.toml and Cargo.lock and adds the changes to CHANGELOG.md. Merging that pull request creates the tag
 # and the release on GitHub, and then the archives of the program are built and added to that release. Nothing here
-# publishes to crates.io. See docs/decisions/015-release-please.md and 019-archives-for-each-release.md.
-
+# publishes to crates.io. See docs/decisions/015-release-please.md, 019-archives-for-each-release.md and
+# 025-downloads-of-the-desktop-pet.md.
 #
 # By hand, with the tag of a release, it only builds the archives of that release and adds them. That is the way
-# back if they are missing: `gh workflow run release.yml --ref main -f tag=v0.2.0`.
+# back if they are missing: `gh workflow run release.yml --ref main -f tag=v0.3.0`.
 
 on:
   push:
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag of a release that lacks its archives, such as v0.2.0
+        description: The tag of a release that lacks its archives, such as v0.3.0
         type: string
         required: true
 
@@ -80,20 +80,22 @@ jobs:
           pattern: archive-*
           path: dist
           merge-multiple: true
-      - name: Check that these are the eight files and nothing else
+      # The tag itself says what belongs to its release.
+      - name: Check that these are the files of the release and nothing else
         shell: bash
         run: |
           [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::${TAG} is no tag of a release"; exit 1; }
-          for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-musl}; do
-            archive="buddy-${TAG#v}-${target}.tar.gz"
-            printf '%s\n' "${archive}" "${archive}.sha256"
-          done | sort > expected
+          gh api --header "Accept: application/vnd.github.raw+json" \
+            "repos/${GITHUB_REPOSITORY}/contents/packaging/release-files.txt?ref=${TAG}" |
+            sed "s/@VERSION@/${TAG#v}/" > archives
+          [ -s archives ]
+          sed p archives | sed 'n;s/$/.sha256/' | sort > expected
           ls -A dist | sort | diff expected -
           cd dist
-          grep '\.gz$' ../expected | while read -r archive; do
+          while read -r archive; do
             sum=$(sha256sum "${archive}" | cut -d ' ' -f 1)
             echo "${sum}  ${archive}" | diff "${archive}.sha256" -
-          done
+          done < ../archives
       # Whoever has the sums of a release, as the Homebrew formula does, relies on them. So a complete one stays.
       - name: Add them to the release
         shell: bash
@@ -118,21 +120,33 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
     steps:
-      - name: Look for the eight files of the release
+      - name: Look for the files of the release
         shell: bash
         run: |
           tag=${TAG:-$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)}
           # The only release from before the archives.
           if [ "${tag}" = v0.1.0 ]; then exit 0; fi
+          workflow=main
+          if gh api --header "Accept: application/vnd.github.raw+json" \
+            "repos/${GITHUB_REPOSITORY}/contents/packaging/release-files.txt?ref=${tag}" > list 2> error; then
+            sed "s/@VERSION@/${tag#v}/" list > archives
+          elif grep -q 'HTTP 404' error; then
+            # From before the list: the program for these four, and no pet. The workflow of today would need the list.
+            workflow=${tag}
+            printf "buddy-${tag#v}-%s.tar.gz\n" {aarch64,x86_64}-{apple-darwin,unknown-linux-musl} > archives
+          else
+            cat error
+            exit 1
+          fi
           gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets \
             --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name' > there
           missing=0
-          for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-musl}; do
-            for file in "buddy-${tag#v}-${target}.tar.gz"{,.sha256}; do
+          while read -r archive; do
+            for file in "${archive}"{,.sha256}; do
               grep -qxF "${file}" there || { echo "::error::${tag} has no ${file}"; missing=1; }
             done
-          done
+          done < archives
           if [ "${missing}" = 1 ]; then
-            echo "::error::Add them with: gh workflow run release.yml --ref main -f tag=${tag}"
+            echo "::error::Add them with: gh workflow run release.yml --ref ${workflow} -f tag=${tag}"
             exit 1
           fi

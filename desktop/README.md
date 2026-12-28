@@ -2,16 +2,113 @@
 
 A small transparent window above all other windows, with the same pet as in Claude Code and `buddy watch`. It waves when a session waits for you, and a click opens the most urgent bottle and jumps to its session, like Enter in `buddy watch`. Why it is built this way is in [decision 020](../docs/decisions/020-the-pet-on-the-desktop.md).
 
-**Not released.** It runs on macOS, on Linux in [Hyprland](#on-linux), and [on trial on Windows](#on-windows). There is no signed app yet. You build it yourself.
+It runs on macOS 11 or later, on Linux in [Hyprland](#on-linux), and [on trial on Windows](#on-windows). **The first release with the pet is 0.3.0.** You can [install it](#install) or [build it yourself](#build-and-run).
 
-## What it needs
+## Install
 
-- `buddy` with `buddy open --raise` and `data_directory` in `buddy status --json`. With an older one the pet still runs, but the terminal may stay behind the app you look at after a click, and the menu does not show the data directory.
-- Rust, and for an app that you open from the Finder, Node.js, whose `npx` fetches the Tauri CLI. Without Node.js, `cargo install tauri-cli --version "^2" --locked` builds it, and `cargo tauri` takes the place of `npx --yes @tauri-apps/cli@2`.
+The pet needs `buddy` of the same version or later, so [install that](../README.md#install) first and connect your agents. For Windows, both are below. With an older one the pet still runs, but it lacks what that one cannot do: the terminal may stay behind the app you look at after a click, and parts of the menu are gray.
+
+These commands need no administrator. They download the pet into the current folder, check that it arrived whole, and put it into your home. In the fish shell, start `sh` first. To update, quit the pet from its menu and run them again with the new version.
+
+<!-- x-release-please-start-version -->
+
+**On macOS**, with Apple silicon or Intel:
+
+```sh
+version=0.3.0
+name=buddy-desktop-$version-universal-apple-darwin
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
+shasum -a 256 -c "$name.tar.gz.sha256" &&
+    tar -xzf "$name.tar.gz" &&
+    mkdir -p ~/Applications &&
+    rm -rf ~/Applications/Buddy.app &&
+    mv "$name/Buddy.app" ~/Applications/ &&
+    open ~/Applications/Buddy.app
+```
+
+**On Linux**, with x86-64 or 64-bit ARM. The pet needs a few libraries of the system. On Arch Linux and Omarchy:
+
+```sh
+sudo pacman -S --needed webkit2gtk-4.1 gtk-layer-shell libayatana-appindicator xdg-utils
+```
+
+On Ubuntu 24.04 or later:
+
+```sh
+sudo apt install libwebkit2gtk-4.1-0 libgtk-layer-shell0 libayatana-appindicator3-1 xdg-utils
+```
+
+Then the pet:
+
+```sh
+version=0.3.0
+name=buddy-desktop-$version-$(uname -m)-unknown-linux-gnu
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
+curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
+sha256sum -c "$name.tar.gz.sha256" &&
+    tar -xzf "$name.tar.gz" &&
+    mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/128x128/apps &&
+    install "$name/buddy-desktop" ~/.local/bin/ &&
+    cp "$name/buddy-desktop.png" ~/.local/share/icons/hicolor/128x128/apps/ &&
+    sed "s|^Exec=|Exec=$HOME/.local/bin/|" "$name/buddy-desktop.desktop" > ~/.local/share/applications/buddy-desktop.desktop
+```
+
+Start it from your launcher, where it is called Buddy, or as `~/.local/bin/buddy-desktop`.
+
+**On Windows**, in PowerShell, with x64. This brings `buddy` too:
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $version = '0.3.0'
+    $release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
+    $pet = "$env:LOCALAPPDATA\Programs\buddy-desktop"
+    foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {
+        curl.exe -fLO "$release/$name.zip"
+        curl.exe -fLO "$release/$name.zip.sha256"
+        $sum = (-split (Get-Content "$name.zip.sha256"))[0]
+        if ((Get-FileHash "$name.zip").Hash -ne $sum) { throw "$name.zip did not arrive whole" }
+        tar.exe -xf "$name.zip"
+    }
+    New-Item -ItemType Directory -Force "$HOME\.local\bin", $pet | Out-Null
+    Copy-Item "buddy-$version-*\buddy.exe" "$HOME\.local\bin\"
+    Copy-Item "buddy-desktop-$version-*\buddy-desktop.exe" $pet
+    & "$pet\buddy-desktop.exe"
+}
+```
+
+Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. That needs Git for Windows.
+
+<!-- x-release-please-end -->
+
+*Check:* the pet stands at the bottom right of the main screen. Its menu opens with a right click. If it is gray, point at it, and it says why.
+
+**None of this is signed** by a certificate that Apple or Microsoft knows. A download with `curl` as above starts all the same. **A download with a browser gets a mark, and then the system asks first:**
+
+- **macOS** refuses to open `Buddy.app`. System Settings has `Open Anyway` for it under Privacy & Security, for about an hour after you tried. `xattr -dr com.apple.quarantine ~/Applications/Buddy.app` does the same.
+- **Windows** says "Windows protected your PC". `More info` and then `Run anyway` start it.
+- **Smart App Control**, which some PCs with Windows 11 have on, refuses the pet however it was downloaded, and [has no exception for one app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
+
+[CI](../.github/workflows/desktop-archives.yml) runs these commands with archives that it just built: on macOS with Apple silicon and Intel, in a bare Arch Linux and Ubuntu, and on Windows Server. It does not download with a browser, and no person has tried these installs yet.
+
+### Remove it
+
+Turn off `Open at login` in the menu if you turned it on, and choose `Quit Buddy`. Then delete the files:
+
+| System | The pet | What it made |
+| --- | --- | --- |
+| macOS | `~/Applications/Buddy.app` | `com.github.jinyangwang27.buddy.desktop` in `~/Library/Application Support`, `~/Library/Caches` and `~/Library/WebKit` |
+| Linux | `~/.local/bin/buddy-desktop`, `~/.local/share/applications/buddy-desktop.desktop` and `~/.local/share/icons/hicolor/128x128/apps/buddy-desktop.png` | `com.github.jinyangwang27.buddy.desktop` in `~/.config` and `~/.local/share` |
+| Windows | `buddy-desktop.exe` in `%LOCALAPPDATA%\Programs\buddy-desktop` | `com.github.jinyangwang27.buddy.desktop` in `%APPDATA%` and `%LOCALAPPDATA%` |
+
+The first folder of each holds its [settings](#settings), and the others belong to the web view that draws it.
+
+`buddy`, its hooks and its data [are removed apart from that](../docs/recovery.md#remove-everything).
 
 ## Build and run
 
-From this folder:
+This takes Rust, and for an app that you open from the Finder, Node.js, whose `npx` fetches the Tauri CLI. Without Node.js, `cargo install tauri-cli --version "^2" --locked` builds it, and `cargo tauri` takes the place of `npx --yes @tauri-apps/cli@2`. From this folder:
 
 ```sh
 cargo run -p buddy-desktop
@@ -27,7 +124,7 @@ open ../target/release/bundle/macos/Buddy.app
 
 On Linux, see [below](#on-linux).
 
-The app is signed for this Mac only. It has no icon in the Dock: its menu is in the menu bar, and a right click on the pet opens the same menu.
+An app you build is signed for this Mac only. It has no icon in the Dock: its menu is in the menu bar, and a right click on the pet opens the same menu.
 
 ## What it does
 
@@ -74,29 +171,21 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 It needs a Wayland compositor with the protocol `wlr-layer-shell`, by which bars and launchers float above windows. It was tried in [Hyprland](../docs/tried-live.md#the-pet-on-the-desktop). Others have the protocol too, such as Sway and KDE Plasma, and were not tried. **On GNOME and on X11, the app says that it cannot float there and ends.** `buddy watch` shows the same pet in any terminal.
 
-On Arch Linux and Omarchy, this installs what building and running it takes, besides Rust 1.97 or later:
-
-```sh
-sudo pacman -S --needed base-devel webkit2gtk-4.1 gtk-layer-shell libayatana-appindicator xdg-utils
-```
-
-On Ubuntu 24.04 or later, the packages are `build-essential`, `pkg-config`, `libwebkit2gtk-4.1-dev`, `libgtk-layer-shell-dev` and `libayatana-appindicator3-1`.
-
-From this folder:
+To build it, you need Rust 1.97 or later and, besides [the libraries to run it](#install), `base-devel` on Arch Linux and Omarchy. On Ubuntu 24.04 or later, it is `build-essential`, `pkg-config`, `libwebkit2gtk-4.1-dev` and `libgtk-layer-shell-dev`. From this folder:
 
 ```sh
 cargo build --release -p buddy-desktop
 target/release/buddy-desktop
 ```
 
-Start it from a terminal inside Hyprland, or from Hyprland's configuration. Everything in the table above holds here too, with these differences:
+However you got it, start it inside Hyprland: from your launcher, a terminal or Hyprland's configuration. Everything in the table above holds here too, with these differences:
 
 - **The menu** opens with a right click on the pet. It is also in the tray, if your bar has one. Hyprland itself has none. If the pet is hidden, start the app again to get it back. While the menu is open, the pet stands still.
 - **The main screen** is the first one that the compositor names, because Wayland knows no main one. The pet stands there until you drag it, and while its own screen is gone. Room for your bar is not left free.
 - **A click never takes the keyboard** from the window you type in.
 - **On an empty workspace, a drag reaches only about 200 points to the side at a time.** With no window there, Hyprland ends it at the edge of the pet's own surface. The pet stays where it got to, so drag it again.
 - **The pet shows above a window in full screen.** Hyprland cannot pass such a window straight to the screen while the pet is on that monitor, which matters for games. `Hide` in the menu helps.
-- **`Open at login`** writes `~/.config/autostart/Buddy.desktop`. Hyprland alone does not read that folder. If your session does not either, start the app with `--at-login` from Hyprland's configuration.
+- **`Open at login`** writes `~/.config/autostart/Buddy.desktop`. Hyprland alone does not read that folder. If your session does not either, start the app with `--at-login` from Hyprland's configuration, for example with `exec-once = ~/.local/bin/buddy-desktop --at-login`.
 - **The jump** works for tmux as on macOS, and for [Ghostty 1.4 or later in Hyprland](../docs/agent-integration.md#ghostty-on-hyprland). Rex and cmux were only tried on macOS. In any other terminal, the pet shows the text of the bottle.
 
 ## Settings
@@ -105,7 +194,7 @@ Start it from a terminal inside Hyprland, or from Hyprland's configuration. Ever
 
 | Field | Meaning |
 | --- | --- |
-| `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `/opt/homebrew/bin` or `/usr/local/bin` |
+| `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `~/.local/bin`, or where Homebrew puts it: `/opt/homebrew/bin`, `/usr/local/bin` or `/home/linuxbrew/.linuxbrew/bin` |
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `size` | `small`, `medium` or `large`: 64, 96 or 128 points high |
@@ -123,7 +212,7 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 The pet is the same, and what is said above holds, with these differences:
 
 - **Its menu is in the notification area** of the taskbar, maybe behind the arrow there, and a right click on the pet opens it too. The pet has no button in the taskbar.
-- `buddy` is looked for on the `PATH` and in `%USERPROFILE%\.cargo\bin`. The settings are in `%APPDATA%\com.github.jinyangwang27.buddy.desktop\`.
+- `buddy` is looked for on the `PATH` and in `%USERPROFILE%\.cargo\bin` and `%USERPROFILE%\.local\bin`. The settings are in `%APPDATA%\com.github.jinyangwang27.buddy.desktop\`.
 - **`Read BUDDY_HOME from your shell` is not in the menu**, since an app gets the same variables of the user as a terminal. Set `buddy_home` in the settings if only a profile of PowerShell or Git Bash sets `BUDDY_HOME`.
 - **A click jumps to the tab of the session** in [Windows Terminal](../docs/agent-integration.md#windows-terminal), or to its console window. If Buddy cannot tell the tab, its window comes to the front and the bubble says so. A session in another terminal, such as that of VS Code, has no pane.
 - **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.

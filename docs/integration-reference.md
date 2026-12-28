@@ -473,7 +473,7 @@ A look that cannot be drawn at the start is told like a pet that `--pet` names: 
 
 ### The switch of the desktop pet
 
-A desktop pet is a window that shows Buddy outside the terminal. **Its app is not released yet.** The switch and the message about it are there, so that the app can rely on them.
+A desktop pet is a window that shows Buddy outside the terminal. [Its app](../desktop/README.md) relies on the switch and on the message about it.
 
 | Command | Effect |
 | --- | --- |
