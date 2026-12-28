@@ -142,7 +142,7 @@ pub fn run(
             let area = drawn.area;
             if let Some(gallery) = &mut gallery {
                 let shown = watch.own.as_ref().zip(spot);
-                gallery.show(terminal.backend_mut(), shown, &helpers)?;
+                gallery.show(terminal.backend_mut(), area, shown, &helpers)?;
             }
             let pause = match (beach::is_quiet(area), has_own) {
                 (false, _) => PAUSES[0],
@@ -246,7 +246,8 @@ impl Helpers {
     }
 }
 
-/// Ends a command and a frame that may have been cut off, and then writes this one. There is nobody left to tell if that fails.
+/// Ends a command that may have been cut off, writes this one, and ends the frame. There is nobody left to tell if
+/// that fails.
 fn take_away(farewell: &str) {
     if !farewell.is_empty() {
         let mut out = io::stdout();
@@ -318,14 +319,19 @@ impl Gallery {
         Ok(is_ready && is_settled)
     }
 
-    /// Ends the frame with the picture of the pet that has this number, or without one.
+    /// Ends the frame, which was drawn in this size, with the picture of the pet that has this number, or without one.
     fn show(
         &mut self,
         out: &mut impl Write,
+        area: Rect,
         pet: Option<(&Sprite, (usize, Spot))>,
         helpers: &Mutex<Helpers>,
     ) -> io::Result<()> {
-        let is_quiet = self.area.is_some_and(beach::is_quiet);
+        if self.area != Some(area) {
+            // Drawing cleared the terminal once more, so the next frame starts over, whatever its size.
+            self.area = Some(Rect::ZERO);
+        }
+        let is_quiet = beach::is_quiet(area);
         let text = match &pet {
             Some((sprite, (id, spot))) => {
                 let picture = || sprite.image(*id, spot.frame, |c| beach::tint(c, is_quiet));

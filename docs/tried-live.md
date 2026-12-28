@@ -108,7 +108,7 @@ As [an image](decisions/027-images-in-the-live-view.md), on 2026-12-28 on Linux 
 
 | Terminal | State |
 | --- | --- |
-| Ghostty 1.3.0 and kitty 0.48.2 | Works. The pet was sharp on the full beach and in a quiet pane, waved for a session that waited, and stood under the text of a bottle. A new size of the window and of the font moved it to its new place. While the size changed, it was in blocks. After `q` the shell was as before, without an image. |
+| Ghostty 1.3.0 and kitty 0.48.2 | Works. The pet was sharp on the full beach and in a quiet pane, waved for a session that waited, and stood under the text of a bottle. A new size of the window and of the font moved it to its new place. While the size changed, it was in blocks. After `q` the shell was as before, without an image. In kitty also a nap, whose "z" stood beside the head, and a bottle in front of the pet in a pane of 21 columns. |
 | Konsole of Ubuntu 26.10 | The pet was sharp on the full beach, and gone after `q`. No more was tried. |
 | tmux 3.4 | Blocks, and the title of the pane stayed. When Buddy was made to ask there, the question became the title. |
 | Not tried | Any terminal on macOS or on a real screen, Rex, cmux, iTerm2, a connection over SSH, and a pet that somebody painted |
