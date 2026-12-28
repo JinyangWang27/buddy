@@ -28,7 +28,7 @@ Push-Location $work
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1
 Pop-Location
 
-$pet = "$env:LOCALAPPDATA\Programs\Buddy\buddy-desktop.exe"
+$pet = "$env:LOCALAPPDATA\Programs\buddy-desktop\buddy-desktop.exe"
 $buddy = "$HOME\.local\bin\buddy.exe"
 if ((& $buddy --version) -ne "buddy $released") { throw 'buddy has another version' }
 $product = (Get-Item $pet).VersionInfo.ProductVersion

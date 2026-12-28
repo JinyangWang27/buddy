@@ -20,7 +20,7 @@ They are laid out like those of the program: one folder of the same name, the li
 - **One plain archive, and every way to install takes it.** A person with `curl` or a browser, an installer and a package manager all get the same file with the same sum. A new way needs no new build.
 - **The pet has the version of the program.** Both come from one tag, and the pet needs what that `buddy` can do. release-please raises the version in `desktop/` too, and the build fails if the two differ. So a change to `desktop/` alone now makes a release, because it would reach nobody otherwise. The crate is then published with nothing new in it, or left out.
 - **The pet still brings no `buddy`.** It uses [the one the user has](020-the-pet-on-the-desktop.md#a-view-like-buddy-watch). Since a download needs a place that takes no administrator, the pet also looks in `~/.local/bin`, after `~/.cargo/bin`. Claude Code's own installer uses that folder too, on all three systems, so it is on the `PATH` of many who run agents.
-- **Everything goes into the home**: `~/Applications`, `~/.local/bin` and `%LOCALAPPDATA%\Programs\Buddy`. No step asks for a password, and the places stay the same with each update, which `Open at login` relies on.
+- **Everything goes into the home**: `~/Applications`, `~/.local/bin` and `%LOCALAPPDATA%\Programs\buddy-desktop`. No step asks for a password, and the places stay the same with each update, which `Open at login` relies on.
 
 ## What a release holds is one list
 

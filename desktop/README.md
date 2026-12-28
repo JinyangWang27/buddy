@@ -63,7 +63,7 @@ Start it from your launcher, where it is called Buddy, or as `~/.local/bin/buddy
     $ErrorActionPreference = 'Stop'
     $version = '0.3.0'
     $release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
-    $pet = "$env:LOCALAPPDATA\Programs\Buddy"
+    $pet = "$env:LOCALAPPDATA\Programs\buddy-desktop"
     foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {
         curl.exe -fLO "$release/$name.zip"
         curl.exe -fLO "$release/$name.zip.sha256"
@@ -100,7 +100,7 @@ Turn off `Open at login` in the menu if you turned it on, and choose `Quit Buddy
 | --- | --- | --- |
 | macOS | `~/Applications/Buddy.app` | `com.github.jinyangwang27.buddy.desktop` in `~/Library/Application Support`, `~/Library/Caches` and `~/Library/WebKit` |
 | Linux | `~/.local/bin/buddy-desktop`, `~/.local/share/applications/buddy-desktop.desktop` and `~/.local/share/icons/hicolor/128x128/apps/buddy-desktop.png` | `com.github.jinyangwang27.buddy.desktop` in `~/.config` and `~/.local/share` |
-| Windows | `buddy-desktop.exe` in `%LOCALAPPDATA%\Programs\Buddy` | `com.github.jinyangwang27.buddy.desktop` in `%APPDATA%` and `%LOCALAPPDATA%` |
+| Windows | `buddy-desktop.exe` in `%LOCALAPPDATA%\Programs\buddy-desktop` | `com.github.jinyangwang27.buddy.desktop` in `%APPDATA%` and `%LOCALAPPDATA%` |
 
 The first folder of each holds its [settings](#settings), and the others belong to the web view that draws it.
 
