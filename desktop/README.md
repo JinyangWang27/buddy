@@ -25,7 +25,7 @@ These commands need no administrator. They download the pet into the current fol
 **On macOS**, with Apple silicon or Intel:
 
 ```sh
-version=0.3.0
+version=0.4.0
 name=buddy-desktop-$version-universal-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -52,7 +52,7 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-layer-shell0 libayatana-appindicator
 Then the pet:
 
 ```sh
-version=0.3.0
+version=0.4.0
 name=buddy-desktop-$version-$(uname -m)-unknown-linux-gnu
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -71,7 +71,7 @@ Start it from your launcher, where it is called Buddy, or as `~/.local/bin/buddy
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '0.3.0'
+    $version = '0.4.0'
     $release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
     $pet = "$env:LOCALAPPDATA\Programs\buddy-desktop"
     foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {
@@ -134,7 +134,7 @@ open ../target/release/bundle/macos/Buddy.app
 
 On Linux, see [below](#on-linux).
 
-An app you build is signed for this Mac only. It has no icon in the Dock: its menu is in the menu bar, behind [an icon that shows your pet](#change-the-pet), and a right click on the pet opens the same menu.
+An app you build is signed for this Mac only. It has no icon in the Dock: its menu is in the menu bar, and a right click on the pet opens the same menu.
 
 ## What it does
 
@@ -170,7 +170,6 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 - With several pets of your own and none chosen, the menu says why it draws the species instead.
 - What there is to choose and which one has the mark is asked anew once a minute, and also when the cursor comes onto the pet or, except on Linux, onto the icon of the menu.
 - With a `buddy` whose `buddy status --json` has no `looks`, the item is gray.
-- **The icon of the menu shows the same pet**, and changes with it. It holds still whatever the pet does, and stays while the pet is hidden. Until `buddy frames` has said how the pet looks, it is the sprout of the app. With a `buddy` whose stream has no `still`, it does not follow the pet. The app itself keeps the sprout in the Finder and in launchers.
 
 ## On and off
 
