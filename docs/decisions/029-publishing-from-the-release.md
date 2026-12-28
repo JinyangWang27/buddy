@@ -1,4 +1,4 @@
-# 027 — Publishing from the release
+# 029 — Publishing from the release
 
 **Status** Accepted. Extends [decision 019](019-archives-for-each-release.md) and [026](026-npm-package.md), and replaces the step by hand of [015](015-release-please.md).
 

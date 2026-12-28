@@ -1,6 +1,6 @@
 # 019 — Archives of the program for each release
 
-**Status** Accepted. Extends [decision 015](015-release-please.md), and is extended by [025](025-downloads-of-the-desktop-pet.md): since 0.3.0, a release also has the desktop pet, and the program for Windows on trial. [Decision 027](027-publishing-from-the-release.md) publishes it to crates.io and npm. The numbers of files here are those of 0.2.0.
+**Status** Accepted. Extends [decision 015](015-release-please.md), and is extended by [025](025-downloads-of-the-desktop-pet.md): since 0.3.0, a release also has the desktop pet, and the program for Windows on trial. [Decision 029](029-publishing-from-the-release.md) publishes it to crates.io and npm. The numbers of files here are those of 0.2.0.
 
 Until now the only way to install Buddy was `cargo install buddy-cli`, which needs Rust. Most people who run coding agents do not have it.
 
@@ -31,7 +31,7 @@ The workflow is [`release.yml`](../../.github/workflows/release.yml), which call
 | `archives`, which builds and installs | Read the repository. A build runs code of every dependency. |
 | `attach`, which adds the archives to the release | Write to the repository. It takes exactly the files of [the list](../../packaging/release-files.txt), each archive with its own sum, and runs nothing that was built. |
 | `complete`, which fails if the release lacks one of them | Read the repository |
-| `crates` and `npm`, which [publish](027-publishing-from-the-release.md) | Ask for a token of their registry. They run nothing that was built. |
+| `crates` and `npm`, which [publish](029-publishing-from-the-release.md) | Ask for a token of their registry. They run nothing that was built. |
 
 There is no other secret than the token that GitHub gives each run, and none for crates.io. A pull request, also one from a fork, runs only `archives.yml`. It builds and installs the same way and can write nothing. The archives stay with the run for 7 days.
 
@@ -52,7 +52,7 @@ There is no other secret than the token that GitHub gives each run, and none for
 
 1. **Look at the release pull request.** In its README and in `desktop/README.md`, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in every block, and nothing else in them may have changed. `desktop/Cargo.toml` and `desktop/Cargo.lock` have it too. Approve the runs that wait there, and wait for them.
 2. **The owner merges it.** The workflow makes the tag and the release, and adds the archives.
-3. **Wait until the run of "Release" is green,** and see that the release has twenty files besides the source: nine archives, the npm package, and their sums. Then [crates.io and npm have it too](027-publishing-from-the-release.md).
+3. **Wait until the run of "Release" is green,** and see that the release has twenty files besides the source: nine archives, the npm package, and their sums. Then [crates.io and npm have it too](029-publishing-from-the-release.md).
 4. **Try the npm package:** `npx buddy-pet@latest --version` prints the new version, a few minutes after the run.
 5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
 

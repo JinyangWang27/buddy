@@ -1,6 +1,6 @@
 # 026 — An npm package that installs Buddy
 
-**Status** Accepted. Extends [decision 025](025-downloads-of-the-desktop-pet.md). Since [decision 027](027-publishing-from-the-release.md), the workflow publishes the package.
+**Status** Accepted. Extends [decision 025](025-downloads-of-the-desktop-pet.md). Since [decision 029](029-publishing-from-the-release.md), the workflow publishes the package.
 
 The archives of a release can be installed with a few commands, different ones on each system. Then the hooks are still missing, and on Windows nothing had an installer at all. Many who run Claude Code, Codex or Copilot CLI have Node.js, and the owner asked for `npx` instead of an installer.
 
@@ -25,7 +25,7 @@ What it costs: a network that has npm but not GitHub cannot install. `BUDDY_PET_
 
 ## Who may do what
 
-`archives.yml` packs the package after the archives of the same run and tries it on all systems: a changed file is refused, then an install, an update while the pet runs, and the removal. `release.yml` attaches it to the release like an archive, by [the same list](025-downloads-of-the-desktop-pet.md#what-a-release-holds-is-one-list). Then [it publishes that file to npm](027-publishing-from-the-release.md), and there is no secret for it.
+`archives.yml` packs the package after the archives of the same run and tries it on all systems: a changed file is refused, then an install, an update while the pet runs, and the removal. `release.yml` attaches it to the release like an archive, by [the same list](025-downloads-of-the-desktop-pet.md#what-a-release-holds-is-one-list). Then [it publishes that file to npm](029-publishing-from-the-release.md), and there is no secret for it.
 
 ## Another system, another way
 

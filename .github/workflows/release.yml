@@ -4,7 +4,7 @@ name: Release
 # Cargo.toml and Cargo.lock and adds the changes to CHANGELOG.md. Merging that pull request creates the tag
 # and the release on GitHub, and then the archives of the program are built and added to that release. Once it has all
 # of them, it is published to crates.io and npm. See docs/decisions/015-release-please.md,
-# 019-archives-for-each-release.md, 025-downloads-of-the-desktop-pet.md and 027-publishing-from-the-release.md.
+# 019-archives-for-each-release.md, 025-downloads-of-the-desktop-pet.md and 029-publishing-from-the-release.md.
 #
 # By hand, with the tag of a release, it builds the archives again, adds them if some are missing, and publishes the
 # newest release where it is not yet. That is the way back if something is missing:
