@@ -106,6 +106,8 @@ pub struct Bottle {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct State {
     pub waiting: u64,
+    /// Also those that `bottles` has no room for.
+    pub finished: u64,
     pub working: u64,
     pub bottles: Vec<Bottle>,
     pub incomplete: bool,
@@ -116,10 +118,9 @@ pub struct State {
 impl State {
     /// How many sessions wait, have finished and work, worded as by `buddy line`.
     pub fn counts(&self) -> String {
-        let finished = self.bottles.iter().filter(|bottle| !bottle.urgent).count() as u64;
         let counts = [
             (self.waiting, "waiting"),
-            (finished, "finished"),
+            (self.finished, "finished"),
             (self.working, "working"),
         ];
         let mut parts: Vec<_> = counts
@@ -338,9 +339,15 @@ fn state(fields: &Fields) -> Result<State, Fault> {
                 lines,
             })
         })
-        .collect::<Result<_, Fault>>()?;
+        .collect::<Result<Vec<_>, Fault>>()?;
+    // An older CLI does not count them.
+    let finished = match fields.0.get("finished") {
+        None => bottles.iter().filter(|bottle| !bottle.urgent).count() as u64,
+        Some(_) => fields.number("finished", "state")?,
+    };
     Ok(State {
         waiting: fields.number("waiting", "state")?,
+        finished,
         working: fields.number("working", "state")?,
         bottles,
         incomplete: fields.optional_flag("incomplete", "state")?,
@@ -735,19 +742,31 @@ mod tests {
 
     #[test]
     fn the_sessions_are_counted_as_by_buddy_line() {
-        let bottle = |urgent| Bottle {
-            urgent,
-            at: 0,
-            lines: Vec::new(),
-        };
         let mut state = State::default();
         assert_eq!(state.counts(), "nothing waiting");
         state.incomplete = true;
         assert_eq!(state.counts(), "nothing waiting · some logs unread");
-        // One of the two that wait has its bottle opened.
-        (state.waiting, state.working, state.incomplete) = (2, 3, false);
-        state.bottles = vec![bottle(true), bottle(false)];
+        (state.waiting, state.finished, state.working) = (2, 1, 3);
+        state.incomplete = false;
         assert_eq!(state.counts(), "2 waiting · 1 finished · 3 working");
+    }
+
+    #[test]
+    fn the_finished_sessions_are_not_only_those_with_a_bottle_in_the_line() {
+        let state = |finished: &str| {
+            let line = format!(
+                r#"{{"v":1,"type":"state","waiting":1,{finished}"working":0,"bottles":[{{"urgent":true,"at":5,"lines":["a"]}},{{"urgent":false,"at":4,"lines":["b"]}}]}}"#
+            );
+            parse(line.as_bytes())
+        };
+        let counts = |finished: &str| match state(finished) {
+            Ok(Message::State(state)) => state.counts(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(counts(r#""finished":201,"#), "1 waiting · 201 finished");
+        // An older CLI does not say it, so the bottles are counted.
+        assert_eq!(counts(""), "1 waiting · 1 finished");
+        assert_eq!(state(r#""finished":"9","#), Err(Fault::Malformed("state")));
     }
 
     #[test]

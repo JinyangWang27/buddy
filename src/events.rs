@@ -396,6 +396,12 @@ impl State {
             .is_some_and(|s| s.last.kind != Kind::Ended && s.last.age(now) < EXPIRY)
     }
 
+    /// Sessions that have finished and whose bottle is unopened.
+    pub fn finished(&self, now: u64) -> usize {
+        let bottles = self.bottles(now).into_iter();
+        bottles.filter(|bottle| !bottle.needs_you()).count()
+    }
+
     pub fn working(&self, now: u64) -> usize {
         self.at_work(now).count()
     }

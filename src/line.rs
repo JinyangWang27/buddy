@@ -23,11 +23,9 @@ pub fn run() -> io::Result<()> {
 
 /// Holds nothing from a log but counts, so nothing in a log can reach the terminal.
 fn line(state: &State, now: u64, is_incomplete: bool) -> String {
-    let bottles = state.bottles(now);
-    let finished = bottles.iter().filter(|bottle| !bottle.needs_you()).count();
     let counts = [
         (state.waiting(now).len(), "waiting"),
-        (finished, "finished"),
+        (state.finished(now), "finished"),
         (state.working(now), "working"),
     ];
     let counts = counts.iter().filter(|(count, _)| *count > 0);
