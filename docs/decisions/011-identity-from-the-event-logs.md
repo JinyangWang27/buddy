@@ -66,7 +66,8 @@ A sixth species was different, see [below](#later-changes).
 - **So a level that is too low on one device can be a sync that is missing.** The command says which level it sees.
 - **It belongs to one Buddy ID,** like a rename. If that Buddy loses to an earlier hatch, its change is lost with it, and the other one still has its own.
 - **Checked when read,** by the same rules as the species in a hatch. An invalid change counts for nothing and uses nothing up. One to a species that only a newer version knows counts, or devices would disagree.
-- **The command asks first,** because nothing can take the change back. It holds no lock during the question, and looks at the logs again after the answer.
+- **The command asks first,** because nothing can take the change back. It holds no lock during the question, and looks at the logs again after the answer. If another Buddy counts by then, nothing is changed.
+- **It refuses while this device's log lacks events** that the sync repository holds, as `buddy hatch` does. The first change may be one of them, and would count again once it is back. A rename needs no such check, because there the latest counts.
 - **Versions that do not know it** skip the line and go on showing the species before. They still agree on who the Buddy is, which a dragon that hatches does not achieve with versions before it. Tried with a build of version 0.2.0: with a change to a dragon in the logs, `status`, `level`, `watch`, `frames`, `open`, `hatch` and `rename` work as without it.
 - **One change for every five levels** was considered. Then the latest change would have to count, like a rename, and devices could use more changes than were earned.
 - **A second hatch** would have given another ID, and the name would have been lost. **`buddy look`** stays what it is: free, and for one device.

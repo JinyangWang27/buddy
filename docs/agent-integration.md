@@ -405,10 +405,10 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 | `buddy look --reset` | What they drew before the first `buddy look`: points 4 and 5 above |
 | `buddy look` | Changes nothing and prints the choice |
 
-- **It is only a look.** The name, the hatched species, the level and the other devices stay as they are. `buddy status` then leaves the species out of the name and says ``Drawn as the dragon, which `buddy look` chose``.
+- **It is only a look.** The name, the species of the Buddy, the level and the other devices stay as they are. `buddy status` then leaves the species out of the name and says ``Drawn as the dragon, which `buddy look` chose``.
 - Views that are open follow within about half a second, and so do Claude Code sessions. They also read a pet again if you choose the same one again, so do that after you have changed its files. Those that a version from before `buddy look` started have to be started again.
 - A view with a choice of its own keeps it: one that was started with `--species` or `--pet`, and the mod if "Species" or "Your own pet" is set in `/config`. So if Claude Code does not follow, set "Species" to `hatched` and empty "Your own pet".
-- If `look.json` in the data directory is damaged, a link or no file, or a newer version wrote it, the hatched species is drawn and the reason is told as for a pet that cannot be read. Any of the commands above that change the look replaces it. Only a folder with that name you have to remove yourself.
+- If `look.json` in the data directory is damaged, a link or no file, or a newer version wrote it, the species of the Buddy is drawn and the reason is told as for a pet that cannot be read. Any of the commands above that change the look replaces it. Only a folder with that name you have to remove yourself.
 
 #### The files of a pet
 

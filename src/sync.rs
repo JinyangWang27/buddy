@@ -1,8 +1,8 @@
 //! Exchanges event logs with the user's other devices.
 //!
 //! A transport only moves copies. What leaves this device and what is taken in is decided here, once
-//! for every transport. So is when it happens by itself: hooks, opened bottles, a hatch and a rename send,
-//! views receive.
+//! for every transport. So is when it happens by itself: hooks, opened bottles, a hatch and
+//! what changes about the Buddy send, views receive.
 
 mod settle;
 
@@ -2904,7 +2904,8 @@ mod tests {
                     _ => panic!("{change}"),
                 }
                 let said = held_back(&store);
-                // The commands of sync say the same as `buddy status`, `hatch` and `rename`, which ask that function.
+                // The commands of sync say the same as `buddy status`, `hatch`, `rename` and `species`, which ask that
+                // function.
                 let agrees = |said: Option<HeldBack>, place: &str| {
                     let (text, is_well) = report(&store, "x", 0);
                     let has_failed = Status::load(&store).failures > 0;

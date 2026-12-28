@@ -93,7 +93,7 @@ Afterwards you can delete what was downloaded. If you download with a browser in
 
 ### 2. Hatch your Buddy
 
-**You can do this only once.** The name can be changed later with `buddy rename`, but the species only a single time, from level 10 on, with `buddy species`. It is only a look, and [`buddy look`](#your-own-pet) can show another one on a device at any time. Choose one of these six:
+**You can do this only once.** The name can be changed later with `buddy rename`, but the species only a single time, from level 10 on, with `buddy species`. A species is only a look, and [`buddy look`](#your-own-pet) can show another one on a device at any time. Choose one of these six:
 
 ![Six pixel-art pets in a row: a jade dragon with antlers, a grey bell with a golden ring, a green seedling with a leaf, a blue droplet with a curl, an orange coal with a flame, and a brown stone with smaller stones on its head.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/species.png)
 

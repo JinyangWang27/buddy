@@ -136,7 +136,7 @@ trait Change {
     fn value(&self) -> String;
     fn is_true_of(&self, buddy: &Buddy) -> bool;
     /// Fails if this may not change now.
-    fn check(&self, buddy: &Buddy, logs: &Logs) -> io::Result<()>;
+    fn check(&self, buddy: &Buddy, logs: &Logs, store: &Store) -> io::Result<()>;
     /// The earliest time at which the event would count.
     fn earliest(&self, buddy: &Buddy) -> u64;
     /// The event for the Buddy with this ID.
@@ -162,7 +162,7 @@ impl Change for Name<'_> {
         buddy.name == self.0
     }
 
-    fn check(&self, _: &Buddy, _: &Logs) -> io::Result<()> {
+    fn check(&self, _: &Buddy, _: &Logs, _: &Store) -> io::Result<()> {
         Ok(())
     }
 
@@ -202,14 +202,17 @@ impl Change for Species {
 
     /// The level is only checked here, and never by whoever reads the event: a reader may lack part of the logs or
     /// count XP by other rules, and all devices have to agree on the species.
-    fn check(&self, buddy: &Buddy, logs: &Logs) -> io::Result<()> {
-        let Some(why) = why_it_stays(buddy, &Progress::fold(logs)) else {
-            return Ok(());
-        };
-        let species = self.key();
-        Err(io::Error::other(format!(
-            "your Buddy {why}. `buddy look --species {species}` shows this one on this device only"
-        )))
+    fn check(&self, buddy: &Buddy, logs: &Logs, store: &Store) -> io::Result<()> {
+        let own = store.known_device();
+        let why = why_it_stays(
+            buddy,
+            &Progress::fold(logs),
+            sync::held_back(store),
+            own.as_deref(),
+        );
+        why.map_or(Ok(()), |why| {
+            Err(io::Error::other(format!("your Buddy {why}")))
+        })
     }
 
     fn earliest(&self, _: &Buddy) -> u64 {
@@ -255,7 +258,12 @@ pub fn species(wanted: Option<Species>, is_agreed: bool) -> io::Result<()> {
     let mut reader = store.reader();
     reader.read()?;
     let buddy = find(&store, reader.logs())?;
-    let why = why_it_stays(&buddy, &Progress::fold(reader.logs()));
+    let why = why_it_stays(
+        &buddy,
+        &Progress::fold(reader.logs()),
+        sync::held_back(&store),
+        store.known_device().as_deref(),
+    );
     let can_change = why.map_or(CAN_CHANGE.into(), |why| format!("It {why}"));
     let (name, species) = (buddy.shown_name(), buddy.species);
     say(&format!("{name} the {species}\n{can_change}"))
@@ -263,14 +271,29 @@ pub fn species(wanted: Option<Species>, is_agreed: bool) -> io::Result<()> {
 
 const CAN_CHANGE: &str = "It can change its species once, with `buddy species SPECIES`";
 
-/// Why the species of this Buddy cannot change now, if so.
-fn why_it_stays(buddy: &Buddy, progress: &Progress) -> Option<String> {
+/// Why the species of this Buddy cannot change now, if so. `own` is the ID of this device, if it still has one.
+fn why_it_stays(
+    buddy: &Buddy,
+    progress: &Progress,
+    held_back: Option<HeldBack>,
+    own: Option<&str>,
+) -> Option<String> {
+    const LOOK: &str = "`buddy look` can show another one on this device";
     if buddy.transformed.is_some() {
-        return Some("can change its species only once, and has done so".into());
+        return Some(format!(
+            "can change its species only once, and has done so. {LOOK}"
+        ));
+    }
+    // An older change would count once it is back, and this one for nothing.
+    if let Some(why) = held_back.filter(|why| why.may_hide_events()) {
+        let why = why.text(own);
+        return Some(format!("may have changed its species already: {why}"));
     }
     let (level, needed) = (progress.level, Progress::LEVEL_FOR_SPECIES);
     (level < needed).then(|| {
-        format!("can change its species once, from level {needed} on, and is at level {level}")
+        format!(
+            "can change its species once, from level {needed} on, and is at level {level}. {LOOK}"
+        )
     })
 }
 
@@ -280,7 +303,7 @@ fn due<'a>(change: &impl Change, store: &Store, logs: &'a Logs) -> io::Result<Op
     if change.is_true_of(&buddy) {
         return Ok(None);
     }
-    change.check(&buddy, logs)?;
+    change.check(&buddy, logs, store)?;
     Ok(Some(buddy))
 }
 
@@ -298,6 +321,7 @@ fn change<C: Change>(
     let Some(buddy) = due(change, &store, reader.logs())? else {
         return same();
     };
+    let id = buddy.id.to_string();
     if !agree(&buddy, &choice)? {
         return say("Nothing was changed.");
     }
@@ -307,7 +331,14 @@ fn change<C: Change>(
     let Some(buddy) = due(change, &store, reader.logs())? else {
         return same();
     };
-    let (id, done) = (buddy.id.to_string(), change.done(&buddy, &choice));
+    // An older hatch can have arrived since, and nobody has agreed to anything about that one.
+    if buddy.id != id {
+        return Err(io::Error::other(format!(
+            "your Buddy is {} now, because an older hatch has arrived. Nothing was changed",
+            title(buddy.name, buddy.species, &choice)
+        )));
+    }
+    let done = change.done(&buddy, &choice);
     let at = store::now().max(change.earliest(&buddy));
     append(&store, at, change.kind(id.clone()))?;
     // As after a hatch, nothing is a failure.
@@ -564,10 +595,10 @@ fn describe(
     let own_id = own.map(|own| own.id.as_str());
     let text = match buddy {
         Some(buddy) => {
-            // If it cannot, only `buddy species` tells why.
-            let can_change = match why_it_stays(buddy, progress) {
-                Some(_) => String::new(),
-                None => format!("\n{CAN_CHANGE}"),
+            // If it cannot, only `buddy species` tells why. What could not be read may hold a change.
+            let can_change = match why_it_stays(buddy, progress, held_back, own_id) {
+                None if is_complete => format!("\n{CAN_CHANGE}"),
+                _ => String::new(),
             };
             format!(
                 "{}\n{level}{can_change}\nIt {}\nID {}",

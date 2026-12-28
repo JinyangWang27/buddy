@@ -169,19 +169,18 @@ fn from_level_10_on_the_species_changes_once_and_nothing_else_does() {
     let same = "The species of your Buddy is already dragon. Nothing was changed.\n";
     assert_eq!(ok(home, &["species", "dragon", "--yes"]), same);
     // Also not back.
+    let why = "can change its species only once, and has done so. \
+               `buddy look` can show another one on this device";
+    let errors = format!("buddy species: your Buddy {why}\n");
     for species in ["sprout", "ember"] {
-        let errors = format!(
-            "buddy species: your Buddy can change its species only once, and has done so. \
-             `buddy look --species {species}` shows this one on this device only\n"
-        );
         assert_eq!(
             fails(home, &["species", species, "--yes"]),
-            (String::new(), errors)
+            (String::new(), errors.clone())
         );
     }
     assert_eq!(
         ok(home, &["species"]),
-        "Momo the dragon\nIt can change its species only once, and has done so\n"
+        format!("Momo the dragon\nIt {why}\n")
     );
     assert_eq!(log(home), before);
     // The name still changes as often as anybody likes.
@@ -195,10 +194,9 @@ fn before_level_10_the_species_stays() {
     let home = grown(TOO_FEW);
     let home = home.path();
     let before = log(home);
-    let why = "can change its species once, from level 10 on, and is at level 9";
-    let errors = format!(
-        "buddy species: your Buddy {why}. `buddy look --species dragon` shows this one on this device only\n"
-    );
+    let why = "can change its species once, from level 10 on, and is at level 9. \
+               `buddy look` can show another one on this device";
+    let errors = format!("buddy species: your Buddy {why}\n");
     for args in [&["species", "dragon"][..], &["species", "dragon", "--yes"]] {
         assert_eq!(fails(home, args), (String::new(), errors.clone()));
     }
@@ -314,26 +312,53 @@ fn only_a_yes_changes_the_species() {
     }
 }
 
-/// Another device can have used the only change while the question was open.
+/// Another device can have used the only change, or its older Buddy can take the place of this one.
 #[cfg(unix)]
 #[test]
-fn a_change_that_arrives_during_the_question_is_the_only_one() {
+fn what_arrives_during_the_question_can_make_the_answer_void() {
     use std::io::Write;
 
+    for (theirs, name, species) in [
+        (transformed(B, "1", AT + 1, A, "glint"), "Momo", "glint"),
+        (hatched(B, AT - 1, "Kiki"), "Kiki", "sprout"),
+    ] {
+        let home = grown(ENOUGH);
+        let home = home.path();
+        let before = log(home);
+        let (mut child, tty, mut master, output) =
+            terminal::spawn_asking(command(home, &["species", "dragon"]), (100, 20));
+        assert!(terminal::wait_for_question(&output, &tty), "no question");
+        let other = home.join(format!("events/{B}.jsonl"));
+        fs::write(other, format!("{theirs}\n")).unwrap();
+        master.write_all(b"y\n").unwrap();
+        assert_eq!(terminal::wait(&mut child).code(), Some(1));
+        let buddy = buddy(home);
+        assert_eq!(
+            (&buddy["name"], &buddy["species"]),
+            (&name.into(), &species.into())
+        );
+        assert_eq!(log(home), before);
+    }
+}
+
+#[test]
+fn nothing_is_promised_while_a_log_cannot_be_read() {
     let home = grown(ENOUGH);
     let home = home.path();
-    let before = log(home);
-    let (mut child, tty, mut master, output) =
-        terminal::spawn_asking(command(home, &["species", "dragon"]), (100, 20));
-    assert!(terminal::wait_for_question(&output, &tty), "no question");
-    let theirs = transformed(B, "1", AT + 1, A, "glint");
-    fs::write(
-        home.join(format!("events/{B}.jsonl")),
-        format!("{theirs}\n"),
-    )
-    .unwrap();
-    master.write_all(b"y\n").unwrap();
-    assert_eq!(terminal::wait(&mut child).code(), Some(1));
-    assert_eq!(buddy(home)["species"], "glint");
-    assert_eq!(log(home), before);
+    fs::write(home.join(format!("events/{B}.jsonl")), "damaged\n").unwrap();
+    let output = run(home, &["status"]);
+    assert_eq!(output.status.code(), Some(1));
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.starts_with("Momo the sprout\nLevel 10, 4500 XP\nIt hatched "),
+        "{said}"
+    );
+    for args in [&["species"][..], &["species", "dragon", "--yes"]] {
+        let (said, errors) = fails(home, args);
+        assert_eq!(said, "");
+        assert!(
+            errors.starts_with("buddy species: cannot read "),
+            "{errors}"
+        );
+    }
 }

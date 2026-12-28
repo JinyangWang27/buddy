@@ -11,7 +11,7 @@
 | Bottle | ID of the event that left it | At most one per session, for its latest needs-you or finished state. |
 | Pane | Host and host session ID, on one device | Comes only from the environment of this device's own processes: the hook's or, for Codex in its shared server, that of [the one Codex process in the session's folder](agent-integration.md#the-pane-of-a-codex-session), and is then marked as inferred. Never syncs, and never part of an event. |
 | Buddy | Stable Buddy ID, shared by the devices that hold its hatch | The [earliest valid hatch](decisions/011-identity-from-the-event-logs.md) in all logs. A later hatch changes nothing, and neither does changing projects. Its name is the one of its latest valid rename, else the one it hatched with. Its species is the one of its first valid change of species, else the one it hatched as. Neither changes anything else. Never stored apart from the logs. |
-| Progression | The event logs a device holds | XP and level follow from the events alone, under a numbered [rule set](progression.md). Never stored, never an event, and never a permission. |
+| Progression | The event logs a device holds | XP and level follow from the events alone, under a numbered [rule set](progression.md). Never stored, never an event, and never a permission. Level 10 only allows [another look](#another-species). |
 | Journal | The event logs a device holds, and the days of the device that shows it | Counts follow from the events alone. Never stored, never an event. |
 | Species | Stable catalog key | Appearance and animations never grant permissions. |
 
@@ -53,7 +53,7 @@ It has one of six species. Five stand for the five elements: glint for metal, sp
 - Without a species, it prints which one the Buddy is and whether it can still change. `buddy status` has a line about that only while it can.
 - **Every view follows,** also those that are open, after its next look at the logs, unless it draws something else than the species of the Buddy.
 - **If two devices each change it before they sync,** the [first change counts](decisions/011-identity-from-the-event-logs.md#later-changes) on both, and the other one for nothing. The level is only checked by the command and never by a reader.
-- If there is no Buddy, or part of the logs cannot be read, it fails like `buddy rename`. Afterwards it reads the logs again, and says so if another change counts instead.
+- If there is no Buddy, or part of the logs cannot be read, it fails like `buddy rename`. It also fails if this device's log [has lost events](sync.md#a-log-that-lost-something) that the sync repository still holds, because the change may be one of them. If an older hatch arrives during the question, the answer was not meant for that Buddy, and nothing is changed. Afterwards it reads the logs again, and says so if another change counts instead.
 
 `buddy status` prints who it is and writes nothing either. It names every log it [cannot read](#what-cannot-be-read), answers from the rest, and then ends with exit code 1. Without a Buddy, it says how to hatch one, or how to get back what this device's log has lost. If the sync repository holds [another version of this device's log](sync.md#a-copy-that-is-not-what-this-device-sent), it says so, also with a Buddy. For 30 days, it names each other device whose [log was rewritten](sync.md#a-log-that-was-rewritten). `buddy status --json` writes one JSON object to stdout:
 
