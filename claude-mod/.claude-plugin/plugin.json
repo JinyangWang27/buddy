@@ -12,7 +12,7 @@
     "species": {
       "type": "string",
       "title": "Species",
-      "description": "Which species to show in Claude Code only. 'hatched' leaves it to `buddy look`, which every view follows. Without that, it is your only own pet, else the species you hatched. Any other one also takes the place of a pet that is not named below.",
+      "description": "Which species to show in Claude Code only. 'hatched' leaves it to `buddy look`, which every view follows. Without that, it is your only own pet, else the species of your Buddy. Any other one also takes the place of a pet that is not named below.",
       "default": "hatched",
       "options": ["hatched", "glint", "sprout", "ripple", "ember", "pebble", "dragon"]
     },

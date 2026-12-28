@@ -81,10 +81,10 @@ fn describe(look: Option<&DeviceLook>) -> String {
     let what = match look {
         Some(DeviceLook::Pet { id }) => format!("your own pet {id}"),
         Some(DeviceLook::Species { species }) => format!("the {}", species.key()),
-        Some(DeviceLook::Hatched) => "the species it hatched as".into(),
+        Some(DeviceLook::Hatched) => "its own species".into(),
         None => {
             return "No look is chosen on this device. Buddy looks like your own pet if there is exactly one, \
-                    else like the species it hatched as."
+                    else like its own species."
                 .into();
         }
     };

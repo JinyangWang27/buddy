@@ -459,7 +459,7 @@ Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 
-Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and a [pet of your own](agent-integration.md#your-own-pet), the frames show the species of the hatched Buddy. A hatch that arrives while the stream runs, as with a [sync](sync.md#syncing-by-itself), changes the name and the frames at the next look at the logs, within about 0.4 seconds. A rename changes the name in the same way, and with it the band and the title of an open pane. The mod checks the name again: it removes control characters and those that turn the direction of text, and keeps at most 32 characters.
+Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and a [pet of your own](agent-integration.md#your-own-pet), the frames show the species of the hatched Buddy. A hatch that arrives while the stream runs, as with a [sync](sync.md#syncing-by-itself), changes the name and the frames at the next look at the logs, within about 0.4 seconds. A rename changes the name in the same way, and with it the band and the title of an open pane. A [change of species](domain-model.md#another-species) changes the frames. The mod checks the name again: it removes control characters and those that turn the direction of text, and keeps at most 32 characters.
 
 #### A look that changes
 

@@ -677,6 +677,23 @@ fn a_rename_changes_the_name_in_a_running_stream() {
 }
 
 #[test]
+fn another_species_changes_the_frames_in_a_running_stream() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    hatch(home, "other", 5, "Momo", "ember");
+    let stream = Stream::start(home, &[]);
+    assert_eq!(species_in(&stream.next()), "ember");
+    let change = json!({
+        "v": 1, "id": "change", "device": "desk", "device_label": "desk", "at": 6, "host": "",
+        "session": "", "project": "", "kind": "transformed",
+        "buddy": "00000000-0000-4000-8000-00000000000b", "species": "pebble",
+    });
+    fs::write(home.join("events/desk.jsonl"), format!("{change}\n")).unwrap();
+    let is_new = |m: &Value| m["type"] == "frame" && species_in(m) == "pebble";
+    stream.wait_for("the new species", is_new);
+}
+
+#[test]
 fn a_pet_of_the_users_own_stays_and_takes_the_name() {
     let home = tempdir().unwrap();
     let home = home.path();

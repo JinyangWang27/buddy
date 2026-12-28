@@ -90,7 +90,7 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 | 10 | 4500 |
 | 20 | 19000 |
 
-Access to skills and system permissions remains independent of level.
+**Level 10 lets the Buddy [change its species](domain-model.md#another-species),** once. That is only a look, and all that a level allows. Access to skills and system permissions remains independent of it.
 
 ## Where it shows
 
@@ -169,7 +169,7 @@ The command writes no files and starts no sync. Without any logs, it is level 1 
 
 It guards against two things: XP that is farmed without real work, and logs that were edited by hand. It does not make XP comparable between people. That would take a server, and Buddy has none.
 
-**It detects, and it cannot prevent.** The owner of a device can write whatever they like into its log, or run `buddy hook claude` with a made-up payload. Such an event looks like any other. Level still [gates nothing](#level), so all of this is about a number the user can trust.
+**It detects, and it cannot prevent.** The owner of a device can write whatever they like into its log, or run `buddy hook claude` with a made-up payload. Such an event looks like any other. Level still [gates nothing but one change of the look](#level), so all of this is about a number the user can trust.
 
 ### What the logs can tell
 

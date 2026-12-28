@@ -39,7 +39,7 @@ A sixth species was different, see [below](#later-changes).
 - A device that hatched its own Buddy before its first sync can see it replaced by an earlier one.
 - Whoever can write to the logs can replace the Buddy with an earlier hatch. They can already [open any bottle](../sync.md#open-questions).
 - Compacting logs one day must keep the hatch that counts. Deleting its log takes the Buddy away.
-- Compacting must also keep the rename that counts.
+- Compacting must also keep the rename and the change of species that count.
 
 ## Later changes
 
@@ -58,3 +58,16 @@ A sixth species was different, see [below](#later-changes).
 - **The new event is never older than the name it replaces.** Its time is that of the clock, or a millisecond after the rename that counts so far if that is later. Otherwise a device whose clock runs ahead could give a name that no other device can change until that time has come. So the `at` of a rename can lie ahead of the clock that wrote it. Nothing else uses it.
 - **Two devices that do not know of each other's rename** can still have clocks that differ. Then the one whose clock is ahead wins, also if it was renamed first.
 - **Versions that do not know it** skip the line and go on showing the name before. Tried with a build of the version before: with a rename in the logs, `status`, `level`, `watch`, `frames`, `open` and `hatch` work as without it.
+
+**Another species.** Until then, the species was final. `buddy species` adds an event of the kind `transformed` with the Buddy ID and the new species. The hatch stays as it is. A Buddy can change its species only once in its life, and from level 10 on. The user picks the new one, and what it hatched as costs nothing.
+
+- **The first one counts and not the latest,** by its time, and by the lower event ID if two times are equal. That is the opposite of a rename, because a second change is not allowed. So the rule "only once" holds in the logs themselves: whoever reads them counts one change and needs no number of those that were made. Two devices that each use the change before they sync agree after it, on the earlier one. The later one stays in its log and counts for nothing.
+- **Only the command checks the level, and no reader does.** The level follows from the logs that a device holds, and another device's may arrive late. The rules for XP can change with a version too. If readers asked for level 10, two devices could show different species for the same Buddy, and a Buddy could fall back to its first species after an update. The cost: whoever writes to the logs by hand can change the species earlier. They can [earn any level](../progression.md#rule-set-2) that way as well.
+- **So a level that is too low on one device can be a sync that is missing.** The command says which level it sees.
+- **It belongs to one Buddy ID,** like a rename. If that Buddy loses to an earlier hatch, its change is lost with it, and the other one still has its own.
+- **Checked when read,** by the same rules as the species in a hatch. An invalid change counts for nothing and uses nothing up. One to a species that only a newer version knows counts, or devices would disagree.
+- **The command asks first,** because nothing can take the change back. It holds no lock during the question, and looks at the logs again after the answer. If another Buddy counts by then, nothing is changed.
+- **It refuses while this device's log lacks events** that the sync repository holds, as `buddy hatch` does. The first change may be one of them, and would count again once it is back. A rename needs no such check, because there the latest counts.
+- **Versions that do not know it** skip the line and go on showing the species before. They still agree on who the Buddy is, which a dragon that hatches does not achieve with versions before it. Tried with a build of version 0.2.0: with a change to a dragon in the logs, `status`, `level`, `watch`, `frames`, `open`, `hatch` and `rename` work as without it.
+- **One change for every five levels** was considered. Then the latest change would have to count, like a rename, and devices could use more changes than were earned.
+- **A second hatch** would have given another ID, and the name would have been lost. **`buddy look`** stays what it is: free, and for one device.

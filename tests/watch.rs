@@ -181,6 +181,13 @@ fn the_view_draws_the_hatched_species_unless_another_was_asked_for() {
             // One that arrives while the view is open, as with a sync.
             hatch(home, "Momo", "ember");
             assert!(wait_for(&output, EMBER), "never changed");
+            let change = json!({
+                "v": 1, "id": "change", "device": "desk", "device_label": "desk", "at": 2,
+                "host": "", "session": "", "project": "", "kind": "transformed", "buddy": OWN,
+                "species": "pebble",
+            });
+            fs::write(home.join("events/desk.jsonl"), format!("{change}\n")).unwrap();
+            assert!(wait_for(&output, PEBBLE), "never became another species");
         }
         master.write_all(b"q").unwrap();
         assert!(wait(&mut child).success());

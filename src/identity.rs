@@ -6,7 +6,7 @@ use crate::events::{Event, Kind, Logs, clean, in_order};
 use crate::names::{is_canonical_id, parse_name};
 use crate::species::Species;
 
-/// The Buddy, the event it hatched with and the one that gave it its name since.
+/// The Buddy, the event it hatched with and those that gave it its name and its species since.
 #[derive(Debug, PartialEq)]
 pub struct Buddy<'a> {
     pub id: &'a str,
@@ -17,20 +17,25 @@ pub struct Buddy<'a> {
     pub hatched: &'a Event,
     /// `None` if it still has the name it hatched with.
     pub renamed: Option<&'a Event>,
+    /// `None` if it still is the species it hatched as.
+    pub transformed: Option<&'a Event>,
 }
 
 impl<'a> Buddy<'a> {
     /// The earliest valid hatch in all logs. The event ID decides between equal times, so that the order in
     /// which logs are read never does. Later ones count for nothing. Its name is that of its latest valid
-    /// rename, and here too the event ID decides between equal times.
+    /// rename. Its species can change only once, so the earliest valid event that does it counts.
     pub fn find(logs: &'a Logs) -> Option<Self> {
         let mut buddy = in_order(logs)
             .filter_map(Self::from_event)
-            .min_by_key(|buddy| (buddy.hatched.at, buddy.hatched.id.as_str()))?;
-        let renames = in_order(logs).filter_map(|event| Some((event, new_name(event, buddy.id)?)));
-        if let Some((event, name)) = renames.max_by_key(|(event, _)| (event.at, event.id.as_str()))
-        {
+            .min_by_key(|buddy| time(buddy.hatched))?;
+        let names = changes(logs, |kind| new_name(kind, buddy.id));
+        if let Some((event, name)) = names.max_by_key(|(event, _)| time(event)) {
             (buddy.name, buddy.renamed) = (name, Some(event));
+        }
+        let species = changes(logs, |kind| new_species(kind, buddy.id));
+        if let Some((event, species)) = species.min_by_key(|(event, _)| time(event)) {
+            (buddy.species, buddy.transformed) = (species, Some(event));
         }
         Some(buddy)
     }
@@ -61,14 +66,39 @@ impl<'a> Buddy<'a> {
             species,
             hatched: event,
             renamed: None,
+            transformed: None,
         })
     }
 }
 
+/// The events that change something about the Buddy, each with what it changes it to. `change` picks out the valid
+/// ones.
+fn changes<'a>(
+    logs: &'a Logs,
+    change: impl Fn(&'a Kind) -> Option<&'a str>,
+) -> impl Iterator<Item = (&'a Event, &'a str)> {
+    in_order(logs).filter_map(move |event| Some((event, change(&event.kind)?)))
+}
+
+/// The event ID decides between equal times.
+fn time(event: &Event) -> (u64, &str) {
+    (event.at, &event.id)
+}
+
 /// The name an event gives to this Buddy, if it is a valid rename. It may come from another device too.
-fn new_name<'a>(event: &'a Event, id: &str) -> Option<&'a str> {
-    match &event.kind {
+fn new_name<'a>(kind: &'a Kind, id: &str) -> Option<&'a str> {
+    match kind {
         Kind::Renamed { buddy, name } if buddy == id && is_name(name) => Some(name),
+        _ => None,
+    }
+}
+
+/// The species an event turns this Buddy into, by the same rules. It can be one that only a newer version knows.
+fn new_species<'a>(kind: &'a Kind, id: &str) -> Option<&'a str> {
+    match kind {
+        Kind::Transformed { buddy, species } if buddy == id && is_species_key(species) => {
+            Some(species)
+        }
         _ => None,
     }
 }
@@ -188,6 +218,63 @@ mod tests {
         assert_eq!(name(&logs).as_deref(), Some("Born"));
         // Without any hatch it makes no Buddy.
         assert_eq!(name(&[("a", vec![rename("a", "1", 5, BUDDY, "x")])]), None);
+    }
+
+    fn transform(device: &str, id: &str, at: u64, buddy: &str, species: &str) -> Event {
+        Event {
+            kind: Kind::Transformed {
+                buddy: buddy.into(),
+                species: species.into(),
+            },
+            ..hatch(device, id, at, "")
+        }
+    }
+
+    #[test]
+    fn the_first_change_of_species_counts_wherever_its_log_sorts() {
+        for (one, other) in [("a", "b"), ("b", "a")] {
+            let born = hatch(one, "0", 5, "Born");
+            let became = |first: Event, second: Event| {
+                let logs = [(one, vec![born.clone(), first]), (other, vec![second])];
+                let logs = logs.map(|(name, log)| (name.to_string(), log)).into();
+                let buddy = Buddy::find(&logs).unwrap();
+                assert_eq!((buddy.id, buddy.name), (BUDDY, "Born"));
+                buddy.species.to_string()
+            };
+            let late = transform(one, "1", 8, BUDDY, "dragon");
+            let early = transform(other, "9", 7, BUDDY, "glint");
+            assert_eq!(became(late.clone(), early), "glint");
+            // The lower ID of two at the same time.
+            let same = transform(other, "2", 8, BUDDY, "glint");
+            assert_eq!(became(late.clone(), same), "dragon");
+            // A clock behind that of the hatch takes nothing from it.
+            let before = transform(other, "9", 1, BUDDY, "glint");
+            assert_eq!(became(before.clone(), before), "glint");
+            // One that only a newer version knows counts like any other.
+            let newer = transform(other, "9", 7, BUDDY, "unicorn");
+            assert_eq!(became(late.clone(), newer), "unicorn");
+            // That of another Buddy and one that breaks a rule do not.
+            let theirs = transform(other, "9", 7, "x", "glint");
+            assert_eq!(became(late.clone(), theirs), "dragon");
+            for species in ["", "Glint", "a b", "a\x1b[2Jb", &"x".repeat(33)] {
+                let bad = transform(other, "9", 7, BUDDY, species);
+                assert_eq!(became(late.clone(), bad), "dragon", "{species:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_name_and_a_species_do_not_wait_for_each_other() {
+        let log = vec![
+            hatch("a", "1", 5, "Born"),
+            transform("a", "2", 9, BUDDY, "dragon"),
+            rename("a", "3", 7, BUDDY, "Late"),
+        ];
+        let logs = Logs::from([("a".into(), log)]);
+        let buddy = Buddy::find(&logs).unwrap();
+        assert_eq!((buddy.name, buddy.species), ("Late", "dragon"));
+        let (renamed, transformed) = (buddy.renamed.unwrap(), buddy.transformed.unwrap());
+        assert_eq!((renamed.at, transformed.at), (7, 9));
     }
 
     #[test]

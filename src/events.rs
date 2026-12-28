@@ -64,14 +64,19 @@ pub enum Kind {
         buddy: String,
         name: String,
     },
+    /// The Buddy with this ID became another species. Otherwise like `Hatched`.
+    Transformed {
+        buddy: String,
+        species: String,
+    },
 }
 
 impl Kind {
     /// Whether it says what a session does.
     pub fn is_of_session(&self) -> bool {
-        !matches!(
+        matches!(
             self,
-            Self::Opened { .. } | Self::Hatched { .. } | Self::Renamed { .. }
+            Self::Working | Self::NeedsYou | Self::Finished | Self::Ended
         )
     }
 }
@@ -798,6 +803,16 @@ mod tests {
                 Kind::Renamed {
                     buddy: "b".into(),
                     name: "Momo".into(),
+                },
+            ),
+            event(
+                "a",
+                "",
+                "4",
+                NOW,
+                Kind::Transformed {
+                    buddy: "b".into(),
+                    species: "dragon".into(),
                 },
             ),
         ] {

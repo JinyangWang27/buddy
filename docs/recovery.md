@@ -67,7 +67,7 @@ buddy status: incomplete, cannot read the event log "….jsonl": Permission deni
 buddy status: incomplete, cannot read all of the event log "….jsonl": line 7 is damaged
 ```
 
-Its other lines come from what could be read. Do not worry if they name no Buddy. `buddy hatch` and `buddy rename` refuse to do anything until all logs can be read.
+Its other lines come from what could be read. Do not worry if they name no Buddy. `buddy hatch`, `buddy rename` and `buddy species` refuse to do anything until all logs can be read.
 
 **A file that cannot be opened** needs your permission to read it. Give yourself access again, and everything is back. If it is the log of another device, the next sync does that by replacing it.
 
@@ -106,7 +106,7 @@ If more differs than missing events, the command shows that and [asks first](syn
 
 **If the whole data directory came from an older backup**, the message is another one: the copy `is not the one that was sent from here last`. That is right, because this directory does not know what was sent after the backup. `buddy sync restore` is the way here too, and asks first. If no backup was involved, [look at the causes](sync.md#a-copy-that-is-not-what-this-device-sent) first.
 
-**Do not hatch another Buddy meanwhile.** If yours was in the lost log, `buddy status` says so, and `buddy hatch` and `buddy rename` refuse:
+**Do not hatch another Buddy meanwhile.** If yours was in the lost log, `buddy status` says so, and `buddy hatch`, `buddy rename` and `buddy species` refuse:
 
 ```text
 No Buddy here, but this device's log lacks events that the sync repository holds, and your Buddy may be among them. Take them back with `buddy sync restore`.
@@ -180,7 +180,7 @@ A command that finds another one at work waits for up to five seconds. Then it c
 
 | It says | What runs |
 | --- | --- |
-| ``another `buddy hatch` or `buddy rename` is running`` | One of them, in another terminal |
+| ``another `buddy hatch`, `buddy rename` or `buddy species` is running`` | One of them, in another terminal |
 | ``another `buddy sync` is running`` | A sync, which may have started by itself |
 | ``another `buddy strip` or a hook that opens a strip is running`` | One of them |
 | ``events are being added to this device's log all the time`` | Agents, so often that `buddy sync restore` never got its turn |
@@ -277,7 +277,7 @@ Until all your devices have the same version, they can show different levels. If
 
 ## Start over
 
-A Buddy hatches once. [`buddy look`](agent-integration.md#one-look-for-every-view) shows another species on this device. There is no command to change the one it hatched as, to let it go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.
+A Buddy hatches once. It can [become another species](domain-model.md#another-species) a single time, from level 10 on, and [`buddy look`](agent-integration.md#one-look-for-every-view) shows another one on this device at any time. There is no command to undo that change, to let the Buddy go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.
 
 **Before you delete anything**, copy the folders `events/` and `pets/` to a place outside the data directory, unless you are sure that you want to lose them.
 

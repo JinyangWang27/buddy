@@ -409,6 +409,82 @@ fn a_rename_reaches_every_device_and_the_later_one_counts() {
     assert_eq!((name(&a), name(&b)), ("Second".into(), "Second".into()));
 }
 
+impl Device<'_> {
+    /// Adds the turns that make level 10 to the log of this device, with a day for every 90.
+    fn grow(&self) {
+        let id = self.id();
+        let turns = (0..450_u64).flat_map(|i| [("working", i, 0), ("finished", i, 6_000)]);
+        let turns = turns.map(|(kind, i, after)| {
+            let mut event: Value =
+                serde_json::from_str(&line(&id, &format!("{kind}-{i}"))).unwrap();
+            event["kind"] = kind.into();
+            event["session"] = format!("s{}", i / 90).into();
+            event["at"] = (i / 90 * 86_400_000 + i % 90 * 10_000 + after).into();
+            format!("{event}\n")
+        });
+        let log = self.log(&id).unwrap() + &turns.collect::<String>();
+        fs::write(self.log_path(&id), log).unwrap();
+    }
+}
+
+#[test]
+fn a_change_of_species_reaches_every_device_and_the_first_one_counts() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    let species = |device: &Device| -> Value {
+        let answer: Value = serde_json::from_str(&device.ok(&["status", "--json"])).unwrap();
+        answer["buddy"]["species"].clone()
+    };
+    a.ok(&["hatch", "Momo"]);
+    a.grow();
+    a.set_up();
+    b.set_up();
+    // On two devices before the next sync.
+    a.ok(&["species", "dragon", "--yes"]);
+    thread::sleep(Duration::from_millis(5));
+    b.ok(&["species", "ember", "--yes"]);
+    assert_eq!(
+        (species(&a), species(&b)),
+        ("dragon".into(), "ember".into())
+    );
+    for device in [&a, &b, &a] {
+        device.ok(&["sync"]);
+    }
+    assert_eq!(
+        (species(&a), species(&b)),
+        ("dragon".into(), "dragon".into())
+    );
+}
+
+/// The first change would count again once it is back, and a second one for nothing.
+#[test]
+fn a_change_of_species_that_got_lost_here_is_not_made_again() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ok(&["hatch", "Momo"]);
+    a.grow();
+    let before = a.log(&a.id()).unwrap();
+    a.set_up();
+    a.ok(&["species", "dragon", "--yes"]);
+    a.settle();
+    a.ok(&["sync"]);
+    // The log comes back from an older backup.
+    fs::write(a.log_path(&a.id()), &before).unwrap();
+    a.held_back();
+    let why = "may have changed its species already: the repository holds 1 event of this device that its log \
+               here lacks. Take it back with `buddy sync restore`";
+    let output = a.run(&["species", "ember", "--yes"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(errors, format!("buddy species: your Buddy {why}\n"));
+    assert_eq!(a.ok(&["species"]), format!("Momo the sprout\nIt {why}\n"));
+    assert!(!a.ok(&["status"]).contains("It can change"));
+    assert_eq!(a.log(&a.id()).unwrap(), before);
+    a.ok(&["sync", "restore"]);
+    assert!(a.ok(&["status"]).starts_with("Momo the dragon\n"));
+}
+
 #[test]
 fn a_hatch_and_a_rename_are_sent_by_themselves() {
     let world = World::new();
@@ -3396,8 +3472,8 @@ fn a_copy_that_somebody_changed_is_not_taken_for_a_loss() {
             "{status}"
         );
         assert_eq!(status.matches("Possible causes").count(), 1);
-        for command in ["hatch", "rename"] {
-            let output = a.run(&[command, "Kiki"]);
+        for (command, what) in [("hatch", "Kiki"), ("rename", "Kiki"), ("species", "ember")] {
+            let output = a.run(&[command, what]);
             assert_eq!(output.status.code(), Some(1));
             assert!(output.stdout.is_empty());
             let errors = String::from_utf8(output.stderr).unwrap();
