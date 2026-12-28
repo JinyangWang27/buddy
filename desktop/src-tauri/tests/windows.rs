@@ -891,6 +891,21 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     sessions.goes_to(&mut last, "second");
     sessions.goes_to(&mut last, "busy");
 
+    // The pet and a terminal may both ask at once. Each finds the tab, and neither leaves its mark there.
+    for _ in 0..3 {
+        work::go_there();
+        let after = last.as_deref().unwrap();
+        thread::scope(|scope| {
+            let jump = || sessions.run(&["open", "--raise", "--after", after]);
+            for jump in [scope.spawn(jump), scope.spawn(jump)] {
+                let answer = jump.join().unwrap();
+                assert!(answer.contains("· far"), "{answer}");
+                assert!(answer.contains("\"jump\":\"done\""), "{answer}");
+            }
+        });
+        until("two jumps at once leave a mark", || !shows_a_mark());
+    }
+
     let shown = consoles.shown();
     assert!(shown.is_empty(), "{shown:?}");
 

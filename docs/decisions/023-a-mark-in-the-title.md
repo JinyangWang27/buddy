@@ -14,7 +14,7 @@ A click on the pet should go to the tab of the session. Windows Terminal sets `W
 
 ## What it costs
 
-- For that moment, Buddy changes something that belongs to the agent. If it is killed in between, the title keeps characters that nobody sees until the agent sets the next one. A screen reader may say the title once more. If no program has given the tab a title yet, it shows that of its profile, and then the title of the console, usually a path, until the next one comes.
+- For that moment, Buddy changes something that belongs to the agent. If it is killed in between, the title keeps characters that nobody sees until the agent sets the next one or the next jump takes them away. Two jumps to the same console at once would put back each other's marks, so the second waits for the first. A title that the agent sets in the very instant in which Buddy sets one is lost, because Windows cannot change a title only if it is still the same. A screen reader may say the title once more. If no program has given the tab a title yet, it shows that of its profile, and then the title of the console, usually a path, until the next one comes.
 - The CLI depends on the crate `windows`, on Windows only. The interface for screen readers is one of COM, and `windows-sys` has none of these.
 - A hook joins the consoles of its parents, and has to leave its own for that. So the other commands leave it to a process of their own.
 
