@@ -152,7 +152,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 
 ## To try on a Mac
 
-A first trial with Rex is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 worked. The rest is still to be tried.
+What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 with Rex, a drag, the menu, and `buddy desktop off` and `on`, all before the pet got its motions and the rest of its menu. Everything else is still to be tried.
 
 1. In Chrome, with Rex behind it and Remote Control on: a session that starts to wait makes the pet wave within about half a second. A click brings Rex to the front with the right session, and the bottle is gone in `buddy watch` and in the mod.
 2. The same in cmux with Automation mode on and off, and in tmux inside Rex.
@@ -167,15 +167,17 @@ A first trial with Rex is [on record](../docs/tried-live.md#the-pet-on-the-deskt
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 12. `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
+14. How much the pet takes with every session idle, and while it moves.
 
 ## To try on Linux
 
-In Hyprland on a real machine, since so far it only ran in a virtual one without a graphics card:
+In Hyprland on a real computer. So far, the pet [showed there](../docs/tried-live.md#the-pet-on-the-desktop) without a window around it, and a click brought Ghostty back in an earlier build:
 
-1. Whether a drag follows the cursor closely, also from one monitor to another with a different scale.
-2. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.
-3. Whether your bar shows the icon, and whether its menu works there.
-4. Suspend and resume, and closing the lid with a second monitor.
+1. A click, the bubble and the menu, and whether the keyboard stays in the window you type in.
+2. Whether a drag follows the cursor closely, also from one monitor to another with a different scale.
+3. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.
+4. Whether your bar shows the icon, and whether its menu works there.
+5. Suspend and resume, and closing the lid with a second monitor.
 
 Results go into [Tried live](../docs/tried-live.md).
 
