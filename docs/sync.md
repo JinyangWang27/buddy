@@ -369,7 +369,7 @@ Hosts such as GitHub make the first branch that arrives in an empty repository t
 
 **A repository that has a branch already stays as it is**, and you need do nothing. The branch of a device may be the default one there, but [`buddy sync keep`](#keep-the-log-of-this-device) replaces it without deleting it. If you want another default branch, [make one by hand](#if-the-branch-may-not-be-deleted), with steps 1 and 2.
 
-This relies on hosts choosing the first branch that arrives, or `main`. Tests imitate such a host with a hook in a local repository. It was not tried with a new repository on a real host.
+This relies on hosts choosing the first branch that arrives, or `main`. Tests imitate such a host with a hook in a local repository. A new repository on GitHub [took the logs](tried-live.md#sync), but nobody noted which branch became the default one there.
 
 ## Planned transports
 

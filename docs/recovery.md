@@ -250,15 +250,25 @@ Your shell or the hooks may start another `buddy` than you think.
 
 ## Update
 
+**The program**, in the way you installed it. `which buddy` says where it is:
+
+| Installed with | Usually at | Update |
+| --- | --- | --- |
+| npx | `~/.local/bin/buddy` | `npx buddy-pet@latest` |
+| Homebrew | `/opt/homebrew/bin/buddy`, on an Intel Mac `/usr/local/bin/buddy` as a link, on Linux `/home/linuxbrew/.linuxbrew/bin/buddy` | `brew upgrade buddy` |
+| cargo | `~/.cargo/bin/buddy` | `cargo install buddy-cli`. If you used `--git` or `--path`, the same again. |
+| [By hand](../README.md#1-install-the-program) | `/usr/local/bin/buddy`, which is no link | The same commands again, with the new version |
+
+**[The mod](agent-integration.md#update-the-mod)** in Claude Code:
+
 ```sh
-cargo install buddy-cli
 claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-With Homebrew, the first line is `brew upgrade buddy` instead, and with npx it is `npx buddy-pet@latest`. If you installed with `--git` or `--path`, or [by hand](../README.md#install), update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
+Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
 
-[The desktop pet](../desktop/README.md#install) needs an update of its own: `npx buddy-pet@latest`, whichever way it was installed, or [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
+**[The desktop pet](../desktop/README.md#install)** needs an update of its own: `npx buddy-pet@latest`, whichever way it was installed, or [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
 
 ## Two installs
 

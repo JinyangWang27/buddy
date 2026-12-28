@@ -100,7 +100,7 @@ Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. T
 - **Windows** says "Windows protected your PC". `More info` and then `Run anyway` start it.
 - **Smart App Control**, which some PCs with Windows 11 have on, refuses the pet however it was downloaded, and [has no exception for one app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
 
-[CI](../.github/workflows/desktop-archives.yml) runs these commands with archives that it just built: on macOS with Apple silicon and Intel, in a bare Arch Linux and Ubuntu, and on Windows Server. It does not download with a browser, and no person has tried these installs yet.
+[CI](../.github/workflows/desktop-archives.yml) runs these commands with archives that it just built: on macOS with Apple silicon and Intel, in a bare Arch Linux and Ubuntu, and on Windows Server. It does not download with a browser. `npx buddy-pet@latest` was also run on a Linux server, and nobody has reported any of these installs from a computer of their own [yet](../docs/tried-live.md#install).
 
 ### Remove it
 
@@ -228,7 +228,7 @@ The pet is the same, and what is said above holds, with these differences:
 - **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.
 - The pet needs Microsoft's WebView2, which is part of Windows 11 and of a current Windows 10.
 
-What Buddy itself can do on Windows is in [the architecture](../docs/architecture.md#windows). Its hooks for Claude Code need Git for Windows, and Codex cannot be connected yet.
+What Buddy itself can do on Windows is in [the architecture](../docs/architecture.md#windows). Its hooks for Claude Code need Git for Windows, and Codex and Copilot CLI cannot be connected yet.
 
 ### Build it, or try the build of the workflow
 

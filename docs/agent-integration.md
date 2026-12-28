@@ -116,6 +116,8 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started.
 - Which windows have a strip, whether strips are on, and whether the desktop pet is off
+- What [`buddy look`](#one-look-for-every-view) chose
+- With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
 - The device's ID and name, and the pets you put there
@@ -197,7 +199,7 @@ cmux can also ask for a password. Its command takes it from `CMUX_SOCKET_PASSWOR
 
 ## The strip
 
-**The strip is deprecated.** It works as described here, but gets no new features and will be removed in a later version. The [desktop pet](../desktop/README.md) will take its place: it shows the sessions of Claude Code and Codex alike, whatever terminal they run in. From 0.3.0 on, you can [download it](../desktop/README.md#install) for macOS, for Hyprland on Linux, and on trial for Windows.
+**The strip is deprecated.** It works as described here, but gets no new features and will be removed in a later version. The [desktop pet](../desktop/README.md) will take its place: it shows the sessions of all agents alike, whatever terminal they run in. From 0.3.0 on, you can [download it](../desktop/README.md#install) for macOS, for Hyprland on Linux, and on trial for Windows.
 
 `buddy watch` can open by itself in a small pane below an agent session, for agents that cannot draw a pet themselves, such as Codex. This works in Rex and in cmux. What a window is in Rex is a workspace in cmux: the panes one sees together. [Decision 009](decisions/009-strip-beside-sessions.md) explains the design.
 
@@ -207,9 +209,9 @@ cmux can also ask for a password. Its command takes it from `CMUX_SOCKET_PASSWOR
 | `buddy strip off` | Opens none. Those that are open close within seconds. |
 | `buddy strip` or `buddy strip status` | Prints whether strips are on |
 
-It is off until you turn it on. The hooks have to be in place, for [Claude Code](#set-it-up) or [Codex](#add-the-codex-hooks). Sessions of both open a strip, also if the mod already shows the pet inside Claude Code.
+It is off until you turn it on. The hooks of the agent have to be in place, for [Claude Code](#set-it-up), [Codex](#add-the-codex-hooks) or [Copilot CLI](#connect-copilot-cli). Sessions of each open a strip, also if the mod already shows the pet inside Claude Code.
 
-**It opens** when a hook records an event of a session in a Rex pane or a cmux surface, unless the event is the end of the session. Each window or workspace gets at most one, below the session that came first. It asks for 8 rows, but takes at most 40 percent of the pane. In cmux, it opens with half of the pane and [shrinks](integration-reference.md#the-height-in-cmux) once it runs and is on screen. The focus stays where it is. The strip shows [your own pet](#your-own-pet) if there is exactly one, else the species of the hatched Buddy. It has no option to choose. Sessions that work are [boats at sea](architecture.md#boats), those of Codex too. In the strip, the keys work as in any `buddy watch`, and it goes to another pane only when you press Enter in it.
+**It opens** when a hook records an event of a session in a Rex pane or a cmux surface, unless the event is the end of the session. Each window or workspace gets at most one, below the session that came first. It asks for 8 rows, but takes at most 40 percent of the pane. In cmux, it opens with half of the pane and [shrinks](integration-reference.md#the-height-in-cmux) once it runs and is on screen. The focus stays where it is. The strip shows what [`buddy look`](#one-look-for-every-view) chose, else [your own pet](#your-own-pet) if there is exactly one, else the species of the hatched Buddy. It has no option of its own. Sessions that work are [boats at sea](architecture.md#boats), those of Codex too. In the strip, the keys work as in any `buddy watch`, and it goes to another pane only when you press Enter in it.
 
 **It closes** by itself about ten seconds after the last session in its window ended, its pane closed or moved away, or it recorded nothing for 12 hours. The strip looks every three seconds. If the terminal does not answer, the strip stays. It also stays while it cannot write down that it is leaving, for a minute at most.
 
@@ -388,7 +390,7 @@ buddy run unit-tests
 
 ## Inside Claude Code
 
-A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [Claude Code](integration-reference.md#claude-code-hook) and [Codex](integration-reference.md#codex-hook) recorded, so without the hook entries the pet never waves.
+A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [Claude Code](integration-reference.md#claude-code-hook), [Codex](integration-reference.md#codex-hook) and [Copilot CLI](integration-reference.md#copilot-cli-hook) recorded, so without the hook entries the pet never waves.
 
 Install the binary first, then the mod, at the prompt of a terminal session:
 
@@ -489,7 +491,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 
 #### The files of a pet
 
-Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
+Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder, as in `{ "spritesheetPath": "spritesheet.png" }`. Whoever makes the folder by hand runs `buddy look --pet ID` afterwards. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
 
 It waits, naps, reviews, runs or idles with your sessions. The reference tells [which row of the sheet shows when](integration-reference.md#rows-of-a-sprite-sheet).
 
@@ -504,7 +506,8 @@ A pet of your own is a real image there if the terminal says that it can show im
 | --- | --- |
 | Ghostty, kitty, Konsole | An image, [as tried](tried-live.md#a-pet-of-your-own-in-buddy-watch) |
 | iTerm2 3.6 | Should be an image, by its source. Nobody has tried it. |
-| Rex, cmux | An image if they answer as Ghostty does, whose code they are said to use. Nobody has tried it. |
+| cmux on macOS | An image, [as tried](tried-live.md#a-pet-of-your-own-in-buddy-watch) |
+| Rex | An image if it answers as Ghostty does, whose code it is said to use. Nobody has tried it. |
 | tmux and screen, whatever they run in | Blocks |
 | Terminal.app, Windows Terminal | Blocks |
 

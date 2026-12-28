@@ -56,7 +56,7 @@ There is no other secret than the token that GitHub gives each run, and none for
 4. **Try the npm package:** `npx buddy-pet@latest --version` prints the new version, a few minutes after the run.
 5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
 
-**At the first release, 0.2.0 on 2026-12-26,** every job was green the first time, and the eight files were attached with the right sums. The way by hand, below, has not been needed or tried yet.
+**At the first release, 0.2.0 on 2026-12-26,** every job was green the first time, and the eight files were attached with the right sums. The way by hand, below, was first used for 0.3.0 on 2026-12-28, to [publish it to crates.io](029-publishing-from-the-release.md). It built and checked everything, and changed none of the files, because the release had them all.
 
 ## If a release has no archives
 

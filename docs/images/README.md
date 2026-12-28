@@ -7,7 +7,7 @@ cargo build --release
 uv run --no-project docs/images/make.py --buddy target/release/buddy
 ```
 
-It takes about half a minute and needs only Python and the program. It runs on macOS and should on Linux, where nobody has tried it yet. Make the pictures again when the drawing changes, and not more often: each new `demo.gif` adds almost 2 MB to the repository.
+It takes about half a minute and needs only Python and the program. It runs on macOS, and on Linux, where only the still pictures were tried. **It needs a `buddy` up to 0.3.0:** a newer `buddy watch` first asks the terminal whether it can show images, which the script does not understand yet, and the beach comes out black. Make the pictures again when the drawing changes, and not more often: each new `demo.gif` adds almost 2 MB to the repository.
 
 | File | What it shows |
 | --- | --- |

@@ -42,7 +42,7 @@ Homebrew casks and the AUR would take the same archives. Neither is made yet.
 
 ## Consequences
 
-- **The name has to be the owner's before the README names it on `main`.** Otherwise, somebody else could take it and be sent the users of Buddy. A version 0.0.0 [holds it](../../npm/README.md#before-the-first-release) until the first release.
+- **The name has to be the owner's before the README names it on `main`.** Otherwise, somebody else could take it and be sent the users of Buddy. So the owner published a version 0.0.0 first, which installs nothing. The first real one is 0.3.0.
 - Until the run that made a release has published it, `npx buddy-pet@latest` installs the version before.
 - npx may use an old version from its cache if the command has no `@latest`. So every text has it, and a newer `buddy` is never replaced by an older one. The pet is, because it does not say its version.
 - The package knows the agents that `buddy connect` knows. A new agent needs a line there too, and a test fails without it.

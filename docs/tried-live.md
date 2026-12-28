@@ -1,13 +1,13 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.4.0. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
 | What | State |
 | --- | --- |
 | Claude Code, with entries added by hand | Works. The hook recorded the surface and the socket of a session in cmux. |
-| Claude Code, with entries that `buddy connect` wrote | Not tried, and neither is what open sessions do after a change. Entries like these have run in Codex. |
+| Claude Code, with entries that `buddy connect` wrote | Works on [Windows Server](#the-jump), without an account. Not tried on macOS and Linux, and neither is what open sessions do after a change. |
 | Subagents of Claude Code | Not tried |
 | Codex CLI 0.180.0 | After the hooks were trusted, `working`, `finished` and, a minute after `/quit`, `ended` were recorded. The other events have not been seen. |
 | GitHub Copilot CLI 1.0.129, on 2026-12-27 on a Linux server, without an account | Works with the entries that `buddy connect copilot` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Seen: a prompt, an approval, a question, a plan, a failed tool, a subagent that asked for approval, in the foreground and in the background, the end of a turn, `/exit`, `/clear`, and a terminal that was closed. After a refusal and after an interrupted turn, no hook ran. After `buddy disconnect copilot`, nothing was recorded any more. |
@@ -100,24 +100,25 @@ New in 0.2.0.
 
 ## One look for every view
 
-`buddy pet add` was tried by tests alone, with sheets that they draw. Not tried yet: a sheet from ChatGPT, a folder from Codex, and macOS.
+`buddy pet add` worked on macOS on 2026-12-28, with a sheet that was drawn for the test: `buddy watch` then [showed that pet](#a-pet-of-your-own-in-buddy-watch). Not tried yet: a sheet from ChatGPT and a folder from Codex.
 
 [`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
 
 ## A pet of your own in `buddy watch`
 
-As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28 on Linux with X11, on a virtual screen without a graphics card, with a pet drawn for the test and made-up events.
+As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28, with a pet drawn for the test. All but cmux was tried on Linux with X11, on a virtual screen without a graphics card, with made-up events.
 
 | Terminal | State |
 | --- | --- |
 | Ghostty 1.3.0 and kitty 0.48.2 | Works. The pet was sharp on the full beach and in a quiet pane, waved for a session that waited, and stood under the text of a bottle. A new size of the window and of the font moved it to its new place. While the size changed, it was in blocks. After `q` the shell was as before, without an image. In kitty also a nap, whose "z" stood beside the head, and a bottle in front of the pet in a pane of 21 columns. |
 | Konsole of Ubuntu 26.10 | The pet was sharp on the full beach, and gone after `q`. No more was tried. |
+| cmux, on a Mac | Its user reported that the pet is sharp. The version of cmux was not noted, and no more was reported. |
 | tmux 3.4 | Blocks, and the title of the pane stayed. When Buddy was made to ask there, the question became the title. |
-| Not tried | Any terminal on macOS or on a real screen, Rex, cmux, iTerm2, a connection over SSH, and a pet that somebody painted |
+| Not tried | Rex, iTerm2, Ghostty and kitty on macOS, a connection over SSH, and a pet that somebody painted |
 
 ## The pet on the desktop
 
-Built from the repository. Nobody has tried [the downloads](../desktop/README.md#install) of a release or `npx buddy-pet` yet. All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
+Built from the repository, and not from [a download](#install). All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
 
 **On macOS**, on 2026-12-27, with Rex, its Remote Control on and one session that waited for an approval:
 
@@ -157,7 +158,7 @@ Not reported from there: a click on the pet as it is now, the bubble, the menu, 
 
 Two Macs synced by themselves through a private repository on GitHub. An event of one arrived on the other within a minute, without a command on either. How long it takes in general has not been measured.
 
-[`buddy sync setup`](sync.md#set-it-up-with-github) was not tried with a real account yet. Tests use a stand-in for `gh`. That `gh` 2.89 ends with 4 without a login, and names the HTTP status of a failure, was seen with the real program.
+[`buddy sync setup`](sync.md#set-it-up-with-github) worked with a real GitHub account on 2026-12-28. One Mac played both devices, with two data directories: the first run made the private repository, the second one found it, and the Buddy arrived there. Not tried: two computers, a login of `gh` that git cannot use, and the steps without `gh`. Tests use a stand-in for `gh`. That `gh` 2.89 ends with 4 without a login, and names the HTTP status of a failure, was seen with the real program.
 
 ## Install
 
@@ -173,4 +174,13 @@ At the release of 0.2.0, on 2026-12-26:
 | The archives for Intel Macs and for Linux, and Homebrew on Linux | Not tried by hand |
 | A download with a browser, and `cargo binstall` | Not tried |
 
-[CI](decisions/019-archives-for-each-release.md#what-is-checked-before-the-archives-are-added) installs each of the four archives on a fresh machine as the README says, and runs the first steps there. It does the same with the formula, on macOS and Linux.
+At the release of 0.3.0, on 2026-12-28:
+
+| What | State |
+| --- | --- |
+| The release workflow | Attached all twenty files to the release, and their sums are right |
+| `npx buddy-pet@latest`, from npm | Installed 0.3.0 on a Linux server with x86-64, in an empty home. Nobody has reported it from a Mac, from a Windows PC or from a Linux computer with a desktop. |
+| [The desktop pet by hand](../desktop/README.md#without-nodejs), and a download with a browser | Not tried by a person |
+| [Publishing from the workflow](decisions/029-publishing-from-the-release.md), started by hand for this release | crates.io has 0.3.0 from there. npm had 0.3.0 already, published by hand, so that way is still to be seen. |
+
+[CI](decisions/019-archives-for-each-release.md#what-is-checked-before-the-archives-are-added) installs each of the four archives on a fresh machine as the README says, and runs the first steps there. It does the same with the formula, on macOS and Linux, and with the desktop pet and the npm package, on Windows too.

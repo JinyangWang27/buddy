@@ -7,10 +7,10 @@ The tap is the public repository [`JinyangWang27/homebrew-buddy`](https://github
 ## After each release
 
 1. **Wait until the run of "Release" is green.** Then the release has its archives.
-2. **Write the formula.** Run this in a checkout of this repository. The last line writes into a checkout of the tap beside it.
+2. **Write the formula.** Run this in a checkout of this repository, with the version of the release in the first line. The last line writes into a checkout of the tap beside it.
 
    ```sh
-   version=0.2.0
+   version=X.Y.Z
    gh release download "v$version" --repo JinyangWang27/buddy --pattern '*.sha256' --dir "../sums-$version"
    sh packaging/homebrew/formula.sh "$version" "../sums-$version" > ../homebrew-buddy/Formula/buddy.rb
    ```

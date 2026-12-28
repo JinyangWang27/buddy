@@ -21,7 +21,7 @@ You need Node.js 20 or later for this, and not afterwards. It works on macOS 11 
 
    If you have a `buddy` from Homebrew, cargo or elsewhere, that one stays and no second one comes. If it is older than the pet, you are told how to update it. If something else lies in one of these places, nothing is installed and it stays.
 3. **It starts the pet.** On Linux, it first looks whether the libraries that the pet needs are there, and names the command that installs them if not.
-4. **It runs `buddy connect` for each agent that you use.** That shows the hooks it would add to the settings of the agent, and asks before it writes.
+4. **It runs `buddy connect` for each agent that you use.** That shows the hooks it would add to the settings of the agent, and asks before it writes. On Windows, that is only Claude Code, whose hooks need Git for Windows.
 5. **It says what is left to you**: a name and a species for your Buddy, a restart of open sessions, and [`buddy sync setup`](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#set-it-up-with-github) if you have more than one device.
 
 The installer sends nothing anywhere, and this package has no dependencies and no install script. The programs are not signed by a certificate that Apple or Microsoft knows. They start all the same, because a file that was not downloaded by a browser gets no mark. Only Smart App Control, which some PCs with Windows 11 have on, refuses them.
@@ -51,18 +51,6 @@ node --test npm/tests/parts.test.js
 
 `npm/tests/whole.js` installs, updates and removes with the real files. It replaces your own pet, so it runs only in [CI](https://github.com/JinyangWang27/buddy/blob/main/.github/workflows/archives.yml).
 
-### Before the first release
-
-The name `buddy-pet` belongs to whoever publishes it first, and the README of Buddy sends people to it. So the owner takes it before that README is on `main`, with an npm account and a checkout of the repository that has this folder:
-
-```sh
-cd npm
-npm login
-npm publish
-```
-
-That is version 0.0.0. It holds no release, installs nothing and only says so.
-
 ### After each release
 
 The workflow makes the package, with the sums of that release in it, attaches it to the release and [publishes it](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/029-publishing-from-the-release.md). A few minutes after the run of "Release" is green, `npx buddy-pet@latest --version` prints the new version.
@@ -71,10 +59,10 @@ A version on npm can never be replaced, only followed by the next one. So if the
 
 ### By hand
 
-If the workflow cannot publish it, the owner can, with the file of the release:
+If the workflow cannot publish it, the owner can, with the file of the release and its version in the first line. A checkout holds no release, so its version is 0.0.0 and it installs nothing.
 
 ```sh
-version=0.3.0
+version=X.Y.Z
 gh release download "v$version" --repo JinyangWang27/buddy --pattern 'buddy-pet-*'
 shasum -a 256 -c "buddy-pet-$version.tgz.sha256"
 npm login
