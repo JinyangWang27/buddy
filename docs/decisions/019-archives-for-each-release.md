@@ -53,7 +53,7 @@ There is no other secret than the token that GitHub gives each run, and none for
 1. **Look at the release pull request.** In its README and in `desktop/README.md`, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in every block, and nothing else in them may have changed. `desktop/Cargo.toml` and `desktop/Cargo.lock` have it too. Approve the runs that wait there, and wait for them.
 2. **The owner merges it.** The workflow makes the tag and the release, and adds the archives.
 3. **Wait until the run of "Release" is green,** and see that the release has twenty files besides the source: nine archives, the npm package, and their sums. Then [crates.io and npm have it too](027-publishing-from-the-release.md).
-4. **Try the npm package:** `npx buddy-pet@latest --version` prints the new version.
+4. **Try the npm package:** `npx buddy-pet@latest --version` prints the new version, a few minutes after the run.
 5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
 
 **At the first release, 0.2.0 on 2026-12-26,** every job was green the first time, and the eight files were attached with the right sums. The way by hand, below, has not been needed or tried yet.

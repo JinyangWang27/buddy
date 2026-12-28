@@ -9,9 +9,9 @@ After 0.3.0, the owner had to run `cargo publish` and `npm publish` by hand. It 
 **Once a release has all its files, `release.yml` publishes it to crates.io and npm.** So merging the release pull request is the last yes.
 
 - **No token is kept.** Both registries know the repository, the workflow and its environment, and give a run a token that ends soon. Both call this Trusted Publishing.
-- **It publishes what was tried.** npm gets the very file of the release. crates.io gets the package from the tag, which `archives.yml` has built and installed in the same run.
+- **It publishes what was tried.** npm gets the very file of the release. crates.io gets the package from the tag, which `archives.yml` has built and installed before.
 - **A version that is there already is left alone,** and the run stays green. So a run can be repeated, and publishing by hand still works. Only if npm has another package under the version of the release does the run fail, because the sums in that package fit no file.
-- **Only the newest release is published.** The workflow can be run by hand for an older one, and then npm would offer that as the latest.
+- **Only the newest release is published.** The workflow can be run by hand for an older one, and then npm would offer that as the latest. An older one that crates.io lacks goes there by hand, with `cargo publish` from its tag.
 - **The jobs that publish run nothing that was built,** and no code of a dependency. Whatever runs there could publish too.
 
 Each registry is one job after `complete`, and knows nothing of the other. If one fails, the other still publishes. A third would be one more job.
@@ -43,7 +43,7 @@ The owner does this, on three sites. The names have to be exactly these.
 
 ## If something was not published
 
-The run is red, and the release itself is complete. Mend the cause, such as an entry that is missing or that npm has dropped. Then "Re-run failed jobs" on the page of the run, or start it by hand as [decision 019](019-archives-for-each-release.md#if-a-release-has-no-archives) says. Do not take "Re-run all jobs": that finds no new release, publishes nothing and is green.
+The run is red, and the release itself is complete. Mend the cause, such as an entry that is missing or that npm has dropped. Then "Re-run failed jobs" on the page of the run, or start it by hand as [decision 019](019-archives-for-each-release.md#if-a-release-has-no-archives) says. Do not take "Re-run all jobs": that finds no new release, publishes nothing and is green. So is the next push to `main`, which looks only for the files of the release. A registry can take a few minutes to show a new version, so do not repeat a run right after something was published.
 
 By hand it still goes as well: `cargo publish` from the tag, and for npm [these commands](../../npm/README.md#by-hand).
 
@@ -58,6 +58,6 @@ By hand it still goes as well: `cargo publish` from the tag, and for npm [these 
 
 - A version on crates.io or npm can never be replaced. So look at the release pull request [as before](019-archives-for-each-release.md#a-release-step-by-step), and do not merge it on trial.
 - `release.yml` cannot be renamed without a change on both sites.
-- npm shows for each version from which commit and run it came. That record is public, like the repository.
-- None of this can be tried without publishing. The first release after this decision is the first trial.
+- npm shows for each version which run published it, and the commit of that run. That record is public, like the repository.
+- The tokens and the upload cannot be tried without publishing. A version that only one registry lacks is a trial for that one, by a run by hand. Otherwise, the next release is the first trial.
 - One more action of others, that of the Rust project which asks crates.io for the token. It is pinned to a commit.

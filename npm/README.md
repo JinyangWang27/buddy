@@ -65,7 +65,7 @@ That is version 0.0.0. It holds no release, installs nothing and only says so.
 
 ### After each release
 
-The workflow makes the package, with the sums of that release in it, attaches it to the release and [publishes it](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/027-publishing-from-the-release.md). Once the run of "Release" is green, `npx buddy-pet@latest --version` prints the new version.
+The workflow makes the package, with the sums of that release in it, attaches it to the release and [publishes it](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/027-publishing-from-the-release.md). A few minutes after the run of "Release" is green, `npx buddy-pet@latest --version` prints the new version.
 
 A version on npm can never be replaced, only followed by the next one. So if the files of a release are built anew after this, their sums no longer fit, and it takes a new release.
 

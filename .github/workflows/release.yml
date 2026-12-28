@@ -6,8 +6,8 @@ name: Release
 # of them, it is published to crates.io and npm. See docs/decisions/015-release-please.md,
 # 019-archives-for-each-release.md, 025-downloads-of-the-desktop-pet.md and 027-publishing-from-the-release.md.
 #
-# By hand, with the tag of a release, it does all but the release itself, and only what is missing. That is the way
-# back if something is: `gh workflow run release.yml --ref main -f tag=v0.3.0`.
+# By hand, with the tag of a release, it builds the archives again, adds them if some are missing, and publishes the
+# newest release where it is not yet. That is the way back if something is missing: `gh workflow run release.yml --ref main -f tag=v0.3.0`.
 #
 # crates.io and npm know this file by its name. Under another one, they refuse what it publishes.
 
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag of a release that lacks its archives or is not published, such as v0.3.0
+        description: The tag of a release that lacks its archives, or of the newest one if it is not published, such as v0.3.0
         type: string
         required: true
 
@@ -157,7 +157,11 @@ jobs:
           fi
           # The tag for the jobs below. Empty if this run is not for a release, or if a newer one is out already.
           newest=$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)
-          if [ "${TAG}" = "${newest}" ]; then echo "publish=${TAG}" >> "${GITHUB_OUTPUT}"; fi
+          if [ "${TAG}" = "${newest}" ]; then
+            echo "publish=${TAG}" >> "${GITHUB_OUTPUT}"
+          elif [ -n "${TAG}" ]; then
+            echo "::notice::${TAG} is not published, because ${newest} is newer."
+          fi
 
   # One job for each registry. A registry trusts this workflow in the environment `release`, so there is no token to
   # keep. What is published stays for good. So each job looks first whether its registry has the version, and none runs
