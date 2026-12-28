@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.3.0](https://github.com/JinyangWang27/buddy/compare/v0.2.0...v0.3.0) (2026-12-28)
+
+
+### Features
+
+* add the desktop pet for macOS ([#48](https://github.com/JinyangWang27/buddy/issues/48)) ([1b32ec9](https://github.com/JinyangWang27/buddy/commit/1b32ec949c92e684bd1a7a192bdeaf9e64a66515))
+* add the desktop pet to each release ([#67](https://github.com/JinyangWang27/buddy/issues/67)) ([0f83f92](https://github.com/JinyangWang27/buddy/commit/0f83f9226e7d29e554526977b62777df56e6a733))
+* bring the desktop pet to Windows ([14d9f2f](https://github.com/JinyangWang27/buddy/commit/14d9f2fbdc263dfc8b32883d97213b2bcbb55a4a))
+* bring the desktop pet to Windows ([06ab5c6](https://github.com/JinyangWang27/buddy/commit/06ab5c67021ab4ff1b7ea07358dabaf14571de3a))
+* connect GitHub Copilot CLI ([e06191b](https://github.com/JinyangWang27/buddy/commit/e06191ba8c0e1610d500a9b67c2e7e8059b7db7f))
+* connect GitHub Copilot CLI ([2230a79](https://github.com/JinyangWang27/buddy/commit/2230a799285371b1dcc25979edae3761fea529e3))
+* **desktop:** let the pet dangle, jump and stretch ([e06191b](https://github.com/JinyangWang27/buddy/commit/e06191ba8c0e1610d500a9b67c2e7e8059b7db7f))
+* **desktop:** let the pet dangle, jump and stretch ([96a1af9](https://github.com/JinyangWang27/buddy/commit/96a1af943a51f1a78407daab7ca5f4cc9776a19c))
+* find tmux where Homebrew and MacPorts put it ([#45](https://github.com/JinyangWang27/buddy/issues/45)) ([21e911a](https://github.com/JinyangWang27/buddy/commit/21e911a036a8b312b14699fb65ad2b9657e42428))
+* float the desktop pet on Hyprland ([11ca8be](https://github.com/JinyangWang27/buddy/commit/11ca8beea77e43cb079f42d05b0646476fddef84))
+* give the desktop pet a switch of its own ([#49](https://github.com/JinyangWang27/buddy/issues/49)) ([c52522d](https://github.com/JinyangWang27/buddy/commit/c52522d969982a014292d08610f2ca4c15566255))
+* go to a chosen session from the menu of the desktop pet ([e06191b](https://github.com/JinyangWang27/buddy/commit/e06191ba8c0e1610d500a9b67c2e7e8059b7db7f))
+* go to a chosen session from the menu of the desktop pet ([fe609a3](https://github.com/JinyangWang27/buddy/commit/fe609a36d181f635a786ac66b6c9628139abc459))
+* hide the desktop pet for 30 minutes, 1 hour or 2 hours ([e06191b](https://github.com/JinyangWang27/buddy/commit/e06191ba8c0e1610d500a9b67c2e7e8059b7db7f))
+* hide the desktop pet for 30 minutes, 1 hour or 2 hours ([0873c04](https://github.com/JinyangWang27/buddy/commit/0873c04ac79f7c8377a38ea0e37b2474e84e7389))
+* install Buddy and the desktop pet with npx ([#68](https://github.com/JinyangWang27/buddy/issues/68)) ([e201fa4](https://github.com/JinyangWang27/buddy/commit/e201fa4cbde16bc2de1b2a9bf58bd3322858f5f8))
+* jump to a session in Ghostty on Hyprland ([366cddc](https://github.com/JinyangWang27/buddy/commit/366cddc7694cc0d60ea112ace89e30e065d39d5f))
+* jump to a session in Ghostty on Hyprland ([55b8da9](https://github.com/JinyangWang27/buddy/commit/55b8da9b6df8561a3a9fc25efc75216edda18419))
+* jump to a session in Windows Terminal ([9cd0887](https://github.com/JinyangWang27/buddy/commit/9cd08876ff20ffce3dba571d0cda69200b9f98a8))
+* let buddy open bring the terminal's app to the front ([#46](https://github.com/JinyangWang27/buddy/issues/46)) ([f66d856](https://github.com/JinyangWang27/buddy/commit/f66d8569c9aef93e8608d8def61500cac1761489))
+* let the Buddy change its species once, from level 10 on ([#66](https://github.com/JinyangWang27/buddy/issues/66)) ([8fcd2c4](https://github.com/JinyangWang27/buddy/commit/8fcd2c419e682de943c639d374a1a31b8a5ee4dd))
+* name the data directory in buddy status --json ([#47](https://github.com/JinyangWang27/buddy/issues/47)) ([0e81695](https://github.com/JinyangWang27/buddy/commit/0e81695b3ed6d138132c2cf4c9c1e6319ef52a61))
+* one look for every view of a device ([#50](https://github.com/JinyangWang27/buddy/issues/50)) ([bdb5a46](https://github.com/JinyangWang27/buddy/commit/bdb5a461d0144ac459d93810317aa5404dcffa54))
+* run the desktop pet on Hyprland ([f89874d](https://github.com/JinyangWang27/buddy/commit/f89874d4e8e7a748a73792a1bc6252986c57561f))
+* say that the strip is deprecated ([d0c87f0](https://github.com/JinyangWang27/buddy/commit/d0c87f00735485fdf16bc97a7cc66d05b48cb1c9))
+* say that the strip is deprecated ([#52](https://github.com/JinyangWang27/buddy/issues/52)) ([2071820](https://github.com/JinyangWang27/buddy/commit/2071820cff572c05f33dbd86d4a4c80518a0e27d))
+* show the level and the sessions in the menu of the desktop pet, and change the pet there ([e06191b](https://github.com/JinyangWang27/buddy/commit/e06191ba8c0e1610d500a9b67c2e7e8059b7db7f))
+* show the level and the sessions in the menu of the desktop pet, and change the pet there ([c87d974](https://github.com/JinyangWang27/buddy/commit/c87d974701ad41614920148a6ea350ddbfdf56a5))
+* show the limits of Claude Code in the menu of the desktop pet ([e06191b](https://github.com/JinyangWang27/buddy/commit/e06191ba8c0e1610d500a9b67c2e7e8059b7db7f))
+* show the limits of Claude Code in the menu of the desktop pet ([dda2771](https://github.com/JinyangWang27/buddy/commit/dda2771a00b3472e5744a957e19a4e7ce434bc48))
+
+
+### Bug Fixes
+
+* a bell in another window no longer misleads the jump to Ghostty ([09a9529](https://github.com/JinyangWang27/buddy/commit/09a95293aced5b66c22628d86cd924a1a7b344cc))
+* a cancelled jump takes its mark away first ([891b95b](https://github.com/JinyangWang27/buddy/commit/891b95b42504698fa3ed5e10568790dd1ad923cd))
+* a menu or a lost release no longer leaves the desktop pet stuck ([2875f01](https://github.com/JinyangWang27/buddy/commit/2875f0199d2784f2d01a2018917e49eccca12858))
+* count every finished session in the menu of the desktop pet ([#65](https://github.com/JinyangWang27/buddy/issues/65)) ([ad177ed](https://github.com/JinyangWang27/buddy/commit/ad177edb247ba769dea9f815a22c17ef299c25a4))
+* **desktop:** give the jump its room and count only later sessions as news ([5f26226](https://github.com/JinyangWang27/buddy/commit/5f2622606dd49a0afb8eb8564ed9ef188c65d4b8))
+* keep a choice in the menu while its list changes, and show an ampersand in a name ([9299fd4](https://github.com/JinyangWang27/buddy/commit/9299fd4a3260473ea356e23ae788d26c60defddc))
+* keep the line about the limits of Claude Code honest ([efec6f1](https://github.com/JinyangWang27/buddy/commit/efec6f1a53c0023a41c628b26a0d2f92bd383996))
+* keep the pet whole when Windows enlarges all text ([2ef4d90](https://github.com/JinyangWang27/buddy/commit/2ef4d905a835cc4271438eede00bfd05b029d2a5))
+* keep the recorder from leaving names, agents and half recordings ([de0c304](https://github.com/JinyangWang27/buddy/commit/de0c30426727a6edfc46ce6564379ad38627241a))
+* know the session of a subagent of Copilot however long it waits ([bbc5c0b](https://github.com/JinyangWang27/buddy/commit/bbc5c0b880f459a2ef3f49e1594ef21acb1e3cf5))
+* leave room for the longer line beside the pet ([c53371c](https://github.com/JinyangWang27/buddy/commit/c53371c2a621c34b12973a555b5586a089816635))
+* let `Show now` say why the pet stays away ([bc31fff](https://github.com/JinyangWang27/buddy/commit/bc31fff9cd48022bd266d5563504359c2e2e9b85))
+* name the next steps without data, and drag on an empty workspace ([c2e30f3](https://github.com/JinyangWang27/buddy/commit/c2e30f39b1445b90d9811ddeab5b7ac2a043d683))
+* say honestly that the desktop pet is still to take the strip's place ([5db327f](https://github.com/JinyangWang27/buddy/commit/5db327f6189e25e63baeaa8f006c51fd8be30702))
+* say plainly where the desktop pet cannot float ([447aa9e](https://github.com/JinyangWang27/buddy/commit/447aa9ed4ecac56ca17e668c2621b52f18cd1e42))
+* the desktop pet no longer blinks on Linux ([4a32cd2](https://github.com/JinyangWang27/buddy/commit/4a32cd2388496be052a5b7f9392343d20250bc4e))
+* the desktop pet no longer says that nobody waits while sessions do ([1af29f4](https://github.com/JinyangWang27/buddy/commit/1af29f479ceac50156e79c9d1cf7dcd0df943435))
+* the event of a hook waits for no console, and an editor is no tab ([3c899bb](https://github.com/JinyangWang27/buddy/commit/3c899bb8209b581dcb5cfcb18f67d875d40109a6))
+* the mark goes away from a long title too ([ecfa4b4](https://github.com/JinyangWang27/buddy/commit/ecfa4b403485d67c7c1f7f08bb518fec9e536bb5))
+* two jumps at once leave no mark in the title ([f7fa4ca](https://github.com/JinyangWang27/buddy/commit/f7fa4cae1987a4f8c6515515bb0d9ae2d92a898f))
+* what the review found ([ee42d1a](https://github.com/JinyangWang27/buddy/commit/ee42d1a9765582aa836afbe4d9ffa77a2640a8fb))
+
 ## [0.2.0](https://github.com/JinyangWang27/buddy/compare/v0.1.0...v0.2.0) (2026-12-26)
 
 
