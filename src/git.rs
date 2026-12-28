@@ -48,6 +48,8 @@ This repository is written by [Buddy](https://crates.io/crates/buddy-cli), which
 The logs hold the names of project folders and devices, and the IDs and times of agent sessions.
 So keep this repository private.
 ";
+/// The commit that comes of it. If the text ever changes, those from before stay known too.
+pub const DEFAULT_COMMIT: &str = "cef3697fc50a2d0a04f223f7f2cb2418e02d7039";
 /// The commit is the same for the same log, and says nothing about the user or the machine.
 const NAME: &str = "Buddy";
 const EMAIL: &str = "buddy@localhost";
@@ -71,7 +73,7 @@ const FOREIGN: [&str; 10] = [
 /// Logins that belong to one terminal or one agent session, not to the device. A credential helper
 /// such as the one of `gh` prefers them, and a sync started from that session would then sign in as
 /// someone who may not see the repository.
-const OF_A_SESSION: [&str; 4] = [
+pub const OF_A_SESSION: [&str; 4] = [
     "GH_TOKEN",
     "GITHUB_TOKEN",
     "GH_ENTERPRISE_TOKEN",

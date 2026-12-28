@@ -22,9 +22,9 @@ You need Node.js 20 or later for this, and not afterwards. It works on macOS 11 
    If you have a `buddy` from Homebrew, cargo or elsewhere, that one stays and no second one comes. If it is older than the pet, you are told how to update it. If something else lies in one of these places, nothing is installed and it stays.
 3. **It starts the pet.** On Linux, it first looks whether the libraries that the pet needs are there, and names the command that installs them if not.
 4. **It runs `buddy connect` for each agent that you use.** That shows the hooks it would add to the settings of the agent, and asks before it writes.
-5. **It says what is left to you**: a name and a species for your Buddy, and a restart of open sessions.
+5. **It says what is left to you**: a name and a species for your Buddy, a restart of open sessions, and [`buddy sync setup`](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#set-it-up-with-github) if you have more than one device.
 
-Nothing is sent anywhere, and this package has no dependencies and no install script. The programs are not signed by a certificate that Apple or Microsoft knows. They start all the same, because a file that was not downloaded by a browser gets no mark. Only Smart App Control, which some PCs with Windows 11 have on, refuses them.
+The installer sends nothing anywhere, and this package has no dependencies and no install script. The programs are not signed by a certificate that Apple or Microsoft knows. They start all the same, because a file that was not downloaded by a browser gets no mark. Only Smart App Control, which some PCs with Windows 11 have on, refuses them.
 
 ## Update and remove
 

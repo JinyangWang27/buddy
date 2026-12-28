@@ -18,6 +18,7 @@ mod frames;
 #[cfg(target_os = "linux")]
 mod ghostty;
 mod git;
+mod github;
 mod hatch;
 mod hook;
 mod identity;
@@ -262,6 +263,13 @@ enum Command {
 
 #[derive(Subcommand)]
 enum SyncAction {
+    /// Set up sync with a private repository `buddy-events` of your GitHub account. Finds it there, or makes it
+    /// after asking. Run this on each device. Needs `gh`, and says what to do by hand without it.
+    Setup {
+        /// Agree in advance.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Use a git repository, now and by itself from then on. Keep it private, it shows the folder name of each session.
     Git {
         /// https://, ssh://, file://, user@host:path or a local path.
@@ -350,6 +358,7 @@ fn sync(action: Option<SyncAction>) -> io::Result<()> {
     };
     match action {
         None => sync::run(&store),
+        Some(SyncAction::Setup { yes }) => sync::set_up(&store, consent(yes)).map(exit_unless),
         Some(SyncAction::Git { url }) => sync::use_git(&store, &url),
         Some(SyncAction::Status) => sync::status(&store).map(exit_unless),
         Some(SyncAction::Restore { yes }) => sync::restore(&store, consent(yes)),

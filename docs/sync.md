@@ -2,6 +2,41 @@
 
 **One transport exists: a git repository. Set it up once, then Buddy syncs by itself.** Tests cover two devices and one repository on the same disk. Two real devices [have synced](tried-live.md#sync) as well.
 
+## Set it up with GitHub
+
+From version 0.4.0 on, one command does it, the same on every device:
+
+```sh
+buddy sync setup
+```
+
+It uses `gh`, [GitHub's own program](https://cli.github.com), with the account that is signed in there, and looks for the repository `buddy-events` of that account.
+
+| It finds | What happens |
+| --- | --- |
+| No such repository | It asks, makes a private one and syncs with it. This is the first device. |
+| A private one, empty, with logs of Buddy or with only [its default branch](#the-default-branch) | It says how many devices have a log there, asks, and syncs with it |
+| One that is not private, that holds something else, or that has moved to another name or owner | It refuses and changes nothing. To use such a private one all the same, there is [`buddy sync git`](#use-a-git-repository). |
+| No `gh`, or no login in it | It writes down the steps, with `gh` and by hand, and ends with exit code 1 |
+| That sync is set up here already | It says with what, and syncs once. It neither asks nor needs `gh` for that. |
+
+Before the question, it says what the repository will show. Only `y` or `yes` agrees. `--yes` agrees in advance, and without a terminal nothing happens without it. Buddy checks only here whether a repository is private, not later and not for `buddy sync git`.
+
+**If one of your devices already syncs with a repository of another name,** use that one on the others too, with [`buddy sync git`](#use-a-git-repository). `buddy sync setup` does not find it and would make a second one, and the two groups of devices would not see each other.
+
+**On a second device, run it before you hatch.** Your Buddy then arrives with the first sync. If you have hatched there already, [the earlier Buddy counts](decisions/011-identity-from-the-event-logs.md) on both.
+
+**`gh` only finds and makes the repository.** The sync itself is that of [a git repository](#use-a-git-repository), so git needs a login of its own. The address is the kind that `gh` is set to, `https://` or ssh. `gh auth login` usually sets up git too. If git cannot get in, the command says so. The repository is there and remembered then, so do what it names and run `buddy sync setup` again:
+
+- With `https://`, `gh auth setup-git` lets git use the login of `gh`. It changes your git settings, so Buddy leaves that to you.
+- With ssh, `ssh -T git@github.com` shows whether GitHub knows the key of this device.
+
+If the repository is gone or was the wrong one, run `buddy sync off` first. Then the command looks again.
+
+**If GitHub refuses to make the repository,** there usually is one of that name that the login of `gh` may not see. `gh auth refresh -s repo` lets it see your private repositories.
+
+A login of `gh` in `GH_TOKEN` or a variable like it does not count, for the reason [below](#use-a-git-repository).
+
 ## Use a git repository
 
 Create an empty private repository, for example on GitHub. It must allow [forced pushes](#if-the-host-refuses-the-forced-push) to `device/*`, as new repositories usually do. Then run this on every device:
@@ -14,6 +49,7 @@ This remembers the repository and syncs. The first device that sends something a
 
 | Command | What it does |
 | --- | --- |
+| `buddy sync setup` | Finds or makes [a repository on GitHub](#set-it-up-with-github) and uses that |
 | `buddy sync status` | Says [how sync is doing](#what-buddy-sync-status-shows) |
 | `buddy sync` | Syncs at once. Receives the logs of the other devices, sends this device's log and says so in one line |
 | `buddy sync git <URL>` | Uses another repository, and forgets what was fetched from the old one. With the same address, it builds the local repository again. |

@@ -141,8 +141,8 @@ If the host [refuses the push](sync.md#if-the-host-refuses-the-forced-push), not
 
 | It says | What helps |
 | --- | --- |
-| `Sync is not set up` | `buddy sync git <URL>` |
-| `sync.json is damaged` | The same command. It sets everything up again, and your logs stay. |
+| `Sync is not set up` | [`buddy sync setup`](sync.md#set-it-up-with-github), or `buddy sync git <URL>` with a repository of your own |
+| `sync.json is damaged` | The same command as when you set it up. It sets everything up again, and your logs stay. |
 | `git was not found` | Install git 2.31 or later |
 | `git fetch failed` or `git push failed` | Try `git ls-remote <URL>` in a terminal. Buddy uses the same credential helper and ssh setup, but [no login from environment variables such as `GH_TOKEN`](sync.md#use-a-git-repository). In the background nothing can ask for a password. |
 | `its log here lacks` | [`buddy sync restore`](#a-log-cannot-be-read), or [`buddy sync keep`](#keep-the-log-as-it-is-here) if you want the log as it is here. Look first if another device says that [this log was rewritten](sync.md#a-log-that-was-rewritten). |

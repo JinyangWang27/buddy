@@ -157,6 +157,8 @@ Not reported from there: a click on the pet as it is now, the bubble, the menu, 
 
 Two Macs synced by themselves through a private repository on GitHub. An event of one arrived on the other within a minute, without a command on either. How long it takes in general has not been measured.
 
+[`buddy sync setup`](sync.md#set-it-up-with-github) was not tried with a real account yet. Tests use a stand-in for `gh`. That `gh` 2.89 ends with 4 without a login, and names the HTTP status of a failure, was seen with the real program.
+
 ## Install
 
 On macOS, a person installed 0.1.0 from crates.io with `cargo install buddy-cli`, in place of an install from a checkout. Before that, `cargo install --git` and an upgrade from the package under its old name were done there too. On Linux, only CI has built it.
