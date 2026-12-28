@@ -55,6 +55,6 @@ The stream stays at version 1 and gains three types of messages: `picture`, `sho
 
 - **One rule for every view.** What was asked for comes first, then the only readable pet, then the species. Hooks start the strip without options, so it needs a rule that works without a choice. Two pets have no natural order, so neither is taken.
 - **`buddy frames` follows the rule too,** without a new version of the stream. Every mod that does not know `picture` always asks for a species, and that still wins.
-- **Half blocks here, not the mosaic.** Since [decision 027](027-images-in-the-live-view.md), that is for terminals without images, and for the strip. The pet stands in a scene of half blocks, whose pixels are square. The mosaic is made in the mod and has only two colors for a cell, which the beach behind the pet would need as well.
+- **Half blocks here, not the mosaic.** Since [decision 029](029-images-in-the-live-view.md), that is for terminals without images, and for the strip. The pet stands in a scene of half blocks, whose pixels are square. The mosaic is made in the mod and has only two colors for a cell, which the beach behind the pet would need as well.
 - **Shrunk by averaging, enlarged by whole factors.** Averaging keeps thin lines from flickering between frames. Whole factors keep the pixels of small pixel art equal.
 - **`buddy status` tells the reason.** A view that nobody asked for a pet does not complain about one, and the desktop app has no room for the reason.

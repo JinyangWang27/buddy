@@ -104,7 +104,7 @@ New in 0.2.0.
 
 ## A pet of your own in `buddy watch`
 
-As [an image](decisions/027-images-in-the-live-view.md), on 2026-12-28 on Linux with X11, on a virtual screen without a graphics card, with a pet drawn for the test and made-up events.
+As [an image](decisions/029-images-in-the-live-view.md), on 2026-12-28 on Linux with X11, on a virtual screen without a graphics card, with a pet drawn for the test and made-up events.
 
 | Terminal | State |
 | --- | --- |

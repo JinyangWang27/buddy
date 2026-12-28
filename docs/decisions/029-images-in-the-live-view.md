@@ -1,4 +1,4 @@
-# 027 — Images in the live view
+# 029 — Images in the live view
 
 **Status** Accepted. Extends [decision 006](006-your-own-pet.md).
 

@@ -489,7 +489,7 @@ It waits, naps, reviews, runs or idles with your sessions. The reference tells [
 
 #### In `buddy watch`
 
-A pet of your own is a real image there if the terminal says that it can show images. Else it is drawn in blocks, two pixels to a cell. [Decision 027](decisions/027-images-in-the-live-view.md) explains the design.
+A pet of your own is a real image there if the terminal says that it can show images. Else it is drawn in blocks, two pixels to a cell. [Decision 029](decisions/029-images-in-the-live-view.md) explains the design.
 
 | Terminal | The pet |
 | --- | --- |

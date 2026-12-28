@@ -90,7 +90,7 @@ flowchart LR
 | presentation | `daylight` | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
 | presentation | `nap` | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
 | presentation | `sprite` | Scale the pictures of a pet of your own to the room it has on the beach, or make images of the same size of them. |
-| presentation | `images` | [Images over a view](decisions/027-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
+| presentation | `images` | [Images over a view](decisions/029-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
 | infrastructure | `kitty` | The commands of the graphics protocol of kitty, and what its answers mean. |
 | presentation | `claude-mod/` | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
 
@@ -182,7 +182,7 @@ A new bottle arrives with the next high water, or with a wave of its own if that
 
 ### A pet of your own
 
-It is an image where the terminal can show one, and drawn in half blocks elsewhere, in the same place and size. [Decision 027](decisions/027-images-in-the-live-view.md) tells how the terminal is asked, what it costs and what lies in front of the pet.
+It is an image where the terminal can show one, and drawn in half blocks elsewhere, in the same place and size. [Decision 029](decisions/029-images-in-the-live-view.md) tells how the terminal is asked, what it costs and what lies in front of the pet.
 
 ### Time of day
 
@@ -304,4 +304,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [024 — The limits of Claude Code, from its status line](decisions/024-the-limits-of-claude-code.md)
 - [025 — Downloads of the desktop pet](decisions/025-downloads-of-the-desktop-pet.md)
 - [026 — An npm package that installs Buddy](decisions/026-npm-package.md)
-- [027 — Images in the live view](decisions/027-images-in-the-live-view.md)
+- [029 — Images in the live view](decisions/029-images-in-the-live-view.md)
