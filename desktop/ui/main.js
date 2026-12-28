@@ -244,8 +244,9 @@ function bubbleText() {
     return { text: "", note: "Starting…" };
   }
   const lines = state.bottles.slice(0, MOST_BOTTLES).map((bottle) => fitting(bottle.lines));
-  if (state.bottles.length > MOST_BOTTLES) {
-    lines.push(`and ${state.bottles.length - MOST_BOTTLES} more`);
+  const total = state.bottles.filter((bottle) => bottle.urgent).length + state.finished;
+  if (total > MOST_BOTTLES) {
+    lines.push(`and ${total - MOST_BOTTLES} more`);
   }
   const notes = [];
   // Every bottle is opened, and their sessions still wait.
@@ -286,12 +287,12 @@ function render() {
     return;
   }
 
-  // The badge counts sessions that wait, else unopened bottles. A stream that is out of date shows no count.
+  // The badge counts sessions that wait, else those that have finished. A stream that is out of date shows no count.
   const state = view.state;
   const waiting = state?.waiting ?? 0;
-  const bottles = state?.bottles.length ?? 0;
-  badge.hidden = isStale || (!waiting && !bottles);
-  badge.textContent = String(waiting || bottles);
+  const finished = state?.finished ?? 0;
+  badge.hidden = isStale || (!waiting && !finished);
+  badge.textContent = String(waiting || finished);
   badge.classList.toggle("review", !waiting);
   if (!isStale && waiting > 0 && lastWaiting === 0) {
     // Someone starts to wait: a jump, and no sound or notification.

@@ -1152,9 +1152,15 @@ fn a_session_does_not_see_its_own_finished_bottle() {
             / 10
     };
     assert_eq!(row(&inside), 0);
-    assert_eq!(inside.state()["bottles"], json!([]));
+    let state = inside.state();
+    assert_eq!(
+        (&state["bottles"], &state["finished"]),
+        (&json!([]), &json!(0))
+    );
     let outside = Stream::start(home, &["--pet=own"]);
-    assert_eq!(outside.state()["bottles"].as_array().unwrap().len(), 1);
+    let state = outside.state();
+    assert_eq!(state["bottles"].as_array().unwrap().len(), 1);
+    assert_eq!(state["finished"], 1);
 
     // The bottle of a copy resumed on another device is listed alone, and the pet looks at it.
     record(home, "other", OWN, "finished", now());

@@ -13,7 +13,7 @@ import zlib
 from pathlib import Path
 
 BINARY = Path(__file__).parents[2] / "target/debug/buddy"
-LINES = 6
+LINES = 7
 WIDTH, HEIGHT, ROWS = 8 * 192, 9 * 208, 9
 
 
@@ -94,8 +94,9 @@ for name, lines in {
     "WAITING": record(WAITING),
     # A Buddy with a name and a species of its own.
     "HATCHED": record([HATCH, *CALM]),
-    # A pet of the user's own: two pictures, each shown twice, the switch of the desktop pet, the level and the state.
-    "OWN_PET": record(WAITING, "block", 9),
+    # A pet of the user's own: two pictures, each shown twice, the switch of the desktop pet, the level, the state and
+    # the sessions.
+    "OWN_PET": record(WAITING, "block", 10),
     # A pet that is not there: the notice, then the species.
     "NO_PET": record(CALM, "nobody"),
     # A bottle, and then the session that still waits.
