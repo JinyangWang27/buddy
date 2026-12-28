@@ -78,6 +78,7 @@ flowchart LR
 | application | `run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
 | application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. |
 | application | `look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
+| application | `pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy status`, the last as text or as one JSON object. What can change about a hatched Buddy implements the trait `Change`. |
 | application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
@@ -126,7 +127,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `sync-background.lock` | Empty, held by the one process that syncs in the background | Never |
 | `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, the last reason, and how many events and lines of this device the other side was last seen to hold, with [checksums](sync.md#between-two-syncs) of what they say. Also a [mark of that copy](sync.md#a-copy-that-is-not-what-this-device-sent), for git the ID of the commit, and of one that may be on its way, and whether that one was to [replace what was there](sync.md#keep-the-log-of-this-device). If the log is held back, how many events differ, whose copy it is and a checksum of the log. The ID of the device that all this is about: if `device-id` holds another one, it does not count. The same goes for the address, of which it holds only a checksum without the login. | Never |
 | `usage.json` | The [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) as each of the 20 latest sessions told them last: the ID of the session, when, and for each limit how much is used and when it resets. Only with `buddy usage --tee` in the status line. A run that Claude Code ends at the wrong moment can leave a draft beside it, `usage.json.` and an ID, which can be deleted. | Never |
-| `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Buddy only reads it. | Never |
+| `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Only [`buddy pet add`](agent-integration.md#add-a-pet) writes here. | Never |
 
 **Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.
 
@@ -134,7 +135,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 - At the usual place, the data directory itself is closed in the same way by the next event, and with it everything inside, also what is never written again. If `BUDDY_HOME` names a folder that exists, its permissions stay, because it may have other uses. So do those of a folder that the data directory or `events/` only links to.
 - Whoever gave others access on purpose loses it. Buddy cannot tell that from what an earlier version did.
 - Git creates the files in `sync/git/` by its own rules. The folder around them keeps others out.
-- `pets/` is yours, so Buddy leaves its permissions alone.
+- `pets/` is yours, so Buddy leaves the permissions of what is there alone. What `buddy pet add` writes is for you only.
 - On Windows, Buddy sets nothing. `%LOCALAPPDATA%` belongs to one user already. A folder elsewhere that `BUDDY_HOME` names has the access rules of the folder above it.
 
 Hooks, views, the mod, strips and the sync all run `buddy` as the same user, so nothing else has to read these files.

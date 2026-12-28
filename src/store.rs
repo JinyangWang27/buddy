@@ -19,7 +19,7 @@ use crate::clock::TimeOfDay;
 use crate::events::{Event, Logs, OwnDevice};
 use crate::files::{
     Access, close_to_others, create_private, create_private_dir, dead_link, for_user_only,
-    private_dir, read_if_any, read_plain_if_any, remove_if_any, replace_file,
+    private_dir, read_if_any, read_inside, read_plain_if_any, remove_if_any, replace_file,
 };
 use crate::journal::{Days, PAST};
 use crate::names::parse_name;
@@ -1027,31 +1027,28 @@ impl Store {
         }
     }
 
-    /// A file from the folder of a pet, or why there is none. The ID is checked by the caller. The name
-    /// may come from the pet itself, so wherever it leads must be inside that folder.
+    /// The folder of a pet, whether or not it is there. The ID is checked by the caller.
+    pub fn pet_folder(&self, id: &str) -> PathBuf {
+        self.home.join("pets").join(id)
+    }
+
+    /// A file from the folder of a pet, or why there is none. The name may come from the pet itself.
     pub fn pet_file(&self, id: &str, name: &str, longest: u64) -> Result<Vec<u8>, String> {
-        let explain = |e: io::Error| match e.kind() {
-            ErrorKind::NotFound => "is missing",
-            _ => "cannot be read",
-        };
-        let folder = fs::canonicalize(self.home.join("pets").join(id)).map_err(explain)?;
-        let path = fs::canonicalize(folder.join(name)).map_err(explain)?;
-        if !path.starts_with(&folder) {
-            return Err("is outside its folder".into());
+        read_inside(&self.pet_folder(id), name, longest)
+    }
+
+    /// Puts files into the folder of a pet, one after the other. Each replaces one of the same name as a whole.
+    /// Whatever else is there stays, and so do the permissions of folders that are there.
+    pub fn put_pet(&self, id: &str, files: &[(&str, Vec<u8>)]) -> io::Result<()> {
+        self.prepare_home()?;
+        let folder = self.pet_folder(id);
+        create_private_dir(&folder)?;
+        for (name, content) in files {
+            let draft = folder.join(format!("{name}.{}", Uuid::new_v4()));
+            let file = folder.join(name);
+            replace_file(&file, &draft, content, &Access::Private, true)?;
         }
-        // Opening anything else than a file could block.
-        if !path.is_file() {
-            return Err("is not a file".into());
-        }
-        let mut content = Vec::new();
-        let file = File::open(path).map_err(explain)?;
-        file.take(longest + 1)
-            .read_to_end(&mut content)
-            .map_err(explain)?;
-        if content.len() as u64 > longest {
-            return Err("is too large".into());
-        }
-        Ok(content)
+        Ok(())
     }
 
     /// The names of the folders in `pets/`, sorted. They are only names, and may be no IDs.

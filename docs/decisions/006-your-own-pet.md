@@ -2,7 +2,7 @@
 
 **Status** Accepted
 
-The user can bring a pet made elsewhere, such as one from ChatGPT or Codex. It appears inside Claude Code and in `buddy watch` instead of a species. Buddy reads its files and never makes, changes or shares them. It ships no artwork it does not own.
+The user can bring a pet made elsewhere, such as one from ChatGPT or Codex. It appears inside Claude Code and in `buddy watch` instead of a species. Buddy never draws, changes or shares its artwork. It only reads the files, except where the user has it [copy a pet](#later-changes) into place. It ships no artwork it does not own.
 
 ## Reading it
 
@@ -58,3 +58,11 @@ The stream stays at version 1 and gains three types of messages: `picture`, `sho
 - **Half blocks here, not the mosaic.** The pet stands in a scene of half blocks, whose pixels are square. The mosaic is made in the mod and has only two colors for a cell, which the beach behind the pet would need as well.
 - **Shrunk by averaging, enlarged by whole factors.** Averaging keeps thin lines from flickering between frames. Whole factors keep the pixels of small pixel art equal.
 - **`buddy status` tells the reason.** A view that nobody asked for a pet does not complain about one, and the desktop app has no room for the reason.
+
+**`buddy pet add` puts a pet in place.** At first the user made the folder and `pet.json` by hand, in a directory that macOS hides. The files are still the user's, so the command does no more than those steps did.
+
+- **It copies and never converts.** The sheet arrives byte by byte. One that Buddy cannot draw is refused before anything is written, and nothing is scaled or repaired, because that would make other artwork of it.
+- **A file or folder to add is as untrusted as a pet in place.** The same code checks both. Of a folder, only the sheet is taken, and it has to be inside. Buddy writes a `pet.json` of its own, so nothing else gets in.
+- **A pet that is there is only replaced after a yes,** because it may be the only copy. Then each file is replaced as a whole, the sheet before the `pet.json` that names it, so a view never meets half a pet. No other file is removed. Emptying the folder first would lose what the user kept there.
+- **It also chooses the look.** Whoever adds a pet wants to see it, and a second pet would otherwise not appear. [Decision 021](021-one-look-per-device.md) holds: the look is set only once the pet can be read, and the Buddy stays who it is.
+- **`buddy pet` has room for more,** such as a list. `buddy look --add FILE` would have been shorter, but one command would then both choose and write artwork.

@@ -32,6 +32,7 @@ mod nap;
 mod open;
 mod pane;
 mod pet;
+mod pets;
 mod program;
 mod progression;
 mod raise;
@@ -147,6 +148,11 @@ enum Command {
     /// Choose what your Buddy looks like on this device, in every view at once. Without an option, print it.
     /// It stays the same Buddy, with its name and its level, and your other devices do not follow.
     Look(look::Request),
+    /// Bring a pet of your own to this device.
+    Pet {
+        #[command(subcommand)]
+        action: pets::Action,
+    },
     /// Print who your Buddy is, when and where it hatched, and its level. Fails if an event log cannot be
     /// read, and names it.
     Status {
@@ -428,6 +434,7 @@ fn main() {
         Command::Rename { name } => finish("rename", hatch::rename(&name)),
         Command::Species { species, yes } => finish("species", hatch::species(species, yes)),
         Command::Look(request) => finish("look", look::run(&request)),
+        Command::Pet { action } => finish("pet", pets::run(&action)),
         Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),

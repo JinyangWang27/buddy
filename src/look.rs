@@ -44,20 +44,11 @@ pub fn run(request: &Request) -> io::Result<()> {
         // Says which link leads nowhere, before a pet seems to be missing.
         store.look()?;
     }
-    // Most likely a folder with that name, which the system calls only a directory.
-    let named = |e| io::Error::other(format!("cannot replace look.json: {e}"));
     if let Some(look) = request.wanted() {
-        // A choice that cannot be drawn is most likely a typo. The one before stays.
-        if let DeviceLook::Pet { id } = &look {
-            load(Some(&store), id).map_err(|why| {
-                io::Error::other(format!("{why}. The look of this device stays as it was"))
-            })?;
-        }
-        store.set_look(&look.file(store::now())?).map_err(named)?;
-        return say(&format!("{} {FOLLOW}", describe(Some(&look))));
+        return choose(&store, &look);
     }
     if request.reset {
-        store.forget_look().map_err(named)?;
+        store.forget_look().map_err(not_replaced)?;
         return say(&format!("{} {FOLLOW}", describe(None)));
     }
     let look = DeviceLook::of(&store).map_err(|why| {
@@ -73,6 +64,24 @@ pub fn run(request: &Request) -> io::Result<()> {
         say(&format!("A species stands in for it: {why}."))?;
     }
     Ok(())
+}
+
+/// Sets the look of this device and says so.
+pub fn choose(store: &Store, look: &DeviceLook) -> io::Result<()> {
+    // A choice that cannot be drawn is most likely a typo. The one before stays.
+    if let DeviceLook::Pet { id } = look {
+        load(Some(store), id).map_err(|why| {
+            io::Error::other(format!("{why}. The look of this device stays as it was"))
+        })?;
+    }
+    let file = look.file(store::now())?;
+    store.set_look(&file).map_err(not_replaced)?;
+    say(&format!("{} {FOLLOW}", describe(Some(look))))
+}
+
+/// Most likely there is a folder with that name, which the system calls only a directory.
+fn not_replaced(e: io::Error) -> io::Error {
+    io::Error::other(format!("cannot replace look.json: {e}"))
 }
 
 const FOLLOW: &str = "Open views follow, except those with a pet or species of their own.";
