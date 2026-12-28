@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::git::OF_A_SESSION;
+use crate::git::{DEFAULT_COMMIT, OF_A_SESSION};
 
 const HOST: &str = "github.com";
 /// How `gh` ends if it has no login.
@@ -50,13 +50,15 @@ pub fn access() -> io::Result<Access> {
     struct User {
         login: String,
     }
+    // Those of an enterprise are for other hosts.
+    const LOGINS: [&str; 2] = ["GH_TOKEN", "GITHUB_TOKEN"];
     let answer = match api(&["user"]) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Access::NoProgram),
         answer => answer?,
     };
     if answer.code == Some(NO_LOGIN) || answer.status() == Some(401) {
         let is_set = |name: &&str| env::var_os(name).is_some_and(|value| !value.is_empty());
-        return Ok(Access::SignedOut(OF_A_SESSION.into_iter().find(is_set)));
+        return Ok(Access::SignedOut(LOGINS.into_iter().find(is_set)));
     }
     let User { login } = answer.read()?;
     match is_name(&login) {
@@ -80,7 +82,16 @@ impl Account {
     pub fn create(&self, name: &str, description: &str) -> io::Result<Repository> {
         let (name, description) = (format!("name={name}"), format!("description={description}"));
         let fields = ["-f", &name, "-f", &description, "-F", "private=true"];
-        api(&[&["--method", "POST", "user/repos"][..], &fields].concat())?.repository()
+        let answer = api(&[&["--method", "POST", "user/repos"][..], &fields].concat())?;
+        // `gh` leaves out the part of the answer that says so.
+        if answer.status() == Some(422) {
+            return Err(io::Error::other(
+                "GitHub refused to make the repository. Probably there is one of that name already. If another \
+                 device made it just now, run `buddy sync setup` again. Otherwise the login of gh may not see your \
+                 private repositories, and `gh auth refresh -s repo` changes that",
+            ));
+        }
+        answer.repository()
     }
 }
 
@@ -89,6 +100,11 @@ impl Repository {
         #[derive(Deserialize)]
         struct Branch {
             name: String,
+            commit: Commit,
+        }
+        #[derive(Deserialize)]
+        struct Commit {
+            sha: String,
         }
         let answer = api(&[&format!("repos/{}/branches?per_page=100", self.name)])?;
         // Some questions about an empty repository are answered with a conflict.
@@ -98,7 +114,13 @@ impl Repository {
         let branches: Vec<Branch> = answer.read()?;
         let is_log = |branch: &&Branch| branch.name.starts_with(DEVICE);
         Ok(match branches.iter().filter(is_log).count() {
-            0 if branches.is_empty() => Content::Nothing,
+            // The first log did not follow yet, or somebody deleted all of them.
+            0 if branches
+                .iter()
+                .all(|branch| branch.commit.sha == DEFAULT_COMMIT) =>
+            {
+                Content::Nothing
+            }
             0 => Content::Other,
             count => Content::Logs(count),
         })
@@ -208,6 +230,8 @@ fn run(args: &[&str]) -> io::Result<Answer> {
     }
     let output = command
         .args(args)
+        // Empty, it also overrules `DEBUG`. What that adds would come before the reason of a failure.
+        .env("GH_DEBUG", "")
         .env("GH_PROMPT_DISABLED", "1")
         .env("GH_NO_UPDATE_NOTIFIER", "1")
         .stdin(Stdio::null())
@@ -255,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_repository_that_nobody_else_sees_is_private() {
+    fn neither_a_public_repository_nor_one_for_a_whole_company_is_private() {
         for (visibility, is_private) in [("private", true), ("internal", false), ("public", false)]
         {
             let json = format!(

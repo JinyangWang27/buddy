@@ -15,12 +15,14 @@ It uses `gh`, [GitHub's own program](https://cli.github.com), with the account t
 | It finds | What happens |
 | --- | --- |
 | No such repository | It asks, makes a private one and syncs with it. This is the first device. |
-| A private one, empty or with logs of Buddy | It says how many devices have a log there, asks, and syncs with it |
+| A private one, empty, with logs of Buddy or with only [its default branch](#the-default-branch) | It says how many devices have a log there, asks, and syncs with it |
 | One that is not private, that holds something else, or that has moved to another name or owner | It refuses and changes nothing. To use such a private one all the same, there is [`buddy sync git`](#use-a-git-repository). |
 | No `gh`, or no login in it | It writes down the steps, with `gh` and by hand, and ends with exit code 1 |
 | That sync is set up here already | It says with what, and syncs once. It neither asks nor needs `gh` for that. |
 
 Before the question, it says what the repository will show. Only `y` or `yes` agrees. `--yes` agrees in advance, and without a terminal nothing happens without it. Buddy checks only here whether a repository is private, not later and not for `buddy sync git`.
+
+**If one of your devices already syncs with a repository of another name,** use that one on the others too, with [`buddy sync git`](#use-a-git-repository). `buddy sync setup` does not find it and would make a second one, and the two groups of devices would not see each other.
 
 **On a second device, run it before you hatch.** Your Buddy then arrives with the first sync. If you have hatched there already, [the earlier Buddy counts](decisions/011-identity-from-the-event-logs.md) on both.
 
@@ -28,6 +30,10 @@ Before the question, it says what the repository will show. Only `y` or `yes` ag
 
 - With `https://`, `gh auth setup-git` lets git use the login of `gh`. It changes your git settings, so Buddy leaves that to you.
 - With ssh, `ssh -T git@github.com` shows whether GitHub knows the key of this device.
+
+If the repository is gone or was the wrong one, run `buddy sync off` first. Then the command looks again.
+
+**If GitHub refuses to make the repository,** there usually is one of that name that the login of `gh` may not see. `gh auth refresh -s repo` lets it see your private repositories.
 
 A login of `gh` in `GH_TOKEN` or a variable like it does not count, for the reason [below](#use-a-git-repository).
 

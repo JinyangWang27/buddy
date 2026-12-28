@@ -5098,17 +5098,20 @@ impl<'a> Hub<'a> {
             r#"
 cd "$(dirname "$0")" || exit 9
 echo "${GH_TOKEN:-none} $*" >> calls
+# Colors in the answer, and more on stderr.
+[ -z "$GH_FORCE_TTY$CLICOLOR_FORCE" ] || exit 9
+[ -z "${GH_DEBUG-$DEBUG}" ] || echo "* Request at 2026-12-28" >&2
 fail() { echo "{\"message\":\"$1\",\"status\":\"$2\"}"; echo "gh: $1 (HTTP $2)" >&2; exit 1; }
 if [ "$*" = "config get git_protocol --host github.com" ]; then cat protocol; exit; fi
 [ "$1 $2 $3" = "api --hostname github.com" ] || exit 9
 shift 3
 if [ ! -f login ]; then echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4; fi
 case "$*" in
-    user) cat login ;;
+    user) [ -f expired ] && fail "Bad credentials" 401; cat login ;;
     repos/you/buddy-events) [ -f repository ] || fail "Not Found" 404; cat repository ;;
-    "repos/you/buddy-events/branches?per_page=100") cat branches ;;
+    "repos/you/buddy-events/branches?per_page=100") [ -f conflict ] && fail "Git Repository is empty." 409; cat branches ;;
     "--method POST user/repos -f name=buddy-events -f description="*" -F private=true")
-        [ -f refusal ] && fail "$(cat refusal)" 403
+        [ -f refusal ] && fail "$(cat refusal)" "$(cat status)"
         cp made repository; cat made ;;
     *) exit 9 ;;
 esac"#,
@@ -5148,14 +5151,21 @@ esac"#,
 
     /// Runs `buddy sync setup` with this `gh` alone on the `PATH`, beside git.
     fn command(&self, device: &Device, args: &[&str]) -> Command {
-        let branches = self.world.branches().into_iter();
-        let branches: Vec<Value> = branches.map(|name| json!({ "name": name })).collect();
+        let branch = |name: String| {
+            let commit = self.world.on_remote(&["rev-parse", &name], b"");
+            json!({ "name": name, "commit": { "sha": commit } })
+        };
+        let branches: Vec<Value> = self.world.branches().into_iter().map(branch).collect();
         self.put("branches", &json!(branches).to_string());
         let mut command = device.command(&[&["sync", "setup"], args].concat());
         command.env("PATH", self.path(&self.dir));
         command.env("GIT_CONFIG_GLOBAL", self.dir.join("gitconfig"));
         for name in ["GH_TOKEN", "GITHUB_TOKEN"] {
             command.env_remove(name);
+        }
+        // Whatever the user has set for other programs.
+        for name in ["DEBUG", "GH_FORCE_TTY", "CLICOLOR_FORCE"] {
+            command.env(name, "1");
         }
         command
     }
@@ -5319,7 +5329,11 @@ fn the_setup_sends_nothing_to_a_repository_that_is_not_meant_for_it() {
 
     // GitHub does not make one, or not as it was asked to.
     fs::remove_file(hub.dir.join("repository")).unwrap();
+    hub.put("refusal", "Repository creation failed.");
+    hub.put("status", "422");
+    assert!(hub.fails(&a).contains("`gh auth refresh -s repo`"));
     hub.put("refusal", "Not allowed");
+    hub.put("status", "403");
     assert!(hub.fails(&a).contains("gh failed: Not allowed (HTTP 403)"));
     fs::remove_file(hub.dir.join("refusal")).unwrap();
     hub.put("made", &Hub::repository("public"));
@@ -5350,6 +5364,11 @@ fn without_a_login_in_gh_the_setup_says_what_to_do() {
         "{said}"
     );
     assert!(!said.contains("does not count"));
+
+    hub.put("login", r#"{"login":"you"}"#);
+    hub.put("expired", "");
+    assert!(told(&mut hub.command(&a, &["--yes"])).contains("is not signed in here"));
+    fs::remove_file(hub.dir.join("login")).unwrap();
 
     // One session's login is not that of the device, as for git.
     hub.calls();
@@ -5387,4 +5406,25 @@ fn a_setup_that_git_cannot_reach_says_how_and_goes_on_after_that() {
     assert!(hub.ok(&a, &[]).contains("This device's log was sent."));
     // It was made only once.
     assert_eq!(hub.calls().matches("POST").count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_repository_of_buddy_without_a_log_is_no_other_one() {
+    let world = World::new();
+    let hub = Hub::new(&world);
+    let (a, b) = (world.device("a"), world.device("b"));
+    a.ask("web");
+    hub.ok(&a, &["--yes"]);
+    a.ok(&["sync", "off"]);
+    // As after a first send that stopped halfway.
+    let log = format!("refs/heads/{}", a.branch());
+    world.on_remote(&["update-ref", "-d", &log], b"");
+    assert_eq!(world.branches(), ["main"]);
+    let said = hub.ok(&b, &["--yes"]);
+    assert!(said.contains("which is empty"), "{said}");
+
+    // Some questions about an empty repository are answered with a conflict.
+    hub.put("conflict", "");
+    assert!(hub.ok(&a, &["--yes"]).contains("which is empty"));
 }

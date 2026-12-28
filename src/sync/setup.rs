@@ -1,13 +1,13 @@
 //! `buddy sync setup`: finds or makes the repository for the user, so that they only have to agree.
 
-use std::io::{self, ErrorKind};
+use std::io;
 
 use crate::git;
 use crate::github::{self, Access, Content, Repository};
 use crate::stdio::say;
 use crate::store::Store;
 
-use super::{Consent, Setup, Status, run, use_git};
+use super::{Consent, Setup, run, use_git};
 
 /// The same on every device, because by it the second one finds what the first one made.
 const NAME: &str = "buddy-events";
@@ -34,7 +34,7 @@ pub fn set_up(store: &Store, consent: Consent) -> io::Result<bool> {
     {
         let address = git::without_login(&url);
         say(&format!("Sync is set up with {address} already."))?;
-        run(store).map_err(|e| with_way_in(store, &url, e))?;
+        run(store).map_err(|e| with_way_in(&url, e))?;
         return Ok(true);
     }
     let account = match github::access()? {
@@ -79,7 +79,9 @@ pub fn set_up(store: &Store, consent: Consent) -> io::Result<bool> {
         None => {
             say(&format!(
                 "Your devices can share one Buddy and show the sessions of all, through a private repository. Your \
-                 account {} on GitHub has no {NAME} yet, so Buddy would make it.\n\n{WHAT_IT_HOLDS}",
+                 account {} on GitHub has no {NAME} yet, so Buddy would make it. If another device of yours \
+                 syncs with a repository already, answer no, and use that one with `buddy sync git <URL>`.\n\n\
+                 {WHAT_IT_HOLDS}",
                 account.login
             ))?;
             "Make the private repository and sync this device with it?"
@@ -104,7 +106,7 @@ pub fn set_up(store: &Store, consent: Consent) -> io::Result<bool> {
         }
     };
     let address = repository.address()?;
-    use_git(store, &address).map_err(|e| with_way_in(store, &address, e))?;
+    use_git(store, &address).map_err(|e| with_way_in(&address, e))?;
     say("From now on, Buddy syncs by itself. Run `buddy sync setup` on your other devices too.")?;
     Ok(true)
 }
@@ -138,11 +140,15 @@ fn logs_in(repository: &Repository, login: &str) -> io::Result<usize> {
 
 /// Adds what may help if git could not reach the repository. That can be tried again and again, because the
 /// repository is there and remembered by now.
-fn with_way_in(store: &Store, address: &str, e: io::Error) -> io::Error {
-    // Whatever else was wrong, for example with this device's log, does not count as a failed attempt.
-    let is_out_of_reach = e.kind() == ErrorKind::Other && Status::load(store).failures > 0;
+fn with_way_in(address: &str, e: io::Error) -> io::Error {
+    let text = e.to_string();
+    // Every sync begins with that, so a login that is missing shows there.
+    let is_out_of_reach = text.starts_with("git fetch failed");
     match github::way_in(address).filter(|_| is_out_of_reach) {
-        Some(way) => io::Error::other(format!("{e}. {way}. Then run `buddy sync setup` again")),
+        Some(way) => io::Error::other(format!(
+            "{text}. {way}. Then run `buddy sync setup` again. If that repository is gone or the wrong one, run \
+             `buddy sync off` before that"
+        )),
         None => e,
     }
 }
