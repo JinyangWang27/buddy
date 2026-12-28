@@ -72,6 +72,8 @@ const SHOWN: Duration = Duration::from_millis(700);
 const LOOK: Duration = Duration::from_millis(5);
 /// Longest title that gets a mark. One that did not fit could not be put back.
 const LONGEST: usize = 1024;
+/// Room for such a title with its mark, and with the zero that ends it.
+const ROOM: usize = LONGEST + u32::BITS as usize + 1;
 
 /// The console this process belongs to by its parents: the one of the agent that runs this hook, or of the shell
 /// above the agent. An agent usually starts its hooks without a console or with a hidden one.
@@ -237,12 +239,13 @@ impl Console {
         }
     }
 
-    /// `None` without one, and if it is too long to be put back.
+    /// `None` without one, and if it is longer than one with a mark.
     fn title(&self) -> Option<String> {
-        let mut title = [0; LONGEST];
+        // One more than there may be, so that a title that fills it is known to be cut.
+        let mut title = [0; ROOM + 1];
         // SAFETY: the call gets the length of the place it writes to.
         let length = unsafe { GetConsoleTitleW(&mut title) } as usize;
-        let title = title.get(..length).filter(|_| length + 1 < LONGEST)?;
+        let title = title.get(..length).filter(|_| length < ROOM)?;
         String::from_utf16(title).ok().filter(|t| !t.is_empty())
     }
 
@@ -441,7 +444,7 @@ impl Tabs {
     fn with(&self, mark: &str) -> Option<Shown> {
         let tabs = self.all()?;
         if tabs.is_empty() {
-            let mut title = [0; LONGEST];
+            let mut title = [0; ROOM];
             // SAFETY: the call gets the length of the place it writes to.
             let length = unsafe { GetWindowTextW(self.window, &mut title) };
             let title = String::from_utf16_lossy(&title[..usize::try_from(length).unwrap_or(0)]);
@@ -465,6 +468,10 @@ struct Marked<'a> {
 impl<'a> Marked<'a> {
     fn new(console: &'a Console) -> Option<Self> {
         let title = console.title()?;
+        // With the mark, a longer one could not be read again, and the mark would stay.
+        if title.encode_utf16().count() > LONGEST {
+            return None;
+        }
         let mark = mark(process::id());
         console.set_title(&format!("{title}{mark}"))?;
         Some(Self {
@@ -504,6 +511,50 @@ fn mark(number: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    /// Runs once more in a process of its own, since it leaves the console of whoever runs the tests.
+    #[test]
+    fn a_title_of_any_length_is_put_back() {
+        const APART: &str = "BUDDY_TEST_APART";
+        if env::var_os(APART).is_none() {
+            let name = "console::tests::a_title_of_any_length_is_put_back";
+            let output = Command::new(env::current_exe().unwrap())
+                .args([name, "--exact", "--nocapture"])
+                .env(APART, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&output.stdout);
+            assert!(said.contains("1 passed"), "{output:?}");
+            return;
+        }
+        // It has a console without a window, for as long as it waits for input.
+        let mut other = Command::new("cmd")
+            .args(["/c", "pause"])
+            .stdin(process::Stdio::piped())
+            .stdout(process::Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .unwrap();
+        let console = wait(Duration::from_secs(10), || Console::of(other.id())).unwrap();
+        for length in [1, 990, 991, 1000, 1022, 1023, LONGEST] {
+            let title = "x".repeat(length);
+            console.set_title(&title).unwrap();
+            let marked = Marked::new(&console).unwrap();
+            assert!(marked.is_there(), "{length}");
+            assert_ne!(console.title().unwrap(), title);
+            drop(marked);
+            assert_eq!(console.title().unwrap(), title, "{length}");
+        }
+        for length in [LONGEST + 1, 2 * ROOM] {
+            console.set_title(&"x".repeat(length)).unwrap();
+            assert!(Marked::new(&console).is_none(), "{length}");
+        }
+        drop(console);
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
 
     #[test]
     fn a_program_says_whether_it_is_made_for_a_console() {

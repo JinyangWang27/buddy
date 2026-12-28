@@ -116,15 +116,24 @@ mod work {
         );
     }
 
-    /// Clicks on the window, in the corner that nothing else covers, as a user does who works in it.
+    /// Clicks on the window where nothing covers it, as a user does who works in it. A terminal that has just been
+    /// opened may come to the front after that, so it clicks again.
     pub fn go_there() {
-        let corner = (3, unsafe { GetSystemMetrics(SM_CYSCREEN) } - 60);
-        press(corner);
-        release(corner);
-        until(
-            "a click does not bring the window to the front",
-            is_in_front,
-        );
+        let (width, height) =
+            unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+        let free = || {
+            let edges = |y| [(3, y), (width - 4, y)];
+            let mut places = (3..height).step_by(20).flat_map(edges);
+            places.find(|place| at(*place) as isize == WINDOW.load(Ordering::SeqCst))
+        };
+        until("a click does not bring the window to the front", || {
+            if let Some(place) = free() {
+                press(place);
+                release(place);
+                thread::sleep(Duration::from_millis(200));
+            }
+            is_in_front()
+        });
     }
 
     pub fn is_in_front() -> bool {
@@ -357,6 +366,25 @@ impl Pet {
         })
     }
 
+    /// Points at the pet until its bubble is open and the pet stands where it did. While the window grows for the
+    /// bubble, the page may miss a click.
+    fn point_at(&self) -> (i32, i32) {
+        // It jumps once when a session starts to wait, as it does at the start.
+        until("the pet does not come to rest", || {
+            let feet = self.feet();
+            thread::sleep(Duration::from_millis(400));
+            feet.is_some() && self.feet() == feet
+        });
+        let (alone, body, feet) = (self.rect(), self.body(), self.feet());
+        move_to(body);
+        until("the pet does not take the mouse", || !self.lets_through());
+        until("the bubble does not come", || self.rect().top < alone.top);
+        until("the pet moves when its bubble opens", || {
+            self.feet() == feet
+        });
+        body
+    }
+
     /// A corner of the window where nothing is drawn.
     fn corner(&self) -> (i32, i32) {
         let rect = self.rect();
@@ -550,12 +578,8 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     });
 
     // Over the pet, the bubble opens above it, and the pet stays where it is.
-    let (alone, body, feet) = (pet.rect(), pet.body(), pet.feet());
-    assert!(feet.is_some());
-    move_to(body);
-    until("the pet does not take the mouse", || !pet.lets_through());
-    until("the bubble does not come", || pet.rect().top < alone.top);
-    until("the pet moves when its bubble opens", || pet.feet() == feet);
+    let alone = pet.rect();
+    let body = pet.point_at();
     picture("2-bubble");
     assert_eq!(at(body), pet.window);
 
@@ -896,9 +920,7 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     sessions.open(one, "later", "web");
     work::go_there();
     let pet = Pet::start(&pet, &buddy, &sessions.home());
-    let body = pet.body();
-    move_to(body);
-    until("the pet does not take the mouse", || !pet.lets_through());
+    let body = pet.point_at();
     press(body);
     release(body);
     until("the click brings no terminal", || {
