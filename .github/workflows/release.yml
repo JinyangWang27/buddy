@@ -7,7 +7,8 @@ name: Release
 # 019-archives-for-each-release.md, 025-downloads-of-the-desktop-pet.md and 027-publishing-from-the-release.md.
 #
 # By hand, with the tag of a release, it builds the archives again, adds them if some are missing, and publishes the
-# newest release where it is not yet. That is the way back if something is missing: `gh workflow run release.yml --ref main -f tag=v0.3.0`.
+# newest release where it is not yet. That is the way back if something is missing:
+# `gh workflow run release.yml --ref main -f tag=v0.3.0`.
 #
 # crates.io and npm know this file by its name. Under another one, they refuse what it publishes.
 
@@ -17,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag of a release that lacks its archives, or of the newest one if it is not published, such as v0.3.0
+        description: A release that lacks its archives, or the newest one if it is not published, such as v0.3.0
         type: string
         required: true
 
