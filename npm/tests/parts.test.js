@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 import AGENTS from '../src/agents.js'
 import { put, take } from '../src/files.js'
+import { aboutSync } from '../src/install.js'
 import { compare, isOurPet, updateOf } from '../src/programs.js'
 import { thisSystem } from '../src/systems/index.js'
 import { IDENTIFIER } from '../src/systems/identifier.js'
@@ -70,6 +71,11 @@ test('an update is named by the place of the program', () => {
   assert.equal(updateOf('/opt/homebrew/bin/buddy'), 'brew upgrade buddy')
   assert.equal(updateOf('/home/linuxbrew/.linuxbrew/bin/buddy'), 'brew upgrade buddy')
   assert.equal(updateOf('/usr/local/bin/buddy'), null)
+})
+
+test('whoever has not hatched is told to sync first, since the Buddy may be on another device', () => {
+  assert.match(aboutSync('buddy', false), /: buddy sync setup\n.*before you hatch/)
+  assert.match(aboutSync('~/.local/bin/buddy', true), /: ~\/\.local\/bin\/buddy sync setup$/)
 })
 
 test('a file or folder takes the place of the one before, and leaves nothing else', async () => {

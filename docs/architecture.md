@@ -65,7 +65,8 @@ flowchart LR
 | infrastructure | `json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
 | infrastructure | `transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
 | infrastructure | `git` | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
-| application | `sync` | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Its part `settle` holds [`restore` and `keep`](sync.md#before-something-is-replaced), and gets the question from outside. Hooks and views ask for a sync here. |
+| infrastructure | `github` | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |
+| application | `sync` | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Its part `settle` holds [`restore` and `keep`](sync.md#before-something-is-replaced), and gets the question from outside. Its part `setup` [finds or makes the repository](sync.md#set-it-up-with-github). Hooks and views ask for a sync here. |
 | application | `witness` | The record of [logs that were rewritten](progression.md#another-device-as-a-witness), and what `buddy status` says about it. `sync` compares the logs and adds to it. |
 | application | `open` | Open the next bottle and find its pane, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
@@ -298,3 +299,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [024 — The limits of Claude Code, from its status line](decisions/024-the-limits-of-claude-code.md)
 - [025 — Downloads of the desktop pet](decisions/025-downloads-of-the-desktop-pet.md)
 - [026 — An npm package that installs Buddy](decisions/026-npm-package.md)
+- [028 — The repository for sync, made through `gh`](decisions/028-a-repository-through-gh.md)

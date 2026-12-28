@@ -109,7 +109,7 @@ Afterwards you can delete what was downloaded. If you download with a browser in
 
 Take any name you like in place of Long. Without a name and a species, `buddy hatch` gives you Levey the sprout.
 
-If you use several devices, [update Buddy on all of them](docs/sync.md#a-species-that-another-device-does-not-know) before you hatch a dragon.
+If your Buddy lives on another device already, do not hatch one here. [Set up sync](#on-several-devices), and that one comes here too. If you use several devices, [update Buddy on all of them](docs/sync.md#a-species-that-another-device-does-not-know) before you hatch a dragon.
 
 ```sh
 buddy hatch Long --species dragon
@@ -234,7 +234,15 @@ In Rex and cmux, the pet can open by itself in a small pane below a session, als
 
 ### On several devices
 
-With an empty **private** git repository, your devices share one Buddy, and each shows the sessions of all. You need git 2.31 or later and a login that works without a question. Run this on each device, with the address of your repository:
+With a **private** git repository, your devices share one Buddy, and each shows the sessions of all. From version 0.4.0 on, one command sets that up. Run it on each device:
+
+```sh
+buddy sync setup
+```
+
+On the first one, it asks and then makes the private repository `buddy-events` in your GitHub account. On the others, it finds that one. You need git 2.31 or later and GitHub's own program [`gh`](https://cli.github.com), signed in with `gh auth login`. Without `gh`, it says what to do by hand.
+
+For any other repository, make an empty private one yourself. Then run this on each device, with its address:
 
 ```sh
 buddy sync git git@github.com:you/buddy-events.git

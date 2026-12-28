@@ -71,7 +71,7 @@ const FOREIGN: [&str; 10] = [
 /// Logins that belong to one terminal or one agent session, not to the device. A credential helper
 /// such as the one of `gh` prefers them, and a sync started from that session would then sign in as
 /// someone who may not see the repository.
-const OF_A_SESSION: [&str; 4] = [
+pub const OF_A_SESSION: [&str; 4] = [
     "GH_TOKEN",
     "GITHUB_TOKEN",
     "GH_ENTERPRISE_TOKEN",

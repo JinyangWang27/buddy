@@ -123,16 +123,30 @@ function isHatched(buddy) {
   }
 }
 
+/** Whether `buddy sync setup` is there and has something to do. A `buddy` from before it stays where it is. */
+function canSetUpSync(buddy) {
+  const run = args => spawnSync(buddy, ['sync', ...args], { encoding: 'utf8', timeout: 10_000, windowsHide: true })
+  return run(['setup', '--help']).status === 0 && /^Sync is not set up/.test(run(['status']).stdout)
+}
+
+/** How several devices share one Buddy. The second one gets it by the sync, so it should not hatch another. */
+export function aboutSync(command, hasHatched) {
+  const first = hasHatched ? '' : '\nIf your Buddy lives on another device already, run it before you hatch, and that one comes here.'
+  return `More than one device? They can share one Buddy through a private repository on GitHub: ${command} sync setup${first}`
+}
+
 function tellNextSteps(system, buddy, agents) {
   const { command, hint } = inPath(system, buddy)
+  const hasHatched = isHatched(buddy)
   const steps = [
     ...(hint ? [hint] : []),
     ...agents.map(({ name, title }) => `Connect ${title}, so that Buddy sees its sessions: ${command} connect ${name}`),
-    ...(isHatched(buddy)
+    ...(hasHatched
       ? []
       : [`Hatch your Buddy, with a name and a species of your choice. This works only once: ${command} hatch Long --species dragon`]),
     'Restart the agent sessions that are open.',
   ]
   console.log(`\nWhat is left:\n${steps.map((step, i) => `  ${i + 1}. ${step}`).join('\n')}`)
+  if (canSetUpSync(buddy)) console.log(`\n${aboutSync(command, hasHatched)}`)
   console.log('\nTo update later: npx buddy-pet@latest. To take it away: npx buddy-pet@latest remove')
 }

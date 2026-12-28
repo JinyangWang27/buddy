@@ -5,6 +5,7 @@
 //! what changes about the Buddy send, views receive.
 
 mod settle;
+mod setup;
 
 use std::borrow::{Borrow, Cow};
 use std::collections::hash_map::Entry;
@@ -30,6 +31,7 @@ use crate::transport::{LARGEST_LOG, Refusal, Transport};
 use crate::witness::{self, Finding, Rewrite};
 
 pub use settle::{Consent, keep, restore};
+pub use setup::set_up;
 
 /// Most other devices whose logs are taken in.
 const MOST_DEVICES: usize = 64;
@@ -933,7 +935,8 @@ enum Setup {
     Git { url: String },
 }
 
-const HINT: &str = "run `buddy sync git <URL>`";
+const HINT: &str =
+    "run `buddy sync setup`, or `buddy sync git <URL>` with a repository of your own";
 
 impl Setup {
     fn load(store: &Store) -> io::Result<Self> {
