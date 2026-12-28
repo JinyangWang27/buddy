@@ -21,7 +21,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND};
+use windows::Win32::Foundation::{
+    CloseHandle, FILETIME, HANDLE, HWND, WAIT_ABANDONED, WAIT_OBJECT_0,
+};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
@@ -32,8 +34,9 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW,
+    CreateMutexW, GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, ReleaseMutex,
+    WaitForSingleObject,
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
@@ -352,9 +355,10 @@ pub fn find(process: u32, born: u64, tab: bool) {
 /// Selects the tab of this console. `None` if none is certain to be it: its title is fixed, or the console is in a
 /// split without the focus, whose title does not show.
 fn show_tab(window: HWND, console: &Console) -> Option<()> {
-    let tabs = Tabs::of(window)?;
-    // Also with a single tab: it may be split, and only the mark tells that the session has the focus there.
     let deadline = Instant::now() + CHANGING;
+    let tabs = Tabs::of(window)?;
+    let _turn = Turn::at(console.handle()?, CHANGING)?;
+    // Also with a single tab: it may be split, and only the mark tells that the session has the focus there.
     while Instant::now() < deadline {
         let marked = Marked::new(console)?;
         let found = wait(MARKED, || match tabs.with(&marked.mark) {
@@ -458,6 +462,39 @@ impl Tabs {
     }
 }
 
+/// The right to mark the title of a console, until this is dropped. Two jumps at once would each put back a title with
+/// the mark of the other.
+struct Turn(HANDLE);
+
+impl Turn {
+    /// `None` if the other jump does not end in time.
+    fn at(console: isize, patience: Duration) -> Option<Self> {
+        let name = HSTRING::from(format!("Local\\buddy-console-{console}"));
+        // SAFETY: the handle is this function's own until it is in the value.
+        unsafe {
+            let turn = CreateMutexW(None, false, &name).ok()?;
+            match WaitForSingleObject(turn, patience.as_millis() as u32) {
+                // The latter if the other one was stopped.
+                WAIT_OBJECT_0 | WAIT_ABANDONED => Some(Self(turn)),
+                _ => {
+                    let _ = CloseHandle(turn);
+                    None
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // SAFETY: the handle is this value's own, and the thread that waited for it drops it.
+        unsafe {
+            let _ = ReleaseMutex(self.0);
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
 /// The title of a console with a mark at its end, until this is dropped.
 struct Marked<'a> {
     console: &'a Console,
@@ -467,7 +504,7 @@ struct Marked<'a> {
 
 impl<'a> Marked<'a> {
     fn new(console: &'a Console) -> Option<Self> {
-        let title = console.title()?;
+        let title = unmarked(console.title()?);
         // With the mark, a longer one could not be read again, and the mark would stay.
         if title.encode_utf16().count() > LONGEST {
             return None;
@@ -494,6 +531,18 @@ impl Drop for Marked<'_> {
             let _ = self.console.set_title(&self.title);
         }
     }
+}
+
+/// The title without the mark of a jump that was stopped before it could take it away.
+fn unmarked(mut title: String) -> String {
+    let is_mark = |char| matches!(char, '\u{200b}' | '\u{200c}');
+    let length = mark(0).len();
+    if let Some(at) = title.len().checked_sub(length)
+        && title.get(at..).is_some_and(|end| end.chars().all(is_mark))
+    {
+        title.truncate(at);
+    }
+    title
 }
 
 /// A number in characters without a width. Each process has another one, so two jumps at once do not mix.
@@ -554,6 +603,29 @@ mod tests {
         drop(console);
         other.kill().unwrap();
         other.wait().unwrap();
+    }
+
+    #[test]
+    fn one_jump_at_a_time_marks_a_title() {
+        const SHORT: Duration = Duration::from_millis(50);
+        // No window has these.
+        let (console, other) = (-1, -2);
+        let first = Turn::at(console, SHORT).unwrap();
+        let get = |console| thread::spawn(move || Turn::at(console, SHORT).is_some());
+        assert!(!get(console).join().unwrap());
+        assert!(get(other).join().unwrap());
+        drop(first);
+        assert!(get(console).join().unwrap());
+    }
+
+    #[test]
+    fn a_mark_that_was_left_goes_away() {
+        for title in ["", "web", "网页 ✳"] {
+            assert_eq!(unmarked(format!("{title}{}", mark(4242))), title);
+            assert_eq!(unmarked(title.into()), title);
+        }
+        // Such characters may also belong to the title.
+        assert_eq!(unmarked("web\u{200b}".into()), "web\u{200b}");
     }
 
     #[test]
