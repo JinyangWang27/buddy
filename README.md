@@ -39,6 +39,14 @@ It should print a bar that goes smoothly from orange to green. If you see steps,
 
 Choose one way. The command is `buddy` in each case.
 
+**With npx**, if you have [Node.js](https://nodejs.org) 20 or later. This is the only way that brings the [pet on the desktop](desktop/README.md) too:
+
+```sh
+npx buddy-pet@latest
+```
+
+It works from version 0.3.0 on, on macOS, on Linux with Hyprland, and on trial on Windows. It needs no administrator, and afterwards nothing of Buddy needs Node.js. If you have a `buddy` from another way already, that one stays, and only the pet comes. It then does [step 3](#3-connect-your-agents) for each agent it finds, and says what is left. Read more about [what it does](npm/README.md).
+
 **With [Homebrew](https://brew.sh)**, on macOS or Linux, and without Rust:
 
 ```sh
@@ -89,7 +97,7 @@ Afterwards you can delete what was downloaded. If you download with a browser in
 
 **With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall)**, if you have it: `cargo binstall buddy-cli` gets the same archive. Nobody has tried that yet either.
 
-*Check:* `buddy --version` prints `buddy` and the version. If the command is not found, add `~/.cargo/bin` (with Rust) or `/usr/local/bin` (by hand) to your `PATH`. For Homebrew, `brew doctor` says what is missing. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
+*Check:* `buddy --version` prints `buddy` and the version. If the command is not found, add `~/.local/bin` (with npx), `~/.cargo/bin` (with Rust) or `/usr/local/bin` (by hand) to your `PATH`. For Homebrew, `brew doctor` says what is missing. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
 
 ### 2. Hatch your Buddy
 
@@ -155,13 +163,13 @@ If you use Claude Code, Buddy's mod puts the pet above the prompt. A mod is a pl
 /plugin install buddy --marketplace JinyangWang27/buddy
 ```
 
-The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If yours is elsewhere, set its path in `/config`.
+The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If yours is elsewhere, set its path in `/config`. With npx that is `~/.local/bin/buddy`, unless that folder is on your `PATH`.
 
 *Check:* the pet sits above the prompt. If there is only a line of text, [it says why](docs/recovery.md#the-pet-inside-claude-code-is-only-a-line-of-text).
 
 ### 6. Put it on the desktop
 
-The same pet can float above all your windows, beside whatever you look at. It waves when a session waits, and a click goes there. It runs on macOS, in Hyprland on Linux, and on trial on Windows, and each release from 0.3.0 on has it ready. [Install the desktop pet](desktop/README.md#install).
+The same pet can float above all your windows, beside whatever you look at. It waves when a session waits, and a click goes there. It runs on macOS, in Hyprland on Linux, and on trial on Windows, and each release from 0.3.0 on has it ready. If you installed with npx, you have it. Otherwise, `npx buddy-pet@latest` brings it beside your `buddy`, or a few [commands without Node.js](desktop/README.md#install).
 
 ### Later
 

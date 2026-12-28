@@ -256,15 +256,15 @@ claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-With Homebrew, the first line is `brew upgrade buddy` instead. If you installed with `--git` or `--path`, or [by hand](../README.md#install), update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
+With Homebrew, the first line is `brew upgrade buddy` instead, and with npx it is `npx buddy-pet@latest`. If you installed with `--git` or `--path`, or [by hand](../README.md#install), update the same way again. The last two are for [the mod](agent-integration.md#update-the-mod). Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
 
-[The desktop pet](../desktop/README.md#install) needs an update of its own: quit it from its menu and install the new version the same way.
+[The desktop pet](../desktop/README.md#install) needs an update of its own: `npx buddy-pet@latest`, whichever way it was installed, or [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
 
 ## Two installs
 
 If you installed Buddy with cargo and with Homebrew, or in any two ways, both stay, and an update renews only one.
 
-- **In your shell**, the one that comes first in the `PATH` runs. `which -a buddy` lists them in that order. That is `~/.cargo/bin/buddy` for cargo, usually `/opt/homebrew/bin/buddy` for Homebrew on a Mac with Apple silicon, and `/usr/local/bin/buddy` by hand.
+- **In your shell**, the one that comes first in the `PATH` runs. `which -a buddy` lists them in that order. That is `~/.local/bin/buddy` for npx, `~/.cargo/bin/buddy` for cargo, usually `/opt/homebrew/bin/buddy` for Homebrew on a Mac with Apple silicon, and `/usr/local/bin/buddy` by hand.
 - **The hooks** run the one that you used for `buddy connect`, with its full path, whatever comes first in the `PATH`. `buddy connect claude`, `buddy connect codex` and `buddy connect copilot` with the other one show the change and ask.
 - **The mod** takes the first one on the `PATH` of Claude Code, unless `/config` names another.
 - **Your Buddy is the same**, because all of them use the same [data directory](#see-what-buddy-knows).
@@ -326,7 +326,7 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
    cargo uninstall buddy-cli
    ```
 
-   With Homebrew, it is `brew uninstall buddy`, and then `brew untap JinyangWang27/buddy`. If you installed it by hand, it is `sudo rm /usr/local/bin/buddy`.
+   With npx, it is `npx buddy-pet@latest remove`, which also does the first step. With Homebrew, it is `brew uninstall buddy`, and then `brew untap JinyangWang27/buddy`. If you installed it by hand, it is `sudo rm /usr/local/bin/buddy`.
 
 Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude`, `hook codex` or `hook copilot`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
 

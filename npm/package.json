@@ -1,0 +1,18 @@
+{
+  "name": "buddy-pet",
+  "version": "0.0.0",
+  "description": "Installs Buddy, a desktop pet that shows which of your Claude Code, Codex and Copilot CLI sessions is waiting for you",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JinyangWang27/buddy.git",
+    "directory": "npm"
+  },
+  "homepage": "https://github.com/JinyangWang27/buddy#readme",
+  "bugs": "https://github.com/JinyangWang27/buddy/issues",
+  "keywords": ["claude-code", "codex", "copilot", "agents", "desktop-pet"],
+  "type": "module",
+  "bin": { "buddy-pet": "src/main.js" },
+  "files": ["src", "release.json"],
+  "engines": { "node": ">=20" }
+}
