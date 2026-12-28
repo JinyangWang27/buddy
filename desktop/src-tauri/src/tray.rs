@@ -6,9 +6,11 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use buddy_desktop_core::icon;
 use buddy_desktop_core::menu::{Choice, Entry, Submenu as Wanted};
 use buddy_desktop_core::settings::Size;
 use buddy_desktop_core::shell::{self, Found};
+use buddy_desktop_core::stream::Image;
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::text;
 use tauri::menu::{
@@ -19,7 +21,10 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::app::{self, Shared};
-use crate::supervisor;
+use crate::{platform, supervisor};
+
+/// The one icon.
+const TRAY: &str = "buddy";
 
 /// The item of the switch, `buddy desktop on` and `off`.
 const ON: &str = "Show on this device";
@@ -152,7 +157,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     if !shell::CAN_ASK {
         menu.remove(&shell_home)?;
     }
-    let mut tray = TrayIconBuilder::with_id("buddy")
+    let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Buddy")
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -163,6 +168,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
                 supervisor::ask_status_soon(tray.app_handle());
             }
         });
+    // Until the stream says how the pet looks, and with a `buddy` that does not say it.
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
@@ -175,6 +181,20 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         autostart,
     });
     Ok(())
+}
+
+/// Has the icon show this pet, which it does until another one is drawn. It neither moves nor turns gray, and stays while
+/// the pet is hidden.
+pub fn draw(app: &AppHandle, still: &Image) {
+    let Some(icon) = icon::icon(still, platform::ICON) else {
+        return;
+    };
+    app::on_main(app, move |app| {
+        if let Some(tray) = app.tray_by_id(TRAY) {
+            let image = tauri::image::Image::new_owned(icon.pixels, icon.side, icon.side);
+            let _ = tray.set_icon(Some(image));
+        }
+    });
 }
 
 fn on_menu(app: &AppHandle, event: MenuEvent) {

@@ -8,10 +8,14 @@ mod shell;
 
 use std::env;
 
+use buddy_desktop_core::icon::Size;
 use gtk::prelude::*;
 use tauri::{App, WebviewWindow};
 
 pub use layer::{follow_view, on_window_event, settle};
+
+/// Each bar shrinks it to a size of its own. This is enough for one of 32 at twice the scale.
+pub const ICON: Size = Size { side: 64, room: 64 };
 
 /// Leaves the pet an ordinary window, moved and polled as on macOS, to try that code on X11 without a Mac.
 const PLAIN: &str = "BUDDY_DESKTOP_PLAIN";

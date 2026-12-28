@@ -988,6 +988,18 @@ pub fn portrait(t: f32, look: &'static Look, mood: Mood) -> Vec<Option<[u8; 3]>>
     (0..width * height).map(pixel).collect()
 }
 
+/// A species at rest as a picture that never moves: awake, breathing in and without wind. Its size is that of a
+/// portrait.
+pub fn still(look: &Look) -> Vec<Option<[u8; 3]>> {
+    let rows = look.top.iter().chain(&look.body);
+    let pixel = |row: &str, x: usize| {
+        let color = look.color(key_at(row, x as f32)?, false)?;
+        Some(color.map(|v| v as u8))
+    };
+    rows.flat_map(|row| (0..PORTRAIT.0).map(move |x| pixel(row, x)))
+        .collect()
+}
+
 /// The pixel of whoever stands there, and how much it hides of what is behind, from 0 to 1.
 fn buddy(x: f32, y: f32, mut view: View) -> Option<(Rgb, f32)> {
     // A nap in a quiet pane is a still picture.
@@ -1514,6 +1526,15 @@ mod tests {
                     assert!(inside || drawn.is_none(), "{species:?} at {t}: {px} {up}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn at_rest_a_species_looks_as_it_does_in_a_calm_moment() {
+        for &species in Species::value_variants() {
+            let look = species.look();
+            // One of the moments with hardly any wind, while it breathes in with open eyes.
+            assert_eq!(still(look), portrait(39.5, look, Mood::Idle), "{species:?}");
         }
     }
 

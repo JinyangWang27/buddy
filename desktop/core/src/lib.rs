@@ -6,6 +6,7 @@
 
 pub mod hide;
 pub mod hit;
+pub mod icon;
 #[cfg(windows)]
 mod job;
 pub mod locate;

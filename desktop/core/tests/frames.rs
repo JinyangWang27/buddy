@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use buddy_desktop_core::icon::{self, Size};
 use buddy_desktop_core::locate::child_env;
 use buddy_desktop_core::open::{Answer, Opener};
 use buddy_desktop_core::process;
@@ -64,15 +65,25 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
+    let mut still = None;
     let deadline = Instant::now() + Duration::from_secs(10);
     while !stream.is_live() && Instant::now() < deadline {
         assert_eq!(
             read_line(&mut reader, &mut buffer, LONGEST_LINE).unwrap(),
             Read::Line
         );
-        stream.take(&buffer);
+        still = stream.take(&buffer).still.or(still);
     }
     assert!(stream.is_live(), "{:?}", stream.phase);
+    // By then, it has also said how the pet looks at rest.
+    let icon = icon::icon(&still.unwrap(), Size { side: 32, room: 32 }).unwrap();
+    let opaque = icon
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] == 255);
+    assert!(opaque.count() > 32 * 32 / 2);
     let image = stream.image().unwrap();
     assert_eq!((image.width, image.height), (20, 16));
     let state = stream.state.as_ref().unwrap();

@@ -70,6 +70,14 @@ enum Message {
     },
     /// Stands for a frame with the pixels of a picture that was sent before.
     Show { picture: usize },
+    /// The pet at rest, whatever it does now, as an icon shows it. Sent at the start and when another pet is
+    /// drawn or chosen again. Other readers skip it.
+    Still {
+        width: usize,
+        height: usize,
+        /// Like those of a picture.
+        pixels: String,
+    },
     /// Something the user should know, in one line. An empty one takes back the last.
     Notice { text: String },
     /// Whether the user wants the desktop pet on this device. `None` only at the start, if nobody can know yet.
@@ -132,11 +140,44 @@ struct Visit {
     line: String,
 }
 
-/// What moves.
+/// What moves, and what the reader has of it.
 enum Figure {
-    /// With the pixels that were sent last.
-    Species(Option<Vec<Option<[u8; 3]>>>),
+    Species {
+        /// The pixels that were sent last.
+        pixels: Option<Vec<Option<[u8; 3]>>>,
+        /// The species that was sent at rest.
+        still: Option<Species>,
+    },
     Pet(Box<Player>),
+}
+
+impl Figure {
+    /// A species of which the reader has nothing yet.
+    const NEW: Self = Self::Species {
+        pixels: None,
+        still: None,
+    };
+
+    /// The pet at rest, unless the reader has it. `species` is the one to draw without a pet of the user's own.
+    fn still(&mut self, species: Species) -> Option<Message> {
+        let (size, pixels) = match self {
+            Self::Species { still, .. } => {
+                if still.replace(species) == Some(species) {
+                    return None;
+                }
+                (beach::PORTRAIT, rgba(&beach::still(species.look())))
+            }
+            Self::Pet(player) => {
+                let size = (player.pet.width, player.pet.height);
+                (size, player.still.take()?)
+            }
+        };
+        Some(Message::Still {
+            width: size.0,
+            height: size.1,
+            pixels: STANDARD.encode(pixels),
+        })
+    }
 }
 
 /// Plays the pictures of a pet and remembers what the reader has.
@@ -145,6 +186,8 @@ struct Player {
     play: Play,
     shown: Option<usize>,
     sent: Vec<bool>,
+    /// The pet at rest, until it is sent.
+    still: Option<Vec<u8>>,
 }
 
 impl Player {
@@ -154,6 +197,7 @@ impl Player {
             play: Play::default(),
             shown: None,
             sent: vec![false; pet.pictures.len()],
+            still: Some(pet.at_rest().to_vec()),
             pet,
         }
     }
@@ -203,7 +247,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let parent = background::parent();
     let store = Store::from_env();
     let mut wish = Wish::new(pet, species);
-    let (mut choice, mut figure) = (Choice::default(), Figure::Species(None));
+    let (mut choice, mut figure) = (Choice::default(), Figure::NEW);
     let (mut notice, mut hatched) = (String::new(), None);
     let start = Instant::now();
     let mut reader = store.as_ref().map(Store::reader);
@@ -229,7 +273,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             if let Some((_, pet)) = choice.own.take() {
                 figure = Figure::Pet(Box::new(Player::new(pet)));
             } else if let Figure::Pet(_) = figure {
-                figure = Figure::Species(None);
+                figure = Figure::NEW;
             }
         }
         if tick % POLL == 0
@@ -258,7 +302,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         let elapsed = start.elapsed();
         match &mut figure {
-            Figure::Species(last) => {
+            Figure::Species { pixels: last, .. } => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
                 let look = choice.species(hatched).look();
                 let pixels = beach::portrait(t, look, mood);
@@ -290,6 +334,9 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
                 last_desktop = Some(on);
             }
         }
+        // Before the state too, so that an icon does not show another pet at first.
+        let still = figure.still(choice.species(hatched));
+        still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.
             let own = store.as_ref().and_then(Store::own_device);
@@ -325,14 +372,18 @@ fn send(message: &Message) -> io::Result<()> {
 }
 
 fn frame(pixels: &[Option<[u8; 3]>]) -> Message {
-    let rgba = |pixel: &Option<[u8; 3]>| pixel.map_or([0; 4], |[r, g, b]| [r, g, b, 255]);
-    let bytes: Vec<u8> = pixels.iter().flat_map(rgba).collect();
     let (width, height) = beach::PORTRAIT;
     Message::Frame {
         width,
         height,
-        pixels: STANDARD.encode(bytes),
+        pixels: STANDARD.encode(rgba(pixels)),
     }
+}
+
+/// Four bytes per pixel of a species, as a frame has them.
+fn rgba(pixels: &[Option<[u8; 3]>]) -> Vec<u8> {
+    let rgba = |pixel: &Option<[u8; 3]>| pixel.map_or([0; 4], |[r, g, b]| [r, g, b, 255]);
+    pixels.iter().flat_map(rgba).collect()
 }
 
 fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> Message {

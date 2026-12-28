@@ -213,6 +213,11 @@ impl Pet {
         self.moods[Mood::Napping as usize] = ids.collect();
     }
 
+    /// The pet at rest, for a picture that never moves.
+    pub fn at_rest(&self) -> &[u8] {
+        &self.pictures[self.moods[Mood::Idle as usize][0]]
+    }
+
     /// The picture to show after a mood has lasted for some time, as its position in `pictures`.
     fn picture(&self, mood: Mood, elapsed: Duration) -> usize {
         let frames = &self.moods[mood as usize];

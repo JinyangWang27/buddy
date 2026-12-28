@@ -20,7 +20,7 @@ use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
 use buddy_desktop_core::status::{self, Status};
-use buddy_desktop_core::stream::{Backoff, Fault, LONGEST_LINE, Read, read_line};
+use buddy_desktop_core::stream::{Backoff, Change, Fault, LONGEST_LINE, Read, read_line};
 use tauri::{AppHandle, Manager};
 
 use crate::app::{Shared, end_hiding, follow_switch, on_main, publish, settings_error};
@@ -162,7 +162,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         if is_filled {
             shared.lock().hint = None;
         }
-        let (has_news, is_turned_on, is_over) = {
+        let (change, is_turned_on, is_over) = {
             let mut inner = shared.lock();
             match read {
                 Ok(Read::Line) => {
@@ -171,19 +171,26 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
                     became_live |= inner.stream.is_live();
                     // With the line itself, so that no view shows a pet that is off.
                     let is_turned_on = change.switch.map(|news| inner.switch.hear(news));
-                    (change.view, is_turned_on, inner.stream.is_stale())
+                    (change, is_turned_on, inner.stream.is_stale())
                 }
                 Ok(Read::TooLong) => {
                     inner.stream.end(Fault::TooLong);
-                    (true, None, true)
+                    let change = Change {
+                        view: true,
+                        ..Change::default()
+                    };
+                    (change, None, true)
                 }
-                Ok(Read::End) | Err(_) => (false, None, true),
+                Ok(Read::End) | Err(_) => (Change::default(), None, true),
             }
         };
         if let Some(is_turned_on) = is_turned_on {
             on_main(app, move |app| follow_switch(app, is_turned_on));
         }
-        if has_news || is_filled {
+        if let Some(still) = change.still {
+            tray::draw(app, &still);
+        }
+        if change.view || is_filled {
             publish(app);
         }
         if is_over {

@@ -12,6 +12,7 @@
 //! - `SHARES_PIXELS` tells whether the screens share one grid of physical pixels. Otherwise each has points of its own.
 //! - `page_unit` is the size of a CSS pixel in the units of the window, for a page with this `devicePixelRatio`.
 //! - `with_menu` shows the menu at the pointer.
+//! - `ICON` is the size of the icon of the menu.
 //!
 //! Two files hold what several systems have in common: `plain`, where the pet always is an ordinary window, and
 //! `points`, where each screen has points of its own.
