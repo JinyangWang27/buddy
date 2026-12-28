@@ -44,7 +44,8 @@ pub fn icon(image: &Image, size: Size) -> Option<Icon> {
     let (columns, rows) = (shares(wide, scaled(wide)), shares(high, scaled(high)));
 
     let side = size.side as usize;
-    let margin = |drawn: usize| side.saturating_sub(drawn) / 2;
+    // Even, so that a species is still sharp where the bar shows the icon at half its size.
+    let margin = |drawn: usize| side.saturating_sub(drawn) / 4 * 2;
     let (x, y) = (margin(columns.len()), margin(rows.len()));
     let mut pixels = vec![0; side * side * 4];
     for (row, line) in rows.iter().zip(pixels.chunks_exact_mut(side * 4).skip(y)) {
@@ -160,6 +161,26 @@ mod tests {
     }
 
     #[test]
+    fn a_species_of_any_height_stays_sharp_at_half_the_size() {
+        // Some species leave the first row empty.
+        for high in 11..=16 {
+            let species = image(20, 16, |x, y| {
+                let is_pet = x < 16 && y >= 16 - high;
+                [x as u8 * 10, y as u8 * 10, 7, if is_pet { 255 } else { 0 }]
+            });
+            for size in [BAR, Size { side: 32, room: 32 }] {
+                let icon = icon(&species, size).unwrap();
+                let pixels = icon.pixels.as_chunks::<4>().0;
+                for (i, pixel) in pixels.iter().enumerate() {
+                    let (x, y) = (i % icon.side as usize, i / icon.side as usize);
+                    let corner = y / 2 * 2 * icon.side as usize + x / 2 * 2;
+                    assert_eq!(*pixel, pixels[corner], "{high} {size:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_pet_of_any_size_fills_its_room_without_its_margin() {
         // The size of the picture, the pet in it, and how large that gets.
         for (size, pet, drawn) in [
@@ -178,7 +199,7 @@ mod tests {
             let icon = icon(&image, BAR).unwrap();
             let (left, top, right, bottom) = bounds(&icon);
             assert_eq!((right - left, bottom - top), drawn, "{size:?} {pet:?}");
-            let is_centered = |start: usize, end: usize| start.abs_diff(44 - end) <= 1;
+            let is_centered = |start: usize, end: usize| start.abs_diff(44 - end) <= 3;
             assert!(is_centered(left, right) && is_centered(top, bottom));
         }
     }

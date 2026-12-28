@@ -170,7 +170,7 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 - With several pets of your own and none chosen, the menu says why it draws the species instead.
 - What there is to choose and which one has the mark is asked anew once a minute, and also when the cursor comes onto the pet or, except on Linux, onto the icon of the menu.
 - With a `buddy` whose `buddy status --json` has no `looks`, the item is gray.
-- **The icon of the menu shows the same pet**, and changes with it. It holds still whatever the pet does, and stays while the pet is hidden. Until `buddy frames` has said how the pet looks, and with a `buddy` whose stream has no `still`, it is the sprout of the app. The app itself keeps the sprout in the Finder and in launchers.
+- **The icon of the menu shows the same pet**, and changes with it. It holds still whatever the pet does, and stays while the pet is hidden. Until `buddy frames` has said how the pet looks, it is the sprout of the app. With a `buddy` whose stream has no `still`, it does not follow the pet. The app itself keeps the sprout in the Finder and in launchers.
 
 ## On and off
 

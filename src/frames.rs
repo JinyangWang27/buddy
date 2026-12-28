@@ -71,7 +71,7 @@ enum Message {
     /// Stands for a frame with the pixels of a picture that was sent before.
     Show { picture: usize },
     /// The pet at rest, whatever it does now, as an icon shows it. Sent at the start and when another pet is
-    /// drawn. Other readers skip it.
+    /// drawn or chosen again. Other readers skip it.
     Still {
         width: usize,
         height: usize,
