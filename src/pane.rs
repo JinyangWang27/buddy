@@ -70,6 +70,13 @@ pub enum Pane {
         /// The process that Ghostty started in this surface.
         shell: i32,
     },
+    /// A tab of Windows Terminal or a console window of its own, only on Windows.
+    Console {
+        /// The highest process that runs in it, usually a shell.
+        process: u32,
+        /// When that one was started, or another process may have its number.
+        born: u64,
+    },
 }
 
 type Vars<'a> = &'a dyn Fn(&str) -> Option<String>;
@@ -177,7 +184,7 @@ impl Pane {
                 (WORKSPACE, Some(workspace.filter(|id| is_id(id))?)),
             ]
             .to_vec(),
-            Self::Tmux { .. } | Self::Ghostty { .. } => return None,
+            Self::Tmux { .. } | Self::Ghostty { .. } | Self::Console { .. } => return None,
         };
         Some(VARIABLES.map(|name| {
             let value = values.iter().find(|(known, _)| *known == name);
@@ -226,6 +233,7 @@ impl Pane {
                     && digits.bytes().any(|b| b != b'0')
                     && *shell > 1
             }
+            Self::Console { process, born } => *process != 0 && *born != 0,
         }
     }
 
@@ -235,6 +243,7 @@ impl Pane {
             Self::Tmux { .. } => "tmux",
             Self::Cmux { .. } => "cmux",
             Self::Ghostty { .. } => "ghostty",
+            Self::Console { .. } => "console",
         }
     }
 
@@ -256,6 +265,10 @@ impl Pane {
             }
             #[cfg(not(target_os = "linux"))]
             Self::Ghostty { .. } => return None,
+            #[cfg(windows)]
+            Self::Console { process, born } => crate::console::focus(*process, *born, cancelled)?,
+            #[cfg(not(windows))]
+            Self::Console { .. } => return None,
         }
         Some(())
     }
@@ -355,7 +368,7 @@ impl Jumper {
     /// Gives up the jump and returns once its command is gone.
     pub fn stop(&mut self) {
         self.cancel();
-        // The command is killed within moments, but only if this process waits for it.
+        // The command is killed within moments, or soon ends by itself, but only if this process waits for it.
         let _ = self.worker.take().map(JoinHandle::join);
     }
 }
@@ -576,6 +589,22 @@ mod tests {
         command.args(["-c", "/bin/sleep 10 &"]);
         assert_eq!(run(command, deadline, &AtomicBool::new(false)), None);
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_console_is_known_by_a_process_and_its_start() {
+        let read = |process: u32, born: u64| {
+            let record = format!(r#"{{"terminal":"console","process":{process},"born":{born}}}"#);
+            let pane: Pane = serde_json::from_str(&record).unwrap();
+            assert_eq!(serde_json::to_string(&pane).unwrap(), record);
+            pane
+        };
+        // A start of today does not fit into a number with a fraction, as other readers of JSON have.
+        let pane = read(4242, 134_113_860_000_000_001);
+        assert!(pane.is_valid());
+        assert_eq!(pane.terminal(), "console");
+        assert_eq!(pane.variables(None), None);
+        assert!(!read(0, 1).is_valid() && !read(1, 0).is_valid());
     }
 
     #[test]

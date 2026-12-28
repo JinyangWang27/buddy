@@ -23,7 +23,7 @@
 | `id` | Unique event ID |
 | `device`, `device_label` | Device ID, and the [name of the device](sync.md#labels) when it wrote the event. Older lines may hold the host name, so a view shows this device's own events under its current name. |
 | `at` | Milliseconds since the Unix epoch by the writer's clock |
-| `host`, `session` | `claude` or `codex`, and the host's session ID |
+| `host`, `session` | `claude`, `codex` or `copilot`, and the host's session ID |
 | `project` | Last part of the session's working directory |
 | `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched` or `renamed`. Readers skip kinds they do not know. |
 | `bottle` | Only for `opened`, the ID of the event whose bottle was opened |
@@ -52,6 +52,8 @@ It has one of six species. Five stand for the five elements: glint for metal, sp
 | `buddy` | `null` without a Buddy. Otherwise its `id`, `name`, `species`, `hatched_at` in milliseconds since the Unix epoch, and `hatched_on`, the name of the device. |
 | `level`, `xp` | Those of [`buddy level`](progression.md#the-command) |
 | `look` | Only if [`buddy look`](agent-integration.md#one-look-for-every-view) chose one that can be read. `kind` is `pet` with the `id` of the folder, `species` with a `species`, or `hatched`. |
+| `looks` | What `buddy look` can choose from, for a menu: `species` with their names and `pets` with the IDs of the folders in `pets/`, whether or not each can be drawn. `drawn` is what views draw if they are asked for nothing else, also if nothing was chosen, as `kind` `pet` with an `id` or `species` with a `species`. |
+| `usage` | Only if something is known about the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code): the line that `buddy usage` prints |
 | `own_pet` | Only if there is something to say about [your own pet](agent-integration.md#your-own-pet): it is drawn, or it cannot be, or `pets/` holds several and none is chosen. So it is absent if `pets/` holds none, and if `buddy look` chose a species. `drawn` is the ID of the one that views draw if they are asked for nothing else, or `null` for a species. `why_not` then says why, else it is `null`. |
 | `lost_events` | Only if this device's log [lacks events](sync.md#a-log-that-lost-something) that the sync repository holds or [differs from the copy there](sync.md#a-copy-that-is-not-what-this-device-sent) in any other way, or may do so, as far as the last sync recorded, and then `true`. So it does not always mean a loss: it is also there if only repeated lines differ, or if only the next sync can tell. It is absent once the log holds again what the repository was last seen to hold, also before the next sync. Read `held_back.kind` to tell these apart. The exit code does not change. |
 | `held_back` | Only together with `lost_events`, and says which case it is. `kind` is `lacks` if events are only in the repository, `repeats` if all are here too and only [lines that repeat an event](sync.md#lines-that-only-repeat-an-event) differ, so that nothing is lost, `unknown` if only the next sync can tell, else `differs`. `is_copy_own` tells whether the copy there is the one this device sent last, or is `null` if that is not known. `gone` is the number of events only there, `changed` of those with other content, `moved` of those in another place, and `inserted` of those only here among the others. All are 0 if they are not known, for example because the log changed [after the last sync](sync.md#between-two-syncs). |

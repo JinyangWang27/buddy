@@ -372,7 +372,7 @@ impl Watch {
         let now = store::now();
         let previous = self.shown.as_deref().filter(|_| reading);
         let opened = match &self.store {
-            Some(store) => open::open_next(store, &self.state, now, previous),
+            Some(store) => open::open(store, self.state.next(now, previous), now),
             None => Ok(None),
         };
         let lines = match &opened {

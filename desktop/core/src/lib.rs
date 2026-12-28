@@ -4,10 +4,13 @@
 //! The pet is one more reader of `buddy frames`, like the mod in Claude Code. Animation, the state of the sessions
 //! and which pet is drawn stay in the CLI. Nothing here reads the event logs.
 
+pub mod hide;
 pub mod hit;
 #[cfg(windows)]
 mod job;
 pub mod locate;
+pub mod look;
+pub mod menu;
 pub mod open;
 pub mod pixels;
 pub mod place;

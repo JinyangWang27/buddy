@@ -2,182 +2,25 @@
 //! remove them, once the user has seen the changes and agreed.
 
 use std::env;
-use std::ffi::OsString;
 use std::io::{self, Write};
-use std::path::{self, PathBuf};
+use std::path::{self, Path, PathBuf};
 
-use clap::{Args, ValueEnum};
+use clap::Args;
 use serde::Serialize;
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
+use crate::agent::{self, Adapter, Agent, Settings};
 use crate::config_file::ConfigFile;
-use crate::entries::{self, Change, Entry};
+use crate::entries::{self, Change, Layout};
 use crate::json::{self, Numbers};
 use crate::stdio;
-
-/// An agent host whose settings Buddy can change. All that is particular to one is in its `impl`.
-#[derive(Clone, Copy, ValueEnum)]
-pub enum Host {
-    /// Claude Code
-    Claude,
-    /// Codex
-    Codex,
-}
-
-impl Host {
-    /// The argument of `buddy hook`.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
-    }
-
-    /// The user's own settings file.
-    fn settings(self) -> io::Result<PathBuf> {
-        let (variable, directory, file) = match self {
-            Self::Claude => ("CLAUDE_CONFIG_DIR", ".claude", "settings.json"),
-            // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.
-            Self::Codex => ("CODEX_HOME", ".codex", "hooks.json"),
-        };
-        let set = env::var_os(variable).filter(|dir: &OsString| !dir.is_empty());
-        set.map(PathBuf::from)
-            .or_else(|| Some(env::home_dir()?.join(directory)))
-            .map(|directory| directory.join(file))
-            .ok_or_else(|| io::Error::other("no home directory"))
-    }
-
-    fn entries(self) -> &'static [Entry] {
-        const fn entry(event: &'static str) -> Entry {
-            Entry {
-                event,
-                matcher: None,
-                timeout: Some(5),
-            }
-        }
-        match self {
-            Self::Claude => {
-                const {
-                    &[
-                        entry("UserPromptSubmit"),
-                        entry("PostToolUse"),
-                        entry("PostToolUseFailure"),
-                        Entry {
-                            matcher: Some(
-                                "permission_prompt|elicitation_dialog|elicitation_url_dialog",
-                            ),
-                            ..entry("Notification")
-                        },
-                        entry("Stop"),
-                        // Claude Code gives it 1.5 seconds.
-                        Entry {
-                            timeout: None,
-                            ..entry("SessionEnd")
-                        },
-                    ]
-                }
-            }
-            Self::Codex => {
-                const {
-                    &[
-                        entry("UserPromptSubmit"),
-                        entry("PostToolUse"),
-                        entry("PermissionRequest"),
-                        Entry {
-                            matcher: Some("^request_user_input$"),
-                            ..entry("PreToolUse")
-                        },
-                        entry("Stop"),
-                        // Codex allows these two 3 seconds at most.
-                        Entry {
-                            timeout: Some(3),
-                            ..entry("Interrupt")
-                        },
-                        Entry {
-                            timeout: Some(3),
-                            ..entry("SessionEnd")
-                        },
-                    ]
-                }
-            }
-        }
-    }
-
-    /// What to know before agreeing. `moved` names the events in which hooks of others change places.
-    fn cautions(self, changes: &[Change], moved: &[String]) -> Vec<String> {
-        let mut cautions = Vec::new();
-        match self {
-            Self::Claude => {}
-            // Codex stores a hash of each trusted hook under its file, event and place in the list.
-            Self::Codex => {
-                if changes.iter().any(|c| matches!(c, Change::Update { .. })) {
-                    cautions.push(
-                        "Codex skips a changed hook until you trust it again in /hooks.".into(),
-                    );
-                }
-                if !moved.is_empty() {
-                    cautions.push(format!(
-                        "Hooks of others move up in {}. Codex remembers trust by place, so it may skip \
-                         them until you trust them again in /hooks.",
-                        moved.join(", ")
-                    ));
-                }
-            }
-        }
-        cautions
-    }
-
-    /// What may still be missing although every entry is there.
-    fn reminder(self) -> Option<&'static str> {
-        match self {
-            Self::Claude => None,
-            Self::Codex => Some(
-                "Buddy cannot see whether Codex trusts these hooks. If no events arrive, open /hooks in \
-                 Codex and trust them.",
-            ),
-        }
-    }
-
-    /// What is left to the user after the change.
-    fn next_steps(self, changes: &[Change]) -> Vec<&'static str> {
-        match self {
-            Self::Claude => {
-                let mut steps = vec![
-                    "Claude Code sessions that are already open may keep their old hooks until you \
-                     restart them or open /hooks in them once.",
-                ];
-                if cfg!(windows) && !changes.iter().all(|c| matches!(c, Change::Remove { .. })) {
-                    steps.push(
-                        "These entries need Git Bash, which Claude Code uses for hooks if Git for \
-                         Windows is installed. They do not work in PowerShell.",
-                    );
-                }
-                steps
-            }
-            Self::Codex => {
-                let mut steps = Vec::new();
-                if !changes.iter().all(|c| matches!(c, Change::Remove { .. })) {
-                    steps.push(
-                        "Codex skips new and changed hooks until you trust them. It asks at its next \
-                         start (\"Hooks need review\"), or open /hooks. Buddy cannot do this for you.",
-                    );
-                }
-                steps.push(
-                    "Codex sessions that are already open may keep their old hooks until you restart \
-                     them.",
-                );
-                steps
-            }
-        }
-    }
-}
 
 #[derive(Args)]
 pub struct Request {
     /// The agent program.
     #[arg(value_name = "HOST", value_enum)]
-    host: Host,
+    host: Agent,
     /// Change this settings file instead of your own one, for example `.claude/settings.json` or
     /// `.codex/hooks.json` of a project.
     #[arg(long, value_name = "PATH")]
@@ -188,37 +31,57 @@ pub struct Request {
 }
 
 pub fn connect(request: &Request) -> io::Result<()> {
-    let host = request.host.name();
-    if cfg!(windows) && matches!(request.host, Host::Codex) {
-        return Err(io::Error::other(
-            "Buddy has no entries for Codex on Windows yet. Its own are for a Unix shell",
-        ));
+    let Adapter { name, settings, .. } = request.host.adapter();
+    if let Some(why) = settings.not_on_windows.filter(|_| cfg!(windows)) {
+        return Err(io::Error::other(why));
     }
     // As it was started, so that a link that survives updates stays in the path. Linux resolves it.
     let program = path::absolute(env::current_exe()?)?;
     let program = program
         .to_str()
         .ok_or_else(|| io::Error::other("the path of this program is not valid UTF-8"))?;
-    let command = entries::command(program, host);
-    if !entries::is_own(&command, host) {
+    let command = entries::command(program, name);
+    if !entries::is_own(&command, name) {
         return Err(io::Error::other(format!(
             "this program is {program:?}. Buddy recognizes its entries by the file name `buddy`, so \
              rename it first"
         )));
     }
-    let entries = request.host.entries();
     change(
         request,
         "Buddy is already connected. Nothing to change in",
-        request.host.reminder(),
-        |settings| entries::connect(settings, host, entries, &command),
+        settings.reminder,
+        |file| {
+            if file.is_empty() && is_file_of_hooks(request) {
+                file.insert("version".into(), 1.into());
+            }
+            entries::connect(file, name, settings.layout, settings.entries, &command)
+        },
     )
 }
 
+/// Whether it is a file for nothing but hooks as Copilot has them, which says its version. Copilot warns of a version
+/// in its `settings.json`, which can hold hooks too.
+fn is_file_of_hooks(request: &Request) -> bool {
+    let named = request.file.as_deref().and_then(Path::file_name);
+    let is_settings = named.is_some_and(|name| name.to_string_lossy().starts_with("settings."));
+    request.host.adapter().settings.layout == Layout::Flat && !is_settings
+}
+
 pub fn disconnect(request: &Request) -> io::Result<()> {
-    change(request, "Buddy has no entries in", None, |settings| {
-        entries::disconnect(settings, request.host.name())
+    let Adapter { name, settings, .. } = request.host.adapter();
+    change(request, "Buddy has no entries in", None, |file| {
+        entries::disconnect(file, name, settings.layout)
     })
+}
+
+/// The user's own settings file.
+fn path_of(settings: &Settings) -> io::Result<PathBuf> {
+    let set = env::var_os(settings.variable).filter(|folder| !folder.is_empty());
+    set.map(PathBuf::from)
+        .or_else(|| Some(env::home_dir()?.join(settings.folder)))
+        .map(|folder| folder.join(settings.file))
+        .ok_or_else(|| io::Error::other("no home directory"))
 }
 
 /// Shows what `edit` would do to the settings, asks, and does it. If that is nothing, it says so, followed
@@ -229,9 +92,10 @@ fn change(
     reminder: Option<&str>,
     edit: impl FnOnce(&mut Map<String, Value>) -> Result<Vec<Change>, String>,
 ) -> io::Result<()> {
+    let agent = request.host.adapter();
     let path = match &request.file {
         Some(path) => path.clone(),
-        None => request.host.settings()?,
+        None => path_of(&agent.settings)?,
     };
     let about = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
     let refuse = |why: String| about(io::Error::other(format!("{why}. It was left as it is")));
@@ -266,8 +130,8 @@ fn change(
     }
     let new = render(&settings, &numbers, old.unwrap_or("\n"))?;
     preview(&mut out, &file, &changes, is_laid_out_anew)?;
-    let moved = entries::moved(&before, &settings, request.host.name());
-    for caution in request.host.cautions(&changes, &moved) {
+    let moved = entries::moved(&before, &settings, agent.name);
+    for caution in cautions(agent, &changes, &moved) {
         writeln!(out, "{caution}")?;
     }
     if !request.yes && !stdio::confirm("Change this file?")? {
@@ -285,10 +149,22 @@ fn change(
         let backup = file.backup();
         let _ = writeln!(out, "The previous content is in {}.", backup.display());
     }
-    for step in request.host.next_steps(&changes) {
+    for step in (agent.settings.next_steps)(&changes) {
         let _ = writeln!(out, "{step}");
     }
     Ok(())
+}
+
+/// What to know before agreeing.
+fn cautions(agent: &Adapter, changes: &[Change], moved: &[String]) -> Vec<String> {
+    let mut cautions = (agent.settings.cautions)(changes, moved);
+    if !agent.tells_when_it_waits && !agent::only_removes(changes) {
+        cautions.push(format!(
+            "{} does not say when it waits for you, so your Buddy will not wave for it.",
+            agent.title
+        ));
+    }
+    cautions
 }
 
 fn preview(
@@ -355,4 +231,32 @@ fn render(settings: &Map<String, Value>, numbers: &Numbers, like: &str) -> io::R
         text.push('\n');
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_connects_an_agent_that_does_not_say_when_it_waits_is_told() {
+        let command = String::new();
+        let added = [Change::Add {
+            event: "Stop".into(),
+            matcher: None,
+            timeout: None,
+            command: command.clone(),
+        }];
+        let event = "Stop".into();
+        let removed = [Change::Remove { event, command }];
+        // None is like that yet.
+        let agent = Agent::Claude.adapter();
+        assert!(cautions(agent, &added, &[]).is_empty());
+        let silent = Adapter {
+            tells_when_it_waits: false,
+            ..agent.clone()
+        };
+        let told = cautions(&silent, &added, &[]);
+        assert!(told[0].starts_with("Claude Code does not say when it waits"));
+        assert!(cautions(&silent, &removed, &[]).is_empty());
+    }
 }

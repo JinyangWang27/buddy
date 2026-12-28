@@ -5,6 +5,8 @@
 //!
 //! Windows makes up the mouse here with `SendInput`, which reaches windows as a real one does. There is one screen,
 //! and nobody sees whether it looks right: for that, pictures of the screen go to the folder `BUDDY_PICTURES`.
+//!
+//! The jump also needs Windows Terminal, Git for Windows and Node, and opens some terminals.
 #![cfg(windows)]
 
 use std::cell::RefCell;
@@ -16,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::ptr;
 use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -29,9 +31,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 
+/// Held by the test that has the mouse and the keyboard.
+static DESK: Mutex<()> = Mutex::new(());
+
 /// Tries until it is so, for a while.
 fn until(what: &str, is_so: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    within(Duration::from_secs(20), what, is_so);
+}
+
+fn within(patience: Duration, what: &str, is_so: impl Fn() -> bool) {
+    let deadline = Instant::now() + patience;
     while !is_so() {
         if Instant::now() > deadline {
             picture("failed");
@@ -65,6 +74,9 @@ mod work {
     }
 
     pub fn open() {
+        if WINDOW.load(Ordering::SeqCst) != 0 {
+            return go_there();
+        }
         thread::spawn(|| unsafe {
             let name: Vec<u16> = "buddy-work\0".encode_utf16().collect();
             let class = WNDCLASSW {
@@ -102,6 +114,26 @@ mod work {
             "the window behind the pet does not come to the front",
             is_in_front,
         );
+    }
+
+    /// Clicks on the window where nothing covers it, as a user does who works in it. A terminal that has just been
+    /// opened may come to the front after that, so it clicks again.
+    pub fn go_there() {
+        let (width, height) =
+            unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+        let free = || {
+            let edges = |y| [(3, y), (width - 4, y)];
+            let mut places = (3..height).step_by(20).flat_map(edges);
+            places.find(|place| at(*place) as isize == WINDOW.load(Ordering::SeqCst))
+        };
+        until("a click does not bring the window to the front", || {
+            if let Some(place) = free() {
+                press(place);
+                release(place);
+                thread::sleep(Duration::from_millis(200));
+            }
+            is_in_front()
+        });
     }
 
     pub fn is_in_front() -> bool {
@@ -291,7 +323,12 @@ impl Pet {
         };
         until("the pet has no window", || own().is_some());
         pet.window = own().unwrap().0;
-        until("the pet does not show", || pet.is_visible());
+        // The first start of WebView2 on a new machine took 6 to 15 seconds in 16 runs, and the next ones half of one.
+        let start = Instant::now();
+        within(Duration::from_secs(120), "the pet does not show", || {
+            pet.is_visible()
+        });
+        eprintln!("the pet shows after {:.1?}", start.elapsed());
         pet
     }
 
@@ -327,6 +364,25 @@ impl Pet {
             let x = (rect.left..rect.right).find(|x| is_drawn(*x, y))?;
             Some((x, y))
         })
+    }
+
+    /// Points at the pet until its bubble is open and the pet stands where it did. While the window grows for the
+    /// bubble, the page may miss a click.
+    fn point_at(&self) -> (i32, i32) {
+        // It jumps once when a session starts to wait, as it does at the start.
+        until("the pet does not come to rest", || {
+            let feet = self.feet();
+            thread::sleep(Duration::from_millis(400));
+            feet.is_some() && self.feet() == feet
+        });
+        let (alone, body, feet) = (self.rect(), self.body(), self.feet());
+        move_to(body);
+        until("the pet does not take the mouse", || !self.lets_through());
+        until("the bubble does not come", || self.rect().top < alone.top);
+        until("the pet moves when its bubble opens", || {
+            self.feet() == feet
+        });
+        body
     }
 
     /// A corner of the window where nothing is drawn.
@@ -470,15 +526,23 @@ fn log(home: &Path) -> String {
         .collect()
 }
 
-/// One test, since there is one mouse.
-#[test]
-fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
+/// The programs to try, and the desk for as long as that takes.
+fn given() -> Option<(PathBuf, PathBuf, MutexGuard<'static, ()>)> {
     let given = |name| env::var_os(name).map(PathBuf::from);
     let (Some(pet), Some(buddy)) = (given("BUDDY_PET"), given("BUDDY_BIN")) else {
         eprintln!("BUDDY_PET and BUDDY_BIN are not both set, so the pet is not tried");
+        return None;
+    };
+    let desk = DESK.lock().unwrap_or_else(PoisonError::into_inner);
+    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    Some((pet, buddy, desk))
+}
+
+#[test]
+fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
+    let Some((pet, buddy, _desk)) = given() else {
         return;
     };
-    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let home = home();
     move_to((40, 40));
     work::open();
@@ -514,12 +578,8 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     });
 
     // Over the pet, the bubble opens above it, and the pet stays where it is.
-    let (alone, body, feet) = (pet.rect(), pet.body(), pet.feet());
-    assert!(feet.is_some());
-    move_to(body);
-    until("the pet does not take the mouse", || !pet.lets_through());
-    until("the bubble does not come", || pet.rect().top < alone.top);
-    until("the pet moves when its bubble opens", || pet.feet() == feet);
+    let alone = pet.rect();
+    let body = pet.point_at();
     picture("2-bubble");
     assert_eq!(at(body), pet.window);
 
@@ -625,4 +685,263 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
             .iter()
             .any(|(process, _, name)| children.contains(process) && name == "buddy.exe")
     });
+}
+
+fn title(window: HWND) -> String {
+    let mut title = [0_u16; 512];
+    let length = unsafe { GetWindowTextW(window, title.as_mut_ptr(), 512) };
+    String::from_utf16_lossy(&title[..length as usize])
+}
+
+/// Sessions of stand-ins for an agent, each in a terminal of its own.
+struct Sessions {
+    folder: tempfile::TempDir,
+    buddy: PathBuf,
+    names: Vec<String>,
+}
+
+impl Drop for Sessions {
+    fn drop(&mut self) {
+        for session in &self.names {
+            self.end(session);
+        }
+        // They look for that all the time, and the folder is gone after this.
+        thread::sleep(Duration::from_secs(1));
+    }
+}
+
+const SHELL: &str = "cmd /c";
+
+impl Sessions {
+    fn home(&self) -> PathBuf {
+        self.folder.path().join("home")
+    }
+
+    /// Starts an agent with this title in what the first words say, and waits until its hook has run.
+    fn open(&mut self, terminal: &str, session: &str, title: &str) {
+        self.open_with(&format!("{terminal} node"), session, title);
+    }
+
+    /// The same with another Node.
+    fn open_with(&mut self, terminal: &str, session: &str, title: &str) {
+        let agent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/agent.js");
+        let mut words = terminal.split_whitespace();
+        let mut command = Command::new(words.next().unwrap());
+        command
+            .args(words)
+            .arg(agent)
+            .args([self.folder.path(), &self.buddy])
+            .arg(session)
+            .args(title.split_whitespace())
+            .creation_flags(DETACHED_PROCESS);
+        let mut child = command.spawn().unwrap();
+        thread::spawn(move || child.wait());
+        let ready = self.folder.path().join(format!("{session}.ready"));
+        within(Duration::from_secs(60), "the agent does not start", || {
+            ready.exists()
+        });
+        let ready = fs::read_to_string(ready).unwrap();
+        eprintln!("{session}: {ready}");
+        self.names.push(session.into());
+    }
+
+    /// Ends an agent, and with it the tab or the window that it was started in.
+    fn end(&self, session: &str) {
+        let _ = fs::write(self.folder.path().join(format!("{session}.stop")), "");
+    }
+
+    /// What the keyboard has sent to this session.
+    fn keys(&self, session: &str) -> usize {
+        let keys = self.folder.path().join(format!("{session}.keys"));
+        fs::read(keys).map_or(0, |keys| keys.len())
+    }
+
+    /// Whoever types now types into this session.
+    fn has_the_keyboard(&self, session: &str) {
+        let before = self.keys(session);
+        type_key(b'A'.into());
+        until(&format!("the keyboard does not go to {session}"), || {
+            self.keys(session) == before + 1
+        });
+    }
+
+    fn run(&self, arguments: &[&str]) -> String {
+        let mut command = Command::new(&self.buddy);
+        command
+            .args(arguments)
+            .env("BUDDY_HOME", self.home())
+            .creation_flags(DETACHED_PROCESS);
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    /// Goes back to work and then to the session that comes next, as the pet does.
+    fn jump(&self, after: &mut Option<String>) -> String {
+        work::go_there();
+        let mut arguments = vec!["open", "--raise"];
+        if let Some(after) = after.as_deref() {
+            arguments.extend(["--after", after]);
+        }
+        let start = Instant::now();
+        let answer = self.run(&arguments);
+        eprintln!("{:.1?} {}", start.elapsed(), answer.trim());
+        let id = answer.split_once("\"id\":\"").unwrap().1;
+        *after = Some(id[..36].into());
+        answer
+    }
+
+    /// The session that comes next is this one, and the jump leads there.
+    fn goes_to(&self, after: &mut Option<String>, session: &str) {
+        let answer = self.jump(after);
+        picture(&format!("jump-2-{session}"));
+        assert!(answer.contains(&format!("· {session}")), "{answer}");
+        let done = "\"jump\":\"done\",\"terminal\":\"console\",\"raised\":true";
+        assert!(answer.contains(done), "{answer}");
+        self.has_the_keyboard(session);
+        until("a title keeps the mark", || !shows_a_mark());
+    }
+}
+
+/// Whether the title of any window has characters without a width.
+fn shows_a_mark() -> bool {
+    let mut all = windows().into_iter();
+    all.any(|(window, _)| title(window).contains(['\u{200b}', '\u{200c}']))
+}
+
+/// Makes a program with windows of its own, as Windows sees it, out of Node: the head of its file says so.
+fn make_an_editor(path: &Path) {
+    let node = Command::new("node")
+        .args(["-p", "process.execPath"])
+        .output()
+        .unwrap();
+    let node = String::from_utf8(node.stdout).unwrap();
+    let mut program = fs::read(node.trim()).unwrap();
+    let head = u32::from_le_bytes(program[0x3c..0x40].try_into().unwrap()) as usize;
+    assert_eq!(program[head + 92], 3);
+    program[head + 92] = 2;
+    fs::write(path, program).unwrap();
+}
+
+/// The windows of Windows Terminal, from front to back.
+fn terminals() -> Vec<HWND> {
+    let all = windows().into_iter().map(|(window, _)| window);
+    all.filter(|window| class(*window) == "CASCADIA_HOSTING_WINDOW_CLASS")
+        .collect()
+}
+
+#[test]
+fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
+    let Some((pet, buddy, _desk)) = given() else {
+        return;
+    };
+    move_to((40, 40));
+    work::open();
+    let mut sessions = Sessions {
+        folder: tempfile::tempdir().unwrap(),
+        buddy: buddy.clone(),
+        names: Vec::new(),
+    };
+    let one = "wt -w buddy-one --pos 200,40 --size 60,10 new-tab";
+    let two = "wt -w buddy-two --pos 240,80 --size 60,10 new-tab";
+    // Two tabs with the same title in one window, one in a shell and one without, and the same in another window.
+    sessions.open(&format!("{one} {SHELL}"), "first", "web");
+    sessions.open(one, "second", "web");
+    sessions.open(one, "busy", "web busy");
+    sessions.open(two, "far", "web");
+    // Its tab never shows what the session calls itself.
+    let fixed = format!("{one} --title web --suppressApplicationTitle");
+    sessions.open(&fixed, "fixed", "other");
+    // With the output of this test, `conhost` would show no window. `start` does not hand it on.
+    sessions.open("cmd /c start conhost", "plain", "web");
+    picture("jump-1-sessions");
+    let consoles = Consoles::watch();
+
+    let mut last = None;
+    sessions.goes_to(&mut last, "first");
+    sessions.goes_to(&mut last, "second");
+    sessions.goes_to(&mut last, "busy");
+    let far = terminals()
+        .into_iter()
+        .find(|window| title(*window) == "web")
+        .unwrap();
+    unsafe { ShowWindow(far, SW_MINIMIZE) };
+    sessions.goes_to(&mut last, "far");
+    // Its window comes, and Buddy says that it does not know the tab.
+    let answer = sessions.jump(&mut last);
+    let failed = "\"jump\":\"failed\",\"terminal\":\"console\"";
+    assert!(
+        answer.contains("· fixed") && answer.contains(failed),
+        "{answer}"
+    );
+    assert!(answer.contains("\"raised\":true"), "{answer}");
+    let front = unsafe { GetForegroundWindow() };
+    assert!(terminals().contains(&front) && front != far);
+    sessions.goes_to(&mut last, "plain");
+    // All wait on, so it goes round. A tab that is closed brings nothing to the front.
+    sessions.end("first");
+    thread::sleep(Duration::from_secs(1));
+    let answer = sessions.jump(&mut last);
+    assert!(
+        answer.contains("· first") && answer.contains(failed),
+        "{answer}"
+    );
+    assert!(answer.contains("\"raised\":false"), "{answer}");
+    assert!(work::is_in_front());
+    sessions.goes_to(&mut last, "second");
+    sessions.goes_to(&mut last, "busy");
+
+    // The pet and a terminal may both ask at once. Each finds the tab, and neither leaves its mark there.
+    for _ in 0..3 {
+        work::go_there();
+        let after = last.as_deref().unwrap();
+        thread::scope(|scope| {
+            let jump = || sessions.run(&["open", "--raise", "--after", after]);
+            for jump in [scope.spawn(jump), scope.spawn(jump)] {
+                let answer = jump.join().unwrap();
+                assert!(answer.contains("· far"), "{answer}");
+                assert!(answer.contains("\"jump\":\"done\""), "{answer}");
+            }
+        });
+        until("two jumps at once leave a mark", || !shows_a_mark());
+    }
+
+    let shown = consoles.shown();
+    assert!(shown.is_empty(), "{shown:?}");
+
+    // Beside another session in the same tab, one without the focus cannot get it, and Buddy says so.
+    sessions.open("wt -w buddy-two split-pane", "split", "web");
+    let mut last_split = None;
+    sessions.goes_to(&mut last_split, "split");
+    let answer = sessions.jump(&mut last);
+    assert!(
+        answer.contains("· far") && answer.contains(failed),
+        "{answer}"
+    );
+    assert_eq!(unsafe { GetForegroundWindow() }, far);
+
+    // An editor that was started in a tab runs an agent of its own, which that tab does not show.
+    let editor = sessions.folder.path().join("editor.exe");
+    make_an_editor(&editor);
+    let in_editor = format!("{one} cmd /c start /wait {}", editor.display());
+    sessions.open_with(&in_editor, "inside", "web editor");
+    let answer = sessions.jump(&mut last_split);
+    assert!(answer.contains("· inside"), "{answer}");
+    assert!(answer.contains("\"jump\":\"unknown\""), "{answer}");
+    assert!(work::is_in_front());
+
+    // A click on the pet does the same, to a tab that is not the one that shows.
+    sessions.open(one, "clicked", "web");
+    sessions.open(one, "later", "web");
+    work::go_there();
+    let pet = Pet::start(&pet, &buddy, &sessions.home());
+    let body = pet.point_at();
+    press(body);
+    release(body);
+    until("the click brings no terminal", || {
+        let front = unsafe { GetForegroundWindow() };
+        terminals().contains(&front)
+    });
+    picture("jump-3-clicked");
+    sessions.has_the_keyboard("clicked");
 }

@@ -1,0 +1,1 @@
+{"hook_event_name":"UserPromptSubmit","session_id":"00000000-0000-4000-8000-000000000002","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/home/you/web","agent_id":"00000000-0000-4000-8000-000000000002","agent_type":"general-purpose","parent_agent_id":"00000000-0000-4000-8000-000000000001","prompt":"CALL bash {\"command\": \"touch new\", \"description\": \"Make a file\"}"}

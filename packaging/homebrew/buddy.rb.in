@@ -32,8 +32,8 @@ class Buddy < Formula
   def caveats
     on_linux do
       <<~EOS
-        After each upgrade, run `buddy connect claude` and `buddy connect codex` again
-        if you use them. On Linux, their hooks name the folder of one version.
+        After each upgrade, run `buddy connect` again for each agent that you
+        connected. On Linux, their hooks name the folder of one version.
       EOS
     end
   end

@@ -2157,8 +2157,11 @@ fn the_status_never_shows_or_keeps_a_login() {
     let record = a.record().to_string();
     assert!(!said.contains("t0ken") && !record.contains("t0ken"));
     a.ok(&["sync", "off"]);
+    let mut files = files(&a.home);
+    // On Windows, the hook finds the console that this test was started in, if it has a window.
+    files.retain(|file| !cfg!(windows) || file != "panes.json");
     assert_eq!(
-        files(&a.home),
+        files,
         ["device-id", "events", "log.lock", "panes.lock", "sync.lock"]
     );
 }

@@ -32,6 +32,8 @@ pub fn app(pane: &Pane) -> Option<&'static str> {
         },
         // Its jump brings the window to the front by itself.
         Pane::Ghostty { .. } => None,
+        // Windows knows windows and no such IDs.
+        Pane::Console { .. } => None,
         Pane::Tmux { .. } => None,
     }
 }
@@ -69,8 +71,18 @@ pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
     run(open, deadline, cancelled).is_some()
 }
 
+/// Brings the window to the front that has the console of the pane. After a jump that worked, it is there already. If
+/// Buddy could not tell which tab it is, this shows the window at least.
+#[cfg(windows)]
+pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
+    match pane {
+        Pane::Console { process, born } => crate::console::raise(*process, *born, cancelled),
+        _ => false,
+    }
+}
+
 /// Elsewhere, an app is not brought to the front.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn raise(_pane: &Pane, _cancelled: &AtomicBool) -> bool {
     false
 }

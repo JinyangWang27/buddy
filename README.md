@@ -4,7 +4,7 @@
 [![CI](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Buddy shows you which of your Claude Code and Codex sessions is waiting for you, and takes you there.** It happens to be a pet, and lives in a pane of your terminal on macOS or Linux.
+**Buddy shows you which of your Claude Code, Codex and Copilot CLI sessions is waiting for you, and takes you there.** It happens to be a pet, and lives in a pane of your terminal on macOS or Linux.
 
 ![A jade-green pixel-art dragon with golden antlers sits on a beach. A bottle with a red letter drifts ashore and the dragon waves. The bottle is opened, and a line says that the session "harbor" is waiting. A second bottle comes from a session that has finished. Then the sun sets, night falls and a new day begins.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/demo.gif)
 
@@ -17,7 +17,7 @@ It also sits above the prompt of Claude Code:
 *Captured in Claude Code, also with made-up sessions.*
 
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
-- **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). The jump was seen working live in cmux and Rex. In tmux it was not tried at all. In any other terminal, the bottle tells you which session it is.
+- **Enter goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com) or [tmux](https://github.com/tmux/tmux/wiki). Rex and cmux [may need a setting first](#where-it-works). The jump was seen working live in cmux and Rex. In tmux it was seen only on Linux. In any other terminal, the bottle tells you which session it is.
 - **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
 - **The pet can be your own.** The dragon is one of six that are built in. You can also use [a pet of yours](#your-own-pet), for example one that you made in ChatGPT or Codex.
 
@@ -25,7 +25,7 @@ It also sits above the prompt of Claude Code:
 
 ## Install
 
-You need macOS or Linux ([not Windows yet](#platforms)), Claude Code or Codex, and a terminal with 24-bit color, also called truecolor. To see whether yours has it, run this:
+You need macOS or Linux ([not Windows yet](#platforms)), Claude Code, Codex or GitHub Copilot CLI, and a terminal with 24-bit color, also called truecolor. To see whether yours has it, run this:
 
 ```sh
 awk 'BEGIN { for (i = 0; i < 64; i++) printf "\033[48;2;%d;%d;%dm ", 244 - 3 * i, 78 + 2 * i, 50 + 2 * i; print "\033[0m" }'
@@ -125,6 +125,12 @@ For Codex:
 buddy connect codex
 ```
 
+For GitHub Copilot CLI:
+
+```sh
+buddy connect copilot
+```
+
 Each shows the hooks it would add to the settings of that agent, and asks `[y/N]` before it writes. Answer `y`: Enter alone changes nothing. A hook is a command that the agent runs when something happens. Your other settings stay, and the file as it was is kept as a backup. Read more about [what it changes](docs/agent-integration.md#set-it-up).
 
 **Then restart the agent**, because sessions that are open may not use the hooks yet. Codex also wants you to trust them: at its next start it asks "Hooks need review". If you missed that, type `/hooks` at the prompt inside Codex. Until you agree, Codex skips them, and [Buddy cannot do it for you](docs/agent-integration.md#add-the-codex-hooks).
@@ -166,10 +172,12 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Claude Code | Bottles, boats and waving for its sessions | [`buddy connect claude`](docs/agent-integration.md#set-it-up) |
 | Claude Code, with the mod | The pet above the prompt or in a side pane | [Step 5](#5-bring-it-into-claude-code) |
 | Codex | The same bottles, boats and waving. Codex cannot draw a pet itself. | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
+| GitHub Copilot CLI | The same bottles, boats and waving. It cannot draw a pet itself. | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli) |
 | Rex | The jump to a session, and [the strip](#a-strip-beside-your-sessions), which is deprecated | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first, to bring the tab to the front. |
 | cmux | The jump, and the strip, which is deprecated | Nothing inside cmux. To jump from outside, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
-| tmux | The jump, not tried live yet. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |
+| tmux | The jump, tried live only on Linux. No strip. | `tmux` on the `PATH`, or where Homebrew or MacPorts put it |
 | Ghostty on Linux | The jump, to the window, tab and split. No strip. | [Ghostty 1.4 and Hyprland](docs/agent-integration.md#ghostty-on-hyprland) |
+| Windows Terminal | The jump, to the window and tab, on trial. No strip. | [Windows, which is not supported yet](docs/agent-integration.md#windows-terminal) |
 | Any other terminal | `buddy watch`, and bottles as text without a jump | Nothing |
 
 For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears. That is not done for Ghostty, where only a Codex that [runs without its shared server](docs/agent-integration.md#the-pane-of-a-codex-session) has a pane.
@@ -195,6 +203,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy sync`, `buddy strip` | [Sync](#on-several-devices) and [the strip](#a-strip-beside-your-sessions), which is deprecated. `buddy sync status` says when it last worked. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
+| `buddy usage` | How much of its 5-hour and weekly limit Claude Code has used, once its [status line](docs/agent-integration.md#the-limits-of-claude-code) passes that on |
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures`, `pytest 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
 | `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
 
