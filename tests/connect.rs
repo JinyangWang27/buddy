@@ -1,4 +1,4 @@
-//! Runs the real binary to check how it adds its hooks to the settings of Claude Code and Codex and removes
+//! Runs the real binary to check how it adds its hooks to the settings of the agent programs and removes
 //! them. Every run gets a home and config directories of its own.
 #![cfg(unix)]
 
@@ -22,17 +22,23 @@ struct Host {
     variable: &'static str,
     /// The config directory in the home.
     directory: &'static str,
+    /// The folder of the file in the config directory, if it is not that itself.
+    folder: &'static str,
     file: &'static str,
     backup: &'static str,
     /// The heading above the entries that a user can paste.
     heading: &'static str,
     events: &'static [&'static str],
+    /// The keys of a new file, and what `disconnect` leaves of it.
+    keys: &'static [&'static str],
+    emptied: &'static str,
 }
 
 const CLAUDE: Host = Host {
     name: "claude",
     variable: "CLAUDE_CONFIG_DIR",
     directory: ".claude",
+    folder: "",
     file: "settings.json",
     backup: "settings.json.buddy-backup",
     heading: "\n#### By hand\n",
@@ -44,11 +50,14 @@ const CLAUDE: Host = Host {
         "Stop",
         "SessionEnd",
     ],
+    keys: &["hooks"],
+    emptied: "{}",
 };
 const CODEX: Host = Host {
     name: "codex",
     variable: "CODEX_HOME",
     directory: ".codex",
+    folder: "",
     file: "hooks.json",
     backup: "hooks.json.buddy-backup",
     heading: "\n#### Codex hooks by hand\n",
@@ -61,6 +70,29 @@ const CODEX: Host = Host {
         "Interrupt",
         "SessionEnd",
     ],
+    keys: &["hooks"],
+    emptied: "{}",
+};
+
+const COPILOT: Host = Host {
+    name: "copilot",
+    variable: "COPILOT_HOME",
+    directory: ".copilot",
+    folder: "hooks",
+    file: "buddy.json",
+    backup: "buddy.json.buddy-backup",
+    heading: "\n#### Copilot hooks by hand\n",
+    events: &[
+        "UserPromptSubmit",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Notification",
+        "PreToolUse",
+        "Stop",
+        "SessionEnd",
+    ],
+    keys: &["version", "hooks"],
+    emptied: r#"{"version": 1, "hooks": {}}"#,
 };
 
 impl Host {
@@ -86,13 +118,21 @@ impl Host {
     /// The group that Buddy adds for an event: the documented one with the longer command.
     fn group(&self, event: &str) -> Value {
         let mut group = self.documented()["hooks"][event][0].clone();
-        group["hooks"][0]["command"] = self.own().into();
+        *command_in(&mut group) = self.own().into();
         group
     }
 }
 
-fn both(test: impl Fn(&'static Host)) {
-    for host in [&CLAUDE, &CODEX] {
+/// The command of the only hook in a group, or of a hook that stands without one, as for Copilot.
+fn command_in(group: &mut Value) -> &mut Value {
+    match group.get("hooks") {
+        Some(_) => &mut group["hooks"][0]["command"],
+        None => &mut group["bash"],
+    }
+}
+
+fn each(test: impl Fn(&'static Host)) {
+    for host in [&CLAUDE, &CODEX, &COPILOT] {
         println!("{}", host.name);
         test(host);
     }
@@ -137,13 +177,14 @@ impl Setup {
 
     fn with(host: &'static Host, settings: &str) -> Self {
         let setup = Self::new(host);
-        fs::create_dir(setup.config()).unwrap();
+        fs::create_dir_all(setup.config()).unwrap();
         fs::write(setup.settings(), settings).unwrap();
         setup
     }
 
+    /// The folder of the settings file.
     fn config(&self) -> PathBuf {
-        self.root.path().join("config")
+        self.root.path().join("config").join(self.host.folder)
     }
 
     fn settings(&self) -> PathBuf {
@@ -165,7 +206,8 @@ impl Setup {
             // The one of the other host is there to be left alone.
             .env(CLAUDE.variable, self.root.path().join("other-host"))
             .env(CODEX.variable, self.root.path().join("other-host"))
-            .env(self.host.variable, self.config())
+            .env(COPILOT.variable, self.root.path().join("other-host"))
+            .env(self.host.variable, self.root.path().join("config"))
             .env("BUDDY_HOME", self.root.path().join("data"));
         command
     }
@@ -236,11 +278,11 @@ fn keys(value: &Value) -> Vec<&str> {
 
 #[test]
 fn a_fresh_directory_gets_the_file_with_exactly_the_documented_entries() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::new(host);
         let out = setup.ok(&["connect", host.name, "--yes"]);
         let hooks = setup.json()["hooks"].clone();
-        assert_eq!(keys(&setup.json()), ["hooks"]);
+        assert_eq!(keys(&setup.json()), host.keys);
         assert_eq!(keys(&hooks), host.events);
         for event in host.events {
             assert_eq!(hooks[event], json!([host.group(event)]), "{event}");
@@ -254,7 +296,7 @@ fn a_fresh_directory_gets_the_file_with_exactly_the_documented_entries() {
 
 #[test]
 fn without_a_config_directory_in_the_environment_it_is_the_one_in_the_home() {
-    both(|host| {
+    each(|host| {
         for unset in [true, false] {
             let setup = Setup::new(host);
             let mut command = setup.command(&["connect", host.name, "--yes"]);
@@ -269,6 +311,7 @@ fn without_a_config_directory_in_the_environment_it_is_the_one_in_the_home() {
                 .path()
                 .join("home")
                 .join(host.directory)
+                .join(host.folder)
                 .join(host.file);
             assert_eq!(keys(&read(&file)["hooks"]), host.events);
             assert!(!setup.config().exists());
@@ -278,7 +321,7 @@ fn without_a_config_directory_in_the_environment_it_is_the_one_in_the_home() {
 
 #[test]
 fn everything_else_in_the_file_stays_and_keeps_its_order() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::with(host, BUSY);
         let before = setup.json();
         let out = setup.ok(&["connect", host.name, "--yes"]);
@@ -308,7 +351,7 @@ fn everything_else_in_the_file_stays_and_keeps_its_order() {
 
 #[test]
 fn repeating_changes_nothing_and_asks_nothing() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::with(host, BUSY);
         setup.ok(&["connect", host.name, "--yes"]);
         let text = setup.text();
@@ -322,7 +365,7 @@ fn repeating_changes_nothing_and_asks_nothing() {
 
 #[test]
 fn entries_pasted_from_the_docs_are_updated_and_not_duplicated() {
-    both(|host| {
+    each(|host| {
         let mut pasted = host.documented();
         assert_eq!(keys(&pasted["hooks"]), host.events);
         let setup = Setup::with(host, &pasted.to_string());
@@ -334,7 +377,7 @@ fn entries_pasted_from_the_docs_are_updated_and_not_duplicated() {
         );
         assert!(!out.contains("Add to"), "{out}");
         for event in host.events {
-            pasted["hooks"][event][0]["hooks"][0]["command"] = host.own().into();
+            *command_in(&mut pasted["hooks"][event][0]) = host.own().into();
             assert_eq!(
                 pasted["hooks"][event],
                 json!([host.group(event)]),
@@ -347,7 +390,7 @@ fn entries_pasted_from_the_docs_are_updated_and_not_duplicated() {
 
 #[test]
 fn an_entry_with_another_path_is_updated_in_place() {
-    both(|host| {
+    each(|host| {
         let old = format!(
             "\"/old place/buddy\" hook {} 2>/dev/null || true",
             host.name
@@ -369,7 +412,7 @@ fn an_entry_with_another_path_is_updated_in_place() {
 
 #[test]
 fn a_hook_that_only_mentions_buddy_is_not_its_own() {
-    both(|host| {
+    each(|host| {
         let own = format!("buddy hook {}", host.name);
         let other = if host.name == "claude" {
             "codex"
@@ -398,7 +441,7 @@ fn a_hook_that_only_mentions_buddy_is_not_its_own() {
 
 #[test]
 fn a_file_it_does_not_understand_is_refused_and_untouched() {
-    both(|host| {
+    each(|host| {
         for (settings, why) in [
             ("", "not valid JSON"),
             ("{ \"model\": \"opus\", }", "not valid JSON"),
@@ -422,6 +465,10 @@ fn a_file_it_does_not_understand_is_refused_and_untouched() {
             (r#"{"hooks": {"Stop": [{"matcher": ""}]}}"#, "`hooks.Stop`"),
             (r#"{"hooks": {"Stop": [{"hooks": ["x"]}]}}"#, "`hooks.Stop`"),
         ] {
+            // For Copilot, that is a hook of someone else.
+            if host.name == "copilot" && settings.contains("matcher") {
+                continue;
+            }
             for action in ["connect", "disconnect"] {
                 let setup = Setup::with(host, settings);
                 let ran = setup.run(&[action, host.name, "--yes"]);
@@ -439,18 +486,24 @@ fn a_file_it_does_not_understand_is_refused_and_untouched() {
 
 #[test]
 fn a_link_survives_and_the_file_it_leads_to_changes() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::new(host);
         let shared = setup.root.path().join("shared");
         let other = setup.root.path().join("other");
-        for directory in [&shared, &other, &setup.config()] {
-            fs::create_dir(directory).unwrap();
+        let there = other.join(host.folder);
+        for directory in [&shared, &there, &setup.config()] {
+            fs::create_dir_all(directory).unwrap();
         }
         let target = shared.join("target.json");
         fs::write(&target, BUSY).unwrap();
         // One of them relative, as people make them.
-        symlink("../shared/target.json", setup.settings()).unwrap();
-        symlink(&target, other.join(host.file)).unwrap();
+        let up = Path::new(if host.folder.is_empty() {
+            ".."
+        } else {
+            "../.."
+        });
+        symlink(up.join("shared/target.json"), setup.settings()).unwrap();
+        symlink(&target, there.join(host.file)).unwrap();
 
         let out = setup.ok(&["connect", host.name, "--yes"]);
         let real = fs::canonicalize(&target).unwrap();
@@ -459,11 +512,11 @@ fn a_link_survives_and_the_file_it_leads_to_changes() {
             "{out}"
         );
         let is_link = |path: &Path| fs::symlink_metadata(path).unwrap().is_symlink();
-        assert!(is_link(&setup.settings()) && is_link(&other.join(host.file)));
+        assert!(is_link(&setup.settings()) && is_link(&there.join(host.file)));
         assert!(!is_link(&target));
         let connected = read(&target);
         assert_eq!(connected["hooks"]["Stop"][1], host.group("Stop"));
-        assert_eq!(read(&other.join(host.file)), connected);
+        assert_eq!(read(&there.join(host.file)), connected);
         let backup = shared.join("target.json.buddy-backup");
         assert_eq!(fs::read_to_string(backup).unwrap(), BUSY);
         assert_eq!(setup.files(), [host.file]);
@@ -480,9 +533,9 @@ fn a_link_survives_and_the_file_it_leads_to_changes() {
 
 #[test]
 fn a_link_to_nothing_is_refused() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::new(host);
-        fs::create_dir(setup.config()).unwrap();
+        fs::create_dir_all(setup.config()).unwrap();
         symlink("nowhere.json", setup.settings()).unwrap();
         let ran = setup.run(&["connect", host.name, "--yes"]);
         assert!(!ran.ok && ran.err.contains("link"), "{}", ran.err);
@@ -492,7 +545,7 @@ fn a_link_to_nothing_is_refused() {
 
 #[test]
 fn the_permissions_stay_also_on_the_backup() {
-    both(|host| {
+    each(|host| {
         for mode in [0o600, 0o640, 0o664] {
             let setup = Setup::with(host, "{}");
             fs::set_permissions(setup.settings(), Permissions::from_mode(mode)).unwrap();
@@ -507,7 +560,7 @@ fn the_permissions_stay_also_on_the_backup() {
 
 #[test]
 fn the_backup_holds_what_was_there_before_the_last_change() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::with(host, BUSY);
         setup.ok(&["connect", host.name, "--yes"]);
         let connected = setup.text();
@@ -518,7 +571,7 @@ fn the_backup_holds_what_was_there_before_the_last_change() {
 
 #[test]
 fn without_a_terminal_and_without_yes_nothing_changes() {
-    both(|host| {
+    each(|host| {
         let fresh = Setup::new(host);
         let ran = fresh.run(&["connect", host.name]);
         assert!(!ran.ok);
@@ -539,7 +592,7 @@ fn without_a_terminal_and_without_yes_nothing_changes() {
 
 #[test]
 fn only_a_clear_yes_in_the_terminal_writes() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::with(host, BUSY);
         // The last one is the end of input.
         for no in ["n\n", "\n", "yikes\n", "\x04"] {
@@ -559,7 +612,7 @@ fn only_a_clear_yes_in_the_terminal_writes() {
 
 #[test]
 fn a_file_that_changes_during_the_question_is_not_overwritten() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::with(host, BUSY);
         let (mut child, tty, master, output) =
             spawn_asking(setup.command(&["connect", host.name]), (40, 10));
@@ -574,7 +627,7 @@ fn a_file_that_changes_during_the_question_is_not_overwritten() {
 
 #[test]
 fn a_path_that_leads_elsewhere_after_the_question_is_not_written() {
-    both(|host| {
+    each(|host| {
         let (first, second) = ("a.json", "b.json");
         // What the settings are before and after the question: a link to a file, or a file of their own.
         for (before, after) in [
@@ -615,15 +668,20 @@ fn a_path_that_leads_elsewhere_after_the_question_is_not_written() {
 
 #[test]
 fn connecting_and_disconnecting_gives_back_the_same_content() {
-    both(|host| {
+    each(|host| {
         for settings in [BUSY, "{}", "{\n\t\"b\": 1,\n\t\"a\": 2\n}"] {
             let setup = Setup::with(host, settings);
             setup.ok(&["connect", host.name, "--yes"]);
             setup.ok(&["disconnect", host.name, "--yes"]);
-            let original: Value = serde_json::from_str(settings).unwrap();
+            let original = if settings == "{}" {
+                host.emptied
+            } else {
+                settings
+            };
+            let expected: Value = serde_json::from_str(original).unwrap();
             // As text, because comparing objects ignores the order.
-            assert_eq!(setup.json().to_string(), original.to_string());
-            if settings != BUSY {
+            assert_eq!(setup.json().to_string(), expected.to_string());
+            if settings != BUSY && original == settings {
                 assert_eq!(setup.text(), settings);
             }
             let out = setup.ok(&["disconnect", host.name]);
@@ -664,7 +722,7 @@ fn numbers_stay_exactly_as_they_are_written() {
   ]
 }
 "#;
-    both(|host| {
+    each(|host| {
         let setup = Setup::with(host, NUMBERS);
         let out = setup.ok(&["connect", host.name, "--yes"]);
         assert!(!out.contains("Line breaks and spaces"), "{out}");
@@ -674,7 +732,8 @@ fn numbers_stay_exactly_as_they_are_written() {
         for line in NUMBERS.lines().map(|line| line.trim_end_matches(',')) {
             assert!(lines.any(|new| new == line), "{line} is gone from {text}");
         }
-        assert!(text.contains("\"timeout\": 5\n"), "{text}");
+        let has_limit = |field: &str| text.contains(&format!("\"{field}\": 5\n"));
+        assert!(has_limit("timeout") || has_limit("timeoutSec"), "{text}");
         setup.ok(&["disconnect", host.name, "--yes"]);
         assert_eq!(setup.text(), NUMBERS);
     });
@@ -682,7 +741,7 @@ fn numbers_stay_exactly_as_they_are_written() {
 
 #[test]
 fn disconnecting_tidies_only_what_it_emptied() {
-    both(|host| {
+    each(|host| {
         let buddy = |program: &str| {
             let command = format!("{program} hook {}", host.name);
             json!({"type": "command", "command": command})
@@ -710,21 +769,22 @@ fn disconnecting_tidies_only_what_it_emptied() {
 
 #[test]
 fn an_option_names_another_file() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::with(host, BUSY);
         let args = [host.name, "--file", "project/config/hooks.json", "--yes"];
         setup.ok(&[&["connect"], &args[..]].concat());
         let file = setup.root.path().join("project/config/hooks.json");
         assert_eq!(keys(&read(&file)["hooks"]), host.events);
         setup.ok(&[&["disconnect"], &args[..]].concat());
-        assert_eq!(read(&file), json!({}));
+        let emptied: Value = serde_json::from_str(host.emptied).unwrap();
+        assert_eq!(read(&file), emptied);
         assert_eq!(setup.text(), BUSY);
     });
 }
 
 #[test]
 fn a_binary_with_another_name_or_an_unusual_path() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::new(host);
         let directory = setup.root.path().join("it's a place");
         fs::create_dir(&directory).unwrap();
@@ -752,7 +812,7 @@ fn a_binary_with_another_name_or_an_unusual_path() {
         assert!(run(start("buddy")).ok);
         assert!(run(start("buddy")).out.contains("already connected"));
         // The shell finds the program behind the quotes, and the entry records an event.
-        let hook = &setup.json()["hooks"]["Stop"][0]["hooks"][0]["command"];
+        let hook = command_in(&mut setup.json()["hooks"]["Stop"][0]).clone();
         let payload = r#"{"hook_event_name":"Stop","session_id":"demo","cwd":"/tmp/demo"}"#;
         let script = format!("echo '{payload}' | {}", hook.as_str().unwrap());
         let mut shell = Command::new("sh");
@@ -820,7 +880,7 @@ fn disconnecting_says_which_hooks_of_others_codex_may_ask_about_again() {
 
 #[test]
 fn a_repeated_connection_reminds_of_trust_only_in_codex() {
-    both(|host| {
+    each(|host| {
         let setup = Setup::new(host);
         assert_eq!(setup.ok(&["disconnect", host.name]).lines().count(), 1);
         setup.ok(&["connect", host.name, "--yes"]);
@@ -839,4 +899,93 @@ fn a_repeated_connection_reminds_of_trust_only_in_codex() {
         assert_eq!(setup.text(), text);
         assert_eq!(setup.files(), [host.file]);
     });
+}
+
+/// Copilot takes a hook without a group, also under its own names of the events, and a group as Claude Code has it.
+#[test]
+fn hooks_of_others_for_copilot_stay_in_either_layout() {
+    let buddy =
+        |field: &str| json!({"type": "command", field: "buddy hook copilot", "timeoutSec": 9});
+    let other = |field: &str| json!({"type": "command", field: "say done", "matcher": "x"});
+    let settings = json!({"version": 1, "hooks": {
+        "Stop": [other("bash"), buddy("bash"), {"hooks": [other("command"), buddy("command")]}],
+        "agentStop": [other("command"), buddy("command")],
+        "SessionEnd": [buddy("bash")],
+    }});
+    let setup = Setup::with(&COPILOT, &settings.to_string());
+    let out = setup.ok(&["connect", "copilot", "--yes"]);
+    assert_eq!(out.matches("Change in").count(), 4, "{out}");
+    let mut expected = settings["hooks"].clone();
+    let own = COPILOT.own();
+    expected["Stop"][1]["bash"] = own.clone().into();
+    expected["Stop"][2]["hooks"][1]["command"] = own.clone().into();
+    expected["agentStop"][1]["command"] = own.clone().into();
+    expected["SessionEnd"][0]["bash"] = own.into();
+    for event in ["Stop", "agentStop", "SessionEnd"] {
+        assert_eq!(setup.json()["hooks"][event], expected[event], "{event}");
+    }
+    setup.ok(&["disconnect", "copilot", "--yes"]);
+    let left = json!({"version": 1, "hooks": {
+        "Stop": [other("bash"), {"hooks": [other("command")]}],
+        "agentStop": [other("command")],
+    }});
+    assert_eq!(setup.json(), left);
+}
+
+/// Copilot warns of a version in its settings, and calls a file of hooks without `hooks` broken.
+#[test]
+fn copilot_can_read_what_is_left_without_a_complaint() {
+    for (file, before, after) in [
+        ("settings.json", "{}", r#"{"hooks": {}}"#),
+        (
+            "settings.json",
+            r#"{"theme": "dark"}"#,
+            r#"{"theme": "dark"}"#,
+        ),
+        ("mine.json", r#"{"hooks": {}}"#, r#"{"hooks": {}}"#),
+        ("mine.json", "{}", COPILOT.emptied),
+    ] {
+        let setup = Setup::new(&COPILOT);
+        let path = setup.root.path().join(file);
+        fs::write(&path, before).unwrap();
+        let args = ["copilot", "--yes", "--file", file];
+        setup.ok(&[&["connect"], &args[..]].concat());
+        let has_version = read(&path).get("version").is_some();
+        assert_eq!(has_version, after.contains("version"), "{file} {before}");
+        setup.ok(&[&["disconnect"], &args[..]].concat());
+        assert_eq!(read(&path), serde_json::from_str::<Value>(after).unwrap());
+    }
+}
+
+/// Copilot knows a command for each system. A hook is Buddy's only if all of them are.
+#[test]
+fn a_hook_of_copilot_that_someone_else_shares_is_theirs() {
+    let shared = json!([
+        {"type": "command", "bash": "buddy hook copilot", "powershell": "say done"},
+        {"type": "command", "command": "buddy hook copilot", "bash": "say done"},
+        {"type": "command", "bash": "buddy hook copilot", "osx": "say done"},
+    ]);
+    let settings = json!({"version": 1, "hooks": {"Stop": shared}});
+    let setup = Setup::with(&COPILOT, &settings.to_string());
+    setup.ok(&["connect", "copilot", "--yes"]);
+    let stop = setup.json()["hooks"]["Stop"].clone();
+    assert_eq!(
+        stop.as_array().unwrap()[..3],
+        shared.as_array().unwrap()[..]
+    );
+    assert_eq!(stop[3], COPILOT.group("Stop"));
+    setup.ok(&["disconnect", "copilot", "--yes"]);
+    assert_eq!(setup.json(), settings);
+
+    // Both are Buddy's, and one stands without a type.
+    let both = json!([
+        {"type": "command", "command": "buddy hook copilot", "bash": "/old/buddy hook copilot"},
+        {"bash": "/old/buddy hook copilot"},
+    ]);
+    let setup = Setup::with(&COPILOT, &json!({"hooks": {"Stop": both}}).to_string());
+    let out = setup.ok(&["connect", "copilot", "--yes"]);
+    assert_eq!(out.matches("Change in").count(), 2, "{out}");
+    let own = COPILOT.own();
+    let expected = json!([{"type": "command", "command": own, "bash": own}, {"bash": own}]);
+    assert_eq!(setup.json()["hooks"]["Stop"], expected);
 }

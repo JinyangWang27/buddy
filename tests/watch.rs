@@ -1418,6 +1418,32 @@ fn open_moves_on_through_the_sessions_that_still_wait() {
 }
 
 #[test]
+fn open_takes_the_chosen_one_and_never_another_in_its_place() {
+    let desk = Desk::new(OWN, "[]");
+    fs::remove_file(desk.path(&format!("home/events/{OWN}.jsonl"))).unwrap();
+    desk.note(OWN, HERE, HERE, "first", "needs_you", 300);
+    desk.note(OWN, NEXT, NEXT, "second", "needs_you", 200);
+    desk.note(OWN, LAST, LAST, "third", "finished", 100);
+    let shown = |id: &str| {
+        let answer = desk.answer(&["--id", id]);
+        let kind = answer["type"].as_str().unwrap().to_string();
+        assert!(kind == "nothing" || answer["id"] == id, "{answer}");
+        kind
+    };
+    assert_eq!(shown(NEXT), "opened");
+    // It still waits. A finished one is gone once its bottle is opened.
+    assert_eq!(shown(NEXT), "waiting");
+    assert_eq!(shown(LAST), "opened");
+    assert_eq!(shown(LAST), "nothing");
+    assert_eq!(shown(OWN), "nothing");
+    assert_eq!(desk.opened(), 2);
+    // The one that nobody chose still has its bottle.
+    assert_eq!(desk.answer(&[])["id"], HERE);
+    let both = desk.open(&["--id", HERE, "--after", NEXT]).output();
+    assert_eq!(both.unwrap().status.code(), Some(2));
+}
+
+#[test]
 fn open_with_nothing_to_open_leaves_no_trace() {
     let home = tempdir().unwrap();
     let desk = Desk { dir: home };
@@ -1434,7 +1460,7 @@ fn open_with_nothing_to_open_leaves_no_trace() {
 #[test]
 fn open_takes_nothing_but_ids() {
     let desk = Desk::new(OWN, "[]");
-    for option in ["--from", "--after"] {
+    for option in ["--from", "--after", "--id"] {
         for id in ["", "s1", "../../etc", "$(reboot)", &format!("{HERE}0")] {
             let output = desk.open(&[&format!("{option}={id}")]).output().unwrap();
             assert_eq!(output.status.code(), Some(2), "{option} {id}");

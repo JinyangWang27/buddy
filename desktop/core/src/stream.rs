@@ -109,6 +109,48 @@ pub struct State {
     pub working: u64,
     pub bottles: Vec<Bottle>,
     pub incomplete: bool,
+    /// `false` also with a CLI that does not tell it yet.
+    pub napping: bool,
+}
+
+impl State {
+    /// How many sessions wait, have finished and work, worded as by `buddy line`.
+    pub fn counts(&self) -> String {
+        let finished = self.bottles.iter().filter(|bottle| !bottle.urgent).count() as u64;
+        let counts = [
+            (self.waiting, "waiting"),
+            (finished, "finished"),
+            (self.working, "working"),
+        ];
+        let mut parts: Vec<_> = counts
+            .iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, what)| format!("{count} {what}"))
+            .collect();
+        if parts.is_empty() {
+            parts.push("nothing waiting".into());
+        }
+        if self.incomplete {
+            parts.push("some logs unread".into());
+        }
+        parts.join(" · ")
+    }
+}
+
+/// The sessions to go to, the most urgent first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sessions {
+    pub sessions: Vec<Visit>,
+    /// How many there are besides.
+    pub rest: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Visit {
+    /// For `buddy open --id`. `None` if the CLI gave none.
+    pub id: Option<String>,
+    /// The complete text.
+    pub line: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -118,6 +160,28 @@ pub struct Level {
     pub level_xp: u64,
     pub next_level_xp: u64,
     pub rose: bool,
+}
+
+/// Steps of the bar beside the level, as in `buddy watch` and the mod.
+const STEPS: u64 = 8;
+
+impl Level {
+    /// One line for the menu: the level with the bar of the way to the next one, and the XP, worded as in the mod.
+    /// A step is filled once it is complete.
+    pub fn text(&self) -> String {
+        let way = self.next_level_xp.saturating_sub(self.level_xp).max(1);
+        let done = self.xp.saturating_sub(self.level_xp);
+        let steps = (done.saturating_mul(STEPS) / way).min(STEPS) as usize;
+        format!(
+            "Lv {} {}{} · {} XP, {} more for level {}",
+            self.level,
+            "▰".repeat(steps),
+            "▱".repeat(STEPS as usize - steps),
+            self.xp,
+            self.next_level_xp.saturating_sub(self.xp),
+            self.level.saturating_add(1),
+        )
+    }
 }
 
 /// One line of the stream.
@@ -131,6 +195,7 @@ pub enum Message {
     Buddy(Option<String>),
     State(State),
     Level(Level),
+    Sessions(Sessions),
     /// Whether the pet may show on this device. `None` if the CLI cannot know.
     Desktop(Option<bool>),
     /// A type this app does not know. A newer CLI may send it, and it is skipped.
@@ -171,6 +236,7 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             next_level_xp: fields.number("next_level_xp", "level")?,
             rose: fields.flag("rose", "level")?,
         }),
+        "sessions" => Message::Sessions(sessions(&fields)?),
         "desktop" => Message::Desktop(match object.get("on") {
             Some(Value::Null) => None,
             Some(Value::Bool(on)) => Some(*on),
@@ -278,6 +344,25 @@ fn state(fields: &Fields) -> Result<State, Fault> {
         working: fields.number("working", "state")?,
         bottles,
         incomplete: fields.optional_flag("incomplete", "state")?,
+        napping: fields.optional_flag("napping", "state")?,
+    })
+}
+
+fn sessions(fields: &Fields) -> Result<Sessions, Fault> {
+    let bad = || Fault::Malformed("sessions");
+    let sessions = fields.0.get("sessions").and_then(Value::as_array);
+    let sessions = sessions.filter(|sessions| sessions.len() <= MOST_BOTTLES);
+    let read = |session: &Value| {
+        let line = session.get("line")?.as_str()?;
+        Some(Visit {
+            id: session.get("id").and_then(Value::as_str).map(Into::into),
+            line: text::clean(line, text::LONGEST_LINE),
+        })
+    };
+    let sessions: Option<Vec<Visit>> = sessions.ok_or_else(bad)?.iter().map(read).collect();
+    Ok(Sessions {
+        sessions: sessions.ok_or_else(bad)?,
+        rest: fields.number("rest", "sessions")?,
     })
 }
 
@@ -332,6 +417,8 @@ pub struct Stream {
     pub name: Option<Option<String>>,
     pub level: Option<Level>,
     pub state: Option<State>,
+    /// `None` from a CLI that does not list them yet.
+    pub sessions: Option<Sessions>,
     /// Whether a `desktop` line has come.
     knows_switch: bool,
 }
@@ -349,6 +436,7 @@ impl Stream {
             name: None,
             level: None,
             state: None,
+            sessions: None,
             knows_switch: false,
         }
     }
@@ -441,6 +529,7 @@ impl Stream {
                 });
             }
             Message::Level(level) => self.level = Some(level),
+            Message::Sessions(sessions) => self.sessions = Some(sessions),
             Message::Other => return Ok(Change::default()),
         }
         Ok(view)
@@ -604,6 +693,10 @@ mod tests {
             (state.waiting, state.working, state.incomplete),
             (1, 2, false)
         );
+        assert!(!state.napping);
+        let naps = r#"{"v":1,"type":"state","waiting":0,"working":0,"bottles":[],"napping":true}"#;
+        let naps = parse(naps.as_bytes());
+        assert!(matches!(naps, Ok(Message::State(state)) if state.napping));
         assert_eq!(state.bottles[0].lines[1], "b — waiting");
         let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
         assert!(matches!(
@@ -614,6 +707,18 @@ mod tests {
                 ..
             }))
         ));
+        let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","line":"a — waiting"},{"line":"b"}],"rest":2}"#;
+        let visit = |id: Option<&str>, line: &str| Visit {
+            id: id.map(Into::into),
+            line: line.into(),
+        };
+        assert_eq!(
+            parse(sessions.as_bytes()),
+            Ok(Message::Sessions(Sessions {
+                sessions: vec![visit(Some("x"), "a — waiting"), visit(None, "b")],
+                rest: 2,
+            }))
+        );
         let gone = r#"{"v":1,"type":"buddy","name":null}"#;
         assert_eq!(parse(gone.as_bytes()), Ok(Message::Buddy(None)));
         let notice = r#"{"v":1,"type":"notice","text":"pet x not shown\u001b"}"#;
@@ -626,6 +731,58 @@ mod tests {
         // A field this app does not know is left alone.
         let more = r#"{"v":1,"type":"show","picture":4,"mood":"calm"}"#;
         assert_eq!(parse(more.as_bytes()), Ok(Message::Show(4)));
+    }
+
+    #[test]
+    fn the_sessions_are_counted_as_by_buddy_line() {
+        let bottle = |urgent| Bottle {
+            urgent,
+            at: 0,
+            lines: Vec::new(),
+        };
+        let mut state = State::default();
+        assert_eq!(state.counts(), "nothing waiting");
+        state.incomplete = true;
+        assert_eq!(state.counts(), "nothing waiting · some logs unread");
+        // One of the two that wait has its bottle opened.
+        (state.waiting, state.working, state.incomplete) = (2, 3, false);
+        state.bottles = vec![bottle(true), bottle(false)];
+        assert_eq!(state.counts(), "2 waiting · 1 finished · 3 working");
+    }
+
+    #[test]
+    fn a_level_is_told_as_in_the_other_views() {
+        let text = |level, xp, level_xp, next_level_xp| {
+            Level {
+                level,
+                xp,
+                level_xp,
+                next_level_xp,
+                rose: false,
+            }
+            .text()
+        };
+        // Without any event yet.
+        assert_eq!(
+            text(1, 0, 0, 100),
+            "Lv 1 ▱▱▱▱▱▱▱▱ · 0 XP, 100 more for level 2"
+        );
+        // The example of docs/progression.md.
+        assert_eq!(
+            text(6, 1610, 1500, 2100),
+            "Lv 6 ▰▱▱▱▱▱▱▱ · 1610 XP, 490 more for level 7"
+        );
+        // One XP before the next level, the last step is still open.
+        assert_eq!(
+            text(6, 2099, 1500, 2100),
+            "Lv 6 ▰▰▰▰▰▰▰▱ · 2099 XP, 1 more for level 7"
+        );
+        // Numbers that make no sense still give a line.
+        assert_eq!(
+            text(3, 5, 300, 300),
+            "Lv 3 ▱▱▱▱▱▱▱▱ · 5 XP, 295 more for level 4"
+        );
+        assert!(text(u64::MAX, u64::MAX, 0, 1).starts_with(&format!("Lv {} ▰▰▰▰▰▰▰▰ ·", u64::MAX)));
     }
 
     #[test]
@@ -649,6 +806,10 @@ mod tests {
             (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
             (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
+            (
+                r#"{"v":1,"type":"sessions","sessions":[{"line":1}],"rest":0}"#.into(),
+                "sessions",
+            ),
         ] {
             assert_eq!(
                 parse(bad.as_bytes()),

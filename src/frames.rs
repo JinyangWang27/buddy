@@ -21,6 +21,7 @@ use crate::beach;
 use crate::choice::{self, Choice, Wish};
 use crate::events::{OwnDevice, State};
 use crate::identity::Buddy;
+use crate::names::is_id;
 use crate::pet::{Mood, Pet, Play};
 use crate::progression::{Progress, Rises};
 use crate::species::Species;
@@ -36,6 +37,8 @@ const POLL: u32 = 2;
 /// A state carries at most this many bottles, the most urgent ones, so that its line stays far below
 /// what a reader accepts.
 const MOST_BOTTLES: usize = 200;
+/// A list to choose from is of no use if it is longer.
+const MOST_SESSIONS: usize = 20;
 /// The animation starts over after this many seconds, before `f32` gets too coarse for it.
 const LOOP: f64 = 86_400.0;
 
@@ -83,6 +86,16 @@ enum Message {
         /// Part of the event logs cannot be read, so something may be missing. Left out otherwise.
         #[serde(skip_serializing_if = "Not::not")]
         incomplete: bool,
+        /// The Buddy naps. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        napping: bool,
+    },
+    /// Every session to go to, for a list to choose from. Other readers skip it.
+    Sessions {
+        /// The most urgent first, and no more than `MOST_SESSIONS`.
+        sessions: Vec<Visit>,
+        /// How many there are besides.
+        rest: usize,
     },
     /// How far the Buddy has come. The names are those of `buddy level --json`.
     Level {
@@ -105,6 +118,16 @@ struct Bottle {
     at: u64,
     /// The text from complete to shortest.
     lines: Vec<String>,
+}
+
+/// A session that waits, or one with a finished bottle.
+#[derive(PartialEq, Serialize)]
+struct Visit {
+    /// For `buddy open --id`. Left out if it has another shape than the IDs Buddy makes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    /// The complete text, as of a bottle. A list has room for it.
+    line: String,
 }
 
 /// What moves.
@@ -187,7 +210,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut name, mut last_name) = (None, None);
     let (mut progress, mut rises, mut last_xp) = (Progress::default(), Rises::default(), None);
     let (mut mood, mut last_news) = (Mood::Idle, None);
-    let mut last_desktop = None;
+    let (mut last_desktop, mut last_sessions) = (None, None);
     for tick in 0_u32.. {
         let now = store::now();
         if tick % POLL == 0
@@ -269,6 +292,12 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             // The user may rename the device at any time.
             let own = store.as_ref().and_then(Store::own_device);
             let incomplete = reader.as_ref().is_some_and(|r| !r.gaps().is_empty());
+            // Before the state, after which a reader draws.
+            let sessions = Some(sessions(&state, now, own.as_ref()));
+            if sessions != last_sessions {
+                sessions.iter().try_for_each(send)?;
+                last_sessions = sessions;
+            }
             let news = Some(news(&state, now, own.as_ref(), incomplete));
             if news != last_news {
                 news.iter().try_for_each(send)?;
@@ -316,6 +345,19 @@ fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> M
         working: state.working(now),
         bottles: bottles.collect(),
         incomplete,
+        napping: state.is_napping(now),
+    }
+}
+
+fn sessions(state: &State, now: u64, own: Option<&OwnDevice>) -> Message {
+    let events = state.to_visit(now);
+    let sessions = events.iter().take(MOST_SESSIONS).map(|event| Visit {
+        id: Some(event.id.clone()).filter(|id| is_id(id)),
+        line: event.lines(now, own).swap_remove(0),
+    });
+    Message::Sessions {
+        sessions: sessions.collect(),
+        rest: events.len().saturating_sub(MOST_SESSIONS),
     }
 }
 

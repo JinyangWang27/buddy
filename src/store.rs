@@ -35,6 +35,8 @@ const LONGEST_SESSION: usize = 256;
 const LONGEST_NAME_FILE: u64 = 256;
 /// Longest file with the look of this device in bytes. The ID of a pet has at most 64.
 const LONGEST_LOOK: u64 = 1024;
+/// The same for that with the limits of Claude Code.
+const LONGEST_USAGE: u64 = 64 * 1024;
 
 /// How long an event waits for its log. A hook must not hang because another process does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
@@ -289,14 +291,25 @@ impl Store {
 
     /// The last state this device recorded for a session, if it is recent enough to matter.
     pub fn last_state(&self, device: &str, host: &str, session: &str) -> Option<Event> {
+        self.last_state_in(TAIL, device, host, session)
+    }
+
+    /// The last state this device recorded for a session, however much of others came after it.
+    pub fn last_state_ever(&self, device: &str, host: &str, session: &str) -> Option<Event> {
+        self.last_state(device, host, session)
+            .or_else(|| self.last_state_in(u64::MAX, device, host, session))
+    }
+
+    /// Looks only at that many bytes at the end of the log.
+    fn last_state_in(&self, end: u64, device: &str, host: &str, session: &str) -> Option<Event> {
         let mut file = File::open(self.log(device)).ok()?;
-        let start = file.metadata().ok()?.len().saturating_sub(TAIL);
+        let start = file.metadata().ok()?.len().saturating_sub(end);
         file.seek(SeekFrom::Start(start)).ok()?;
-        let mut tail = Vec::new();
-        file.read_to_end(&mut tail).ok()?;
+        let mut log = Vec::new();
+        file.read_to_end(&mut log).ok()?;
         // What follows the last line break is unfinished, and readers ignore it too.
-        tail.truncate(complete(&tail));
-        states_of(&tail, host, session).last()
+        log.truncate(complete(&log));
+        states_of(&log, host, session).last()
     }
 
     /// Whether the session of this event has no later one that says how it is. An error means that nobody
@@ -799,6 +812,22 @@ impl Store {
         remove_if_any(fs::remove_file(&file))?;
         // Behind a dead link, it may still be there.
         dead_link(&file).map_or(Ok(()), Err)
+    }
+
+    fn usage_file(&self) -> PathBuf {
+        self.home.join("usage.json")
+    }
+
+    /// What `set_usage` kept, if anything.
+    pub fn usage(&self) -> io::Result<Option<Vec<u8>>> {
+        read_plain_if_any(&self.usage_file(), LONGEST_USAGE)
+    }
+
+    /// Remembers what Claude Code said about its limits. It stays outside `events/`.
+    pub fn set_usage(&self, usage: &[u8]) -> io::Result<()> {
+        self.prepare_home()?;
+        let draft = self.home.join(format!("usage.json.{}", Uuid::new_v4()));
+        replace_file(&self.usage_file(), &draft, usage, &Access::Private, false)
     }
 
     fn strips_file(&self) -> PathBuf {

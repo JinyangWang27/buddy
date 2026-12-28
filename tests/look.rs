@@ -105,6 +105,33 @@ fn a_look_is_kept_told_and_forgotten() {
 }
 
 #[test]
+fn status_offers_what_there_is_to_choose_and_says_what_is_drawn() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let looks = || status(home)["looks"].clone();
+    let species = |name: &str| json!({"kind": "species", "species": name});
+    let all = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
+    let nothing = json!({"drawn": species("sprout"), "species": all, "pets": []});
+    assert_eq!(looks(), nothing);
+    ok(home, &["hatch", "--species", "ember"]);
+    assert_eq!(looks()["drawn"], species("ember"));
+    // The only pet is drawn without a choice, also beside one that cannot be read. What is no ID cannot be chosen.
+    install(home, "mine", "sheet.png", &own_sheet());
+    install(home, "torn", "sheet.png", b"no picture");
+    fs::create_dir(home.join("pets/not an id")).unwrap();
+    assert_eq!(looks()["pets"], json!(["mine", "torn"]));
+    assert_eq!(looks()["drawn"], json!({"kind": "pet", "id": "mine"}));
+    ok(home, &["look", "--species=dragon"]);
+    assert_eq!(looks()["drawn"], species("dragon"));
+    ok(home, &["look", "--hatched"]);
+    assert_eq!(looks()["drawn"], species("ember"));
+    // A species stands in for a pet that is gone.
+    ok(home, &["look", "--pet=mine"]);
+    fs::remove_dir_all(home.join("pets/mine")).unwrap();
+    assert_eq!(looks()["drawn"], species("ember"));
+}
+
+#[test]
 fn what_cannot_be_drawn_is_refused_and_changes_nothing() {
     let home = tempdir().unwrap();
     let home = home.path();

@@ -35,11 +35,11 @@ fn buddy(home: &Path, args: &[&str], input: &str) -> Output {
     output
 }
 
-/// The payloads of a recording in their order, each with the name of its event.
-fn recorded(agent: &str) -> Vec<(String, String)> {
+/// The payloads of a recorded session in their order, each with the name of its event.
+fn recorded(session: &str) -> Vec<(String, String)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/payloads")
-        .join(agent);
+        .join(session);
     let mut files: Vec<(u32, String, PathBuf)> = fs::read_dir(folder)
         .unwrap()
         .map(|entry| {
@@ -58,24 +58,21 @@ fn recorded(agent: &str) -> Vec<(String, String)> {
 
 /// Whether an agent with these settings runs a hook for this payload.
 fn is_asked_for(settings: &Value, event: &str, payload: &Value) -> bool {
-    let groups = settings["hooks"][event].as_array();
-    groups.into_iter().flatten().any(|group| {
+    let entries = settings["hooks"][event].as_array();
+    entries.into_iter().flatten().any(|entry| {
         // Every matcher of Buddy is a list of plain words, one of them with the marks for a whole word.
-        group["matcher"].as_str().is_none_or(|matcher| {
+        entry["matcher"].as_str().is_none_or(|matcher| {
             let about = [&payload["notification_type"], &payload["tool_name"]];
-            let words = matcher
-                .trim_start_matches('^')
-                .trim_end_matches('$')
-                .split('|');
+            let words = matcher.trim_start_matches('^').trim_end_matches('$');
             words
-                .into_iter()
+                .split('|')
                 .any(|word| about.iter().any(|about| *about == word))
         })
     })
 }
 
-/// Connects the agent and plays its recording. Returns each event that was recorded in the log, with its kind.
-fn play(agent: &str) -> Vec<(String, String)> {
+/// Connects the agent and plays a session of it. Returns what landed in the log: the event and the kind of each line.
+fn play(agent: &str, session: &str) -> Vec<(String, String)> {
     let home = tempdir().unwrap();
     let file = home.path().join("settings.json");
     let args = ["connect", agent, "--yes", "--file", file.to_str().unwrap()];
@@ -89,7 +86,7 @@ fn play(agent: &str) -> Vec<(String, String)> {
             .collect::<String>()
     };
     let mut told = Vec::new();
-    for (event, payload) in recorded(agent) {
+    for (event, payload) in recorded(session) {
         let parsed: Value = serde_json::from_str(&payload).unwrap();
         if !is_asked_for(&settings, &event, &parsed) {
             continue;
@@ -101,12 +98,21 @@ fn play(agent: &str) -> Vec<(String, String)> {
             let line: Value = serde_json::from_str(line).unwrap();
             assert_eq!(line["host"], agent);
             assert_eq!(line["project"], "web");
-            assert_eq!(line["session"].as_str().unwrap().len(), 36);
+            // The first ID in each recording. Another one is that of a subagent.
+            let id = line["session"].as_str().unwrap();
+            assert!(id.ends_with("-000000000001"), "{event}: {id}");
             told.push((event.clone(), line["kind"].as_str().unwrap().into()));
         }
     }
     // The prompt, the command, the reply and the path.
-    for private in ["touch", "Make a file", "Done.", "/home/you"] {
+    for private in [
+        "touch",
+        "Make a file",
+        "Do it",
+        "color",
+        "Done.",
+        "/home/you",
+    ] {
         assert!(!log().contains(private), "{agent}: {private}");
     }
     let waits = told.iter().any(|(_, kind)| kind == "needs_you");
@@ -118,6 +124,16 @@ fn play(agent: &str) -> Vec<(String, String)> {
     told
 }
 
+#[track_caller]
+fn assert_told(agent: &str, session: &str, expected: &[(&str, &str)]) {
+    let told = play(agent, session);
+    let told: Vec<_> = told
+        .iter()
+        .map(|(event, kind)| (event.as_str(), kind.as_str()))
+        .collect();
+    assert_eq!(told, expected);
+}
+
 #[test]
 fn a_real_session_of_claude_code_is_told_from_start_to_end() {
     let expected = [
@@ -127,10 +143,7 @@ fn a_real_session_of_claude_code_is_told_from_start_to_end() {
         ("Stop", "finished"),
         ("SessionEnd", "ended"),
     ];
-    assert_eq!(
-        play("claude"),
-        expected.map(|(event, kind)| (event.into(), kind.into()))
-    );
+    assert_told("claude", "claude", &expected);
 }
 
 #[test]
@@ -142,8 +155,28 @@ fn a_real_session_of_codex_is_told_from_start_to_end() {
         ("Stop", "finished"),
         ("SessionEnd", "ended"),
     ];
-    assert_eq!(
-        play("codex"),
-        expected.map(|(event, kind)| (event.into(), kind.into()))
-    );
+    assert_told("codex", "codex", &expected);
+}
+
+/// The same is told whether a tool, a question or a plan waits for the user, and also if a subagent asks: its own
+/// hooks name it in place of the session, and its end is not that of the turn.
+#[test]
+fn a_real_session_of_copilot_is_told_from_start_to_end() {
+    for (session, asks, goes_on) in [
+        ("copilot", "Notification", "PostToolUse"),
+        ("copilot-question", "Notification", "PostToolUse"),
+        ("copilot-plan", "PreToolUse", "PostToolUse"),
+        ("copilot-failure", "Notification", "PostToolUseFailure"),
+        ("copilot-subagent", "Notification", "PostToolUse"),
+    ] {
+        println!("{session}");
+        let expected = [
+            ("UserPromptSubmit", "working"),
+            (asks, "needs_you"),
+            (goes_on, "working"),
+            ("Stop", "finished"),
+            ("SessionEnd", "ended"),
+        ];
+        assert_told("copilot", session, &expected);
+    }
 }

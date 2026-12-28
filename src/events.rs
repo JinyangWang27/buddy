@@ -344,6 +344,24 @@ impl State {
         waiting
     }
 
+    /// One event of every session to go to, in the order of `by_urgency`: those that wait, also after their
+    /// bottles were opened, and then the finished bottles.
+    pub fn to_visit(&self, now: u64) -> Vec<&Event> {
+        let mut events = self.waiting(now);
+        events.extend(self.bottles(now).into_iter().filter(|b| !b.needs_you()));
+        events
+    }
+
+    /// The bottle or the session that waits with this event, if it is still there.
+    pub fn chosen(&self, now: u64, id: &str) -> Option<Next<'_>> {
+        let is_it = |event: &&Event| event.id == id;
+        let bottle = self.bottles(now).into_iter().find(is_it);
+        bottle.map(Next::Bottle).or_else(|| {
+            let waiting = self.waiting(now).into_iter().find(is_it);
+            waiting.map(Next::Waiting)
+        })
+    }
+
     /// The most urgent bottle. Without one, the session that has waited longest, or the one after
     /// `previous`, the event that was shown last, so that each of them can be reached.
     pub fn next(&self, now: u64, previous: Option<&str>) -> Option<Next<'_>> {
