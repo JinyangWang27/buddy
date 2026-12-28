@@ -228,7 +228,7 @@ The pet is the same, and what is said above holds, with these differences:
 - **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.
 - The pet needs Microsoft's WebView2, which is part of Windows 11 and of a current Windows 10.
 
-What Buddy itself can do on Windows is in [the architecture](../docs/architecture.md#windows). Its hooks for Claude Code need Git for Windows, and Codex cannot be connected yet.
+What Buddy itself can do on Windows is in [the architecture](../docs/architecture.md#windows). Its hooks for Claude Code need Git for Windows, and Codex and Copilot CLI cannot be connected yet.
 
 ### Build it, or try the build of the workflow
 

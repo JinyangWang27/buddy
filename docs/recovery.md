@@ -255,9 +255,9 @@ Your shell or the hooks may start another `buddy` than you think.
 | Installed with | Usually at | Update |
 | --- | --- | --- |
 | npx | `~/.local/bin/buddy` | `npx buddy-pet@latest` |
-| Homebrew | `/opt/homebrew/bin/buddy` on a Mac with Apple silicon | `brew upgrade buddy` |
+| Homebrew | `/opt/homebrew/bin/buddy`, on an Intel Mac `/usr/local/bin/buddy` as a link, on Linux `/home/linuxbrew/.linuxbrew/bin/buddy` | `brew upgrade buddy` |
 | cargo | `~/.cargo/bin/buddy` | `cargo install buddy-cli`. If you used `--git` or `--path`, the same again. |
-| [By hand](../README.md#1-install-the-program) | `/usr/local/bin/buddy` | The same commands again, with the new version |
+| [By hand](../README.md#1-install-the-program) | `/usr/local/bin/buddy`, which is no link | The same commands again, with the new version |
 
 **[The mod](agent-integration.md#update-the-mod)** in Claude Code:
 

@@ -4,7 +4,7 @@
 [![CI](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Buddy shows you which of your Claude Code, Codex and Copilot CLI sessions is waiting for you, and takes you there.** It happens to be a pet. It floats above your windows, stands on a beach in your terminal, and sits above the prompt of Claude Code. It runs on macOS and Linux, and on trial on Windows.
+**Buddy shows you which of your Claude Code, Codex and Copilot CLI sessions is waiting for you, and takes you there.** It happens to be a pet. It floats above your windows, stands on a beach in your terminal, and sits above the prompt of Claude Code. It runs on macOS and Linux, where the floating one needs Hyprland or a compositor like it, and on trial on Windows.
 
 ![A jade-green pixel-art dragon with golden antlers sits on a beach. A bottle with a red letter drifts ashore and the dragon waves. The bottle is opened, and a line says that the session "harbor" is waiting. A second bottle comes from a session that has finished. Then the sun sets, night falls and a new day begins.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/demo.gif)
 
@@ -92,7 +92,7 @@ With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), `cargo bins
 
 </details>
 
-*Check:* `buddy --version` prints `buddy` and the version. If the command is not found, add `~/.local/bin` (with npx), `~/.cargo/bin` (with Rust) or `/usr/local/bin` (by hand) to your `PATH`. For Homebrew, `brew doctor` says what is missing. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
+*Check:* `buddy --version` prints `buddy` and the version. If the command is not found after npx, the list at its end has a command that mends that, for each terminal you open afterwards. Otherwise, add `~/.cargo/bin` (with Rust) or `/usr/local/bin` (by hand) to your `PATH`. For Homebrew, `brew doctor` says what is missing. If cargo says that `buddy` already exists, see [an old install](docs/recovery.md#an-install-from-before-010).
 
 ### 2. Hatch your Buddy
 
@@ -102,7 +102,7 @@ Choose one of these six:
 
 ![Six pixel-art pets in a row: a jade dragon with antlers, a grey bell with a golden ring, a green seedling with a leaf, a blue droplet with a curl, an orange coal with a flame, and a brown stone with smaller stones on its head.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/species.png)
 
-`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide. Take any name you like in place of Long:
+`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide, and `q` leaves it. If you see no clear picture there, your terminal [may lack the colors](#4-watch-it). Take any name you like in place of Long:
 
 ```sh
 buddy hatch Long --species dragon
@@ -114,7 +114,7 @@ Without a name and a species, `buddy hatch` gives you Levey the sprout. You can 
 
 ### 3. Connect your agents
 
-Connect only those that you use. For Claude Code:
+If npx has connected them already, go on with the restart below. Otherwise, connect those that you use. For Claude Code:
 
 ```sh
 buddy connect claude
@@ -140,7 +140,7 @@ Each shows the hooks it would add to the settings of that agent, and asks `[y/N]
 
 ### 4. Watch it
 
-**On the desktop**, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
+**On the desktop**, on macOS and in Hyprland or a compositor like it, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
 
 **In a terminal**, run your agent in one window, tab or pane, and this in a second one beside it:
 
@@ -182,7 +182,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | --- | --- |
 | Claude Code | [`buddy connect claude`](docs/agent-integration.md#set-it-up). For the pet above the prompt or in a side pane, also [the mod](#5-bring-it-into-claude-code). |
 | Codex | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
-| GitHub Copilot CLI | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli) |
+| GitHub Copilot CLI | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli). It was tried only on Linux and [without an account](docs/tried-live.md#hooks). |
 
 `buddy watch` runs in any terminal with 24-bit color, and the bottles tell of sessions in every terminal. The jump to a session works in these:
 
@@ -201,8 +201,8 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | System | State |
 | --- | --- |
 | macOS | In daily use, and tested in CI. The pet on the desktop needs macOS 11 or later. |
-| Linux | Tested in CI on Ubuntu. The pet on the desktop needs [a Wayland compositor like Hyprland](desktop/README.md#on-linux), and was tried on a computer with Omarchy. Rex and cmux were tried only on macOS. |
-| Windows | Not supported yet. On trial are [the pet on the desktop](desktop/README.md#on-windows) and the hooks for Claude Code, which `npx buddy-pet@latest` installs. Nobody has tried them on a PC yet. Codex and Copilot CLI cannot be connected, and [more is missing](docs/architecture.md#windows). |
+| Linux | Tested in CI on Ubuntu. The pet on the desktop needs [a Wayland compositor like Hyprland](desktop/README.md#on-linux). On a computer of a user, only that pet and its jump to Ghostty were tried, with Omarchy. |
+| Windows | Not supported yet. On trial are [the pet on the desktop](desktop/README.md#on-windows) and the hooks for Claude Code, which need Git for Windows. `npx buddy-pet@latest` installs both. Nobody has tried them on a PC yet. Codex and Copilot CLI cannot be connected, and [more is missing](docs/architecture.md#windows). |
 
 ## What else it does
 

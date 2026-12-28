@@ -2,7 +2,7 @@
 
 **Status** Accepted. Extends [decision 019](019-archives-for-each-release.md) and [026](026-npm-package.md), and replaces the step by hand of [015](015-release-please.md).
 
-After 0.3.0, the owner had to run `cargo publish` and `npm publish` by hand. It is easily forgotten, and until then `cargo install buddy-cli` and `npx buddy-pet` install the version before.
+After each release, the owner had to run `cargo publish` and `npm publish` by hand. That is easily forgotten, and until then `cargo install buddy-cli` and `npx buddy-pet` install the version before.
 
 ## Decision
 
