@@ -368,7 +368,7 @@ impl Jumper {
     /// Gives up the jump and returns once its command is gone.
     pub fn stop(&mut self) {
         self.cancel();
-        // The command is killed within moments, but only if this process waits for it.
+        // The command is killed within moments, or soon ends by itself, but only if this process waits for it.
         let _ = self.worker.take().map(JoinHandle::join);
     }
 }

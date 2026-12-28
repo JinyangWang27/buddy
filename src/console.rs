@@ -288,13 +288,17 @@ pub fn raise(process: u32, born: u64, cancelled: &AtomicBool) -> bool {
 
 /// Asks the hidden command for the window, and whether it shows the session now.
 fn ask(process: u32, born: u64, tab: bool, cancelled: &AtomicBool) -> Option<(HWND, bool)> {
+    if cancelled.load(Ordering::Relaxed) {
+        return None;
+    }
     let mut command = Command::new(env::current_exe().ok()?);
     command
         .arg(FIND)
         .args([process.to_string(), born.to_string()])
         .args(tab.then_some("--tab"))
         .creation_flags(DETACHED_PROCESS);
-    let answer = run(command, Instant::now() + PATIENCE, cancelled)?;
+    // Once it runs, it is not cancelled: only the command itself can take its mark away again, and it soon ends.
+    let answer = run(command, Instant::now() + PATIENCE, &AtomicBool::new(false))?;
     let (window, is_shown) = serde_json::from_slice::<(isize, bool)>(&answer).ok()?;
     Some((HWND(window as *mut _), is_shown))
 }
@@ -509,7 +513,9 @@ impl<'a> Marked<'a> {
         if title.encode_utf16().count() > LONGEST {
             return None;
         }
-        let mark = mark(process::id());
+        // The start tells this process from an earlier one with its number, whose mark may still be on another tab.
+        let own = process::id();
+        let mark = mark(own ^ born(own)? as u32);
         console.set_title(&format!("{title}{mark}"))?;
         Some(Self {
             console,
@@ -545,7 +551,7 @@ fn unmarked(mut title: String) -> String {
     title
 }
 
-/// A number in characters without a width. Each process has another one, so two jumps at once do not mix.
+/// A number in characters without a width. Each jump has another one, so that two do not mix.
 fn mark(number: u32) -> String {
     let bit = |at| {
         if number >> at & 1 == 0 {
