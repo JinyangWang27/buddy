@@ -56,9 +56,12 @@ fn fails(home: &Path, args: &[&str]) -> (String, String) {
     (text(output.stdout), text(output.stderr))
 }
 
+fn status(home: &Path) -> Value {
+    serde_json::from_str(&ok(home, &["status", "--json"])).unwrap()
+}
+
 fn buddy(home: &Path) -> Value {
-    let answer: Value = serde_json::from_str(&ok(home, &["status", "--json"])).unwrap();
-    answer["buddy"].clone()
+    status(home)["buddy"].clone()
 }
 
 /// An event that belongs to no session, as a device writes it.
@@ -155,6 +158,9 @@ fn from_level_10_on_the_species_changes_once_and_nothing_else_does() {
     );
     expected["species"] = "dragon".into();
     assert_eq!(buddy(home), expected);
+    // By this, the menu of the desktop pet marks what is drawn.
+    let drawn = json!({"kind": "species", "species": "dragon"});
+    assert_eq!(status(home)["looks"]["drawn"], drawn);
     assert_eq!(log(home).lines().count(), before.lines().count() + 1);
     let said = ok(home, &["status"]);
     let start = "Momo the dragon\nLevel 10, 4500 XP\nIt hatched ";
