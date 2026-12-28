@@ -104,7 +104,7 @@ New in 0.2.0.
 
 ## The pet on the desktop
 
-Built from the repository. Nobody has tried [the downloads](../desktop/README.md#install) of a release yet. All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
+Built from the repository. Nobody has tried [the downloads](../desktop/README.md#install) of a release or `npx buddy-pet` yet. All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
 
 **On macOS**, on 2026-12-27, with Rex, its Remote Control on and one session that waited for an approval:
 

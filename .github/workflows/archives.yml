@@ -16,6 +16,7 @@ on:
       - LICENSE
       - README.md
       - desktop/**
+      - npm/**
       - src/**
       - packaging/**
       - tests/first_steps.sh
@@ -178,6 +179,73 @@ jobs:
     uses: ./.github/workflows/desktop-archives.yml
     with:
       tag: ${{ inputs.tag }}
+
+  # The npm package holds the sums of the archives, so it comes after them. Nothing here publishes it.
+  npm:
+    name: Pack the npm package
+    needs: [build, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${TAG:+refs/tags/}${TAG:-${GITHUB_SHA}}"
+          git checkout --quiet FETCH_HEAD
+      - name: Fetch the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - name: Pack it
+        run: |
+          version=$(awk -F '"' '/^version = / { print $2; exit }' Cargo.toml)
+          mkdir packed
+          node npm/pack.js "${version}" dist packed
+          cat packed/*.sha256
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: archive-npm
+          path: packed/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Installs, updates and takes away with that package what the archives hold.
+  npx:
+    name: Install with npx on ${{ matrix.os }}
+    needs: npm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-latest]
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${TAG:+refs/tags/}${TAG:-${GITHUB_SHA}}"
+          git checkout --quiet FETCH_HEAD
+      - name: Test the parts
+        run: node --test npm/tests/parts.test.js
+      - name: Fetch the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - name: Install, update and remove
+        if: runner.os != 'Linux'
+        run: node npm/tests/whole.js dist
+      - name: Install, update and remove in Sway
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends sway dbus \
+            libwebkit2gtk-4.1-0 libgtk-layer-shell0 libayatana-appindicator3-1 xdg-utils
+          dbus-run-session -- node npm/tests/whole.js dist
 
   package:
     name: Install the package on ${{ matrix.os }}

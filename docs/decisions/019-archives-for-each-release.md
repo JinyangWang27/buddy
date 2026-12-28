@@ -51,16 +51,17 @@ There is no other secret than the token that GitHub gives each run, and none for
 
 1. **Look at the release pull request.** In its README and in `desktop/README.md`, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in every block, and nothing else in them may have changed. `desktop/Cargo.toml` and `desktop/Cargo.lock` have it too. Approve the runs that wait there, and wait for them.
 2. **The owner merges it.** The workflow makes the tag and the release, and adds the archives.
-3. **Wait until the run of "Release" is green,** and see that the release has eighteen files besides the source: nine archives and their sums.
+3. **Wait until the run of "Release" is green,** and see that the release has twenty files besides the source: nine archives, the npm package, and their sums.
 4. **Publish to crates.io** by hand from the tag, as before.
-5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
+5. **[Publish the npm package](../../npm/README.md#after-each-release)** by hand, from the file of the release.
+6. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
 
 **At the first release, 0.2.0 on 2026-12-26,** every job was green the first time, and the eight files were attached with the right sums. The way by hand, below, has not been needed or tried yet.
 
 ## If a release has no archives
 
 - **On the page of the run, "Re-run failed jobs"**, for a fault that passes, such as a download that failed. Do not take "Re-run all jobs": then release-please runs again, finds nothing to release, and nothing is built. What was built is kept for 7 days. After that, only the other way is left.
-- **By hand, at any time:** `gh workflow run release.yml --ref main -f tag=v0.3.0` with the tag of the release, or on GitHub under Actions, Release, "Run workflow". It builds from that tag, checks as usual and adds the files. A release up to 0.2.0 needs its own workflow, so `--ref v0.2.0` for that one. If the release has all of them already, nothing is changed, because others may rely on their sums.
+- **By hand, at any time:** `gh workflow run release.yml --ref main -f tag=v0.3.0` with the tag of the release, or on GitHub under Actions, Release, "Run workflow". It builds from that tag, checks as usual and adds the files. A release up to 0.2.0 needs its own workflow, so `--ref v0.2.0` for that one. If the release has all of them already, nothing is changed, because others may rely on their sums. If one is missing, all are replaced by those of the new build. The Homebrew formula and the npm package hold the sums, so publish those only once a release is complete.
 
 If the fault is in the tag itself, neither helps. Then mend it on `main` and make the next release.
 

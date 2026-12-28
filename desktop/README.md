@@ -6,6 +6,16 @@ It runs on macOS 11 or later, on Linux in [Hyprland](#on-linux), and [on trial o
 
 ## Install
 
+With [Node.js](https://nodejs.org) 20 or later, on each of the three systems:
+
+```sh
+npx buddy-pet@latest
+```
+
+This brings the pet, and `buddy` if you have none. The same command updates it, and `npx buddy-pet@latest remove` takes it away. Read more about [what it does](../npm/README.md).
+
+### Without Node.js
+
 The pet needs `buddy` of the same version or later, so [install that](../README.md#install) first and connect your agents. For Windows, both are below. With an older one the pet still runs, but it lacks what that one cannot do: the terminal may stay behind the app you look at after a click, and parts of the menu are gray.
 
 These commands need no administrator. They download the pet into the current folder, check that it arrived whole, and put it into your home. In the fish shell, start `sh` first. To update, quit the pet from its menu and run them again with the new version.
@@ -94,7 +104,7 @@ Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. T
 
 ### Remove it
 
-Turn off `Open at login` in the menu if you turned it on, and choose `Quit Buddy`. Then delete the files:
+After an install with npx, that is `npx buddy-pet@latest remove`. By hand, turn off `Open at login` in the menu if you turned it on, and choose `Quit Buddy`. Then delete the files:
 
 | System | The pet | What it made |
 | --- | --- | --- |

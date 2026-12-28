@@ -297,3 +297,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [023 — A mark in the title finds the tab of Windows Terminal](decisions/023-a-mark-in-the-title.md)
 - [024 — The limits of Claude Code, from its status line](decisions/024-the-limits-of-claude-code.md)
 - [025 — Downloads of the desktop pet](decisions/025-downloads-of-the-desktop-pet.md)
+- [026 — An npm package that installs Buddy](decisions/026-npm-package.md)

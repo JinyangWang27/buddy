@@ -1,6 +1,6 @@
 # 025 — Downloads of the desktop pet
 
-**Status** Accepted. Extends [decision 019](019-archives-for-each-release.md) and [020](020-the-pet-on-the-desktop.md).
+**Status** Accepted. Extends [decision 019](019-archives-for-each-release.md) and [020](020-the-pet-on-the-desktop.md). [Decision 026](026-npm-package.md) adds an npm package that installs these files.
 
 Until now, whoever wanted the pet on the desktop had to build it, with Rust, the Tauri CLI and on Linux the headers of WebKit. That also keeps the deprecated [strip](009-strip-beside-sessions.md#deprecated) alive.
 
@@ -24,7 +24,7 @@ They are laid out like those of the program: one folder of the same name, the li
 
 ## What a release holds is one list
 
-[`packaging/release-files.txt`](../../packaging/release-files.txt) names the archives. `release.yml` reads it from the tag of the release, attaches exactly these with their sums, and goes on failing on `main` while the newest release lacks one. A release from before the list has the eight files of decision 019.
+[`packaging/release-files.txt`](../../packaging/release-files.txt) names them. `release.yml` reads it from the tag of the release, attaches exactly these with their sums, and goes on failing on `main` while the newest release lacks one. A release from before the list has the eight files of decision 019.
 
 **To add a system**, add its line there and its target to the build. That is `archives.yml` for the program and [`desktop-archives.yml`](../../.github/workflows/desktop-archives.yml) for the pet, which `archives.yml` calls so that both lie in one run.
 
@@ -57,7 +57,7 @@ What a system asks depends on the way: a browser marks what it downloads, and Ga
 
 ## Consequences
 
-- A release has nine archives and nine sums. It takes longer until they are there, about a quarter of an hour.
+- A release has nine archives and nine sums, and [the npm package](026-npm-package.md) with its own. It takes longer until they are there, about a quarter of an hour.
 - The program has an archive for Windows, although Windows is [not supported yet](../architecture.md#windows). The README of the program does not offer it.
 - The condition for removing the strip is met with the first release that has these files. When it goes is the owner's decision.
 - To add missing files to a release from before the list, take the workflow of that release: `gh workflow run release.yml --ref v0.2.0 -f tag=v0.2.0`.
