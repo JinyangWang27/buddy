@@ -206,7 +206,8 @@ fn the_stream_follows_the_logs_of_every_device() {
     let home = tempdir().unwrap();
     let home = home.path();
     let stream = Stream::start(home, &[]);
-    let nothing = json!({"v": 1, "type": "state", "waiting": 0, "working": 0, "bottles": []});
+    let nothing =
+        json!({"v": 1, "type": "state", "waiting": 0, "finished": 0, "working": 0, "bottles": []});
     assert_eq!(stream.state(), nothing);
 
     record(home, "own", "s1", "working", now());
@@ -233,7 +234,7 @@ fn the_stream_follows_the_logs_of_every_device() {
         json!({"urgent": urgent, "at": at, "lines": lines})
     };
     let expected = json!({
-        "v": 1, "type": "state", "waiting": 1, "working": 0,
+        "v": 1, "type": "state", "waiting": 1, "finished": 1, "working": 0,
         "bottles": [
             bottle(true, asked, "other-label", "waiting for you · 1m ago"),
             bottle(false, done, "own-label", "finished · 2m ago"),
@@ -380,7 +381,11 @@ fn a_state_carries_the_two_hundred_most_urgent_bottles() {
             .count(),
         3
     );
-    assert_eq!(state["waiting"], 3);
+    // The counts are of all.
+    assert_eq!(
+        (&state["waiting"], &state["finished"]),
+        (&json!(3), &json!(210))
+    );
 }
 
 #[test]
@@ -866,9 +871,12 @@ fn a_reader_that_skips_what_it_does_not_know_misses_nothing_else() {
     }
     let states: Vec<_> = start.iter().filter(|m| m["type"] == "state").collect();
     assert_eq!(states.len(), 1);
-    // Nothing about the level is in the state, so its shape is the old one.
+    // Nothing about the level is in the state.
     let keys: Vec<_> = states[0].as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["v", "type", "waiting", "working", "bottles"]);
+    assert_eq!(
+        keys,
+        ["v", "type", "waiting", "finished", "working", "bottles"]
+    );
 }
 
 #[test]
@@ -1144,9 +1152,15 @@ fn a_session_does_not_see_its_own_finished_bottle() {
             / 10
     };
     assert_eq!(row(&inside), 0);
-    assert_eq!(inside.state()["bottles"], json!([]));
+    let state = inside.state();
+    assert_eq!(
+        (&state["bottles"], &state["finished"]),
+        (&json!([]), &json!(0))
+    );
     let outside = Stream::start(home, &["--pet=own"]);
-    assert_eq!(outside.state()["bottles"].as_array().unwrap().len(), 1);
+    let state = outside.state();
+    assert_eq!(state["bottles"].as_array().unwrap().len(), 1);
+    assert_eq!(state["finished"], 1);
 
     // The bottle of a copy resumed on another device is listed alone, and the pet looks at it.
     record(home, "other", OWN, "finished", now());

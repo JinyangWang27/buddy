@@ -80,6 +80,8 @@ enum Message {
     State {
         /// Sessions that wait for the user, also after their bottles were opened.
         waiting: usize,
+        /// Sessions with an unopened finished bottle, also those that `bottles` has no room for.
+        finished: usize,
         working: usize,
         /// Unopened, most urgent first, and no more than `MOST_BOTTLES`.
         bottles: Vec<Bottle>,
@@ -342,6 +344,7 @@ fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> M
     });
     Message::State {
         waiting: state.waiting(now).len(),
+        finished: state.finished(now),
         working: state.working(now),
         bottles: bottles.collect(),
         incomplete,

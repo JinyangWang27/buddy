@@ -8,6 +8,8 @@ export interface Bottle {
 
 export interface State {
   waiting: number;
+  /** Also those that `bottles` has no room for. */
+  finished: number;
   working: number;
   bottles: Bottle[];
   incomplete: boolean;
