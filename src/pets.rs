@@ -54,13 +54,18 @@ fn id(text: &str) -> Result<String, &'static str> {
 
 fn add(request: &Add) -> io::Result<()> {
     let store = Store::open()?;
+    let source = &request.source;
     let refused = |why| io::Error::other(format!("{why}. No pet was added"));
-    let sheet = find(&request.source).map_err(refused)?;
-    pet::parse(&sheet).map_err(|why| refused(format!("{why}. {LAYOUT}")))?;
-    let id = request.id.clone().or_else(|| name(&request.source));
+    let sheet = find(source).map_err(refused)?;
+    pet::parse(&sheet).map_err(|why| refused(format!("{source:?} is no pet: {why}. {LAYOUT}")))?;
+    let id = request.id.clone().or_else(|| name(source));
     let id = id.unwrap_or_else(|| UNNAMED.into());
 
-    let folder = store.pet_folder(&id);
+    let mut folder = store.pet_folder(&id);
+    // The files may belong to something else then, so the user has to see where they are.
+    if folder.is_symlink() {
+        folder = fs::canonicalize(&folder).unwrap_or(folder);
+    }
     let present = pet::find_sheet(|name, longest| store.pet_file(&id, name, longest));
     if present.is_ok_and(|present| present == sheet) {
         say(&format!("Your own pet {id} has this sheet already."))?;
@@ -95,11 +100,13 @@ fn find(source: &Path) -> Result<Vec<u8>, String> {
 
 /// The ID that a file or folder suggests.
 fn name(source: &Path) -> Option<String> {
-    let name = if source.is_dir() {
-        // `.` has a name too.
-        fs::canonicalize(source).ok()?.file_name()?.to_owned()
-    } else {
-        source.file_stem()?.to_owned()
+    if !source.is_dir() {
+        return pet::id_from(&source.file_stem()?.to_string_lossy());
+    }
+    // `.` has a name too.
+    let folder = match source.file_name() {
+        Some(_) => source.into(),
+        None => fs::canonicalize(source).ok()?,
     };
-    pet::id_from(&name.to_string_lossy())
+    pet::id_from(&folder.file_name()?.to_string_lossy())
 }

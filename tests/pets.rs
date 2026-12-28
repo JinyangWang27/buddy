@@ -216,13 +216,13 @@ fn what_is_no_pet_is_refused_and_changes_nothing() {
     ] {
         let file = place.download(name, content);
         let (said, errors) = fails(&home, &["pet", "add", &file]);
-        let expected = format!("buddy pet: its sprite sheet {why}. {LAYOUT}");
+        let expected = format!("buddy pet: {file:?} is no pet: its sprite sheet {why}. {LAYOUT}");
         assert_eq!((said.as_str(), errors), ("", expected));
     }
     let file = place.download("d.png", &clear);
     let (_, errors) = fails(&home, &["pet", "add", &file]);
-    let expected = "buddy pet: its idle row is empty. ";
-    assert!(errors.starts_with(expected), "{errors}");
+    let expected = format!("buddy pet: {file:?} is no pet: its idle row is empty. {LAYOUT}");
+    assert_eq!(errors, expected);
 
     let nowhere = place.downloads().join("nowhere.png");
     let (_, errors) = fails(&home, &["pet", "add", nowhere.to_str().unwrap()]);
@@ -337,10 +337,51 @@ fn only_a_yes_replaces_a_pet() {
     }
 }
 
+/// The folder of a pet may lead to where the pet is made. Then the question names that place.
+#[cfg(unix)]
+#[test]
+fn a_folder_behind_a_link_is_told_by_its_real_place() {
+    use std::os::unix::fs::symlink;
+
+    let place = Place::new();
+    let home = place.home();
+    let file = place.download("cat.png", &own_sheet(9));
+    install(&place.downloads(), "real", "art.png", &own_sheet(1));
+    let real = fs::canonicalize(place.downloads().join("pets/real")).unwrap();
+    fs::create_dir_all(home.join("pets")).unwrap();
+    symlink(&real, home.join("pets/cat")).unwrap();
+    let (said, _) = fails(&home, &["pet", "add", &file]);
+    let expected = format!("There is a pet cat already, in {real:?}.\n");
+    assert!(said.starts_with(&expected), "{said}");
+    // A folder to add keeps the name it was given.
+    let link = place.downloads().join("linked");
+    symlink(&real, &link).unwrap();
+    let said = ok(&home, &["pet", "add", link.to_str().unwrap()]);
+    assert!(said.starts_with("Your own pet linked is now in "), "{said}");
+}
+
+#[test]
+fn a_failure_leaves_nothing_that_looks_like_a_pet() {
+    let place = Place::new();
+    let home = place.home();
+    let file = place.download("cat.png", &own_sheet(9));
+    // Nothing can take the place of a folder that is not empty.
+    let folder = home.join("pets").join("cat");
+    fs::create_dir_all(folder.join("pet.json/inside")).unwrap();
+    let (said, errors) = fails(&home, &["pet", "add", &file, "--yes"]);
+    assert_eq!(said, "");
+    let expected = format!("buddy pet: cannot write the pet cat into {folder:?}: ");
+    assert!(errors.starts_with(&expected), "{errors}");
+    let names = fs::read_dir(&folder)
+        .unwrap()
+        .map(|e| e.unwrap().file_name());
+    assert_eq!(names.collect::<Vec<_>>(), ["pet.json"]);
+}
+
 /// A file of the pet that is a link is replaced itself, and never what it leads to.
 #[cfg(unix)]
 #[test]
-fn nothing_is_written_through_a_link_and_only_the_user_can_read_the_files() {
+fn a_file_that_is_a_link_is_replaced_itself_and_only_the_user_can_read_the_files() {
     use std::os::unix::fs::{PermissionsExt, symlink};
 
     let place = Place::new();

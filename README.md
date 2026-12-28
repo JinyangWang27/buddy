@@ -261,7 +261,14 @@ buddy pet add ~/Downloads/spritesheet.png
 - **A pet that is a folder** with a `pet.json` and a sheet, for example one from Codex, is added the same way: `buddy pet add path/to/folder`.
 - **New artwork** for the same pet goes in with the same command and the same name. It asks before it replaces a pet.
 
-By hand, or with an earlier version, make the folder `pets/my-pet/` in the [data directory](docs/architecture.md#data-directory). Put the sheet in it and beside it a file `pet.json` with `{ "spritesheetPath": "spritesheet.png" }`. Then run `buddy look --pet my-pet`, also after you have changed its files. It says what is wrong if the pet cannot be drawn.
+By hand, or with an earlier version, make the folder `pets/my-pet/` in the [data directory](docs/architecture.md#data-directory). On macOS, this makes it and shows it in the Finder:
+
+```sh
+mkdir -p "$HOME/Library/Application Support/buddy/pets/my-pet"
+open "$HOME/Library/Application Support/buddy/pets/my-pet"
+```
+
+Put the sheet in it and beside it a file `pet.json` with `{ "spritesheetPath": "spritesheet.png" }`. Then run `buddy look --pet my-pet`, also after you have changed its files. It says what is wrong if the pet cannot be drawn.
 
 **The sheet** is a PNG or a lossless WebP with a transparent background. It is 1536 pixels wide and has 9 to 17 rows of 208 pixels, with up to 8 frames of 192 pixels in each. Buddy uses four of the rows: the first when nothing happens, the seventh when a session needs you, the eighth when one works, and the ninth when one has finished. If one of the last three is empty, it shows the first. A sheet of another size, a damaged one or one without transparency is not drawn. Then you see your species, and `buddy status` gives the reason.
 
