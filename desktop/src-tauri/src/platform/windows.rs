@@ -1,4 +1,5 @@
 use buddy_desktop_core::hit::Layout;
+use buddy_desktop_core::icon::Size;
 use buddy_desktop_core::pixels;
 use buddy_desktop_core::place::Point;
 use tauri::{App, Manager, WebviewWindow};
@@ -16,6 +17,9 @@ use crate::desk::Screens;
 
 /// Every position is in the same physical pixels, whatever the scale of a screen is.
 pub const SHARES_PIXELS: bool = true;
+
+/// The taskbar shows 16 pixels, or up to 32 on a screen with a larger scale, and shrinks what is larger.
+pub const ICON: Size = Size { side: 32, room: 32 };
 
 /// A click never takes the keyboard from the app in front, and the pet is not among the windows of the taskbar and of
 /// Alt+Tab.

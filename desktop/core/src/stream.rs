@@ -191,6 +191,8 @@ pub enum Message {
     Frame(Image),
     Picture(u64, Image),
     Show(u64),
+    /// The pet at rest, for an icon. A CLI from before it sends none.
+    Still(Image),
     Notice(String),
     /// `None` if the Buddy is gone from the logs.
     Buddy(Option<String>),
@@ -220,6 +222,7 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
         "frame" => Message::Frame(image(&fields, "frame")?),
         "picture" => Message::Picture(fields.number("id", "picture")?, image(&fields, "picture")?),
         "show" => Message::Show(fields.number("picture", "show")?),
+        "still" => Message::Still(image(&fields, "still")?),
         "notice" => Message::Notice(text::clean(
             fields.text("text", "notice")?,
             text::LONGEST_LINE,
@@ -398,12 +401,14 @@ struct Kept {
     is_frame: bool,
 }
 
-/// What changed with a line, for the page.
+/// What changed with a line.
 #[derive(Debug, Default, PartialEq)]
 pub struct Change {
     /// A picture to send to the page before the view.
     pub picture: Option<u64>,
     pub view: bool,
+    /// How the pet looks at rest, at the start and when another one is drawn.
+    pub still: Option<Image>,
     /// Something about the switch of the desktop pet.
     pub switch: Option<News>,
 }
@@ -518,6 +523,12 @@ impl Stream {
                     return Err(Fault::UnknownPicture(id));
                 }
                 self.shown = Some(Shown::Picture(id));
+            }
+            Message::Still(image) => {
+                return Ok(Change {
+                    still: Some(image),
+                    ..Change::default()
+                });
             }
             // An empty one takes back the last.
             Message::Notice(text) => self.notice = Some(text).filter(|text| !text.is_empty()),
@@ -681,6 +692,10 @@ mod tests {
         )
     }
 
+    fn still(width: u32, height: u32) -> String {
+        picture(0, width, height).replace(r#""picture""#, r#""still""#)
+    }
+
     const STATE: &str = r#"{"v":1,"type":"state","waiting":1,"working":2,"bottles":[{"urgent":true,"at":5,"lines":["a · b — waiting for you","b — waiting"]}]}"#;
 
     #[test]
@@ -820,6 +835,7 @@ mod tests {
             (picture(1, 193, 1), "picture"),
             (picture(1, 1, 209), "picture"),
             (picture(1, 0, 1), "picture"),
+            (still(193, 1), "still"),
             (STATE.replace(r#""waiting":1"#, r#""waiting":"1""#), "state"),
             (STATE.replace(r#""lines":["#, r#""lines":[1,"#), "state"),
             (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
@@ -943,6 +959,19 @@ mod tests {
         assert!(stream.check(start + START));
         assert_eq!(stream.phase, Phase::Stale(Fault::Slow));
         assert_eq!(stream.notice.as_deref(), Some("pet x not shown"));
+    }
+
+    #[test]
+    fn the_pet_at_rest_is_told_and_changes_nothing_in_the_view() {
+        let mut stream = Stream::new(1, Instant::now());
+        let change = stream.take(still(192, 208).as_bytes());
+        let image = change.still.unwrap();
+        assert_eq!((image.width, image.height), (192, 208));
+        assert!(!change.view && change.picture.is_none());
+        // It is no picture to show, so the stream has not begun.
+        stream.take(STATE.as_bytes());
+        assert!(!stream.is_live() && stream.image().is_none());
+        assert_eq!(stream.take(frame().as_bytes()).still, None);
     }
 
     #[test]

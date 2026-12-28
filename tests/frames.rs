@@ -487,6 +487,7 @@ fn the_hatched_buddy_gives_its_name_and_the_species_unless_one_was_asked_for() {
         assert_eq!(stream.next(), named(json!("Momo")));
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
+        assert_eq!(species_in(&at_rest(&stream)), species);
         assert_eq!(stream.next()["type"], "sessions");
         assert_eq!(stream.next()["type"], "state");
     }
@@ -633,12 +634,14 @@ fn a_hatch_that_arrives_changes_a_running_stream() {
         assert_eq!(species_in(&stream.next()), species);
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
+        assert_eq!(species_in(&at_rest(stream)), species);
         assert_eq!(stream.next()["type"], "sessions");
         assert_eq!(stream.next()["type"], "state");
     }
     let expect = |name: Value, species: &str| {
         let is_new = |m: &Value| m["type"] == "buddy";
         assert_eq!(stream.wait_for("the name", is_new), named(name.clone()));
+        assert_eq!(species_in(&at_rest(&stream)), species);
         let frame = stream.wait_for("a frame", |m| m["type"] == "frame");
         assert_eq!(species_in(&frame), species);
         assert_eq!(explicit.wait_for("the name", is_new), named(name));
@@ -705,11 +708,11 @@ fn a_pet_of_the_users_own_stays_and_takes_the_name() {
     );
     hatch(home, "other", 5, "Momo", "ember");
     let stream = Stream::start(home, &["--pet=own-pet"]);
-    let types: Vec<Value> = (0..7).map(|_| stream.next()["type"].clone()).collect();
+    let types: Vec<Value> = (0..8).map(|_| stream.next()["type"].clone()).collect();
     assert_eq!(
         types,
         [
-            "picture", "show", "buddy", "level", "desktop", "sessions", "state"
+            "picture", "show", "buddy", "level", "desktop", "still", "sessions", "state"
         ]
     );
     // If it cannot be read, the hatched species stands in for it.
@@ -847,6 +850,48 @@ fn a_running_stream_follows_the_look_unless_it_was_asked_for_something() {
     assert_eq!(seen.iter().filter(|m| m["type"] == "picture").count(), 1);
 }
 
+/// The next picture of the pet at rest, which has another type than a frame and is otherwise like one.
+fn at_rest(stream: &Stream) -> Value {
+    let mut still = stream.wait_for("the pet at rest", |m| m["type"] == "still");
+    still["type"] = json!("frame");
+    still
+}
+
+#[test]
+fn the_pet_at_rest_is_sent_at_the_start_and_with_each_other_pet() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &good_sheet());
+    look(home, "--hatched");
+    // It waves, which is not how it looks at rest.
+    record(home, "own", "s", "needs_you", now());
+    let stream = Stream::start(home, &[]);
+    let sprout = at_rest(&stream);
+    assert!(is_calm(&sprout));
+    assert_eq!(species_in(&sprout), "sprout");
+
+    look(home, "--species=ember");
+    assert_eq!(species_in(&at_rest(&stream)), "ember");
+    look(home, "--pet=mine");
+    // The first picture of the idle row, although the pet waves.
+    assert_eq!(origin(&at_rest(&stream)), (0, 0));
+    // A repainted pet is another one.
+    let repainted = png(&draw_sheet(&[2; 9]), sheet_size(9));
+    fs::write(home.join("pets/mine/sheet.png"), repainted).unwrap();
+    look(home, "--pet=mine");
+    assert_eq!(origin(&at_rest(&stream)), (0, 0));
+    // Back to what was there before the pet.
+    look(home, "--species=ember");
+    assert_eq!(species_in(&at_rest(&stream)), "ember");
+
+    // Nothing else sends it again: not a state, not a pose, and not the look that is drawn already.
+    look(home, "--species=ember");
+    record(home, "own", "s", "finished", now() + 1);
+    stream.wait_for("a state", |m| m["finished"] == 1);
+    thread::sleep(Duration::from_secs(1));
+    assert!(stream.messages.try_iter().all(|m| m["type"] != "still"));
+}
+
 #[test]
 fn a_pet_that_was_repaired_or_repainted_is_read_again_when_it_is_chosen_again() {
     let home = tempdir().unwrap();
@@ -917,7 +962,7 @@ fn only_changes_are_sent() {
     let (frames, others): (Vec<_>, Vec<_>) =
         messages.into_iter().partition(|m| m["type"] == "frame");
     let types: Vec<_> = others.iter().map(|m| &m["type"]).collect();
-    assert_eq!(types, ["level", "desktop", "sessions", "state"]);
+    assert_eq!(types, ["level", "desktop", "still", "sessions", "state"]);
     assert!((2..=most).contains(&frames.len()), "{}", frames.len());
     assert!(frames.windows(2).all(|f| f[0] != f[1]));
 }
@@ -1128,7 +1173,7 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
                             columns.push(column);
                         }
                     }
-                    "level" | "desktop" | "sessions" | "state" => {}
+                    "level" | "desktop" | "sessions" | "state" | "still" => {}
                     other => panic!("{name}: unexpected {other}"),
                 }
             }
@@ -1278,6 +1323,7 @@ fn a_pet_that_cannot_be_read_leaves_the_species_and_a_notice() {
         assert!(is_calm(&stream.next()), "{id}");
         assert_eq!(stream.next()["type"], "level", "{id}");
         assert_eq!(stream.next()["type"], "desktop", "{id}");
+        assert_eq!(stream.next()["type"], "still", "{id}");
         assert_eq!(stream.next()["type"], "sessions", "{id}");
         assert_eq!(stream.next()["type"], "state", "{id}");
     }

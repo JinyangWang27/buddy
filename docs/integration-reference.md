@@ -428,7 +428,7 @@ For a Codex session in the shared server, the workspace is the `CMUX_WORKSPACE_I
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `still`, `desktop`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
@@ -438,6 +438,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `width`, `height` | At most 192 by 208. All pictures of a pet have the same size. After a [change of the look](#a-look-that-changes), those of another pet can have another one. |
 | | `pixels` | As in a frame, with any alpha |
 | `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
+| `still` | `width`, `height`, `pixels` | The pet at rest, whatever it does now, for an icon. It is like a frame, or like a picture for a pet of your own. Sent again only when [another pet is drawn](#a-look-that-changes). Only a desktop pet needs it. |
 | `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. It holds until the next one, and an empty text takes it back. |
 | `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
 | `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. |
@@ -453,7 +454,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 
-The first `level`, `desktop` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
+The first `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
 
 Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
@@ -469,6 +470,7 @@ A look that cannot be drawn at the start is told like a pet that `--pet` names: 
 
 - For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back, or is chosen again, is sent again.
 - For a species, a `frame` follows.
+- After either, a `still` shows the new pet at rest. It is no picture that `show` can name.
 - A `notice` comes before them if the new pet cannot be drawn, and an empty one if there was one that no longer holds. Versions of the mod from before this show an empty line for it in the terminal, and no pet in the desktop app, until the stream starts again. Where such a version draws images, a species that follows a pet can also stand still for a few seconds first.
 
 ### The switch of the desktop pet
