@@ -1,6 +1,6 @@
 # 026 — An npm package that installs Buddy
 
-**Status** Accepted. Extends [decision 025](025-downloads-of-the-desktop-pet.md).
+**Status** Accepted. Extends [decision 025](025-downloads-of-the-desktop-pet.md). Since [decision 029](029-publishing-from-the-release.md), the workflow publishes the package.
 
 The archives of a release can be installed with a few commands, different ones on each system. Then the hooks are still missing, and on Windows nothing had an installer at all. Many who run Claude Code, Codex or Copilot CLI have Node.js, and the owner asked for `npx` instead of an installer.
 
@@ -17,7 +17,7 @@ The archives of a release can be installed with a few commands, different ones o
 
 ## One package, and the files from GitHub
 
-Tools such as esbuild publish one package for each system with the program in it, and a small one that depends on all of them. npm then fetches the right one. For Buddy, that would be six packages to publish by hand with each release, about 25 MB of the same files in a second place. With one package, there is one name to own and one command to publish.
+Tools such as esbuild publish one package for each system with the program in it, and a small one that depends on all of them. npm then fetches the right one. For Buddy, that would be six packages to publish with each release, about 25 MB of the same files in a second place. With one package, there is one name to own and one command to publish.
 
 What it costs: a network that has npm but not GitHub cannot install. `BUDDY_PET_FROM` names another place there.
 
@@ -25,7 +25,7 @@ What it costs: a network that has npm but not GitHub cannot install. `BUDDY_PET_
 
 ## Who may do what
 
-`archives.yml` packs the package after the archives of the same run and tries it on all systems: a changed file is refused, then an install, an update while the pet runs, and the removal. `release.yml` attaches it to the release like an archive, by [the same list](025-downloads-of-the-desktop-pet.md#what-a-release-holds-is-one-list). **Nothing publishes to npm by itself**, and there is no secret for it. The owner does, [after each release](../../npm/README.md#after-each-release), as for crates.io.
+`archives.yml` packs the package after the archives of the same run and tries it on all systems: a changed file is refused, then an install, an update while the pet runs, and the removal. `release.yml` attaches it to the release like an archive, by [the same list](025-downloads-of-the-desktop-pet.md#what-a-release-holds-is-one-list). Then [it publishes that file to npm](029-publishing-from-the-release.md), and there is no secret for it.
 
 ## Another system, another way
 
@@ -43,6 +43,6 @@ Homebrew casks and the AUR would take the same archives. Neither is made yet.
 ## Consequences
 
 - **The name has to be the owner's before the README names it on `main`.** Otherwise, somebody else could take it and be sent the users of Buddy. A version 0.0.0 [holds it](../../npm/README.md#before-the-first-release) until the first release.
-- Between a release and the step of the owner, `npx buddy-pet@latest` installs the version before.
+- Until the run that made a release has published it, `npx buddy-pet@latest` installs the version before.
 - npx may use an old version from its cache if the command has no `@latest`. So every text has it, and a newer `buddy` is never replaced by an older one. The pet is, because it does not say its version.
 - The package knows the agents that `buddy connect` knows. A new agent needs a line there too, and a test fails without it.

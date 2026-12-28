@@ -2,12 +2,15 @@ name: Release
 
 # After each merge to main, release-please opens or updates one pull request that raises the version in
 # Cargo.toml and Cargo.lock and adds the changes to CHANGELOG.md. Merging that pull request creates the tag
-# and the release on GitHub, and then the archives of the program are built and added to that release. Nothing here
-# publishes to crates.io. See docs/decisions/015-release-please.md, 019-archives-for-each-release.md and
-# 025-downloads-of-the-desktop-pet.md.
+# and the release on GitHub, and then the archives of the program are built and added to that release. Once it has all
+# of them, it is published to crates.io and npm. See docs/decisions/015-release-please.md,
+# 019-archives-for-each-release.md, 025-downloads-of-the-desktop-pet.md and 029-publishing-from-the-release.md.
 #
-# By hand, with the tag of a release, it only builds the archives of that release and adds them. That is the way
-# back if they are missing: `gh workflow run release.yml --ref main -f tag=v0.3.0`.
+# By hand, with the tag of a release, it builds the archives again, adds them if some are missing, and publishes the
+# newest release where it is not yet. That is the way back if something is missing:
+# `gh workflow run release.yml --ref main -f tag=v0.3.0`.
+#
+# crates.io and npm know this file by its name. Under another one, they refuse what it publishes.
 
 on:
   push:
@@ -15,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag of a release that lacks its archives, such as v0.3.0
+        description: A release that lacks its archives, or the newest one if it is not published, such as v0.3.0
         type: string
         required: true
 
@@ -116,11 +119,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      publish: ${{ steps.look.outputs.publish }}
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
     steps:
       - name: Look for the files of the release
+        id: look
         shell: bash
         run: |
           tag=${TAG:-$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)}
@@ -148,5 +154,92 @@ jobs:
           done < archives
           if [ "${missing}" = 1 ]; then
             echo "::error::Add them with: gh workflow run release.yml --ref ${workflow} -f tag=${tag}"
+            exit 1
+          fi
+          # The tag for the jobs below. Empty if this run is not for a release, or if a newer one is out already.
+          newest=$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)
+          if [ "${TAG}" = "${newest}" ]; then
+            echo "publish=${TAG}" >> "${GITHUB_OUTPUT}"
+          elif [ -n "${TAG}" ]; then
+            echo "::notice::${TAG} is not published, because ${newest} is newer."
+          fi
+
+  # One job for each registry. A registry trusts this workflow in the environment `release`, so there is no token to
+  # keep. What is published stays for good. So each job looks first whether its registry has the version, and none runs
+  # anything that was built, because whatever runs in it could publish too.
+  crates:
+    name: Publish to crates.io
+    needs: complete
+    if: ${{ !cancelled() && needs.complete.outputs.publish != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      id-token: write
+    env:
+      TAG: ${{ needs.complete.outputs.publish }}
+    steps:
+      - name: Look whether crates.io has it
+        id: look
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 3 https://index.crates.io/bu/dd/buddy-cli > index
+          jq --raw-output .vers index > there
+          if grep -qxF "${TAG#v}" there; then
+            echo "::notice::crates.io has buddy-cli ${TAG#v} already. Nothing was published."
+          else
+            echo "is_missing=true" >> "${GITHUB_OUTPUT}"
+          fi
+      - name: Check out
+        if: steps.look.outputs.is_missing == 'true'
+        shell: bash
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" buddy
+          cd buddy
+          git fetch --quiet --depth 1 origin "refs/tags/${TAG}"
+          git checkout --quiet FETCH_HEAD
+      # Pinned to the commit of v1.0.6. It gets a token for half an hour and takes it back at the end of the job.
+      - name: Ask crates.io for a token
+        id: auth
+        if: steps.look.outputs.is_missing == 'true'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+      # Not built once more: archives.yml has built this package and installed it.
+      - name: Publish the package
+        if: steps.look.outputs.is_missing == 'true'
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cd buddy && cargo publish --locked --no-verify
+
+  npm:
+    name: Publish to npm
+    needs: complete
+    if: ${{ !cancelled() && needs.complete.outputs.publish != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.complete.outputs.publish }}
+    steps:
+      # The very file of the release, which archives.yml has tried. If npm does not let it in, only the verbose log
+      # says why.
+      - name: Publish the package of the release
+        shell: bash
+        run: |
+          package="buddy-pet-${TAG#v}.tgz"
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --pattern "${package}*"
+          sha256sum --check "${package}.sha256"
+          curl --fail --silent --show-error --retry 3 https://registry.npmjs.org/buddy-pet > index
+          there=$(jq --raw-output --arg version "${TAG#v}" '.versions[$version].dist.integrity // empty' index)
+          if [ -z "${there}" ]; then
+            npm publish "./${package}" --ignore-scripts --loglevel verbose
+          elif [ "${there}" = "sha512-$(openssl dgst -sha512 -binary "${package}" | base64 --wrap 0)" ]; then
+            echo "::notice::npm has buddy-pet ${TAG#v} already. Nothing was published."
+          else
+            echo "::error::npm has another buddy-pet ${TAG#v} than the release. Only a new release mends that."
             exit 1
           fi

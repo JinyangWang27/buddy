@@ -32,7 +32,7 @@ This was done for 0.2.0 on 2026-12-26, on a Mac with Apple silicon.
 
 ## By itself
 
-Not built. The token of a workflow can write only to its own repository. A job after `attach` in `release.yml` would need another one: a fine-grained personal access token, or a deploy key, that may write only the contents of the tap. The owner would have to make it and add it as a secret here.
+Not built. The token of a workflow can write only to its own repository. A job after `complete` in `release.yml`, like those for [crates.io and npm](../../docs/decisions/029-publishing-from-the-release.md), would need another one: a fine-grained personal access token, or a deploy key, that may write only the contents of the tap. The owner would have to make it and add it as a secret here.
 
 ## On Linux
 

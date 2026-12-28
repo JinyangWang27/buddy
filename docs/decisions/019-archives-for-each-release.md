@@ -1,12 +1,12 @@
 # 019 — Archives of the program for each release
 
-**Status** Accepted. Extends [decision 015](015-release-please.md), and is extended by [025](025-downloads-of-the-desktop-pet.md): since 0.3.0, a release also has the desktop pet, and the program for Windows on trial. The numbers of files here are those of 0.2.0.
+**Status** Accepted. Extends [decision 015](015-release-please.md), and is extended by [025](025-downloads-of-the-desktop-pet.md): since 0.3.0, a release also has the desktop pet, and the program for Windows on trial. [Decision 029](029-publishing-from-the-release.md) publishes it to crates.io and npm. The numbers of files here are those of 0.2.0.
 
 Until now the only way to install Buddy was `cargo install buddy-cli`, which needs Rust. Most people who run coding agents do not have it.
 
 ## Decision
 
-**When release-please has made a release, the same workflow builds the program for four targets and adds the archives to that release.** Everything else of decision 015 stays: the owner merges the release pull request, and nothing publishes to crates.io by itself.
+**When release-please has made a release, the same workflow builds the program for four targets and adds the archives to that release.** Everything else of decision 015 stays: the owner merges the release pull request.
 
 | Target | For |
 | --- | --- |
@@ -31,6 +31,7 @@ The workflow is [`release.yml`](../../.github/workflows/release.yml), which call
 | `archives`, which builds and installs | Read the repository. A build runs code of every dependency. |
 | `attach`, which adds the archives to the release | Write to the repository. It takes exactly the files of [the list](../../packaging/release-files.txt), each archive with its own sum, and runs nothing that was built. |
 | `complete`, which fails if the release lacks one of them | Read the repository |
+| `crates` and `npm`, which [publish](029-publishing-from-the-release.md) | Ask for a token of their registry. They run nothing that was built. |
 
 There is no other secret than the token that GitHub gives each run, and none for crates.io. A pull request, also one from a fork, runs only `archives.yml`. It builds and installs the same way and can write nothing. The archives stay with the run for 7 days.
 
@@ -51,17 +52,16 @@ There is no other secret than the token that GitHub gives each run, and none for
 
 1. **Look at the release pull request.** In its README and in `desktop/README.md`, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in every block, and nothing else in them may have changed. `desktop/Cargo.toml` and `desktop/Cargo.lock` have it too. Approve the runs that wait there, and wait for them.
 2. **The owner merges it.** The workflow makes the tag and the release, and adds the archives.
-3. **Wait until the run of "Release" is green,** and see that the release has twenty files besides the source: nine archives, the npm package, and their sums.
-4. **Publish to crates.io** by hand from the tag, as before.
-5. **[Publish the npm package](../../npm/README.md#after-each-release)** by hand, from the file of the release.
-6. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
+3. **Wait until the run of "Release" is green,** and see that the release has twenty files besides the source: nine archives, the npm package, and their sums. Then [crates.io and npm have it too](029-publishing-from-the-release.md).
+4. **Try the npm package:** `npx buddy-pet@latest --version` prints the new version, a few minutes after the run.
+5. **[Update the Homebrew tap](../../packaging/homebrew/README.md#after-each-release).**
 
 **At the first release, 0.2.0 on 2026-12-26,** every job was green the first time, and the eight files were attached with the right sums. The way by hand, below, has not been needed or tried yet.
 
 ## If a release has no archives
 
 - **On the page of the run, "Re-run failed jobs"**, for a fault that passes, such as a download that failed. Do not take "Re-run all jobs": then release-please runs again, finds nothing to release, and nothing is built. What was built is kept for 7 days. After that, only the other way is left.
-- **By hand, at any time:** `gh workflow run release.yml --ref main -f tag=v0.3.0` with the tag of the release, or on GitHub under Actions, Release, "Run workflow". It builds from that tag, checks as usual and adds the files. A release up to 0.2.0 needs its own workflow, so `--ref v0.2.0` for that one. If the release has all of them already, nothing is changed, because others may rely on their sums. If one is missing, all are replaced by those of the new build. The Homebrew formula and the npm package hold the sums, so publish those only once a release is complete.
+- **By hand, at any time:** `gh workflow run release.yml --ref main -f tag=v0.3.0` with the tag of the release, or on GitHub under Actions, Release, "Run workflow". It builds from that tag, checks as usual and adds the files. A release up to 0.2.0 needs its own workflow, so `--ref v0.2.0` for that one. If the release has all of them already, none is changed, because others may rely on their sums. If one is missing, all are replaced by those of the new build. The Homebrew formula and the npm package hold the sums, so those come only once a release is complete.
 
 If the fault is in the tag itself, neither helps. Then mend it on `main` and make the next release.
 
