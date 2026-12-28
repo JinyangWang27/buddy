@@ -13,7 +13,7 @@ use crate::clock::TimeOfDay;
 use crate::daylight::{DAYLIGHT, Light, Rgb, contrast, mix};
 use crate::journal::{Journal, PAST, STAGES, Shell};
 use crate::nap;
-use crate::pet::{Mood, NAP_COLOR};
+use crate::pet::{Mood, NAP_COLOR, VISIBLE};
 use crate::species::Look;
 use crate::sprite::{Frame, Picture};
 
@@ -446,9 +446,9 @@ pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) -
     }
 }
 
-/// Finds the place of an image, once everything else is drawn. Bottles and all that is written are in front of the
-/// pet, except for the "z"s, which keep to its side.
-fn spot(area: Rect, buf: &Buffer, picture: &Picture, view: View) -> Option<Spot> {
+/// Finds the place of an image, once everything else is drawn. Bottles, the "z"s and all that is written are in front
+/// of the pet. A cell of the first two has two pixels, so the one beside them gets the color it has without images.
+fn spot(area: Rect, buf: &mut Buffer, picture: &Picture, view: View) -> Option<Spot> {
     let (left, top) = own_corner(picture, view.w, view.h, view.quiet);
     let (top, bottom) = (top as usize, top as usize + picture.height);
     let rows = top / 2..bottom.div_ceil(2);
@@ -458,11 +458,30 @@ fn spot(area: Rect, buf: &Buffer, picture: &Picture, view: View) -> Option<Spot>
         picture.width as u16,
         rows.len() as u16,
     );
-    let is_hidden = |cell: &Position| {
-        let (x, y) = (f32::from(cell.x - area.x), f32::from(cell.y - area.y) * 2.0);
-        let has_bottle = bottle(x, y, view).or_else(|| bottle(x, y + 1.0, view));
-        buf[*cell].symbol() != PIXELS || has_bottle.is_some()
+    let view = View {
+        body: Body::Own(picture),
+        ..view
     };
+    let is_covered = |x: f32, y: f32| {
+        let is_letter = || {
+            let pet = own(x, y, picture, view)
+                .is_some_and(|(_, alpha)| alpha * 255.0 >= f32::from(VISIBLE));
+            pet && letter(x, y, view)
+        };
+        bottle(x, y, view).is_some() || is_letter()
+    };
+    let mut hidden = Vec::new();
+    for cell in cells.positions() {
+        let (x, y) = (f32::from(cell.x - area.x), f32::from(cell.y - area.y) * 2.0);
+        if buf[cell].symbol() != PIXELS {
+            hidden.push(cell);
+        } else if is_covered(x, y) || is_covered(x, y + 1.0) {
+            buf[cell]
+                .set_fg(color(pixel(x, y, view)))
+                .set_bg(color(pixel(x, y + 1.0, view)));
+            hidden.push(cell);
+        }
+    }
     (!cells.is_empty()).then(|| Spot {
         cells,
         frame: Frame {
@@ -470,7 +489,7 @@ fn spot(area: Rect, buf: &Buffer, picture: &Picture, view: View) -> Option<Spot>
             above: top % 2,
             height: picture.height,
         },
-        hidden: cells.positions().filter(is_hidden).collect(),
+        hidden,
     })
 }
 
@@ -971,23 +990,25 @@ pub fn portrait(t: f32, look: &'static Look, mood: Mood) -> Vec<Option<[u8; 3]>>
 
 /// The pixel of whoever stands there, and how much it hides of what is behind, from 0 to 1.
 fn buddy(x: f32, y: f32, mut view: View) -> Option<(Rgb, f32)> {
-    if view.mood == Mood::Napping {
-        // A nap in a quiet pane is a still picture.
-        if view.quiet {
-            view.t = 0.0;
-        }
-        if view
-            .nap
-            .is_some_and(|nap| nap.is_drawn(x as i32, y as i32, nap_step(view.t)))
-        {
-            return Some((view.ink, 1.0));
-        }
+    // A nap in a quiet pane is a still picture.
+    if view.mood == Mood::Napping && view.quiet {
+        view.t = 0.0;
+    }
+    if letter(x, y, view) {
+        return Some((view.ink, 1.0));
     }
     match view.body {
         Body::Species(look) => species(x, y, look, view).map(|c| (c, 1.0)),
         Body::Own(picture) => own(x, y, picture, view),
         Body::Image(picture) => shadow(x, y, picture, view),
     }
+}
+
+/// Whether a "z" of a nap is there.
+fn letter(x: f32, y: f32, view: View) -> bool {
+    let t = if view.quiet { 0.0 } else { view.t };
+    view.nap
+        .is_some_and(|nap| nap.is_drawn(x as i32, y as i32, nap_step(t)))
 }
 
 /// Where the "z"s rise: from the right shoulder of a species, and from the head of a pet of the user's own.
@@ -1938,8 +1959,24 @@ mod tests {
             let has_glass = glass.iter().any(|&(x, y)| (x, y / 2) == (cell.x, cell.y));
             assert_eq!(spot.hidden.contains(&cell), has_glass, "{cell}");
         }
-        // The letters of a nap are not.
-        assert_eq!(hidden(80, 10, &napping_scene()).0.hidden, []);
+        // So do the letters of a nap if the pet leaves no room beside it. Everything there looks as without images.
+        let mut covered = 0;
+        for (w, h) in [(24, 10), (20, 10), (16, 8), (42, 24), (80, 24)] {
+            let (spot, buf) = hidden(w, h, &napping_scene());
+            let blocks = own_frame(&block(w, h, [9, 9, 9, 255]), w, h, &napping_scene());
+            let letters = find(&blocks, DARK);
+            assert!(!letters.is_empty());
+            for (x, y) in letters {
+                let cell = Position::new(x, y / 2);
+                let is_beside = !spot.cells.contains(cell);
+                assert!(is_beside || spot.hidden.contains(&cell), "{w}x{h}: {cell}");
+            }
+            covered += spot.hidden.len();
+            for cell in spot.hidden {
+                assert_eq!(buf[cell], blocks[cell], "{w}x{h}: {cell}");
+            }
+        }
+        assert!(covered > 0);
     }
 
     const HULL: Rgb = [120.0, 72.0, 52.0];

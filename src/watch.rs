@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, IsTerminal, Write};
 use std::mem;
+use std::panic;
 use std::process;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
@@ -52,6 +53,10 @@ const MOMENT: f32 = 10.0;
 const SETTLED: Duration = Duration::from_millis(250);
 /// How long the rest of an answer of the terminal may take once its start is there.
 const REST: Duration = Duration::from_millis(500);
+/// A terminal that has not answered after this time is not going to.
+const ANSWER: Duration = Duration::from_secs(2);
+/// How long the view stays for an answer when it is left before that.
+const LAST_WAIT: Duration = Duration::from_millis(150);
 /// How often the guard looks at the terminal and the stop flag.
 const TICK: Duration = Duration::from_millis(50);
 /// How long the loop may take to leave after a signal. It wakes at least every 250 ms.
@@ -118,7 +123,10 @@ pub fn run(
                 None => false,
             };
             let mut spot = None;
-            terminal.draw(|frame| {
+            let drawn = terminal.draw(|frame| {
+                // It may have changed again since `prepare`. The next frame then starts over.
+                let is_image = is_image && frame.area() == area;
+                let area = frame.area();
                 let (mut body, mut id) = (Body::Species(look), 0);
                 if let Some(own) = &mut watch.own {
                     let room = beach::room(area);
@@ -131,6 +139,7 @@ pub fn run(
                 }
                 spot = beach::render(area, frame.buffer_mut(), t, body, &scene).map(|s| (id, s));
             })?;
+            let area = drawn.area;
             if let Some(gallery) = &mut gallery {
                 let shown = watch.own.as_ref().zip(spot);
                 gallery.show(terminal.backend_mut(), shown, &helpers)?;
@@ -149,9 +158,12 @@ pub fn run(
                 watch.press(key.code == KeyCode::Enter, t);
             }
         }
-        Ok(())
+        gallery.map_or(Ok(()), Gallery::close)
     };
     let mut terminal = ratatui::try_init();
+    if has_images {
+        take_images_away_in_a_panic(Arc::clone(&helpers));
+    }
     let result = match &mut terminal {
         Ok(terminal) => view(terminal),
         Err(e) => Err(io::Error::other(e.to_string())),
@@ -234,11 +246,12 @@ impl Helpers {
     }
 }
 
-/// Ends a command that may have been cut off, and then writes this one. There is nobody left to tell if that fails.
+/// Ends a command and a frame that may have been cut off, and then writes this one. There is nobody left to tell if that fails.
 fn take_away(farewell: &str) {
     if !farewell.is_empty() {
         let mut out = io::stdout();
-        let _ = write!(out, "\x1b\\{farewell}").and_then(|()| out.flush());
+        let _ = write!(out, "\x1b\\{farewell}");
+        let _ = execute!(out, EndSynchronizedUpdate);
     }
 }
 
@@ -246,9 +259,22 @@ fn lock(helpers: &Mutex<Helpers>) -> MutexGuard<'_, Helpers> {
     helpers.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The hook of ratatui leaves the full-screen view, so this has to come before it.
+fn take_images_away_in_a_panic(helpers: Arc<Mutex<Helpers>>) {
+    let next = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        // The thread that panics may hold it already.
+        if let Ok(mut helpers) = helpers.try_lock() {
+            helpers.take_images_away();
+        }
+        next(info);
+    }));
+}
+
 /// The images over the beach, if the terminal can show them. Until it says so, the pet is drawn in blocks.
 struct Gallery {
     images: Images,
+    asked: Instant,
     /// The size they were made for.
     area: Option<Rect>,
     /// When that changed last.
@@ -263,6 +289,7 @@ impl Gallery {
         execute!(out, Clear(ClearType::All))?;
         Ok(Self {
             images,
+            asked: Instant::now(),
             area: None,
             resized: None,
         })
@@ -319,6 +346,22 @@ impl Gallery {
             queue!(out, EndSynchronizedUpdate)?;
         }
         out.flush()
+    }
+
+    /// Waits a moment for an answer that is on its way, or the shell would get it.
+    fn close(mut self) -> io::Result<()> {
+        if !self.images.is_waiting() || self.asked.elapsed() > ANSWER {
+            return Ok(());
+        }
+        let deadline = Instant::now() + LAST_WAIT;
+        while self.images.is_waiting()
+            && event::poll(deadline.saturating_duration_since(Instant::now()))?
+        {
+            if let Input::Key(key) = event::read()? {
+                self.images.hear(key);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -416,10 +459,7 @@ struct Watch {
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        let mut helpers = lock(&self.helpers);
-        helpers.stop();
-        // Only left if the view ended in a panic.
-        helpers.take_images_away();
+        lock(&self.helpers).stop();
     }
 }
 

@@ -128,19 +128,25 @@ impl Images {
         (images, question)
     }
 
+    /// Whether there is no answer yet.
+    pub fn is_waiting(&self) -> bool {
+        self.state == State::Asked
+    }
+
     pub fn is_ready(&self) -> bool {
         self.state == State::Ready
     }
 
     /// Tells what the terminal answers from what the user types. An answer starts like Alt with `_`, goes on with
-    /// plain characters and ends like Alt with `\`. However late it comes, none of it counts as a key.
+    /// plain characters and ends like Alt with `\`. It may come as late as it likes.
     pub fn hear(&mut self, key: KeyEvent) -> Heard {
         let has_alt = key.modifiers.contains(KeyModifiers::ALT);
+        // Also after a start that somebody typed.
+        if key.code == KeyCode::Char('_') && has_alt {
+            self.answer = Some(String::new());
+            return Heard::Piece;
+        }
         let Some(answer) = &mut self.answer else {
-            if key.code == KeyCode::Char('_') && has_alt {
-                self.answer = Some(String::new());
-                return Heard::Piece;
-            }
             return Heard::Key;
         };
         match key.code {
@@ -371,6 +377,9 @@ mod tests {
         let endless = "x".repeat(LONGEST + 1);
         let heard = type_in(&mut images, &format!("\x1b_{endless}q"));
         assert_eq!(heard.last(), Some(&Heard::Key));
+        // The answer still counts.
+        type_in(&mut images, "\x1b_\x1b_yes\x1b\\");
+        assert!(images.is_ready());
     }
 
     #[test]

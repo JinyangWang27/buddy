@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::pet::{Mood, Pet, Play};
 
-/// An image is at least this wide if whole factors allow it. Terminals blur what they enlarge, and pixel art would
+/// Whole factors enlarge an image as long as neither side gets longer than this. Terminals blur what they enlarge, and pixel art would
 /// suffer. A sheet of full size stays as it is.
 const SHARP: usize = 192;
 
@@ -70,7 +70,7 @@ impl Sprite {
 
     /// The size of every image that `image` makes for this frame.
     pub fn image_size(&self, frame: Frame) -> (usize, usize) {
-        let factor = SHARP.div_euclid(self.pet.width).max(1);
+        let factor = (SHARP / self.pet.width.max(self.pet.height)).max(1);
         let height = self.pet.height * factor;
         // A row of the view is that many pixels of the pet high.
         let rows = |rows: usize| (rows * height + frame.height / 2) / frame.height.max(1);
@@ -229,10 +229,12 @@ mod tests {
         };
         let sprite = striped(20, 24);
         let image = sprite.image(0, frame, |c| c);
-        assert_eq!((image.width, image.height), (180, 216));
-        assert_eq!(sprite.image_size(frame), (180, 216));
-        let red = |y: usize| image.pixels[y * 180][0];
-        assert!((0..216).all(|y| usize::from(red(y)) == y / 9 + 1));
+        assert_eq!((image.width, image.height), (160, 192));
+        assert_eq!(sprite.image_size(frame), (160, 192));
+        // A thin one stays as high as it is.
+        assert_eq!(striped(1, 208).image_size(frame), (1, 208));
+        let red = |y: usize| image.pixels[y * 160][0];
+        assert!((0..192).all(|y| usize::from(red(y)) == y / 8 + 1));
     }
 
     #[test]

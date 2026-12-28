@@ -426,6 +426,50 @@ fn another_size_and_another_pet_replace_the_images() {
 }
 
 #[test]
+fn a_size_that_never_stays_the_same_is_survived() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &block_sheet(200));
+    for args in [&[][..], &["--blocks"]] {
+        let (mut child, tty, mut master) = watch_for_images(home, args, &[], (90, 30));
+        let output = read_in_background(master.try_clone().unwrap());
+        assert!(wait_for(&output, b"\x1b[?1049h"));
+        master.write_all(YES).unwrap();
+        let until = Instant::now() + Duration::from_secs(3);
+        for step in (0..40).cycle() {
+            let size = rustix::termios::Winsize {
+                ws_row: 34 - step / 4,
+                ws_col: 100 - step,
+                ws_xpixel: 0,
+                ws_ypixel: 0,
+            };
+            rustix::termios::tcsetwinsize(&tty, size).unwrap();
+            thread::sleep(Duration::from_millis(4));
+            if Instant::now() > until {
+                break;
+            }
+            assert!(child.try_wait().unwrap().is_none(), "{args:?}: ended");
+        }
+        master.write_all(b"q").unwrap();
+        assert!(wait(&mut child).success(), "{args:?}");
+    }
+}
+
+#[test]
+fn an_answer_that_comes_while_leaving_does_not_reach_the_shell() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let (mut child, tty, mut master) = watch_for_images(home, &[], &[], (80, 24));
+    let output = read_in_background(master.try_clone().unwrap());
+    assert!(wait_for(&output, QUESTION));
+    master.write_all(b"q").unwrap();
+    thread::sleep(Duration::from_millis(20));
+    master.write_all(YES).unwrap();
+    assert!(wait(&mut child).success());
+    assert_eq!(rustix::io::ioctl_fionread(&tty).unwrap(), 0);
+}
+
+#[test]
 fn signals_take_the_images_away() {
     // The start of a key without its end keeps the loop from cleaning up itself.
     for (signal, keys) in [

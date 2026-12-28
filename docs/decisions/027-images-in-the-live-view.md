@@ -10,7 +10,7 @@
 
 - **The terminal is asked, by [the graphics protocol of kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/).** There is no list of names, so a terminal that learns it works at once. kitty, Ghostty, iTerm2 and Konsole have it.
 - **Nobody waits for the answer.** The pet is drawn in blocks until it comes, which is a moment. No answer means blocks for good, so there is no time limit, and a slow connection only takes longer to get sharp.
-- **The answer comes on the way of the keys.** It is told from them by how it starts and ends, so no key is lost and no part of an answer counts as one, however late.
+- **The answer comes on the way of the keys.** It is told from them by how it starts and ends, however late it comes, so it neither presses anything nor costs a key. Only if a slow connection holds back the rest of an answer for more than half a second does that rest count as keys, and the pet stays in blocks. Whoever leaves in the first two seconds, before there is an answer, waits up to 0.15 seconds for it, so that the shell does not get it. One that takes longer still shows up in the prompt.
 - **A terminal that refuses a picture gets blocks again.** Buddy asks to be told of errors only.
 - **`buddy watch --blocks` never asks.**
 
@@ -33,7 +33,7 @@
 ## How it is drawn
 
 - **The image is over all cells.** Under the text it would be behind the half blocks, which fill every cell. So the beach leaves the pet out, and its transparent parts show the beach.
-- **What is in front of the pet is cut out of the image,** by whole cells: the text of a bottle in a low pane, and a bottle in a narrow one. The image is then shown in several parts. The "z"s of a nap are not cut out. They stand beside the head, and a feeler may now cover a bit of them instead of the other way round.
+- **What is in front of the pet is cut out of the image,** by whole cells: the text of a bottle in a low pane, a bottle in a narrow one, and what a "z" of a nap covers of the pet. The image is then shown in several parts. A cell with a bottle or a "z" looks as it does without images, so the pet goes on beside them in blocks.
 - **An image fills whole cells,** because the terminal does not always tell how large a cell is. The pet may start in the middle of one, so its picture has empty rows above and below. No pixel of the pet is changed for that, apart from the calmer colors of a quiet pane.
 - **The shape follows the cells,** as it did in blocks. In a font whose cells are not exactly twice as high as wide, the pet is a little slimmer or wider than in the desktop pet, like everything on the beach.
 - **A small pet is enlarged by whole factors first,** because terminals blur what they enlarge.
@@ -41,7 +41,7 @@
 
 ## Nothing stays behind
 
-iTerm2 3.6 would go on showing an image over the shell after the view is gone. So all pictures are taken away before the full-screen view is left: with `q`, by a signal, also while the loop is blocked, and in a panic. After a `kill -9` nothing can clean up, as for the full-screen view itself.
+iTerm2 3.6 would go on showing an image over the shell after the view is gone. So all pictures are taken away before the full-screen view is left: with `q`, by a signal, also while the loop waits for the rest of a key, and in a panic. After a `kill -9`, or in a terminal that has stopped reading, nothing can clean up, as for the full-screen view itself.
 
 Two more things about iTerm2 3.6.11 are known from its source. One number for a place holds for all images together, so no two parts of a frame share one. An image that is taken away without the number of its place is forgotten, although the protocol says it stays. So Buddy always names the place.
 
@@ -53,7 +53,7 @@ Two more things about iTerm2 3.6.11 are known from its source. One number for a 
 
 ## Another way, another picture
 
-What a terminal has to be told is behind the trait `Protocol` in `images`, and `kitty` is the only file that knows this one. Another way to show images is one more file and a line that chooses it. `images` takes a list of pictures with a name and the cells they fill, and knows nothing about pets.
+What a terminal has to be told is behind the trait `Protocol` in `images`, and `kitty` is the only file that knows this one. A terminal that keeps pictures by name and answers in the same form is one more file, and the line in `watch` that chooses it. `images` takes a list of pictures with a name and the cells they fill, and knows nothing about pets, so other things on the beach can become images without a change there. Sixel would need more: its answer has another form, and a picture has to be sent again each time it moves.
 
 ## What was not chosen
 
