@@ -96,11 +96,13 @@ Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. T
 
 Turn off `Open at login` in the menu if you turned it on, and choose `Quit Buddy`. Then delete the files:
 
-| System | The pet | Its [settings](#settings) |
+| System | The pet | What it made |
 | --- | --- | --- |
-| macOS | `~/Applications/Buddy.app` | `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop` |
-| Linux | `~/.local/bin/buddy-desktop`, `~/.local/share/applications/buddy-desktop.desktop` and `~/.local/share/icons/hicolor/128x128/apps/buddy-desktop.png` | `~/.config/com.github.jinyangwang27.buddy.desktop` |
-| Windows | `%LOCALAPPDATA%\Programs\Buddy` | `%APPDATA%\com.github.jinyangwang27.buddy.desktop` |
+| macOS | `~/Applications/Buddy.app` | `com.github.jinyangwang27.buddy.desktop` in `~/Library/Application Support`, `~/Library/Caches` and `~/Library/WebKit` |
+| Linux | `~/.local/bin/buddy-desktop`, `~/.local/share/applications/buddy-desktop.desktop` and `~/.local/share/icons/hicolor/128x128/apps/buddy-desktop.png` | `com.github.jinyangwang27.buddy.desktop` in `~/.config` and `~/.local/share` |
+| Windows | `buddy-desktop.exe` in `%LOCALAPPDATA%\Programs\Buddy` | `com.github.jinyangwang27.buddy.desktop` in `%APPDATA%` and `%LOCALAPPDATA%` |
+
+The first folder of each holds its [settings](#settings), and the others belong to the web view that draws it.
 
 `buddy`, its hooks and its data [are removed apart from that](../docs/recovery.md#remove-everything).
 
