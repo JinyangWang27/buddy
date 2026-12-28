@@ -3,13 +3,13 @@
 //! The sheet has the layout of Codex and ChatGPT pets, one row of frames for each action. The caller
 //! supplies the files and the time.
 
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::ops::Range;
 use std::time::Duration;
 
 use image_webp::WebPDecoder;
 use png::{ColorType, Decoder, Transformations};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::nap;
 
@@ -21,7 +21,7 @@ const ROWS: Range<usize> = 9..18;
 
 /// Longest files that are read, in bytes. The largest sheet takes 21 MB as plain pixels.
 const LONGEST_MANIFEST: u64 = 64 * 1024;
-const LONGEST_SHEET: u64 = 32 * 1024 * 1024;
+pub const LONGEST_SHEET: u64 = 32 * 1024 * 1024;
 const LONGEST_ID: usize = 64;
 
 /// A pixel with less alpha counts as empty.
@@ -102,29 +102,66 @@ pub struct Pet {
     moods: [Vec<usize>; 5],
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Manifest {
     spritesheet_path: String,
 }
 
-/// Reads a pet, or says in a few words why that is impossible.
+/// The file that names the sheet.
+const MANIFEST: &str = "pet.json";
+
+/// Reads a pet, or says in a few words why that is impossible. `read` is the same as for `find_sheet`.
+pub fn load(read: impl Fn(&str, u64) -> Result<Vec<u8>, String>) -> Result<Pet, String> {
+    parse(&find_sheet(read)?)
+}
+
+/// The file with the sprite sheet of a pet, unchecked.
 ///
 /// `read` gets a file name inside the pet's folder and the most bytes to accept. The name of the sheet
 /// comes from the pet, so `read` must keep it from leading elsewhere.
-pub fn load(read: impl Fn(&str, u64) -> Result<Vec<u8>, String>) -> Result<Pet, String> {
-    let manifest = read("pet.json", LONGEST_MANIFEST).map_err(|e| format!("pet.json {e}"))?;
+pub fn find_sheet(read: impl Fn(&str, u64) -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
+    let manifest = read(MANIFEST, LONGEST_MANIFEST).map_err(|e| format!("{MANIFEST} {e}"))?;
     let manifest: Manifest = serde_json::from_slice(&manifest)
         .map_err(|_| "pet.json does not name a spritesheetPath")?;
-    let sheet = read(&manifest.spritesheet_path, LONGEST_SHEET)
-        .map_err(|e| format!("its sprite sheet {e}"))?;
-    Ok(cut(&decode(&sheet)?)?)
+    read(&manifest.spritesheet_path, LONGEST_SHEET).map_err(|e| format!("its sprite sheet {e}"))
+}
+
+/// The pet that a file with a sprite sheet shows.
+pub fn parse(sheet: &[u8]) -> Result<Pet, String> {
+    Ok(cut(&decode(sheet)?)?)
+}
+
+/// The files that make a pet of a sheet that `parse` accepts, by their names. The one that names the other comes
+/// last, so whoever writes them in this order never leaves a pet with half of a sheet.
+pub fn files(sheet: Vec<u8>) -> io::Result<[(&'static str, Vec<u8>); 2]> {
+    let name = if sheet.starts_with(PNG) {
+        "spritesheet.png"
+    } else {
+        "spritesheet.webp"
+    };
+    let manifest = Manifest {
+        spritesheet_path: name.into(),
+    };
+    let manifest = format!("{}\n", serde_json::to_string(&manifest)?);
+    Ok([(name, sheet), (MANIFEST, manifest.into())])
 }
 
 /// An ID becomes the name of a folder, so it cannot be a path.
 pub fn is_id(id: &str) -> bool {
     let is_plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
     (1..=LONGEST_ID).contains(&id.len()) && id.bytes().all(is_plain)
+}
+
+/// The ID that is closest to a name, such as that of a file. `None` if nothing in it can be part of one.
+pub fn id_from(name: &str) -> Option<String> {
+    let is_other = |c: char| !c.is_ascii_alphanumeric() && c != '_';
+    let words = name.split(is_other).filter(|word| !word.is_empty());
+    let mut id = words.collect::<Vec<_>>().join("-");
+    id.truncate(LONGEST_ID);
+    // It may have been cut right behind a word.
+    let id = id.trim_end_matches('-');
+    (!id.is_empty()).then(|| id.into())
 }
 
 impl Pet {
@@ -206,12 +243,15 @@ impl Play {
     }
 }
 
+/// How every PNG file starts.
+const PNG: &[u8] = b"\x89PNG";
+
 const NOT_A_SHEET: &str = "its sprite sheet is damaged, or neither PNG nor WebP";
 const OPAQUE: &str = "its sprite sheet has no transparent background";
 
 /// The pixels of a sheet, whose size is checked before anything is unpacked.
-fn decode(file: &[u8]) -> Result<Vec<u8>, &'static str> {
-    if file.starts_with(b"\x89PNG") {
+fn decode(file: &[u8]) -> Result<Vec<u8>, String> {
+    if file.starts_with(PNG) {
         let mut decoder = Decoder::new(Cursor::new(file));
         decoder
             .set_transformations(Transformations::normalize_to_color8() | Transformations::ALPHA);
@@ -226,31 +266,31 @@ fn decode(file: &[u8]) -> Result<Vec<u8>, &'static str> {
                 let pairs = pixels.as_chunks::<2>().0;
                 Ok(pairs.iter().flat_map(|&[l, a]| [l, l, l, a]).collect())
             }
-            _ => Err(NOT_A_SHEET),
+            _ => Err(NOT_A_SHEET.into()),
         };
     }
     let mut decoder = WebPDecoder::new(Cursor::new(file)).map_err(|_| NOT_A_SHEET)?;
     let (width, height) = decoder.dimensions();
     check_size(width, height)?;
     if decoder.is_animated() || decoder.is_lossy() {
-        return Err("its sprite sheet is a lossy or animated WebP");
+        return Err("its sprite sheet is a lossy or animated WebP".into());
     }
     if !decoder.has_alpha() {
-        return Err(OPAQUE);
+        return Err(OPAQUE.into());
     }
     let mut pixels = vec![0; decoder.output_buffer_size().ok_or(NOT_A_SHEET)?];
     decoder.read_image(&mut pixels).map_err(|_| NOT_A_SHEET)?;
     Ok(pixels)
 }
 
-fn check_size(width: u32, height: u32) -> Result<(), &'static str> {
+fn check_size(width: u32, height: u32) -> Result<(), String> {
     let (width, height) = (width as usize, height as usize);
     let is_sheet = width == COLUMNS * FRAME.0
         && height.is_multiple_of(FRAME.1)
         && ROWS.contains(&(height / FRAME.1));
     is_sheet
         .then_some(())
-        .ok_or("its sprite sheet has the wrong size")
+        .ok_or_else(|| format!("its sprite sheet has the wrong size, {width} by {height} pixels"))
 }
 
 /// Cuts out the frames that are used. All lose the same empty margin, so the pet does not jump.
@@ -526,6 +566,25 @@ mod tests {
             pixel[3] = 255;
         }
         assert_eq!(cut(&sheet).unwrap_err(), OPAQUE);
+    }
+
+    #[test]
+    fn a_name_becomes_an_id() {
+        let long = format!("{} b", "x".repeat(63));
+        for (name, id) in [
+            ("spritesheet", "spritesheet"),
+            ("Levey_2-idle", "Levey_2-idle"),
+            ("spritesheet (1)", "spritesheet-1"),
+            ("../a b\u{1b}[2J", "a-b-2J"),
+            ("caf\u{e9} cat", "caf-cat"),
+            (&long, &long[..63]),
+        ] {
+            assert_eq!(id_from(name).as_deref(), Some(id), "{name}");
+            assert!(is_id(id), "{id}");
+        }
+        for name in ["", " ", "..", "--", "\u{9f99}"] {
+            assert_eq!(id_from(name), None, "{name}");
+        }
     }
 
     #[test]

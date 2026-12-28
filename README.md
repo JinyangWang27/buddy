@@ -213,6 +213,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy species SPECIES` | Another species, on all your devices. This works only once, from level 10 on, and asks first. Without `SPECIES`, it says whether your Buddy can still change. |
 | `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. |
+| `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy sync`, `buddy strip` | [Sync](#on-several-devices) and [the strip](#a-strip-beside-your-sessions), which is deprecated. `buddy sync status` says when it last worked. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
@@ -250,28 +251,24 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 
 Buddy can show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. Use artwork that you have the right to use. Buddy ships only its own six pets, and it never sends yours anywhere, not with sync either. So copy it to each device yourself.
 
-1. **Get the files.** From ChatGPT, download the sprite sheet on its Pets screen. If your pet, for example one from Codex, already is a folder with a `pet.json` and a sheet, take both as they are.
-2. **Make a folder for it** in Buddy's data directory. Its name may have letters, digits, `-` and `_`. On macOS, this makes it and shows it in the Finder, which hides `Library` otherwise:
+From ChatGPT, download the sprite sheet on its Pets screen. Then, from version 0.4.0 on, one command checks it, copies it into Buddy's data directory and shows it in every view on this device:
 
-   ```sh
-   mkdir -p "$HOME/Library/Application Support/buddy/pets/my-pet"
-   open "$HOME/Library/Application Support/buddy/pets/my-pet"
-   ```
+```sh
+buddy pet add ~/Downloads/spritesheet.png
+```
 
-   On Linux:
+- **Its name** is that of the file, here `spritesheet`. `--id my-pet` gives it another one, with letters, digits, `-` and `_`.
+- **A pet that is a folder** with a `pet.json` and a sheet, for example one from Codex, is added the same way: `buddy pet add path/to/folder`.
+- **New artwork** for the same pet goes in with the same command and the same name. It asks before it replaces a pet.
 
-   ```sh
-   mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/buddy/pets/my-pet"
-   ```
+By hand, or with an earlier version, make the folder `pets/my-pet/` in the [data directory](docs/architecture.md#data-directory). On macOS, this makes it and shows it in the Finder:
 
-   If you have set `BUDDY_HOME`, it is `mkdir -p "$BUDDY_HOME/pets/my-pet"` on both.
-3. **Put the sheet in it,** for example as `spritesheet.png`, and beside it a file `pet.json` that names it:
+```sh
+mkdir -p "$HOME/Library/Application Support/buddy/pets/my-pet"
+open "$HOME/Library/Application Support/buddy/pets/my-pet"
+```
 
-   ```json
-   { "spritesheetPath": "spritesheet.png" }
-   ```
-
-4. **Check it** with `buddy status`. It says `Drawn as your own pet my-pet`, or why not. Then open `buddy watch`. Views that are open already, and Claude Code sessions, show it after you start them again, or at once when you run `buddy look --pet my-pet`. Run that again after you have changed its files.
+Put the sheet in it and beside it a file `pet.json` with `{ "spritesheetPath": "spritesheet.png" }`. Then run `buddy look --pet my-pet`, also after you have changed its files. It says what is wrong if the pet cannot be drawn.
 
 **The sheet** is a PNG or a lossless WebP with a transparent background. It is 1536 pixels wide and has 9 to 17 rows of 208 pixels, with up to 8 frames of 192 pixels in each. Buddy uses four of the rows: the first when nothing happens, the seventh when a session needs you, the eighth when one works, and the ninth when one has finished. If one of the last three is empty, it shows the first. A sheet of another size, a damaged one or one without transparency is not drawn. Then you see your species, and `buddy status` gives the reason.
 

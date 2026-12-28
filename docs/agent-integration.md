@@ -447,7 +447,7 @@ The band shows the [level](progression.md) and a bar of the way to the next one,
 
 ### Your own pet
 
-A pet lives in `pets/<id>/` in the [data directory](architecture.md#data-directory), as `pet.json` and a sprite sheet. The ID is the name of the folder, up to 64 letters, digits, `-` and `_`. [Decision 006](decisions/006-your-own-pet.md) explains the design.
+A pet lives in `pets/<id>/` in the [data directory](architecture.md#data-directory), as `pet.json` and a sprite sheet. The ID is the name of the folder, up to 64 letters, digits, `-` and `_`. [`buddy pet add`](#add-a-pet) makes it. [Decision 006](decisions/006-your-own-pet.md) explains the design.
 
 **Which pet is drawn** `buddy watch`, the strip and `buddy frames` decide alike. The first that applies counts:
 
@@ -477,6 +477,15 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 - Views that are open follow within about half a second, and so do Claude Code sessions. They also read a pet again if you choose the same one again, so do that after you have changed its files. Those that a version from before `buddy look` started have to be started again.
 - A view with a choice of its own keeps it: one that was started with `--species` or `--pet`, and the mod if "Species" or "Your own pet" is set in `/config`. So if Claude Code does not follow, set "Species" to `hatched` and empty "Your own pet".
 - If `look.json` in the data directory is damaged, a link or no file, or a newer version wrote it, the species of the Buddy is drawn and the reason is told as for a pet that cannot be read. Any of the commands above that change the look replaces it. Only a folder with that name you have to remove yourself.
+
+#### Add a pet
+
+`buddy pet add FILE` copies a pet into `pets/<id>/` and then does the same as `buddy look --pet ID`. `FILE` is a sprite sheet, or a folder with a `pet.json` that names one, such as a pet from Codex. It stays as it is.
+
+- **The sheet is checked first,** by the same rules as when it is drawn. If it is refused, the command says why, ends with 1 and changes nothing.
+- **The ID** is the name of the file or folder. Whatever an ID cannot have becomes a hyphen, so `Levey (1).png` becomes `Levey-1`. If nothing is left, it is `my-pet`. `--id ID` sets another one.
+- **Two files are written:** the sheet, unchanged, as `spritesheet.png` or `spritesheet.webp`, and a `pet.json` that names it. Nothing else is taken over from a folder.
+- **A pet with this ID is only replaced after a yes** in a terminal, or with `--yes`. Without a terminal and without `--yes`, the command ends with 1 and changes nothing. Other files in its folder stay, also an old sheet with another name. If the pet has the same sheet already, nothing is written and nothing is asked.
 
 #### The files of a pet
 

@@ -73,6 +73,41 @@ pub fn read_plain_if_any(path: &Path, longest: u64) -> io::Result<Option<Vec<u8>
     Ok(Some(content))
 }
 
+/// The content of a file, or in a few words why there is none. Links are followed.
+pub fn read_file(path: &Path, longest: u64) -> Result<Vec<u8>, String> {
+    // Opening anything else than a file could block.
+    if !fs::metadata(path).map_err(explain)?.is_file() {
+        return Err("is not a file".into());
+    }
+    let mut content = Vec::new();
+    let file = File::open(path).map_err(explain)?;
+    file.take(longest + 1)
+        .read_to_end(&mut content)
+        .map_err(explain)?;
+    if content.len() as u64 > longest {
+        return Err("is too large".into());
+    }
+    Ok(content)
+}
+
+/// The same for a file in a folder that nobody vouches for. The name may come from that folder, so wherever it leads
+/// must be inside.
+pub fn read_inside(folder: &Path, name: &str, longest: u64) -> Result<Vec<u8>, String> {
+    let folder = fs::canonicalize(folder).map_err(explain)?;
+    let path = fs::canonicalize(folder.join(name)).map_err(explain)?;
+    if !path.starts_with(&folder) {
+        return Err("is outside its folder".into());
+    }
+    read_file(&path, longest)
+}
+
+fn explain(e: io::Error) -> &'static str {
+    match e.kind() {
+        ErrorKind::NotFound => "is missing",
+        _ => "cannot be read",
+    }
+}
+
 /// What was gone already is no failure.
 pub fn remove_if_any(removed: io::Result<()>) -> io::Result<()> {
     removed.or_else(|e| match e.kind() {
