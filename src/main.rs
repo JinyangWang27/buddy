@@ -21,8 +21,10 @@ mod git;
 mod hatch;
 mod hook;
 mod identity;
+mod images;
 mod journal;
 mod json;
+mod kitty;
 mod level;
 mod line;
 mod line_fields;
@@ -87,6 +89,9 @@ enum Command {
     Watch {
         #[command(flatten)]
         wish: Wish,
+        /// Draw a pet of your own with colored blocks, also where the terminal could show it as an image.
+        #[arg(long)]
+        blocks: bool,
         /// Leave when no agent session is left beside it. The strip runs this.
         #[arg(long, hide = true)]
         strip: bool,
@@ -404,11 +409,13 @@ fn main() {
     #[cfg(unix)]
     child::exec_if_apart();
     match Cli::parse().command {
-        Command::Watch { wish, strip } => {
-            finish(
-                "watch",
-                watch::run(wish.species, wish.pet.as_deref(), strip),
-            );
+        Command::Watch {
+            wish,
+            blocks,
+            strip,
+        } => {
+            let result = watch::run(wish.species, wish.pet.as_deref(), strip, blocks);
+            finish("watch", result);
         }
         // These two tell by themselves what went wrong.
         Command::Open {

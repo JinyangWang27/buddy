@@ -128,6 +128,17 @@ pub fn is_id(id: &str) -> bool {
 }
 
 impl Pet {
+    /// One that never moves.
+    #[cfg(test)]
+    pub fn still(width: usize, height: usize, picture: Vec<u8>) -> Self {
+        Self {
+            width,
+            height,
+            pictures: vec![picture],
+            moods: std::array::from_fn(|_| vec![0]),
+        }
+    }
+
     /// Draws the "z"s into pictures of their own for a nap, for a reader that only shows pictures.
     pub fn add_naps(&mut self) {
         let still = self.pictures[self.moods[Mood::Napping as usize][0]].clone();

@@ -4,11 +4,26 @@ use std::time::Duration;
 
 use crate::pet::{Mood, Pet, Play};
 
+/// An image is at least this wide if whole factors allow it. Terminals blur what they enlarge, and pixel art would
+/// suffer. A sheet of full size stays as it is.
+const SHARP: usize = 192;
+
 /// Red, green, blue and alpha of each pixel, row by row from the top.
 pub struct Picture {
     pub width: usize,
     pub height: usize,
     pub pixels: Vec<[u8; 4]>,
+}
+
+/// Whole cells around a picture of a view, all counted in pixel rows of the view. The picture is as wide as they are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    /// All of them together.
+    pub rows: usize,
+    /// Those above the picture.
+    pub above: usize,
+    /// Those of the picture itself.
+    pub height: usize,
 }
 
 pub struct Sprite {
@@ -30,21 +45,60 @@ impl Sprite {
         }
     }
 
-    /// The picture to show now, as large as fits into `room`.
-    pub fn picture(&mut self, mood: Mood, now: Duration, room: (usize, usize)) -> &Picture {
+    /// The picture to show now, as large as fits into `room`, and which one of the pet that is.
+    pub fn picture(
+        &mut self,
+        mood: Mood,
+        now: Duration,
+        room: (usize, usize),
+    ) -> (usize, &Picture) {
         let size = fit((self.pet.width, self.pet.height), room);
         if size != self.size || self.scaled.is_empty() {
             self.size = size;
             self.scaled = self.pet.pictures.iter().map(|_| None).collect();
         }
         let id = self.play.picture(&self.pet, mood, now);
-        self.scaled[id].get_or_insert_with(|| {
+        let picture = self.scaled[id].get_or_insert_with(|| {
             scale(
                 &self.pet.pictures[id],
                 (self.pet.width, self.pet.height),
                 size,
             )
-        })
+        });
+        (id, picture)
+    }
+
+    /// The size of every image that `image` makes for this frame.
+    pub fn image_size(&self, frame: Frame) -> (usize, usize) {
+        let factor = SHARP.div_euclid(self.pet.width).max(1);
+        let height = self.pet.height * factor;
+        // A row of the view is that many pixels of the pet high.
+        let rows = |rows: usize| (rows * height + frame.height / 2) / frame.height.max(1);
+        let below = frame.rows - frame.above - frame.height;
+        (
+            self.pet.width * factor,
+            rows(frame.above) + height + rows(below),
+        )
+    }
+
+    /// One picture of the pet with all of its pixels, and as much empty space above and below as its frame has.
+    /// `tint` turns each color into the one to show.
+    pub fn image(&self, id: usize, frame: Frame, tint: impl Fn([u8; 3]) -> [u8; 3]) -> Picture {
+        let size = (self.pet.width, self.pet.height);
+        let (width, height) = self.image_size(frame);
+        let factor = width / size.0;
+        let inside = scale(&self.pet.pictures[id], size, (width, size.1 * factor));
+        let above = (frame.above * inside.height + frame.height / 2) / frame.height.max(1);
+        let mut pixels = vec![[0; 4]; width * height];
+        for (pixel, [r, g, b, a]) in pixels[above * width..].iter_mut().zip(inside.pixels) {
+            let [r, g, b] = tint([r, g, b]);
+            *pixel = [r, g, b, a];
+        }
+        Picture {
+            width,
+            height,
+            pixels,
+        }
     }
 }
 
@@ -139,6 +193,46 @@ mod tests {
         ] {
             assert_eq!(fit(size, room), expected, "{size:?} in {room:?}");
         }
+    }
+
+    /// A pet with one frame of this size. Its rows are red from top to bottom, 1, 2, 3 and so on.
+    fn striped(width: usize, height: usize) -> Sprite {
+        let row = |y: usize| vec![[y as u8 + 1, 0, 0, 255]; width];
+        let picture: Vec<[u8; 4]> = (0..height).flat_map(row).collect();
+        Sprite::new(Pet::still(width, height, picture.as_flattened().to_vec()))
+    }
+
+    #[test]
+    fn an_image_keeps_every_pixel_and_gets_the_space_of_its_cells() {
+        let tint = |[r, g, b]: [u8; 3]| [r, g, b + 7];
+        // In 26 rows of pixels, with half a cell free at both ends.
+        let frame = Frame {
+            rows: 28,
+            above: 1,
+            height: 26,
+        };
+        let image = striped(192, 208).image(0, frame, tint);
+        assert_eq!((image.width, image.height), (192, 224));
+        let reds: Vec<u8> = (0..224).map(|y| image.pixels[y * 192][0]).collect();
+        assert!(reds[..8].iter().chain(&reds[216..]).all(|&red| red == 0));
+        assert!(reds[8..216].iter().copied().eq(1..=208));
+        assert_eq!(image.pixels[8 * 192], [1, 0, 7, 255]);
+        assert_eq!(image.pixels[0][3], 0);
+    }
+
+    #[test]
+    fn a_small_pet_is_enlarged_without_blur() {
+        let frame = Frame {
+            rows: 24,
+            above: 0,
+            height: 24,
+        };
+        let sprite = striped(20, 24);
+        let image = sprite.image(0, frame, |c| c);
+        assert_eq!((image.width, image.height), (180, 216));
+        assert_eq!(sprite.image_size(frame), (180, 216));
+        let red = |y: usize| image.pixels[y * 180][0];
+        assert!((0..216).all(|y| usize::from(red(y)) == y / 9 + 1));
     }
 
     #[test]

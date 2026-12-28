@@ -487,6 +487,22 @@ It waits, naps, reviews, runs or idles with your sessions. The reference tells [
 - If the pet named in the option of the mod or by `buddy look` cannot be read, a species appears, and a line beside it says why. Where the whole line does not fit, only the reason is shown. The one-line form of the band leaves it out. The pet is read when the stream starts and when the look changes. To try again, run `buddy look --pet` again, or change an option or start a new session if the option names it.
 - Where Claude Code can draw images, the pet is a picture, elsewhere a mosaic of block characters of the same size. The types name kitty, Ghostty and, in fullscreen, iTerm2 3.5. In Rex, Claude Code 2.1.357 draws no images. tmux needs `allow-passthrough` and `focus-events`.
 
+#### In `buddy watch`
+
+A pet of your own is a real image there if the terminal says that it can show images. Else it is drawn in blocks, two pixels to a cell. [Decision 027](decisions/027-images-in-the-live-view.md) explains the design.
+
+| Terminal | The pet |
+| --- | --- |
+| Ghostty, kitty, Konsole | An image, [as tried](tried-live.md#a-pet-of-your-own-in-buddy-watch) |
+| iTerm2 3.6 | Should be an image, by its source. Nobody has tried it. |
+| Rex, cmux | An image if they answer as Ghostty does, whose code they are said to use. Nobody has tried it. |
+| tmux and screen, whatever they run in | Blocks |
+| Terminal.app, Windows Terminal | Blocks |
+
+- `buddy watch --blocks` draws blocks in every terminal.
+- In blocks, a smaller font helps: the pet has twice the pixels in each direction from 44 rows on, and three times from 66.
+- The species, the beach and all on it are blocks everywhere, and so is the pet in a [strip](#the-strip).
+
 ### The desktop app
 
 The desktop app shows the same pet in the same poses as the terminal, a species or [your own pet](#your-own-pet).

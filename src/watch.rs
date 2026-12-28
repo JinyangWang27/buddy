@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, IsTerminal, Write};
+use std::mem;
 use std::process;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
@@ -11,16 +12,22 @@ use std::time::{Duration, Instant};
 
 use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{self, Event as Input, KeyCode, KeyEvent, KeyModifiers};
-use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{
+    BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate,
+};
+use ratatui::crossterm::{execute, queue};
+use ratatui::layout::Rect;
 
 use crate::background::cancelled_by_signals;
-use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene};
+use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene, Spot};
 use crate::choice::{self, Choice, Wish, choose};
 use crate::clock::TimeOfDay;
 use crate::events::{Event, State};
 use crate::hatch::DEFAULT_NAME;
 use crate::identity::Buddy;
+use crate::images::{self, Exhibit, Heard, Images};
 use crate::journal::{Days, Journal};
+use crate::kitty::Kitty;
 use crate::open::{self, Place};
 use crate::pane::Jumper;
 use crate::progression::{Progress, Rises};
@@ -40,6 +47,11 @@ const POLL: Duration = Duration::from_millis(250);
 const READING: f32 = 8.0;
 /// Seconds a new level is announced.
 const MOMENT: f32 = 10.0;
+/// How long a pane keeps its size before images are sent for it. While somebody drags its edge, each step would
+/// send another one.
+const SETTLED: Duration = Duration::from_millis(250);
+/// How long the rest of an answer of the terminal may take once its start is there.
+const REST: Duration = Duration::from_millis(500);
 /// How often the guard looks at the terminal and the stop flag.
 const TICK: Duration = Duration::from_millis(50);
 /// How long the loop may take to leave after a signal. It wakes at least every 250 ms.
@@ -48,8 +60,13 @@ const GRACE: Duration = Duration::from_millis(400);
 const RESTORE: Duration = Duration::from_millis(100);
 
 /// `species` and `pet` are what the user asked for, see `choose`. `is_strip` tells that Buddy opened this view
-/// beside agent sessions, so it leaves with them.
-pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::Result<()> {
+/// beside agent sessions, so it leaves with them. `only_blocks` keeps it from using images.
+pub fn run(
+    species: Option<Species>,
+    pet: Option<&str>,
+    is_strip: bool,
+    only_blocks: bool,
+) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret. A strip has
         // nobody to tell.
@@ -74,7 +91,13 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
     let (guarded, asked) = (Arc::clone(&helpers), Arc::clone(&stop));
     thread::Builder::new().spawn(move || guard(&asked, &guarded))?;
     watch.look_at_pet();
+    // The strip is deprecated and gets nothing new.
+    let has_images = !only_blocks && !is_strip && images::may_ask();
     let mut view = |terminal: &mut ratatui::DefaultTerminal| -> io::Result<()> {
+        let mut gallery = match has_images {
+            true => Some(Gallery::open(terminal.backend_mut())?),
+            false => None,
+        };
         while !stop.load(Ordering::Relaxed) {
             let t = start.elapsed().as_secs_f32();
             watch.clock.look(store::now(), |now| {
@@ -84,31 +107,41 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
             // `draw` would do this only after the boats have their places, so the number of those
             // without a boat could be that of the size before.
             terminal.autoresize()?;
-            watch.moor(beach::boat_room(terminal.get_frame().area()));
+            let area = terminal.get_frame().area();
+            watch.moor(beach::boat_room(area));
             let scene = watch.scene(t);
             let look = watch.choice.species(watch.hatched).look();
             let has_own = watch.own.is_some();
-            let area = terminal
-                .draw(|frame| {
-                    let area = frame.area();
-                    let body = match &mut watch.own {
-                        Some(own) => {
-                            Body::Own(own.picture(scene.mood, start.elapsed(), beach::room(area)))
-                        }
-                        None => Body::Species(look),
+            let is_new = mem::take(&mut watch.is_own_new);
+            let is_image = match &mut gallery {
+                Some(gallery) => gallery.prepare(terminal.backend_mut(), area, is_new)?,
+                None => false,
+            };
+            let mut spot = None;
+            terminal.draw(|frame| {
+                let (mut body, mut id) = (Body::Species(look), 0);
+                if let Some(own) = &mut watch.own {
+                    let room = beach::room(area);
+                    let (picture_id, picture) = own.picture(scene.mood, start.elapsed(), room);
+                    id = picture_id;
+                    body = match is_image {
+                        true => Body::Image(picture),
+                        false => Body::Own(picture),
                     };
-                    beach::render(area, frame.buffer_mut(), t, body, &scene);
-                })?
-                .area;
+                }
+                spot = beach::render(area, frame.buffer_mut(), t, body, &scene).map(|s| (id, s));
+            })?;
+            if let Some(gallery) = &mut gallery {
+                let shown = watch.own.as_ref().zip(spot);
+                gallery.show(terminal.backend_mut(), shown, &helpers)?;
+            }
             let pause = match (beach::is_quiet(area), has_own) {
                 (false, _) => PAUSES[0],
                 (true, false) => PAUSES[1],
                 (true, true) => PAUSES[2],
             };
-            if event::poll(Duration::from_millis(pause))?
-                && let Input::Key(key) = event::read()?
-                && key.is_press()
-            {
+            let images = gallery.as_mut().map(|gallery| &mut gallery.images);
+            if let Some(key) = next_key(Duration::from_millis(pause), images)? {
                 if is_quit(key) {
                     break;
                 }
@@ -128,6 +161,8 @@ pub fn run(species: Option<Species>, pet: Option<&str>, is_strip: bool) -> io::R
         lock(&helpers).stop();
         process::exit(0);
     }
+    // First, because some terminals have images of their own for the full-screen view.
+    lock(&helpers).take_images_away();
     ratatui::restore();
     // On the view itself it would leave a mess. Nobody reads what a strip leaves behind.
     if !is_strip {
@@ -165,7 +200,9 @@ fn guard(stop: &AtomicBool, helpers: &Mutex<Helpers>) {
     if !gone {
         let (done, restored) = channel();
         // The blocked loop may hold stdout, so this may never finish.
+        let farewell = mem::take(&mut helpers.farewell);
         thread::spawn(move || {
+            take_away(&farewell);
             let _ = ratatui::try_restore();
             let _ = execute!(io::stdout(), Show);
             let _ = done.send(());
@@ -181,6 +218,8 @@ struct Helpers {
     jumper: Jumper,
     /// Only in a strip.
     tending: Option<Tending>,
+    /// What to write so that no image stays behind. Some terminals would show it over the shell.
+    farewell: String,
 }
 
 impl Helpers {
@@ -189,10 +228,122 @@ impl Helpers {
         self.jumper.stop();
         self.tending = None;
     }
+
+    fn take_images_away(&mut self) {
+        take_away(&mem::take(&mut self.farewell));
+    }
+}
+
+/// Ends a command that may have been cut off, and then writes this one. There is nobody left to tell if that fails.
+fn take_away(farewell: &str) {
+    if !farewell.is_empty() {
+        let mut out = io::stdout();
+        let _ = write!(out, "\x1b\\{farewell}").and_then(|()| out.flush());
+    }
 }
 
 fn lock(helpers: &Mutex<Helpers>) -> MutexGuard<'_, Helpers> {
     helpers.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The images over the beach, if the terminal can show them. Until it says so, the pet is drawn in blocks.
+struct Gallery {
+    images: Images,
+    /// The size they were made for.
+    area: Option<Rect>,
+    /// When that changed last.
+    resized: Option<Instant>,
+}
+
+impl Gallery {
+    /// Asks the terminal. One that does not understand may print the question, so the view is cleared after it.
+    fn open(out: &mut impl Write) -> io::Result<Self> {
+        let (images, question) = Images::ask(Kitty);
+        write!(out, "{question}")?;
+        execute!(out, Clear(ClearType::All))?;
+        Ok(Self {
+            images,
+            area: None,
+            resized: None,
+        })
+    }
+
+    /// Starts a frame of this size, and tells whether the pet is an image in it. `is_new` tells that it is not the
+    /// pet of the frame before.
+    fn prepare(&mut self, out: &mut impl Write, area: Rect, is_new: bool) -> io::Result<bool> {
+        let is_resized = self.area.is_some_and(|before| before != area);
+        self.area = Some(area);
+        if is_resized {
+            self.resized = Some(Instant::now());
+        }
+        let is_ready = self.images.is_ready();
+        if is_ready {
+            // What changes together is then seen together.
+            queue!(out, BeginSynchronizedUpdate)?;
+        }
+        // A new size has cleared the terminal, and it differs whether that took the images along.
+        if is_resized || is_new || !is_ready {
+            write!(out, "{}", self.images.clear())?;
+        }
+        let is_settled = self
+            .resized
+            .is_none_or(|resized| resized.elapsed() >= SETTLED);
+        Ok(is_ready && is_settled)
+    }
+
+    /// Ends the frame with the picture of the pet that has this number, or without one.
+    fn show(
+        &mut self,
+        out: &mut impl Write,
+        pet: Option<(&Sprite, (usize, Spot))>,
+        helpers: &Mutex<Helpers>,
+    ) -> io::Result<()> {
+        let is_quiet = self.area.is_some_and(beach::is_quiet);
+        let text = match &pet {
+            Some((sprite, (id, spot))) => {
+                let picture = || sprite.image(*id, spot.frame, |c| beach::tint(c, is_quiet));
+                let is_hidden = |x, y| spot.hidden.contains(&(x, y).into());
+                self.images.show(&[Exhibit {
+                    // At most eight for each mood.
+                    name: *id as u8,
+                    picture: &picture,
+                    parts: images::parts(spot.cells, sprite.image_size(spot.frame), is_hidden),
+                }])
+            }
+            None => self.images.show(&[]),
+        };
+        // Before anything is written, because the guard may have to clean up in the middle of it.
+        lock(helpers).farewell = self.images.farewell();
+        write!(out, "{text}")?;
+        if self.images.is_ready() {
+            queue!(out, EndSynchronizedUpdate)?;
+        }
+        out.flush()
+    }
+}
+
+/// The next key that the user presses, if one comes in this time. What the terminal answers about images is none.
+fn next_key(mut pause: Duration, mut images: Option<&mut Images>) -> io::Result<Option<KeyEvent>> {
+    while event::poll(pause)? {
+        let Input::Key(key) = event::read()? else {
+            return Ok(None);
+        };
+        if !key.is_press() {
+            return Ok(None);
+        }
+        match images
+            .as_mut()
+            .map_or(Heard::Key, |images| images.hear(key))
+        {
+            Heard::Key => return Ok(Some(key)),
+            Heard::Piece => pause = REST,
+            Heard::End => return Ok(None),
+        }
+    }
+    if let Some(images) = images {
+        images.stop_listening();
+    }
+    Ok(None)
 }
 
 fn is_quit(key: KeyEvent) -> bool {
@@ -240,6 +391,8 @@ struct Watch {
     /// What to draw. The pet in it has moved to `own`.
     choice: Choice,
     own: Option<Sprite>,
+    /// `own` is another one than in the frame before.
+    is_own_new: bool,
     /// The species of the Buddy in the logs. It can arrive or change with a sync.
     hatched: Option<Species>,
     state: State,
@@ -263,7 +416,10 @@ struct Watch {
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        lock(&self.helpers).stop();
+        let mut helpers = lock(&self.helpers);
+        helpers.stop();
+        // Only left if the view ended in a panic.
+        helpers.take_images_away();
     }
 }
 
@@ -277,6 +433,7 @@ impl Watch {
             wish: Wish::default(),
             choice: Choice::default(),
             own: None,
+            is_own_new: false,
             hatched: None,
             state: State::default(),
             progress: Progress::default(),
@@ -297,6 +454,7 @@ impl Watch {
     fn look_at_pet(&mut self) {
         if let Some(mut choice) = self.wish.look(self.store.as_ref()) {
             self.own = choice.own.take().map(|(_, pet)| Sprite::new(pet));
+            self.is_own_new = true;
             self.choice = choice;
         }
     }
