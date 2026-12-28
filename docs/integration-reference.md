@@ -182,6 +182,62 @@ With none or several in the folder, or with anything in doubt, for example a Cod
 - **After one second, the hook goes on without a pane**, whatever the search is waiting for, for example a folder on a network drive that does not answer. The search runs on a thread that only reads, and ends with the hook.
 - **A later hook of the same session wins.** Each hook puts an ID on record before it asks `ps` anything, also if Codex has a terminal of its own. The pane it finds counts only if that ID is still there and the log holds no later event of the session. So a slow hook cannot bring back the pane of a session that has ended or moved meanwhile, and opens no strip for it. A search that found nothing, or that a later event overtook, removes its own ID and nothing else. So does one that cannot read the log any more, which it says on stderr.
 
+## Copilot CLI hook
+
+GitHub Copilot CLI runs `buddy hook copilot` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `copilot · project · device`.
+
+The events and fields were recorded from [the real program](../tests/payloads/README.md), version 1.0.129, and compared with `copilot help hooks` and the [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) in December 2026. Copilot has two names for most events. Buddy uses those of Claude Code, such as `Stop` and not `agentStop`, because only then does the payload say which event it is.
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `UserPromptSubmit` | `working` | |
+| `PostToolUse`, `PostToolUseFailure` | `working` | Under the same rule as for Claude Code |
+| `Notification` | `needs_you` | Only for `permission_prompt` and `elicitation_dialog`. It comes at the moment Copilot asks, and not when it approves by itself. |
+| `PreToolUse` | `needs_you` | Only for the tool `exit_plan_mode`, with which Copilot shows a plan and waits. There is no notification for that. |
+| `Stop` | `finished` | |
+| `SessionEnd` | `ended` | Also when the terminal is closed, and for the old session after `/clear`. After `/new`, the old one ends only with the program. |
+
+Everything else is ignored. `PermissionRequest` is not used: it also fires for what Copilot then approves by itself, and not for access to a path outside the folder. Other notifications say that a subagent or a command in the background is done. `ErrorOccurred` is not used either: it also fires for errors after which Copilot tries again.
+
+**Buddy never decides anything.** A hook on `PreToolUse` that fails denies the call. The entry always exits 0 and prints nothing, also if Buddy is missing, and Copilot goes on.
+
+**A subagent has a session ID of its own,** and its hooks fire like those of a session, also `Stop`. They name the parent in `parent_agent_id`. So Buddy counts only the tool calls of a subagent, as work of its parent, and only if that parent is a session on record that has not ended. A subagent that another subagent started names that one, which is no session, and its tool calls are left out. When a subagent asks for approval, the notification has the ID of the session, so the Buddy waves for the right one.
+
+**Several requests at once** come as one notification each, all at the same time. None says which tool call it is about, so Buddy cannot count them down: the first tool call that ends counts as going on, also one that needed no approval.
+
+Of the payload, Buddy uses `hook_event_name`, `session_id` or `sessionId`, `parent_agent_id`, `notification_type`, `tool_name` and the last part of `cwd`. It only compares `tool_name` and does not store it.
+
+### The file of Copilot
+
+[`buddy connect copilot`](agent-integration.md#connect-copilot-cli) writes to `hooks/buddy.json` in Copilot's folder. Copilot reads every `.json` file there, so this one is Buddy's own, and [the same rules](#what-connect-changes) hold for it. With `--file`, you can name another one, for example `.github/hooks/buddy.json` or `~/.copilot/settings.json`.
+
+- An entry is a hook with its matcher, and not a group of hooks as in Claude Code. The command is in `bash`. Buddy also recognizes its own command in the other fields that Copilot knows, such as `command`, and in a group.
+- After `buddy disconnect copilot`, `{"version": 1, "hooks": {}}` stays, because Copilot reports a file of hooks without `hooks` as broken. You can delete it.
+- A new file whose name begins with `settings.` gets no version. Copilot warns of one in its settings.
+- A hook can have a command for each system, such as `bash` and `powershell`. It counts as Buddy's own only if every one of them is.
+- Copilot also runs the hooks in `.claude/settings.json` of a project, where [`--file`](agent-integration.md#set-it-up) can put those for Claude Code. Otherwise each session would be there twice, so `buddy hook claude` records nothing if Copilot runs it. It sees that by the variable `COPILOT_HOOK_DEPTH` together with the field `timestamp`, which only Copilot sends. A session of Claude Code that a hook of Copilot started has the variable too, and counts.
+
+#### Copilot hooks by hand
+
+You can also put this into a file of that folder yourself. `buddy connect copilot` recognizes these entries later, if the file is `buddy.json`.
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "UserPromptSubmit": [{ "type": "command", "bash": "buddy hook copilot", "timeoutSec": 5 }],
+    "PostToolUse": [{ "type": "command", "bash": "buddy hook copilot", "timeoutSec": 5 }],
+    "PostToolUseFailure": [{ "type": "command", "bash": "buddy hook copilot", "timeoutSec": 5 }],
+    "Notification": [{ "matcher": "permission_prompt|elicitation_dialog", "type": "command", "bash": "buddy hook copilot", "timeoutSec": 5 }],
+    "PreToolUse": [{ "matcher": "exit_plan_mode", "type": "command", "bash": "buddy hook copilot", "timeoutSec": 5 }],
+    "Stop": [{ "type": "command", "bash": "buddy hook copilot", "timeoutSec": 5 }],
+    "SessionEnd": [{ "type": "command", "bash": "buddy hook copilot", "timeoutSec": 5 }]
+  }
+}
+```
+
+As with Claude Code, use the full path if Copilot does not find `buddy`. To remove Buddy, delete the file or run `buddy disconnect copilot`.
+
 ## The jump
 
 [The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.
@@ -251,6 +307,23 @@ busctl --user --timeout=2 call NAME PATH org.gtk.Actions Activate 'sava{sv}' pre
 
 The list is read only if the name belongs to another process. `busctl` is the one on the `PATH`, else `/usr/bin/busctl`.
 
+**On Windows,** no variable names the tab. `WT_SESSION` of Windows Terminal is an ID that no command and no interface of it takes. But each program with a console can be asked for the window of that console, and in Windows Terminal that is a hidden one, which belongs to the window with the tab.
+
+If no variable names a pane, the hook goes up through its parents, and joins the console of each for a moment. The first one whose console has a window decides. An agent usually runs its hooks without one, so that is the agent itself. If a window of the class `CASCADIA_HOSTING_WINDOW_CLASS` owns it, or if it is a visible `ConsoleWindowClass`, Buddy records the highest parent in the same console, usually the shell: its process ID, and when it was started. Otherwise there is no pane. Nor is there one if a parent on the way there has no console and is no program for one, by the head of its file. That is an editor or another app, which may have been started from a tab, and what runs inside it does not show there. A parent that is younger than its child is none, since Windows gives the ID of an ended process to a new one.
+
+For the jump, Buddy runs itself without a console, for five seconds at most:
+
+```sh
+buddy find-console PROCESS STARTED --tab
+```
+
+1. It joins the console of that process, if the process still is the one that was recorded, and asks for the window again. A tab may have moved to another one.
+2. It asks UI Automation, the interface for screen readers, for the tabs of that window.
+3. It adds 32 characters to the title of the console, each U+200B or U+200C, and waits 0.7 seconds at most until the name of a tab has them. Then it puts the title back, unless the agent has set another one meanwhile. In that case it tries again, for three seconds at most. A window that shows no tabs, as in full screen, has the title of its tab. A tab with splits has the title of the one with the focus.
+4. It selects that tab, and prints the window and whether that now shows the session.
+
+Then `buddy open` or `buddy watch` restores the window if it is minimized, shows it if it is hidden, and asks Windows to bring it to the front, which may take 1.4 seconds more. The jump is done only if the tab is certain and the window is in front.
+
 ## Open from a program
 
 `buddy open` does once what Enter does in `buddy watch`. It waits for the jump, writes one JSON object to stdout and ends. The [mod](agent-integration.md#open-a-bottle) uses it.
@@ -259,9 +332,10 @@ The list is read only if the name belongs to another process. `busctl` is the on
 | --- | --- |
 | `--from=ID` | The Claude Code session it is called from. Its own finished bottle is left out, as in [the stream](#the-stream), and one that waits opens without a jump. With every bottle opened, the sessions that wait after it come first. |
 | `--after=ID` | The `id` of the last answer. With every bottle opened, the next session that waits follows. While there are bottles, it changes nothing. |
+| `--id=ID` | The session or bottle with this `id` of [`sessions`](#the-stream) instead of the most urgent. If its session has gone on, also if it waits for something else now, or the finished bottle was opened meanwhile, the answer is `nothing`, and no other one is opened in its place. Not together with `--after`. |
 | `--raise` | After the jump, also bring the terminal's app to the front. For a program outside the terminal, such as a desktop pet, behind whose window the terminal would stay. See [below](#bring-the-terminal-to-the-front). |
 
-Both take a UUID and nothing else. They are only compared with what the logs hold.
+The first three take a UUID and nothing else. They are only compared with what the logs hold.
 
 | Field | Meaning |
 | --- | --- |
@@ -269,7 +343,7 @@ Both take a UUID and nothing else. They are only compared with what the logs hol
 | `type` | `opened` for a bottle, `waiting` for a session that still waits after its bottle was opened, or `nothing` |
 | `lines` | The text from complete to shortest. Not with `nothing`. |
 | `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane. Not with `nothing`. |
-| `terminal` | `rex`, `tmux`, `cmux` or `ghostty`, only after a jump that is `done` or `failed` |
+| `terminal` | `rex`, `tmux`, `cmux`, `ghostty`, or `console` for Windows Terminal and a console window, only after a jump that is `done` or `failed` |
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
@@ -290,11 +364,13 @@ With `--raise`, Buddy runs these after the terminal's own commands, also after a
 /usr/bin/open -b APP
 ```
 
-`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. Off macOS, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
+`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. On Linux, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
+
+On Windows, the jump brings the window to the front too, also if it fails because Buddy cannot tell the tab. `--raise` asks for that once more, and `raised` says whether the window is there.
 
 - The first command tells whether the app runs, and only then does the second bring it to the front. If the app quits in between, `open` starts it again. Buddy uses no AppleScript, so macOS asks for no permission.
 - `open` also asks the app to reopen, which can bring back windows that were minimized or hidden.
-- Together they have five seconds, so `buddy open --raise` can take ten seconds with the jump. The same signals stop them. `raised` is `false` if the app does not run, is not known or a command fails.
+- Together they have five seconds, so `buddy open --raise` can take ten seconds with the jump. On Windows, it can take three more. The same signals stop them. `raised` is `false` if the app does not run, is not known or a command fails.
 - `raised` says nothing about the pane. Only `jump` does: after `failed`, cmux may show what it showed before.
 
 ## The commands of the strip
@@ -352,7 +428,7 @@ For a Codex session in the shared server, the workspace is the `CMUX_WORKSPACE_I
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
@@ -364,18 +440,21 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
 | `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. It holds until the next one, and an empty text takes it back. |
 | `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
-| `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. No field tells of a [nap](domain-model.md#napping), only the pictures show it. |
+| `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. |
 | | `working` | Sessions that work |
 | | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
 | | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
+| | `napping` | `true` while the Buddy [naps](domain-model.md#napping), which its pictures show too. Otherwise left out. |
 | `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device, or `null` at the start if nobody can know. Only a desktop pet needs it. |
+| `sessions` | `sessions` | Every session to go to, for a list to choose from, at most 20: those that wait, also after their bottles were opened, with the longest wait first, and then those with an unopened finished bottle, the latest first. With `--from`, without the finished bottle of that session. Only a desktop pet needs it. |
+| | `rest` | How many there are besides |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 
-The first `level` and `desktop`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
+The first `level`, `desktop` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
 
-Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest.
+Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 

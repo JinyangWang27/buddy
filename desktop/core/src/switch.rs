@@ -5,14 +5,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
 
 use crate::process;
-use crate::text;
-
-const PATIENCE: Duration = Duration::from_secs(10);
-/// The exit code for a command that is not known. A `buddy` from before the switch answers with it.
-const USAGE: i32 = 2;
 
 /// What a stream says about the switch.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,21 +65,11 @@ pub fn turn(on: bool, buddy: &Path, env: &[(OsString, OsString)]) -> Result<(), 
     let word = if on { "on" } else { "off" };
     let mut command = Command::new(buddy);
     command.args(["desktop", word]).envs(env.iter().cloned());
-    let finished = process::run(command, PATIENCE)
-        .map_err(|e| format!("buddy desktop {word} did not work: {e}"))?;
-    match finished.code {
-        Some(0) => Ok(()),
-        Some(USAGE) => {
-            Err("This buddy is older than the switch of the desktop pet. Update it.".into())
-        }
-        _ => {
-            let why = text::clean(
-                &String::from_utf8_lossy(&finished.stderr).replace('\n', " "),
-                text::LONGEST_LINE,
-            );
-            Err(format!("buddy desktop {word} did not work: {why}"))
-        }
-    }
+    process::carry_out(
+        command,
+        &format!("buddy desktop {word}"),
+        "This buddy is older than the switch of the desktop pet. Update it.",
+    )
 }
 
 #[cfg(test)]

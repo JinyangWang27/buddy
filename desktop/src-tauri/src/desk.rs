@@ -221,7 +221,7 @@ fn is_wanted(inner: &Inner) -> bool {
         .layout
         .as_ref()
         .is_some_and(|layout| layout.pet.is_some() || inner.stream.image().is_none());
-    inner.has_begun && is_drawn && !inner.hidden && inner.switch.is_on()
+    inner.has_begun && is_drawn && inner.hiding.is_none() && inner.switch.is_on()
 }
 
 /// Where the pet belongs now, on every system.

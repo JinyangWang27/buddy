@@ -1,4 +1,4 @@
-//! Runs the real binary the way Claude Code and Codex run hooks.
+//! Runs the real binary the way Claude Code, Codex and Copilot CLI run hooks.
 
 #[cfg(unix)]
 mod executable;
@@ -580,7 +580,11 @@ fn an_unknown_terminal_or_a_malformed_pane_records_nothing() {
         let home = tempdir().unwrap();
         assert_eq!(stop_in(terminal, home.path()), "");
         assert_eq!(kinds(&home), ["finished"]);
-        assert!(!home.path().join("panes.json").exists());
+        // On Windows, the hook finds the console that this test was started in, if it has a window.
+        let panes = fs::read(home.path().join("panes.json")).unwrap_or(b"[]".into());
+        let panes: Vec<Value> = serde_json::from_slice(&panes).unwrap();
+        let is_console = |pane: &Value| cfg!(windows) && pane["terminal"] == "console";
+        assert!(panes.iter().all(is_console), "{panes:?}");
     }
 }
 
@@ -751,5 +755,150 @@ fn a_hook_closes_the_usual_data_directory_and_leaves_one_that_the_user_named() {
         assert_eq!(mode(&home), if is_named { 0o755 } else { 0o700 });
         assert_eq!(mode(above), 0o755);
         assert_eq!(mode(&home.join("events")), 0o700);
+    }
+}
+
+/// By a recording of two subagents, one started by the other. Only the first one's parent is the session.
+#[test]
+fn a_subagent_of_copilot_counts_as_work_of_a_session_that_is_known_and_never_as_a_session() {
+    let home = tempdir().unwrap();
+    let send = |event: &str, session: &str, parent: Option<&str>| {
+        let mut payload = json!({
+            "hook_event_name": event,
+            "session_id": session,
+            "cwd": "/Users/someone/secret-client/buddy",
+        });
+        if let Some(parent) = parent {
+            payload["agent_id"] = session.into();
+            payload["parent_agent_id"] = parent.into();
+        }
+        let errors = hook(home.path(), &["copilot"], payload.to_string().as_bytes());
+        assert_eq!(errors, "", "{event}");
+    };
+    send("PostToolUse", "outer", Some("session"));
+    assert_eq!(logs(&home), "");
+    send("Stop", "session", None);
+    for (session, parent) in [("outer", "session"), ("inner", "outer")] {
+        send("UserPromptSubmit", session, Some(parent));
+        send("Stop", session, Some(parent));
+    }
+    send("PostToolUse", "inner", Some("outer"));
+    assert_eq!(kinds(&home), ["finished"]);
+    send("PostToolUseFailure", "outer", Some("session"));
+    assert_eq!(kinds(&home), ["finished", "working"]);
+    // One that is left over does not bring back a session that has ended.
+    send("SessionEnd", "session", None);
+    send("PostToolUse", "outer", Some("session"));
+    assert_eq!(kinds(&home), ["finished", "working", "ended"]);
+    let sessions = log(&home).matches("\"session\":\"session\"").count();
+    assert_eq!(sessions, 3);
+}
+
+/// A session that waits says nothing, while others can add any number of events.
+#[test]
+fn a_subagent_of_copilot_ends_the_waiting_however_much_others_did_meanwhile() {
+    let home = tempdir().unwrap();
+    let send = |mut payload: Value| {
+        payload["cwd"] = "/a/web".into();
+        let errors = hook(home.path(), &["copilot"], payload.to_string().as_bytes());
+        assert_eq!(errors, "");
+    };
+    let waits = json!({"hook_event_name": "Notification", "session_id": "session",
+        "notification_type": "permission_prompt"});
+    let goes_on = |parent: &str| {
+        json!({"hook_event_name": "PostToolUse", "session_id": "sub", "agent_id": "sub",
+            "parent_agent_id": parent})
+    };
+    send(waits);
+    // More than the end of the log that Buddy looks at first.
+    let device = fs::read_to_string(home.path().join("device-id")).unwrap();
+    let path = home.path().join(format!("events/{device}.jsonl"));
+    let line = fs::read_to_string(&path).unwrap();
+    let mut others = String::new();
+    for n in 0.. {
+        if others.len() > 200 * 1024 {
+            break;
+        }
+        let mut event: Value = serde_json::from_str(&line).unwrap();
+        event["id"] = format!("other-{n}").into();
+        event["session"] = "other".into();
+        others += &format!("{event}\n");
+    }
+    fs::write(&path, format!("{line}{others}")).unwrap();
+    send(goes_on("nobody"));
+    let added = || fs::read_to_string(&path).unwrap()[line.len() + others.len()..].to_owned();
+    assert_eq!(added(), "");
+    send(goes_on("session"));
+    let event: Value = serde_json::from_str(&added()).unwrap();
+    assert_eq!(event["session"], "session");
+    assert_eq!(event["kind"], "working");
+}
+
+/// Copilot runs the hooks in `.claude/settings.json` of a project too, and gives them the names of Claude Code. A
+/// session of Claude Code that a hook of Copilot started inherits the variable, and counts.
+#[test]
+fn a_hook_for_claude_code_that_copilot_runs_records_nothing() {
+    let of_copilot = [("COPILOT_HOOK_DEPTH", "1")];
+    let run = |agent: &str, input: Value| {
+        let home = tempdir().unwrap();
+        let input = input.to_string();
+        assert_eq!(
+            hook_in(&of_copilot, home.path(), &[agent], input.as_bytes()),
+            ""
+        );
+        logs(&home).lines().count()
+    };
+    let inherits = json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": "/a/web"});
+    let mut by_copilot = inherits.clone();
+    by_copilot["timestamp"] = "2026-01-01T00:00:00.000Z".into();
+    assert_eq!(run("claude", by_copilot.clone()), 0);
+    assert_eq!(run("copilot", by_copilot), 1);
+    assert_eq!(run("claude", inherits), 1);
+}
+
+/// The matchers keep the others out, but entries by hand may have none.
+#[test]
+fn copilot_waits_for_the_user_only_when_it_says_so() {
+    let session = json!({"sessionId": "s1", "cwd": "/a/web", "hook_event_name": "Notification"});
+    let tool = json!({"session_id": "s1", "cwd": "/a/web", "hook_event_name": "PreToolUse"});
+    let of_subagent = json!({"parent_agent_id": "s1", "agent_id": "s2"});
+    for (payload, extra, expected) in [
+        (
+            &session,
+            json!({"notification_type": "permission_prompt"}),
+            1,
+        ),
+        (
+            &session,
+            json!({"notification_type": "elicitation_dialog"}),
+            1,
+        ),
+        (&session, json!({"notification_type": "agent_idle"}), 0),
+        (&session, json!({"notification_type": "shell_completed"}), 0),
+        (&session, json!({}), 0),
+        (&tool, json!({"tool_name": "exit_plan_mode"}), 1),
+        (&tool, json!({"tool_name": "Bash"}), 0),
+    ] {
+        let mut payload = payload.clone();
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let home = tempdir().unwrap();
+        assert_eq!(
+            hook(home.path(), &["copilot"], payload.to_string().as_bytes()),
+            ""
+        );
+        assert_eq!(logs(&home).lines().count(), expected, "{payload}");
+        // `copilot help hooks` says that a notification may name a subagent.
+        if payload["notification_type"] == "permission_prompt" {
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(of_subagent.as_object().unwrap().clone());
+            hook(home.path(), &["copilot"], payload.to_string().as_bytes());
+            assert_eq!(kinds(&home), ["needs_you"; 2]);
+            assert_eq!(log(&home).matches("\"session\":\"s1\"").count(), 2);
+        }
     }
 }

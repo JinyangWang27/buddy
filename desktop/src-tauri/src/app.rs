@@ -2,14 +2,18 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::process::{self, Child};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use buddy_desktop_core::hide::Hiding;
 use buddy_desktop_core::hit::Layout;
+use buddy_desktop_core::look::Look;
+use buddy_desktop_core::menu::{self, Asked, Choice, Contents, Facts};
 use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
@@ -26,8 +30,6 @@ use crate::{desk, platform, pointer, supervisor, tray};
 pub const PET: &str = "pet";
 /// Two clicks closer than this are one, so that a double click opens one bottle, as in the mod.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
-/// How long "Hide for an hour" hides.
-const HIDDEN: Duration = Duration::from_secs(3600);
 /// The argument of a start at login, which is none by the user.
 const AT_LOGIN: &str = "--at-login";
 /// Names another folder for `settings.json` and `position.json`.
@@ -42,15 +44,15 @@ pub struct Shared {
     pub inner: Mutex<Inner>,
     /// Asks the supervisor to start `buddy frames` anew, with the settings read again.
     pub restart: AtomicBool,
-    /// Counts hides, so that an hour that ends shows the pet only if nothing changed since.
-    pub hides: AtomicU64,
+    /// Counts the questions to `buddy status`, so that an older answer never takes the place of a newer one.
+    pub asked: AtomicU64,
     pub settings_file: PathBuf,
     /// Where the pet stands, apart from the settings, which the user edits.
     pub spot_file: PathBuf,
     /// The view is about to be sent anyway.
     is_publishing: AtomicBool,
     /// The menu is open at the pointer.
-    has_menu: AtomicBool,
+    pub has_menu: AtomicBool,
 }
 
 pub struct Inner {
@@ -78,8 +80,8 @@ pub struct Inner {
     pub hovering: bool,
     /// What the window was last told about letting the mouse through.
     pub ignoring: Option<bool>,
-    /// Hidden for an hour from the menu.
-    pub hidden: bool,
+    /// Hidden for a while from the menu.
+    pub hiding: Option<Hiding>,
     /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
     pub switch: Switch,
     /// The user opened the app, and is told if the pet is off once a stream says so.
@@ -88,10 +90,15 @@ pub struct Inner {
     is_asking: bool,
     pub opener: Option<Opener>,
     pub last_click: Option<Instant>,
-    /// The name from `buddy status`, until the stream sends it.
-    pub status_name: Option<String>,
-    /// The name that the menu and the window have.
+    /// The name that the window has.
     pub shown_name: Option<String>,
+    /// What the menu holds that follows the state.
+    pub shown_menu: Contents,
+    /// What `buddy status` said last, and the number of that question.
+    pub status: Asked,
+    pub answered: u64,
+    /// When `buddy status` was last asked for the menu.
+    pub asked_at: Option<Instant>,
     /// A line about the setup, such as an empty data directory.
     pub hint: Option<String>,
     pub buddy: Option<PathBuf>,
@@ -122,21 +129,24 @@ impl Shared {
                 dragging: None,
                 hovering: false,
                 ignoring: None,
-                hidden: false,
+                hiding: None,
                 switch: Switch::default(),
                 asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
                 is_asking: false,
                 opener: Some(Opener::default()),
                 last_click: None,
-                status_name: None,
                 shown_name: None,
+                shown_menu: Contents::default(),
+                status: Asked::default(),
+                answered: 0,
+                asked_at: None,
                 hint: None,
                 buddy: None,
                 env: Vec::new(),
                 child: None,
             }),
             restart: AtomicBool::new(false),
-            hides: AtomicU64::new(0),
+            asked: AtomicU64::new(0),
             settings_file,
             spot_file,
             is_publishing: AtomicBool::new(false),
@@ -274,7 +284,7 @@ fn publish_now(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     // First, so that a change from now on is sent again.
     shared.is_publishing.store(false, Ordering::Release);
-    let (pictures, view, name, begins) = {
+    let (pictures, view, name, is_new_menu, begins) = {
         let mut inner = shared.lock();
         let unsent = std::mem::take(&mut inner.unsent);
         let pictures: Vec<_> = unsent
@@ -290,23 +300,37 @@ fn publish_now(app: &AppHandle) {
                 })
             })
             .collect();
-        let name = inner.stream.name().or_else(|| inner.status_name.clone());
+        let facts = Facts {
+            stream: &inner.stream,
+            status: &inner.status,
+            hiding: inner.hiding.as_ref(),
+        };
+        let (name, contents) = (menu::known_name(&facts), menu::contents(&facts));
         let is_new_name = name.is_some() && name != inner.shown_name;
         if is_new_name {
             inner.shown_name.clone_from(&name);
+        }
+        let is_new_menu = contents != inner.shown_menu;
+        if is_new_menu {
+            inner.shown_menu = contents;
         }
         let has_something = inner.stream.is_live() || inner.stream.is_stale();
         let begins = has_something && !inner.has_begun;
         inner.has_begun |= has_something;
         let name = name.filter(|_| is_new_name);
-        (pictures, view(&inner), name, begins)
+        (pictures, view(&inner), name, is_new_menu, begins)
     };
     for picture in pictures {
         let _ = app.emit_to(PET, "picture", picture);
     }
     let _ = app.emit_to(PET, "view", view);
-    if let Some(name) = name {
-        tray::show_name(app, &name);
+    if let Some(name) = name
+        && let Some(window) = app.get_webview_window(PET)
+    {
+        let _ = window.set_title(&name);
+    }
+    if is_new_menu {
+        tray::follow(app);
     }
     if begins {
         desk::settle(app);
@@ -385,48 +409,86 @@ fn open(app: AppHandle) {
     click(&app);
 }
 
-/// A click: opens the most urgent bottle and jumps to its pane, once at a time.
+/// A click: opens the most urgent bottle and jumps to its pane.
 pub fn click(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
-    let (opener, buddy, env) = {
-        let mut inner = shared.lock();
-        let is_double = inner
-            .last_click
-            .is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK);
-        inner.last_click = Some(now);
-        if is_double {
-            return;
+    let last = shared.lock().last_click.replace(now);
+    if last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK) {
+        return;
+    }
+    // A click while the last jump still runs is one too many.
+    let _ = jump(app, |opener, buddy, env| {
+        opener.open(buddy, env).map(|answer| open::outcome(&answer))
+    });
+}
+
+/// Does what the user chose in the menu.
+pub fn choose(app: &AppHandle, choice: Choice) {
+    match choice {
+        Choice::Session(id) => {
+            let has_begun = jump(app, move |opener, buddy, env| {
+                opener.open_this(&id, buddy, env)
+            });
+            if !has_begun {
+                tell(app, "The last jump still runs");
+            }
         }
+        Choice::Look(look) => change_look(app, look),
+        Choice::Hide(minutes) => hide(app, Some(minutes)),
+        Choice::Show => opened(app),
+    }
+}
+
+/// Runs `buddy open`, once at a time, and shows what came of it. `false` if the last one still runs.
+fn jump(
+    app: &AppHandle,
+    open: impl FnOnce(&mut Opener, &Path, &[(OsString, OsString)]) -> io::Result<Outcome>
+    + Send
+    + 'static,
+) -> bool {
+    let shared = app.state::<Arc<Shared>>();
+    let (mut opener, buddy, env) = {
+        let mut inner = shared.lock();
         let Some(buddy) = inner.buddy.clone() else {
             let reason = match &inner.stream.phase {
                 Phase::Stale(fault) => fault.to_string(),
                 _ => "Starting…".into(),
             };
             drop(inner);
-            say(app, &reason);
-            return;
+            tell(app, &reason);
+            return true;
         };
-        // Taken while it runs, so that a second click does nothing.
+        // Taken while it runs.
         let Some(opener) = inner.opener.take() else {
-            return;
+            return false;
         };
         (opener, buddy, inner.env.clone())
     };
     let (app, shared) = (app.clone(), Arc::clone(&shared));
     thread::spawn(move || {
-        let mut opener = opener;
-        let outcome = match opener.open(&buddy, &env) {
-            Ok(answer) => open::outcome(&answer),
-            Err(e) => note(&format!("The jump failed: {e}")),
-        };
+        let outcome = open(&mut opener, &buddy, &env)
+            .unwrap_or_else(|e| note(&format!("The jump failed: {e}")));
         shared.lock().opener = Some(opener);
-        emit_outcome(&app, outcome);
+        on_main(&app, move |app| show_outcome(app, outcome));
     });
+    true
 }
 
-fn emit_outcome(app: &AppHandle, outcome: Outcome) {
-    let _ = app.emit_to(PET, "opened", outcome);
+/// Shows it in the bubble for a while. While the pet is not there, as after a choice in the menu at the icon, a window
+/// says it, but only what the user would not see by itself.
+fn show_outcome(app: &AppHandle, outcome: Outcome) {
+    let is_visible = app
+        .get_webview_window(PET)
+        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    if is_visible {
+        let _ = app.emit_to(PET, "opened", outcome);
+    } else if let Some(note) = outcome.note {
+        let mut lines = outcome.lines.into_iter().take(1).collect::<Vec<_>>();
+        lines.push(note);
+        let text = lines.join("\n");
+        app.dialog().message(text).title("Buddy").show(|_| {});
+    }
 }
 
 fn note(text: &str) -> Outcome {
@@ -436,26 +498,18 @@ fn note(text: &str) -> Outcome {
     }
 }
 
-/// Shows a line in the bubble for a while, as the answer to something the user did.
-pub fn say(app: &AppHandle, text: &str) {
-    emit_outcome(app, note(text));
-}
-
-/// Tells the user something that they have to see also while the pet is not there.
+/// Tells the user something as the answer to what they did.
 pub fn tell(app: &AppHandle, text: &str) {
-    let is_visible = app
-        .get_webview_window(PET)
-        .is_some_and(|window| window.is_visible().unwrap_or(false));
-    if is_visible {
-        say(app, text);
-    } else {
-        app.dialog().message(text).title("Buddy").show(|_| {});
-    }
+    show_outcome(app, note(text));
 }
 
-/// Runs `buddy desktop on` or `off`, only because the user asked for it. If it worked, it counts at once, also while
-/// no stream runs that would say so.
-pub fn turn(app: &AppHandle, on: bool) {
+/// Runs a command of `buddy` that changes something, only because the user asked for it, with the program and the
+/// environment of the stream. What came of it goes to the main thread.
+fn run_buddy(
+    app: &AppHandle,
+    run: impl FnOnce(&Path, &[(OsString, OsString)]) -> Result<(), String> + Send + 'static,
+    then: impl FnOnce(&AppHandle, Result<(), String>) + Send + 'static,
+) {
     let app = app.clone();
     thread::spawn(move || {
         let (buddy, env) = {
@@ -463,25 +517,51 @@ pub fn turn(app: &AppHandle, on: bool) {
             let inner = shared.lock();
             (inner.buddy.clone(), inner.env.clone())
         };
-        let turned = match buddy {
-            Some(buddy) => switch::turn(on, &buddy, &env),
+        let result = match buddy {
+            Some(buddy) => run(&buddy, &env),
             None => Err("buddy is not installed, or cannot run.".into()),
         };
-        on_main(&app, move |app| match turned {
-            Ok(()) => {
-                let is_turned_on = app.state::<Arc<Shared>>().lock().switch.set(on);
-                follow_switch(app, is_turned_on);
-            }
-            Err(why) => tell(app, &why),
-        });
+        on_main(&app, move |app| then(app, result));
     });
+}
+
+/// Runs `buddy desktop on` or `off`. If it worked, it counts at once, also while no stream runs that would say so.
+pub fn turn(app: &AppHandle, on: bool) {
+    let run = move |buddy: &Path, env: &[_]| switch::turn(on, buddy, env);
+    run_buddy(app, run, move |app, turned| match turned {
+        Ok(()) => {
+            let is_turned_on = app.state::<Arc<Shared>>().lock().switch.set(on);
+            follow_switch(app, is_turned_on);
+        }
+        Err(why) => tell(app, &why),
+    });
+}
+
+/// Runs `buddy look`. The stream then brings the new pet, as to every view.
+fn change_look(app: &AppHandle, look: Look) {
+    let run = move |buddy: &Path, env: &[_]| look.choose(buddy, env);
+    run_buddy(app, run, |app, chosen| {
+        if let Err(why) = chosen {
+            tell(app, &why);
+        }
+        supervisor::ask_status(app);
+    });
+}
+
+/// The cursor came onto the pet or left it.
+pub fn hover(app: &AppHandle, is_over: bool) {
+    let _ = app.emit_to(PET, "hover", is_over);
+    if is_over {
+        // A right click may follow.
+        supervisor::ask_status_soon(app);
+    }
 }
 
 /// Shows or hides the pet after the switch was heard of or changed. `is_turned_on` says that it was off before.
 pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
     if is_turned_on {
-        // The user just asked for the pet, so it does not stay hidden for an hour either.
-        set_hidden(app, false);
+        // The user just asked for the pet, so it does not stay hidden for a while either.
+        hide(app, None);
     } else {
         desk::settle(app);
     }
@@ -498,7 +578,7 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
     }
 }
 
-/// The user opened the app while it runs: shows the pet, or says why it does not show.
+/// The user wants to see the pet, or opened the app while it runs: shows it, or says why it does not show.
 fn opened(app: &AppHandle) {
     let is_on = {
         let shared = app.state::<Arc<Shared>>();
@@ -508,7 +588,7 @@ fn opened(app: &AppHandle) {
         inner.switch.is_on()
     };
     if is_on {
-        set_hidden(app, false);
+        hide(app, None);
     } else {
         ask_to_turn_on(app);
     }
@@ -554,29 +634,29 @@ pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
     if !shared.has_menu.swap(true, Ordering::AcqRel) {
         open();
         shared.has_menu.store(false, Ordering::Release);
+        // What came meanwhile.
+        tray::follow(app);
     }
 }
 
-/// Hides the pet for an hour, or shows it again. `buddy frames` keeps running, so that the state is fresh when it
-/// comes back.
-pub fn set_hidden(app: &AppHandle, hidden: bool) {
-    let shared = app.state::<Arc<Shared>>();
-    let hide = shared.hides.fetch_add(1, Ordering::Relaxed) + 1;
-    shared.lock().hidden = hidden;
+/// Hides the pet for that many minutes, or shows it again. `buddy frames` keeps running, so that the state is fresh when
+/// it comes back.
+fn hide(app: &AppHandle, minutes: Option<u64>) {
+    let now = (Instant::now(), SystemTime::now());
+    app.state::<Arc<Shared>>().lock().hiding = minutes.map(|minutes| Hiding::new(minutes, now));
     desk::settle(app);
-    tray::set_hidden(app, hidden);
-    if !hidden {
-        return;
+    publish(app);
+}
+
+/// Shows the pet again once its time is up. The supervisor asks, several times a second.
+pub fn end_hiding(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    let now = (Instant::now(), SystemTime::now());
+    let ended = shared.lock().hiding.take_if(|hiding| hiding.is_over(now));
+    if ended.is_some() {
+        on_main(app, desk::settle);
+        publish(app);
     }
-    let app = app.clone();
-    thread::spawn(move || {
-        thread::sleep(HIDDEN);
-        on_main(&app, move |app| {
-            if app.state::<Arc<Shared>>().hides.load(Ordering::Relaxed) == hide {
-                set_hidden(app, false);
-            }
-        });
-    });
 }
 
 /// Changes the settings, in the file too if it can be read, and lets the views follow.

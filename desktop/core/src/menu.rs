@@ -1,0 +1,484 @@
+//! What the menu holds that follows the state: the lines at its top, which only tell something, and the submenus to
+//! choose from. All of it comes from the `Facts` alone, and is decided here. The app only puts it
+//! into the menu, whatever it is. So a further line is one more entry in `LINES`, and a further submenu one in
+//! `SUBMENUS`, with its own kind of `Choice` if it offers something new.
+
+use crate::hide::{Hiding, TIMES};
+use crate::look::Look;
+use crate::status::Status;
+use crate::stream::{Level, State, Stream};
+
+/// All that a line may tell about.
+pub struct Facts<'a> {
+    pub stream: &'a Stream,
+    pub status: &'a Asked,
+    /// While the pet is hidden for a while.
+    pub hiding: Option<&'a Hiding>,
+}
+
+/// What `buddy status` has said.
+#[derive(Debug, Default)]
+pub enum Asked {
+    #[default]
+    NotYet,
+    NoAnswer,
+    Answer(Box<Status>),
+}
+
+impl From<Option<Status>> for Asked {
+    fn from(answer: Option<Status>) -> Self {
+        answer.map_or(Self::NoAnswer, |status| Self::Answer(status.into()))
+    }
+}
+
+impl Asked {
+    pub fn answer(&self) -> Option<&Status> {
+        match self {
+            Self::Answer(status) => Some(status),
+            Self::NotYet | Self::NoAnswer => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Contents {
+    pub lines: Vec<String>,
+    /// Always as many, and in the same order.
+    pub submenus: Vec<Submenu>,
+}
+
+pub fn contents(facts: &Facts) -> Contents {
+    Contents {
+        lines: LINES.iter().filter_map(|line| line(facts)).collect(),
+        submenus: SUBMENUS.iter().map(|submenu| submenu(facts)).collect(),
+    }
+}
+
+/// Gray without entries.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Submenu {
+    /// Always the same one: in GTK, that of a submenu cannot be changed.
+    pub title: &'static str,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Entry {
+    Separator,
+    /// Only tells something.
+    Text(String),
+    Choice {
+        choice: Choice,
+        text: String,
+        /// Whether it has a mark, in a submenu that marks what holds now.
+        mark: Option<bool>,
+    },
+}
+
+impl Entry {
+    /// Whether one can become the other by another text or mark. Otherwise a click could mean something else than the
+    /// user saw.
+    pub fn is_same_item(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Separator, Self::Separator) | (Self::Text(_), Self::Text(_)) => true,
+            (
+                Self::Choice {
+                    choice: a, mark: x, ..
+                },
+                Self::Choice {
+                    choice: b, mark: y, ..
+                },
+            ) => a == b && x.is_some() == y.is_some(),
+            _ => false,
+        }
+    }
+}
+
+/// What a click on an entry asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Choice {
+    /// The session with this event.
+    Session(String),
+    Look(Look),
+    /// For that many minutes.
+    Hide(u64),
+    /// The end of it.
+    Show,
+}
+
+impl Choice {
+    /// The ID of the item in the menu. A click brings back nothing else, also after the menu has changed.
+    pub fn id(&self) -> String {
+        match self {
+            Self::Session(id) => format!("session:{id}"),
+            Self::Look(Look::Pet { id }) => format!("pet:{id}"),
+            Self::Look(Look::Species { species }) => format!("species:{species}"),
+            Self::Hide(minutes) => format!("hide:{minutes}"),
+            Self::Show => "show:".into(),
+        }
+    }
+
+    /// `None` for an item that is no choice.
+    pub fn of(id: &str) -> Option<Self> {
+        let (kind, what) = id.split_once(':')?;
+        let what = what.to_string();
+        match kind {
+            "session" => Some(Self::Session(what)),
+            "pet" => Some(Self::Look(Look::Pet { id: what })),
+            "species" => Some(Self::Look(Look::Species { species: what })),
+            "hide" => what.parse().ok().map(Self::Hide),
+            "show" => Some(Self::Show),
+            _ => None,
+        }
+    }
+}
+
+/// `None` if there is nothing to tell. The menu then has no such line.
+type Line = fn(&Facts) -> Option<String>;
+
+/// From the top.
+const LINES: &[Line] = &[name, level, counts, usage, drawn, why_not, data_directory];
+
+/// From the top.
+const SUBMENUS: &[fn(&Facts) -> Submenu] = &[to_visit, looks, hide];
+
+/// Most sessions in the menu.
+const MOST_SESSIONS: usize = 5;
+
+/// The name of the Buddy, also before the stream has sent it.
+pub fn known_name(facts: &Facts) -> Option<String> {
+    let of_status = || facts.status.answer()?.name.clone();
+    facts.stream.name().or_else(of_status)
+}
+
+fn name(facts: &Facts) -> Option<String> {
+    known_name(facts).or_else(|| Some("Buddy".into()))
+}
+
+fn level(facts: &Facts) -> Option<String> {
+    let level = facts.stream.level.as_ref();
+    Some(level.map_or_else(|| "Level: not known yet".into(), Level::text))
+}
+
+/// What a stream that ended has said about the sessions counts no more.
+fn live<'a>(facts: &'a Facts) -> Option<&'a Stream> {
+    Some(facts.stream).filter(|stream| stream.is_live())
+}
+
+fn counts(facts: &Facts) -> Option<String> {
+    let state = live(facts).and_then(|stream| stream.state.as_ref());
+    Some(state.map_or_else(|| "Sessions: not known now".into(), State::counts))
+}
+
+/// How much of its limits Claude Code has used, with the age of that. Most users never set it up, so nothing tells that it
+/// is missing.
+fn usage(facts: &Facts) -> Option<String> {
+    facts.status.answer()?.usage.clone()
+}
+
+fn drawn(facts: &Facts) -> Option<String> {
+    Some(match facts.status {
+        Asked::NotYet => "Starting…".into(),
+        Asked::NoAnswer => "buddy status gave no answer".into(),
+        Asked::Answer(status) => status.drawn_text(),
+    })
+}
+
+/// With several pets of the user's own and none chosen, `buddy status` tells how to choose.
+fn why_not(facts: &Facts) -> Option<String> {
+    facts.status.answer()?.why_not.clone()
+}
+
+fn data_directory(facts: &Facts) -> Option<String> {
+    let status = facts.status.answer();
+    Some(match status.map(|status| &status.data_directory) {
+        Some(Some(directory)) => format!("Data directory: {}", directory.display()),
+        Some(None) => "Data directory: update buddy to see it".into(),
+        None => "Data directory: not known yet".into(),
+    })
+}
+
+/// The sessions that wait and those that have finished. None from an older `buddy`, which only counts them.
+fn to_visit(facts: &Facts) -> Submenu {
+    let mut entries = Vec::new();
+    if let Some(list) = live(facts).and_then(|stream| stream.sessions.as_ref()) {
+        let shown = list.sessions.iter().take(MOST_SESSIONS);
+        entries.extend(shown.map(|session| {
+            let text = session.line.clone();
+            match &session.id {
+                Some(id) => Entry::Choice {
+                    choice: Choice::Session(id.clone()),
+                    text,
+                    mark: None,
+                },
+                None => Entry::Text(text),
+            }
+        }));
+        let rest = list.rest + (list.sessions.len() - entries.len()) as u64;
+        if rest > 0 {
+            entries.push(Entry::Text(format!("+{rest} more")));
+        }
+    }
+    Submenu {
+        title: "Go to session",
+        entries,
+    }
+}
+
+/// The species and then the user's own pets, with a mark at what is drawn. None from an older `buddy`, which does not say
+/// what there is.
+fn looks(facts: &Facts) -> Submenu {
+    let mut entries = Vec::new();
+    if let Some(looks) = facts.status.answer().and_then(|s| s.looks.as_ref()) {
+        for look in looks.all() {
+            let is_pet = matches!(look, Look::Pet { .. });
+            let follows_species = matches!(
+                entries.last(),
+                Some(Entry::Choice {
+                    choice: Choice::Look(Look::Species { .. }),
+                    ..
+                })
+            );
+            if is_pet && follows_species {
+                entries.push(Entry::Separator);
+            }
+            entries.push(Entry::Choice {
+                text: look.title(),
+                mark: Some(look == looks.drawn),
+                choice: Choice::Look(look),
+            });
+        }
+    }
+    Submenu {
+        title: "Change pet",
+        entries,
+    }
+}
+
+/// How long to hide the pet, with a mark at the time that runs, and the way back before it is over.
+fn hide(facts: &Facts) -> Submenu {
+    let mut entries = Vec::new();
+    if facts.hiding.is_some() {
+        entries.push(Entry::Choice {
+            choice: Choice::Show,
+            text: "Show now".into(),
+            mark: None,
+        });
+        entries.push(Entry::Separator);
+    }
+    entries.extend(TIMES.map(|(minutes, text)| Entry::Choice {
+        choice: Choice::Hide(minutes),
+        text: text.into(),
+        mark: facts.hiding.map(|hiding| hiding.minutes == minutes),
+    }));
+    Submenu {
+        title: "Hide",
+        entries,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Instant, SystemTime};
+
+    use super::*;
+    use crate::status;
+    use crate::stream::Fault;
+
+    fn told(stream: &Stream, status: &Asked) -> Vec<String> {
+        contents(&Facts {
+            stream,
+            status,
+            hiding: None,
+        })
+        .lines
+    }
+
+    fn submenus(stream: &Stream, status: &Asked) -> Vec<Submenu> {
+        contents(&Facts {
+            stream,
+            status,
+            hiding: None,
+        })
+        .submenus
+    }
+
+    const FRAME: &str = r#"{"v":1,"type":"frame","width":1,"height":1,"pixels":"AAAAAA=="}"#;
+    const STATE: &str = r#"{"v":1,"type":"state","waiting":1,"working":0,"bottles":[]}"#;
+
+    #[test]
+    fn the_lines_follow_the_stream_and_the_status() {
+        let mut stream = Stream::new(1, Instant::now());
+        assert_eq!(
+            told(&stream, &Asked::NotYet),
+            [
+                "Buddy",
+                "Level: not known yet",
+                "Sessions: not known now",
+                "Starting…",
+                "Data directory: not known yet",
+            ]
+        );
+        let answer = r#"{"v":1,"buddy":{"name":"Levey","species":"sprout"},"own_pet":{"drawn":null,"why_not":"choose one"},"usage":"Claude usage: week 41% · 3h ago","data_directory":"/data"}"#;
+        let status = Asked::Answer(status::parse(answer.as_bytes()).unwrap().into());
+        assert_eq!(told(&stream, &status)[0], "Levey");
+        for line in [
+            FRAME,
+            r#"{"v":1,"type":"buddy","name":"Momo"}"#,
+            r#"{"v":1,"type":"level","level":1,"xp":15,"level_xp":0,"next_level_xp":100,"rose":false}"#,
+            STATE,
+        ] {
+            stream.take(line.as_bytes());
+        }
+        let level = "Lv 1 ▰▱▱▱▱▱▱▱ · 15 XP, 85 more for level 2";
+        assert_eq!(
+            told(&stream, &status),
+            [
+                "Momo",
+                level,
+                "1 waiting",
+                "Claude usage: week 41% · 3h ago",
+                "Drawn as the sprout",
+                "choose one",
+                "Data directory: /data",
+            ]
+        );
+        // What the stream said about the level holds until the next one starts, but who waits does not.
+        stream.end(Fault::Ended(None));
+        let lines = told(&stream, &Asked::NoAnswer);
+        assert_eq!(lines[1..3], [level, "Sessions: not known now"]);
+        assert_eq!(lines[3], "buddy status gave no answer");
+    }
+
+    #[test]
+    fn the_first_five_sessions_can_be_chosen() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FRAME.as_bytes());
+        stream.take(STATE.as_bytes());
+        // An older `buddy` only counts them.
+        assert!(submenus(&stream, &Asked::NotYet)[0].entries.is_empty());
+
+        let one = |n: usize| format!(r#"{{"id":"e{n}","line":"session {n}"}}"#);
+        let list = |all: Vec<String>, rest: usize| {
+            let all = all.join(",");
+            format!(r#"{{"v":1,"type":"sessions","sessions":[{all}],"rest":{rest}}}"#)
+        };
+        stream.take(list((1..=7).map(one).collect(), 3).as_bytes());
+        let entries = submenus(&stream, &Asked::NotYet)[0].entries.clone();
+        assert_eq!(entries.len(), 6);
+        let second = Entry::Choice {
+            choice: Choice::Session("e2".into()),
+            text: "session 2".into(),
+            mark: None,
+        };
+        assert_eq!(entries[1], second);
+        assert_eq!(entries[5], Entry::Text("+5 more".into()));
+        // Without an ID, it can only be read.
+        stream.take(list(vec![r#"{"line":"far"}"#.into()], 0).as_bytes());
+        let entries = submenus(&stream, &Asked::NotYet)[0].entries.clone();
+        assert_eq!(entries, [Entry::Text("far".into())]);
+
+        stream.end(Fault::Ended(None));
+        assert!(submenus(&stream, &Asked::NotYet)[0].entries.is_empty());
+    }
+
+    #[test]
+    fn the_looks_have_a_mark_at_what_is_drawn_and_a_line_before_the_users_own() {
+        let stream = Stream::new(1, Instant::now());
+        let answer = |looks: &str| {
+            let answer = format!(r#"{{"v":1,"buddy":null{looks}}}"#);
+            Asked::Answer(status::parse(answer.as_bytes()).unwrap().into())
+        };
+        let looks = answer(
+            r#","looks":{"drawn":{"kind":"pet","id":"dragon"},"species":["sprout","dragon"],"pets":["dragon"]}"#,
+        );
+        let entries = submenus(&stream, &looks)[1].entries.clone();
+        let told: Vec<_> = entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Choice { text, mark, .. } => (text.as_str(), *mark),
+                Entry::Text(text) => (text.as_str(), None),
+                Entry::Separator => ("-", None),
+            })
+            .collect();
+        let expected = [
+            ("Sprout", Some(false)),
+            ("Dragon", Some(false)),
+            ("-", None),
+            ("dragon", Some(true)),
+        ];
+        assert_eq!(told, expected);
+        assert!(submenus(&stream, &answer(""))[1].entries.is_empty());
+    }
+
+    #[test]
+    fn a_hidden_pet_can_be_shown_and_the_time_that_runs_has_a_mark() {
+        let stream = Stream::new(1, Instant::now());
+        let entries = |hiding: Option<&Hiding>| {
+            let facts = Facts {
+                stream: &stream,
+                status: &Asked::NotYet,
+                hiding,
+            };
+            contents(&facts).submenus[2].entries.clone()
+        };
+        let time = |minutes, text: &str, mark| Entry::Choice {
+            choice: Choice::Hide(minutes),
+            text: text.into(),
+            mark,
+        };
+        assert_eq!(
+            entries(None),
+            [
+                time(30, "For 30 minutes", None),
+                time(60, "For 1 hour", None),
+                time(120, "For 2 hours", None),
+            ]
+        );
+        let hiding = Hiding::new(60, (Instant::now(), SystemTime::now()));
+        assert_eq!(
+            entries(Some(&hiding)),
+            [
+                Entry::Choice {
+                    choice: Choice::Show,
+                    text: "Show now".into(),
+                    mark: None,
+                },
+                Entry::Separator,
+                time(30, "For 30 minutes", Some(false)),
+                time(60, "For 1 hour", Some(true)),
+                time(120, "For 2 hours", Some(false)),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_item_gives_back_what_was_chosen_and_only_becomes_the_same_choice() {
+        let choices = [
+            Choice::Session("e1".into()),
+            Choice::Look(Look::Pet {
+                id: "dragon".into(),
+            }),
+            Choice::Look(Look::Species {
+                species: "dragon".into(),
+            }),
+            Choice::Hide(30),
+            Choice::Show,
+        ];
+        for choice in &choices {
+            assert_eq!(Choice::of(&choice.id()).as_ref(), Some(choice));
+        }
+        for other in ["quit", "size-small", "later:x", "hide:long"] {
+            assert_eq!(Choice::of(other), None);
+        }
+        let entry = |choice: &Choice, text: &str| Entry::Choice {
+            choice: choice.clone(),
+            text: text.into(),
+            mark: None,
+        };
+        let now = entry(&choices[0], "web — waiting · 1m ago");
+        assert!(now.is_same_item(&entry(&choices[0], "web — waiting · 2m ago")));
+        assert!(!now.is_same_item(&entry(&choices[1], "web — waiting · 1m ago")));
+        assert!(!now.is_same_item(&Entry::Text("web — waiting · 1m ago".into())));
+    }
+}

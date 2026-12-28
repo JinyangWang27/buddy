@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where a virtual machine with Linux is named. Nobody has tried Buddy on a Linux machine of their own yet, nor on Windows.
+What was seen working in real programs, and what was not, up to version 0.2.0. Where no version of Buddy is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where a virtual machine or a server with Linux is named. Nobody has tried Buddy on a Linux machine of their own yet, nor on Windows.
 
 ## Hooks
 
@@ -10,6 +10,9 @@ What was seen working in real programs, and what was not, up to version 0.2.0. W
 | Claude Code, with entries that `buddy connect` wrote | Not tried, and neither is what open sessions do after a change. Entries like these have run in Codex. |
 | Subagents of Claude Code | Not tried |
 | Codex CLI 0.180.0 | After the hooks were trusted, `working`, `finished` and, a minute after `/quit`, `ended` were recorded. The other events have not been seen. |
+| GitHub Copilot CLI 1.0.129, on 2026-12-27 on a Linux server, without an account | Works with the entries that `buddy connect copilot` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Seen: a prompt, an approval, a question, a plan, a failed tool, a subagent that asked for approval, in the foreground and in the background, the end of a turn, `/exit`, `/clear`, and a terminal that was closed. After a refusal and after an interrupted turn, no hook ran. After `buddy disconnect copilot`, nothing was recorded any more. |
+| Copilot CLI, not tried | With a GitHub account and a real model, on macOS, and in Rex, cmux or Ghostty |
+| Claude Code 2.1.358 and Codex CLI 0.180.0 on Linux, in the same way | Their hooks were recorded for [the tests](../tests/payloads/README.md), with an approval in each. Not with Buddy's own entries. |
 | A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
 
 ## The jump
@@ -17,11 +20,14 @@ What was seen working in real programs, and what was not, up to version 0.2.0. W
 | Terminal | State |
 | --- | --- |
 | Rex 1.0.1 | Selected the right tab. Remote Control was off, so Rex refused the last step and `buddy open` answered `failed`. With Remote Control on, a click on the [desktop pet](#the-pet-on-the-desktop) brought the right session to the front. Not tried with a server on another machine. |
+| Windows Terminal 1.23 | Seen on Windows Server 2025, in [the workflow of the desktop pet](../.github/workflows/desktop.yml), with a script that stands for the agent and runs its hook in Git Bash without a window. `buddy open --raise` took a tenth to a third of a second, and up to one for a title that changed all the time. It went to the right one of two tabs with the same title in one window, to one whose title changed ten times a second, to a minimized window, to a console window without Terminal, and to the split with the focus. What was typed then arrived in that session. So did a click on the desktop pet. For a tab with a fixed title, and for a split without the focus, the window came to the front and the answer was `failed`. For a closed tab it was `failed`, and no window moved. A session that a stand-in for an editor ran without a terminal had no pane, although the editor was started in a tab. |
+| Windows Terminal 1.23 with Claude Code 2.1.358, on 2026-12-27 on Windows Server 2025, without an account | Works with the entries that `buddy connect claude` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Two sessions in two tabs of one window had the same title and both waited for an approval. `buddy open --raise` showed the tab of each, and Enter approved the command in that session. |
+| Windows Terminal, not tried | Claude Code with an account, a PC with Windows 11, full screen, a tab that was moved to another window, a terminal that runs as administrator, another virtual desktop, a jump from `buddy watch` |
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
 | cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. While a bell rang in another window three times a second, the jump ended at the right window or answered `failed`. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
 | Ghostty on Hyprland, not tried | Ghostty 1.4 itself, splits, windows under XWayland, a real computer, Omarchy |
-| tmux | Not tried |
+| tmux 3.4 on Linux, on 2026-12-27 | `buddy open` went from another window to that of a Copilot CLI session, in a server with one terminal attached. Not tried on macOS, with several terminals attached, or across sessions. |
 | `buddy open --raise` | Brought Rex in front of Chrome, from the [desktop pet](#the-pet-on-the-desktop). Still to try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 
 ## The strip

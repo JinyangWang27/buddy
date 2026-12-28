@@ -6,12 +6,13 @@
 
 mod claude;
 mod codex;
+mod copilot;
 
 use std::path::Path;
 
 use clap::ValueEnum;
 
-use crate::entries::{Change, Entry};
+use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 use crate::store::KnownPane;
 
@@ -22,6 +23,8 @@ pub enum Agent {
     Claude,
     /// Codex
     Codex,
+    /// GitHub Copilot CLI
+    Copilot,
 }
 
 /// What Buddy has to know about an agent program.
@@ -49,6 +52,9 @@ pub struct Report {
     pub folder: Option<String>,
     /// Whether it comes with every tool call, and so is often no news.
     pub is_tool_call: bool,
+    /// Whether the session may be one that no user knows. Then the report counts only if the session is on record
+    /// and has not ended.
+    pub may_be_unknown: bool,
 }
 
 /// How the pane of a session is found.
@@ -76,6 +82,7 @@ pub struct Settings {
     /// The folder otherwise, in the home directory.
     pub folder: &'static str,
     pub file: &'static str,
+    pub layout: Layout,
     pub entries: &'static [Entry],
     /// Why Buddy cannot connect it on Windows, if so.
     pub not_on_windows: Option<&'static str>,
@@ -99,7 +106,7 @@ impl Agent {
             .find(|agent| agent.name() == name)
     }
 
-    /// Every name, for a sentence: `claude or codex`.
+    /// Every name, for a sentence: `claude, codex or copilot`.
     pub fn names() -> String {
         let names: Vec<_> = Self::value_variants().iter().map(|a| a.name()).collect();
         match names.as_slice() {
@@ -116,6 +123,7 @@ impl Agent {
         match self {
             Self::Claude => &claude::ADAPTER,
             Self::Codex => &codex::ADAPTER,
+            Self::Copilot => &copilot::ADAPTER,
         }
     }
 }
@@ -151,6 +159,6 @@ mod tests {
             assert_eq!(found.name(), agent.name());
         }
         assert!(Agent::from_name("").is_none());
-        assert_eq!(Agent::names(), "claude or codex");
+        assert_eq!(Agent::names(), "claude, codex or copilot");
     }
 }

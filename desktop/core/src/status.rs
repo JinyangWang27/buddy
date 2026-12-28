@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use serde_json::Value;
 
+use crate::look::{Look, Looks};
 use crate::text;
 
 #[derive(Debug, Default, PartialEq)]
@@ -16,6 +18,10 @@ pub struct Status {
     pub drawn: Option<String>,
     /// Why a species is drawn although the data directory holds pets of the user's own.
     pub why_not: Option<String>,
+    /// What the pet can look like. `None` from a CLI that does not report it yet, or in a way this app does not know.
+    pub looks: Option<Looks>,
+    /// The line about the limits of Claude Code. `None` if the CLI knows nothing about them.
+    pub usage: Option<String>,
     /// `None` from a CLI that does not report it yet.
     pub data_directory: Option<PathBuf>,
 }
@@ -25,6 +31,8 @@ struct Answer {
     v: u64,
     buddy: Option<Identity>,
     own_pet: Option<OwnPet>,
+    looks: Option<Value>,
+    usage: Option<Value>,
     data_directory: Option<PathBuf>,
 }
 
@@ -65,6 +73,14 @@ pub fn parse(answer: &[u8]) -> Option<Status> {
         species,
         drawn,
         why_not,
+        looks: answer
+            .looks
+            .and_then(|looks| serde_json::from_value(looks).ok()),
+        usage: answer
+            .usage
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(|usage| text::clean(usage, text::LONGEST_LINE)),
         data_directory: answer.data_directory,
     })
 }
@@ -72,7 +88,15 @@ pub fn parse(answer: &[u8]) -> Option<Status> {
 impl Status {
     /// One line for the menu about what is drawn.
     pub fn drawn_text(&self) -> String {
-        match (&self.drawn, &self.species) {
+        // An older CLI only tells which species hatched. `buddy look` may have chosen another one.
+        let species = match self.looks.as_ref().map(|looks| &looks.drawn) {
+            Some(Look::Species { species }) => Some(text::clean(species, text::LONGEST_NAME)),
+            _ => self.species.clone(),
+        };
+        match (&self.drawn, species) {
+            (None, Some(species)) if self.species.is_none() => {
+                format!("No Buddy hatched yet, drawn as the {species}")
+            }
             (Some(id), _) => format!("Drawn as your own pet {id}"),
             (None, Some(species)) => format!("Drawn as the {species}"),
             (None, None) => "No Buddy hatched yet".into(),
@@ -115,6 +139,26 @@ mod tests {
         assert_eq!(older.drawn_text(), "No Buddy hatched yet");
         assert_eq!(parse(br#"{"v":2,"buddy":null}"#), None);
         assert_eq!(parse(b"nonsense"), None);
+    }
+
+    #[test]
+    fn what_is_drawn_is_what_buddy_look_chose_and_not_what_hatched() {
+        let answer = |buddy: &str, drawn: &str| {
+            let looks = format!(r#"{{"drawn":{drawn},"species":["sprout","dragon"],"pets":[]}}"#);
+            let answer = format!(r#"{{"v":1,"buddy":{buddy},"looks":{looks}}}"#);
+            parse(answer.as_bytes()).unwrap()
+        };
+        let levey = r#"{"name":"Levey","species":"sprout"}"#;
+        let dragon = r#"{"kind":"species","species":"dragon"}"#;
+        assert_eq!(answer(levey, dragon).drawn_text(), "Drawn as the dragon");
+        assert_eq!(
+            answer("null", dragon).drawn_text(),
+            "No Buddy hatched yet, drawn as the dragon"
+        );
+        // A kind of look that only a newer CLI knows costs nothing but the choice.
+        let newer = answer(levey, r#"{"kind":"hat"}"#);
+        assert_eq!(newer.looks, None);
+        assert_eq!(newer.drawn_text(), "Drawn as the sprout");
     }
 
     #[test]

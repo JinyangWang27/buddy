@@ -41,6 +41,9 @@ pub struct Shown {
     pub terminal: Option<String>,
     #[serde(default)]
     pub inferred: bool,
+    /// Whether the terminal came to the front, which it may although the jump failed.
+    #[serde(default)]
+    pub raised: bool,
 }
 
 #[derive(Deserialize)]
@@ -102,6 +105,14 @@ pub fn outcome(answer: &Answer) -> Outcome {
             "Ghostty did not bring its window to the front. The jump needs Hyprland, and the session's tab may be closed."
                 .into(),
         ),
+        ("failed", Some("console")) if shown.raised => Some(
+            "This is its window, but Buddy cannot tell the tab. That happens if the tab has a name of its own, or if the session is in a split without the focus."
+                .into(),
+        ),
+        ("failed", Some("console")) => Some(
+            "Its window did not come to the front. The tab may be closed, or its terminal runs as administrator."
+                .into(),
+        ),
         ("failed", _) => Some("The jump failed".into()),
         ("done", _) if shown.inferred => Some("guessed pane".into()),
         _ => None,
@@ -144,6 +155,28 @@ impl Opener {
         };
     }
 
+    /// Opens the session that the user chose from a list, and never another one if it is gone. Only a `buddy` that
+    /// knows `--id` gives a list.
+    pub fn open_this(
+        &mut self,
+        id: &str,
+        buddy: &Path,
+        env: &[(OsString, OsString)],
+    ) -> io::Result<Outcome> {
+        let mut command = Command::new(buddy);
+        command
+            .args(["open", "--raise", &format!("--id={id}")])
+            .envs(env.iter().cloned());
+        let answer = self.take(&process::run(command, PATIENCE)?)?;
+        Ok(match answer {
+            // It may also wait for something else now, which is another event.
+            Answer::Nothing { .. } => {
+                Outcome::note("That session has gone on. Open the menu again")
+            }
+            answer => outcome(&answer),
+        })
+    }
+
     /// Runs `buddy open` once. A `buddy` that does not know `--raise` is asked again without it, which only means
     /// that the terminal may stay behind.
     pub fn open(&mut self, buddy: &Path, env: &[(OsString, OsString)]) -> io::Result<Answer> {
@@ -158,6 +191,11 @@ impl Opener {
         if is_usage_error(&finished) {
             finished = run(false)?;
         }
+        self.take(&finished)
+    }
+
+    /// Reads the answer and remembers it.
+    fn take(&mut self, finished: &Finished) -> io::Result<Answer> {
         let answer = parse(&finished.stdout).ok_or_else(|| {
             let code = finished
                 .code
@@ -189,13 +227,22 @@ mod tests {
             jump: jump.into(),
             terminal: terminal.map(Into::into),
             inferred: false,
+            raised: false,
         })
     }
 
     #[test]
     fn answers_of_buddy_open_are_read() {
         let opened = r#"{"v":1,"type":"opened","id":"00000000-0000-4000-8000-0000000000e1","lines":["claude · web — waiting for you","web — waiting"],"jump":"done","terminal":"rex","raised":true}"#;
-        assert_eq!(parse(opened.as_bytes()), Some(answer("done", Some("rex"))));
+        let Some(Answer::Opened(shown)) = parse(opened.as_bytes()) else {
+            panic!("{opened}");
+        };
+        assert!(shown.raised);
+        let shown = Shown {
+            raised: false,
+            ..shown
+        };
+        assert_eq!(Answer::Opened(shown), answer("done", Some("rex")));
         let nothing = br#"{"v":1,"type":"nothing","working":2}"#;
         assert_eq!(parse(nothing), Some(Answer::Nothing { working: 2 }));
         assert_eq!(parse(br#"{"v":2,"type":"nothing","working":2}"#), None);
@@ -221,6 +268,15 @@ mod tests {
             note("failed", Some("ghostty"))
                 .unwrap()
                 .contains("Hyprland")
+        );
+        assert!(note("failed", Some("console")).unwrap().contains("closed"));
+        let failed = r#"{"v":1,"type":"waiting","lines":[],"jump":"failed","terminal":"console","raised":true}"#;
+        let only_the_window = outcome(&parse(failed.as_bytes()).unwrap());
+        assert!(
+            only_the_window
+                .note
+                .unwrap()
+                .contains("cannot tell the tab")
         );
         assert_eq!(
             note("elsewhere", None).as_deref(),
@@ -274,6 +330,34 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(calls).unwrap(),
             "open --raise\nopen\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_chosen_session_that_is_gone_opens_no_other() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let buddy = dir.path().join("buddy");
+        let script = r#"#!/bin/sh
+case "$*" in
+"open --raise --id=here") echo '{"v":1,"type":"waiting","id":"here","lines":["web"],"jump":"done","terminal":"rex"}' ;;
+"open --raise --id=gone") echo '{"v":1,"type":"nothing","working":2}' ;;
+*) exit 2 ;;
+esac
+"#;
+        std::fs::write(&buddy, script).unwrap();
+        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut opener = Opener::default();
+        let outcome = opener.open_this("here", &buddy, &[]).unwrap();
+        assert_eq!((outcome.lines, outcome.note), (vec!["web".into()], None));
+        // A click on the pet then moves on from there.
+        let args = opener.args(Instant::now(), true);
+        assert_eq!(args, ["open", "--raise", "--after=here"]);
+        let outcome = opener.open_this("gone", &buddy, &[]).unwrap();
+        assert_eq!(
+            outcome.note.as_deref(),
+            Some("That session has gone on. Open the menu again")
         );
     }
 }

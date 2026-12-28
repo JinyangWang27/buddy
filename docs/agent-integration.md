@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code and Codex, how the jump to a session works, and what the strip and the pet inside Claude Code do. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex and GitHub Copilot CLI, how the jump to a session works, and what the strip and the pet inside Claude Code do. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -83,15 +83,38 @@ With none or several in the folder, or with anything in doubt, no pane is record
 - By the source, a resumed session keeps its ID. A fork gets a new one and is another session.
 - The ChatGPT desktop app reviews and runs the same hooks, so its Codex sessions should appear too, without a pane or with [the wrong one](#the-pane-of-a-codex-session).
 
+## Connect Copilot CLI
+
+```sh
+buddy connect copilot
+```
+
+This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli), the program `copilot` in a terminal, and not for Copilot in an editor. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect copilot` removes the entries. What differs:
+
+- The file is `hooks/buddy.json` in `COPILOT_HOME`, or in `~/.copilot` if that is not set. It is Buddy's own, so nothing of yours is in it.
+- Copilot runs the hooks without asking you to trust them.
+- It does not work on Windows yet.
+
+Restart the sessions that are open. The reference has [what each event means](integration-reference.md#copilot-cli-hook) and [the entries to paste by hand](integration-reference.md#copilot-hooks-by-hand).
+
+### Known limits of Copilot CLI
+
+- **If you refuse a request or interrupt a turn,** the turn ends without a word to the hooks. The Buddy waves until your next prompt or the end of the session.
+- **With several requests open at once, the Buddy stops waving too early:** as soon as the first tool call has ended, although others still wait on the screen. Copilot runs tool calls side by side, so this can happen in an ordinary turn. If one of two subagents in the background waits, the session can even show as finished.
+- In autopilot, each step counts as a turn of its own.
+- A turn that ends with an error of the model fires no `Stop`, so the session looks busy until it goes stale.
+- After an approval, the Buddy waves until the tool has finished. If a subagent asked that another subagent had started, it waves until the first of the two goes on.
+- The tool calls of a subagent count as work of its session. If one works on in the background after the turn, the finished bottle goes away, and comes back when it is done.
+
 ## What is stored
 
 This is the full list. Everything is in the [data directory](architecture.md#data-directory). On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
-**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (`claude` or `codex`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch and a rename add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
+**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (`claude`, `codex` or `copilot`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch and a rename add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
 **Only on this device**
 
-- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory.
+- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started.
 - Which windows have a strip, whether strips are on, and whether the desktop pet is off
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
@@ -118,7 +141,7 @@ A bottle's text is composed from its kind, agent, project and device name. For e
 
 ## Jump to the pane
 
-Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, or in Ghostty on Linux. Otherwise only the text appears. Each needs something:
+Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, in Ghostty on Linux, or in Windows Terminal. Otherwise only the text appears. Each needs something:
 
 | Terminal | What the jump needs |
 | --- | --- |
@@ -126,9 +149,10 @@ Opening a bottle goes to the pane of its session if it runs on this device, in R
 | cmux | Nothing if you jump from a terminal of cmux. From outside, its [Automation mode](#cmux-from-outside). |
 | tmux | `tmux` on the `PATH` of `buddy watch`, or of Claude Code for the mod, or where Homebrew or MacPorts put it, and a terminal attached to the same server. With several attached, tmux chooses one. |
 | Ghostty, on Linux only | Ghostty 1.4 or later, [Hyprland](#ghostty-on-hyprland) and `busctl` of systemd |
+| [Windows Terminal](#windows-terminal), or the plain console window of Windows | Nothing. Windows is [not supported yet](architecture.md#windows). |
 
 - The program inside which the agent runs counts, so a session in tmux inside Rex jumps in tmux. The Rex pane around it does not get the focus.
-- The terminal has five seconds. A jump that fails leaves the text.
+- The terminal has five seconds, and on Windows its window one more to come to the front. A jump that fails leaves the text.
 - After cmux was quit and opened again, its restored tabs have new surface IDs. The jump to a session fails until its next event records the new one.
 - A Ghostty window started from a cmux terminal inherits `CMUX_SURFACE_ID` and also says `ghostty`. Its sessions are recorded with that cmux surface, which is wrong.
 - By its source, `cmux claude-teams` imitates tmux through `TMUX` and `TMUX_PANE` and removes `TERM_PROGRAM`. Such a session is recorded as a tmux pane, and the jump fails.
@@ -152,6 +176,18 @@ The jump selects the tab and the split of the session, and brings their window t
 - A terminal that was started from Ghostty inherits its variables. Buddy looks whether the shell really is a child of Ghostty, so such a session has no pane.
 - A Codex session has a pane only without its shared server, as with `codex --no-daemon`. Buddy does not look for [the one Codex in the folder](#the-pane-of-a-codex-session) here.
 - On macOS, a session in Ghostty has no pane yet.
+
+### Windows Terminal
+
+The jump selects the tab of the session and brings its window to the front, also from the taskbar. A program in a console window of its own, without Windows Terminal, works too.
+
+- **Several tabs may have the same title,** and the title of a tab is all that Windows tells about it. So Buddy puts a mark of characters without a width at the end of the session's title, looks which tab shows it, and takes the mark away again. That takes a moment, and nobody sees it. Buddy never picks a tab because its title looks right.
+- **If the mark shows on no tab, only the window comes to the front,** and the jump counts as failed. That happens if you gave the tab a name of its own, if its profile has `suppressApplicationTitle`, and for a split without the focus.
+- Buddy cannot give the focus to a split. If the session is in the one that has it, the jump works.
+- **A terminal that runs as administrator** can only be reached by a Buddy that does too. Otherwise the jump fails.
+- Windows lets a program bring a window to the front only right after the user has used that program. A click on the desktop pet counts. If Windows says no, the jump fails and the button in the taskbar may blink.
+- Other terminals, such as the one of VS Code or the window of Git Bash, do not say which window shows a session, so it has no pane. The same holds for a session that an editor or another app runs without a terminal. Neither has a session inside WSL, which the side of Windows does not see at all.
+- When the tab is closed, the jump fails.
 
 ### cmux from outside
 
@@ -246,6 +282,38 @@ The single quotes matter. With double quotes, the line is worked out once and ne
 ```
 
 By [its documentation](https://code.claude.com/docs/en/statusline), Claude Code runs the command at events of its own session, and these can stop while that session is idle, which is just when others may wait. So the entry needs `refreshInterval`, in seconds and at least 1. The line stays blank in a folder that is not trusted, after an exit code other than 0 and without output. If you have a status line already, this entry takes its place.
+
+### The limits of Claude Code
+
+Claude Code tells the command of its status line how much of the 5-hour and the weekly limit is used up. `buddy usage --tee` in front of that command notes it, and the menu of the [desktop pet](../desktop/README.md) shows it. [Decision 024](decisions/024-the-limits-of-claude-code.md) explains the design. **Your status line stays as it is**, because everything is passed on, as long as Claude Code finds a `buddy` that has `buddy usage`. Without one, the command behind it gets no input. So take `buddy usage --tee | ` out again before you remove Buddy. With `buddy line` it is:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "buddy usage --tee | buddy line",
+    "refreshInterval": 5
+  }
+}
+```
+
+If you have another one, put `buddy usage --tee | ` in front of its command, as in `buddy usage --tee | ~/.claude/statusline.sh`. A command that is more than one goes into parentheses.
+
+`buddy usage` prints what is known:
+
+```text
+Claude usage: 5 hours 24% · week 41% · 3m ago
+```
+
+- **The end says how old the numbers are.** They come with each answer that Claude Code gets on this device. What you use elsewhere meanwhile, on another device or in the Claude app, shows with the next answer here.
+- A limit that has reset since is left out until the next answer. If nothing is known, `buddy usage` says so, and the menu has no such line.
+- By [its documentation](https://code.claude.com/docs/en/statusline), Claude Code tells the limits only with a Claude subscription, and only after the first answer of a session.
+- Nothing is asked over the network, and no token or file of Claude Code is read. `usage.json` in the [data directory](architecture.md#data-directory) holds the numbers. It does not sync.
+- If the note fails, for example because the data directory cannot be written, the status line still gets everything. The reason is on stderr. The status line waits for the note, which takes a few milliseconds, or longer if the data directory is on a slow disk.
+- With two accounts at the same time, the line shows whichever got an answer last.
+- On Windows, the command is made for Git Bash, which Claude Code uses there if it is installed. Without it, Claude Code takes PowerShell, whose pipe can change letters outside ASCII. That is not tried.
+
+Not tried yet in a real Claude Code.
 
 ### In tmux
 
@@ -395,7 +463,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 
 #### One look for every view
 
-`buddy look` chooses once for every view on this device: `buddy watch`, the strip and the mod. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
+`buddy look` chooses once for every view on this device: `buddy watch`, the strip, the mod and the [desktop pet](../desktop/README.md#change-the-pet), whose menu runs it too. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
 
 | Command | What the views draw |
 | --- | --- |

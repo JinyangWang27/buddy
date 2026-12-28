@@ -5,8 +5,14 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::text;
+
 /// Most bytes of an answer that are read. One answer of `buddy open` or `buddy status` is far less.
 const LARGEST: u64 = 1024 * 1024;
+/// How long a command that changes something may take.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// The exit code for a command or an option that is not known. An older `buddy` answers with it.
+const USAGE: i32 = 2;
 
 /// What a command printed, and its exit code. `None` if it was killed or ended by a signal.
 #[derive(Debug, PartialEq)]
@@ -68,6 +74,23 @@ pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
         stdout: stdout.map(wait_briefly).unwrap_or_default(),
         stderr: stderr.map(wait_briefly).unwrap_or_default(),
     })
+}
+
+/// Runs a command that changes something. It holds if this gives no error. The error says why for the user, and is
+/// `too_old` if this `buddy` does not know the command.
+pub fn carry_out(command: Command, name: &str, too_old: &str) -> Result<(), String> {
+    let finished = run(command, PATIENCE).map_err(|e| format!("{name} did not work: {e}"))?;
+    match finished.code {
+        Some(0) => Ok(()),
+        Some(USAGE) => Err(too_old.into()),
+        _ => {
+            let why = String::from_utf8_lossy(&finished.stderr).replace('\n', " ");
+            let why = text::clean(&why, text::LONGEST_LINE);
+            // `buddy look` begins its errors with its name, and nobody has to read that twice.
+            let why = why.strip_prefix(&format!("{name}: ")).unwrap_or(&why);
+            Err(format!("{name} did not work: {why}"))
+        }
+    }
 }
 
 /// Reads a pipe while the command runs. A full one would stop it.

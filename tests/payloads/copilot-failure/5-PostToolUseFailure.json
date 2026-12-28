@@ -1,0 +1,1 @@
+{"hook_event_name":"PostToolUseFailure","session_id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/home/you/web","tool_use_id":"call_1","tool_name":"Read","tool_input":{"path":"/nowhere"},"error":"Path does not exist"}
