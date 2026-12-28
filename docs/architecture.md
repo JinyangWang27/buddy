@@ -89,10 +89,12 @@ flowchart LR
 | presentation | `beach`, `species` | Draw the scene. Rendering is a pure function of area, time, look or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, look and pose. |
 | presentation | `daylight` | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
 | presentation | `nap` | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
-| presentation | `sprite` | Scale the pictures of a pet of your own to the room it has on the beach. |
+| presentation | `sprite` | Scale the pictures of a pet of your own to the room it has on the beach, or make images of the same size of them. |
+| presentation | `images` | [Images over a view](decisions/030-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
+| infrastructure | `kitty` | The commands of the graphics protocol of kitty, and what its answers mean. |
 | presentation | `claude-mod/` | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
 
-Introduce a trait where substitution or testing needs one. There are three, `Transport` in `transport`, `Terminal` in `strip` and `Change` in `hatch`.
+Introduce a trait where substitution or testing needs one. There are four, `Transport` in `transport`, `Terminal` in `strip`, `Change` in `hatch` and `Protocol` in `images`.
 
 ## Data directory
 
@@ -177,6 +179,10 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 `buddy watch` looks for new events every 250 ms. It reads each file from where it stopped, and from the start if the file shrank or was replaced. It folds all events again only when something changed, for the sessions, the [level](progression.md) and the [journal](domain-model.md#the-journal). It counts the journal again when a new day starts, too.
 
 A new bottle arrives with the next high water, or with a wave of its own if that is more than 4.5 seconds away. Bottles from before the view opened already lie on the sand. At most five are drawn, fewer in narrow panes, and those that [come first](domain-model.md#state) are chosen. A bottle keeps its place in the picture while the others come and go, unless there are more than fit. So the picture does not show the order. In the quiet strip only the Buddy, the lone wave and arriving bottles move.
+
+### A pet of your own
+
+It is an image where the terminal can show one, and drawn in half blocks elsewhere, in the same place and size. [Decision 030](decisions/030-images-in-the-live-view.md) tells how the terminal is asked, what it costs and what lies in front of the pet.
 
 ### Time of day
 
@@ -298,3 +304,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [024 — The limits of Claude Code, from its status line](decisions/024-the-limits-of-claude-code.md)
 - [025 — Downloads of the desktop pet](decisions/025-downloads-of-the-desktop-pet.md)
 - [026 — An npm package that installs Buddy](decisions/026-npm-package.md)
+- [030 — Images in the live view](decisions/030-images-in-the-live-view.md)

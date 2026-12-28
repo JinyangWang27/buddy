@@ -4,7 +4,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use ratatui::{
     buffer::Buffer,
-    layout::Rect,
+    layout::{Position, Rect},
     style::{Color, Style},
     text::Span,
 };
@@ -13,15 +13,17 @@ use crate::clock::TimeOfDay;
 use crate::daylight::{DAYLIGHT, Light, Rgb, contrast, mix};
 use crate::journal::{Journal, PAST, STAGES, Shell};
 use crate::nap;
-use crate::pet::{Mood, NAP_COLOR};
+use crate::pet::{Mood, NAP_COLOR, VISIBLE};
 use crate::species::Look;
-use crate::sprite::Picture;
+use crate::sprite::{Frame, Picture};
 
 /// What is written on the beach is dark or pale, whichever can be read better.
 const DARK: Rgb = [44.0, 62.0, 58.0];
 const PALE: Rgb = [250.0, 253.0, 250.0];
 /// Less contrast than this makes a letter hard to read.
 const LEGIBLE: f32 = 3.0;
+/// Shows two pixels in a cell, the upper one in the color of the text.
+const PIXELS: &str = "▀";
 const MOON: Rgb = [238.0, 238.0, 222.0];
 
 /// Rows the quiet strip takes at the bottom of the pane.
@@ -210,6 +212,18 @@ pub enum Body<'a> {
     Species(&'static Look),
     /// A pet of the user's own, scaled to fit into `room`.
     Own(&'a Picture),
+    /// The same one, but the terminal shows it as an image. The beach leaves it out, and `render` tells its place.
+    Image(&'a Picture),
+}
+
+/// Where the image of a pet goes.
+#[derive(Debug, PartialEq)]
+pub struct Spot {
+    /// All cells it touches.
+    pub cells: Rect,
+    pub frame: Frame,
+    /// Which of them show something that is in front of the pet.
+    pub hidden: Vec<Position>,
 }
 
 #[derive(Clone, Copy)]
@@ -374,7 +388,7 @@ fn write_more(area: Rect, buf: &mut Buffer, more: usize, view: View) {
 }
 
 // shortcut: needs a truecolor terminal, add a 256-color palette when someone lacks one
-pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) {
+pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) -> Option<Spot> {
     let quiet = is_quiet(area);
     let area = drawn(area);
     let (w, h) = pixels(area);
@@ -412,7 +426,7 @@ pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) {
         for col in 0..area.width {
             let (x, y) = (f32::from(col), f32::from(row) * 2.0);
             buf[(area.x + col, area.y + row)]
-                .set_symbol("▀")
+                .set_symbol(PIXELS)
                 .set_fg(color(pixel(x, y, view)))
                 .set_bg(color(pixel(x, y + 1.0, view)));
         }
@@ -426,6 +440,62 @@ pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) {
     }
     write_more(area, buf, scene.boats.more, view);
     write_message(area, buf, &scene.message);
+    match body {
+        Body::Image(picture) => spot(area, buf, picture, view),
+        Body::Species(_) | Body::Own(_) => None,
+    }
+}
+
+/// Finds the place of an image, once everything else is drawn. Bottles, the "z"s and all that is written are in front
+/// of the pet. A cell of the first two has two pixels, so the one beside them gets the color it has without images.
+fn spot(area: Rect, buf: &mut Buffer, picture: &Picture, view: View) -> Option<Spot> {
+    let (left, top) = own_corner(picture, view.w, view.h, view.quiet);
+    let (top, bottom) = (top as usize, top as usize + picture.height);
+    let rows = top / 2..bottom.div_ceil(2);
+    let cells = Rect::new(
+        area.x + left as u16,
+        area.y + rows.start as u16,
+        picture.width as u16,
+        rows.len() as u16,
+    );
+    let view = View {
+        body: Body::Own(picture),
+        ..view
+    };
+    let is_covered = |x: f32, y: f32| {
+        let is_letter = || {
+            let pet = own(x, y, picture, view)
+                .is_some_and(|(_, alpha)| alpha * 255.0 >= f32::from(VISIBLE));
+            pet && letter(x, y, view)
+        };
+        bottle(x, y, view).is_some() || is_letter()
+    };
+    let mut hidden = Vec::new();
+    for cell in cells.positions() {
+        let (x, y) = (f32::from(cell.x - area.x), f32::from(cell.y - area.y) * 2.0);
+        if buf[cell].symbol() != PIXELS {
+            hidden.push(cell);
+        } else if is_covered(x, y) || is_covered(x, y + 1.0) {
+            buf[cell]
+                .set_fg(color(pixel(x, y, view)))
+                .set_bg(color(pixel(x, y + 1.0, view)));
+            hidden.push(cell);
+        }
+    }
+    (!cells.is_empty()).then(|| Spot {
+        cells,
+        frame: Frame {
+            rows: rows.len() * 2,
+            above: top % 2,
+            height: picture.height,
+        },
+        hidden,
+    })
+}
+
+/// The color that a pixel of a pet gets where it is not drawn as part of the beach.
+pub fn tint(c: [u8; 3], is_quiet: bool) -> [u8; 3] {
+    calm(c.map(f32::from), is_quiet).map(|v| v as u8)
 }
 
 /// Writes the level into the right end of the sky, below the row of the message. Neither the Buddy nor a
@@ -533,7 +603,7 @@ fn pixel(x: f32, y: f32, view: View) -> Rgb {
             },
         },
     };
-    let c = if view.quiet { soften(c, 0.08, 0.92) } else { c };
+    let c = calm(c, view.quiet);
     if alpha < 1.0 {
         return mix(behind(), c, alpha);
     }
@@ -543,6 +613,11 @@ fn pixel(x: f32, y: f32, view: View) -> Rgb {
 /// The scenery as it is drawn, calmer in a quiet pane.
 fn backdrop(x: f32, y: f32, view: View) -> Rgb {
     subdue(scenery(x, y, view), view.quiet)
+}
+
+/// Whoever stands on the beach changes less than the beach.
+fn calm(c: Rgb, quiet: bool) -> Rgb {
+    if quiet { soften(c, 0.08, 0.92) } else { c }
 }
 
 fn subdue(c: Rgb, quiet: bool) -> Rgb {
@@ -915,22 +990,25 @@ pub fn portrait(t: f32, look: &'static Look, mood: Mood) -> Vec<Option<[u8; 3]>>
 
 /// The pixel of whoever stands there, and how much it hides of what is behind, from 0 to 1.
 fn buddy(x: f32, y: f32, mut view: View) -> Option<(Rgb, f32)> {
-    if view.mood == Mood::Napping {
-        // A nap in a quiet pane is a still picture.
-        if view.quiet {
-            view.t = 0.0;
-        }
-        if view
-            .nap
-            .is_some_and(|nap| nap.is_drawn(x as i32, y as i32, nap_step(view.t)))
-        {
-            return Some((view.ink, 1.0));
-        }
+    // A nap in a quiet pane is a still picture.
+    if view.mood == Mood::Napping && view.quiet {
+        view.t = 0.0;
+    }
+    if letter(x, y, view) {
+        return Some((view.ink, 1.0));
     }
     match view.body {
         Body::Species(look) => species(x, y, look, view).map(|c| (c, 1.0)),
         Body::Own(picture) => own(x, y, picture, view),
+        Body::Image(picture) => shadow(x, y, picture, view),
     }
+}
+
+/// Whether a "z" of a nap is there.
+fn letter(x: f32, y: f32, view: View) -> bool {
+    let t = if view.quiet { 0.0 } else { view.t };
+    view.nap
+        .is_some_and(|nap| nap.is_drawn(x as i32, y as i32, nap_step(t)))
 }
 
 /// Where the "z"s rise: from the right shoulder of a species, and from the head of a pet of the user's own.
@@ -942,7 +1020,7 @@ fn nap_place(body: Body, w: f32, h: f32, quiet: bool) -> Option<nap::Place> {
             let place = species_nap(buddy as i32, feet(h) as i32, scale as i32);
             Some(place.below(1))
         }
-        Body::Own(picture) => {
+        Body::Own(picture) | Body::Image(picture) => {
             let (left, top) = own_corner(picture, w, h, quiet);
             let end = if w < f32::from(LEVEL_ROOM.0) {
                 w
@@ -994,20 +1072,27 @@ fn own_corner(picture: &Picture, w: f32, h: f32, quiet: bool) -> (f32, f32) {
 
 /// It stands where a species does. In a quiet pane it uses every row instead, without a shadow.
 fn own(x: f32, y: f32, picture: &Picture, view: View) -> Option<(Rgb, f32)> {
-    let View { w, h, quiet, .. } = view;
-    let (width, height) = (picture.width as f32, picture.height as f32);
-    let (left, top) = own_corner(picture, w, h, quiet);
+    let (left, top) = own_corner(picture, view.w, view.h, view.quiet);
     let (px, py) = (x - left, y - top);
-    if !(0.0..width).contains(&px) || py < 0.0 {
+    if !(0.0..picture.width as f32).contains(&px) || py < 0.0 {
         return None;
     }
-    if py >= height {
-        let (scale, _) = stance(w, h);
-        let shadow = !quiet && py < height + scale && (scale..width - scale).contains(&px);
-        return shadow.then_some((view.light.shadow, 1.0));
+    if py >= picture.height as f32 {
+        return shadow(x, y, picture, view);
     }
     let [r, g, b, a] = picture.pixels[py as usize * picture.width + px as usize];
     (a > 0).then(|| ([r, g, b].map(f32::from), f32::from(a) / 255.0))
+}
+
+/// The shadow under a pet of the user's own.
+fn shadow(x: f32, y: f32, picture: &Picture, view: View) -> Option<(Rgb, f32)> {
+    let (scale, _) = stance(view.w, view.h);
+    let (left, top) = own_corner(picture, view.w, view.h, view.quiet);
+    let (width, below) = (picture.width as f32, y - top - picture.height as f32);
+    let is_shadow = !view.quiet
+        && (0.0..scale).contains(&below)
+        && (scale..width - scale).contains(&(x - left));
+    is_shadow.then_some((view.light.shadow, 1.0))
 }
 
 /// The lowest pixel row of a species.
@@ -1778,6 +1863,120 @@ mod tests {
             // Without the pet, the beach is that of a species.
             assert_eq!(hidden[(w - 1, h - 1)], frame(w, h, 0.0)[(w - 1, h - 1)]);
         }
+    }
+
+    #[test]
+    fn an_image_has_the_place_of_the_pet_and_the_beach_is_left_as_it_is() {
+        const PINK: [u8; 4] = [255, 0, 200, 255];
+        for (w, h) in [
+            (80, 8),
+            (40, 10),
+            (79, 24),
+            (80, 24),
+            (81, 25),
+            (120, 47),
+            (200, 60),
+            (12, 6),
+            (1, 1),
+        ] {
+            let area = Rect::new(0, 0, w, h);
+            let picture = block(w, h, PINK);
+            let mut scene = with_level(false);
+            scene.boats = at_sea(vec![0], 3).boats;
+            let blocks = own_frame(&picture, w, h, &scene);
+            let mut beach = Buffer::empty(area);
+            let spot = render(area, &mut beach, 0.0, Body::Image(&picture), &scene).unwrap();
+            let pink = PINK[..3].iter().map(|&v| f32::from(v)).collect::<Vec<_>>();
+            assert!(find(&beach, [pink[0], pink[1], pink[2]]).is_empty());
+            // Exactly the pixels of the pet are others.
+            let shown = find(&blocks, [pink[0], pink[1], pink[2]]);
+            let first = spot.cells.y as usize * 2 + spot.frame.above;
+            let rows = first..first + spot.frame.height;
+            for (cell, (before, after)) in area
+                .positions()
+                .zip(blocks.content.iter().zip(&beach.content))
+            {
+                for (half, before, after) in [(0, before.fg, after.fg), (1, before.bg, after.bg)] {
+                    let y = cell.y * 2 + half;
+                    let is_pet = spot.cells.contains(cell) && rows.contains(&usize::from(y));
+                    assert_eq!(shown.contains(&(cell.x, y)), is_pet, "{w}x{h}: {cell}");
+                    assert!(is_pet || before == after, "{w}x{h}: {cell}");
+                }
+            }
+            assert!(spot.hidden.is_empty(), "{w}x{h}");
+            let below = spot.frame.rows - spot.frame.above - spot.frame.height;
+            assert!(spot.frame.above < 2 && below < 2, "{w}x{h}");
+            assert_eq!(spot.frame.rows, usize::from(spot.cells.height) * 2);
+        }
+        let nothing = Picture {
+            width: 0,
+            height: 0,
+            pixels: Vec::new(),
+        };
+        let mut buf = Buffer::empty(Rect::ZERO);
+        let spot = render(
+            Rect::ZERO,
+            &mut buf,
+            0.0,
+            Body::Image(&nothing),
+            &Scene::default(),
+        );
+        assert_eq!(spot, None);
+    }
+
+    #[test]
+    fn what_is_in_front_of_the_pet_is_left_out_of_its_image() {
+        let hidden = |w, h, scene: &Scene| {
+            let area = Rect::new(0, 0, w, h);
+            let mut buf = Buffer::empty(area);
+            let picture = block(w, h, [9, 9, 9, 255]);
+            let spot = render(area, &mut buf, 0.0, Body::Image(&picture), scene).unwrap();
+            (spot, buf)
+        };
+        // The text takes the first row of a pane in which the pet does, too.
+        let message = Scene {
+            message: vec![
+                "claude · web — finished · 2m ago, and more than fits".into(),
+                "x".repeat(36),
+            ],
+            ..Scene::default()
+        };
+        let (spot, buf) = hidden(40, 10, &message);
+        assert_eq!(spot.cells.y, 0);
+        assert!(spot.hidden.iter().all(|cell| cell.y == 0));
+        let written = |x: &u16| buf[(*x, 0)].symbol() != PIXELS;
+        let expected = (spot.cells.left()..spot.cells.right()).filter(written);
+        assert!(spot.hidden.iter().map(|cell| cell.x).eq(expected));
+        assert!(spot.hidden.len() > 20);
+        // On the full beach it is above the pet.
+        assert_eq!(hidden(80, 24, &message).0.hidden, []);
+        // Without free sand, the bottle lies in front of the pet.
+        let (spot, buf) = hidden(20, 10, &bottles(1, None));
+        let glass = b"GLKN".map(|key| find(&buf, glass(key, true).unwrap()));
+        let glass = glass.concat();
+        assert!(!glass.is_empty());
+        for cell in spot.cells.positions() {
+            let has_glass = glass.iter().any(|&(x, y)| (x, y / 2) == (cell.x, cell.y));
+            assert_eq!(spot.hidden.contains(&cell), has_glass, "{cell}");
+        }
+        // So do the letters of a nap if the pet leaves no room beside it. Everything there looks as without images.
+        let mut covered = 0;
+        for (w, h) in [(24, 10), (20, 10), (16, 8), (42, 24), (80, 24)] {
+            let (spot, buf) = hidden(w, h, &napping_scene());
+            let blocks = own_frame(&block(w, h, [9, 9, 9, 255]), w, h, &napping_scene());
+            let letters = find(&blocks, DARK);
+            assert!(!letters.is_empty());
+            for (x, y) in letters {
+                let cell = Position::new(x, y / 2);
+                let is_beside = !spot.cells.contains(cell);
+                assert!(is_beside || spot.hidden.contains(&cell), "{w}x{h}: {cell}");
+            }
+            covered += spot.hidden.len();
+            for cell in spot.hidden {
+                assert_eq!(buf[cell], blocks[cell], "{w}x{h}: {cell}");
+            }
+        }
+        assert!(covered > 0);
     }
 
     const HULL: Rgb = [120.0, 72.0, 52.0];

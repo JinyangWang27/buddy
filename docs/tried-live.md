@@ -102,6 +102,17 @@ New in 0.2.0.
 
 [`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
 
+## A pet of your own in `buddy watch`
+
+As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28 on Linux with X11, on a virtual screen without a graphics card, with a pet drawn for the test and made-up events.
+
+| Terminal | State |
+| --- | --- |
+| Ghostty 1.3.0 and kitty 0.48.2 | Works. The pet was sharp on the full beach and in a quiet pane, waved for a session that waited, and stood under the text of a bottle. A new size of the window and of the font moved it to its new place. While the size changed, it was in blocks. After `q` the shell was as before, without an image. In kitty also a nap, whose "z" stood beside the head, and a bottle in front of the pet in a pane of 21 columns. |
+| Konsole of Ubuntu 26.10 | The pet was sharp on the full beach, and gone after `q`. No more was tried. |
+| tmux 3.4 | Blocks, and the title of the pane stayed. When Buddy was made to ask there, the question became the title. |
+| Not tried | Any terminal on macOS or on a real screen, Rex, cmux, iTerm2, a connection over SSH, and a pet that somebody painted |
+
 ## The pet on the desktop
 
 Built from the repository. Nobody has tried [the downloads](../desktop/README.md#install) of a release or `npx buddy-pet` yet. All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
