@@ -114,7 +114,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 **Only on this device**
 
-- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started. In [other terminals on a Mac](#other-terminals-on-a-mac), it is the bundle ID and the name of the app.
+- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started. In [Terminal and iTerm2](#terminal-and-iterm2), it is that too, and the device of the tab or the ID that iTerm2 gave the session. In [other terminals on a Mac](#other-terminals-on-a-mac), it is the bundle ID and the name of the app.
 - Which windows have a strip, whether strips are on, and whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
@@ -144,13 +144,15 @@ A bottle's text is composed from its kind, agent, project and device name. For e
 
 ## Jump to the pane
 
-Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, in Ghostty on Linux, or in Windows Terminal. Otherwise only the text appears, and on a Mac a click on the desktop pet still [brings the app to the front](#other-terminals-on-a-mac). Each needs something:
+Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, in Terminal or iTerm2 on macOS, in Ghostty on Linux, or in Windows Terminal. Otherwise only the text appears, and on a Mac a click on the desktop pet still [brings the app to the front](#other-terminals-on-a-mac). Each needs something:
 
 | Terminal | What the jump needs |
 | --- | --- |
 | Rex | Remote Control in the app's settings, which is off by default. Without it, the pane gets the focus in its session, but the app may keep showing another session. It also needs exactly one connected app, or `REX_CLIENT` to name one. |
 | cmux | Nothing if you jump from a terminal of cmux. From outside, its [Automation mode](#cmux-from-outside). |
 | tmux | `tmux` on the `PATH` of `buddy watch`, or of Claude Code for the mod, or where Homebrew or MacPorts put it, and a terminal attached to the same server. With several attached, tmux chooses one. |
+| [iTerm2](#terminal-and-iterm2) | iTerm2 3.5 or later |
+| [Terminal](#terminal-and-iterm2) of macOS | Your permission, which macOS asks for once. None if you jump from a tab of Terminal. |
 | Ghostty, on Linux only | Ghostty 1.4 or later, [Hyprland](#ghostty-on-hyprland) and `busctl` of systemd |
 | [Windows Terminal](#windows-terminal), or the plain console window of Windows | Nothing. Windows is [not supported yet](architecture.md#windows). |
 
@@ -163,6 +165,19 @@ Opening a bottle goes to the pane of its session if it runs on this device, in R
 - tmux sets `TERM_PROGRAM` since version 3.2. An older one passes on the value of the terminal its server was started from. The pane of that Rex or cmux is then recorded instead of the tmux pane, or none in other terminals.
 - Pane IDs of a tmux server start again when it restarts. Until its next event, an old session may then lead to the wrong pane.
 - The hook notes the pane with each event, and it [never syncs](#what-is-stored). The reference has [the variables it reads and the commands it runs](integration-reference.md#the-jump).
+
+### Terminal and iTerm2
+
+The jump selects the tab of the session, in iTerm2 also its split, and brings its window to the front, also a minimized one.
+
+- **Terminal needs a permission.** Only AppleScript can select a tab there, and macOS lets no app send that to another one without asking you. At the first jump it asks whether the app you jump from may control Terminal: Buddy for the desktop pet, otherwise the terminal in which `buddy watch` or Claude Code runs. The jump waits five seconds at most, but the question stays. Jump again after you have allowed it. The answer can be changed in System Settings > Privacy & Security > Automation. **The permission is for all of Terminal.** An app that has it could also run commands there. Buddy reads the devices of the tabs, brings back a minimized window, selects the tab and brings Terminal to the front, and [no more](integration-reference.md#the-jump).
+- **iTerm2 needs none.** It has [a link that shows a session](https://iterm2.com/documentation-url-scheme.html), since version 3.5. An older one would open a new window for that link, so there Buddy only [brings the app to the front](#other-terminals-on-a-mac).
+- **If the tab cannot be selected,** because it is closed or you have not allowed it, a click on the desktop pet still brings the app to the front, and the pet says that it is not the tab.
+- **A closed tab never leads to another one.** Terminal gives the device of a closed tab to a new one, so Buddy also compares when the first process in the tab was started.
+- The tab is found when the session records an event. After an update of Buddy, that is the next event.
+- A session in tmux inside of them [jumps in tmux](#jump-to-the-pane), and not to the tab around it. In `screen`, it is the tab in which it was started, as long as it was never detached.
+- After iTerm2 was quit or updated while its sessions went on, no app is above them any more. From the next event on, such a session has no pane.
+- For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy does not look for [the one Codex in the folder](#the-pane-of-a-codex-session) here.
 
 ### Ghostty on Hyprland
 
@@ -194,7 +209,7 @@ The jump selects the tab of the session and brings its window to the front, also
 
 ### Other terminals on a Mac
 
-In a terminal that is not in the table, such as Terminal, iTerm2 or the one of VS Code, Buddy cannot pick the tab. But it knows the app, so a click on the [desktop pet](../desktop/README.md) brings that to the front. The pet then says which app that is, and that you have to look for the session yourself. The line above names its agent and its folder.
+In a terminal that is not in the table, such as Wave or the one of VS Code, Buddy cannot pick the tab. But it knows the app, so a click on the [desktop pet](../desktop/README.md) brings that to the front. The pet then says which app that is, and that you have to look for the session yourself. The line above names its agent and its folder.
 
 - **There is no list of terminals.** The hook looks which app the session runs in: the first one with a place in the Dock among the processes above it. So a new terminal works at once, and a session that an editor or another app runs without a terminal leads to that app. It was [tried in Terminal and iTerm2](tried-live.md#the-jump).
 - **If no app is found, nothing comes to the front,** rather than a wrong one. That is so over SSH, and in `screen` once it was detached, because its server has then left the terminal it was started from. The same should hold for Zellij, and for a tab that iTerm2 took over from before it was restarted.

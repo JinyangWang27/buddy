@@ -1,4 +1,5 @@
-//! The app on a Mac that a session runs in, for a terminal whose panes Buddy cannot find.
+//! The app on a Mac that a session runs in, for a terminal whose panes no variable names. In Terminal and iTerm2, also the
+//! tab.
 //!
 //! It is the first app on the way up from the hook through its parents. The variable `__CFBundleIdentifier` would name
 //! an app without a look at the processes, but not always the right one: a terminal that was started from a shell in
@@ -6,12 +7,15 @@
 
 #[cfg(target_os = "macos")]
 use std::{
+    env,
     process::Command,
     sync::atomic::AtomicBool,
     time::{Duration, Instant},
 };
 
 use crate::pane::Pane;
+#[cfg(target_os = "macos")]
+use crate::tab;
 
 /// How long the look at the processes and the apps may take together. On virtual Macs it took 0.1 to 0.4
 /// seconds. The agent waits for its hook, and without an answer the session has no app until its next event.
@@ -32,20 +36,25 @@ pub fn own() -> Option<Pane> {
         let output = crate::pane::run(command, deadline, &AtomicBool::new(false))?;
         Some(String::from_utf8_lossy(&output).into_owned())
     };
-    let mut ps = Command::new("ps");
-    ps.args(["-A", "-o", "pid=", "-o", "ppid="]);
+    let mut ps = tab::processes();
+    ps.arg("-A");
     let table = run(ps)?;
-    first_app(way_up(&table, parent), |pid| {
+    let way = way_up(&table, parent);
+    let (at, app) = first_app(&way, |pid| {
         // It could take several questions at once, but then repeats an app for each process that is none.
         let mut ask = Command::new("/usr/bin/lsappinfo");
         ask.args(["info", "-only", "bundleid,name,applicationtype"]);
         ask.arg(format!("#{pid}"));
         run(ask)
-    })
-    .filter(Pane::is_valid)
+    })?;
+    let Pane::App { id, .. } = &app else {
+        return None;
+    };
+    let tab = tab::of(id, &way[..at], &table, |name| env::var(name).ok());
+    tab.or(Some(app)).filter(Pane::is_valid)
 }
 
-/// This process and all above it, the nearest first, from lines of a process ID and that of its parent.
+/// This process and all above it, the nearest first, from lines that begin with a process ID and that of its parent.
 fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
     let parent_of = |wanted: i32| {
         table.lines().find_map(|line| {
@@ -65,11 +74,11 @@ fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
 
 /// The first app on the way that has a place in the Dock. `None` also if an answer is missing, if that app has no ID, or
 /// if another one comes before it that may be the terminal itself, hidden from the Dock. One further up would only be
-/// where that was started from.
-fn first_app(way: Vec<i32>, mut ask: impl FnMut(i32) -> Option<String>) -> Option<Pane> {
+/// where that was started from. With it comes where on the way it is.
+fn first_app(way: &[i32], mut ask: impl FnMut(i32) -> Option<String>) -> Option<(usize, Pane)> {
     let mut hidden = Vec::new();
-    for pid in way {
-        let answer = ask(pid)?;
+    for (at, pid) in way.iter().enumerate() {
+        let answer = ask(*pid)?;
         // One line for each, such as `"LSDisplayName"="Wave"`, or `[ NULL ]` for a value that is missing. Nothing at all
         // about a process that is no app.
         let value = |key: &str| {
@@ -86,10 +95,11 @@ fn first_app(way: Vec<i32>, mut ask: impl FnMut(i32) -> Option<String>) -> Optio
                     let rest = other.strip_prefix(&id);
                     rest.is_some_and(|rest| rest.starts_with('.'))
                 };
-                return hidden.iter().all(helps).then_some(Pane::App {
-                    name: value("\"LSDisplayName\"")?,
-                    id,
-                });
+                if !hidden.iter().all(helps) {
+                    return None;
+                }
+                let name = value("\"LSDisplayName\"")?;
+                return Some((at, Pane::App { id, name }));
             }
             Some("UIElement") => hidden.push(id?),
             // `BackgroundOnly`, which never has a window, or no app at all.
@@ -123,8 +133,9 @@ mod tests {
     fn the_nearest_app_with_a_place_in_the_dock_counts() {
         let other = APP.replace("Wave", "Other");
         let find = |answers: &[&str]| {
-            let way = (0..answers.len() as i32).collect();
-            let app = first_app(way, |pid| Some(answers[pid as usize].into()))?;
+            let way: Vec<i32> = (0..answers.len() as i32).collect();
+            let (at, app) = first_app(&way, |pid| Some(answers[pid as usize].into()))?;
+            assert!(answers[at].contains("Foreground"));
             let Pane::App { id, name } = app else {
                 panic!("{app:?}")
             };
@@ -154,6 +165,6 @@ mod tests {
         assert_eq!(find(&[&nameless, APP]), None);
         assert_eq!(find(&["\"ApplicationType\"=\"Foreground\"", APP]), None);
         // No answer is not the same as an answer that says nothing.
-        assert_eq!(first_app(vec![5], |_| None), None);
+        assert_eq!(first_app(&[5], |_| None), None);
     }
 }

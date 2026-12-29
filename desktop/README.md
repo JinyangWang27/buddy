@@ -223,7 +223,9 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 - **Rex** needs Remote Control in its settings. Without it, the pet says so after a click.
 - **cmux** refuses programs from outside its terminals unless you turn on its Automation mode, in Settings > Automation in cmux. That allows every program of your macOS user to control cmux, so it is your choice. Buddy never changes it. Without it, the pet shows the text of the bottle and brings cmux to the front as it is.
 - **tmux** switches its client, but the terminal around it is not known and is not brought to the front. The pet adds `/opt/homebrew/bin` and `/usr/local/bin` to the `PATH` of its processes, so a tmux from Homebrew is found.
-- **Any other terminal on a Mac**, such as Terminal or iTerm2, comes to the front as it is. Buddy cannot pick the tab there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
+- **Terminal** needs [your permission](../docs/agent-integration.md#terminal-and-iterm2). At the first click, macOS asks whether Buddy may control Terminal. The question stays, but the click waits for five seconds at most. So click again after you have allowed it. Without the permission, Terminal comes to the front as it is, and the pet says so.
+- **iTerm2** needs version 3.5 or later and no permission.
+- **Any other terminal on a Mac**, such as Wave or the one of VS Code, comes to the front as it is. Buddy cannot pick the tab there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
 
 ## On Windows
 
@@ -274,7 +276,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 12. The XP that rises after a click on the pet and after `Open all finished`: whether it moves smoothly, and in the picture of your own pet too. `Open all finished`, `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
-14. A session in Wave, iTerm2 or Terminal, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows.
+14. A session in Wave, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows. The same in iTerm2 and Terminal with several tabs, where the tab of the session has to come, and in Terminal once without the permission.
 15. How much the pet takes with every session idle, and while it moves.
 
 ## To try on Linux

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Tauri adds this to the Info.plist of the app. macOS shows it when it asks for the permission. -->
+	<key>NSAppleEventsUsageDescription</key>
+	<string>After a click on the pet, Buddy selects the tab of the session that waits for you. It does nothing else in this app.</string>
+</dict>
+</plist>

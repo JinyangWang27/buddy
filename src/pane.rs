@@ -18,6 +18,7 @@ use crate::cmux::Cmux;
 use crate::names::is_id;
 use crate::program::find_among;
 use crate::rex::Rex;
+use crate::tab;
 
 /// How long a terminal's commands may take together before they are given up.
 pub const PATIENCE: Duration = Duration::from_secs(5);
@@ -76,6 +77,23 @@ pub enum Pane {
         process: u32,
         /// When that one was started, or another process may have its number.
         born: u64,
+    },
+    /// A tab of Terminal, only on macOS.
+    AppleTerminal {
+        /// Its device, such as `/dev/ttys001`.
+        device: String,
+        /// The highest process in the tab, usually `login`.
+        process: i32,
+        /// When that one was started, because a new tab can get the device of one that was closed.
+        born: String,
+    },
+    /// A session of iTerm2, which is a tab or a split of one. Only on macOS.
+    Iterm2 {
+        /// What iTerm2 calls it.
+        place: String,
+        /// As for Terminal. iTerm2 does not say when a session is gone.
+        process: i32,
+        born: String,
     },
     /// Only the app, for a terminal that Buddy knows nothing else about. Only on macOS.
     App {
@@ -191,7 +209,12 @@ impl Pane {
                 (WORKSPACE, Some(workspace.filter(|id| is_id(id))?)),
             ]
             .to_vec(),
-            Self::Tmux { .. } | Self::Ghostty { .. } | Self::Console { .. } | Self::App { .. } => {
+            Self::Tmux { .. }
+            | Self::Ghostty { .. }
+            | Self::Console { .. }
+            | Self::AppleTerminal { .. }
+            | Self::Iterm2 { .. }
+            | Self::App { .. } => {
                 return None;
             }
         };
@@ -243,6 +266,16 @@ impl Pane {
                     && *shell > 1
             }
             Self::Console { process, born } => *process != 0 && *born != 0,
+            Self::AppleTerminal {
+                device,
+                process,
+                born,
+            } => tab::is_device(device) && *process > 1 && tab::is_start(born),
+            Self::Iterm2 {
+                place,
+                process,
+                born,
+            } => tab::is_place(place) && *process > 1 && tab::is_start(born),
             Self::App { id, name } => {
                 let is_of_an_id = |b: u8| b.is_ascii_alphanumeric() || b"-_.".contains(&b);
                 id.len() <= LONGEST
@@ -261,6 +294,8 @@ impl Pane {
             Self::Cmux { .. } => "cmux",
             Self::Ghostty { .. } => "ghostty",
             Self::Console { .. } => "console",
+            Self::AppleTerminal { .. } => "apple_terminal",
+            Self::Iterm2 { .. } => "iterm2",
             Self::App { .. } => "app",
         }
     }
@@ -287,6 +322,13 @@ impl Pane {
             Self::Console { process, born } => crate::console::focus(*process, *born, cancelled)?,
             #[cfg(not(windows))]
             Self::Console { .. } => return None,
+            #[cfg(target_os = "macos")]
+            Self::AppleTerminal { .. } | Self::Iterm2 { .. } => {
+                let deadline = Instant::now() + PATIENCE;
+                tab::focus(self, |command| run(command, deadline, cancelled))?;
+            }
+            #[cfg(not(target_os = "macos"))]
+            Self::AppleTerminal { .. } | Self::Iterm2 { .. } => return None,
             // Nothing in it can be chosen. `raise` brings the app itself to the front.
             Self::App { .. } => return None,
         }

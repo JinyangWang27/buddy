@@ -581,12 +581,15 @@ fn an_unknown_terminal_or_a_malformed_pane_records_no_pane() {
         assert_eq!(stop_in(terminal, home.path()), "");
         assert_eq!(kinds(&home), ["finished"]);
         // On Windows, the hook finds the console that this test was started in, if it has a window. On macOS, it
-        // finds the app.
+        // finds the app, and in Terminal and iTerm2 the tab.
         let panes = fs::read(home.path().join("panes.json")).unwrap_or(b"[]".into());
         let panes: Vec<Value> = serde_json::from_slice(&panes).unwrap();
         let is_real = |pane: &Value| {
             (cfg!(windows) && pane["terminal"] == "console")
-                || (cfg!(target_os = "macos") && pane["terminal"] == "app")
+                || (cfg!(target_os = "macos")
+                    && ["app", "apple_terminal", "iterm2"]
+                        .map(Value::from)
+                        .contains(&pane["terminal"]))
         };
         assert!(panes.iter().all(is_real), "{panes:?}");
     }

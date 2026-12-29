@@ -5,9 +5,11 @@
 //! permission. It brings forward only an app that it has just seen running.
 
 use std::path::Path;
+use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use crate::pane::Pane;
+use crate::tab;
 
 /// The bundle ID of the app that shows a pane. tmux runs inside another terminal, which Buddy does not know, so it
 /// has none.
@@ -35,6 +37,8 @@ pub fn app(pane: &Pane) -> Option<&str> {
         // Windows knows windows and no such IDs.
         Pane::Console { .. } => None,
         Pane::Tmux { .. } => None,
+        Pane::AppleTerminal { .. } => Some(tab::TERMINAL),
+        Pane::Iterm2 { .. } => Some(tab::ITERM2),
         Pane::App { id, .. } => Some(id),
     }
 }
@@ -50,7 +54,6 @@ fn has_a_user_id(name: &str) -> bool {
 /// Brings the app of the pane to the front, if it has one and it runs. Whether that worked.
 #[cfg(target_os = "macos")]
 pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
-    use std::process::Command;
     use std::time::Instant;
 
     use crate::pane::{PATIENCE, run};
@@ -61,9 +64,7 @@ pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
     let deadline = Instant::now() + PATIENCE;
     // `open` would start an app that does not run, which Buddy must not do. If the app quits between the two commands,
     // it would start again, which is a rare race that is accepted.
-    let mut find = Command::new("/usr/bin/lsappinfo");
-    find.args(["find", &format!("bundleid={app}")]);
-    let is_running = run(find, deadline, cancelled).is_some_and(|found| names_an_app(&found));
+    let is_running = run(find(app), deadline, cancelled).is_some_and(|found| names_an_app(&found));
     if !is_running {
         return false;
     }
@@ -88,10 +89,18 @@ pub fn raise(_pane: &Pane, _cancelled: &AtomicBool) -> bool {
     false
 }
 
+/// Looks for a running app with this bundle ID.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn find(app: &str) -> Command {
+    let mut find = Command::new("/usr/bin/lsappinfo");
+    find.args(["find", &format!("bundleid={app}")]);
+    find
+}
+
 /// Whether `lsappinfo find` found a running app. It prints one ID per app, such as `ASN:0x0-0x1d01d-"Rex":`,
 /// and nothing without one.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn names_an_app(found: &[u8]) -> bool {
+pub fn names_an_app(found: &[u8]) -> bool {
     String::from_utf8_lossy(found)
         .split_whitespace()
         .any(|word| word.starts_with("ASN:"))

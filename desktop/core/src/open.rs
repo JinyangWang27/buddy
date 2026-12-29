@@ -157,6 +157,17 @@ pub fn outcome(answer: &Answer) -> Outcome {
             "Its window did not come to the front. The tab may be closed, or its terminal runs as administrator."
                 .into(),
         ),
+        ("failed", Some("apple_terminal")) if shown.raised => Some(
+            "Terminal is in front now, but not the tab. macOS may not let Buddy choose it: allow Terminal for Buddy in System Settings > Privacy & Security > Automation, and click again. Or the tab is closed."
+                .into(),
+        ),
+        ("failed", Some("iterm2")) if shown.raised => {
+            Some("iTerm2 is in front now, but this session is not open there any more.".into())
+        }
+        ("failed", Some(terminal @ ("apple_terminal" | "iterm2"))) => {
+            let app = if terminal == "iterm2" { "iTerm2" } else { "Terminal" };
+            Some(format!("It ran in {app}, which did not come to the front. Is it still open?"))
+        }
         ("failed", _) => Some("The jump failed".into()),
         ("done", _) if shown.inferred => Some("guessed pane".into()),
         _ => None,
@@ -343,6 +354,25 @@ mod tests {
                 .note
                 .unwrap()
                 .contains("cannot tell the tab")
+        );
+        // The app came to the front without the tab.
+        let only_the_app = |terminal| {
+            let answer = format!(
+                r#"{{"v":1,"type":"waiting","lines":[],"jump":"failed","terminal":"{terminal}","raised":true}}"#
+            );
+            outcome(&parse(answer.as_bytes()).unwrap()).note.unwrap()
+        };
+        assert!(only_the_app("apple_terminal").contains("Privacy & Security > Automation"));
+        assert!(only_the_app("iterm2").starts_with("iTerm2 is in front now, but"));
+        assert!(
+            note("failed", Some("apple_terminal"))
+                .unwrap()
+                .starts_with("It ran in Terminal,")
+        );
+        assert!(
+            note("failed", Some("iterm2"))
+                .unwrap()
+                .starts_with("It ran in iTerm2,")
         );
         assert_eq!(
             note("elsewhere", None).as_deref(),

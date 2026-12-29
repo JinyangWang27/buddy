@@ -52,6 +52,8 @@ mod stdio;
 mod store;
 mod strip;
 mod sync;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod tab;
 mod test_failures;
 mod transport;
 mod usage;

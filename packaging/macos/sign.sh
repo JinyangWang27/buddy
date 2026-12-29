@@ -67,7 +67,9 @@ echo "== The signature"
 tar -xzf "$1" -C "$work"
 app=$work/$name/Buddy.app
 [ -d "$app" ] || fail "$1 holds no Buddy.app"
-codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$identity" "$app"
+# A new signature has no entitlements but those it is given.
+codesign --force --options runtime --entitlements "$packaging/../desktop/src-tauri/Entitlements.plist" --timestamp \
+    --keychain "$keychain" --sign "$identity" "$app"
 codesign --verify --strict --verbose=2 "$app"
 
 echo "== Apple's answer"
