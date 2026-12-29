@@ -140,13 +140,14 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 
 | Action | What happens |
 | --- | --- |
-| A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. No sound and no notification. |
+| A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. |
+| It has waited for five minutes | [One notification](#reminders), if nobody has opened its bottle |
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
 | Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), the size, [show on this device](#on-and-off), open at login, the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, the settings, restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch, and the XP of a click shows without rising. The pet still waves.
 
@@ -155,6 +156,19 @@ Wherever nothing is drawn, the mouse goes through to the window behind.
 Near an edge of the screen, the bubble and the line of text go to the side where there is room, and the pet stays where it is.
 
 If `buddy frames` ends, or sends something the app cannot read, the pet turns gray, says why when you point at it, and the app starts it again after a second, then after twice as long each time, up to a minute. A pet that holds still is not a fault: the stream writes only what changes.
+
+## Reminders
+
+If a session of this device has waited for five minutes and nobody has opened its bottle, the pet shows one notification of the system, with the text of the bottle. A click on it goes to that session, as from [the menu](#go-to-a-session). `Remind me` in the menu changes the time to 2 or 15 minutes, or to never. [Decision 032](../docs/decisions/032-reminding-of-a-session-that-waits.md) says why it is so.
+
+- **Once for each wait.** A session that goes on and asks again is a new one. A session that has finished is never told.
+- **Only sessions of this device**, so that several devices that [sync](../docs/sync.md) do not all tell the same one. A session on a device without the pet is not told.
+- **Not what has waited that long already** when you start the pet or choose another time.
+- **While the pet is hidden or off, it is quiet.** Once it is back, it tells what still waits.
+- **It can be wrong after an approval.** A session counts as waiting [until its tool has finished](../docs/agent-integration.md#known-limits-of-codex). So a build that you approved and that takes more than five minutes brings one too.
+- **macOS asks once** whether Buddy may show notifications, when the pet first starts. If you said no, allow them in System Settings, under Notifications. There you can also turn off the sound. After `cargo run`, there are none.
+- On Linux, a service for notifications has to run, such as mako or dunst. **On Windows, there are none yet**, and the menu has no `Remind me`.
+- With a `buddy` that is older than this, there are none.
 
 ## Go to a session
 
@@ -215,6 +229,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `size` | `small`, `medium` or `large`: 64, 96 or 128 points high |
+| `remind_after` | The minutes until a [reminder](#reminders), 5 if it is left out. Any whole number works, and `0` means never. |
 
 ## The jump from the desktop
 
@@ -231,6 +246,7 @@ The pet is the same, and what is said above holds, with these differences:
 
 - **Its menu is in the notification area** of the taskbar, maybe behind the arrow there, and a right click on the pet opens it too. The pet has no button in the taskbar.
 - `buddy` is looked for on the `PATH` and in `%USERPROFILE%\.cargo\bin` and `%USERPROFILE%\.local\bin`. The settings are in `%APPDATA%\com.github.jinyangwang27.buddy.desktop\`.
+- **There are no [reminders](#reminders)** yet.
 - **`Read BUDDY_HOME from your shell` is not in the menu**, since an app gets the same variables of the user as a terminal. Set `buddy_home` in the settings if only a profile of PowerShell or Git Bash sets `BUDDY_HOME`.
 - **A click jumps to the tab of the session** in [Windows Terminal](../docs/agent-integration.md#windows-terminal), or to its console window. If Buddy cannot tell the tab, its window comes to the front and the bubble says so. A session in another terminal, such as that of VS Code, has no pane.
 - **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.
@@ -276,6 +292,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
 14. A session in Wave, iTerm2 or Terminal, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows.
 15. How much the pet takes with every session idle, and while it moves.
+16. A [reminder](#reminders), with the app built as above and not with `cargo run`. macOS asks at the first start. Choose `Remind me`, `After 2 minutes`, let an agent ask for a permission and do nothing: after two minutes, one notification comes, and no second one. A click on it goes to the session. Also once with a click on the pet right before, so that Buddy is the active app, and with another app in full screen. After "Don't Allow", choosing a time makes the pet say so.
 
 ## To try on Linux
 
@@ -286,6 +303,7 @@ In Hyprland on a real computer. So far, the pet [showed there](../docs/tried-liv
 3. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.
 4. Whether your bar shows the icon, and whether its menu works there.
 5. Suspend and resume, and closing the lid with a second monitor.
+6. A [reminder](#reminders) with your notification service: whether it shows, and a click on it.
 
 Results go into [Tried live](../docs/tried-live.md).
 

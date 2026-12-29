@@ -482,7 +482,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 
 The first `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
 
-Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
+Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 

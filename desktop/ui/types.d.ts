@@ -2,6 +2,8 @@
 
 export interface Bottle {
   urgent: boolean;
+  id: string | null;
+  here: boolean;
   at: number;
   lines: string[];
 }

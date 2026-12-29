@@ -16,6 +16,7 @@ use buddy_desktop_core::look::Look;
 use buddy_desktop_core::menu::{self, Asked, Choice, Contents, Facts};
 use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
+use buddy_desktop_core::remind::{After, Reminders};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
@@ -82,6 +83,7 @@ pub struct Inner {
     pub ignoring: Option<bool>,
     /// Hidden for a while from the menu.
     pub hiding: Option<Hiding>,
+    pub reminders: Reminders,
     /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
     pub switch: Switch,
     /// The user opened the app, and is told if the pet is off once a stream says so.
@@ -130,6 +132,7 @@ impl Shared {
                 hovering: false,
                 ignoring: None,
                 hiding: None,
+                reminders: Reminders::default(),
                 switch: Switch::default(),
                 asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
                 is_asking: false,
@@ -304,6 +307,7 @@ fn publish_now(app: &AppHandle) {
             stream: &inner.stream,
             status: &inner.status,
             hiding: inner.hiding.as_ref(),
+            remind_after: inner.settings.remind_after,
         };
         let (name, contents) = (menu::known_name(&facts), menu::contents(&facts));
         let is_new_name = name.is_some() && name != inner.shown_name;
@@ -426,14 +430,25 @@ pub fn click(app: &AppHandle) {
 /// Does what the user chose in the menu.
 pub fn choose(app: &AppHandle, choice: Choice) {
     match choice {
-        Choice::Session(id) => jump_by_choice(app, move |opener, buddy, env| {
-            opener.open_this(&id, buddy, env)
-        }),
+        Choice::Session(id) => go_to(app, id),
         Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
         Choice::Look(look) => change_look(app, look),
         Choice::Hide(minutes) => hide(app, Some(minutes)),
         Choice::Show => opened(app),
+        Choice::Remind(minutes) => {
+            change_settings(app, |settings| settings.remind_after = After(minutes));
+            if minutes > 0 {
+                platform::ask_to_notify(app, true);
+            }
+        }
     }
+}
+
+/// Goes to the session with this event, as after a click on a notification.
+pub fn go_to(app: &AppHandle, id: String) {
+    jump_by_choice(app, move |opener, buddy, env| {
+        opener.open_this(&id, buddy, env)
+    });
 }
 
 /// Like `jump`, and says so if the last one still runs. A choice in the menu is never one click too many.
@@ -660,6 +675,33 @@ pub fn end_hiding(app: &AppHandle) {
     }
 }
 
+/// Shows a notification once a session of this device has waited for long and nobody opened its bottle. The supervisor
+/// asks, several times a second.
+pub fn remind(app: &AppHandle) {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let now = now.map_or(0, |now| now.as_millis() as u64);
+    let notice = {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        let inner = &mut *inner;
+        // What a stream that ended has said about the sessions counts no more.
+        let Some(state) = inner
+            .stream
+            .state
+            .as_ref()
+            .filter(|_| inner.stream.is_live())
+        else {
+            return;
+        };
+        let is_quiet = inner.hiding.is_some() || !inner.switch.is_on();
+        let after = inner.settings.remind_after;
+        inner.reminders.due(state, after, now, is_quiet)
+    };
+    if let Some(notice) = notice {
+        on_main(app, move |app| platform::notify(app, &notice));
+    }
+}
+
 /// Changes the settings, in the file too if it can be read, and lets the views follow.
 pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
     let shared = app.state::<Arc<Shared>>();
@@ -729,6 +771,9 @@ pub fn run() {
             ));
             app.manage(Arc::clone(&shared));
             tray::build(app.handle())?;
+            if shared.lock().settings.remind_after.0 > 0 {
+                platform::ask_to_notify(app.handle(), false);
+            }
             desk::settle(app.handle());
             supervisor::start(app.handle().clone(), shared);
             if !hears_mouse {

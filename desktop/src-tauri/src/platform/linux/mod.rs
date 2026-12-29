@@ -4,6 +4,7 @@
 //! Elsewhere, as in GNOME and on X11, the app says so and ends.
 
 mod layer;
+mod notice;
 mod shell;
 
 use std::env;
@@ -13,6 +14,7 @@ use gtk::prelude::*;
 use tauri::{App, WebviewWindow};
 
 pub use layer::{follow_view, on_window_event, settle};
+pub use notice::{ask_to_notify, notify};
 
 /// Each bar shrinks it to a size of its own. This is enough for one of 32 at twice the scale.
 pub const ICON: Size = Size { side: 64, room: 64 };

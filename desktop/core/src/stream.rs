@@ -98,6 +98,10 @@ impl Image {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Bottle {
     pub urgent: bool,
+    /// For `buddy open --id`. `None` if the CLI gave none.
+    pub id: Option<String>,
+    /// Whether its session runs on this device. `false` also with a CLI that does not tell it yet.
+    pub here: bool,
     pub at: u64,
     /// From complete to shortest, each at most `text::LONGEST_LINE` characters.
     pub lines: Vec<String>,
@@ -338,6 +342,8 @@ fn state(fields: &Fields) -> Result<State, Fault> {
                 .ok_or_else(bad)?;
             Ok(Bottle {
                 urgent: bottle.flag("urgent", "state")?,
+                id: bottle.0.get("id").and_then(Value::as_str).map(Into::into),
+                here: bottle.optional_flag("here", "state")?,
                 at: bottle.number("at", "state")?,
                 lines,
             })
@@ -720,6 +726,17 @@ mod tests {
         let naps = parse(naps.as_bytes());
         assert!(matches!(naps, Ok(Message::State(state)) if state.napping));
         assert_eq!(state.bottles[0].lines[1], "b — waiting");
+        // An older CLI says neither.
+        assert_eq!(
+            (&state.bottles[0].id, state.bottles[0].here),
+            (&None, false)
+        );
+        let own = STATE.replace("\"at\"", "\"id\":\"e1\",\"here\":true,\"at\"");
+        let Message::State(state) = parse(own.as_bytes()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(state.bottles[0].id.as_deref(), Some("e1"));
+        assert!(state.bottles[0].here);
         let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
         assert!(matches!(
             parse(level.as_bytes()),

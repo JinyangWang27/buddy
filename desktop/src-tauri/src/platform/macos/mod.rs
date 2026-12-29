@@ -1,5 +1,9 @@
+mod notice;
+
 use buddy_desktop_core::icon::Size;
 use tauri::{App, WebviewWindow};
+
+pub use notice::{ask_to_notify, notify};
 
 /// 22 points on a Retina screen, the most that the library for the icon allows, with a point around the pet. The pixels
 /// of a species become points, so that they stay sharp on every screen.
