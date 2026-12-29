@@ -96,7 +96,7 @@ Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. T
 
 A download with `curl` as above starts without a question. **A download with a browser gets a mark, and then the system asks first:**
 
-- **macOS** asks once whether to open an app from the internet. In the Finder, move `Buddy.app` to a folder for applications before you open it, because `Open at login` remembers where it is. [Releases after 0.4.0 are signed and notarized](../docs/decisions/031-signing-the-desktop-pet-for-macos.md). macOS refuses to open an older one. System Settings has `Open Anyway` for it under Privacy & Security, for about an hour after you tried. `xattr -dr com.apple.quarantine ~/Applications/Buddy.app` does the same.
+- **macOS** asks once whether to open an app from the internet. In the Finder, move `Buddy.app` to a folder for applications before you open it, because `Open at login` remembers where it is. [Releases after 0.5.0 are signed and notarized](../docs/decisions/031-signing-the-desktop-pet-for-macos.md). macOS refuses to open an older one. System Settings has `Open Anyway` for it under Privacy & Security, for about an hour after you tried. `xattr -dr com.apple.quarantine ~/Applications/Buddy.app` does the same.
 - **Windows** says "Windows protected your PC", because the pet is not signed there. `More info` and then `Run anyway` start it.
 - **Smart App Control**, which some PCs with Windows 11 have on, refuses the pet however it was downloaded, and [has no exception for one app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
 

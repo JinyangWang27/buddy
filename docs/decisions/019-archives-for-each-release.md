@@ -66,6 +66,8 @@ Besides the token that GitHub gives each run, only `sign` has secrets. There is 
 
 If the fault is in the tag itself, neither helps. Then mend it on `main` and make the next release.
 
+If the job "Sign the app for macOS" failed, first mend the cause as [decision 031](031-signing-the-desktop-pet-for-macos.md#if-the-signing-fails) says. Then either way above works.
+
 ## Alternatives
 
 - **An install script** for `curl … | sh`. Not wanted yet. The commands in the README do the same and can be read.
