@@ -65,6 +65,12 @@ jobs:
         run: |
           npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
           codesign --verify --verbose ../target/debug/bundle/macos/Buddy.app
+      - name: Press the key for the next session
+        if: matrix.os == 'macos-latest'
+        timeout-minutes: 5
+        env:
+          BUDDY_PICTURES: ${{ runner.temp }}
+        run: bash desktop/tests/key.sh desktop/target/debug/bundle/macos/Buddy.app/Contents/MacOS/buddy-desktop target/debug/buddy
       - name: Build the app
         if: matrix.os == 'ubuntu-latest'
         working-directory: desktop

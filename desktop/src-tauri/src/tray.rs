@@ -10,6 +10,7 @@ use buddy_desktop_core::icon;
 use buddy_desktop_core::menu::{Action, Choice, Entry, Submenu as Wanted};
 use buddy_desktop_core::settings::Size;
 use buddy_desktop_core::shell::{self, Found};
+use buddy_desktop_core::shortcut::CAN_TAKE;
 use buddy_desktop_core::stream::Image;
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::text;
@@ -21,7 +22,7 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::app::{self, Shared};
-use crate::{platform, supervisor};
+use crate::{platform, shortcut, supervisor};
 
 /// The one icon.
 const TRAY: &str = "buddy";
@@ -37,6 +38,7 @@ pub struct Menus {
     switch: CheckMenuItem<Wry>,
     sizes: [(Size, CheckMenuItem<Wry>); 3],
     autostart: CheckMenuItem<Wry>,
+    shortcut: CheckMenuItem<Wry>,
 }
 
 /// What follows the state.
@@ -135,6 +137,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let switch = check("switch", ON, true)?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = check("autostart", "Open at login", is_enabled)?;
+    // `shortcut::follow` gives it its text.
+    let shortcut = check("shortcut", "", false)?;
     let shell_home = action("shell-home", "Read BUDDY_HOME from your shell")?;
     let settings = action("settings", "Edit settings…")?;
     let restart = action("restart", "Restart")?;
@@ -147,6 +151,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &size_menu,
             &switch,
             &autostart,
+            &shortcut,
             &separator()?,
             &shell_home,
             &settings,
@@ -155,6 +160,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &quit,
         ],
     )?;
+    if !CAN_TAKE {
+        menu.remove(&shortcut)?;
+    }
     if !shell::CAN_ASK {
         menu.remove(&shell_home)?;
     }
@@ -180,6 +188,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         switch,
         sizes,
         autostart,
+        shortcut,
     });
     Ok(())
 }
@@ -223,6 +232,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
                 .autostart
                 .set_checked(launch.is_enabled().unwrap_or(false));
         }
+        "shortcut" => shortcut::toggle(app),
         "shell-home" => read_shell_home(app),
         "settings" => edit_settings(app, &shared.settings_file),
         "restart" => shared.request_restart(),
@@ -249,6 +259,13 @@ pub fn show_size(app: &AppHandle) {
     for (each, item) in &menus.sizes {
         let _ = item.set_checked(*each == size);
     }
+}
+
+/// Shows which key goes to the next session, and whether it is turned on.
+pub fn show_shortcut(app: &AppHandle, title: &str, is_on: bool) {
+    let menus = app.state::<Menus>();
+    let _ = menus.shortcut.set_text(title);
+    let _ = menus.shortcut.set_checked(is_on);
 }
 
 /// Runs the user's shell once, only on this click, and takes its `BUDDY_HOME` into the settings.

@@ -24,7 +24,7 @@ use buddy_desktop_core::stream::{Backoff, Change, Fault, LONGEST_LINE, Read, rea
 use tauri::{AppHandle, Manager};
 
 use crate::app::{Shared, end_hiding, follow_switch, on_main, publish, settings_error};
-use crate::tray;
+use crate::{shortcut, tray};
 
 /// How long `buddy status --json` may take.
 const STATUS_PATIENCE: Duration = Duration::from_secs(10);
@@ -79,7 +79,10 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         }
         inner.settings.clone()
     };
-    on_main(app, tray::show_size);
+    on_main(app, |app| {
+        tray::show_size(app);
+        shortcut::follow(app);
+    });
     let home = env::home_dir();
     let path = env::var_os("PATH");
     let found = find_buddy(settings.buddy.as_deref(), path.as_deref(), home.as_deref());
