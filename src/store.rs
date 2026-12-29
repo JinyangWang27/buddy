@@ -353,8 +353,9 @@ impl Store {
     }
 
     /// Adds a line for each of these events to the log of the device that wrote them all, in one write. Returns how
-    /// long the log was right before.
+    /// long the log was right before. If the disk is full, the first of them may count although this fails.
     pub fn append_all(&self, device: &str, events: &[Event]) -> io::Result<u64> {
+        debug_assert!(events.iter().all(|event| event.device == device));
         self.prepare_events()?;
         // Shared with other events. It keeps `rebuild_log` from replacing the log meanwhile.
         let lock = self.lock_with("log.lock", "", HOOK_PATIENCE, File::try_lock_shared);

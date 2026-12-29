@@ -1703,12 +1703,12 @@ fn all_finished_bottles_open_at_once_and_those_that_wait_stay() {
 
         let desk = mixed(one, other);
         let mut view = desk.watch();
-        view.press(b"a");
+        view.press(b"A");
         assert!(view.shows("opened 4 bottles · 2 still waiting"));
         waiting(&desk);
         view.quit();
         let mut view = desk.watch();
-        view.press(b"a");
+        view.press(b"A");
         assert!(view.shows("nothing finished"));
         view.quit();
         assert_eq!(bottles(&desk), MIXED[2..]);

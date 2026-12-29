@@ -171,7 +171,7 @@ pub fn run(from: Option<&str>, after: Option<&str>, id: Option<&str>, raise: boo
     tell(answer(from, after, id, raise));
 }
 
-/// Does what `a` does in `buddy watch`, and writes one JSON object about it.
+/// Does what `A` does in `buddy watch`, and writes one JSON object about it.
 pub fn run_finished(from: Option<&str>) {
     tell(answer_finished(from));
 }

@@ -87,7 +87,7 @@ struct Wish {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Watch your Buddy on the beach. Press Enter to open a bottle, a to open all finished ones at once, and q, Esc or
+    /// Watch your Buddy on the beach. Press Enter to open a bottle, A to open all finished ones at once, and q, Esc or
     /// Ctrl-C to leave.
     Watch {
         #[command(flatten)]
@@ -117,7 +117,7 @@ enum Command {
         /// window anyway, and with this the answer says whether it came.
         #[arg(long)]
         raise: bool,
-        /// Open every finished bottle at once and go nowhere, like `a` in `buddy watch`. Bottles of sessions that wait
+        /// Open every finished bottle at once and go nowhere, like `A` in `buddy watch`. Bottles of sessions that wait
         /// for you stay.
         #[arg(long, conflicts_with_all = ["after", "id", "raise"])]
         finished: bool,

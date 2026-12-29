@@ -155,7 +155,7 @@ pub fn run(
                     break;
                 }
                 let t = start.elapsed().as_secs_f32();
-                watch.press(Press::of(key), t);
+                watch.press(Press::of(key, is_strip), t);
             }
         }
         gallery.map_or(Ok(()), Gallery::close)
@@ -406,10 +406,13 @@ enum Press {
 }
 
 impl Press {
-    fn of(key: KeyEvent) -> Self {
+    /// A capital letter, because opening all has no way back and text may be typed into the wrong pane. The strip lies
+    /// right below the prompt, and gets nothing new.
+    fn of(key: KeyEvent, is_strip: bool) -> Self {
+        let is_plain = (key.modifiers - KeyModifiers::SHIFT).is_empty();
         match key.code {
             KeyCode::Enter => Self::Open,
-            KeyCode::Char('a') if key.modifiers.is_empty() => Self::OpenFinished,
+            KeyCode::Char('A') if is_plain && !is_strip => Self::OpenFinished,
             _ => Self::Other,
         }
     }
@@ -589,10 +592,10 @@ impl Watch {
     }
 
     fn press(&mut self, press: Press, t: f32) {
-        let reading = self.message.take().is_some_and(|(_, until)| t < until);
+        let shown = self.message.take().filter(|(_, until)| t < *until);
         match press {
-            Press::Open => self.open(reading, t),
-            Press::OpenFinished => self.open_finished(t),
+            Press::Open => self.open(shown.is_some(), t),
+            Press::OpenFinished => self.open_finished(shown, t),
             Press::Other => {}
         }
     }
@@ -630,7 +633,8 @@ impl Watch {
         }
     }
 
-    fn open_finished(&mut self, t: f32) {
+    /// `shown` is the text on screen.
+    fn open_finished(&mut self, shown: Option<(Vec<String>, f32)>, t: f32) {
         let now = store::now();
         let opened = match &self.store {
             Some(store) => open::open_finished(store, &self.state, now),
@@ -638,6 +642,11 @@ impl Watch {
         };
         let lines = match opened {
             Err(e) => vec![format!("could not open the bottles: {e}")],
+            // It may say how many this key has just opened.
+            Ok(0) if shown.is_some() => {
+                self.message = shown;
+                return;
+            }
             Ok(0) if !self.gaps().is_empty() => but_unread("nothing finished"),
             Ok(0) => vec!["nothing finished".into()],
             Ok(count) => {
@@ -838,6 +847,40 @@ mod tests {
         assert_eq!(boats.slots.len(), slots.len(), "two boats in one place");
         assert!(boats.slots.iter().all(|slot| *slot < room));
         (slots, boats.more)
+    }
+
+    #[test]
+    fn only_a_capital_a_opens_all_and_not_in_a_strip() {
+        let opens_all = |code, modifiers, is_strip| {
+            let press = Press::of(KeyEvent::new(code, modifiers), is_strip);
+            matches!(press, Press::OpenFinished)
+        };
+        // Some terminals tell of the key that makes it a capital one.
+        for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
+            assert!(opens_all(KeyCode::Char('A'), modifiers, false));
+            assert!(!opens_all(KeyCode::Char('A'), modifiers, true));
+            assert!(!opens_all(KeyCode::Char('a'), modifiers, false));
+        }
+        for modifiers in [KeyModifiers::CONTROL, KeyModifiers::ALT] {
+            assert!(!opens_all(KeyCode::Char('A'), modifiers, false));
+        }
+    }
+
+    #[test]
+    fn a_second_press_leaves_the_text_about_the_first() {
+        let dir = tempdir().unwrap();
+        let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
+        for session in 0..3 {
+            record(&watch, session, Kind::Finished);
+        }
+        look(&mut watch, 0.0);
+        watch.press(Press::OpenFinished, 1.0);
+        assert_eq!(look(&mut watch, 1.1).message, ["opened 3 bottles"]);
+        watch.press(Press::OpenFinished, 1.2);
+        assert_eq!(look(&mut watch, 1.3).message, ["opened 3 bottles"]);
+        // Once it is gone, the key says that there is nothing.
+        watch.press(Press::OpenFinished, 1.0 + READING);
+        assert_eq!(look(&mut watch, 9.1).message, ["nothing finished"]);
     }
 
     #[test]

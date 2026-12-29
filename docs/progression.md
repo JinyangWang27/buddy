@@ -179,7 +179,7 @@ It guards against two things: XP that is farmed without real work, and logs that
 | Did the agent do anything in it? | Not known. A prompt and a tool call are both `working`, and a tool call in the first minute after another `working` [leaves no event](domain-model.md#state). |
 | Was it a headless run, such as `claude -p` or `codex exec`? | Not known. Its events look the same. |
 | Was the user there? | Not known. Even an answered request can be one that [Codex reviewed itself](agent-integration.md#known-limits-of-codex). |
-| Who opened a bottle? | Not known. Enter in `buddy watch`, the button of the mod and a script that runs `buddy open` write the same event. |
+| Who opened a bottle? | Not known. Enter and `A` in `buddy watch`, the button of the mod, the desktop pet and a script that runs `buddy open` write the same event. |
 
 So "a turn counts only if the session did something" cannot be a rule today, and neither can "only if somebody looked".
 

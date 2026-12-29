@@ -444,7 +444,7 @@ fn jump_by_choice(
     + 'static,
 ) {
     if !jump(app, open) {
-        tell(app, "The last jump still runs");
+        tell(app, "Buddy is still busy with the last one");
     }
 }
 

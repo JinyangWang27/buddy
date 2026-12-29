@@ -164,7 +164,7 @@ While the menu is open at the pointer, the list stays as it is. The one at the i
 
 ## Open all finished bottles
 
-`Open all finished` in the menu opens the bottle of every session that has finished, on all your devices, with `buddy open --finished`. It goes to no session, and the pet says how many it opened. Sessions that wait for you keep their bottles, so that you miss none of them. There is no way back, but a bottle is only the news: its session stays as it is.
+`Open all finished` in the menu opens the bottle of every session that has finished, on all your devices, with `buddy open --finished`. It goes to no session, and the pet says how many it opened, unless it is hidden. Sessions that wait for you keep their bottles, so that you miss none of them. There is no way back, but a bottle is only the news: its session stays as it is.
 
 It is gray while no session has finished. With a `buddy` that cannot do it yet, the pet asks for an update and nothing is opened.
 

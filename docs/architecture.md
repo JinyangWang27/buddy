@@ -235,7 +235,7 @@ The sandcastle is the work of today, and the shells are the seven days before, w
 - Castle and shells take on the light of the hour, but less than the sand, so that they can be made out at night. Nothing about them moves.
 - `buddy frames` and the mod show the pet without the beach, so they have no journal.
 
-Enter opens the most urgent bottle, appends an opened event and [goes to the session's pane](agent-integration.md#jump-to-the-pane) if this device knows it. The jump runs on its own thread and never holds up the view. The text stays until the next key or for 8 seconds, shortened to fit the pane. With no bottles left, Enter shows a session that still waits again and goes to its pane, without another event. If none waits, it says so and how many sessions are working. `a` opens every finished bottle at once and goes nowhere. Without a terminal, `buddy watch` prints one line per unopened bottle and opens nothing.
+Enter opens the most urgent bottle, appends an opened event and [goes to the session's pane](agent-integration.md#jump-to-the-pane) if this device knows it. The jump runs on its own thread and never holds up the view. The text stays until the next key or for 8 seconds, shortened to fit the pane. With no bottles left, Enter shows a session that still waits again and goes to its pane, without another event. If none waits, it says so and how many sessions are working. `A` opens every finished bottle at once and goes nowhere. Without a terminal, `buddy watch` prints one line per unopened bottle and opens nothing.
 
 SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its terminal closes, `buddy watch` exits with success. A second thread checks for both every 50 ms and ends the process if the loop is blocked.
 
@@ -243,7 +243,7 @@ SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its termi
 
 `buddy open` reads the logs, opens what Enter would open in `buddy watch`, waits for the jump and writes [one JSON object](integration-reference.md#open-from-a-program). `State::next` in `events` decides what comes next, and `open_next` in `open` records it and finds the pane, for both commands. They differ in what they remember. `buddy watch` knows which text is on screen. `buddy open` is told by its options.
 
-`buddy open --finished` does what `a` does there. `open_finished` in `open` appends the events of all these bottles in one write and asks for one sync.
+`buddy open --finished` does what `A` does there, and is what the menu of the desktop pet runs. `open_finished` in `open` appends the events of all these bottles in one write and asks for one sync.
 
 ## The stream
 

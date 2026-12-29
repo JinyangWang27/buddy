@@ -99,9 +99,11 @@ pub fn outcome(answer: &Answer) -> Outcome {
         Answer::Nothing { working } => {
             return Outcome::note(&format!("Nobody waits for you · {working} working"));
         }
+        Answer::OpenedFinished { opened: 0, .. } => {
+            return Outcome::note("No finished bottle is left");
+        }
         Answer::OpenedFinished { opened, waiting } => {
             let opened = match opened {
-                0 => "No finished bottle is left".into(),
                 1 => "Opened 1 bottle".into(),
                 _ => format!("Opened {opened} bottles"),
             };
@@ -378,17 +380,22 @@ mod tests {
 
     #[test]
     fn opening_all_says_how_many_and_who_still_waits() {
+        let none = Answer::OpenedFinished {
+            opened: 0,
+            waiting: 1,
+        };
+        let none = outcome(&none).note;
+        assert_eq!(none.as_deref(), Some("No finished bottle is left"));
         for (opened, waiting, text) in [
-            (0, 0, "No finished bottle is left"),
-            (0, 1, "No finished bottle is left · 1 still waits"),
             (1, 0, "Opened 1 bottle"),
+            (1, 1, "Opened 1 bottle · 1 still waits"),
             (7, 2, "Opened 7 bottles · 2 still wait"),
         ] {
             let answer = format!(
                 r#"{{"v":1,"type":"opened_finished","opened":{opened},"waiting":{waiting}}}"#
             );
             let outcome = outcome(&parse(answer.as_bytes()).unwrap());
-            // No note, so that no window tells it while the pet is hidden.
+            // No note, so that no window tells it while the pet is hidden. The item in the menu turns gray.
             assert_eq!((outcome.lines, outcome.note), (vec![text.into()], None));
         }
     }
