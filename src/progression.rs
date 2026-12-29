@@ -74,15 +74,27 @@ fn take(used: &mut u64, limit: u64) -> bool {
     is_left
 }
 
-/// Reads all events once. Only the order within a device's log and the times in it play a part.
+/// How much XP it earns to open these bottles, which `logs` does not hold as opened. The rules are those for every
+/// bottle, so it is nothing for one whose turn or answer does not count, or not yet.
+pub fn earned_by_opening(logs: &Logs, bottles: &[&str]) -> u64 {
+    let xp = |bottles| count_with(logs, bottles).0.xp();
+    xp(bottles).saturating_sub(xp(&[]))
+}
+
 fn count(logs: &Logs) -> (Counts, NotCounted) {
+    count_with(logs, &[])
+}
+
+/// Reads all events once. Only the order within a device's log and the times in it play a part. `also_opened` are bottles
+/// that count as opened too.
+fn count_with(logs: &Logs, also_opened: &[&str]) -> (Counts, NotCounted) {
     let (mut counts, mut not) = (Counts::default(), NotCounted::default());
     let mut sessions: HashMap<_, Session> = HashMap::new();
     let mut devices: HashMap<_, Today> = HashMap::new();
     // Whether each request and each turn counts, and which of them a bottle stands for.
     let mut counting = Vec::new();
     let mut bottles = HashMap::new();
-    let mut opened = HashSet::new();
+    let mut opened: HashSet<_> = also_opened.iter().copied().collect();
     for event in in_order(logs) {
         if let Kind::Opened { bottle } = &event.kind {
             // It may come before its bottle.
@@ -363,6 +375,37 @@ mod tests {
             };
             assert_eq!(not, expected, "{kinds:?}");
         }
+    }
+
+    #[test]
+    fn opening_earns_only_what_the_rules_give_for_it() {
+        use Kind::{Finished, NeedsYou, Working};
+        let kinds = [
+            Working,
+            Finished,
+            Finished,
+            NeedsYou,
+            Working,
+            NeedsYou,
+            opened("1"),
+        ];
+        let logs = Logs::from([("a".into(), steps(&kinds))]);
+        let earned = |bottles: &[&str]| earned_by_opening(&logs, bottles);
+        // It is opened already, and the second one stands for the same turn.
+        assert_eq!((earned(&["1"]), earned(&["2"])), (0, 0));
+        // An answered request earns at once, one that still waits only with its answer.
+        assert_eq!((earned(&["3"]), earned(&["5"])), (5, 0));
+        assert_eq!(
+            (earned(&["2", "3", "5"]), earned(&["gone"]), earned(&[])),
+            (5, 0, 0)
+        );
+        // It is what the total grows by.
+        let after = steps(&[&kinds[..], &[opened("3")]].concat());
+        let xp = |events| Progress::fold(&Logs::from([("a".into(), events)])).xp;
+        assert_eq!(xp(after) - xp(steps(&kinds)), 5);
+        // Of several bottles of one turn, one earns.
+        let logs = Logs::from([("a".into(), steps(&kinds[..3]))]);
+        assert_eq!(earned_by_opening(&logs, &["1", "2"]), 5);
     }
 
     #[test]

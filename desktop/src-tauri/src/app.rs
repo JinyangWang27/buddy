@@ -475,8 +475,8 @@ fn jump(
     };
     let (app, shared) = (app.clone(), Arc::clone(&shared));
     thread::spawn(move || {
-        let outcome =
-            open(&mut opener, &buddy, &env).unwrap_or_else(|e| note(&format!("That failed: {e}")));
+        let outcome = open(&mut opener, &buddy, &env)
+            .unwrap_or_else(|e| Outcome::note(&format!("That failed: {e}")));
         shared.lock().opener = Some(opener);
         on_main(&app, move |app| show_outcome(app, outcome));
     });
@@ -499,16 +499,9 @@ fn show_outcome(app: &AppHandle, outcome: Outcome) {
     }
 }
 
-fn note(text: &str) -> Outcome {
-    Outcome {
-        lines: Vec::new(),
-        note: Some(text.into()),
-    }
-}
-
 /// Tells the user something as the answer to what they did.
 pub fn tell(app: &AppHandle, text: &str) {
-    show_outcome(app, note(text));
+    show_outcome(app, Outcome::note(text));
 }
 
 /// Runs a command of `buddy` that changes something, only because the user asked for it, with the program and the

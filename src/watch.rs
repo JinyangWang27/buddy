@@ -637,7 +637,7 @@ impl Watch {
     fn open_finished(&mut self, shown: Option<(Vec<String>, f32)>, t: f32) {
         let now = store::now();
         let opened = match &self.store {
-            Some(store) => open::open_finished(store, &self.state, now),
+            Some(store) => open::open_finished(store, &self.state, now).map(|opened| opened.len()),
             None => Ok(0),
         };
         let lines = match opened {

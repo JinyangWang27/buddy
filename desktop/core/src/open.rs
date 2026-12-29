@@ -35,6 +35,8 @@ pub enum Answer {
     OpenedFinished {
         opened: u64,
         waiting: u64,
+        #[serde(default)]
+        xp: u64,
     },
 }
 
@@ -49,6 +51,9 @@ pub struct Shown {
     /// Whether the terminal came to the front, which it may although the jump failed.
     #[serde(default)]
     pub raised: bool,
+    /// What the opening earned. An older `buddy` does not say it.
+    #[serde(default)]
+    pub xp: u64,
 }
 
 #[derive(Deserialize)]
@@ -66,26 +71,21 @@ pub fn parse(answer: &[u8]) -> Option<Answer> {
 }
 
 /// What the bubble shows after a click.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Outcome {
     /// The text of the bottle from complete to shortest. Empty if there was none.
     pub lines: Vec<String>,
     /// A line about the jump or about what to do, if any.
     pub note: Option<String>,
+    /// The XP that rises from the pet, if any.
+    pub xp: u64,
 }
 
 impl Outcome {
-    fn text(text: String) -> Self {
+    pub fn note(note: &str) -> Self {
         Self {
-            lines: vec![text],
-            note: None,
-        }
-    }
-
-    fn note(note: &str) -> Self {
-        Self {
-            lines: Vec::new(),
             note: Some(note.into()),
+            ..Self::default()
         }
     }
 }
@@ -102,16 +102,25 @@ pub fn outcome(answer: &Answer) -> Outcome {
         Answer::OpenedFinished { opened: 0, .. } => {
             return Outcome::note("No finished bottle is left");
         }
-        Answer::OpenedFinished { opened, waiting } => {
+        Answer::OpenedFinished {
+            opened,
+            waiting,
+            xp,
+        } => {
             let opened = match opened {
                 1 => "Opened 1 bottle".into(),
                 _ => format!("Opened {opened} bottles"),
             };
-            return Outcome::text(match waiting {
+            let text = match waiting {
                 0 => opened,
                 1 => format!("{opened} · 1 still waits"),
                 _ => format!("{opened} · {waiting} still wait"),
-            });
+            };
+            return Outcome {
+                lines: vec![text],
+                xp: *xp,
+                ..Outcome::default()
+            };
         }
     };
     let note = match (shown.jump.as_str(), shown.terminal.as_deref()) {
@@ -150,6 +159,7 @@ pub fn outcome(answer: &Answer) -> Outcome {
             .map(|line| text::clean(line, text::LONGEST_LINE))
             .collect(),
         note,
+        xp: shown.xp,
     }
 }
 
@@ -273,6 +283,7 @@ mod tests {
             terminal: terminal.map(Into::into),
             inferred: false,
             raised: false,
+            xp: 0,
         })
     }
 
@@ -379,10 +390,23 @@ mod tests {
     }
 
     #[test]
+    fn what_was_earned_is_passed_on_and_nothing_with_an_older_buddy() {
+        let xp = |answer: &str| outcome(&parse(answer.as_bytes()).unwrap()).xp;
+        for kind in [
+            r#""opened","lines":["web"],"jump":"unknown""#,
+            r#""opened_finished","opened":3,"waiting":0"#,
+        ] {
+            assert_eq!(xp(&format!(r#"{{"v":1,"type":{kind},"xp":15}}"#)), 15);
+            assert_eq!(xp(&format!(r#"{{"v":1,"type":{kind}}}"#)), 0);
+        }
+    }
+
+    #[test]
     fn opening_all_says_how_many_and_who_still_waits() {
         let none = Answer::OpenedFinished {
             opened: 0,
             waiting: 1,
+            xp: 0,
         };
         let none = outcome(&none).note;
         assert_eq!(none.as_deref(), Some("No finished bottle is left"));

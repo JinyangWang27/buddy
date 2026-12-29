@@ -12,8 +12,9 @@ use crate::background::cancelled_by_signals;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::names::is_id;
 use crate::pane::Pane;
+use crate::progression::earned_by_opening;
 use crate::raise;
-use crate::store::{self, Store};
+use crate::store::{self, Reader, Store};
 use crate::sync;
 
 /// Version of the answer. A reader refuses one it does not know.
@@ -60,13 +61,13 @@ pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Op
 }
 
 /// Opens every finished bottle and goes nowhere. Those that wait for the user stay, so that none of them is missed.
-/// Returns how many it opened.
-pub fn open_finished(store: &Store, state: &State, now: u64) -> io::Result<usize> {
+/// Returns those it opened.
+pub fn open_finished<'a>(store: &Store, state: &'a State, now: u64) -> io::Result<Vec<&'a Event>> {
     let bottles = state.finished_bottles(now);
     if !bottles.is_empty() {
         record(store, &bottles, now)?;
     }
-    Ok(bottles.len())
+    Ok(bottles)
 }
 
 /// Writes an event for each of these bottles, all at once, and asks for one sync.
@@ -133,6 +134,9 @@ enum Answer {
         opened: usize,
         /// Sessions that still wait.
         waiting: usize,
+        /// What they earned together. Left out if that is nothing.
+        #[serde(skip_serializing_if = "is_nothing")]
+        xp: u64,
     },
 }
 
@@ -153,6 +157,14 @@ struct Shown {
     /// Whether the terminal's app came to the front. Only with `--raise` and a known pane.
     #[serde(skip_serializing_if = "Option::is_none")]
     raised: Option<bool>,
+    /// What this opening earned. Left out if that is nothing.
+    #[serde(skip_serializing_if = "is_nothing")]
+    xp: u64,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "`serde` calls it so")]
+fn is_nothing(xp: &u64) -> bool {
+    *xp == 0
 }
 
 #[derive(Serialize)]
@@ -193,21 +205,25 @@ fn tell(answer: io::Result<Answer>) {
 }
 
 fn answer_finished(from: Option<&str>) -> io::Result<Answer> {
-    let Some((store, state)) = look(from) else {
+    let Some((store, reader, state)) = look(from) else {
         return Ok(Answer::OpenedFinished {
             opened: 0,
             waiting: 0,
+            xp: 0,
         });
     };
     let now = store::now();
+    let opened = open_finished(&store, &state, now)?;
+    let bottles: Vec<&str> = opened.iter().map(|bottle| bottle.id.as_str()).collect();
     Ok(Answer::OpenedFinished {
-        opened: open_finished(&store, &state, now)?,
+        opened: opened.len(),
         waiting: state.waiting(now).len(),
+        xp: earned_by_opening(reader.logs(), &bottles),
     })
 }
 
 /// Reads the logs, for the user of this Claude Code session. `None` without a place for them.
-fn look(from: Option<&str>) -> Option<(Store, State)> {
+fn look(from: Option<&str>) -> Option<(Store, Reader, State)> {
     let store = Store::from_env()?;
     let mut reader = store.reader();
     reader.poll();
@@ -219,7 +235,7 @@ fn look(from: Option<&str>) -> Option<(Store, State)> {
     {
         state.hide_finished(&device, Agent::WITH_MOD.name(), session);
     }
-    Some((store, state))
+    Some((store, reader, state))
 }
 
 fn answer(
@@ -230,7 +246,7 @@ fn answer(
 ) -> io::Result<Answer> {
     // A signal gives up the jump, so that the terminal's command never outlives this one.
     let cancelled = cancelled_by_signals()?;
-    let Some((store, state)) = look(from) else {
+    let Some((store, reader, state)) = look(from) else {
         return Ok(Answer::Nothing { working: 0 });
     };
     let now = store::now();
@@ -284,6 +300,11 @@ fn answer(
         // Without a jump, it does not matter which pane it would have been.
         inferred: terminal.is_some() && matches!(opened.place, Place::Pane { inferred: true, .. }),
         raised,
+        // Only now, so that the jump does not wait for it.
+        xp: match opened.is_new {
+            true => earned_by_opening(reader.logs(), &[&event.id]),
+            false => 0,
+        },
     };
     Ok(if opened.is_new {
         Answer::Opened(shown)
