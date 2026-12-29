@@ -8,6 +8,8 @@ const AGENTS = [
   { name: 'claude', title: 'Claude Code', variable: 'CLAUDE_CONFIG_DIR', folder: '.claude', knowsTilde: false, isOnWindows: true },
   { name: 'codex', title: 'Codex', variable: 'CODEX_HOME', folder: '.codex', knowsTilde: false, isOnWindows: false },
   { name: 'copilot', title: 'GitHub Copilot CLI', variable: 'COPILOT_HOME', folder: '.copilot', knowsTilde: false, isOnWindows: false },
+  { name: 'codebuddy', title: 'CodeBuddy Code', variable: 'CODEBUDDY_CONFIG_DIR', folder: '.codebuddy', knowsTilde: false, isOnWindows: false },
+  { name: 'workbuddy', title: 'WorkBuddy', variable: 'WORKBUDDY_CONFIG_DIR', folder: '.workbuddy', knowsTilde: false, isOnWindows: false },
   { name: 'qwen', title: 'Qwen Code', variable: 'QWEN_HOME', folder: '.qwen', knowsTilde: true, isOnWindows: false },
 ]
 

@@ -6,12 +6,13 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 
 ## Decision
 
-**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`: Claude Code, Codex and Qwen Code share one layout, Copilot CLI has another, and an adapter names which one it uses.
+**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`: Copilot CLI has one of its own, all others share that of Claude Code, and an adapter names which one it uses.
 
 | Part of an adapter | What it says |
 | --- | --- |
 | `name`, `title` | The argument of `buddy hook`, which is also in the logs and never changes, and what users call the agent |
 | `read` | What a payload means: a session, a kind of event, a folder, or nothing. Each agent has a type of its own for the fields Buddy reads, so no format leaks into another. Only agents that took over the hooks of Claude Code [share one](#agents-that-took-over-the-hooks-of-claude-code). |
+| `is_recorded` | Whether there is a recording of it. If not, `buddy connect` says [that nobody has tried it](#an-agent-that-nobody-could-record). |
 | `tells_when_it_waits` | Whether the pet can wave for it. If not, `buddy connect` says so before it asks. |
 | `pane` | Whether the hook's own variables name the pane, or a search has to find it |
 | `settings` | The file with its hooks and how hooks are laid out in it, the entries, whether Buddy can connect it on Windows, and what to tell the user before and after |
@@ -26,7 +27,18 @@ GitHub Copilot CLI showed what a recording is for. Its documentation names the e
 
 ## Agents that took over the hooks of Claude Code
 
-Qwen Code has the events, the fields and the settings of Claude Code under other names of files, and others do the same. What such payloads mean is once in `src/agent/like_claude.rs`. The next agent like that is a file with its name, its settings and its entries, and `read` only holds what it does differently. An agent whose payloads merely look similar, as those of Codex and Copilot CLI, keeps a type of its own.
+Qwen Code and CodeBuddy Code have the events, the fields and the settings of Claude Code under other names of files. What such payloads mean is once in `src/agent/like_claude.rs`. The next agent like that is a file with its name, its settings and its entries, and `read` only holds what it does differently. An agent whose payloads merely look similar, as those of Codex and Copilot CLI, keeps a type of its own.
+
+## An agent that nobody could record
+
+A desktop app such as WorkBuddy needs an account and a screen, so it cannot be recorded here. Leaving it out would leave out those who do not use a terminal. So an adapter may come without a recording, on four conditions:
+
+- Its maker or its users have written down where its hooks are and which events run, and the docs link that.
+- `is_recorded` is `false`. Then `buddy connect` says before it asks that nobody has tried it, and that the pet may not wave.
+- The parts of it that run without the app are tried, and the tests play a recording of those to its entries.
+- [Tried live](../tried-live.md) lists it as not tried.
+
+The first one who has the app can record it with entries that write their input to a file. Then the recording joins the others, and `is_recorded` becomes `true`. No payload is written by hand to stand in for one.
 
 ## An agent that takes a plugin instead of hooks
 

@@ -95,7 +95,8 @@ echo "== The steps of the README"
 said=$(clean buddy --version)
 [ "$how" = program ] || [ "$said" = "buddy $version" ] || fail "$said is not $version"
 blocks | grep '^buddy ' > "$work/steps" || fail "the README has no steps"
-for step in "buddy connect claude" "buddy connect codex" "buddy connect copilot" "buddy connect qwen" "buddy watch" "buddy hatch"; do
+for step in "buddy connect claude" "buddy connect codex" "buddy connect copilot" "buddy connect qwen" \
+    "buddy connect codebuddy" "buddy connect workbuddy" "buddy watch" "buddy hatch"; do
     grep -q "^$step" "$work/steps" || fail "the README has no step $step any more, so change this script"
 done
 while read -r step; do
@@ -106,7 +107,7 @@ while read -r step; do
     # Without a terminal, `buddy watch` writes one line and ends.
     clean sh -c "$step" < /dev/null || fail "$step"
 done < "$work/steps"
-for agent in claude codex copilot qwen; do
+for agent in claude codex copilot qwen codebuddy workbuddy; do
     holds "$(clean buddy connect $agent < /dev/null)" "already connected"
 done
 # The bar that shows whether the terminal has 24-bit color. Here, only that the command writes such colors.

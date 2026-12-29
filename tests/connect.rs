@@ -103,6 +103,32 @@ const QWEN: Host = Host {
     ..CLAUDE
 };
 
+const CODEBUDDY: Host = Host {
+    name: "codebuddy",
+    variable: "CODEBUDDY_CONFIG_DIR",
+    directory: ".codebuddy",
+    heading: "\n#### CodeBuddy hooks by hand\n",
+    ..CLAUDE
+};
+const WORKBUDDY: Host = Host {
+    name: "workbuddy",
+    variable: "WORKBUDDY_CONFIG_DIR",
+    directory: ".workbuddy",
+    heading: "\n#### WorkBuddy hooks by hand\n",
+    events: &[
+        "UserPromptSubmit",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Notification",
+        "PermissionRequest",
+        "Stop",
+        "SessionEnd",
+    ],
+    ..CLAUDE
+};
+/// Every one.
+const HOSTS: [&Host; 6] = [&CLAUDE, &CODEX, &COPILOT, &QWEN, &CODEBUDDY, &WORKBUDDY];
+
 impl Host {
     /// The command this binary writes. Only plain characters are left alone by the shell.
     fn own(&self) -> String {
@@ -140,7 +166,7 @@ fn command_in(group: &mut Value) -> &mut Value {
 }
 
 fn each(test: impl Fn(&'static Host)) {
-    for host in [&CLAUDE, &CODEX, &COPILOT, &QWEN] {
+    for host in HOSTS {
         println!("{}", host.name);
         test(host);
     }
@@ -211,11 +237,8 @@ impl Setup {
             .args(args)
             .current_dir(self.root.path())
             .env("HOME", home)
-            // The one of the other host is there to be left alone.
-            .env(CLAUDE.variable, self.root.path().join("other-host"))
-            .env(CODEX.variable, self.root.path().join("other-host"))
-            .env(COPILOT.variable, self.root.path().join("other-host"))
-            .env(QWEN.variable, self.root.path().join("other-host"))
+            // Those of the other hosts are there to be left alone.
+            .envs(HOSTS.map(|host| (host.variable, self.root.path().join("other-host"))))
             .env(self.host.variable, self.root.path().join("config"))
             .env("BUDDY_HOME", self.root.path().join("data"));
         command

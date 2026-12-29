@@ -4,7 +4,7 @@
 [![CI](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Buddy shows you which of your Claude Code, Codex, Copilot CLI and Qwen Code sessions is waiting for you, and takes you there.** It happens to be a pet. It floats above your windows, stands on a beach in your terminal, and sits above the prompt of Claude Code. It runs on macOS and Linux, where the floating one needs Hyprland or a compositor like it, and on trial on Windows.
+**Buddy shows you which of your sessions of Claude Code, Codex and [other agents](#where-it-works) is waiting for you, and takes you there.** It happens to be a pet. It floats above your windows, stands on a beach in your terminal, and sits above the prompt of Claude Code. It runs on macOS and Linux, where the floating one needs Hyprland or a compositor like it, and on trial on Windows.
 
 ![A jade-green pixel-art dragon with golden antlers sits on a beach. A bottle with a red letter drifts ashore and the dragon waves. The bottle is opened, and a line says that the session "harbor" is waiting. A second bottle comes from a session that has finished. Then the sun sets, night falls and a new day begins.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/demo.gif)
 
@@ -23,7 +23,7 @@
 
 ## Install
 
-You need macOS or Linux, and Claude Code, Codex, GitHub Copilot CLI or Qwen Code. For Windows, see [what works there](#platforms). This page describes the newest version, so [update](docs/recovery.md#update) if a command is missing.
+You need macOS or Linux, and at least one of [these agents](#where-it-works), such as Claude Code or Codex. For Windows, see [what works there](#platforms). This page describes the newest version, so [update](docs/recovery.md#update) if a command is missing.
 
 ### 1. Install the program
 
@@ -138,6 +138,13 @@ For Qwen Code, in a terminal and as the desktop app:
 buddy connect qwen
 ```
 
+For CodeBuddy Code, and for the desktop app WorkBuddy:
+
+```sh
+buddy connect codebuddy
+buddy connect workbuddy
+```
+
 Each shows the hooks it would add to the settings of that agent, and asks `[y/N]` before it writes. Answer `y`: Enter alone changes nothing. A hook is a command that the agent runs when something happens. Your other settings stay, and the file as it was is kept as a backup. Read more about [what it changes](docs/agent-integration.md#set-it-up).
 
 **Then restart the agent**, because sessions that are open may not use the hooks yet. Codex also wants you to trust them: at its next start it asks "Hooks need review". If you missed that, type `/hooks` at the prompt inside Codex. Until you agree, Codex skips them, and [Buddy cannot do it for you](docs/agent-integration.md#add-the-codex-hooks).
@@ -192,6 +199,8 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Codex | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
 | GitHub Copilot CLI | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli). It was tried only on Linux and [without an account](docs/tried-live.md#hooks). |
 | Qwen Code | [`buddy connect qwen`](docs/agent-integration.md#connect-qwen-code), for the program in a terminal and for Qwen Code Desktop. It was tried only on Linux and [without an account](docs/tried-live.md#hooks), and not in the window of the app. |
+| CodeBuddy Code | [`buddy connect codebuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). It was tried only on Linux and [without an account](docs/tried-live.md#hooks). |
+| WorkBuddy | [`buddy connect workbuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). Nobody has tried it yet. |
 
 `buddy watch` runs in any terminal with 24-bit color, and the bottles tell of sessions in every terminal. The jump to a session works in these:
 
@@ -217,7 +226,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | --- | --- |
 | macOS | In daily use, and tested in CI. The pet on the desktop needs macOS 11 or later. |
 | Linux | Tested in CI on Ubuntu. The pet on the desktop needs [a Wayland compositor like Hyprland](desktop/README.md#on-linux). On a computer of a user, only that pet and its jump to Ghostty were tried, with Omarchy. |
-| Windows | Not supported yet. On trial are [the pet on the desktop](desktop/README.md#on-windows) and the hooks for Claude Code, which need Git for Windows. `npx buddy-pet@latest` installs both. Nobody has tried them on a PC yet. Codex, Copilot CLI and Qwen Code cannot be connected, and [more is missing](docs/architecture.md#windows). |
+| Windows | Not supported yet. On trial are [the pet on the desktop](desktop/README.md#on-windows) and the hooks for Claude Code, which need Git for Windows. `npx buddy-pet@latest` installs both. Nobody has tried them on a PC yet. The other agents cannot be connected, and [more is missing](docs/architecture.md#windows). |
 
 ## What else it does
 

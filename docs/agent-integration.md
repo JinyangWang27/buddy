@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code, Codex, GitHub Copilot CLI and Qwen Code, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code and WorkBuddy, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -130,6 +130,32 @@ Restart the sessions that are open, and quit and open the desktop app. On a Mac,
 - In a terminal, the session that you leave with `/resume` does not end either, and neither does one of `qwen -p`.
 - What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 - With `"disableAllHooks": true` in its settings, or if you switched Buddy's hooks off in `/hooks`, nothing arrives, and `buddy connect qwen` does not see that.
+
+## Connect CodeBuddy Code and WorkBuddy
+
+```sh
+buddy connect codebuddy
+buddy connect workbuddy
+```
+
+[CodeBuddy Code](https://www.workbuddy.ai/docs/cli/hooks) is Tencent's program `codebuddy` in a terminal, and WorkBuddy is its desktop app. They have a folder each, so each needs its own command. Both work like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect` with the same name removes the entries. What differs:
+
+- **Nobody has tried WorkBuddy with Buddy yet,** and `buddy connect workbuddy` says so before it asks. CodeBuddy Code was [tried](tried-live.md#hooks), also without a terminal, as an app runs it. That WorkBuddy runs the hooks in the folder below comes from [a report of a user](https://cloud.tencent.com/developer/article/2713175) and from the program, which names that folder. Please [say how it went](https://github.com/JinyangWang27/buddy/issues), also if your Buddy does not wave when WorkBuddy waits for you.
+- The file is `settings.json` in `CODEBUDDY_CONFIG_DIR`, or in `~/.codebuddy` if that is not set. For WorkBuddy, it is that in `WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`.
+- CodeBuddy Code runs the hooks of this file without asking you to trust them. It only asks once whether you trust a folder.
+- They do not work on Windows yet.
+
+Restart the sessions of CodeBuddy Code that are open. Quit WorkBuddy and open it again, because closing its window is not enough. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring WorkBuddy to the front](#other-terminals-on-a-mac), and you look for the session yourself. The reference has [what each event means](integration-reference.md#codebuddy-code-and-workbuddy-hook) and [the entries to paste by hand](integration-reference.md#codebuddy-hooks-by-hand).
+
+### Known limits of CodeBuddy Code and WorkBuddy
+
+- **If you refuse a request in the terminal,** the turn ends without `Stop`. The Buddy waves until your next prompt or the end of the session. A turn that you interrupt while it works is told, and leaves no bottle.
+- A turn that ends with an error of the model counts as finished.
+- After an approval, the Buddy waves until the tool has finished.
+- Some sessions never tell their end: one of `codebuddy -p`, one that you leave with `/resume`, and perhaps those of WorkBuddy. If one was waiting, the Buddy waves until that [expires](domain-model.md#state).
+- **WorkBuddy may ask you a question without telling any hook.** That was so when the program inside it was tried without the app. A request for approval was told.
+- If you put Buddy's entries for CodeBuddy Code into the settings of a project with `--file`, WorkBuddy reads them there too, and its sessions appear twice.
+- What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 
 ## What is stored
 

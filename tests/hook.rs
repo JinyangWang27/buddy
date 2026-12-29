@@ -841,6 +841,27 @@ fn a_subagent_of_copilot_ends_the_waiting_however_much_others_did_meanwhile() {
     assert_eq!(event["kind"], "working");
 }
 
+/// As seen in the real program, whose recordings hold only turns that went well.
+#[test]
+fn a_turn_of_codebuddy_code_that_the_user_stopped_leaves_no_bottle() {
+    for agent in ["codebuddy", "workbuddy"] {
+        for (reason, kind) in [
+            (json!("completed"), "finished"),
+            (json!("failed"), "finished"),
+            (json!("cancelled"), "ended"),
+            (json!("interrupted"), "ended"),
+            (json!(null), "finished"),
+        ] {
+            let home = tempdir().unwrap();
+            let payload = json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": "/a/web",
+                "stop_reason": reason});
+            let errors = hook(home.path(), &[agent], payload.to_string().as_bytes());
+            assert_eq!(errors, "");
+            assert_eq!(kinds(&home), [kind], "{agent} {reason}");
+        }
+    }
+}
+
 /// The server behind the desktop app of Qwen Code ends with a session of its own, which never began.
 #[test]
 fn the_end_of_a_session_of_qwen_counts_only_if_the_session_is_known() {

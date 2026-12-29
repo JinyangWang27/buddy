@@ -4,7 +4,7 @@ Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `b
 
 ```mermaid
 flowchart LR
-    Host[Claude Code, Codex, Copilot CLI or Qwen Code] -->|payload on stdin| Hook[buddy hook]
+    Host[Claude Code, Codex or another agent] -->|payload on stdin| Hook[buddy hook]
     Hook -->|append| Own[events/this-device.jsonl]
     Own --> Fold[Fold]
     Own -->|copy| Sync[buddy sync]
@@ -161,7 +161,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | Sync with git | Tested in CI, also that a hook does not wait for it. A command that is given up ends, but not what it started, such as git's helper for https. That needs a job object. |
 | `buddy connect claude` | Tested in CI through Git Bash. Without Git for Windows, Claude Code uses PowerShell, where the entries fail. That needs entries without a shell. |
 | `buddy connect codex` | Refuses. It needs a command for the shell that Codex uses there. |
-| `buddy connect copilot`, `buddy connect qwen` | Refuses. Nobody has tried it there. |
+| `buddy connect` for the other agents | Refuses. Nobody has tried it there. |
 | `buddy frames` | Tested in CI only that it starts and ends with its reader. It does not notice the end of its parent. |
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |

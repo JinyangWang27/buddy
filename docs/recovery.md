@@ -28,7 +28,7 @@ Everything Buddy knows is in its data directory:
 
 Go through this in order:
 
-1. **Are the hooks there?** Run `buddy connect claude`, or the same with `codex`, `copilot` or `qwen`. It should say "Buddy is already connected". Every Claude Code config directory needs its own entries, see [`CLAUDE_CONFIG_DIR`](agent-integration.md#set-it-up).
+1. **Are the hooks there?** Run `buddy connect claude`, or the same with [the name of your agent](../README.md#where-it-works). It should say "Buddy is already connected". Every Claude Code config directory needs its own entries, see [`CLAUDE_CONFIG_DIR`](agent-integration.md#set-it-up).
 2. **Does Codex trust them?** Open `/hooks` in Codex. Buddy [cannot see this](agent-integration.md#add-the-codex-hooks), and Codex skips hooks without a word until you trust them.
 3. **Was the session open before?** Restart it.
 4. **Did you wait long enough?** When Claude Code asks for permission, it tells Buddy only after about six seconds without typing.
@@ -47,7 +47,7 @@ Go through this in order:
    buddy watch | cat)
    ```
 
-**The Buddy waves although nothing waits.** After an interrupted turn, Claude Code, Copilot CLI and Qwen Code tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex), [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli) and [Qwen Code](agent-integration.md#known-limits-of-qwen-code).
+**The Buddy waves although nothing waits.** After an interrupted turn, most agents tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex), [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli), [Qwen Code](agent-integration.md#known-limits-of-qwen-code) and [CodeBuddy Code and WorkBuddy](agent-integration.md#known-limits-of-codebuddy-code-and-workbuddy).
 
 **A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux. In Terminal, it is [a permission of macOS](agent-integration.md#terminal-and-iterm2). In a terminal that Buddy cannot jump in, the desktop pet brings [only its app](agent-integration.md#other-terminals-on-a-mac) to the front, and only on a Mac. After an update of Buddy, that works from the next event of the session on.
 
@@ -294,6 +294,8 @@ Close `buddy watch` and agent sessions first, because every event writes the dir
    buddy disconnect codex
    buddy disconnect copilot
    buddy disconnect qwen
+   buddy disconnect codebuddy
+   buddy disconnect workbuddy
    ```
 
    If you put `buddy line` or `buddy usage` into the status line of Claude Code, take it out of `statusLine` in its `settings.json` yourself. Without the program, `buddy usage --tee | ` leaves the command behind it without input.
@@ -320,7 +322,7 @@ Close `buddy watch` and agent sessions first, because every event writes the dir
 
    With npx, it is `npx buddy-pet@latest remove`, which also does the first step. With Homebrew, it is `brew uninstall buddy`, and then `brew untap JinyangWang27/buddy`. If you installed it by hand, it is `sudo rm /usr/local/bin/buddy`.
 
-Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude`, `hook codex`, `hook copilot` or `hook qwen`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
+Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook` and the name of an agent, such as `hook claude`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
 
 What stays: the backups `settings.json.buddy-backup`, `hooks.json.buddy-backup` and `buddy.json.buddy-backup` beside the settings, Copilot's `hooks/buddy.json` without any hooks, and in Codex's `config.toml` the record that you trusted the entries.
 

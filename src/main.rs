@@ -237,7 +237,7 @@ enum Command {
     Disconnect(connect::Request),
     /// Record one event of an agent from stdin. The hooks that `buddy connect` adds run this, not you.
     Hook {
-        /// The agent, `claude`, `codex`, `copilot` or `qwen`.
+        /// The agent, as `buddy connect` calls it.
         // Accept anything. A usage error exits with 2, which tells the host to block.
         #[arg(
             value_name = "AGENT",

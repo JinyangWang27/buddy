@@ -322,7 +322,7 @@ fn hint(directory: &Path) -> String {
         "set buddy_home in the settings"
     };
     format!(
-        "No Buddy data in {} yet. Run buddy connect claude (or codex, copilot, qwen), then start that agent \
+        "No Buddy data in {} yet. Run buddy connect claude (or the name of your agent), then start it \
          again. If your shell sets BUDDY_HOME, {advice}.",
         directory.display()
     )

@@ -17,11 +17,19 @@ pub struct Payload {
     notification_type: Option<String>,
     /// Claude Code does not send it.
     pub timestamp: Option<IgnoredAny>,
+    /// How a turn ended. Only CodeBuddy Code sends it.
+    pub stop_reason: Option<String>,
 }
 
 impl Payload {
     pub fn report(self) -> Option<Report> {
-        self.kind().map(|kind| Report {
+        let kind = self.kind();
+        self.report_as(kind)
+    }
+
+    /// The report of an agent that means something else by an event.
+    pub fn report_as(self, kind: Option<Kind>) -> Option<Report> {
+        kind.map(|kind| Report {
             kind,
             is_tool_call: self.hook_event_name.starts_with("PostToolUse"),
             may_be_unknown: false,
@@ -32,7 +40,7 @@ impl Payload {
         })
     }
 
-    fn kind(&self) -> Option<Kind> {
+    pub fn kind(&self) -> Option<Kind> {
         match self.hook_event_name.as_str() {
             "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Kind::Working),
             "Notification" => match self.notification_type.as_deref()? {

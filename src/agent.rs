@@ -5,10 +5,12 @@
 //! only by this enum and through its adapter.
 
 mod claude;
+mod codebuddy;
 mod codex;
 mod copilot;
 mod like_claude;
 mod qwen;
+mod workbuddy;
 
 use std::path::Path;
 
@@ -29,6 +31,12 @@ pub enum Agent {
     Copilot,
     /// Qwen Code
     Qwen,
+    /// CodeBuddy Code
+    #[value(name = "codebuddy")]
+    CodeBuddy,
+    /// WorkBuddy
+    #[value(name = "workbuddy")]
+    WorkBuddy,
 }
 
 /// What Buddy has to know about an agent program.
@@ -44,6 +52,9 @@ pub struct Adapter {
     /// Whether it says when it waits for the user. Without that, the pet never waves for it, and
     /// `buddy connect` says so.
     pub tells_when_it_waits: bool,
+    /// Whether the real program was recorded for the tests. If not, the rest follows what is written about it, and
+    /// `buddy connect` says so.
+    pub is_recorded: bool,
     pub pane: PaneOf,
     pub settings: Settings,
 }
@@ -109,7 +120,7 @@ impl Agent {
             .find(|agent| agent.name() == name)
     }
 
-    /// Every name, for a sentence: `claude, codex, copilot or qwen`.
+    /// Every name, for a sentence: `claude, codex or copilot`.
     pub fn names() -> String {
         let names: Vec<_> = Self::value_variants().iter().map(|a| a.name()).collect();
         match names.as_slice() {
@@ -128,6 +139,8 @@ impl Agent {
             Self::Codex => &codex::ADAPTER,
             Self::Copilot => &copilot::ADAPTER,
             Self::Qwen => &qwen::ADAPTER,
+            Self::CodeBuddy => &codebuddy::ADAPTER,
+            Self::WorkBuddy => &workbuddy::ADAPTER,
         }
     }
 }
@@ -163,6 +176,9 @@ mod tests {
             assert_eq!(found.name(), agent.name());
         }
         assert!(Agent::from_name("").is_none());
-        assert_eq!(Agent::names(), "claude, codex, copilot or qwen");
+        assert_eq!(
+            Agent::names(),
+            "claude, codex, copilot, qwen, codebuddy or workbuddy"
+        );
     }
 }
