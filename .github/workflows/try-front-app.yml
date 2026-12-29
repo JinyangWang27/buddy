@@ -1,0 +1,48 @@
+name: Try front app
+on:
+  push:
+    branches: [try/front-app2]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - name: Try
+        run: |
+          set +e
+          brew install --cask iterm2 visual-studio-code 2>&1 | grep success &
+          cargo build --locked 2>&1 | tail -1; wait
+          A=/Applications; xattr -dr com.apple.quarantine $A/iTerm.app "$A/Visual Studio Code.app"
+          B="$PWD/target/debug/buddy"
+          export BUDDY_HOME=/tmp/bh
+          cat > /tmp/hook.sh <<END
+          #!/bin/bash
+          export BUDDY_HOME=/tmp/bh
+          echo "{\"session_id\":\"\$1\",\"cwd\":\"/tmp/\$1\",\"hook_event_name\":\"Stop\"}" | '$B' hook claude; echo "\$1 \$(cat /tmp/bh/panes.json)" >> /tmp/out
+          END
+          chmod +x /tmp/hook.sh
+          printf '\n%s\n' 'case "$TERM_PROGRAM" in iTerm.app) /tmp/hook.sh iterm-$(cat /tmp/how);; esac' | tee -a ~/.zshrc >> ~/.bash_profile
+          defaults write com.googlecode.iterm2 HideFromDockAndAppSwitcher -bool true
+          echo hidden-nested >/tmp/how
+          printf '#!/bin/bash\n/tmp/hook.sh terminal\n/Applications/iTerm.app/Contents/MacOS/iTerm2 & sleep 300\n' > /tmp/n.command; chmod +x /tmp/n.command
+          open -a Terminal /tmp/n.command; sleep 12
+          cat /tmp/out
+          lsappinfo info -only bundleid,applicationtype "#$(pgrep -x iTerm2)"
+          pkill -x iTerm2; sleep 1; defaults delete com.googlecode.iterm2 HideFromDockAndAppSwitcher
+          echo "=== copies"
+          mkdir -p /tmp/two; cp -R $A/iTerm.app /tmp/two/iTerm.app; echo copy >/tmp/how
+          open -n /tmp/two/iTerm.app; sleep 8; ps -A -o pid=,comm= | grep "MacOS/iTerm2" | grep -v grep
+          open -b com.apple.finder; sleep 1; $B open --raise; $B open --raise; sleep 4
+          ps -A -o pid=,comm= | grep "MacOS/iTerm2" | grep -v grep
+          lsappinfo info -only bundlepath "$(lsappinfo front)"
+          echo "=== by path"; open -b com.apple.finder; sleep 1; open /tmp/two/iTerm.app; sleep 3
+          ps -A -o pid=,comm= | grep "MacOS/iTerm2" | grep -v grep; lsappinfo info -only bundlepath "$(lsappinfo front)"
+          echo "=== code"; open "$A/Visual Studio Code.app"; sleep 8
+          for p in $(pgrep "Code"); do ps -o pid=,ucomm= -p $p; lsappinfo info -only bundleid,applicationtype "#$p"; done
