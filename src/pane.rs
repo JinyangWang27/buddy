@@ -77,6 +77,13 @@ pub enum Pane {
         /// When that one was started, or another process may have its number.
         born: u64,
     },
+    /// Only the app, for a terminal that Buddy knows nothing else about. Only on macOS.
+    App {
+        /// Its bundle ID.
+        id: String,
+        /// What the user calls it.
+        name: String,
+    },
 }
 
 type Vars<'a> = &'a dyn Fn(&str) -> Option<String>;
@@ -184,7 +191,9 @@ impl Pane {
                 (WORKSPACE, Some(workspace.filter(|id| is_id(id))?)),
             ]
             .to_vec(),
-            Self::Tmux { .. } | Self::Ghostty { .. } | Self::Console { .. } => return None,
+            Self::Tmux { .. } | Self::Ghostty { .. } | Self::Console { .. } | Self::App { .. } => {
+                return None;
+            }
         };
         Some(VARIABLES.map(|name| {
             let value = values.iter().find(|(known, _)| *known == name);
@@ -234,6 +243,14 @@ impl Pane {
                     && *shell > 1
             }
             Self::Console { process, born } => *process != 0 && *born != 0,
+            Self::App { id, name } => {
+                let is_of_an_id = |b: u8| b.is_ascii_alphanumeric() || b"-_.".contains(&b);
+                id.len() <= LONGEST
+                    && id.starts_with(|c: char| c.is_ascii_alphanumeric())
+                    && id.bytes().all(is_of_an_id)
+                    && !name.is_empty()
+                    && plain(name)
+            }
         }
     }
 
@@ -244,6 +261,7 @@ impl Pane {
             Self::Cmux { .. } => "cmux",
             Self::Ghostty { .. } => "ghostty",
             Self::Console { .. } => "console",
+            Self::App { .. } => "app",
         }
     }
 
@@ -269,6 +287,8 @@ impl Pane {
             Self::Console { process, born } => crate::console::focus(*process, *born, cancelled)?,
             #[cfg(not(windows))]
             Self::Console { .. } => return None,
+            // Nothing in it can be chosen. `raise` brings the app itself to the front.
+            Self::App { .. } => return None,
         }
         Some(())
     }
@@ -605,6 +625,29 @@ mod tests {
         assert_eq!(pane.terminal(), "console");
         assert_eq!(pane.variables(None), None);
         assert!(!read(0, 1).is_valid() && !read(1, 0).is_valid());
+    }
+
+    #[test]
+    fn an_app_is_only_named_by_what_cannot_be_an_option_or_a_path() {
+        let read = |id: &str, name: &str| {
+            let record = serde_json::json!({"terminal": "app", "id": id, "name": name});
+            serde_json::from_value::<Pane>(record).unwrap()
+        };
+        let wave = read("dev.commandline.waveterm", "Wave");
+        assert!(wave.is_valid());
+        assert_eq!(wave.terminal(), "app");
+        assert_eq!(wave.variables(None), None);
+        assert_eq!(wave.focus(&AtomicBool::new(false)), None);
+        assert!(read("org.example.My-App_2", "Terminal für alle").is_valid());
+        let endless = "a".repeat(LONGEST + 1);
+        for id in [
+            "", "-b", ".app", "/bin/sh", "a b", "a\n", "ä.b", "a=b", &endless,
+        ] {
+            assert!(!read(id, "Wave").is_valid(), "{id}");
+        }
+        for name in ["", "a\nb", "\u{1b}[31m", &endless] {
+            assert!(!read("dev.commandline.waveterm", name).is_valid(), "{name}");
+        }
     }
 
     #[test]

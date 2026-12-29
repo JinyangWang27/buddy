@@ -259,6 +259,15 @@ For Ghostty, the variables alone are not enough, because a terminal that sets no
 - If `TERM_PROGRAM` is not set, the first terminal in the table whose first variable is set counts. Set to an empty value or to something that is not text, it names no terminal in the table, and no pane is recorded. tmux usually runs inside another terminal, and a Rex server started from a cmux terminal keeps the variables of cmux.
 - If the values of the terminal that counts do not have the expected shape, no other one is tried, because it would be the wrong pane.
 
+**On macOS,** a session without a pane gets the app it runs in. The hook asks for the parents of all processes and goes up from itself. It asks about each process on the way until one is an app of the type `Foreground`, which is one with a place in the Dock:
+
+```sh
+ps -A -o pid= -o ppid=
+/usr/bin/lsappinfo info -only bundleid,name,applicationtype #PROCESS
+```
+
+It records the bundle ID and the name of that app as `app`. Both together have half a second, and the hook of a session that ends does not look. An app without a bundle ID is not recorded, and neither is one further up, because that is only where it was started from. The variable `__CFBundleIdentifier` would be quicker, but it can name the wrong app: in an iTerm2 that was started from a shell in Terminal, it is that of Terminal. An ID may have letters, digits, `-`, `_` and `.` and starts with a letter or a digit.
+
 Elsewhere, or when a value does not have the expected shape, nothing is recorded and an older entry of the session is removed. A pane that cannot be recorded never costs the event. The event is written first, and the pane right after it. Several hooks at once [wait for each other](architecture.md#data-directory), for a second at most. A bottle opened in that moment leads to the pane the session had before, if any. Codex sessions have [a condition of their own](#how-the-pane-of-a-codex-session-is-found).
 
 The record is `panes.json` in the [data directory](architecture.md#data-directory), outside `events/`, and **never syncs**. It keeps the 200 sessions with the latest events. A pane that was [found by the folder of a Codex session](agent-integration.md#the-pane-of-a-codex-session) has the field `inferred`. When Enter goes to such a pane, `buddy watch` puts ` · guessed pane` after the text of the bottle, and leaves that out before it shortens anything else. While a hook looks for the pane of a Codex session, the session's entry holds only an ID named `search`. It stays only if the hook was stopped, and never takes the place of a pane.
@@ -343,13 +352,14 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `v` | Version of the answer, currently 1 |
 | `type` | `opened` for a bottle, `waiting` for a session that still waits after its bottle was opened, or `nothing` |
 | `lines` | The text from complete to shortest. Not with `nothing`. |
-| `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane. Not with `nothing`. |
+| `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane, also if `app` is known. Not with `nothing`. |
 | `terminal` | `rex`, `tmux`, `cmux`, `ghostty`, or `console` for Windows Terminal and a console window, only after a jump that is `done` or `failed` |
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
 | `xp` | What this opening earned, by the [rules](progression.md#what-earns-xp). Left out if that is nothing, as for the bottle of a request that nobody has answered yet: it earns with the answer. |
-| `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front. For Ghostty, the same as `jump` being `done`. |
+| `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front. For Ghostty, the same as `jump` being `done`. Also with `app`. |
+| `app` | The name of the app the session runs in, only on macOS and if Buddy knows no pane there. `jump` is then `unknown`, whether or not the app came to the front. |
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
 - If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
@@ -380,7 +390,7 @@ With `--raise`, Buddy runs these after the terminal's own commands, also after a
 /usr/bin/open -b APP
 ```
 
-`APP` is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. On Linux, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
+`APP` is the recorded bundle ID if Buddy knows only the app. It is `com.superlogical.rex` for Rex. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. On Linux, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
 
 On Windows, the jump brings the window to the front too, also if it fails because Buddy cannot tell the tab. `--raise` asks for that once more, and `raised` says whether the window is there.
 

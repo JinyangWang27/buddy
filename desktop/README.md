@@ -144,7 +144,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
 | Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
-| Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
+| Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
 | Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), the size, [show on this device](#on-and-off), open at login, the settings, restart and quit. |
 
@@ -223,6 +223,7 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 - **Rex** needs Remote Control in its settings. Without it, the pet says so after a click.
 - **cmux** refuses programs from outside its terminals unless you turn on its Automation mode, in Settings > Automation in cmux. That allows every program of your macOS user to control cmux, so it is your choice. Buddy never changes it. Without it, the pet shows the text of the bottle and brings cmux to the front as it is.
 - **tmux** switches its client, but the terminal around it is not known and is not brought to the front. The pet adds `/opt/homebrew/bin` and `/usr/local/bin` to the `PATH` of its processes, so a tmux from Homebrew is found.
+- **Any other terminal on a Mac**, such as Terminal, iTerm2 or Wave, comes to the front as it is. Buddy cannot pick the tab there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
 
 ## On Windows
 
@@ -273,6 +274,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 12. The XP that rises after a click on the pet and after `Open all finished`: whether it moves smoothly, and in the picture of your own pet too. `Open all finished`, `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
+14. A session in Wave, iTerm2 or Terminal, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows.
 14. How much the pet takes with every session idle, and while it moves.
 
 ## To try on Linux

@@ -74,6 +74,9 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     // Not in `from_env`, since it leaves the console of this process. Claude Code gives the last hook little time.
     #[cfg(windows)]
     let pane = pane.or_else(|| (!is_over).then(crate::console::own)?);
+    // Not in `from_env` either, which a strip asks too: it takes a look at the processes.
+    #[cfg(target_os = "macos")]
+    let pane = pane.or_else(|| (!is_over).then(crate::app::own)?);
     let mut found = pane.map(|pane| Found {
         known: KnownPane::certain(pane),
         workspace: env::var(WORKSPACE).ok(),
