@@ -88,8 +88,11 @@ sign
 [ "$status" = 0 ] || fail "it did not sign"
 (cd dist && shasum -a 256 -c "$name.tar.gz.sha256")
 if cmp -s "$given" "dist/$name.tar.gz"; then fail "the archive is the old one"; fi
-diff <(tar -tvzf "$given" | awk '{ print $1, $NF }' | sort) \
-    <(tar -tvzf "dist/$name.tar.gz" | awk '{ print $1, $NF }' | grep -v '/Contents/CodeResources$' | sort) ||
+# Without the ticket. The one that was given has one too if this job runs again on `main`, after the real signing.
+files() {
+    tar -tvzf "$1" | awk '{ print $1, $NF }' | grep -v '/Contents/CodeResources$' | sort
+}
+diff <(files "$given") <(files "dist/$name.tar.gz") ||
     fail "the archive holds other files than before, besides the ticket"
 tar -xzf "dist/$name.tar.gz"
 PATH="$work/programs:$PATH" STAND_IN=$work bash "$root/packaging/macos/check.sh" "$name/Buddy.app"

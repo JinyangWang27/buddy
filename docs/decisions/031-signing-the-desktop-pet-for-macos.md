@@ -22,7 +22,7 @@ This takes a paid membership in the Apple Developer Program. Nothing of this bel
 
 1. **The certificate.** Only the Account Holder can make it. In Xcode, it is Settings, Accounts, "Manage Certificates…", then `+` and "Developer ID Application". Without Xcode, [Apple says how](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/). If it asks for an intermediary, take "G2 Sub-CA". An older certificate works only if its issuer in Keychain Access says G2: [those of the one before end on 2027-02-01](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates/). "Apple Development", "Apple Distribution" and "Developer ID Installer" are other kinds and do not work.
 2. **Its file.** In Xcode, a right click on that line has "Export Certificate". Or in Keychain Access, under "login" and "My Certificates", select only the line "Developer ID Application: …". Choose File, "Export Items…" and the format `.p12`. Give it a password.
-3. **The key for Apple's service.** In [App Store Connect](https://appstoreconnect.apple.com), open Users and Access, Integrations, App Store Connect API. The first time, the Account Holder has to request access there. Under "Team Keys", make one with the access "Developer". An individual key does not work here. The `.p8` file can be downloaded only once. The page also shows the Issuer ID, above the list, and the Key ID.
+3. **The key for Apple's service.** In [App Store Connect](https://appstoreconnect.apple.com), open Users and Access, Integrations, App Store Connect API. The first time, the Account Holder has to request access there, and Apple [looks at each request](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/), so it can take a while. Under "Team Keys", make one with the access "Developer". An individual key does not work here. The `.p8` file can be downloaded only once. The page also shows the Issuer ID, above the list, and the Key ID.
 4. **GitHub**, in the settings of the repository, under Environments: a new environment `signing`. Under "Deployment branches and tags", choose "Selected branches and tags" and add `main`. Add these as **environment secrets**. As repository secrets, every workflow of a branch here could read them.
 
    | Secret | Value |
@@ -53,7 +53,7 @@ gh workflow run archives.yml --ref main
 
 On GitHub, that is Actions, Archives, "Run workflow". On `main`, it builds, signs and notarizes the app as a release does, installs it on both kinds of Mac and asks their Gatekeeper. It attaches and publishes nothing. The signed app is in the artifact `archive-desktop-universal-apple-darwin` of the run for 7 days. Download that with a browser and open it, which no workflow can try.
 
-**Do this before the first release with it.** Apple usually answers within 15 minutes, but developers report that the first apps of a new account took it many hours. The job waits for an hour.
+**Do this before the first release with it.** Apple usually answers within 15 minutes, but developers report that the first apps of a new account took it many hours, and some days. The job waits for an hour and then fails. In that case, run it again the next day, and leave the release pull request alone until one run is green.
 
 ## If the signing fails
 
@@ -61,7 +61,7 @@ The release is there, without files. Mend the cause, then "Re-run failed jobs" o
 
 | What | What to do |
 | --- | --- |
-| The certificate expires. The log of each signing has the date. | Apps that are out go on working, because the signature has Apple's time stamp. Make a new certificate, steps 1 and 2, and replace the first two secrets. |
+| The certificate expires, [each year](https://developer.apple.com/news?id=w4atic4c). The log of each signing has the date. | From then on, releases fail. Apps that are out go on working, because the signature has Apple's time stamp. Make a new certificate, steps 1 and 2, and replace the first two secrets. |
 | The certificate or its file leaked | Delete the secrets, make a new certificate and a release with it. Then ask Apple to revoke the old one, by a mail to `product-security@apple.com`. **After that, [every app signed with it stops working](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/),** so its users need the new release first. |
 | The `.p8` file leaked | Revoke the key in App Store Connect at once and make a new one, step 3. Apps that are out do not need it. |
 

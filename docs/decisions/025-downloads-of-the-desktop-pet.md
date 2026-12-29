@@ -50,7 +50,7 @@ What a system asks depends on the way: a browser marks what it downloads, and Ga
 
 ## What was not chosen
 
-- **A disk image for macOS.** It shows where to drag an app. The app would still be refused after a browser's download, and the archive does all else.
+- **A disk image for macOS.** It shows where to drag an app, and the archive does all else.
 - **An installer for Windows** from Tauri. It would bring an entry among the installed apps. But it knows nothing of `buddy.exe`, and unsigned it meets SmartScreen like the program itself. It can be added while Windows leaves its trial.
 - **AppImage.** It carries WebKit and GTK of the machine that built it, which then meet the graphics drivers and the compositor of another. The pet runs only where a compositor with `wlr-layer-shell` runs, and the packages it needs are in Arch and Ubuntu.
 - **A `.deb` or `.rpm`.** Their usual desktops, GNOME above all, [cannot show the pet](020-the-pet-on-the-desktop.md#on-wayland).

@@ -202,10 +202,14 @@ jobs:
       - name: Walk the steps for macOS
         if: runner.os == 'macOS'
         run: bash desktop/tests/install.sh dist
-      # On a Mac without the certificate, unlike the one that signed it.
+      # On a Mac without the certificate, unlike the one that signed it. The script is that of this very workflow, because
+      # an older tag has none.
       - name: Ask whether macOS would open it after a download with a browser
         if: runner.os == 'macOS' && needs.sign.result == 'success'
-        run: bash packaging/macos/check.sh ~/Applications/Buddy.app
+        run: |
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git show FETCH_HEAD:packaging/macos/check.sh > "${RUNNER_TEMP}/check.sh"
+          bash "${RUNNER_TEMP}/check.sh" ~/Applications/Buddy.app
       # The runner has the libraries already. Of the two, Arch is what Omarchy is made of, and has no image for ARM.
       - name: Walk the steps for Linux in a bare Arch
         if: matrix.target == 'x86_64-unknown-linux-gnu'
