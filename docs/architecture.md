@@ -120,6 +120,8 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
 | `recipes.lock` | Empty, held while `recipes.json` is replaced | Never |
 | `rewritten-logs.json` | Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): for each finding the ID and name of the device, the time and four counts. At most 20 of one device and 200 in all. If it [cannot be read](progression.md#what-is-stored-in-addition), it is not replaced. | Never |
+| `session-names.json` | The [names of the sessions](integration-reference.md#the-name-of-a-session) that have one, of the 200 with the latest prompts: the agent, the ID of the session, and the name. Missing if no session ever had one. | Never |
+| `session-names.lock` | Empty, held while a hook replaces `session-names.json` | Never |
 | `strip-on` | Empty, there while [strips](agent-integration.md#the-strip) are on | Never |
 | `strips.json` | For each of the 200 windows of Rex and workspaces of cmux whose strip changed last, its ID, the block or surface ID of the strip, and whether it is open, leaving or dismissed. | Never |
 | `strips.lock` | Empty, held while a strip opens or `strips.json` is replaced | Never |
@@ -145,12 +147,12 @@ Hooks, views, the mod, strips and the sync all run `buddy` as the same user, so 
 
 An append is a single write to a file opened in append mode, so lines from concurrent hooks stay whole. If an earlier write was cut off, the next one starts on a new line. [Decision 004](decisions/004-event-logs.md) records the merge rules.
 
-`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `strips.json`, which hooks never touch themselves. Nor do they touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
+`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json`, and for `strips.json`, which hooks never touch themselves. Nor do they touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
 
 A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it.
 
 - `panes.lock` covers reading `panes.json`, a look at what this device's log has gained since the hook wrote its event, and replacing the file if the pane is another one. That takes a few milliseconds, and some ten on a slow machine. A hook whose pane is on record already takes the lock too, because an older hook may be about to replace the file. Hooks that run at once queue up for it.
-- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. So waiting ends after 1.2 seconds for Claude Code and Copilot CLI and 3.2 for Codex, below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
+- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. At a prompt of Claude Code, a hook may also wait a second for `session-names.lock`, if the name of the session is not the last on record. So waiting ends after 2.2 seconds for Claude Code, 1.2 for Copilot CLI and 3.2 for Codex, below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
 - A hook that gives up says so on stderr. The session then keeps the pane it had on record, if any, and gets no strip until its next event.
 - **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane and the strip to the hook that wrote that. It reads only what was added since its own event. If that holds anything of the session, it reads the whole log once, because a line that is there twice [counts where it came first](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). So a hook that had to wait cannot bring back an older pane. If it cannot tell, for example because the log cannot be read, it records no pane and says so on stderr.
 

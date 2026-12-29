@@ -53,6 +53,8 @@ struct Payload {
     session_id: String,
     cwd: Option<String>,
     notification_type: Option<String>,
+    /// Only what the user called the session. Claude Code leaves out a title that it made up from the first prompt.
+    session_title: Option<String>,
     /// Only Copilot sends it.
     timestamp: Option<IgnoredAny>,
 }
@@ -67,6 +69,9 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         kind,
         is_tool_call: payload.hook_event_name.starts_with("PostToolUse"),
         may_be_unknown: false,
+        // Of the events Buddy asks for, only this one has the title. Without one, the session has no name.
+        title: (payload.hook_event_name == "UserPromptSubmit")
+            .then(|| payload.session_title.unwrap_or_default()),
         session: payload.session_id,
         folder: payload.cwd,
     }))

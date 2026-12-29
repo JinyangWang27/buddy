@@ -12,18 +12,22 @@ use crate::pane::{Pane, WORKSPACE};
 use crate::store::{self, KnownPane, Store};
 use crate::{strip, sync};
 
-/// How long a hook waits for its turn to record the pane, each time. The event is written by then. Hooks that
-/// run at once queue up, and each needs a few milliseconds, or some ten on a slow machine. The agent waits for
-/// the hook, so this must end. A Codex hook may wait twice, search for a second and, on macOS, look for its app
-/// for another. It has to stay below the timeout in its entry, which is five seconds, or three for hooks that need
-/// neither.
+/// How long a hook waits for its turn to record the pane, each time, and for that to record the name of the session.
+/// The event is written by then. Hooks that run at once queue up, and each needs a few milliseconds, or some ten on a
+/// slow machine. The agent waits for the hook, so this must end. A Codex hook may wait twice, search for a second and,
+/// on macOS, look for its app for another. A Claude Code hook may wait twice at a prompt. It has to stay below the
+/// timeout in its entry, which is five seconds, or three for hooks that need neither.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// Never fails and never writes to stdout, because the host reacts to both.
 pub fn run(agent: Option<&str>) {
     if let Err(e) = record(agent) {
-        let _ = writeln!(io::stderr(), "buddy hook: {e}");
+        tell(&*e);
     }
+}
+
+fn tell(e: &dyn Error) {
+    let _ = writeln!(io::stderr(), "buddy hook: {e}");
 }
 
 fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
@@ -71,6 +75,12 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     };
     let written = store.append(&event)?;
     sync::request(&store);
+    // Not in the event, which leaves the device. Without the name, the session still has a pane.
+    if let Some(title) = report.title
+        && let Err(e) = store.record_session_name(&event, &title, PATIENCE)
+    {
+        tell(&e);
+    }
     let pane = Pane::from_env();
     // Not in `from_env`, since it leaves the console of this process. Claude Code gives the last hook little time.
     #[cfg(windows)]
