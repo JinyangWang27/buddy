@@ -142,6 +142,7 @@ body {
   text-align: center;
   color: white;
   background: #e5484d;
+  z-index: 3;
 }
 
 #badge.review {
@@ -158,8 +159,8 @@ body {
   }
 }
 
-/* The XP of a click. It goes from the middle of the pet to its head and stays within it, so that it needs no room of its
- * own in the window and covers no text. */
+/* The XP of a click. It goes from the middle of the pet to its head and no further, so that it needs no room of its own in
+ * the window and covers neither the bubble nor the line. The badge stays over it. */
 .gain {
   position: absolute;
   left: 50%;
