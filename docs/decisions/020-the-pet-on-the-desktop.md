@@ -81,4 +81,4 @@ It is [not signed](025-downloads-of-the-desktop-pet.md#nothing-is-signed).
 - On Windows, a click jumps to [Windows Terminal](023-a-mark-in-the-title.md) and to console windows, and to no other terminal.
 - GNOME and X11 are not supported.
 - On Linux, the build needs the headers of WebKitGTK and gtk-layer-shell. The app needs the libraries, and one for the icon in the tray.
-- There is no signed build. Building it needs Rust and the Tauri CLI, and each release from 0.3.0 on has it ready.
+- Building it needs Rust and the Tauri CLI, and each release from 0.3.0 on has it ready. Only the one for macOS is [signed](031-signing-the-desktop-pet-for-macos.md).

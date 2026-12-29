@@ -2,8 +2,9 @@ name: Desktop archives
 
 # Builds the pet for each system as release.yml attaches it to a release. Then it installs that on a clean machine as
 # desktop/README.md says, beside the program from the archives of the same run, and starts it there. Only archives.yml
-# calls this, once it has built those. Nothing here can write to the repository. See
-# docs/decisions/025-downloads-of-the-desktop-pet.md.
+# calls this, once it has built those. Nothing here can write to the repository. For a release and for a run on `main`,
+# the app for macOS is also signed and notarized in between. See docs/decisions/025-downloads-of-the-desktop-pet.md and
+# 031-signing-the-desktop-pet-for-macos.md.
 
 on:
   workflow_call:
@@ -105,9 +106,71 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # For a pull request, this is skipped and the app stays signed for itself only. So it is in a fork, which has no
+  # certificate. A release never goes on without it. The environment holds the secrets and lets only `main` in. They are
+  # in no job that builds, because a build runs code of all dependencies.
+  sign:
+    name: Sign the app for macOS
+    needs: build
+    if: ${{ !github.event.repository.fork && (inputs.tag != '' || github.ref == 'refs/heads/main') }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: signing
+    steps:
+      # The scripts of this very workflow, also for an older tag.
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - name: Fetch the archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: archive-desktop-universal-apple-darwin
+          path: dist
+      - name: Sign and notarize the app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: bash packaging/macos/sign.sh dist/buddy-desktop-*-universal-apple-darwin.tar.gz
+      # In place of the one that was built, so that nothing after this can take that by mistake.
+      - name: Keep the archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: archive-desktop-universal-apple-darwin
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # The same script without any secret. A release has the real thing.
+  try-signing:
+    name: Try the signing for macOS
+    needs: build
+    if: inputs.tag == ''
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - name: Fetch the archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: archive-desktop-universal-apple-darwin
+          path: dist
+      - name: Sign with a certificate that nobody knows
+        run: bash packaging/macos/tests/sign.sh dist/buddy-desktop-*-universal-apple-darwin.tar.gz
+
   install:
     name: Install ${{ matrix.target }} on ${{ matrix.os }}
-    needs: build
+    needs: [build, sign]
+    if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.sign.result) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -139,6 +202,10 @@ jobs:
       - name: Walk the steps for macOS
         if: runner.os == 'macOS'
         run: bash desktop/tests/install.sh dist
+      # On a Mac without the certificate, unlike the one that signed it.
+      - name: Ask whether macOS would open it after a download with a browser
+        if: runner.os == 'macOS' && needs.sign.result == 'success'
+        run: bash packaging/macos/check.sh ~/Applications/Buddy.app
       # The runner has the libraries already. Of the two, Arch is what Omarchy is made of, and has no image for ARM.
       - name: Walk the steps for Linux in a bare Arch
         if: matrix.target == 'x86_64-unknown-linux-gnu'

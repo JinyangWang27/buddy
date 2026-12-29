@@ -29,11 +29,12 @@ The workflow is [`release.yml`](../../.github/workflows/release.yml), which call
 | --- | --- |
 | `release-please` | Write to the repository, issues and pull requests, as before |
 | `archives`, which builds and installs | Read the repository. A build runs code of every dependency. |
+| `sign`, part of `archives`, which [signs the pet for macOS](031-signing-the-desktop-pet-for-macos.md) | Read the repository, and the certificate in the environment `signing`. It runs nothing that was built. |
 | `attach`, which adds the archives to the release | Write to the repository. It takes exactly the files of [the list](../../packaging/release-files.txt), each archive with its own sum, and runs nothing that was built. |
 | `complete`, which fails if the release lacks one of them | Read the repository |
 | `crates` and `npm`, which [publish](029-publishing-from-the-release.md) | Ask for a token of their registry. They run nothing that was built. |
 
-There is no other secret than the token that GitHub gives each run, and none for crates.io. A pull request, also one from a fork, runs only `archives.yml`. It builds and installs the same way and can write nothing. The archives stay with the run for 7 days.
+Besides the token that GitHub gives each run, only `sign` has secrets. There is none for crates.io. A pull request, also one from a fork, runs only `archives.yml`. It builds and installs the same way and can write nothing. The archives stay with the run for 7 days.
 
 ## What is checked before the archives are added
 
