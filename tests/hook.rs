@@ -963,6 +963,15 @@ fn two_sessions_in_one_folder_are_told_apart_by_the_names_their_user_gave_them()
     let changed = ["claude · buddy · desk", "claude · buddy · sign up · desk"];
     assert_eq!(bottles(), changed);
 
+    // `/branch` without a name makes one from the first prompt, and nothing of a prompt is kept.
+    prompt(
+        "s3",
+        json!({"session_title": format!("{SECRET} (Branch 2)")}),
+    );
+    assert_eq!(bottles()[0], "claude · buddy · desk");
+    let names = fs::read_to_string(home.path().join(NAMES)).unwrap();
+    assert!(!names.contains(SECRET), "{names}");
+
     // They may say what the user works on, so they stay here, for this user only.
     for private in ["login", "search page", "sign up", "session_title", SECRET] {
         assert!(!logs(&home).contains(private), "{private}");
@@ -1005,6 +1014,15 @@ fn a_name_that_cannot_be_recorded_costs_neither_the_event_nor_the_pane() {
     assert!(prompt(&home).starts_with("buddy hook: "));
     assert!(shown(&home, &["watch"]).contains("enjoying"));
 
+    // An entry that this version cannot read costs only itself.
+    let home = tempdir().unwrap();
+    let known = json!({"host": "claude", "session": "s0", "name": "old"});
+    let names = json!([known, {"host": "claude", "session": "s9", "names": []}]);
+    fs::write(home.path().join(NAMES), names.to_string()).unwrap();
+    assert_eq!(prompt(&home), "");
+    let names = fs::read_to_string(home.path().join(NAMES)).unwrap();
+    assert!(names.contains("old") && names.contains("login"), "{names}");
+
     // One that is damaged is written anew.
     let home = tempdir().unwrap();
     fs::write(home.path().join(NAMES), "[{").unwrap();
@@ -1014,4 +1032,27 @@ fn a_name_that_cannot_be_recorded_costs_neither_the_event_nor_the_pane() {
         serde_json::from_str::<Value>(&names).unwrap(),
         json!([{"host": "claude", "session": "s1", "name": "login"}])
     );
+}
+
+#[test]
+fn a_title_that_cannot_be_read_costs_no_event_and_leaves_the_name_alone() {
+    let home = tempdir().unwrap();
+    send(
+        &home,
+        "s1",
+        "UserPromptSubmit",
+        json!({"session_title": "login"}),
+    );
+    // A title that a script cut in the middle of an emoji, and what is no text at all.
+    for title in [r#""fix \ud83d""#, "7", r#"{"a":1}"#] {
+        for (event, kind) in [("Stop", "finished"), ("UserPromptSubmit", "working")] {
+            let payload = format!(
+                r#"{{"session_id":"s1","cwd":"/x/buddy","hook_event_name":"{event}","session_title":{title}}}"#
+            );
+            assert_eq!(hook(home.path(), &["claude"], payload.as_bytes()), "");
+            assert_eq!(kinds(&home).last().unwrap(), kind, "{title}");
+        }
+    }
+    send(&home, "s1", "Stop", json!({}));
+    assert!(shown(&home, &["watch"]).starts_with("claude · buddy · login · "));
 }

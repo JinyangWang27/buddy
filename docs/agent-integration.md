@@ -153,10 +153,10 @@ claude · web · search · studio — finished · 5m ago
 ```
 
 - **A new name shows from your next prompt on.** Only with a prompt does Claude Code tell its hooks the name.
-- **Only names that somebody gave count.** Claude Code also makes up a title from your first prompt, and does not tell its hooks. If you type `/rename` without a name, it picks one from the conversation, and that counts like one of yours.
+- **Only names that somebody gave count.** Claude Code also makes up titles from your first prompt. It does not tell its hooks, except for a `/branch` without a name, and there Buddy leaves out what ends in `(Branch)` or `(Branch 2)`. If you type `/rename` without a name, it picks one from the conversation, and that counts like one of yours.
 - **The name stays on this device,** because it can say what you work on. Your other devices show the session without it, and so does this one for theirs.
-- A name longer than 32 characters is cut. In a narrow pane, the device and the agent give way before the name does.
-- After `/clear`, the session keeps its name.
+- A name longer than 32 characters is cut. Where there is little room, as in the bubble of the desktop pet, the name stays the longest, as in `login — waiting for you`. Only if it does not fit there by itself, the folder stands in its place. So keep names short.
+- After `/clear`, the session keeps its name. With `/clear NAME`, the old one gets that name, and the new one has none.
 - Codex and Copilot CLI tell their hooks no name, so their sessions have none here.
 
 Buddy does not show the git branch instead: two sessions in one folder are always on the same one. The reference says [what is recorded](integration-reference.md#the-name-of-a-session).

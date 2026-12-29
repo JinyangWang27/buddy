@@ -15,8 +15,8 @@ use crate::{strip, sync};
 /// How long a hook waits for its turn to record the pane, each time, and for that to record the name of the session.
 /// The event is written by then. Hooks that run at once queue up, and each needs a few milliseconds, or some ten on a
 /// slow machine. The agent waits for the hook, so this must end. A Codex hook may wait twice, search for a second and,
-/// on macOS, look for its app for another. A Claude Code hook may wait twice at a prompt. It has to stay below the
-/// timeout in its entry, which is five seconds, or three for hooks that need neither.
+/// on macOS, look for its app for another. A Claude Code hook may wait twice at a prompt, and look for its app. It has
+/// to stay below the timeout in its entry, which is five seconds, or three for hooks that need neither.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// Never fails and never writes to stdout, because the host reacts to both.

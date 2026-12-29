@@ -163,8 +163,9 @@ impl Event {
         Some(clean(&known.name))
     }
 
-    /// The bottle's text from complete to shortest, so narrow panes can pick one that fits. The name of a session gives
-    /// way last but for the project, since it tells two sessions in one folder apart.
+    /// The bottle's text from complete to shortest, so narrow panes can pick one that fits. Of a
+    /// session with a name, the name stays the longest, since it tells two in one folder apart. Only if it is too long
+    /// by itself, the project stands alone.
     pub fn lines(&self, now: u64, own: Option<&OwnDevice>) -> Vec<String> {
         let (host, project) = (clean(&self.host), clean(&self.project));
         let device = self.device_name(own);
@@ -174,7 +175,8 @@ impl Event {
             "finished"
         };
         let ago = ago(self.age(now));
-        let place = match self.session_name(own) {
+        let name = self.session_name(own);
+        let place = match &name {
             Some(name) => format!("{project} · {name}"),
             None => project.clone(),
         };
@@ -184,7 +186,8 @@ impl Event {
             format!("{place} — {news} · {ago}"),
             format!("{place} — {news}"),
         ];
-        if place != project {
+        if let Some(name) = name {
+            lines.push(format!("{name} — {news}"));
             lines.push(format!("{project} — {news}"));
         }
         lines
@@ -857,6 +860,7 @@ mod tests {
                 "buddy · login · desk — waiting for you · just now",
                 "buddy · login — waiting for you · just now",
                 "buddy · login — waiting for you",
+                "login — waiting for you",
                 "buddy — waiting for you",
             ]
         );

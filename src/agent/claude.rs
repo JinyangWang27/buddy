@@ -53,10 +53,32 @@ struct Payload {
     session_id: String,
     cwd: Option<String>,
     notification_type: Option<String>,
-    /// Only what the user called the session. Claude Code leaves out a title that it made up from the first prompt.
-    session_title: Option<String>,
     /// Only Copilot sends it.
     timestamp: Option<IgnoredAny>,
+}
+
+/// Read apart from the rest, and only from a prompt. Anybody may give a session its title, also a script that cuts it in
+/// the middle of a character, and one that cannot be read must not cost the event.
+#[derive(Deserialize)]
+struct Titled {
+    session_title: Option<String>,
+}
+
+/// What the user calls the session. Claude Code itself leaves out a title that it made up, but not that of a branch.
+fn title(input: &[u8]) -> Option<String> {
+    let titled: Titled = serde_json::from_slice(input).ok()?;
+    let title = titled.session_title.filter(|title| !is_of_a_branch(title));
+    Some(title.unwrap_or_default())
+}
+
+/// Whether it is the title that `/branch` gives a session without a name: the first prompt, and then `(Branch)` or
+/// `(Branch 2)`. Buddy keeps nothing of a prompt.
+fn is_of_a_branch(title: &str) -> bool {
+    let number = title
+        .strip_suffix(')')
+        .and_then(|title| title.rsplit_once(" (Branch"))
+        .map(|(_, number)| number.strip_prefix(' ').unwrap_or(number));
+    number.is_some_and(|number| number.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
@@ -71,7 +93,8 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         may_be_unknown: false,
         // Of the events Buddy asks for, only this one has the title. Without one, the session has no name.
         title: (payload.hook_event_name == "UserPromptSubmit")
-            .then(|| payload.session_title.unwrap_or_default()),
+            .then(|| title(input))
+            .flatten(),
         session: payload.session_id,
         folder: payload.cwd,
     }))
@@ -107,4 +130,25 @@ fn next_steps(changes: &[Change]) -> Vec<&'static str> {
         );
     }
     steps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_that_repeats_the_first_prompt_is_no_name() {
+        for (title, is_it) in [
+            // As recorded from Claude Code 2.1.358.
+            ("the very first prompt (Branch)", true),
+            ("the very first prompt (Branch 2)", true),
+            ("the very first prompt (Branch 13)", true),
+            ("login", false),
+            ("(Branch)", false),
+            ("login (Branch of main)", false),
+            ("login (Branch) again", false),
+        ] {
+            assert_eq!(is_of_a_branch(title), is_it, "{title}");
+        }
+    }
 }

@@ -252,7 +252,8 @@ impl Store {
     pub fn own_device(&self) -> Option<OwnDevice> {
         let id = self.known_device()?;
         let name = self.device_name(&id);
-        let sessions = self.session_names();
+        // A missing name costs no more than itself.
+        let sessions = self.session_names().unwrap_or_default();
         Some(OwnDevice { id, name, sessions })
     }
 
@@ -260,12 +261,15 @@ impl Store {
         self.home.join("session-names.json")
     }
 
-    /// Latest last. One that cannot be read counts as empty, and the next prompts fill it again: a missing name costs
-    /// no more than itself. Views ask again and again, so nothing here can block.
-    fn session_names(&self) -> Vec<SessionName> {
-        let file = read_plain_if_any(&self.session_names_file(), LONGEST_NAMES);
-        let text = file.ok().flatten().unwrap_or_default();
-        serde_json::from_slice(&text).unwrap_or_default()
+    /// Latest last. A damaged file counts as empty, and the next prompts fill it again. Views ask again and again, so
+    /// nothing here can block.
+    fn session_names(&self) -> io::Result<Vec<SessionName>> {
+        let file = read_plain_if_any(&self.session_names_file(), LONGEST_NAMES)?;
+        // One by one, so that an entry of another version costs only itself.
+        let names: Vec<serde_json::Value> =
+            serde_json::from_slice(&file.unwrap_or_default()).unwrap_or_default();
+        let known = |name| serde_json::from_value(name).ok();
+        Ok(names.into_iter().filter_map(known).collect())
     }
 
     /// Remembers what the user calls the session of this event, or forgets it if `title` is empty. It stays outside
@@ -287,14 +291,14 @@ impl Store {
             Some(name) => names.last() == Some(name),
             None => !names.iter().any(|known| known.is_of(event)),
         };
-        // Only a hook of the same session changes its name, and the agent runs these one after the other.
-        if is_current(&self.session_names()) {
+        // Only a hook of the same session changes its name, and these seldom run at once.
+        if is_current(&self.session_names()?) {
             return Ok(());
         }
         // Held until the file is replaced, so that hooks of several sessions do not undo each other.
         let busy = "session-names.lock is busy";
         let _lock = self.lock("session-names.lock", busy, patience)?;
-        let mut names = self.session_names();
+        let mut names = self.session_names()?;
         names.retain(|known| !known.is_of(event));
         names.extend(name);
         names.drain(..names.len().saturating_sub(NAMES));
@@ -2326,21 +2330,21 @@ mod tests {
                 scope.spawn(move || name(&format!("s{n}"), "one of many"));
             }
         });
-        assert_eq!(store.session_names().len(), 20);
+        assert_eq!(store.session_names().unwrap().len(), 20);
         for n in 20..NAMES {
             name(&format!("s{n}"), "later");
         }
         // The one that was longest without a prompt goes, and not the one that was named first.
         name("s0", "one of many");
         name("new", "the last");
-        let names = store.session_names();
+        let names = store.session_names().unwrap();
         assert_eq!(names.len(), NAMES);
         let has = |session: &str| names.iter().any(|known| known.session == session);
         assert!(has("s0") && has("new"));
         // An ID that no agent has, and one that has to be forgotten.
         name(&"s".repeat(LONGEST_SESSION + 1), "long");
         name("s0", "");
-        let names = store.session_names();
+        let names = store.session_names().unwrap();
         assert_eq!(names.len(), NAMES - 1);
         assert_eq!(names.last().unwrap().name, "the last");
     }
