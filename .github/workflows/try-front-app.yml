@@ -16,30 +16,25 @@ jobs:
           git checkout --quiet FETCH_HEAD
           chmod +x .github/try/*.sh
       - name: Install
-        run: brew install --cask iterm2 kitty wezterm wave visual-studio-code 2>&1 | grep success || true
+        run: brew install --cask iterm2 wezterm wave 2>&1 | grep success || true
       - name: Others
         run: |
           set +e
           P="$PWD/.github/try/probe.sh"
           A=/Applications
-          xattr -dr com.apple.quarantine $A/{iTerm,kitty,WezTerm,Wave}.app "$A/Visual Studio Code.app"
-          printf '%s\n' "'$P' /tmp/o-iterm iTerm; sleep 600" > /tmp/i.command; chmod +x /tmp/i.command
-          open -a $A/iTerm.app /tmp/i.command
-          open -na $A/kitty.app --args "$P" /tmp/o-kitty kitty
-          open -na $A/WezTerm.app --args start -- "$P" /tmp/o-wez WezTerm
-          echo "$A/kitty.app/Contents/MacOS/kitty '$P' /tmp/o-kitty-in kitty-from-Terminal & lsappinfo info -only bundleid,applicationtype '#1' \"#\$PPID\" \"#\$(pgrep -x Terminal)\" > /tmp/multi.new 2>&1; mv /tmp/multi.new /tmp/multi; sleep 600" > /tmp/k.command; chmod +x /tmp/k.command
+          shot() { screencapture -x /tmp/s.png; sips -Z 1100 -s format jpeg -s formatOptions 45 /tmp/s.png --out /tmp/s.jpg >/dev/null; echo "SHOT $1 $(base64 -i /tmp/s.jpg | tr -d '\n')"; }
+          xattr -dr com.apple.quarantine $A/{iTerm,WezTerm,Wave}.app
+          for f in ~/.bash_profile ~/.zshrc; do echo "[ -n \"\$TERM_PROGRAM\" ] && '$P' /tmp/o-\$TERM_PROGRAM-\$\$ shell" >> $f; done
+          echo "$A/WezTerm.app/Contents/MacOS/wezterm-gui start -- '$P' /tmp/o-wez-in wezterm-from-Terminal & sleep 600" > /tmp/k.command; chmod +x /tmp/k.command
           open -a Terminal /tmp/k.command
+          open $A/iTerm.app
+          sleep 12; shot iterm
           open $A/Wave.app
-          sleep 40
-          for f in o-iterm o-kitty o-wez o-kitty-in multi; do echo "### $f"; cat /tmp/$f 2>&1; done
-          ps -A -o pid=,ppid=,uid=,tty=,ucomm=,comm= | grep -i "iterm\|kitty\|wez\|wave" | grep -v grep
-          lsappinfo list | grep -B4 'pid = ' | grep '") \|bundleID\|type=\|^ *[0-9]*)' | grep -i -A2 "iterm\|kitty\|wez\|wave\|python"
-          screencapture -x /tmp/s1.png
-          echo front; lsappinfo front
-          for id in com.googlecode.iterm2 com.apple.Terminal net.kovidgoyal.kitty; do open -b $id; echo "exit $?"; sleep 2; lsappinfo info -only bundleid "$(lsappinfo front)"; done
-          open -g /tmp; sleep 1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: /tmp/*.png
+          sleep 12; shot wave
+          sleep 5
+          for f in /tmp/o-*; do echo "### $f"; cat $f 2>&1; done
+          t=$(pgrep -x Terminal); w=$(pgrep -x Wave); h=$(pgrep -f "Wave Helper" | head -1)
+          echo "--- several"; lsappinfo info -only pid,bundleid,applicationtype '#1' "#$t" "#$w" "#$h"; echo "exit $?"
+          echo "--- one"; for q in 1 $t $w $h 99999; do lsappinfo info -only bundleid,applicationtype "#$q"; echo "exit $?"; done
+          ps -A -o pid=,ppid=,uid=,tty=,ucomm=,comm= | grep -i "iterm\|wez\|wave\|zsh\|bash" | grep -v grep
+          time for i in 1 2 3 4 5 6 7 8 9 10; do lsappinfo info -only bundleid,applicationtype "#$t" >/dev/null; done
