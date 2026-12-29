@@ -74,10 +74,13 @@ pub fn parse(answer: &[u8]) -> Option<Answer> {
 }
 
 impl Answer {
-    /// Whether the user looks at the terminal now, at the right place or near it.
+    /// Whether the user looks at the terminal now, and either at the right place or in an app where Buddy never knows it.
+    /// After a jump that failed, the terminal may be in front too, but at another place, and the user has to hear why.
     pub fn brought_the_terminal(&self) -> bool {
         match self {
-            Self::Opened(shown) | Self::Waiting(shown) => shown.jump == "done" || shown.raised,
+            Self::Opened(shown) | Self::Waiting(shown) => {
+                shown.jump == "done" || (shown.jump == "unknown" && shown.raised)
+            }
             Self::Nothing { .. } | Self::OpenedFinished { .. } => false,
         }
     }
@@ -392,6 +395,8 @@ mod tests {
         let app =
             r#"{"v":1,"type":"waiting","lines":[],"jump":"unknown","raised":true,"app":"Wave"}"#;
         assert!(parse(app.as_bytes()).unwrap().brought_the_terminal());
+        let refused = r#"{"v":1,"type":"waiting","lines":[],"jump":"failed","raised":true,"terminal":"cmux"}"#;
+        assert!(!parse(refused.as_bytes()).unwrap().brought_the_terminal());
     }
 
     #[test]

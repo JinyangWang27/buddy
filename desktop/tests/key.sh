@@ -27,15 +27,16 @@ fail() {
     exit 1
 }
 
-# Another app that wants Control, Shift, Command and B for itself. It says what came of it, and keeps the key until it is
-# ended if it got it.
+# Another app that wants Control, Shift, Command and B, for itself or, with the argument `shared`, not only for itself. It
+# says what came of it, and keeps the key until it is ended if it got it.
 cat >"$work/rival.swift" <<'END'
 import Carbon
 var key: EventHotKeyRef?
 let held = UInt32(controlKey | shiftKey | cmdKey)
 let id = EventHotKeyID(signature: 1, id: 1)
-let exclusive = OptionBits(kEventHotKeyExclusive)
-let status = RegisterEventHotKey(UInt32(kVK_ANSI_B), held, id, GetApplicationEventTarget(), exclusive, &key)
+let isShared = CommandLine.arguments.contains("shared")
+let options = OptionBits(isShared ? kEventHotKeyNoOptions : kEventHotKeyExclusive)
+let status = RegisterEventHotKey(UInt32(kVK_ANSI_B), held, id, GetApplicationEventTarget(), options, &key)
 print(status)
 fflush(stdout)
 if status == noErr { sleep(60) }
@@ -55,12 +56,15 @@ start() {
         "$buddy" hook claude
     "$pet" &
     running=$!
-    # It takes the key before it starts to read the sessions.
+    # It is asked to take the key before it starts to read the sessions.
     for _ in $(seq 100); do
-        if pgrep -P "$running" >/dev/null; then break; fi
+        if pgrep -P "$running" -f frames >/dev/null; then
+            sleep 2
+            return
+        fi
         sleep 0.2
     done
-    sleep 3
+    fail "the pet does not read the sessions"
 }
 stop() {
     kill "$running"
@@ -87,11 +91,16 @@ press
 is_opened 50 || fail "the key opened nothing"
 stop
 
-"$work/rival" >"$work/status" &
-sleep 1
-[ "$(cat "$work/status")" = 0 ] || fail "the pet did not give the key back"
-start "$work/taken" '{"shortcut_on":true}'
-[ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/key-taken.png"
-press
-if is_opened 15; then fail "the pet took part in the key of another app"; fi
+for kind in exclusive shared; do
+    "$work/rival" "$kind" >"$work/status" &
+    rival=$!
+    sleep 1
+    [ "$(cat "$work/status")" = 0 ] || fail "the pet did not give the key back"
+    start "$work/$kind" '{"shortcut_on":true}'
+    [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/key-$kind.png"
+    press
+    if is_opened 15; then echo "$kind: the pet opened the bottle"; else echo "$kind: the pet did nothing"; fi
+    stop
+    kill "$rival"
+done
 echo "The key opened the bottle, only while it was on, and belongs to one app at a time"

@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use buddy_desktop_core::shortcut;
-use buddy_desktop_core::text;
 use tauri::{AppHandle, Manager};
 
 use crate::app::{self, Shared};
@@ -28,12 +27,8 @@ pub fn follow(app: &AppHandle) {
         _ => taken.err(),
     };
     let title = shortcut::title(key, failure.is_none());
-    shared.lock().shortcut_error = failure.map(|why| {
-        // What the settings say, if it is no key.
-        let said = settings.shortcut.as_deref().unwrap_or_default();
-        let key = key.map_or_else(|| text::clean(said, 40), |key| key.shown());
-        shortcut::complaint(&key, &why)
-    });
+    let said = settings.shortcut.as_deref().unwrap_or_default();
+    shared.lock().shortcut_error = failure.map(|why| shortcut::complaint(key.ok_or(said), &why));
     tray::show_shortcut(app, &title, is_on);
     app::publish(app);
 }
@@ -44,10 +39,14 @@ pub fn toggle(app: &AppHandle) {
     let wanted = !shared.lock().settings.shortcut_on;
     app::change_settings(app, |settings| settings.shortcut_on = wanted);
     follow(app);
-    let error = shared.lock().shortcut_error.clone();
-    // Beside a pet that shows, the line says it.
+    let (error, has_line) = {
+        let inner = shared.lock();
+        let has_line = inner.stream.is_live() && inner.settings_error.is_none();
+        (inner.shortcut_error.clone(), has_line)
+    };
+    // Otherwise the line beside the pet says it.
     if let Some(error) = error
-        && !app::is_visible(app)
+        && !(has_line && app::is_visible(app))
     {
         app::tell(app, &error);
     }

@@ -55,7 +55,7 @@ wait_for 2 'layer_surface_v1[#@][0-9]*.destroy()'
 "$buddy" desktop on
 wait_for 4 'get_layer_surface(.*"buddy-pet")'
 
-echo '{"session_id":"s1","cwd":"/work/web","hook_event_name":"Notification","notification_type":"permission_prompt"}' |
+echo '{"session_id":"next","cwd":"/work/web","hook_event_name":"Notification","notification_type":"permission_prompt"}' |
     "$buddy" hook claude
 DBUS_SESSION_BUS_ADDRESS=$(cat "$work/bus") timeout 20 "$pet" --next
 for _ in $(seq 100); do

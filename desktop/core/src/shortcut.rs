@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::text;
+
 /// Three keys to hold, so that hardly any app has it. Not Ctrl and Alt together, which VoiceOver goes by.
 #[cfg(target_os = "macos")]
 pub const DEFAULT: &str = "Ctrl+Shift+Cmd+B";
@@ -81,9 +83,16 @@ impl Shortcut {
             .collect::<Result<Vec<_>, _>>()?;
         held.sort_unstable();
         held.dedup();
-        let is_typed = !is_function(&key) && held.iter().all(|held| *held == Held::Shift);
-        if is_typed {
-            return Err("it needs Ctrl, Alt or Cmd, or you could not type it in any app".into());
+        // With Alt, letters and digits write characters on a Mac, and on some keyboards common ones such as `@`.
+        let is_with = |some: &[Held]| held.iter().any(|held| some.contains(held));
+        if key.len() == 1 && !is_with(&[Held::Ctrl, Held::Cmd]) {
+            return Err(
+                "a letter or a digit needs Ctrl or Cmd, or you could not type with it in any app"
+                    .into(),
+            );
+        }
+        if NAMED.contains(&key.as_str()) && !is_with(&[Held::Ctrl, Held::Alt, Held::Cmd]) {
+            return Err("it needs Ctrl, Alt or Cmd, or you could not use it in any app".into());
         }
         Ok(Self { held, key })
     }
@@ -132,13 +141,23 @@ pub fn title(shortcut: Option<&Shortcut>, works: bool) -> String {
 }
 
 /// The line beside the pet while the key is turned on and does not work.
-pub fn complaint(key: &str, why: &str) -> String {
+pub fn complaint(shortcut: Result<&Shortcut, &str>, why: &str) -> String {
+    let what = match shortcut {
+        Ok(shortcut) => format!(
+            "The key {} for the next session does not work",
+            shortcut.shown()
+        ),
+        Err(said) => format!(
+            "\"{}\" in the settings is no key for the next session",
+            text::clean(said, 40)
+        ),
+    };
     let advice = if CAN_TAKE {
         "Set another one as shortcut in the settings, or turn it off in the menu"
     } else {
         "Take shortcut_on out of the settings"
     };
-    format!("The key {key} for the next session does not work: {why}. {advice}.")
+    format!("{what}: {why}. {advice}.")
 }
 
 #[cfg(test)]
@@ -165,9 +184,9 @@ mod tests {
 
     #[test]
     fn a_key_that_the_user_types_with_is_refused() {
-        for text in ["B", "Shift+B", "Space", "shift+7"] {
+        for text in ["B", "Shift+B", "Alt+L", "Alt+Shift+7", "Space", "Shift+Up"] {
             let why = Shortcut::parse(text).unwrap_err();
-            assert!(why.contains("it needs Ctrl"), "{text}: {why}");
+            assert!(why.contains("in any app"), "{text}: {why}");
         }
         for text in [
             "",
@@ -199,6 +218,20 @@ mod tests {
         assert_eq!(
             title(None, false),
             "Next session with a key (does not work now)"
+        );
+    }
+
+    #[test]
+    fn a_complaint_names_the_key_or_what_the_settings_say_instead() {
+        let shortcut = Shortcut::parse("Ctrl+F5").unwrap();
+        let taken = complaint(Ok(&shortcut), "another app has it");
+        let start = format!("The key {} for the next session does", shortcut.shown());
+        assert!(taken.starts_with(&start), "{taken}");
+        assert!(taken.contains("work: another app has it. "), "{taken}");
+        let empty = complaint(Err(""), "it has no end");
+        assert!(
+            empty.starts_with("\"\" in the settings is no key"),
+            "{empty}"
         );
     }
 }

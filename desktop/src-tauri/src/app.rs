@@ -90,6 +90,8 @@ pub struct Inner {
     asks_if_off: bool,
     /// The question about it is open.
     is_asking: bool,
+    /// A window with a note is open.
+    is_telling: bool,
     pub opener: Option<Opener>,
     pub last_click: Option<Instant>,
     /// The name that the window has.
@@ -136,6 +138,7 @@ impl Shared {
                 switch: Switch::default(),
                 asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
                 is_asking: false,
+                is_telling: false,
                 opener: Some(Opener::default()),
                 last_click: None,
                 shown_name: None,
@@ -420,8 +423,8 @@ pub fn click(app: &AppHandle) {
     });
 }
 
-/// The key for the next session: the same as a click. But it may be pressed again at once and while the pet is hidden,
-/// and a window would then take the keyboard from the terminal that has just come.
+/// The key for the next session: the same as a click. But it is also pressed while the pet is hidden, and a window would
+/// then take the keyboard from the terminal that has just come.
 pub fn press_key(app: &AppHandle) {
     go_on(app, |opener, buddy, env| {
         opener.open(buddy, env).map(|answer| Outcome {
@@ -508,7 +511,7 @@ fn jump(
 }
 
 /// Shows it in the bubble for a while. While the pet is not there, as after a choice in the menu at the icon, a window
-/// says it, but only what the user would not see by itself.
+/// says it, but only what the user would not see by itself, and one at a time: a key is quickly pressed again.
 fn show_outcome(app: &AppHandle, outcome: Outcome) {
     if is_visible(app) {
         let _ = app.emit_to(PET, "opened", outcome);
@@ -518,7 +521,14 @@ fn show_outcome(app: &AppHandle, outcome: Outcome) {
         let mut lines = outcome.lines.into_iter().take(1).collect::<Vec<_>>();
         lines.push(note);
         let text = lines.join("\n");
-        app.dialog().message(text).title("Buddy").show(|_| {});
+        let shared = app.state::<Arc<Shared>>();
+        if std::mem::replace(&mut shared.lock().is_telling, true) {
+            return;
+        }
+        let handle = app.clone();
+        app.dialog().message(text).title("Buddy").show(move |_| {
+            handle.state::<Arc<Shared>>().lock().is_telling = false;
+        });
     }
 }
 
