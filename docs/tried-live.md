@@ -120,6 +120,8 @@ As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28, with a p
 
 Built from the repository, and not from [a download](#install). All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
 
+**On Linux, as an ordinary window** on a virtual screen, on 2026-12-29 with made-up events: `Open all finished` opened the bottles of eight finished sessions with one click and left the two that waited. After a click that earned something, the XP rose from the pet. Neither was tried on macOS yet.
+
 **On macOS**, on 2026-12-27, with Rex, its Remote Control on and one session that waited for an approval:
 
 - The pet showed a red 1. Chrome was in front, and Rex was on another session.
@@ -181,6 +183,13 @@ At the release of 0.3.0, on 2026-12-28:
 | The release workflow | Attached all twenty files to the release, and their sums are right |
 | `npx buddy-pet@latest`, from npm | Installed 0.3.0 on a Linux server with x86-64, in an empty home. Nobody has reported it from a Mac, from a Windows PC or from a Linux computer with a desktop. |
 | [The desktop pet by hand](../desktop/README.md#without-nodejs), and a download with a browser | Not tried by a person |
-| [Publishing from the workflow](decisions/029-publishing-from-the-release.md), started by hand for this release | crates.io has 0.3.0 from there. npm had 0.3.0 already, published by hand, so that way is still to be seen. |
+| [Publishing from the workflow](decisions/029-publishing-from-the-release.md), started by hand for this release | crates.io has 0.3.0 from there. npm had 0.3.0 already, published by hand. |
+
+At the release of 0.4.0, on 2026-12-29:
+
+| What | State |
+| --- | --- |
+| [Publishing from the workflow](decisions/029-publishing-from-the-release.md) to crates.io and npm | Both have 0.4.0 from there. npm refused it at first, because it knew no matching entry for the workflow. After the owner had added one, "Re-run failed jobs" published it. |
+| The release pull request | Dropped two passages of `desktop/README.md`, because two pull requests were merged within a minute and release-please had read the page between them. So [look at its whole difference](decisions/019-archives-for-each-release.md#a-release-step-by-step) before the merge. |
 
 [CI](decisions/019-archives-for-each-release.md#what-is-checked-before-the-archives-are-added) installs each of the four archives on a fresh machine as the README says, and runs the first steps there. It does the same with the formula, on macOS and Linux, and with the desktop pet and the npm package, on Windows too.

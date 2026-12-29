@@ -32,6 +32,7 @@ These came beside the stages below, and are released:
 | [GitHub Copilot CLI](agent-integration.md#connect-copilot-cli) as the third agent | 0.3.0 | An account and a real model |
 | [One look for every view](agent-integration.md#one-look-for-every-view), and [another species](domain-model.md#another-species) from level 10 on | 0.3.0 | |
 | [Sync with one command](sync.md#set-it-up-with-github), [a pet of your own with one command](agent-integration.md#add-a-pet), and that pet [as an image in `buddy watch`](decisions/030-images-in-the-live-view.md) | 0.4.0 | The image in Rex and iTerm2 |
+| [All finished bottles opened at once](../desktop/README.md#open-all-finished-bottles), and [the XP that rises](progression.md#where-it-shows) from the pet on the desktop | 0.5.0 | Both on a Mac, and opening all from inside Claude Code |
 
 ## After v0.1
 
