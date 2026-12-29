@@ -48,7 +48,8 @@ pub struct Notice {
 pub struct Reminders {
     /// The time that held at the last look. `None` before the first one.
     after: Option<After>,
-    /// The bottles that need no reminder any more, by their IDs.
+    /// The bottles that need no reminder any more, by their IDs. None is ever taken out: one can leave the stream and come
+    /// back, as while the disk with the logs is away.
     told: Vec<String>,
 }
 
@@ -59,28 +60,20 @@ impl Reminders {
     /// What was already due at the first look, or when the user chose another time, never is: the user is at the
     /// computer then, and the pet waves. So a restart does not remind of the same session again either.
     ///
-    /// While the pet `is_quiet`, nothing is due, and it is made up for later if the session still waits.
+    /// What comes due while the pet `is_quiet` is made up for later, if the session still waits.
     pub fn due(&mut self, state: &State, after: After, now: u64, is_quiet: bool) -> Option<Notice> {
-        if after.0 == 0 {
-            // Turned on again, it starts anew.
-            *self = Self::default();
-            return None;
-        }
-        if is_quiet {
+        let is_new = self.after.replace(after) != Some(after);
+        if after.0 == 0 || (is_quiet && !is_new) {
             return None;
         }
         let wait = after.0.saturating_mul(60_000).saturating_add(SLACK);
-        let waiting = || {
-            let own = state.bottles.iter().filter(|b| b.urgent && b.here);
-            own.filter_map(|b| Some((b.id.as_ref()?, b)))
-        };
-        self.told.retain(|told| waiting().any(|(id, _)| id == told));
-        let due: Vec<_> = waiting()
+        let own = state.bottles.iter().filter(|b| b.urgent && b.here);
+        let due: Vec<_> = own
+            .filter_map(|b| Some((b.id.as_ref()?, b)))
             .filter(|(id, b)| now.saturating_sub(b.at) >= wait && !self.told.contains(id))
             .collect();
         self.told.extend(due.iter().map(|(id, _)| (*id).clone()));
-        let is_known = self.after.replace(after) == Some(after);
-        notice(&due).filter(|_| is_known)
+        notice(&due).filter(|_| !is_new)
     }
 }
 
@@ -107,6 +100,8 @@ fn notice(due: &[(&String, &Bottle)]) -> Option<Notice> {
 
 #[cfg(test)]
 mod tests {
+    use std::slice;
+
     use super::*;
 
     const MINUTE: u64 = 60_000;
@@ -208,6 +203,50 @@ mod tests {
         assert!(!at(0, 20));
         assert!(!at(5, 21));
         assert!(!at(5, 22));
+    }
+
+    #[test]
+    fn a_time_that_comes_back_or_a_bottle_that_does_repeats_nothing() {
+        let mut reminders = running();
+        let one = [waits(START)];
+        assert!(look(&mut reminders, &one, START + DUE).is_some());
+        // As while `device-id` or the disk cannot be read.
+        let elsewhere = Bottle {
+            here: false,
+            ..waits(START)
+        };
+        for bottles in [&[elsewhere][..], &[], &one] {
+            assert_eq!(look(&mut reminders, bottles, START + 2 * DUE), None);
+        }
+
+        let mut reminders = running();
+        let state = state(&one);
+        let mut at = |after, minutes| {
+            let now = START + minutes * MINUTE;
+            reminders.due(&state, After(after), now, false).is_some()
+        };
+        assert!(!at(2, 1));
+        assert!(at(2, 3));
+        assert!(!at(0, 3));
+        assert!(!at(5, 4));
+        assert!(!at(5, 6));
+    }
+
+    #[test]
+    fn a_first_look_or_a_new_time_counts_also_while_the_pet_is_quiet() {
+        // Off since the start, or hidden when the user chose another time.
+        for mut reminders in [Reminders::default(), running()] {
+            let before = waits(START);
+            let mut at = |bottles: &[Bottle], minutes, is_quiet| {
+                let now = START + minutes * MINUTE;
+                reminders.due(&state(bottles), After(2), now, is_quiet)
+            };
+            assert_eq!(at(slice::from_ref(&before), 3, true), None);
+            let both = [before, waits(START + 4 * MINUTE)];
+            assert_eq!(at(&both, 10, true), None);
+            let notice = at(&both, 11, false).unwrap();
+            assert_eq!(notice.id, format!("e{}", START + 4 * MINUTE));
+        }
     }
 
     #[test]

@@ -65,21 +65,24 @@ impl Listener {
 }
 
 /// `None` for a program that is in no bundle, as after `cargo run`. macOS would end it for the question.
-fn center(app: &AppHandle) -> Option<Retained<UNUserNotificationCenter>> {
+fn center() -> Option<Retained<UNUserNotificationCenter>> {
     NSBundle::mainBundle().bundleIdentifier()?;
-    let center = UNUserNotificationCenter::currentNotificationCenter();
-    if center.delegate().is_none() {
+    Some(UNUserNotificationCenter::currentNotificationCenter())
+}
+
+/// Hears of clicks, also of one that started the app. Once, before the app has started.
+pub fn listen(app: &AppHandle) {
+    if let Some(center) = center() {
         let listener = Listener::new(app);
         center.setDelegate(Some(ProtocolObject::from_ref(&*listener)));
         // The center does not hold it, and it is needed until the end.
         std::mem::forget(listener);
     }
-    Some(center)
 }
 
 /// Whether the app may notify. macOS asks the user only the first time, and answers by itself later.
-fn may_notify(app: &AppHandle, then: impl Fn(bool) + Send + 'static) {
-    let Some(center) = center(app) else {
+fn may_notify(then: impl Fn(bool) + Send + 'static) {
+    let Some(center) = center() else {
         then(false);
         return;
     };
@@ -90,16 +93,16 @@ fn may_notify(app: &AppHandle, then: impl Fn(bool) + Send + 'static) {
 
 pub fn ask_to_notify(app: &AppHandle, tells: bool) {
     let handle = app.clone();
-    may_notify(app, move |is_allowed| {
+    may_notify(move |is_allowed| {
         if tells && !is_allowed {
             on_main(&handle, |app| tell(app, REFUSED));
         }
     });
 }
 
-pub fn notify(app: &AppHandle, notice: &Notice) {
+pub fn notify(_app: &AppHandle, notice: &Notice) {
     let notice = notice.clone();
-    may_notify(app, move |is_allowed| {
+    may_notify(move |is_allowed| {
         if !is_allowed {
             return;
         }

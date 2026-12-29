@@ -25,13 +25,9 @@ export XDG_RUNTIME_DIR=$work/run BUDDY_HOME=$work/buddy BUDDY_DESKTOP_HOME=$work
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
-# A session of this device that waits, and is due in some seconds.
 device=00000000-0000-4000-8000-00000000000a
 mkdir -p "$BUDDY_HOME/events"
 printf %s "$device" > "$BUDDY_HOME/device-id"
-cat > "$BUDDY_HOME/events/$device.jsonl" << END
-{"v":1,"id":"00000000-0000-4000-8000-0000000000e1","device":"$device","device_label":"desk","at":$(($(date +%s) * 1000 - 285000)),"host":"claude","session":"s1","project":"web","kind":"needs_you"}
-END
 
 sway --config /dev/null &
 export WAYLAND_DISPLAY=wayland-1
@@ -64,6 +60,10 @@ wait_for 0 'layer_surface_v1[#@][0-9]*.destroy()'
 wait_for 2 'layer_surface_v1[#@][0-9]*.destroy()'
 "$buddy" desktop on
 wait_for 4 'get_layer_surface(.*"buddy-pet")'
+# A session of this device that waits, and is due in some seconds. The pet looks by now, so it was not due at the start.
+cat > "$BUDDY_HOME/events/$device.jsonl" << END
+{"v":1,"id":"00000000-0000-4000-8000-0000000000e1","device":"$device","device_label":"desk","at":$(($(date +%s) * 1000 - 290000)),"host":"claude","session":"s1","project":"web","kind":"needs_you"}
+END
 wait_for 1 'string "A session waits for you"'
 wait_for 1 'string "claude · web · .* — waiting for you · 5m ago"'
 echo "The pet came, went, came again and reminded of the session"

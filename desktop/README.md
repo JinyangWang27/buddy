@@ -168,6 +168,7 @@ If a session of this device has waited for five minutes and nobody has opened it
 - **It can be wrong after an approval.** A session counts as waiting [until its tool has finished](../docs/agent-integration.md#known-limits-of-codex). So a build that you approved and that takes more than five minutes brings one too.
 - **macOS asks once** whether Buddy may show notifications, when the pet first starts. If you said no, allow them in System Settings, under Notifications. There you can also turn off the sound. After `cargo run`, there are none.
 - On Linux, a service for notifications has to run, such as mako or dunst. **On Windows, there are none yet**, and the menu has no `Remind me`.
+- **It is not taken back** when the session goes on meanwhile. A click on it then says so. It names the project and the device, also on a locked screen if your system shows notifications there.
 - With a `buddy` that is older than this, there are none.
 
 ## Go to a session
@@ -229,7 +230,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `size` | `small`, `medium` or `large`: 64, 96 or 128 points high |
-| `remind_after` | The minutes until a [reminder](#reminders), 5 if it is left out. Any whole number works, and `0` means never. |
+| `remind_after` | The minutes until a [reminder](#reminders), 5 if it is left out. Any whole number from 0 on works, and `0` means never. |
 
 ## The jump from the desktop
 
@@ -292,7 +293,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
 14. A session in Wave, iTerm2 or Terminal, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows.
 15. How much the pet takes with every session idle, and while it moves.
-16. A [reminder](#reminders), with the app built as above and not with `cargo run`. macOS asks at the first start. Choose `Remind me`, `After 2 minutes`, let an agent ask for a permission and do nothing: after two minutes, one notification comes, and no second one. A click on it goes to the session. Also once with a click on the pet right before, so that Buddy is the active app, and with another app in full screen. After "Don't Allow", choosing a time makes the pet say so.
+16. A [reminder](#reminders), with the app built as above and not with `cargo run`. macOS asks at the first start. Choose `Remind me`, `After 2 minutes`, let an agent ask for a permission and do nothing: after two minutes, one notification comes, and no second one. A click on it goes to the session. Also once with a click on the pet right before, so that Buddy is the active app, and with another app in full screen. And with the pet hidden and with it off: a click must neither show it nor ask to turn it on. After "Don't Allow", choosing a time makes the pet say so.
 
 ## To try on Linux
 

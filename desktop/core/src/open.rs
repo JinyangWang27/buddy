@@ -215,9 +215,7 @@ impl Opener {
         let answer = self.take(&process::run(command, PATIENCE)?)?;
         Ok(match answer {
             // It may also wait for something else now, which is another event.
-            Answer::Nothing { .. } => {
-                Outcome::note("That session has gone on. Open the menu again")
-            }
+            Answer::Nothing { .. } => Outcome::note("That session has gone on"),
             answer => outcome(&answer),
         })
     }
@@ -480,9 +478,6 @@ esac
         let args = opener.args(Instant::now(), true);
         assert_eq!(args, ["open", "--raise", "--after=here"]);
         let outcome = opener.open_this("gone", &buddy, &[]).unwrap();
-        assert_eq!(
-            outcome.note.as_deref(),
-            Some("That session has gone on. Open the menu again")
-        );
+        assert_eq!(outcome.note.as_deref(), Some("That session has gone on"));
     }
 }

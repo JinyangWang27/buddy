@@ -34,6 +34,8 @@ The roadmap had left open who sends it, and how to send it only once, since Budd
 - **One reminder across devices**, sent by the one the user sits at. No log says which one that is, and two that are apart could both send it.
 - **Reminding again and again.** Whoever does not want to go there now has said so with the first one.
 
+- **Taking a notification back** once the session goes on. Each system has a way, and it can be added. Until then, a click on an old one says that the session has gone on.
+
 ## Consequences
 
 - The bottles of the stream have two more fields, `id` and `here`. With a `buddy` that does not send them, the pet reminds of nothing.
