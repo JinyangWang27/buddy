@@ -334,6 +334,7 @@ Then `buddy open` or `buddy watch` restores the window if it is minimized, shows
 | `--after=ID` | The `id` of the last answer. With every bottle opened, the next session that waits follows. While there are bottles, it changes nothing. |
 | `--id=ID` | The session or bottle with this `id` of [`sessions`](#the-stream) instead of the most urgent. If its session has gone on, also if it waits for something else now, or the finished bottle was opened meanwhile, the answer is `nothing`, and no other one is opened in its place. Not together with `--after`. |
 | `--raise` | After the jump, also bring the terminal's app to the front. For a program outside the terminal, such as a desktop pet, behind whose window the terminal would stay. See [below](#bring-the-terminal-to-the-front). |
+| `--finished` | Every finished bottle at once instead of one. Nothing jumps, and the bottles of sessions that wait stay. Only together with `--from`. The [answer](#open-all-finished-bottles) is another one. |
 
 The first three take a UUID and nothing else. They are only compared with what the logs hold.
 
@@ -347,6 +348,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
+| `xp` | What this opening earned, by the [rules](progression.md#what-earns-xp). Left out if that is nothing, as for the bottle of a request that nobody has answered yet: it earns with the answer. |
 | `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front. For Ghostty, the same as `jump` being `done`. |
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
@@ -354,6 +356,20 @@ The first three take a UUID and nothing else. They are only compared with what t
 - If the bottle cannot be opened, nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
 - SIGINT, SIGTERM and SIGHUP stop a jump that is still running.
 - Two calls at the same moment may both open the same bottle. Both then show it and go to the same pane, and the second `opened` event changes nothing.
+
+### Open all finished bottles
+
+`buddy open --finished` writes one `opened` event for each bottle, all in one write, and asks for one sync. Each earns what it would earn if it were opened alone. The answer has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `v` | Version of the answer, currently 1 |
+| `type` | `opened_finished`, also if there was no such bottle |
+| `opened` | How many bottles it opened |
+| `waiting` | Sessions that still wait for the user |
+| `xp` | What all of them earned together. Left out if that is nothing. |
+
+A `buddy` that does not know the option ends with exit code 2 and opens nothing.
 
 ### Bring the terminal to the front
 

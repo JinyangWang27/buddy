@@ -194,6 +194,16 @@ function followSignals() {
   }
 }
 
+/** Lets the XP that a click has earned rise from the pet, in place of that of the click before. `style.css` moves it. */
+function gain(/** @type {number} */ xp) {
+  pet.querySelector(".gain")?.remove();
+  const text = document.createElement("div");
+  text.className = "gain";
+  text.textContent = `+${xp} XP`;
+  text.addEventListener("animationend", () => text.remove());
+  pet.append(text);
+}
+
 /** Now and then, for what the pet does without another reason. */
 function beat() {
   const [least, most] = BEAT;
@@ -516,6 +526,10 @@ const listeningOpened = listen("opened", (/** @type {{ payload: Outcome }} */ ev
   opened = { outcome: event.payload, until: Date.now() + OPENED_FOR };
   setTimeout(render, OPENED_FOR + 50);
   render();
+  // Without a picture there is nothing that it could rise from.
+  if (event.payload.xp > 0 && !canvas.hidden) {
+    gain(event.payload.xp);
+  }
 });
 
 // Everything again, also after a reload of the page. The listeners are registered first, or what `ready` sends

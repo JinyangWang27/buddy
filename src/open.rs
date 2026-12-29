@@ -1,4 +1,5 @@
-//! Opens the next bottle and finds its session's pane. `buddy watch` and `buddy open` share this.
+//! Opens the next bottle and finds its session's pane, or opens all finished ones. `buddy watch` and `buddy open` share
+//! this.
 
 use std::io::{self, ErrorKind, Write};
 use std::ops::Not;
@@ -11,8 +12,9 @@ use crate::background::cancelled_by_signals;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::names::is_id;
 use crate::pane::Pane;
+use crate::progression::earned_by_opening;
 use crate::raise;
-use crate::store::{self, Store};
+use crate::store::{self, Reader, Store};
 use crate::sync;
 
 /// Version of the answer. A reader refuses one it does not know.
@@ -44,21 +46,7 @@ pub enum Place {
 pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Opened>> {
     let (event, is_new) = match next {
         Some(Next::Bottle(bottle)) => {
-            let device = store.device()?;
-            store.append(&Event {
-                schema: SCHEMA,
-                id: store::new_id(),
-                device_label: store.device_name(&device),
-                device,
-                at: now,
-                host: bottle.host.clone(),
-                session: bottle.session.clone(),
-                project: bottle.project.clone(),
-                kind: Kind::Opened {
-                    bottle: bottle.id.clone(),
-                },
-            })?;
-            sync::request(store);
+            record(store, &[bottle], now)?;
             (bottle, true)
         }
         Some(Next::Waiting(event)) => (event, false),
@@ -70,6 +58,39 @@ pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Op
         is_new,
         place: place(store, event),
     }))
+}
+
+/// Opens every finished bottle and goes nowhere. Those that wait for the user stay, so that none of them is missed.
+/// Returns those it opened.
+pub fn open_finished<'a>(store: &Store, state: &'a State, now: u64) -> io::Result<Vec<&'a Event>> {
+    let bottles = state.finished_bottles(now);
+    if !bottles.is_empty() {
+        record(store, &bottles, now)?;
+    }
+    Ok(bottles)
+}
+
+/// Writes an event for each of these bottles, all at once, and asks for one sync.
+fn record(store: &Store, bottles: &[&Event], now: u64) -> io::Result<()> {
+    let device = store.device()?;
+    let device_label = store.device_name(&device);
+    let opened = |bottle: &&Event| Event {
+        schema: SCHEMA,
+        id: store::new_id(),
+        device: device.clone(),
+        device_label: device_label.clone(),
+        at: now,
+        host: bottle.host.clone(),
+        session: bottle.session.clone(),
+        project: bottle.project.clone(),
+        kind: Kind::Opened {
+            bottle: bottle.id.clone(),
+        },
+    };
+    let events: Vec<Event> = bottles.iter().map(opened).collect();
+    store.append_all(&device, &events)?;
+    sync::request(store);
+    Ok(())
 }
 
 /// Events may come from other devices. Nothing in them reaches a command, they only select one of the
@@ -107,6 +128,16 @@ enum Answer {
     Nothing {
         working: usize,
     },
+    /// Only with `--finished`.
+    OpenedFinished {
+        /// How many bottles. It can be none.
+        opened: usize,
+        /// Sessions that still wait.
+        waiting: usize,
+        /// What they earned together. Left out if that is nothing.
+        #[serde(skip_serializing_if = "is_nothing")]
+        xp: u64,
+    },
 }
 
 #[derive(Serialize)]
@@ -126,6 +157,14 @@ struct Shown {
     /// Whether the terminal's app came to the front. Only with `--raise` and a known pane.
     #[serde(skip_serializing_if = "Option::is_none")]
     raised: Option<bool>,
+    /// What this opening earned. Left out if that is nothing.
+    #[serde(skip_serializing_if = "is_nothing")]
+    xp: u64,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "`serde` calls it so")]
+fn is_nothing(xp: &u64) -> bool {
+    *xp == 0
 }
 
 #[derive(Serialize)]
@@ -141,7 +180,16 @@ enum Jump {
 
 /// Does what Enter does in `buddy watch`, once, and writes one JSON object about it.
 pub fn run(from: Option<&str>, after: Option<&str>, id: Option<&str>, raise: bool) {
-    let result = answer(from, after, id, raise).and_then(|answer| {
+    tell(answer(from, after, id, raise));
+}
+
+/// Does what `A` does in `buddy watch`, and writes one JSON object about it.
+pub fn run_finished(from: Option<&str>) {
+    tell(answer_finished(from));
+}
+
+fn tell(answer: io::Result<Answer>) {
+    let result = answer.and_then(|answer| {
         let mut line = serde_json::to_vec(&Line { v: VERSION, answer })?;
         line.push(b'\n');
         io::stdout().write_all(&line)
@@ -156,17 +204,27 @@ pub fn run(from: Option<&str>, after: Option<&str>, id: Option<&str>, raise: boo
     }
 }
 
-fn answer(
-    from: Option<&str>,
-    after: Option<&str>,
-    id: Option<&str>,
-    raise: bool,
-) -> io::Result<Answer> {
-    // A signal gives up the jump, so that the terminal's command never outlives this one.
-    let cancelled = cancelled_by_signals()?;
-    let Some(store) = Store::from_env() else {
-        return Ok(Answer::Nothing { working: 0 });
+fn answer_finished(from: Option<&str>) -> io::Result<Answer> {
+    let Some((store, reader, state)) = look(from) else {
+        return Ok(Answer::OpenedFinished {
+            opened: 0,
+            waiting: 0,
+            xp: 0,
+        });
     };
+    let now = store::now();
+    let opened = open_finished(&store, &state, now)?;
+    let bottles: Vec<&str> = opened.iter().map(|bottle| bottle.id.as_str()).collect();
+    Ok(Answer::OpenedFinished {
+        opened: opened.len(),
+        waiting: state.waiting(now).len(),
+        xp: earned_by_opening(reader.logs(), &bottles),
+    })
+}
+
+/// Reads the logs, for the user of this Claude Code session. `None` without a place for them.
+fn look(from: Option<&str>) -> Option<(Store, Reader, State)> {
+    let store = Store::from_env()?;
     let mut reader = store.reader();
     reader.poll();
     store::tell_gaps("open", reader.gaps());
@@ -177,6 +235,20 @@ fn answer(
     {
         state.hide_finished(&device, Agent::WITH_MOD.name(), session);
     }
+    Some((store, reader, state))
+}
+
+fn answer(
+    from: Option<&str>,
+    after: Option<&str>,
+    id: Option<&str>,
+    raise: bool,
+) -> io::Result<Answer> {
+    // A signal gives up the jump, so that the terminal's command never outlives this one.
+    let cancelled = cancelled_by_signals()?;
+    let Some((store, reader, state)) = look(from) else {
+        return Ok(Answer::Nothing { working: 0 });
+    };
     let now = store::now();
     let is_here = |event: &Event| {
         // Another agent's session may have the same ID.
@@ -228,6 +300,11 @@ fn answer(
         // Without a jump, it does not matter which pane it would have been.
         inferred: terminal.is_some() && matches!(opened.place, Place::Pane { inferred: true, .. }),
         raised,
+        // Only now, so that the jump does not wait for it.
+        xp: match opened.is_new {
+            true => earned_by_opening(reader.logs(), &[&event.id]),
+            false => 0,
+        },
     };
     Ok(if opened.is_new {
         Answer::Opened(shown)
