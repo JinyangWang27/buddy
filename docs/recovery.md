@@ -50,7 +50,7 @@ Go through this in order:
 
 **The Buddy waves although nothing waits.** After an interrupted turn, Claude Code and Copilot CLI tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex) and [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli).
 
-**A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux.
+**A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux. In a terminal that Buddy cannot jump in, the desktop pet brings [only its app](agent-integration.md#other-terminals-on-a-mac) to the front, and only on a Mac. After an update of Buddy, that works from the next event of the session on.
 
 ## A log cannot be read
 
