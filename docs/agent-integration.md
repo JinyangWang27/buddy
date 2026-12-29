@@ -89,13 +89,21 @@ With none or several in the folder, or with anything in doubt, no pane is record
 buddy connect copilot
 ```
 
-This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli), the program `copilot` in a terminal, and not for Copilot in an editor. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect copilot` removes the entries. What differs:
+This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli), the program `copilot` in a terminal, and should also work for [Copilot in VS Code and the GitHub Copilot app](#copilot-in-vs-code). It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect copilot` removes the entries. What differs:
 
 - The file is `hooks/buddy.json` in `COPILOT_HOME`, or in `~/.copilot` if that is not set. It is Buddy's own, so nothing of yours is in it.
 - Copilot runs the hooks without asking you to trust them.
 - It does not work on Windows yet.
 
 Restart the sessions that are open. The reference has [what each event means](integration-reference.md#copilot-cli-hook) and [the entries to paste by hand](integration-reference.md#copilot-hooks-by-hand).
+
+### Copilot in VS Code
+
+By [Microsoft's page about hooks](https://code.visualstudio.com/docs/agent-customization/hooks), VS Code, the GitHub Copilot app and Copilot CLI run Copilot and its hooks in the same way. So on macOS and Linux, `buddy connect copilot` should cover all three, with nothing more to set up. Copilot [was tried](tried-live.md#hooks) without a terminal, as an editor runs it, with an approval but not with a question or a plan. Nobody has tried VS Code or the app yet.
+
+- Choose Copilot as the session target in VS Code. The older one, Local, may run the same entries, but it has no event for a request, so the Buddy would not wave. Microsoft removes it in February 2027. Nobody has tried it.
+- A session that you hand to the cloud does not run the hooks of your computer.
+- On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the editor or the app to the front](#other-terminals-on-a-mac). You look for the session yourself.
 
 ### Known limits of Copilot CLI
 

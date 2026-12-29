@@ -126,7 +126,7 @@ For Codex:
 buddy connect codex
 ```
 
-For GitHub Copilot CLI:
+For GitHub Copilot CLI, and it should cover [Copilot in VS Code](docs/agent-integration.md#copilot-in-vs-code) too:
 
 ```sh
 buddy connect copilot

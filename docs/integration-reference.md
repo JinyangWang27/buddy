@@ -184,7 +184,7 @@ With none or several in the folder, or with anything in doubt, for example a Cod
 
 ## Copilot CLI hook
 
-GitHub Copilot CLI runs `buddy hook copilot` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `copilot · project · device`.
+GitHub Copilot CLI runs `buddy hook copilot` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `copilot · project · device`, also those of [VS Code and the GitHub Copilot app](agent-integration.md#copilot-in-vs-code), if they run the hooks as expected.
 
 The events and fields were recorded from [the real program](../tests/payloads/README.md), version 1.0.129, and compared with `copilot help hooks` and the [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) in December 2026. Copilot has two names for most events. Buddy uses those of Claude Code, such as `Stop` and not `agentStop`, because only then does the payload say which event it is.
 
