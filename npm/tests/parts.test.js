@@ -30,7 +30,7 @@ test('the agents are those of the program', () => {
     // The others are what several agents share.
     .filter(text => text.includes('ADAPTER: Adapter'))
     .map(text => {
-      const field = name => new RegExp(`^ +${name}: "(.*)"`, 'm').exec(text)[1]
+      const field = name => new RegExp(`^ +${name}: (?:Some\\()?"(.*?)"`, 'm').exec(text)?.[1]
       return {
         name: field('name'),
         title: field('title'),

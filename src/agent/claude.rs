@@ -16,7 +16,7 @@ pub const ADAPTER: Adapter = Adapter {
     is_recorded: true,
     pane: PaneOf::Hook,
     settings: Settings {
-        variable: "CLAUDE_CONFIG_DIR",
+        variable: Some("CLAUDE_CONFIG_DIR"),
         knows_tilde: false,
         folder: ".claude",
         file: "settings.json",

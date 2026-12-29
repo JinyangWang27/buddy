@@ -19,7 +19,8 @@ What was seen working in real programs, and what was not, up to version 0.4.0 an
 | Qwen Code, not tried | The window of the desktop app, an account and a real model, macOS, and a click on the pet that goes to it |
 | CodeBuddy Code 2.192.0, on 2026-12-29 on a Linux server, without an account | Works with the entries that `buddy connect codebuddy` wrote, in the same way as Qwen Code. Seen: a prompt, an approval, a question, a plan, a subagent that asked for approval, the end of a turn, `/clear` and `/exit`. After a refusal, no hook but `idle_prompt` ran, which Buddy leaves out. A turn that was interrupted ended with `Stop` and the reason `cancelled`. |
 | CodeBuddy Code without a terminal, in the same way, with the entries of `buddy connect workbuddy` | A script stood for the app, and `CODEBUDDY_CONFIG_DIR` named `~/.workbuddy`. Both `codebuddy --acp` and `codebuddy-acp-server` ran the hooks of that folder and not those of `~/.codebuddy`. A prompt, an approval, the end of a turn and one that was stopped were recorded. The first told no end of the session. A question was shown only by the second, and no hook ran for it. |
-| WorkBuddy | Not tried |
+| WorkBuddy | The app was not tried, only the program of the row above |
+| QwenWork | Not tried, and we know of no part of it that runs without the app |
 | Claude Code 2.1.358 and Codex CLI 0.180.0 on Linux, in the same way | Their hooks were recorded for [the tests](../tests/payloads/README.md), with an approval in each. Not with Buddy's own entries. |
 | A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
 

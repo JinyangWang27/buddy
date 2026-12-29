@@ -296,6 +296,7 @@ Close `buddy watch` and agent sessions first, because every event writes the dir
    buddy disconnect qwen
    buddy disconnect codebuddy
    buddy disconnect workbuddy
+   buddy disconnect qwenwork
    ```
 
    If you put `buddy line` or `buddy usage` into the status line of Claude Code, take it out of `statusLine` in its `settings.json` yourself. Without the program, `buddy usage --tee | ` leaves the command behind it without input.

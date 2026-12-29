@@ -11,6 +11,7 @@ const AGENTS = [
   { name: 'qwen', title: 'Qwen Code', variable: 'QWEN_HOME', folder: '.qwen', knowsTilde: true, isOnWindows: false },
   { name: 'codebuddy', title: 'CodeBuddy Code', variable: 'CODEBUDDY_CONFIG_DIR', folder: '.codebuddy', knowsTilde: false, isOnWindows: false },
   { name: 'workbuddy', title: 'WorkBuddy', variable: 'WORKBUDDY_CONFIG_DIR', folder: '.workbuddy', knowsTilde: false, isOnWindows: false },
+  { name: 'qwenwork', title: 'QwenWork', variable: undefined, folder: '.qwenwork', knowsTilde: false, isOnWindows: false },
 ]
 
 export default AGENTS

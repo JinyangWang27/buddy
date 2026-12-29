@@ -15,7 +15,7 @@ pub const ADAPTER: Adapter = Adapter {
     is_recorded: true,
     pane: PaneOf::Hook,
     settings: Settings {
-        variable: "CODEBUDDY_CONFIG_DIR",
+        variable: Some("CODEBUDDY_CONFIG_DIR"),
         knows_tilde: false,
         folder: ".codebuddy",
         file: "settings.json",

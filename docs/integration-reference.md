@@ -390,6 +390,58 @@ You can also merge this into the file yourself. `buddy connect codebuddy` recogn
 
 As with Claude Code, do not set `async`, and use the full path if `buddy` is not found, which an app may well need. To remove Buddy, delete these entries or run `buddy disconnect` with the same name.
 
+## QwenWork hook
+
+QwenWork runs `buddy hook qwenwork`, and [the same rules](#claude-code-hook) hold. Its sessions appear among the bottles as `qwenwork · project · device`. Nothing was recorded. The events and fields are those of [its page](https://www.alibabacloud.com/help/en/qwenwork/hooks) in December 2026, which are those of Claude Code but for the types of a notification.
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `UserPromptSubmit` | `working` | |
+| `PostToolUse`, `PostToolUseFailure` | `working` | Under the same rule as for Claude Code |
+| `Notification` | `needs_you` | For `permission`. Its maker's [page for companies](https://help.aliyun.com/zh/qwenwork/hooks) has other names for it, those of Claude Code, so `permission_prompt` and `elicitation_dialog` count too. |
+| `PermissionRequest` | `needs_you` | The page does not say whether one of the two can come alone, or whether this one stays silent where nothing is asked. If both come, that is one wait. |
+| `Stop` | `finished` | |
+| `SessionEnd` | `ended` | |
+
+Everything else is ignored, also the notification `result`.
+
+#### QwenWork hooks by hand
+
+You can also merge this into the file yourself. `buddy connect qwenwork` recognizes these entries later.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwenwork", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwenwork", "timeout": 5 }] }
+    ],
+    "PostToolUseFailure": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwenwork", "timeout": 5 }] }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission|permission_prompt|elicitation_dialog",
+        "hooks": [{ "type": "command", "command": "buddy hook qwenwork", "timeout": 5 }]
+      }
+    ],
+    "PermissionRequest": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwenwork", "timeout": 5 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwenwork", "timeout": 5 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwenwork", "timeout": 5 }] }
+    ]
+  }
+}
+```
+
+Use the full path to `buddy` if QwenWork does not find it. To remove Buddy, delete these entries or run `buddy disconnect qwenwork`.
+
 ## The jump
 
 [The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.

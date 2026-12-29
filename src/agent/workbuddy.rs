@@ -11,7 +11,7 @@ pub const ADAPTER: Adapter = Adapter {
     is_recorded: false,
     pane: PaneOf::Hook,
     settings: Settings {
-        variable: "WORKBUDDY_CONFIG_DIR",
+        variable: Some("WORKBUDDY_CONFIG_DIR"),
         knows_tilde: false,
         folder: ".workbuddy",
         file: "settings.json",
