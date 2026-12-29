@@ -12,7 +12,7 @@ for part in '^Authority=Developer ID Application: ' '^CodeDirectory .*[(,]runtim
     grep -q "$part" <<< "$signature" || { echo "::error::The signature has no $part" >&2; exit 1; }
 done
 # Without this right and this text, macOS does not ask whether Buddy may select a tab in Terminal.
-rights=$(codesign --display --entitlements - --xml "$1" 2> /dev/null)
+rights=$(codesign --display --entitlements - --xml "$1" 2> /dev/null) || true
 grep -q 'com.apple.security.automation.apple-events' <<< "$rights" ||
     { echo "::error::The app has no right to ask for Terminal" >&2; exit 1; }
 plutil -extract NSAppleEventsUsageDescription raw "$1/Contents/Info.plist"

@@ -176,7 +176,7 @@ The jump selects the tab of the session, in iTerm2 also its split, and brings it
 - **A closed tab never leads to another one.** Terminal gives the device of a closed tab to a new one, so Buddy also compares when the first process in the tab was started.
 - The tab is found when the session records an event. After an update of Buddy, that is the next event.
 - A session in tmux inside of them [jumps in tmux](#jump-to-the-pane), and not to the tab around it. In `screen`, it is the tab in which it was started, as long as it was never detached.
-- After iTerm2 was quit or updated while its sessions went on, no app is above them any more. From the next event on, such a session has no pane.
+- After iTerm2 was quit or updated while its sessions went on, no app is above them any more. The jump then fails, although iTerm2 may show the session again, because it can have another ID there. From the next event on, such a session has no pane.
 - For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy does not look for [the one Codex in the folder](#the-pane-of-a-codex-session) here.
 
 ### Ghostty on Hyprland

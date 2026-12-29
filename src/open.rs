@@ -298,6 +298,11 @@ fn answer(
             let raised = raise.then(|| match pane {
                 // The jump itself ends with the window in front, or fails.
                 Pane::Ghostty { .. } => matches!(jump, Jump::Done),
+                // So does this one. To iTerm2, `raise` would look like a click on its icon in the Dock, which hides a
+                // hotkey window that the jump has just shown.
+                Pane::AppleTerminal { .. } | Pane::Iterm2 { .. } if matches!(jump, Jump::Done) => {
+                    true
+                }
                 _ => raise::raise(pane, &cancelled),
             });
             (jump, Some(pane.terminal()), raised, None)

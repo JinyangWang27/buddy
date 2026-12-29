@@ -5,13 +5,13 @@
 
 use std::process::Command;
 
+use crate::app::way_up;
 use crate::names::is_id;
 use crate::pane::Pane;
-use crate::raise;
 
 pub const TERMINAL: &str = "com.apple.Terminal";
 pub const ITERM2: &str = "com.googlecode.iterm2";
-/// The first iTerm2 that knows the link below. An older one opens a new window for it.
+/// The first release of iTerm2 that knows the link below. An older one opens a new window for it, as do its first betas.
 const FIRST_ITERM2: (u32, u32) = (3, 5);
 /// Goes through the tabs of Terminal for the one with this device. It fails if there is none, or if the user has not
 /// allowed it. Windows are named by their ID, because their numbers change when one comes to the front. The device is an
@@ -69,14 +69,15 @@ fn process(table: &str, wanted: i32) -> Option<Process<'_>> {
     })
 }
 
-/// The tab of this app that a hook runs in. `below` are the processes from the hook up to the app, without it, as lines of
-/// `processes`. `None` for any other app, or if anything does not have the expected shape.
+/// The tab of this app that a hook runs in. `way` are the processes from the hook up to the app, which is the last one, and
+/// `table` has the lines of `processes`. `None` for any other app, or if anything does not have the expected shape.
 pub fn of(
-    app: &str,
-    below: &[i32],
+    id: &str,
+    way: &[i32],
     table: &str,
     var: impl Fn(&str) -> Option<String>,
 ) -> Option<Pane> {
+    let (&app, below) = way.split_last()?;
     // The highest one with a terminal, usually `login` or the shell, is there for as long as the tab. Those below it may
     // have a terminal of their own, as in `screen`.
     let shell = below
@@ -85,11 +86,12 @@ pub fn of(
         .filter_map(|pid| process(table, *pid))
         .find(|process| process.device.starts_with("ttys"))?;
     let (process, born) = (shell.id, shell.born);
-    let pane = match app {
+    let pane = match id {
         TERMINAL => Pane::AppleTerminal {
             device: format!("/dev/{}", shell.device),
             process,
             born,
+            app,
         },
         ITERM2
             if var("TERM_PROGRAM")? == "iTerm.app" && has_links(&var("TERM_PROGRAM_VERSION")?) =>
@@ -98,6 +100,7 @@ pub fn of(
                 place: var("ITERM_SESSION_ID")?,
                 process,
                 born,
+                app,
             }
         }
         _ => return None,
@@ -139,38 +142,41 @@ pub fn is_start(text: &str) -> bool {
 }
 
 /// Selects the tab and brings its app to the front. `run` returns what a command printed if it succeeded. `None` if the
-/// tab is gone, its app does not run, or the app did not do it.
+/// tab is gone, it no longer belongs to the app, or the app did not do it.
 pub fn focus(pane: &Pane, mut run: impl FnMut(Command) -> Option<Vec<u8>>) -> Option<()> {
-    let (app, started, jump) = match pane {
+    let (tab, start, owner, jump) = match pane {
         Pane::AppleTerminal {
             device,
             process,
             born,
+            app,
         } => {
             let mut select = Command::new("/usr/bin/osascript");
             select.args(["-e", SELECT_TAB, device]);
-            (TERMINAL, (*process, born), select)
+            (*process, born, *app, select)
         }
         Pane::Iterm2 {
             place,
             process,
             born,
+            app,
         } => {
             let mut open = Command::new("/usr/bin/open");
             open.args(["-b", ITERM2, &format!("iterm2:reveal?sessionid={place}")]);
-            (ITERM2, (*process, born), open)
+            (*process, born, *app, open)
         }
         _ => return None,
     };
-    // A new tab gets the device of one that was closed. And iTerm2 does not say that it has no such session.
     let mut ps = processes();
-    ps.args(["-p", &started.0.to_string()]);
+    ps.arg("-A");
     let table = String::from_utf8_lossy(&run(ps)?).into_owned();
-    if process(&table, started.0)?.born != *started.1 {
+    // A new tab gets the device of one that was closed. And iTerm2 does not say that it has no such session.
+    if process(&table, tab)?.born != *start {
         return None;
     }
-    // Both commands would start the app. iTerm2 can be gone while its shells still run.
-    if !raise::names_an_app(&run(raise::find(app))?) {
+    // Shells of iTerm2 outlive it. The command would then start the app, and one that was started again may have taken
+    // them over under other names. In both cases, the app that was recorded is no longer above them.
+    if !way_up(&table, tab).contains(&owner) {
         return None;
     }
     run(jump).map(drop)
@@ -191,7 +197,7 @@ mod tests {
   430   421 ttys009  Tue Dec  1 18:02:00 2026
   431   430 ??       Tue Dec 29 18:03:00 2026
 ";
-    const BELOW: [i32; 5] = [431, 430, 421, 420, 410];
+    const WAY: [i32; 6] = [431, 430, 421, 420, 410, 400];
 
     fn iterm2(name: &str) -> Option<String> {
         let value = match name {
@@ -208,6 +214,7 @@ mod tests {
             device: "/dev/ttys003".into(),
             process: 420,
             born: BORN.into(),
+            app: 400,
         }
     }
 
@@ -216,20 +223,21 @@ mod tests {
             place: PLACE.into(),
             process: 420,
             born: BORN.into(),
+            app: 400,
         }
     }
 
     #[test]
     fn the_highest_process_with_a_terminal_names_the_tab() {
         let nothing = |_: &str| None;
-        assert_eq!(of(TERMINAL, &BELOW, TABLE, nothing), Some(terminal_tab()));
-        assert_eq!(of(ITERM2, &BELOW, TABLE, iterm2), Some(iterm2_session()));
+        assert_eq!(of(TERMINAL, &WAY, TABLE, nothing), Some(terminal_tab()));
+        assert_eq!(of(ITERM2, &WAY, TABLE, iterm2), Some(iterm2_session()));
         // Any other app, also one that was started from iTerm2 and hands on its variables.
-        assert_eq!(of("com.microsoft.VSCode", &BELOW, TABLE, iterm2), None);
+        assert_eq!(of("com.microsoft.VSCode", &WAY, TABLE, iterm2), None);
         // Nothing between the app and the hook has a terminal, as when an app runs an agent itself.
-        assert_eq!(of(TERMINAL, &[431, 410], TABLE, nothing), None);
+        assert_eq!(of(TERMINAL, &[431, 410, 400], TABLE, nothing), None);
         assert_eq!(of(TERMINAL, &[], TABLE, nothing), None);
-        assert_eq!(of(TERMINAL, &BELOW, "", nothing), None);
+        assert_eq!(of(TERMINAL, &WAY, "", nothing), None);
     }
 
     #[test]
@@ -249,7 +257,7 @@ mod tests {
                 true => value.map(Into::into),
                 false => iterm2(wanted),
             };
-            assert_eq!(of(ITERM2, &BELOW, TABLE, var), None, "{name} {value:?}");
+            assert_eq!(of(ITERM2, &WAY, TABLE, var), None, "{name} {value:?}");
         }
         for version in [
             "3.5.0",
@@ -294,8 +302,8 @@ mod tests {
         }
     }
 
-    /// Runs a jump with these answers in place of `ps`, `lsappinfo` and the app. Returns the commands that ran.
-    fn jump(pane: &Pane, answers: [Option<&str>; 3]) -> (Option<()>, Vec<Vec<String>>) {
+    /// Runs a jump with these answers in place of `ps` and the app. Returns the commands that ran.
+    fn jump(pane: &Pane, answers: [Option<&str>; 2]) -> (Option<()>, Vec<Vec<String>>) {
         let mut ran = Vec::new();
         let done = focus(pane, |command| {
             let words = [command.get_program()]
@@ -308,49 +316,61 @@ mod tests {
         (done, ran)
     }
 
-    const SAME: Option<&str> = Some("  420   410 ttys003  Tue Dec 29 18:01:02 2026\n");
-    const RUNS: Option<&str> = Some("ASN:0x0-0x23023-\"Terminal\":\n");
-
     #[test]
     fn a_jump_names_the_tab_and_nothing_else() {
-        let (done, ran) = jump(&terminal_tab(), [SAME, RUNS, Some("")]);
-        assert_eq!(done, Some(()));
-        assert_eq!(ran[0].last().unwrap(), "420");
-        assert_eq!(
-            ran[1],
-            ["/usr/bin/lsappinfo", "find", "bundleid=com.apple.Terminal"]
-        );
-        assert_eq!(
-            ran[2],
-            ["/usr/bin/osascript", "-e", SELECT_TAB, "/dev/ttys003"]
-        );
-        let (done, ran) = jump(&iterm2_session(), [SAME, RUNS, Some("")]);
-        assert_eq!(done, Some(()));
-        assert_eq!(ran[1].last().unwrap(), "bundleid=com.googlecode.iterm2");
+        let (done, ran) = jump(&terminal_tab(), [Some(TABLE), Some("")]);
+        assert_eq!((done, ran.len()), (Some(()), 2));
+        let script = ["/usr/bin/osascript", "-e", SELECT_TAB, "/dev/ttys003"];
+        assert_eq!(ran[1], script);
+        let (done, ran) = jump(&iterm2_session(), [Some(TABLE), Some("")]);
+        assert_eq!((done, ran.len()), (Some(()), 2));
         let link = format!("iterm2:reveal?sessionid={PLACE}");
         assert_eq!(
-            ran[2],
+            ran[1],
             ["/usr/bin/open", "-b", "com.googlecode.iterm2", &link]
         );
     }
 
     #[test]
-    fn a_closed_tab_or_app_is_left_alone() {
-        let other = Some("  420   410 ttys003  Tue Dec 29 19:00:00 2026\n");
+    fn a_tab_that_is_closed_or_has_lost_its_app_is_left_alone() {
+        let without = |id: &str| {
+            let lines = TABLE
+                .lines()
+                .filter(|line| !line.trim_start().starts_with(id));
+            lines.collect::<Vec<_>>().join("\n")
+        };
+        let gone = without("420");
+        // Another process has the number of the one in the tab.
+        let other = TABLE.replace("18:01:02", "19:00:00");
+        // iTerm2 has quit and its server goes on, and then iTerm2 was started again and took it over.
+        let quit = without("400").replace("  410   400", "  410     1");
+        let again = format!("  500     1 ??       Tue Dec 29 20:00:00 2026\n{quit}");
         for pane in [terminal_tab(), iterm2_session()] {
-            // Its process is gone, or another one has its number.
-            for answer in [None, Some(""), other] {
-                let (done, ran) = jump(&pane, [answer, RUNS, Some("")]);
-                assert_eq!((done, ran.len()), (None, 1), "{answer:?}");
-            }
-            // The app does not run, and must not be started.
-            for answer in [None, Some("\n")] {
-                let (done, ran) = jump(&pane, [SAME, answer, Some("")]);
-                assert_eq!((done, ran.len()), (None, 2), "{answer:?}");
+            for table in [
+                None,
+                Some(""),
+                Some(&gone),
+                Some(&other),
+                Some(&quit),
+                Some(&again),
+            ] {
+                let (done, ran) = jump(&pane, [table, Some("")]);
+                assert_eq!((done, ran.len()), (None, 1), "{table:?}");
             }
             // No such tab, or the user has not allowed it.
-            let (done, ran) = jump(&pane, [SAME, RUNS, None]);
-            assert_eq!((done, ran.len()), (None, 3));
+            let (done, ran) = jump(&pane, [Some(TABLE), None]);
+            assert_eq!((done, ran.len()), (None, 2));
         }
+    }
+
+    // Without the permission, a script with a mistake would fail in the same way as one without a mistake.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_script_for_terminal_compiles() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut compile = Command::new("/usr/bin/osacompile");
+        compile.arg("-o").arg(dir.path().join("tab.scpt"));
+        let output = compile.args(["-e", SELECT_TAB]).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
     }
 }

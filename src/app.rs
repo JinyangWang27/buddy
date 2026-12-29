@@ -50,12 +50,12 @@ pub fn own() -> Option<Pane> {
     let Pane::App { id, .. } = &app else {
         return None;
     };
-    let tab = tab::of(id, &way[..at], &table, |name| env::var(name).ok());
+    let tab = tab::of(id, &way[..=at], &table, |name| env::var(name).ok());
     tab.or(Some(app)).filter(Pane::is_valid)
 }
 
 /// This process and all above it, the nearest first, from lines that begin with a process ID and that of its parent.
-fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
+pub fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
     let parent_of = |wanted: i32| {
         table.lines().find_map(|line| {
             let mut fields = line.split_whitespace().map(str::parse);

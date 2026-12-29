@@ -5,7 +5,6 @@
 //! permission. It brings forward only an app that it has just seen running.
 
 use std::path::Path;
-use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use crate::pane::Pane;
@@ -54,6 +53,7 @@ fn has_a_user_id(name: &str) -> bool {
 /// Brings the app of the pane to the front, if it has one and it runs. Whether that worked.
 #[cfg(target_os = "macos")]
 pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
+    use std::process::Command;
     use std::time::Instant;
 
     use crate::pane::{PATIENCE, run};
@@ -64,7 +64,9 @@ pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
     let deadline = Instant::now() + PATIENCE;
     // `open` would start an app that does not run, which Buddy must not do. If the app quits between the two commands,
     // it would start again, which is a rare race that is accepted.
-    let is_running = run(find(app), deadline, cancelled).is_some_and(|found| names_an_app(&found));
+    let mut find = Command::new("/usr/bin/lsappinfo");
+    find.args(["find", &format!("bundleid={app}")]);
+    let is_running = run(find, deadline, cancelled).is_some_and(|found| names_an_app(&found));
     if !is_running {
         return false;
     }
@@ -89,18 +91,10 @@ pub fn raise(_pane: &Pane, _cancelled: &AtomicBool) -> bool {
     false
 }
 
-/// Looks for a running app with this bundle ID.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn find(app: &str) -> Command {
-    let mut find = Command::new("/usr/bin/lsappinfo");
-    find.args(["find", &format!("bundleid={app}")]);
-    find
-}
-
 /// Whether `lsappinfo find` found a running app. It prints one ID per app, such as `ASN:0x0-0x1d01d-"Rex":`,
 /// and nothing without one.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn names_an_app(found: &[u8]) -> bool {
+fn names_an_app(found: &[u8]) -> bool {
     String::from_utf8_lossy(found)
         .split_whitespace()
         .any(|word| word.starts_with("ASN:"))
@@ -134,6 +128,22 @@ mod tests {
             name: "Wave".into(),
         };
         assert_eq!(app(&wave), Some("dev.commandline.waveterm"));
+        // Also after a jump there that failed.
+        let born = "Tue Dec 29 18:01:02 2026";
+        let terminal = Pane::AppleTerminal {
+            device: "/dev/ttys001".into(),
+            process: 420,
+            born: born.into(),
+            app: 400,
+        };
+        assert_eq!(app(&terminal), Some("com.apple.Terminal"));
+        let iterm2 = Pane::Iterm2 {
+            place: "w0t0p0:00000000-0000-4000-8000-0000000000AB".into(),
+            process: 420,
+            born: born.into(),
+            app: 400,
+        };
+        assert_eq!(app(&iterm2), Some("com.googlecode.iterm2"));
     }
 
     #[test]

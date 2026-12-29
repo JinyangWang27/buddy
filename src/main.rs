@@ -1,5 +1,5 @@
 mod agent;
-#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod app;
 mod background;
 mod beach;
@@ -117,7 +117,7 @@ enum Command {
         #[arg(long, value_name = "ID", value_parser = id, conflicts_with = "after")]
         id: Option<String>,
         /// After the jump, bring the terminal's app to the front, for a program outside the terminal such as a
-        /// desktop pet. On macOS only for Rex and cmux, and only if the app runs. On Windows, a jump brings the
+        /// desktop pet. On macOS only if the app is known and runs. On Windows, a jump brings the
         /// window anyway, and with this the answer says whether it came.
         #[arg(long)]
         raise: bool,

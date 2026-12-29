@@ -86,14 +86,17 @@ pub enum Pane {
         process: i32,
         /// When that one was started, because a new tab can get the device of one that was closed.
         born: String,
+        /// The process of Terminal.
+        app: i32,
     },
     /// A session of iTerm2, which is a tab or a split of one. Only on macOS.
     Iterm2 {
         /// What iTerm2 calls it.
         place: String,
-        /// As for Terminal. iTerm2 does not say when a session is gone.
+        /// These as for Terminal. iTerm2 does not say when a session is gone.
         process: i32,
         born: String,
+        app: i32,
     },
     /// Only the app, for a terminal that Buddy knows nothing else about. Only on macOS.
     App {
@@ -270,12 +273,14 @@ impl Pane {
                 device,
                 process,
                 born,
-            } => tab::is_device(device) && *process > 1 && tab::is_start(born),
+                app,
+            } => tab::is_device(device) && *process > 1 && tab::is_start(born) && *app > 1,
             Self::Iterm2 {
                 place,
                 process,
                 born,
-            } => tab::is_place(place) && *process > 1 && tab::is_start(born),
+                app,
+            } => tab::is_place(place) && *process > 1 && tab::is_start(born) && *app > 1,
             Self::App { id, name } => {
                 let is_of_an_id = |b: u8| b.is_ascii_alphanumeric() || b"-_.".contains(&b);
                 id.len() <= LONGEST

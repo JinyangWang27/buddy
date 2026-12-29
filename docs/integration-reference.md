@@ -272,8 +272,8 @@ If that app is `com.apple.Terminal` or `com.googlecode.iterm2`, the hook records
 
 | App | Recorded |
 | --- | --- |
-| Terminal | `apple_terminal`: the device of the highest process below the app that has a terminal, such as `/dev/ttys001`, its process ID and when it was started |
-| iTerm2 | `iterm2`: the value of `ITERM_SESSION_ID`, such as `w0t1p0:` and a UUID, and the same about that process. Only if `TERM_PROGRAM` is `iTerm.app` and `TERM_PROGRAM_VERSION` at least 3.5. |
+| Terminal | `apple_terminal`: the device of the highest process below the app that has a terminal, such as `/dev/ttys001`, its process ID, when it was started, and the process ID of the app |
+| iTerm2 | `iterm2`: the value of `ITERM_SESSION_ID`, such as `w0t1p0:` and a UUID, and the same about that process and the app. Only if `TERM_PROGRAM` is `iTerm.app` and `TERM_PROGRAM_VERSION` at least 3.5. |
 
 That process is usually `login`, which lasts as long as the tab. If one of these does not have the expected shape, the app is recorded as for any other.
 
@@ -292,13 +292,12 @@ rex -S SERVER --autostart=false do session.select session_id=SESSION
 
 cmux --socket SOCKET focus-panel --panel SURFACE
 
-LC_ALL=C TZ=UTC0 ps -o pid= -o ppid= -o tty= -o lstart= -p PROCESS
-/usr/bin/lsappinfo find bundleid=APP
+LC_ALL=C TZ=UTC0 ps -o pid= -o ppid= -o tty= -o lstart= -A
 /usr/bin/osascript -e SCRIPT DEVICE
 /usr/bin/open -b com.googlecode.iterm2 iterm2:reveal?sessionid=PLACE
 ```
 
-The last four are for Terminal and iTerm2. The first of them tells whether the process of the tab still is the one that was recorded, and the second whether the app runs, because the others would start it. Otherwise the jump fails. `SCRIPT` is [always the same](../src/tab.rs). It looks for the tab with this device, brings its window back if it is minimized, selects the tab, puts the window in front of the others and activates Terminal. It fails if there is no such tab or if macOS does not allow it. iTerm2 brings itself to the front, and does not say whether it has the session. So `done` means there that the process of the session still runs and that iTerm2 took the link. iTerm2 lets a session run on for some seconds after its tab was closed, so that this can be undone. A jump in that time is `done` and shows another tab.
+The last three are for Terminal and iTerm2. The first of them tells whether the process of the tab still is the one that was recorded, and whether the app that was recorded is still above it. Otherwise the jump fails, and the others do not run: they would start an app that has quit, and an iTerm2 that was started again may have given the session another ID. `SCRIPT` is [always the same](../src/tab.rs). It looks for the tab with this device, brings its window back if it is minimized, selects the tab, puts the window in front of the others and activates Terminal. It fails if there is no such tab or if macOS does not allow it. iTerm2 brings itself to the front, and does not say whether it has the session. So `done` means there that the process of the session still runs and that iTerm2 took the link. iTerm2 lets a session run on for some seconds after its tab was closed, so that this can be undone. A jump in that time is `done` and shows another tab.
 
 `rex focus` moves the focus within the session that holds the block. The other two bring that session to the front of the app. `SESSION` is the ID that the second command returns.
 
@@ -374,7 +373,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
 | `xp` | What this opening earned, by the [rules](progression.md#what-earns-xp). Left out if that is nothing, as for the bottle of a request that nobody has answered yet: it earns with the answer. |
-| `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front. For Ghostty, the same as `jump` being `done`. Also with `app`. |
+| `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front. For Ghostty, the same as `jump` being `done`. For Terminal and iTerm2, always `true` after `done`. Also with `app`. |
 | `app` | The name of the app the session runs in, only on macOS and if Buddy knows no pane there. `jump` is then `unknown`, whether or not the app came to the front. |
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
@@ -399,14 +398,14 @@ A `buddy` that does not know the option ends with exit code 2 and opens nothing.
 
 ### Bring the terminal to the front
 
-With `--raise`, Buddy runs these after the terminal's own commands, also after a jump that failed. Rex may then still have moved the focus within its session, and cmux may have refused a program from outside its terminals:
+With `--raise`, Buddy runs these after the terminal's own commands, also after a jump that failed. Rex may then still have moved the focus within its session, and cmux may have refused a program from outside its terminals. Ghostty, Terminal and iTerm2 are different, as said below.
 
 ```sh
 /usr/bin/lsappinfo find bundleid=APP
 /usr/bin/open -b APP
 ```
 
-`APP` is the recorded bundle ID if Buddy knows only the app. It is `com.superlogical.rex` for Rex, `com.apple.Terminal` for Terminal and `com.googlecode.iterm2` for iTerm2. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. On Linux, nothing is raised this way. The jump to Ghostty brings its window to the front by itself.
+`APP` is the recorded bundle ID if Buddy knows only the app. It is `com.superlogical.rex` for Rex, `com.apple.Terminal` for Terminal and `com.googlecode.iterm2` for iTerm2. For cmux, the name of the recorded socket decides, because cmux NIGHTLY is a separate app with its own socket: `cmux.sock`, `cmux-501.sock` with the ID of a user, or no recorded socket is `com.cmuxterm.app`, and `cmux-nightly.sock` is `com.cmuxterm.app.nightly`. Any other socket, such as that of a debug build, raises nothing rather than the wrong app. tmux runs inside another terminal that Buddy does not know, so nothing is raised for it. On Linux, nothing is raised this way. The jump to Ghostty brings its window to the front by itself. So does one to Terminal or iTerm2, and these commands run only if it failed. After one that worked, iTerm2 would take the second one for a click on its icon in the Dock, and hide a hotkey window that it has just shown.
 
 On Windows, the jump brings the window to the front too, also if it fails because Buddy cannot tell the tab. `--raise` asks for that once more, and `raised` says whether the window is there.
 
