@@ -101,6 +101,8 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 | Inside Claude Code, with `/pet` | The same and the XP |
 | [The pet on the desktop](../desktop/README.md#what-it-does) | The same and the XP, in one line of its menu |
 
+**When a click on the desktop pet earns something,** `+5 XP` rises from the pet, and after `Open all finished` the sum of all bottles. It is only what the click itself earned, worked out by the rules above. So nothing rises for a turn that was too short, and nothing yet for a session that waits: its bottle earns once you have answered.
+
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 
 **When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds.

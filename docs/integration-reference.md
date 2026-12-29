@@ -348,6 +348,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
+| `xp` | What this opening earned, by the [rules](progression.md#what-earns-xp). Left out if that is nothing, as for the bottle of a request that nobody has answered yet: it earns with the answer. |
 | `raised` | Only with `--raise` after a jump that is `done` or `failed`: `true` if the terminal's app came to the front. For Ghostty, the same as `jump` being `done`. |
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
@@ -366,6 +367,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `type` | `opened_finished`, also if there was no such bottle |
 | `opened` | How many bottles it opened |
 | `waiting` | Sessions that still wait for the user |
+| `xp` | What all of them earned together. Left out if that is nothing. |
 
 A `buddy` that does not know the option ends with exit code 2 and opens nothing.
 
