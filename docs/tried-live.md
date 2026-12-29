@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.4.0. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.4.0 and a little after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
@@ -118,9 +118,11 @@ As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28, with a p
 
 ## The pet on the desktop
 
-Built from the repository, and not from [a download](#install). All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
+Built from the repository, and not from [a download](#install).
 
-**On Linux, as an ordinary window** on a virtual screen, on 2026-12-29 with made-up events: `Open all finished` opened the bottles of eight finished sessions with one click and left the two that waited. After a click that earned something, the XP rose from the pet. Neither was tried on macOS yet.
+**On Linux, as an ordinary window** on a virtual screen, on 2026-12-29, with the code after 0.4.0 and made-up events: `Open all 8 finished` in the menu opened the bottles of eight finished sessions with one click and left the two that waited. After a click that earned something, the XP rose from the pet. Neither was tried on macOS yet.
+
+**What follows** was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
 
 **On macOS**, on 2026-12-27, with Rex, its Remote Control on and one session that waited for an approval:
 

@@ -23,7 +23,7 @@ Steps 1 to 5 and step 7 are implemented. Step 6 has its first transport and sync
 
 ## Since v0.1
 
-These came beside the stages below, and are released:
+These came beside the stages below, and are released or come with the next release:
 
 | What | Since | Still to do |
 | --- | --- | --- |

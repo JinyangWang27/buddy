@@ -140,7 +140,7 @@ Each shows the hooks it would add to the settings of that agent, and asks `[y/N]
 
 ### 4. Watch it
 
-**On the desktop**, on macOS and in Hyprland or a compositor like it, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. Too many bottles? `Open all finished` in that menu opens those of all finished sessions at once. With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
+**On the desktop**, on macOS and in Hyprland or a compositor like it, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
 
 **In a terminal**, run your agent in one window, tab or pane, and this in a second one beside it:
 
@@ -149,6 +149,8 @@ buddy watch
 ```
 
 *Check:* send your agent a prompt. A boat appears while it works, and a bottle when it has finished. Press Enter to open the bottle, and `q` to leave. If Claude Code asks for permission, the Buddy waves about six seconds later, because Claude Code waits that long before it tells anybody.
+
+Too many bottles? `A` opens those of all finished sessions at once, and so does `Open all finished` in the menu of the pet on the desktop.
 
 The beach needs a terminal with 24-bit color, also called truecolor. If it looks wrong, run this there, and inside tmux too:
 
@@ -267,7 +269,7 @@ buddy pet add ~/Downloads/spritesheet.png
 
 ### Levels and days
 
-Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Click the pet on the desktop to open a bottle, and what that earned rises from it, such as `+5 XP`. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before.
+Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before. When a click on the pet on the desktop opens the bottle of a finished session, `+5 XP` rises from it.
 
 ### Skills
 
