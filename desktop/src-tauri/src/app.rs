@@ -426,17 +426,25 @@ pub fn click(app: &AppHandle) {
 /// Does what the user chose in the menu.
 pub fn choose(app: &AppHandle, choice: Choice) {
     match choice {
-        Choice::Session(id) => {
-            let has_begun = jump(app, move |opener, buddy, env| {
-                opener.open_this(&id, buddy, env)
-            });
-            if !has_begun {
-                tell(app, "The last jump still runs");
-            }
-        }
+        Choice::Session(id) => jump_by_choice(app, move |opener, buddy, env| {
+            opener.open_this(&id, buddy, env)
+        }),
+        Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
         Choice::Look(look) => change_look(app, look),
         Choice::Hide(minutes) => hide(app, Some(minutes)),
         Choice::Show => opened(app),
+    }
+}
+
+/// Like `jump`, and says so if the last one still runs. A choice in the menu is never one click too many.
+fn jump_by_choice(
+    app: &AppHandle,
+    open: impl FnOnce(&mut Opener, &Path, &[(OsString, OsString)]) -> io::Result<Outcome>
+    + Send
+    + 'static,
+) {
+    if !jump(app, open) {
+        tell(app, "Buddy is still busy with the last one");
     }
 }
 
@@ -467,8 +475,8 @@ fn jump(
     };
     let (app, shared) = (app.clone(), Arc::clone(&shared));
     thread::spawn(move || {
-        let outcome = open(&mut opener, &buddy, &env)
-            .unwrap_or_else(|e| note(&format!("The jump failed: {e}")));
+        let outcome =
+            open(&mut opener, &buddy, &env).unwrap_or_else(|e| note(&format!("That failed: {e}")));
         shared.lock().opener = Some(opener);
         on_main(&app, move |app| show_outcome(app, outcome));
     });

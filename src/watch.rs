@@ -155,7 +155,7 @@ pub fn run(
                     break;
                 }
                 let t = start.elapsed().as_secs_f32();
-                watch.press(key.code == KeyCode::Enter, t);
+                watch.press(Press::of(key, is_strip), t);
             }
         }
         gallery.map_or(Ok(()), Gallery::close)
@@ -395,6 +395,29 @@ fn next_key(mut pause: Duration, mut images: Option<&mut Images>) -> io::Result<
     Ok(None)
 }
 
+/// What a key asks for that does not leave.
+enum Press {
+    /// The most urgent bottle, and its session.
+    Open,
+    /// Every finished bottle.
+    OpenFinished,
+    /// Only takes the text away, as every key does.
+    Other,
+}
+
+impl Press {
+    /// A capital letter, because opening all has no way back and text may be typed into the wrong pane. The strip lies
+    /// right below the prompt, and gets nothing new.
+    fn of(key: KeyEvent, is_strip: bool) -> Self {
+        let is_plain = (key.modifiers - KeyModifiers::SHIFT).is_empty();
+        match key.code {
+            KeyCode::Enter => Self::Open,
+            KeyCode::Char('A') if is_plain && !is_strip => Self::OpenFinished,
+            _ => Self::Other,
+        }
+    }
+}
+
 fn is_quit(key: KeyEvent) -> bool {
     match key.code {
         KeyCode::Char('q') | KeyCode::Esc => true,
@@ -568,11 +591,16 @@ impl Watch {
         }
     }
 
-    fn press(&mut self, enter: bool, t: f32) {
-        let reading = self.message.take().is_some_and(|(_, until)| t < until);
-        if !enter {
-            return;
+    fn press(&mut self, press: Press, t: f32) {
+        let shown = self.message.take().filter(|(_, until)| t < *until);
+        match press {
+            Press::Open => self.open(shown.is_some(), t),
+            Press::OpenFinished => self.open_finished(shown, t),
+            Press::Other => {}
         }
+    }
+
+    fn open(&mut self, reading: bool, t: f32) {
         let now = store::now();
         let previous = self.shown.as_deref().filter(|_| reading);
         let opened = match &self.store {
@@ -587,11 +615,7 @@ impl Watch {
             Err(e) => vec![format!("could not open the bottle: {e}")],
             Ok(None) if reading => return,
             // The bottle may be in what is missing.
-            Ok(None) if !self.gaps().is_empty() => vec![
-                "nothing waiting, but some logs cannot be read, see `buddy status`".into(),
-                "nothing waiting, but some logs unread".into(),
-                "some logs unread".into(),
-            ],
+            Ok(None) if !self.gaps().is_empty() => but_unread("nothing waiting"),
             Ok(None) => {
                 let calm = "nothing waiting".to_string();
                 match self.state.working(now) {
@@ -600,19 +624,61 @@ impl Watch {
                 }
             }
         };
-        // An earlier jump must not pull the user away from this text, wherever it leads.
-        lock(&self.helpers).jumper.cancel();
-        self.shown = None;
+        self.tell(lines, t);
         if let Ok(Some(opened)) = opened {
             if let Place::Pane { pane, .. } = opened.place {
                 lock(&self.helpers).jumper.jump(pane);
             }
             self.shown = Some(opened.event.id);
         }
+    }
+
+    /// `shown` is the text on screen.
+    fn open_finished(&mut self, shown: Option<(Vec<String>, f32)>, t: f32) {
+        let now = store::now();
+        let opened = match &self.store {
+            Some(store) => open::open_finished(store, &self.state, now),
+            None => Ok(0),
+        };
+        let lines = match opened {
+            Err(e) => vec![format!("could not open the bottles: {e}")],
+            // It may say how many this key has just opened.
+            Ok(0) if shown.is_some() => {
+                self.message = shown;
+                return;
+            }
+            Ok(0) if !self.gaps().is_empty() => but_unread("nothing finished"),
+            Ok(0) => vec!["nothing finished".into()],
+            Ok(count) => {
+                let bottles = if count == 1 { "bottle" } else { "bottles" };
+                let short = format!("opened {count} {bottles}");
+                match self.state.waiting(now).len() {
+                    0 => vec![short],
+                    waiting => vec![format!("{short} · {waiting} still waiting"), short],
+                }
+            }
+        };
+        self.tell(lines, t);
+    }
+
+    /// Shows this in place of the last text, and forgets which event that was about.
+    fn tell(&mut self, lines: Vec<String>, t: f32) {
+        // An earlier jump must not pull the user away from this text, wherever it leads.
+        lock(&self.helpers).jumper.cancel();
+        self.shown = None;
         self.message = Some((lines, t + READING));
         // Read the new event back before the next frame.
         self.last_read = self.last_read.and_then(|read| read.checked_sub(POLL));
     }
+}
+
+/// Says that there is nothing, and that it could be in what is missing.
+fn but_unread(nothing: &str) -> Vec<String> {
+    vec![
+        format!("{nothing}, but some logs cannot be read, see `buddy status`"),
+        format!("{nothing}, but some logs unread"),
+        "some logs unread".into(),
+    ]
 }
 
 /// Says after each version of a bottle's text that the pane it leads to was guessed. Without room for that, the
@@ -781,6 +847,40 @@ mod tests {
         assert_eq!(boats.slots.len(), slots.len(), "two boats in one place");
         assert!(boats.slots.iter().all(|slot| *slot < room));
         (slots, boats.more)
+    }
+
+    #[test]
+    fn only_a_capital_a_opens_all_and_not_in_a_strip() {
+        let opens_all = |code, modifiers, is_strip| {
+            let press = Press::of(KeyEvent::new(code, modifiers), is_strip);
+            matches!(press, Press::OpenFinished)
+        };
+        // Some terminals tell of the key that makes it a capital one.
+        for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
+            assert!(opens_all(KeyCode::Char('A'), modifiers, false));
+            assert!(!opens_all(KeyCode::Char('A'), modifiers, true));
+            assert!(!opens_all(KeyCode::Char('a'), modifiers, false));
+        }
+        for modifiers in [KeyModifiers::CONTROL, KeyModifiers::ALT] {
+            assert!(!opens_all(KeyCode::Char('A'), modifiers, false));
+        }
+    }
+
+    #[test]
+    fn a_second_press_leaves_the_text_about_the_first() {
+        let dir = tempdir().unwrap();
+        let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
+        for session in 0..3 {
+            record(&watch, session, Kind::Finished);
+        }
+        look(&mut watch, 0.0);
+        watch.press(Press::OpenFinished, 1.0);
+        assert_eq!(look(&mut watch, 1.1).message, ["opened 3 bottles"]);
+        watch.press(Press::OpenFinished, 1.2);
+        assert_eq!(look(&mut watch, 1.3).message, ["opened 3 bottles"]);
+        // Once it is gone, the key says that there is nothing.
+        watch.press(Press::OpenFinished, 1.0 + READING);
+        assert_eq!(look(&mut watch, 9.1).message, ["nothing finished"]);
     }
 
     #[test]

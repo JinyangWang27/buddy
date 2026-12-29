@@ -73,7 +73,7 @@ It is [not signed](025-downloads-of-the-desktop-pet.md#nothing-is-signed).
 
 ## Consequences
 
-- The CLI gained `buddy open --raise` and `--id`, the lines `sessions` and `still` of the stream, and `data_directory`, `looks` and `usage` in `buddy status --json`, and looks for `tmux` at known places.
+- The CLI gained `buddy open --raise`, `--id` and `--finished`, the lines `sessions` and `still` of the stream, and `data_directory`, `looks` and `usage` in `buddy status --json`, and looks for `tmux` at known places.
 - The pet works only with a `buddy` that has them. With an older one, a click asks again without `--raise`, and the menu does not show the data directory. Without `sessions` or `looks`, the submenu for it is gray. Without `usage`, there is no line for it.
 - With a `buddy` from before `buddy desktop`, the pet always shows and the item in the menu is gray.
 - The [strip](009-strip-beside-sessions.md#deprecated) is deprecated. The pet is to take its place.
