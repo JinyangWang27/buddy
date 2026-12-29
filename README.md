@@ -61,7 +61,7 @@ On macOS, with Apple silicon or Intel:
 <!-- x-release-please-start-version -->
 
 ```sh
-version=0.4.0
+version=0.5.0
 target=$(uname -m | sed s/arm64/aarch64/)-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
@@ -74,7 +74,7 @@ shasum -a 256 -c "buddy-$version-$target.tar.gz.sha256" &&
 On Linux, with x86-64 or 64-bit ARM:
 
 ```sh
-version=0.4.0
+version=0.5.0
 target=$(uname -m)-unknown-linux-musl
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
@@ -150,6 +150,8 @@ buddy watch
 
 *Check:* send your agent a prompt. A boat appears while it works, and a bottle when it has finished. Press Enter to open the bottle, and `q` to leave. If Claude Code asks for permission, the Buddy waves about six seconds later, because Claude Code waits that long before it tells anybody.
 
+Too many bottles? `A` opens those of all finished sessions at once, and so does `Open all finished` in the menu of the pet on the desktop.
+
 The beach needs a terminal with 24-bit color, also called truecolor. If it looks wrong, run this there, and inside tmux too:
 
 ```sh
@@ -194,6 +196,8 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Ghostty on Linux | [Ghostty 1.4 and Hyprland](docs/agent-integration.md#ghostty-on-hyprland) |
 | Windows Terminal | Nothing. It is on trial, like [all on Windows](#platforms). |
 
+On a Mac, a click on the [pet on the desktop](desktop/README.md) also brings any other terminal to the front, such as Terminal or iTerm2. Buddy cannot pick the tab there, so the pet names the session and [you look for it](docs/agent-integration.md#other-terminals-on-a-mac).
+
 For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears. In Ghostty, only a Codex that runs without its shared server has a pane.
 
 ### Platforms
@@ -210,7 +214,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 
 | Command | What it does |
 | --- | --- |
-| `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. In a pipe, it prints one line per unopened bottle. |
+| `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. `A` opens all finished ones at once. In a pipe, it prints one line per unopened bottle. |
 | `buddy status`, `buddy level` | Who your Buddy is, and how it earns XP |
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy species SPECIES` | Another species, on all your devices. This works only once, from level 10 on, and asks first. Without `SPECIES`, it says whether your Buddy can still change. |
@@ -267,7 +271,7 @@ buddy pet add ~/Downloads/spritesheet.png
 
 ### Levels and days
 
-Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before.
+Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before. When a click on the pet on the desktop opens the bottle of a finished session, `+5 XP` rises from it.
 
 ### Skills
 

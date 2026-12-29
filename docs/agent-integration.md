@@ -114,7 +114,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 **Only on this device**
 
-- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started.
+- The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started. In [other terminals on a Mac](#other-terminals-on-a-mac), it is the bundle ID and the name of the app.
 - Which windows have a strip, whether strips are on, and whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
@@ -140,10 +140,11 @@ A bottle's text is composed from its kind, agent, project and device name. For e
 - The Buddy waves while any session needs the user. Opening a bottle does not stop the waving, the session has to move on.
 - Enter in `buddy watch` opens needs-you bottles first, the longest wait before the others, and then finished ones, the latest first. Every list and [`buddy open`](integration-reference.md#open-from-a-program) follow the [same rule](domain-model.md#state).
 - With every bottle opened, Enter shows the session that has waited longest again. Pressed while its text is on screen, it moves on to the next one that waits. This records nothing.
+- `A` (a capital letter) in `buddy watch`, `Open all finished` in the menu of the [desktop pet](../desktop/README.md#open-all-finished-bottles) and `buddy open --finished` open every finished bottle at once, on all your devices, and go nowhere. The bottles of sessions that wait for you stay, so that none of them is missed. The mod cannot do it yet.
 
 ## Jump to the pane
 
-Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, in Ghostty on Linux, or in Windows Terminal. Otherwise only the text appears. Each needs something:
+Opening a bottle goes to the pane of its session if it runs on this device, in Rex, tmux or cmux, in Ghostty on Linux, or in Windows Terminal. Otherwise only the text appears, and on a Mac a click on the desktop pet still [brings the app to the front](#other-terminals-on-a-mac). Each needs something:
 
 | Terminal | What the jump needs |
 | --- | --- |
@@ -177,7 +178,7 @@ The jump selects the tab and the split of the session, and brings their window t
 - If the shell of the session has ended, the jump fails. Its next event records the new place.
 - A terminal that was started from Ghostty inherits its variables. Buddy looks whether the shell really is a child of Ghostty, so such a session has no pane.
 - A Codex session has a pane only without its shared server, as with `codex --no-daemon`. Buddy does not look for [the one Codex in the folder](#the-pane-of-a-codex-session) here.
-- On macOS, a session in Ghostty has no pane yet.
+- On macOS, a session in Ghostty has no pane yet, [only its app](#other-terminals-on-a-mac).
 
 ### Windows Terminal
 
@@ -190,6 +191,20 @@ The jump selects the tab of the session and brings its window to the front, also
 - Windows lets a program bring a window to the front only right after the user has used that program. A click on the desktop pet counts. If Windows says no, the jump fails and the button in the taskbar may blink.
 - Other terminals, such as the one of VS Code or the window of Git Bash, do not say which window shows a session, so it has no pane. The same holds for a session that an editor or another app runs without a terminal. Neither has a session inside WSL, which the side of Windows does not see at all.
 - When the tab is closed, the jump fails.
+
+### Other terminals on a Mac
+
+In a terminal that is not in the table, such as Terminal, iTerm2 or the one of VS Code, Buddy cannot pick the tab. But it knows the app, so a click on the [desktop pet](../desktop/README.md) brings that to the front. The pet then says which app that is, and that you have to look for the session yourself. The line above names its agent and its folder.
+
+- **There is no list of terminals.** The hook looks which app the session runs in: the first one with a place in the Dock among the processes above it. So a new terminal works at once, and a session that an editor or another app runs without a terminal leads to that app. It was [tried in Terminal and iTerm2](tried-live.md#the-jump).
+- **If no app is found, nothing comes to the front,** rather than a wrong one. That is so over SSH, and in `screen` once it was detached, because its server has then left the terminal it was started from. The same should hold for Zellij, and for a tab that iTerm2 took over from before it was restarted.
+- **A terminal that you have hidden from the Dock stays behind.** Buddy cannot tell it from a helper of another app.
+- If you look at a session through another app than the one it was started in, as with `screen -x` or a web terminal, that first app comes.
+- **Which window comes to the front is up to the app.** With several, it can be another one than that of the session.
+- An app that you closed is not started again. With two copies of one app, the system chooses which of them comes, which was not tried.
+- tmux is in the table, so its sessions have a pane and no app. The terminal around it stays where it is.
+- Only the desktop pet does this. In `buddy watch` and in Claude Code, only the text appears.
+- For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy looks for [the one Codex in the folder](#the-pane-of-a-codex-session), and only for its pane.
 
 ### cmux from outside
 
@@ -211,7 +226,7 @@ cmux can also ask for a password. Its command takes it from `CMUX_SOCKET_PASSWOR
 
 It is off until you turn it on. The hooks of the agent have to be in place, for [Claude Code](#set-it-up), [Codex](#add-the-codex-hooks) or [Copilot CLI](#connect-copilot-cli). Sessions of each open a strip, also if the mod already shows the pet inside Claude Code.
 
-**It opens** when a hook records an event of a session in a Rex pane or a cmux surface, unless the event is the end of the session. Each window or workspace gets at most one, below the session that came first. It asks for 8 rows, but takes at most 40 percent of the pane. In cmux, it opens with half of the pane and [shrinks](integration-reference.md#the-height-in-cmux) once it runs and is on screen. The focus stays where it is. The strip shows what [`buddy look`](#one-look-for-every-view) chose, else [your own pet](#your-own-pet) if there is exactly one, else the species of the hatched Buddy. It has no option of its own. Sessions that work are [boats at sea](architecture.md#boats), those of Codex too. In the strip, the keys work as in any `buddy watch`, and it goes to another pane only when you press Enter in it.
+**It opens** when a hook records an event of a session in a Rex pane or a cmux surface, unless the event is the end of the session. Each window or workspace gets at most one, below the session that came first. It asks for 8 rows, but takes at most 40 percent of the pane. In cmux, it opens with half of the pane and [shrinks](integration-reference.md#the-height-in-cmux) once it runs and is on screen. The focus stays where it is. The strip shows what [`buddy look`](#one-look-for-every-view) chose, else [your own pet](#your-own-pet) if there is exactly one, else the species of the hatched Buddy. It has no option of its own. Sessions that work are [boats at sea](architecture.md#boats), those of Codex too. In the strip, the keys work as in any `buddy watch`, except `A`, and it goes to another pane only when you press Enter in it.
 
 **It closes** by itself about ten seconds after the last session in its window ended, its pane closed or moved away, or it recorded nothing for 12 hours. The strip looks every three seconds. If the terminal does not answer, the strip stays. It also stays while it cannot write down that it is leaving, for a minute at most.
 

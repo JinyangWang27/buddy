@@ -51,7 +51,7 @@ Besides the token that GitHub gives each run, only `sign` has secrets. There is 
 
 ## A release, step by step
 
-1. **Look at the release pull request.** In its README and in `desktop/README.md`, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in every block, and nothing else in them may have changed. `desktop/Cargo.toml` and `desktop/Cargo.lock` have it too. Approve the runs that wait there, and wait for them.
+1. **Look at the release pull request.** In its README and in `desktop/README.md`, the version between the marks `x-release-please-start-version` and `x-release-please-end` has to be the new one in every block, and nothing else in them may have changed. `desktop/Cargo.toml` and `desktop/Cargo.lock` have it too. Outside those marks, no line of a page may be gone: if something was merged while release-please was at work, its pull request can hold an older copy. Approve the runs that wait there, and wait for them.
 2. **The owner merges it.** The workflow makes the tag and the release, and adds the archives.
 3. **Wait until the run of "Release" is green,** and see that the release has twenty files besides the source: nine archives, the npm package, and their sums. Then [crates.io and npm have it too](029-publishing-from-the-release.md).
 4. **Try the npm package:** `npx buddy-pet@latest --version` prints the new version, a few minutes after the run.

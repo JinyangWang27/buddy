@@ -31,6 +31,13 @@ pub enum Answer {
         #[serde(default)]
         working: u64,
     },
+    /// Only to `--finished`.
+    OpenedFinished {
+        opened: u64,
+        waiting: u64,
+        #[serde(default)]
+        xp: u64,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -44,6 +51,12 @@ pub struct Shown {
     /// Whether the terminal came to the front, which it may although the jump failed.
     #[serde(default)]
     pub raised: bool,
+    /// The app the session runs in, if `buddy` cannot find its pane there.
+    #[serde(default)]
+    pub app: Option<String>,
+    /// What the opening earned. An older `buddy` does not say it.
+    #[serde(default)]
+    pub xp: u64,
 }
 
 #[derive(Deserialize)]
@@ -61,19 +74,21 @@ pub fn parse(answer: &[u8]) -> Option<Answer> {
 }
 
 /// What the bubble shows after a click.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Outcome {
     /// The text of the bottle from complete to shortest. Empty if there was none.
     pub lines: Vec<String>,
     /// A line about the jump or about what to do, if any.
     pub note: Option<String>,
+    /// The XP that rises from the pet, if any.
+    pub xp: u64,
 }
 
 impl Outcome {
-    fn note(note: &str) -> Self {
+    pub fn note(note: &str) -> Self {
         Self {
-            lines: Vec::new(),
             note: Some(note.into()),
+            ..Self::default()
         }
     }
 }
@@ -87,10 +102,39 @@ pub fn outcome(answer: &Answer) -> Outcome {
         Answer::Nothing { working } => {
             return Outcome::note(&format!("Nobody waits for you · {working} working"));
         }
+        Answer::OpenedFinished { opened: 0, .. } => {
+            return Outcome::note("No finished bottle is left");
+        }
+        Answer::OpenedFinished {
+            opened,
+            waiting,
+            xp,
+        } => {
+            let opened = match opened {
+                1 => "Opened 1 bottle".into(),
+                _ => format!("Opened {opened} bottles"),
+            };
+            let text = match waiting {
+                0 => opened,
+                1 => format!("{opened} · 1 still waits"),
+                _ => format!("{opened} · {waiting} still wait"),
+            };
+            return Outcome {
+                lines: vec![text],
+                xp: *xp,
+                ..Outcome::default()
+            };
+        }
     };
     let note = match (shown.jump.as_str(), shown.terminal.as_deref()) {
         ("elsewhere", _) => Some("On another device".into()),
-        ("unknown", _) => Some("Buddy does not know its pane".into()),
+        ("unknown", _) => Some(match shown.app.as_deref().and_then(text::name) {
+            Some(app) if shown.raised => format!(
+                "{app} is in front now. Buddy cannot pick the tab there, so look for this session yourself."
+            ),
+            Some(app) => format!("It ran in {app}, which did not come to the front. Is it still open?"),
+            None => "Buddy does not know its pane".into(),
+        }),
         ("failed", Some("rex")) => {
             Some("Rex did not bring its pane to the front. Is Remote Control on in its settings? With several Rex apps, set rex_client in the settings.".into())
         }
@@ -124,6 +168,7 @@ pub fn outcome(answer: &Answer) -> Outcome {
             .map(|line| text::clean(line, text::LONGEST_LINE))
             .collect(),
         note,
+        xp: shown.xp,
     }
 }
 
@@ -151,7 +196,7 @@ impl Opener {
     pub fn record(&mut self, answer: &Answer, now: Instant) {
         self.last = match answer {
             Answer::Opened(shown) | Answer::Waiting(shown) => shown.id.clone().map(|id| (id, now)),
-            Answer::Nothing { .. } => None,
+            Answer::Nothing { .. } | Answer::OpenedFinished { .. } => None,
         };
     }
 
@@ -175,6 +220,25 @@ impl Opener {
             }
             answer => outcome(&answer),
         })
+    }
+
+    /// Opens every finished bottle and goes nowhere.
+    pub fn open_finished(
+        &mut self,
+        buddy: &Path,
+        env: &[(OsString, OsString)],
+    ) -> io::Result<Outcome> {
+        let mut command = Command::new(buddy);
+        command
+            .args(["open", "--finished"])
+            .envs(env.iter().cloned());
+        let finished = process::run(command, PATIENCE)?;
+        if is_usage_error(&finished) {
+            return Ok(Outcome::note(
+                "This buddy cannot open all bottles at once yet. Update it",
+            ));
+        }
+        self.take(&finished).map(|answer| outcome(&answer))
     }
 
     /// Runs `buddy open` once. A `buddy` that does not know `--raise` is asked again without it, which only means
@@ -228,6 +292,8 @@ mod tests {
             terminal: terminal.map(Into::into),
             inferred: false,
             raised: false,
+            app: None,
+            xp: 0,
         })
     }
 
@@ -287,6 +353,15 @@ mod tests {
             Some("Buddy does not know its pane")
         );
         assert_eq!(outcome(&answer("done", Some("rex"))).lines.len(), 2);
+        // Only the app is known. The pet says so and claims no jump.
+        let in_wave = |raised| {
+            let answer = format!(
+                r#"{{"v":1,"type":"waiting","lines":["web"],"jump":"unknown","raised":{raised},"app":"Wave\n"}}"#
+            );
+            outcome(&parse(answer.as_bytes()).unwrap()).note.unwrap()
+        };
+        assert!(in_wave(true).starts_with("Wave is in front now. Buddy cannot"));
+        assert!(in_wave(false).starts_with("It ran in Wave, which did not"));
         let calm = outcome(&Answer::Nothing { working: 3 });
         assert_eq!(
             calm.note.as_deref(),
@@ -331,6 +406,56 @@ mod tests {
             std::fs::read_to_string(calls).unwrap(),
             "open --raise\nopen\n"
         );
+    }
+
+    #[test]
+    fn what_was_earned_is_passed_on_and_nothing_with_an_older_buddy() {
+        let xp = |answer: &str| outcome(&parse(answer.as_bytes()).unwrap()).xp;
+        for kind in [
+            r#""opened","lines":["web"],"jump":"unknown""#,
+            r#""opened_finished","opened":3,"waiting":0"#,
+        ] {
+            assert_eq!(xp(&format!(r#"{{"v":1,"type":{kind},"xp":15}}"#)), 15);
+            assert_eq!(xp(&format!(r#"{{"v":1,"type":{kind}}}"#)), 0);
+        }
+    }
+
+    #[test]
+    fn opening_all_says_how_many_and_who_still_waits() {
+        let none = Answer::OpenedFinished {
+            opened: 0,
+            waiting: 1,
+            xp: 0,
+        };
+        let none = outcome(&none).note;
+        assert_eq!(none.as_deref(), Some("No finished bottle is left"));
+        for (opened, waiting, text) in [
+            (1, 0, "Opened 1 bottle"),
+            (1, 1, "Opened 1 bottle · 1 still waits"),
+            (7, 2, "Opened 7 bottles · 2 still wait"),
+        ] {
+            let answer = format!(
+                r#"{{"v":1,"type":"opened_finished","opened":{opened},"waiting":{waiting}}}"#
+            );
+            let outcome = outcome(&parse(answer.as_bytes()).unwrap());
+            // No note, so that no window tells it while the pet is hidden. The item in the menu turns gray.
+            assert_eq!((outcome.lines, outcome.note), (vec![text.into()], None));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_buddy_that_cannot_open_all_is_told_and_opens_nothing_else() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let buddy = dir.path().join("buddy");
+        let calls = dir.path().join("calls");
+        let script = format!("#!/bin/sh\necho \"$*\" >>'{}'\nexit 2\n", calls.display());
+        std::fs::write(&buddy, script).unwrap();
+        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let outcome = Opener::default().open_finished(&buddy, &[]).unwrap();
+        assert!(outcome.note.unwrap().contains("Update it"));
+        assert_eq!(std::fs::read_to_string(calls).unwrap(), "open --finished\n");
     }
 
     #[cfg(unix)]

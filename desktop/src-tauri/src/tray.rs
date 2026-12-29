@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use buddy_desktop_core::icon;
-use buddy_desktop_core::menu::{Choice, Entry, Submenu as Wanted};
+use buddy_desktop_core::menu::{Action, Choice, Entry, Submenu as Wanted};
 use buddy_desktop_core::settings::Size;
 use buddy_desktop_core::shell::{self, Found};
 use buddy_desktop_core::stream::Image;
@@ -43,6 +43,7 @@ pub struct Menus {
 #[derive(Default)]
 struct Follows {
     lines: Vec<MenuItem<Wry>>,
+    actions: Vec<MenuItem<Wry>>,
     groups: Vec<Group>,
 }
 
@@ -315,7 +316,11 @@ pub fn follow(app: &AppHandle) {
     let menus = app.state::<Menus>();
     let contents = app.state::<Arc<Shared>>().lock().shown_menu.clone();
     let mut follows = lock(&menus.follows);
-    let Follows { lines, groups } = &mut *follows;
+    let Follows {
+        lines,
+        actions,
+        groups,
+    } = &mut *follows;
     if lines.len() != contents.lines.len() && may_change(app) {
         let _ = resize(app, &menus.menu, lines, contents.lines.len());
     }
@@ -324,16 +329,40 @@ pub fn follow(app: &AppHandle) {
             let _ = item.set_text(label(text));
         }
     }
+    // Below the lines and a separator come the actions and then the submenus, in this order. Each is put in only the
+    // first time.
+    let top = lines.len() + 1;
+    for (at, wanted) in contents.actions.iter().enumerate() {
+        if at == actions.len() {
+            let Ok(item) = new_action(app, &menus.menu, wanted, top + at) else {
+                return;
+            };
+            actions.push(item);
+        }
+        let _ = actions[at].set_text(label(&wanted.text));
+        let _ = actions[at].set_enabled(wanted.is_enabled);
+    }
+    let top = top + actions.len();
     for (at, wanted) in contents.submenus.iter().enumerate() {
         if at == groups.len() {
-            // Below the lines and a separator, in this order. Only the first time.
-            let Ok(group) = Group::new(app, &menus.menu, wanted.title, lines.len() + 1 + at) else {
+            let Ok(group) = Group::new(app, &menus.menu, wanted.title, top + at) else {
                 return;
             };
             groups.push(group);
         }
         groups[at].follow(app, wanted);
     }
+}
+
+fn new_action(
+    app: &AppHandle,
+    menu: &Menu<Wry>,
+    action: &Action,
+    at: usize,
+) -> tauri::Result<MenuItem<Wry>> {
+    let item = MenuItem::with_id(app, action.choice.id(), "", action.is_enabled, None::<&str>)?;
+    menu.insert(&item, at)?;
+    Ok(item)
 }
 
 /// Has the menu begin with that many lines.

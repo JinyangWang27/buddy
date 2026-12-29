@@ -348,7 +348,7 @@ impl State {
     /// bottles were opened, and then the finished bottles.
     pub fn to_visit(&self, now: u64) -> Vec<&Event> {
         let mut events = self.waiting(now);
-        events.extend(self.bottles(now).into_iter().filter(|b| !b.needs_you()));
+        events.extend(self.finished_bottles(now));
         events
     }
 
@@ -403,8 +403,14 @@ impl State {
 
     /// Sessions that have finished and whose bottle is unopened.
     pub fn finished(&self, now: u64) -> usize {
-        let bottles = self.bottles(now).into_iter();
-        bottles.filter(|bottle| !bottle.needs_you()).count()
+        self.finished_bottles(now).len()
+    }
+
+    /// Their bottles, the latest first.
+    pub fn finished_bottles(&self, now: u64) -> Vec<&Event> {
+        let mut bottles = self.bottles(now);
+        bottles.retain(|bottle| !bottle.needs_you());
+        bottles
     }
 
     pub fn working(&self, now: u64) -> usize {

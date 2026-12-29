@@ -316,6 +316,14 @@ fn files(dir: &Path) -> Vec<String> {
     names
 }
 
+/// The same without the panes. The hook finds the console on Windows, and the app on macOS, that this test was started
+/// in, if there is one.
+fn files_but_panes(dir: &Path) -> Vec<String> {
+    let mut names = files(dir);
+    names.retain(|name| name != "panes.json");
+    names
+}
+
 #[test]
 fn a_bottle_reaches_the_other_device_and_opening_it_there_clears_it_here() {
     let world = World::new();
@@ -2153,7 +2161,7 @@ fn without_a_setup_nothing_starts_and_nothing_is_written() {
     stream.wait_for("an empty beach", |state| !state.contains("· web ·"));
     a.ok(&["sync", "background"]);
     assert_eq!(
-        files(&a.home),
+        files_but_panes(&a.home),
         ["device-id", "events", "log.lock", "panes.lock"]
     );
     assert!(!git.dir.join("fetches").exists());
@@ -2233,11 +2241,8 @@ fn the_status_never_shows_or_keeps_a_login() {
     let record = a.record().to_string();
     assert!(!said.contains("t0ken") && !record.contains("t0ken"));
     a.ok(&["sync", "off"]);
-    let mut files = files(&a.home);
-    // On Windows, the hook finds the console that this test was started in, if it has a window.
-    files.retain(|file| !cfg!(windows) || file != "panes.json");
     assert_eq!(
-        files,
+        files_but_panes(&a.home),
         ["device-id", "events", "log.lock", "panes.lock", "sync.lock"]
     );
 }

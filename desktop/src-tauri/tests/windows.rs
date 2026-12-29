@@ -756,12 +756,17 @@ impl Sessions {
         fs::read(keys).map_or(0, |keys| keys.len())
     }
 
-    /// Whoever types now types into this session.
+    /// Whoever types now types into this session. The window may be in front a moment before its tab takes keys, and what
+    /// is typed until then is lost, so this types until a key arrives.
     fn has_the_keyboard(&self, session: &str) {
         let before = self.keys(session);
-        type_key(b'A'.into());
         until(&format!("the keyboard does not go to {session}"), || {
-            self.keys(session) == before + 1
+            type_key(b'A'.into());
+            let deadline = Instant::now() + Duration::from_millis(500);
+            while self.keys(session) == before && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(30));
+            }
+            self.keys(session) > before
         });
     }
 

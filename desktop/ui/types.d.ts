@@ -112,6 +112,8 @@ export interface Pose {
 export interface Outcome {
   lines: string[];
   note: string | null;
+  /** What the opening earned, or 0. */
+  xp: number;
 }
 
 export interface Rect {

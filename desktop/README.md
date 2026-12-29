@@ -25,7 +25,7 @@ These commands need no administrator. They download the pet into the current fol
 **On macOS**, with Apple silicon or Intel:
 
 ```sh
-version=0.4.0
+version=0.5.0
 name=buddy-desktop-$version-universal-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -52,7 +52,7 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-layer-shell0 libayatana-appindicator
 Then the pet:
 
 ```sh
-version=0.4.0
+version=0.5.0
 name=buddy-desktop-$version-$(uname -m)-unknown-linux-gnu
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -71,7 +71,7 @@ Start it from your launcher, where it is called Buddy, or as `~/.local/bin/buddy
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '0.4.0'
+    $version = '0.5.0'
     $release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
     $pet = "$env:LOCALAPPDATA\Programs\buddy-desktop"
     foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {
@@ -134,7 +134,7 @@ open ../target/release/bundle/macos/Buddy.app
 
 On Linux, see [below](#on-linux).
 
-An app you build is signed for this Mac only. It has no icon in the Dock: its menu is in the menu bar, and a right click on the pet opens the same menu.
+An app you build is signed for this Mac only. It has no icon in the Dock: its menu is in the menu bar, behind [an icon that shows your pet](#change-the-pet), and a right click on the pet opens the same menu.
 
 ## What it does
 
@@ -144,11 +144,11 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
 | Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
-| Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. A second click within a minute moves on to the next session that waits. A double click is one click. |
+| Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), the size, [show on this device](#on-and-off), open at login, the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), the size, [show on this device](#on-and-off), open at login, the settings, restart and quit. |
 
-If the system is set to reduce motion, the pet does not dangle, jump or stretch. It still waves.
+If the system is set to reduce motion, the pet does not dangle, jump or stretch, and the XP of a click shows without rising. The pet still waves.
 
 Wherever nothing is drawn, the mouse goes through to the window behind.
 
@@ -162,6 +162,12 @@ A click on the pet opens the most urgent session. `Go to session` in the menu li
 
 While the menu is open at the pointer, the list stays as it is. The one at the icon can change below the first session that differs, while you look at it. With a `buddy` whose stream has no `sessions`, the item is gray, as it is when there is no such session.
 
+## Open all finished bottles
+
+`Open all finished` in the menu opens the bottle of every session that has finished, on all your devices, with `buddy open --finished`. It goes to no session, and the pet says how many it opened, unless it is hidden, and lets the XP of all of them rise as one sum. Sessions that wait for you keep their bottles, so that you miss none of them. There is no way back, but a bottle is only the news: its session stays as it is.
+
+With more than one, the item says how many, as in `Open all 8 finished`. It is gray while no session has finished. With a `buddy` that cannot do it yet, the pet asks for an update and nothing is opened.
+
 ## Change the pet
 
 The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in the strip and `buddy watch`. `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
@@ -170,6 +176,7 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 - With several pets of your own and none chosen, the menu says why it draws the species instead.
 - What there is to choose and which one has the mark is asked anew once a minute, and also when the cursor comes onto the pet or, except on Linux, onto the icon of the menu.
 - With a `buddy` whose `buddy status --json` has no `looks`, the item is gray.
+- **The icon of the menu shows the same pet**, and changes with it. It holds still whatever the pet does, and stays while the pet is hidden. Until `buddy frames` has said how the pet looks, it is the sprout of the app. With a `buddy` whose stream has no `still`, it does not follow the pet. The app itself keeps the sprout in the Finder and in launchers.
 
 ## On and off
 
@@ -216,6 +223,7 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 - **Rex** needs Remote Control in its settings. Without it, the pet says so after a click.
 - **cmux** refuses programs from outside its terminals unless you turn on its Automation mode, in Settings > Automation in cmux. That allows every program of your macOS user to control cmux, so it is your choice. Buddy never changes it. Without it, the pet shows the text of the bottle and brings cmux to the front as it is.
 - **tmux** switches its client, but the terminal around it is not known and is not brought to the front. The pet adds `/opt/homebrew/bin` and `/usr/local/bin` to the `PATH` of its processes, so a tmux from Homebrew is found.
+- **Any other terminal on a Mac**, such as Terminal or iTerm2, comes to the front as it is. Buddy cannot pick the tab there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
 
 ## On Windows
 
@@ -254,7 +262,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 with Rex, a drag, the menu, and `buddy desktop off` and `on`, all before the pet got its motions and the rest of its menu. Everything else is still to be tried.
 
 1. In Chrome, with Rex behind it and Remote Control on: a session that starts to wait makes the pet wave within about half a second. A click brings Rex to the front with the right session, and the bottle is gone in `buddy watch` and in the mod.
-2. The same in cmux with Automation mode on and off, and in tmux inside Rex.
+2. The same in cmux, where a click works with Automation mode on by the word of its user, with several sessions and windows, and in tmux inside Rex.
 3. Started from the Finder with `BUDDY_HOME` set only in `.zshrc`: the menu shows the right data directory after `Read BUDDY_HOME from your shell`.
 4. No colored background around the pet. A click on a transparent part goes to the window behind, also right after the cursor moved in fast.
 5. Whether a drag starts at all and follows the cursor closely, also after a moment of holding still, and whether the pet then stays where it was dropped, after pointing at it and after a restart.
@@ -264,9 +272,10 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 9. Whether the pet shows above an app in full screen, on its Space. It probably does not.
 10. After `kill` of `buddy frames`, the pet turns gray and comes back. After quitting, no `buddy frames` is left.
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
-12. `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
+12. The XP that rises after a click on the pet and after `Open all finished`: whether it moves smoothly, and in the picture of your own pet too. `Open all finished`, `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
-14. How much the pet takes with every session idle, and while it moves.
+14. A session in Wave, iTerm2 or Terminal, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows.
+15. How much the pet takes with every session idle, and while it moves.
 
 ## To try on Linux
 

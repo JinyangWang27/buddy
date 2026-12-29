@@ -1669,11 +1669,110 @@ fn open_takes_the_chosen_one_and_never_another_in_its_place() {
 }
 
 #[test]
+fn all_finished_bottles_open_at_once_and_those_that_wait_stay() {
+    let all = |opened: usize, waiting: usize| json!({ "v": 1, "type": "opened_finished", "opened": opened, "waiting": waiting });
+    let bottles = |desk: &Desk| {
+        let log = fs::read_to_string(desk.path(&format!("home/events/{OWN}.jsonl"))).unwrap();
+        let events = log
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap());
+        let opened = events.filter(|event| event["kind"] == "opened");
+        opened
+            .map(|event| {
+                // The IDs of these bottles are the names of their sessions.
+                assert_eq!(event["session"], event["bottle"]);
+                assert_eq!(event["device"], OWN);
+                assert_eq!(event["device_label"], "laptop");
+                event["bottle"].clone()
+            })
+            .collect::<Vec<_>>()
+    };
+    let waiting = |desk: &Desk| {
+        let listed = report(&desk.path("home"));
+        let projects = listed.lines().map(|line| line.split(" · ").nth(1).unwrap());
+        assert_eq!(projects.collect::<Vec<_>>(), MIXED[..2]);
+    };
+    for (one, other) in [(OWN, ELSEWHERE), (ELSEWHERE, OWN)] {
+        let desk = mixed(one, other);
+        assert_eq!(desk.answer(&["--finished"]), all(4, 2));
+        assert_eq!(bottles(&desk), MIXED[2..]);
+        waiting(&desk);
+        // Nothing is left to open, so nothing is written.
+        assert_eq!(desk.answer(&["--finished"]), all(0, 2));
+        assert_eq!(desk.opened(), 4);
+
+        let desk = mixed(one, other);
+        let mut view = desk.watch();
+        view.press(b"A");
+        assert!(view.shows("opened 4 bottles · 2 still waiting"));
+        waiting(&desk);
+        view.quit();
+        let mut view = desk.watch();
+        view.press(b"A");
+        assert!(view.shows("nothing finished"));
+        view.quit();
+        assert_eq!(bottles(&desk), MIXED[2..]);
+    }
+}
+
+#[test]
+fn the_answer_says_what_the_opening_earned_and_nothing_if_it_did_not() {
+    let level = |desk: &Desk| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
+            .args(["level", "--json"])
+            .env("BUDDY_HOME", desk.path("home"));
+        let answer: Value = serde_json::from_slice(&command.output().unwrap().stdout).unwrap();
+        answer["xp"].as_u64().unwrap()
+    };
+    // Every answer says by how much the total grew.
+    let earned = |desk: &Desk, args: &[&str]| {
+        let before = level(desk);
+        let answer = desk.answer(args);
+        let xp = answer.get("xp").map_or(0, |xp| xp.as_u64().unwrap());
+        assert_eq!(level(desk) - before, xp, "{answer}");
+        assert_eq!(answer.get("xp").is_some(), xp > 0, "{answer}");
+        xp
+    };
+    let desk = Desk::new(OWN, "[]");
+    for (session, seconds) in [("long", 20), ("other", 20), ("more", 20), ("short", 2)] {
+        let begin = format!("{session}-begin");
+        desk.note(OWN, &begin, session, session, "working", 30);
+        desk.note(OWN, session, session, session, "finished", 30 - seconds);
+    }
+    // One that waits earns only once it is answered.
+    assert_eq!(earned(&desk, &[]), 0);
+    // The latest is `long`, `other` or `more`, which all took long enough.
+    assert_eq!(earned(&desk, &[]), 5);
+    // Two of the three that are left count.
+    assert_eq!(earned(&desk, &["--finished"]), 10);
+    assert_eq!(earned(&desk, &["--finished"]), 0);
+    assert_eq!(earned(&desk, &[]), 0);
+}
+
+#[test]
+fn opening_all_goes_nowhere_and_leaves_the_calling_session_alone() {
+    let desk = Desk::new(OWN, &tmux_pane("%12").replace("s1", HERE));
+    desk.stub("tmux", NOISE);
+    desk.note(OWN, NEXT, HERE, "web", "finished", 5);
+    desk.note(OWN, LAST, LAST, "api", "finished", 5);
+    assert_eq!(desk.answer(&["--finished", "--from", HERE])["opened"], 1);
+    assert_eq!(desk.answer(&["--finished"])["opened"], 1);
+    assert_eq!(desk.calls(), [""; 0]);
+    for other in [&["--raise"][..], &["--id", HERE], &["--after", HERE]] {
+        let output = desk.open(&[&["--finished"], other].concat()).output();
+        assert_eq!(output.unwrap().status.code(), Some(2), "{other:?}");
+    }
+}
+
+#[test]
 fn open_with_nothing_to_open_leaves_no_trace() {
     let home = tempdir().unwrap();
     let desk = Desk { dir: home };
     let calm = json!({ "v": 1, "type": "nothing", "working": 0 });
     assert_eq!(desk.answer(&["--from", HERE]), calm);
+    let none = json!({ "v": 1, "type": "opened_finished", "opened": 0, "waiting": 0 });
+    assert_eq!(desk.answer(&["--finished"]), none);
     assert_eq!(fs::read_dir(desk.dir.path()).unwrap().count(), 0);
 
     fs::create_dir_all(desk.path("home/events")).unwrap();
@@ -1838,6 +1937,32 @@ fn open_raises_the_terminal_only_when_asked_and_only_with_a_pane() {
     assert_eq!(raised["type"], "waiting");
     assert_eq!(raised["jump"], "done");
     assert_eq!(raised["raised"], false);
+}
+
+#[test]
+fn open_names_the_app_of_a_session_whose_pane_it_cannot_find() {
+    let app = |id: &str| {
+        format!(
+            r#"[{{"host":"claude","session":"s1","terminal":"app","id":"{id}","name":"Example"}}]"#
+        )
+    };
+    // No such app runs, so none comes to the front, and none is started.
+    let desk = Desk::new(OWN, &app("org.example.nobody"));
+    let answer = desk.answer(&["--raise"]);
+    assert_eq!(answer["type"], "opened");
+    assert_eq!(answer["jump"], "unknown");
+    assert_eq!(answer["terminal"], Value::Null);
+    assert_eq!(answer["raised"], false);
+    assert_eq!(answer["app"], "Example");
+    let answer = desk.answer(&[]);
+    assert_eq!(answer["raised"], Value::Null);
+    assert_eq!(answer["app"], "Example");
+    // A record that Buddy did not write like this names nothing.
+    let desk = Desk::new(OWN, &app("--help"));
+    let answer = desk.answer(&["--raise"]);
+    assert_eq!(answer["jump"], "unknown");
+    assert_eq!(answer["raised"], Value::Null);
+    assert_eq!(answer["app"], Value::Null);
 }
 
 // On a Mac, the test would bring a Rex that runs to the front.

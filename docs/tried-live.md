@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.4.0. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.4.0 and a little after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
@@ -24,12 +24,16 @@ What was seen working in real programs, and what was not, up to version 0.4.0. W
 | Windows Terminal 1.23 with Claude Code 2.1.358, on 2026-12-27 on Windows Server 2025, without an account | Works with the entries that `buddy connect claude` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Two sessions in two tabs of one window had the same title and both waited for an approval. `buddy open --raise` showed the tab of each, and Enter approved the command in that session. |
 | Windows Terminal, not tried | Claude Code with an account, a PC with Windows 11, full screen, a tab that was moved to another window, a terminal that runs as administrator, another virtual desktop, a jump from `buddy watch` |
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
+| cmux, from the desktop pet, reported on 2026-12-29 | On its user's Mac, a click was refused and the pet said so. After Automation mode was turned on in cmux, it worked. The versions were not noted, nor whether cmux was restarted. |
 | cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. While a bell rang in another window three times a second, the jump ended at the right window or answered `failed`. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
 | Ghostty on Omarchy, 2026-12-27 | Its user reported from a real computer that a click on the desktop pet brought Ghostty back to the front. The version of Ghostty was not noted. |
 | Ghostty on Hyprland, not tried | A Ghostty that is known to be 1.4, the right one of several windows and tabs on a real computer, splits, windows under XWayland |
 | tmux 3.4 on Linux, on 2026-12-27 | `buddy open` went from another window to that of a Copilot CLI session, in a server with one terminal attached. Not tried on macOS, with several terminals attached, or across sessions. |
-| `buddy open --raise` | Brought Rex in front of Chrome, from the [desktop pet](#the-pet-on-the-desktop). Still to try on a Mac: what `lsappinfo find bundleid=…` prints for an app that runs and one that does not, and whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
+| `buddy open --raise` in Terminal and iTerm2 3.7.10, on 2026-12-29 on macOS 15 and 26, on virtual machines of GitHub | A hook that ran in a shell there recorded the app, and the app came in front of the Finder and of the other terminal. In an iTerm2 whose program was started from a shell in Terminal, it recorded iTerm2, although `__CFBundleIdentifier` named Terminal, and with iTerm2 hidden from the Dock it recorded nothing. A hook in a detached `screen`, started in Terminal with `screen -dm`, recorded nothing, and neither did one without an app above it. The events were made up. [CI](../tests/front_app.sh) repeats it with Terminal. |
+| Wave, not tried | A session in it. Of Wave 0.14.5, only its processes were seen: the server that starts its shells, by its source, is a child of the app `dev.commandline.waveterm`, which has a place in the Dock. |
+| Other terminals on a Mac, not tried | Warp, kitty, Ghostty, Alacritty, the terminal of VS Code, two copies of one app, several windows, a minimized window, the bubble of the desktop pet with the name of the app |
+| `buddy open --raise` | Brought Rex in front of Chrome, from the [desktop pet](#the-pet-on-the-desktop). `lsappinfo find bundleid=…` prints a line such as `ASN:0x0-0x23023-"Terminal":` for an app that runs and an empty one otherwise, both with exit code 0. Still to try on a Mac: whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 
 ## The strip
 
@@ -118,7 +122,11 @@ As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28, with a p
 
 ## The pet on the desktop
 
-Built from the repository, and not from [a download](#install). All of this was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
+Built from the repository, and not from [a download](#install).
+
+**On Linux, as an ordinary window** on a virtual screen, on 2026-12-29, with the code after 0.4.0 and made-up events: `Open all 8 finished` in the menu opened the bottles of eight finished sessions with one click and left the two that waited. After a click that earned something, the XP rose from the pet. Neither was tried on macOS yet.
+
+**What follows** was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
 
 **On macOS**, on 2026-12-27, with Rex, its Remote Control on and one session that waited for an approval:
 
@@ -133,7 +141,7 @@ Later that day, with the code for Windows and Linux merged:
 - `buddy desktop off` and `on` each took effect after about 0.3 seconds. The pet came back at the same place in the same size, by the system's list of windows. Nobody looked at the picture.
 - While the pet played its animation, at about 4 pictures a second, all its processes together took about 2.7% of one core and 97 MB. That is the processor time that `ps` counted over 60 seconds, and the sum of what `footprint` gives for the app, its three processes of WebKit and `buddy frames`. With every session idle, it was not measured.
 
-Not seen or not tried there: the wave as it moves, several sessions that wait, cmux, tmux, the keyboard focus after a click and a second screen.
+Not seen or not tried there: the wave as it moves, several sessions that wait, tmux, the keyboard focus after a click and a second screen.
 
 **In Hyprland**, on 2026-12-27, version 0.56.2 with a configuration in Lua, in a virtual machine with Ubuntu 26.10, without a graphics card, driven by a virtual mouse and keyboard. The events were made up and written with `buddy hook claude`.
 
@@ -181,6 +189,13 @@ At the release of 0.3.0, on 2026-12-28:
 | The release workflow | Attached all twenty files to the release, and their sums are right |
 | `npx buddy-pet@latest`, from npm | Installed 0.3.0 on a Linux server with x86-64, in an empty home. Nobody has reported it from a Mac, from a Windows PC or from a Linux computer with a desktop. |
 | [The desktop pet by hand](../desktop/README.md#without-nodejs), and a download with a browser | Not tried by a person |
-| [Publishing from the workflow](decisions/029-publishing-from-the-release.md), started by hand for this release | crates.io has 0.3.0 from there. npm had 0.3.0 already, published by hand, so that way is still to be seen. |
+| [Publishing from the workflow](decisions/029-publishing-from-the-release.md), started by hand for this release | crates.io has 0.3.0 from there. npm had 0.3.0 already, published by hand. |
+
+At the release of 0.4.0, on 2026-12-29:
+
+| What | State |
+| --- | --- |
+| [Publishing from the workflow](decisions/029-publishing-from-the-release.md) to crates.io and npm | Both have 0.4.0 from there. npm refused it at first, because it knew no matching entry for the workflow. After the owner had added one, "Re-run failed jobs" published it. |
+| The release pull request | Dropped two passages of `desktop/README.md`, because two pull requests were merged within a minute and release-please had read the page between them. So [look at its whole difference](decisions/019-archives-for-each-release.md#a-release-step-by-step) before the merge. |
 
 [CI](decisions/019-archives-for-each-release.md#what-is-checked-before-the-archives-are-added) installs each of the four archives on a fresh machine as the README says, and runs the first steps there. It does the same with the formula, on macOS and Linux, and with the desktop pet and the npm package, on Windows too.

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/JinyangWang27/buddy/compare/v0.4.0...v0.5.0) (2026-12-29)
+
+
+### Features
+
+* let the earned XP rise from the desktop pet ([#79](https://github.com/JinyangWang27/buddy/issues/79)) ([643f071](https://github.com/JinyangWang27/buddy/commit/643f07141e12af2e0c7c0ff05bdc345769913cf2))
+* open all finished bottles at once ([#77](https://github.com/JinyangWang27/buddy/issues/77)) ([d0faae5](https://github.com/JinyangWang27/buddy/commit/d0faae54c871eaa45e2538a0d3dce59a9f064252))
+
 ## [0.4.0](https://github.com/JinyangWang27/buddy/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 

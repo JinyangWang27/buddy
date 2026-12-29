@@ -1,7 +1,7 @@
-//! What the menu holds that follows the state: the lines at its top, which only tell something, and the submenus to
-//! choose from. All of it comes from the `Facts` alone, and is decided here. The app only puts it
-//! into the menu, whatever it is. So a further line is one more entry in `LINES`, and a further submenu one in
-//! `SUBMENUS`, with its own kind of `Choice` if it offers something new.
+//! What the menu holds that follows the state: the lines at its top, which only tell something, the actions, and the
+//! submenus to choose from. All of it comes from the `Facts` alone, and is decided here. The app only puts it
+//! into the menu, whatever it is. So a further line is one more entry in `LINES`, a further action one in `ACTIONS`, and a
+//! further submenu one in `SUBMENUS`, with its own kind of `Choice` if it offers something new.
 
 use crate::hide::{Hiding, TIMES};
 use crate::look::Look;
@@ -44,14 +44,27 @@ impl Asked {
 pub struct Contents {
     pub lines: Vec<String>,
     /// Always as many, and in the same order.
+    pub actions: Vec<Action>,
+    /// Always as many, and in the same order.
     pub submenus: Vec<Submenu>,
 }
 
 pub fn contents(facts: &Facts) -> Contents {
     Contents {
         lines: LINES.iter().filter_map(|line| line(facts)).collect(),
+        actions: ACTIONS.iter().map(|action| action(facts)).collect(),
         submenus: SUBMENUS.iter().map(|submenu| submenu(facts)).collect(),
     }
+}
+
+/// An item that does something at once.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Action {
+    /// Always the same one.
+    pub choice: Choice,
+    pub text: String,
+    /// Gray otherwise.
+    pub is_enabled: bool,
 }
 
 /// Gray without entries.
@@ -99,6 +112,8 @@ impl Entry {
 pub enum Choice {
     /// The session with this event.
     Session(String),
+    /// Every finished bottle.
+    OpenFinished,
     Look(Look),
     /// For that many minutes.
     Hide(u64),
@@ -111,6 +126,7 @@ impl Choice {
     pub fn id(&self) -> String {
         match self {
             Self::Session(id) => format!("session:{id}"),
+            Self::OpenFinished => "open-finished:".into(),
             Self::Look(Look::Pet { id }) => format!("pet:{id}"),
             Self::Look(Look::Species { species }) => format!("species:{species}"),
             Self::Hide(minutes) => format!("hide:{minutes}"),
@@ -124,6 +140,7 @@ impl Choice {
         let what = what.to_string();
         match kind {
             "session" => Some(Self::Session(what)),
+            "open-finished" => Some(Self::OpenFinished),
             "pet" => Some(Self::Look(Look::Pet { id: what })),
             "species" => Some(Self::Look(Look::Species { species: what })),
             "hide" => what.parse().ok().map(Self::Hide),
@@ -139,7 +156,10 @@ type Line = fn(&Facts) -> Option<String>;
 /// From the top.
 const LINES: &[Line] = &[name, level, counts, usage, drawn, why_not, data_directory];
 
-/// From the top.
+/// From the top, below the lines.
+const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished];
+
+/// From the top, below the actions.
 const SUBMENUS: &[fn(&Facts) -> Submenu] = &[to_visit, looks, hide];
 
 /// Most sessions in the menu.
@@ -196,6 +216,21 @@ fn data_directory(facts: &Facts) -> Option<String> {
         Some(None) => "Data directory: update buddy to see it".into(),
         None => "Data directory: not known yet".into(),
     })
+}
+
+/// Opens every finished bottle. How many there are is also known from an older `buddy`, which cannot do it. The pet then
+/// says so.
+fn open_finished(facts: &Facts) -> Action {
+    let state = live(facts).and_then(|stream| stream.state.as_ref());
+    let count = state.map_or(0, |state| state.finished);
+    Action {
+        choice: Choice::OpenFinished,
+        text: match count {
+            0 | 1 => "Open all finished".into(),
+            _ => format!("Open all {count} finished"),
+        },
+        is_enabled: count > 0,
+    }
 }
 
 /// The sessions that wait and those that have finished. None from an older `buddy`, which only counts them.
@@ -351,6 +386,38 @@ mod tests {
     }
 
     #[test]
+    fn all_finished_bottles_can_be_opened_while_there_are_any() {
+        let action = |stream: &Stream| {
+            let facts = Facts {
+                stream,
+                status: &Asked::NotYet,
+                hiding: None,
+            };
+            let [action] = contents(&facts).actions.try_into().unwrap();
+            assert_eq!(action.choice, Choice::OpenFinished);
+            (action.text, action.is_enabled)
+        };
+        let mut stream = Stream::new(1, Instant::now());
+        assert_eq!(action(&stream), ("Open all finished".into(), false));
+        stream.take(FRAME.as_bytes());
+        for (finished, text) in [
+            (0, "Open all finished"),
+            (1, "Open all finished"),
+            (7, "Open all 7 finished"),
+        ] {
+            let state = STATE.replace(
+                "\"working\"",
+                &format!("\"finished\":{finished},\"working\""),
+            );
+            stream.take(state.as_bytes());
+            // One that waits is none of them.
+            assert_eq!(action(&stream), (text.into(), finished > 0));
+        }
+        stream.end(Fault::Ended(None));
+        assert_eq!(action(&stream), ("Open all finished".into(), false));
+    }
+
+    #[test]
     fn the_first_five_sessions_can_be_chosen() {
         let mut stream = Stream::new(1, Instant::now());
         stream.take(FRAME.as_bytes());
@@ -456,6 +523,7 @@ mod tests {
     fn an_item_gives_back_what_was_chosen_and_only_becomes_the_same_choice() {
         let choices = [
             Choice::Session("e1".into()),
+            Choice::OpenFinished,
             Choice::Look(Look::Pet {
                 id: "dragon".into(),
             }),

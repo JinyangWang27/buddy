@@ -1,4 +1,6 @@
 mod agent;
+#[cfg(any(target_os = "macos", test))]
+mod app;
 mod background;
 mod beach;
 mod child;
@@ -87,7 +89,8 @@ struct Wish {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Watch your Buddy on the beach. Press Enter to open a bottle and q, Esc or Ctrl-C to leave.
+    /// Watch your Buddy on the beach. Press Enter to open a bottle, A to open all finished ones at once, and q, Esc or
+    /// Ctrl-C to leave.
     Watch {
         #[command(flatten)]
         wish: Wish,
@@ -116,6 +119,10 @@ enum Command {
         /// window anyway, and with this the answer says whether it came.
         #[arg(long)]
         raise: bool,
+        /// Open every finished bottle at once and go nowhere, like `A` in `buddy watch`. Bottles of sessions that wait
+        /// for you stay.
+        #[arg(long, conflicts_with_all = ["after", "id", "raise"])]
+        finished: bool,
     },
     /// Stream the Buddy alone and the sessions' state as JSON lines, for a program that draws them.
     Frames {
@@ -432,12 +439,18 @@ fn main() {
             let result = watch::run(wish.species, wish.pet.as_deref(), strip, blocks);
             finish("watch", result);
         }
-        // These two tell by themselves what went wrong.
+        // These tell by themselves what went wrong.
+        Command::Open {
+            from,
+            finished: true,
+            ..
+        } => open::run_finished(from.as_deref()),
         Command::Open {
             from,
             after,
             id,
             raise,
+            finished: false,
         } => open::run(from.as_deref(), after.as_deref(), id.as_deref(), raise),
         Command::Hook { args } => hook::run(args.first().map(String::as_str)),
         #[cfg(windows)]

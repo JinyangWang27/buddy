@@ -111,6 +111,10 @@ fn the_real_open_and_status_are_understood() {
     assert_eq!(shown.jump, "unknown");
     assert!(shown.lines[0].contains("waiting for you"));
 
+    // The one that waited is not finished, and a `buddy` from before `--finished` would say so.
+    let outcome = Opener::default().open_finished(&buddy, &env).unwrap();
+    assert!(outcome.note.is_some() || outcome.lines[0].contains("still wait"));
+
     let mut status = command(&buddy, home.path());
     status.args(["status", "--json"]);
     let finished = process::run(status, Duration::from_secs(10)).unwrap();
