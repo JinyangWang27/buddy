@@ -3,7 +3,7 @@ name: Archives
 # Builds the program for each system as release.yml attaches it to a release, and installs it on a clean machine as
 # the README says. A pull request and a run by hand end there: nothing here can write to the repository, and what was
 # built is kept with the run for a few days. See docs/decisions/019-archives-for-each-release.md. The pet on the desktop
-# has a file of its own, desktop-archives.yml, which this calls.
+# has a file of its own, desktop-archives.yml, which this calls. Only a run by hand on `main` signs it as a release does.
 
 on:
   pull_request:
@@ -177,6 +177,8 @@ jobs:
     name: Desktop pet
     needs: build
     uses: ./.github/workflows/desktop-archives.yml
+    # Those of the environment `signing`, which one job there names. Without this line, it would get empty ones.
+    secrets: inherit
     with:
       tag: ${{ inputs.tag }}
 

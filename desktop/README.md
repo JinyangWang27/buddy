@@ -94,10 +94,10 @@ Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. T
 
 *Check:* the pet stands at the bottom right of the main screen. Its menu opens with a right click. If it is gray, point at it, and it says why.
 
-**None of this is signed** by a certificate that Apple or Microsoft knows. A download with `curl` as above starts all the same. **A download with a browser gets a mark, and then the system asks first:**
+A download with `curl` as above starts without a question. **A download with a browser gets a mark, and then the system asks first:**
 
-- **macOS** refuses to open `Buddy.app`. System Settings has `Open Anyway` for it under Privacy & Security, for about an hour after you tried. `xattr -dr com.apple.quarantine ~/Applications/Buddy.app` does the same.
-- **Windows** says "Windows protected your PC". `More info` and then `Run anyway` start it.
+- **macOS** asks once whether to open an app from the internet. In the Finder, move `Buddy.app` to a folder for applications before you open it, because `Open at login` remembers where it is. [Releases after 0.5.0 are signed and notarized](../docs/decisions/031-signing-the-desktop-pet-for-macos.md). macOS refuses to open an older one. System Settings has `Open Anyway` for it under Privacy & Security, for about an hour after you tried. `xattr -dr com.apple.quarantine ~/Applications/Buddy.app` does the same.
+- **Windows** says "Windows protected your PC", because the pet is not signed there. `More info` and then `Run anyway` start it.
 - **Smart App Control**, which some PCs with Windows 11 have on, refuses the pet however it was downloaded, and [has no exception for one app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
 
 [CI](../.github/workflows/desktop-archives.yml) runs these commands with archives that it just built: on macOS with Apple silicon and Intel, in a bare Arch Linux and Ubuntu, and on Windows Server. It does not download with a browser. `npx buddy-pet@latest` was also run on a Linux server, and nobody has reported any of these installs from a computer of their own [yet](../docs/tried-live.md#install).

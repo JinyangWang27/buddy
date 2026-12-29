@@ -62,6 +62,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/archives.yml
+    # For the job in desktop-archives.yml that signs the pet for macOS, through both files.
+    secrets: inherit
     with:
       tag: ${{ inputs.tag || needs.release-please.outputs.tag }}
 

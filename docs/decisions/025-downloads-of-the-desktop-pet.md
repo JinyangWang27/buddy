@@ -1,6 +1,6 @@
 # 025 — Downloads of the desktop pet
 
-**Status** Accepted. Extends [decision 019](019-archives-for-each-release.md) and [020](020-the-pet-on-the-desktop.md). [Decision 026](026-npm-package.md) adds an npm package that installs these files.
+**Status** Accepted. Extends [decision 019](019-archives-for-each-release.md) and [020](020-the-pet-on-the-desktop.md). [Decision 026](026-npm-package.md) adds an npm package that installs these files. Since [031](031-signing-the-desktop-pet-for-macos.md), the app for macOS is signed.
 
 Until now, whoever wanted the pet on the desktop had to build it, with Rust, the Tauri CLI and on Linux the headers of WebKit. That also keeps the deprecated [strip](009-strip-beside-sessions.md#deprecated) alive.
 
@@ -42,13 +42,15 @@ Nobody looks at the picture there. A build that fails holds back the whole relea
 
 ## Nothing is signed
 
+**For macOS, [decision 031](031-signing-the-desktop-pet-for-macos.md) has replaced this.** It still holds for Windows.
+
 Apple's certificate costs money each year, and those that Windows knows cost money or need a project to apply for one. Either one is a secret in the repository. So the app for macOS is signed for itself only, and the one for Windows not at all.
 
 What a system asks depends on the way: a browser marks what it downloads, and Gatekeeper and SmartScreen go by that mark. `curl` sets none, so the commands of the README start the pet without a question. For the browser, the README says what to press. Smart App Control on Windows 11 needs no mark and refuses the pet where it is on. Only a signature helps there.
 
 ## What was not chosen
 
-- **A disk image for macOS.** It shows where to drag an app. The app would still be refused after a browser's download, and the archive does all else.
+- **A disk image for macOS.** It shows where to drag an app, and the archive does all else.
 - **An installer for Windows** from Tauri. It would bring an entry among the installed apps. But it knows nothing of `buddy.exe`, and unsigned it meets SmartScreen like the program itself. It can be added while Windows leaves its trial.
 - **AppImage.** It carries WebKit and GTK of the machine that built it, which then meet the graphics drivers and the compositor of another. The pet runs only where a compositor with `wlr-layer-shell` runs, and the packages it needs are in Arch and Ubuntu.
 - **A `.deb` or `.rpm`.** Their usual desktops, GNOME above all, [cannot show the pet](020-the-pet-on-the-desktop.md#on-wayland).

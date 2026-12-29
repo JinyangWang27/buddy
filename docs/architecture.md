@@ -311,3 +311,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [026 — An npm package that installs Buddy](decisions/026-npm-package.md)
 - [028 — The repository for sync, made through `gh`](decisions/028-a-repository-through-gh.md)
 - [030 — Images in the live view](decisions/030-images-in-the-live-view.md)
+- [031 — Signing the desktop pet for macOS](decisions/031-signing-the-desktop-pet-for-macos.md)
