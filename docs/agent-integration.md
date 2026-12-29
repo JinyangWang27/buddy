@@ -201,7 +201,7 @@ In a terminal that is not in the table, such as Terminal, iTerm2 or the one of V
 - **A terminal that you have hidden from the Dock stays behind.** Buddy cannot tell it from a helper of another app.
 - If you look at a session through another app than the one it was started in, as with `screen -x` or a web terminal, that first app comes.
 - **Which window comes to the front is up to the app.** With several, it can be another one than that of the session.
-- An app that you closed is not started again. If you have two copies of one app, the system chooses which of them comes.
+- An app that you closed is not started again. With two copies of one app, the system chooses which of them comes, which was not tried.
 - tmux is in the table, so its sessions have a pane and no app. The terminal around it stays where it is.
 - Only the desktop pet does this. In `buddy watch` and in Claude Code, only the text appears.
 - For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy looks for [the one Codex in the folder](#the-pane-of-a-codex-session), and only for its pane.
