@@ -266,7 +266,7 @@ ps -A -o pid= -o ppid=
 /usr/bin/lsappinfo info -only bundleid,name,applicationtype #PROCESS
 ```
 
-It records the bundle ID and the name of that app as `app`. Both together have half a second, and the hook of a session that ends does not look. An app without a bundle ID is not recorded, and neither is one further up, because that is only where it was started from. The variable `__CFBundleIdentifier` would be quicker, but it can name the wrong app: in an iTerm2 that was started from a shell in Terminal, it is that of Terminal. An ID may have letters, digits, `-`, `_` and `.` and starts with a letter or a digit.
+It records the bundle ID and the name of that app as `app`. All of it has half a second. On a virtual Mac, such a hook took about 0.1 seconds instead of 0.005. The hook of a session that ends does not look. An app without a bundle ID is not recorded, and neither is one further up, because that is only where it was started from. The variable `__CFBundleIdentifier` would be quicker, but it can name the wrong app: in an iTerm2 that was started from a shell in Terminal, it is that of Terminal. An ID may have letters, digits, `-`, `_` and `.` and starts with a letter or a digit.
 
 Elsewhere, or when a value does not have the expected shape, nothing is recorded and an older entry of the session is removed. A pane that cannot be recorded never costs the event. The event is written first, and the pane right after it. Several hooks at once [wait for each other](architecture.md#data-directory), for a second at most. A bottle opened in that moment leads to the pane the session had before, if any. Codex sessions have [a condition of their own](#how-the-pane-of-a-codex-session-is-found).
 
