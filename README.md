@@ -150,6 +150,8 @@ buddy watch
 
 *Check:* send your agent a prompt. A boat appears while it works, and a bottle when it has finished. Press Enter to open the bottle, and `q` to leave. If Claude Code asks for permission, the Buddy waves about six seconds later, because Claude Code waits that long before it tells anybody.
 
+Too many bottles? `A` opens those of all finished sessions at once, and so does `Open all finished` in the menu of the pet on the desktop.
+
 The beach needs a terminal with 24-bit color, also called truecolor. If it looks wrong, run this there, and inside tmux too:
 
 ```sh
@@ -267,7 +269,7 @@ buddy pet add ~/Downloads/spritesheet.png
 
 ### Levels and days
 
-Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before.
+Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before. When a click on the pet on the desktop opens the bottle of a finished session, `+5 XP` rises from it.
 
 ### Skills
 
