@@ -128,15 +128,13 @@ pub fn outcome(answer: &Answer) -> Outcome {
     };
     let note = match (shown.jump.as_str(), shown.terminal.as_deref()) {
         ("elsewhere", _) => Some("On another device".into()),
-        ("unknown", _) if shown.raised => {
-            let app = shown.app.as_deref().map_or("Its app".into(), |app| {
-                text::clean(app, text::LONGEST_NAME)
-            });
-            Some(format!(
+        ("unknown", _) => Some(match shown.app.as_deref().and_then(text::name) {
+            Some(app) if shown.raised => format!(
                 "{app} is in front now. Buddy cannot pick the tab there, so look for this session yourself."
-            ))
-        }
-        ("unknown", _) => Some("Buddy does not know its pane".into()),
+            ),
+            Some(app) => format!("It ran in {app}, which did not come to the front. Is it still open?"),
+            None => "Buddy does not know its pane".into(),
+        }),
         ("failed", Some("rex")) => {
             Some("Rex did not bring its pane to the front. Is Remote Control on in its settings? With several Rex apps, set rex_client in the settings.".into())
         }
@@ -363,7 +361,7 @@ mod tests {
             outcome(&parse(answer.as_bytes()).unwrap()).note.unwrap()
         };
         assert!(in_wave(true).starts_with("Wave is in front now. Buddy cannot"));
-        assert_eq!(in_wave(false), "Buddy does not know its pane");
+        assert!(in_wave(false).starts_with("It ran in Wave, which did not"));
         let calm = outcome(&Answer::Nothing { working: 3 });
         assert_eq!(
             calm.note.as_deref(),

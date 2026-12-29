@@ -13,16 +13,17 @@ use std::{
 
 use crate::pane::Pane;
 
-/// How long the look at the processes and the apps may take together. The agent waits for its hook.
+/// How long the look at the processes and the apps may take together. It is a tenth of that and less on most Macs. The
+/// agent waits for its hook, and without an answer the session has no app until its next event.
 #[cfg(target_os = "macos")]
-const PATIENCE: Duration = Duration::from_millis(500);
+const PATIENCE: Duration = Duration::from_secs(1);
 /// Processes between a hook and the app. There are a handful, and a table that changes must not go round for ever.
 const DEEPEST: usize = 64;
 /// The first process, which starts all apps and is none.
 const LAUNCHD: i32 = 1;
 
-/// The app this process runs in. `None` if no parent is an app, as over SSH or in a multiplexer, whose server has
-/// left the terminal it was started from.
+/// The app this process runs in. `None` if no parent is an app, as over SSH or in a multiplexer whose server has left
+/// the terminal it was started from.
 #[cfg(target_os = "macos")]
 pub fn own() -> Option<Pane> {
     let parent = rustix::process::getppid()?.as_raw_nonzero().get();
@@ -62,9 +63,11 @@ fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
     way
 }
 
-/// The first app on the way that has a place in the Dock. `None` also if an answer is missing, or if that app has no ID:
-/// one further up would only be where it was started from.
+/// The first app on the way that has a place in the Dock. `None` also if an answer is missing, if that app has no ID, or
+/// if another one comes before it that may be the terminal itself, hidden from the Dock. One further up would only be
+/// where that was started from.
 fn first_app(way: Vec<i32>, mut ask: impl FnMut(i32) -> Option<String>) -> Option<Pane> {
+    let mut hidden = Vec::new();
     for pid in way {
         let answer = ask(pid)?;
         // One line for each, such as `"LSDisplayName"="Wave"`, or `[ NULL ]` for a value that is missing. Nothing at all
@@ -74,12 +77,23 @@ fn first_app(way: Vec<i32>, mut ask: impl FnMut(i32) -> Option<String>) -> Optio
             let value = lines.find_map(|line| line.strip_prefix(key)?.strip_prefix("=\""))?;
             value.strip_suffix('"').map(String::from)
         };
-        // Others are helpers and what lives in the menu bar.
-        if value("\"ApplicationType\"").as_deref() == Some("Foreground") {
-            return Some(Pane::App {
-                id: value("\"CFBundleIdentifier\"")?,
-                name: value("\"LSDisplayName\"")?,
-            });
+        let id = value("\"CFBundleIdentifier\"");
+        match value("\"ApplicationType\"").as_deref() {
+            // A helper of an app has the ID of that app and more, such as `com.microsoft.VSCode.helper`.
+            Some("Foreground") => {
+                let id = id?;
+                let helps = |other: &String| {
+                    let rest = other.strip_prefix(&id);
+                    rest.is_some_and(|rest| rest.starts_with('.'))
+                };
+                return hidden.iter().all(helps).then_some(Pane::App {
+                    name: value("\"LSDisplayName\"")?,
+                    id,
+                });
+            }
+            Some("UIElement") => hidden.push(id?),
+            // `BackgroundOnly`, which never has a window, or no app at all.
+            _ => {}
         }
     }
     None
@@ -120,8 +134,21 @@ mod tests {
         assert_eq!(find(&["", "\n", APP]), wave);
         assert_eq!(find(&["", APP, &other]), wave);
         assert_eq!(find(&["", ""]), None);
-        let helper = other.replace("Foreground", "UIElement");
+        let helper = APP
+            .replace("waveterm", "waveterm.helper")
+            .replace("Foreground", "UIElement");
         assert_eq!(find(&[&helper, APP]), wave);
+        assert_eq!(
+            find(&[&other.replace("Foreground", "BackgroundOnly"), APP]),
+            wave
+        );
+        // A terminal that its user has hidden from the Dock, started from another one.
+        for id in ["com.googlecode.iterm2", "dev.commandline.waveterminal"] {
+            let hidden = APP
+                .replace("dev.commandline.waveterm", id)
+                .replace("Foreground", "UIElement");
+            assert_eq!(find(&[&hidden, APP]), None, "{id}");
+        }
         // An app without an ID, started from another one.
         let nameless = APP.replace("\"dev.commandline.waveterm\"", "[ NULL ] ");
         assert_eq!(find(&[&nameless, APP]), None);

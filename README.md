@@ -196,7 +196,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Ghostty on Linux | [Ghostty 1.4 and Hyprland](docs/agent-integration.md#ghostty-on-hyprland) |
 | Windows Terminal | Nothing. It is on trial, like [all on Windows](#platforms). |
 
-On a Mac, a click on the [pet on the desktop](desktop/README.md) also brings any other terminal to the front, such as Terminal, iTerm2 or Wave. Buddy cannot pick the tab there, so the pet names the session and [you look for it](docs/agent-integration.md#other-terminals-on-a-mac).
+On a Mac, a click on the [pet on the desktop](desktop/README.md) also brings any other terminal to the front, such as Terminal or iTerm2. Buddy cannot pick the tab there, so the pet names the session and [you look for it](docs/agent-integration.md#other-terminals-on-a-mac).
 
 For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears. In Ghostty, only a Codex that runs without its shared server has a pane.
 

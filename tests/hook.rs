@@ -565,7 +565,7 @@ fn the_pane_is_recorded_outside_the_synced_log() {
 }
 
 #[test]
-fn an_unknown_terminal_or_a_malformed_pane_records_nothing() {
+fn an_unknown_terminal_or_a_malformed_pane_records_no_pane() {
     for terminal in [
         &[][..],
         &[("TERM_PROGRAM", "other")],

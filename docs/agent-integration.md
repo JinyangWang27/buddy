@@ -194,12 +194,14 @@ The jump selects the tab of the session and brings its window to the front, also
 
 ### Other terminals on a Mac
 
-In a terminal that is not in the table, such as Terminal, iTerm2, Wave, Warp or the one of VS Code, Buddy cannot pick the tab. But it knows the app, so a click on the [desktop pet](../desktop/README.md) brings that to the front. The pet then says which app that is, and that you have to look for the session yourself. The line above names its agent and its folder.
+In a terminal that is not in the table, such as Terminal, iTerm2 or the one of VS Code, Buddy cannot pick the tab. But it knows the app, so a click on the [desktop pet](../desktop/README.md) brings that to the front. The pet then says which app that is, and that you have to look for the session yourself. The line above names its agent and its folder.
 
-- **There is no list of terminals.** The hook looks which app the session runs in: the first one with a place in the Dock among the processes above it. So a new terminal works at once, and a session that an editor or another app runs without a terminal leads to that app.
-- **If no app is found, nothing comes to the front,** rather than a wrong one. That is so over SSH, in Zellij and in screen, whose servers have left the terminal they were started from, and in iTerm2 for a tab that it took over from before it was restarted.
+- **There is no list of terminals.** The hook looks which app the session runs in: the first one with a place in the Dock among the processes above it. So a new terminal works at once, and a session that an editor or another app runs without a terminal leads to that app. It was [tried in Terminal and iTerm2](tried-live.md#the-jump).
+- **If no app is found, nothing comes to the front,** rather than a wrong one. That is so over SSH, and in `screen` once it was detached, because its server has then left the terminal it was started from. The same should hold for Zellij, and for a tab that iTerm2 took over from before it was restarted.
+- **A terminal that you have hidden from the Dock stays behind.** Buddy cannot tell it from a helper of another app.
+- If you look at a session through another app than the one it was started in, as with `screen -x` or a web terminal, that first app comes.
 - **Which window comes to the front is up to the app.** With several, it can be another one than that of the session.
-- An app that you closed is not started again.
+- An app that you closed is not started again. If you have two copies of one app, the system chooses which of them comes.
 - tmux is in the table, so its sessions have a pane and no app. The terminal around it stays where it is.
 - Only the desktop pet does this. In `buddy watch` and in Claude Code, only the text appears.
 - For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy looks for [the one Codex in the folder](#the-pane-of-a-codex-session), and only for its pane.

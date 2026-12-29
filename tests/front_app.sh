@@ -31,9 +31,14 @@ is_front() {
     lsappinfo info -only bundleid "$(lsappinfo front)" | grep -qF "\"$1\""
 }
 
+# On a machine that is still busy with starting Terminal, the first look can run out of time.
 cat >"$dir/session.command" <<END
 #!/bin/sh
-echo '{"session_id":"s1","cwd":"/tmp/web","hook_event_name":"Stop"}' | BUDDY_HOME='$BUDDY_HOME' '$buddy' hook claude
+for _ in 1 2 3 4 5; do
+    echo '{"session_id":"s1","cwd":"/tmp/web","hook_event_name":"Stop"}' | BUDDY_HOME='$BUDDY_HOME' '$buddy' hook claude
+    grep -q '"app"' '$BUDDY_HOME/panes.json' && break
+    sleep 1
+done
 touch '$dir/done'
 END
 chmod +x "$dir/session.command"
