@@ -83,6 +83,8 @@ pub struct Found {
 pub struct Settings {
     /// Names the folder of the file, if it is set.
     pub variable: &'static str,
+    /// Whether the agent itself takes a `~` at the start of that variable for the home directory.
+    pub knows_tilde: bool,
     /// The folder otherwise, in the home directory.
     pub folder: &'static str,
     pub file: &'static str,

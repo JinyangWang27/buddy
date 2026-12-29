@@ -86,6 +86,13 @@ pub fn disconnect(request: &Request) -> io::Result<()> {
 fn path_of(settings: &Settings) -> io::Result<PathBuf> {
     let set = env::var_os(settings.variable).filter(|folder| !folder.is_empty());
     set.map(PathBuf::from)
+        .map(|folder| match folder.strip_prefix("~") {
+            // The shell has not replaced it, as within quotes.
+            Ok(rest) if settings.knows_tilde => {
+                env::home_dir().map_or(folder.clone(), |home| home.join(rest))
+            }
+            _ => folder,
+        })
         .or_else(|| Some(env::home_dir()?.join(settings.folder)))
         .map(|folder| folder.join(settings.file))
         .ok_or_else(|| io::Error::other("no home directory"))

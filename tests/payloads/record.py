@@ -95,7 +95,14 @@ HELPER = {
 }
 PLAN = {"summary": "Do it", "actions": ["interactive", "exit_only"], "recommendedAction": "interactive"}
 QUESTION = {"question": "Which color?", "header": "Color", "options": [{"label": c, "description": c} for c in ("red", "blue")]}
-# For each session the agent, the tool that the model calls, and what the agent then shows.
+QWEN_BASH = {**BASH, "is_background": False}
+QWEN_HELPER = {
+    "description": "Help",
+    "prompt": f"CALL run_shell_command {json.dumps(QWEN_BASH)}",
+    "subagent_type": "general-purpose",
+    "run_in_background": False,
+}
+# For each session the agent, the tool that the model calls, and what the agent then shows each time it asks.
 SESSIONS = {
     "claude": (claude, "Bash", BASH, "Do you want to"),
     "codex": (codex, "exec_command", ESCALATED, "Would you like to"),
@@ -104,10 +111,11 @@ SESSIONS = {
     "copilot-plan": (copilot, "exit_plan_mode", PLAN, "Accept plan"),
     "copilot-failure": (copilot, "view", {"path": "/nowhere"}, "Do you want to"),
     "copilot-subagent": (copilot, "task", HELPER, "Do you want to"),
-    "qwen": (qwen, "run_shell_command", {**BASH, "is_background": False}, "Allow execution of"),
+    "qwen": (qwen, "run_shell_command", QWEN_BASH, "Allow execution of"),
     "qwen-question": (qwen, "ask_user_question", {"questions": [QUESTION]}, "Enter: Select"),
     "qwen-plan": (qwen, "exit_plan_mode", {"plan": "Do it"}, "Would you like to proceed"),
-    "qwen-desktop": (qwen, "run_shell_command", {**BASH, "is_background": False}, None),
+    "qwen-subagent": (qwen, "agent", QWEN_HELPER, "Do you want to proceed", "Approval requested by"),
+    "qwen-desktop": (qwen, "run_shell_command", QWEN_BASH),
 }
 
 
@@ -206,7 +214,7 @@ def clean(text, root):
     return text
 
 
-def run(terminal, agent, tool, arguments, question):
+def run(terminal, agent, tool, arguments, questions):
     """Takes the agent through its session."""
     if agent is codex:
         terminal.wait_for("Trust all and continue")
@@ -215,10 +223,11 @@ def run(terminal, agent, tool, arguments, question):
         terminal.tmux("send-keys", "-t", "agent", "Enter")
     terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval", "Type your message")
     terminal.type(f"CALL {tool} {json.dumps(arguments)}")
-    terminal.wait_for(question)
-    # Claude Code says that it waits only after about six seconds.
-    time.sleep(8 if agent is claude else 2)
-    terminal.tmux("send-keys", "-t", "agent", "Enter")
+    for question in questions:
+        terminal.wait_for(question)
+        # Claude Code says that it waits only after about six seconds.
+        time.sleep(8 if agent is claude else 2)
+        terminal.tmux("send-keys", "-t", "agent", "Enter")
     terminal.wait_for("Done.")
     terminal.type("/exit" if agent in (claude, copilot) else "/quit")
     time.sleep(3)
@@ -235,7 +244,7 @@ def main():
         (root / "web").mkdir()
         subprocess.run(["git", "init", "-q", root / "web"], check=True)
         command = lambda event: f"cat > {raw}/$(date +%s%N)-{event}"
-        agent, tool, arguments, question = SESSIONS[name]
+        agent, tool, arguments, *questions = SESSIONS[name]
         env, options = agent(root, f"http://127.0.0.1:{server.server_port}", command)
         options += {"copilot-plan": ["--plan"], "qwen-plan": ["--approval-mode", "plan"]}.get(name, [])
         path = f"{Path(shutil.which('node') or '/usr/bin/node').parent}:/usr/local/bin:/usr/bin:/bin"
@@ -249,7 +258,7 @@ def main():
         else:
             terminal = Terminal(root / "web", env, [Path(program).absolute(), *options])
             try:
-                run(terminal, agent, tool, arguments, question)
+                run(terminal, agent, tool, arguments, questions)
             finally:
                 terminal.tmux("kill-server", check=False)
 

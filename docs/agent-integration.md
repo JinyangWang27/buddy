@@ -112,11 +112,12 @@ Restart the sessions that are open. The reference has [what each event means](in
 buddy connect qwen
 ```
 
-This is for [Qwen Code](https://github.com/QwenLM/qwen-code), the program `qwen` in a terminal, and for Qwen Code Desktop. The app runs the same program behind its window, with the same settings, so one command connects both. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect qwen` removes the entries. What differs:
+This is for [Qwen Code](https://github.com/QwenLM/qwen-code), the program `qwen` in a terminal, and for Qwen Code Desktop. The app runs the same program behind its window, with the same file of settings, so one command connects both. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect qwen` removes the entries. What differs:
 
-- The file is `settings.json` in `QWEN_HOME`, or in `~/.qwen` if that is not set.
+- The file is `settings.json` in `QWEN_HOME`, or in `~/.qwen` if that is not set. An app that you open from the Dock or a menu does not see a `QWEN_HOME` from the profile of your shell. If you have one, connect the app with `buddy connect qwen --file ~/.qwen/settings.json` too. Qwen Code can also take the variable from an `.env` file, which Buddy does not read.
 - Qwen Code runs the hooks of this file without asking you to trust them. It asks for those of a project, where `--file` can put them.
 - It does not work on Windows yet.
+- It was tried with version 0.34.0. By its page about hooks, an older Qwen Code takes the timeout of five seconds for milliseconds and may stop the hooks, so update it first.
 
 Restart the sessions that are open, and quit and open the desktop app. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app to the front](#other-terminals-on-a-mac) for its sessions, and you look for the session yourself. The reference has [what each event means](integration-reference.md#qwen-code-hook) and [the entries to paste by hand](integration-reference.md#qwen-hooks-by-hand). [Tried live](tried-live.md#hooks) says what was seen working.
 
@@ -125,7 +126,8 @@ Restart the sessions that are open, and quit and open the desktop app. On a Mac,
 - **If you refuse a request or interrupt a turn,** the turn ends without `Stop`. The Buddy waves until your next prompt or the end of the session.
 - A turn that ends with an API error fires `StopFailure`, which is not mapped. The session looks busy until it goes stale.
 - After an approval, the Buddy waves until the tool has finished.
-- **In the desktop app, a session may end only with the app.** Closing its tab was not tried. Until it ends, nothing but the usual expiry takes it away.
+- **A session that is closed in the desktop app says nothing about it,** whether you close it or the app does that some minutes after you left it. If it was waiting, the Buddy waves until that [expires](domain-model.md#state), also after you quit the app. Only sessions that are open when you quit end with it.
+- In a terminal, the session that you leave with `/resume` does not end either, and neither does one of `qwen -p`.
 - What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 - With `"disableAllHooks": true` in its settings, or if you switched Buddy's hooks off in `/hooks`, nothing arrives, and `buddy connect qwen` does not see that.
 

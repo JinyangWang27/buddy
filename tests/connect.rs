@@ -215,6 +215,7 @@ impl Setup {
             .env(CLAUDE.variable, self.root.path().join("other-host"))
             .env(CODEX.variable, self.root.path().join("other-host"))
             .env(COPILOT.variable, self.root.path().join("other-host"))
+            .env(QWEN.variable, self.root.path().join("other-host"))
             .env(self.host.variable, self.root.path().join("config"))
             .env("BUDDY_HOME", self.root.path().join("data"));
         command
@@ -927,6 +928,21 @@ fn the_switches_of_qwen_for_all_hooks_stay() {
 
     let setup = Setup::with(&CLAUDE, &switches.to_string());
     assert!(!setup.run(&["connect", "claude", "--yes"]).ok);
+}
+
+/// Within quotes, the shell leaves the `~` to the program. Codex does not know it.
+#[test]
+fn qwen_code_and_buddy_agree_on_a_tilde() {
+    for (host, folder) in [(&QWEN, "home/mine"), (&CODEX, "~/mine")] {
+        let setup = Setup::new(host);
+        let mut command = setup.command(&["connect", host.name, "--yes"]);
+        let ran = run({
+            command.env(host.variable, "~/mine");
+            command
+        });
+        assert!(ran.ok, "{}", ran.err);
+        assert!(setup.root.path().join(folder).join(host.file).exists());
+    }
 }
 
 /// Copilot takes a hook without a group, also under its own names of the events, and a group as Claude Code has it.

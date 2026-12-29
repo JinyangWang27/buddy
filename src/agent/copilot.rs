@@ -17,6 +17,7 @@ pub const ADAPTER: Adapter = Adapter {
     pane: PaneOf::Hook,
     settings: Settings {
         variable: "COPILOT_HOME",
+        knows_tilde: false,
         folder: ".copilot",
         // Copilot reads every file in that folder, so Buddy has one of its own.
         file: "hooks/buddy.json",

@@ -17,6 +17,7 @@ pub const ADAPTER: Adapter = Adapter {
     pane: PaneOf::Search(pane::find),
     settings: Settings {
         variable: "CODEX_HOME",
+        knows_tilde: false,
         folder: ".codex",
         // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.
         file: "hooks.json",

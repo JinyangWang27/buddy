@@ -196,4 +196,14 @@ fn a_real_session_of_qwen_code_is_told_from_start_to_end() {
         ];
         assert_told("qwen", session, &expected);
     }
+    // Here it asks twice, for the subagent and in it.
+    let expected = [
+        ("UserPromptSubmit", "working"),
+        ("Notification", "needs_you"),
+        ("Notification", "needs_you"),
+        ("PostToolUse", "working"),
+        ("Stop", "finished"),
+        ("SessionEnd", "ended"),
+    ];
+    assert_told("qwen", "qwen-subagent", &expected);
 }
