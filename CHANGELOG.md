@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0](https://github.com/JinyangWang27/buddy/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+
+### Features
+
+* add your own pet with one command ([#72](https://github.com/JinyangWang27/buddy/issues/72)) ([0f0bd60](https://github.com/JinyangWang27/buddy/commit/0f0bd6027a36e9ce37e2bf58e16330908e547515))
+* set up sync with one command ([#71](https://github.com/JinyangWang27/buddy/issues/71)) ([e3e2e6f](https://github.com/JinyangWang27/buddy/commit/e3e2e6f306e5834594d17872e0e3fef2f82b075a))
+* show your own pet as a real image in buddy watch ([#69](https://github.com/JinyangWang27/buddy/issues/69)) ([4776c54](https://github.com/JinyangWang27/buddy/commit/4776c54bf73b687749ec5fc63962bface0e92dad))
+* show your pet as the icon in the menu bar ([#75](https://github.com/JinyangWang27/buddy/issues/75)) ([f706d69](https://github.com/JinyangWang27/buddy/commit/f706d69cda7574ff0869b96d8a07840774ffe697))
+
 ## [0.3.0](https://github.com/JinyangWang27/buddy/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 
