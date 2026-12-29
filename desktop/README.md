@@ -25,7 +25,7 @@ These commands need no administrator. They download the pet into the current fol
 **On macOS**, with Apple silicon or Intel:
 
 ```sh
-version=0.4.0
+version=0.5.0
 name=buddy-desktop-$version-universal-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -52,7 +52,7 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-layer-shell0 libayatana-appindicator
 Then the pet:
 
 ```sh
-version=0.4.0
+version=0.5.0
 name=buddy-desktop-$version-$(uname -m)-unknown-linux-gnu
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -71,7 +71,7 @@ Start it from your launcher, where it is called Buddy, or as `~/.local/bin/buddy
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '0.4.0'
+    $version = '0.5.0'
     $release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
     $pet = "$env:LOCALAPPDATA\Programs\buddy-desktop"
     foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {
