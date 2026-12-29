@@ -6,31 +6,26 @@ permissions:
   contents: read
 jobs:
   look:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        app: [Wave, iTerm]
-    timeout-minutes: 25
+        os: [macos-latest, macos-15, macos-14]
+    timeout-minutes: 10
     steps:
-      - name: Check out
-        run: |
-          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
-          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
-          git checkout --quiet FETCH_HEAD
-          chmod +x .github/try/*.sh
       - name: Try
         run: |
           set +e
-          P="$PWD/.github/try/probe.sh"
-          A=/Applications
-          case ${{ matrix.app }} in Wave) c=wave;; iTerm) c=iterm2;; esac
-          brew install --cask $c 2>&1 | grep success
-          shot() { screencapture -x /tmp/s.png; sips -Z 1100 -s format jpeg -s formatOptions 45 /tmp/s.png --out /tmp/s.jpg >/dev/null; echo "SHOT ${{ matrix.app }}$1 $(base64 -i /tmp/s.jpg | tr -d '\n')"; }
-          xattr -dr com.apple.quarantine $A/${{ matrix.app }}.app
-          for f in ~/.bash_profile ~/.zshrc; do printf '\n%s\n' "if [ -n \"\$TERM_PROGRAM\" ]; then '$P' /tmp/o-\$TERM_PROGRAM-\$\$ shell; fi" >> $f; done
-          tail -3 ~/.bash_profile
-          open $A/${{ matrix.app }}.app
-          sleep 15; shot 1
-          for f in /tmp/o-*; do echo "### $f"; cat $f 2>&1; done
-          ps -A -o pid=,ppid=,uid=,tty=,ucomm=,comm= | grep -i "iterm\|wave\|zsh\|-bash\|login" | grep -v grep
+          brew install --cask visual-studio-code wave 2>&1 | grep success
+          xattr -dr com.apple.quarantine "/Applications/Visual Studio Code.app" /Applications/Wave.app
+          open -g -a Terminal; open "/Applications/Visual Studio Code.app"; open -g /Applications/Wave.app
+          sleep 10
+          sw_vers -productVersion
+          t=$(pgrep -x Terminal)
+          echo "--- chained"
+          q="info -only bundleid,name,applicationtype"
+          a=""; for p in $$ $PPID 1 99999 $t $(pgrep Code) $(pgrep Wave) $(pgrep -x Dock) $(pgrep -x universalaccessd); do a="$a $q #$p"; ps -o pid=,ucomm= -p $p; done
+          lsappinfo $a; echo "exit $?"
+          lsappinfo find bundleid=com.apple.Terminal
+          lsappinfo find bundleid=com.nobody.x; echo "exit $?"
+          time lsappinfo $a >/dev/null
