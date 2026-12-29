@@ -1,4 +1,5 @@
-//! Opens the next bottle and finds its session's pane. `buddy watch` and `buddy open` share this.
+//! Opens the next bottle and finds its session's pane, or opens all finished ones. `buddy watch` and `buddy open` share
+//! this.
 
 use std::io::{self, ErrorKind, Write};
 use std::ops::Not;
@@ -44,21 +45,7 @@ pub enum Place {
 pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Opened>> {
     let (event, is_new) = match next {
         Some(Next::Bottle(bottle)) => {
-            let device = store.device()?;
-            store.append(&Event {
-                schema: SCHEMA,
-                id: store::new_id(),
-                device_label: store.device_name(&device),
-                device,
-                at: now,
-                host: bottle.host.clone(),
-                session: bottle.session.clone(),
-                project: bottle.project.clone(),
-                kind: Kind::Opened {
-                    bottle: bottle.id.clone(),
-                },
-            })?;
-            sync::request(store);
+            record(store, &[bottle], now)?;
             (bottle, true)
         }
         Some(Next::Waiting(event)) => (event, false),
@@ -70,6 +57,39 @@ pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Op
         is_new,
         place: place(store, event),
     }))
+}
+
+/// Opens every finished bottle and goes nowhere. Those that wait for the user stay, so that none of them is missed.
+/// Returns how many it opened.
+pub fn open_finished(store: &Store, state: &State, now: u64) -> io::Result<usize> {
+    let bottles = state.finished_bottles(now);
+    if !bottles.is_empty() {
+        record(store, &bottles, now)?;
+    }
+    Ok(bottles.len())
+}
+
+/// Writes an event for each of these bottles, all at once, and asks for one sync.
+fn record(store: &Store, bottles: &[&Event], now: u64) -> io::Result<()> {
+    let device = store.device()?;
+    let device_label = store.device_name(&device);
+    let opened = |bottle: &&Event| Event {
+        schema: SCHEMA,
+        id: store::new_id(),
+        device: device.clone(),
+        device_label: device_label.clone(),
+        at: now,
+        host: bottle.host.clone(),
+        session: bottle.session.clone(),
+        project: bottle.project.clone(),
+        kind: Kind::Opened {
+            bottle: bottle.id.clone(),
+        },
+    };
+    let events: Vec<Event> = bottles.iter().map(opened).collect();
+    store.append_all(&device, &events)?;
+    sync::request(store);
+    Ok(())
 }
 
 /// Events may come from other devices. Nothing in them reaches a command, they only select one of the
@@ -107,6 +127,13 @@ enum Answer {
     Nothing {
         working: usize,
     },
+    /// Only with `--finished`.
+    OpenedFinished {
+        /// How many bottles. It can be none.
+        opened: usize,
+        /// Sessions that still wait.
+        waiting: usize,
+    },
 }
 
 #[derive(Serialize)]
@@ -141,7 +168,16 @@ enum Jump {
 
 /// Does what Enter does in `buddy watch`, once, and writes one JSON object about it.
 pub fn run(from: Option<&str>, after: Option<&str>, id: Option<&str>, raise: bool) {
-    let result = answer(from, after, id, raise).and_then(|answer| {
+    tell(answer(from, after, id, raise));
+}
+
+/// Does what `a` does in `buddy watch`, and writes one JSON object about it.
+pub fn run_finished(from: Option<&str>) {
+    tell(answer_finished(from));
+}
+
+fn tell(answer: io::Result<Answer>) {
+    let result = answer.and_then(|answer| {
         let mut line = serde_json::to_vec(&Line { v: VERSION, answer })?;
         line.push(b'\n');
         io::stdout().write_all(&line)
@@ -156,17 +192,23 @@ pub fn run(from: Option<&str>, after: Option<&str>, id: Option<&str>, raise: boo
     }
 }
 
-fn answer(
-    from: Option<&str>,
-    after: Option<&str>,
-    id: Option<&str>,
-    raise: bool,
-) -> io::Result<Answer> {
-    // A signal gives up the jump, so that the terminal's command never outlives this one.
-    let cancelled = cancelled_by_signals()?;
-    let Some(store) = Store::from_env() else {
-        return Ok(Answer::Nothing { working: 0 });
+fn answer_finished(from: Option<&str>) -> io::Result<Answer> {
+    let Some((store, state)) = look(from) else {
+        return Ok(Answer::OpenedFinished {
+            opened: 0,
+            waiting: 0,
+        });
     };
+    let now = store::now();
+    Ok(Answer::OpenedFinished {
+        opened: open_finished(&store, &state, now)?,
+        waiting: state.waiting(now).len(),
+    })
+}
+
+/// Reads the logs, for the user of this Claude Code session. `None` without a place for them.
+fn look(from: Option<&str>) -> Option<(Store, State)> {
+    let store = Store::from_env()?;
     let mut reader = store.reader();
     reader.poll();
     store::tell_gaps("open", reader.gaps());
@@ -177,6 +219,20 @@ fn answer(
     {
         state.hide_finished(&device, Agent::WITH_MOD.name(), session);
     }
+    Some((store, state))
+}
+
+fn answer(
+    from: Option<&str>,
+    after: Option<&str>,
+    id: Option<&str>,
+    raise: bool,
+) -> io::Result<Answer> {
+    // A signal gives up the jump, so that the terminal's command never outlives this one.
+    let cancelled = cancelled_by_signals()?;
+    let Some((store, state)) = look(from) else {
+        return Ok(Answer::Nothing { working: 0 });
+    };
     let now = store::now();
     let is_here = |event: &Event| {
         // Another agent's session may have the same ID.

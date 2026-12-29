@@ -140,6 +140,7 @@ A bottle's text is composed from its kind, agent, project and device name. For e
 - The Buddy waves while any session needs the user. Opening a bottle does not stop the waving, the session has to move on.
 - Enter in `buddy watch` opens needs-you bottles first, the longest wait before the others, and then finished ones, the latest first. Every list and [`buddy open`](integration-reference.md#open-from-a-program) follow the [same rule](domain-model.md#state).
 - With every bottle opened, Enter shows the session that has waited longest again. Pressed while its text is on screen, it moves on to the next one that waits. This records nothing.
+- `a` in `buddy watch`, `Open all finished` in the menu of the [desktop pet](../desktop/README.md#open-all-finished-bottles) and `buddy open --finished` open every finished bottle at once, on all your devices, and go nowhere. The bottles of sessions that wait for you stay, so that none of them is missed. The mod cannot do it yet.
 
 ## Jump to the pane
 

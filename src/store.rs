@@ -8,6 +8,7 @@ use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::ops::Not;
 use std::path::{self, Path, PathBuf};
+use std::slice;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -347,19 +348,32 @@ impl Store {
 
     /// Adds one line to the log of the device that wrote the event.
     pub fn append<'a>(&self, event: &'a Event) -> io::Result<Written<'a>> {
+        let start = self.append_all(&event.device, slice::from_ref(event))?;
+        Ok(Written { event, start })
+    }
+
+    /// Adds a line for each of these events to the log of the device that wrote them all, in one write. Returns how
+    /// long the log was right before.
+    pub fn append_all(&self, device: &str, events: &[Event]) -> io::Result<u64> {
         self.prepare_events()?;
         // Shared with other events. It keeps `rebuild_log` from replacing the log meanwhile.
         let lock = self.lock_with("log.lock", "", HOOK_PATIENCE, File::try_lock_shared);
-        let mut log = self.open_log(&event.device)?;
+        let mut log = self.open_log(device)?;
         let start = log.metadata()?.len();
-        let mut line = serde_json::to_vec(event)?;
-        line.push(b'\n');
-        add_lines(&mut log, &line)?;
-        if lock.is_err() {
-            // The event is worth more than the lock, but may have gone into a log that was just replaced.
-            self.ensure(event, &line)?;
+        let mut lines = Vec::with_capacity(events.len());
+        for event in events {
+            let mut line = serde_json::to_vec(event)?;
+            line.push(b'\n');
+            lines.push(line);
         }
-        Ok(Written { event, start })
+        add_lines(&mut log, &lines.concat())?;
+        if lock.is_err() {
+            // The events are worth more than the lock, but may have gone into a log that was just replaced.
+            for (event, line) in events.iter().zip(&lines) {
+                self.ensure(event, line)?;
+            }
+        }
+        Ok(start)
     }
 
     /// Adds the line of an event that was written without the lock again if the log does not hold it.

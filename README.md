@@ -210,7 +210,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 
 | Command | What it does |
 | --- | --- |
-| `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. In a pipe, it prints one line per unopened bottle. |
+| `buddy watch` | The live beach. Enter opens the most urgent bottle: the session that has waited longest for you, else the one that finished last. `a` opens all finished ones at once. In a pipe, it prints one line per unopened bottle. |
 | `buddy status`, `buddy level` | Who your Buddy is, and how it earns XP |
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy species SPECIES` | Another species, on all your devices. This works only once, from level 10 on, and asks first. Without `SPECIES`, it says whether your Buddy can still change. |

@@ -1669,11 +1669,75 @@ fn open_takes_the_chosen_one_and_never_another_in_its_place() {
 }
 
 #[test]
+fn all_finished_bottles_open_at_once_and_those_that_wait_stay() {
+    let all = |opened: usize, waiting: usize| json!({ "v": 1, "type": "opened_finished", "opened": opened, "waiting": waiting });
+    let bottles = |desk: &Desk| {
+        let log = fs::read_to_string(desk.path(&format!("home/events/{OWN}.jsonl"))).unwrap();
+        let events = log
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap());
+        let opened = events.filter(|event| event["kind"] == "opened");
+        opened
+            .map(|event| {
+                // The IDs of these bottles are the names of their sessions.
+                assert_eq!(event["session"], event["bottle"]);
+                assert_eq!(event["device"], OWN);
+                assert_eq!(event["device_label"], "laptop");
+                event["bottle"].clone()
+            })
+            .collect::<Vec<_>>()
+    };
+    let waiting = |desk: &Desk| {
+        let listed = report(&desk.path("home"));
+        let projects = listed.lines().map(|line| line.split(" · ").nth(1).unwrap());
+        assert_eq!(projects.collect::<Vec<_>>(), MIXED[..2]);
+    };
+    for (one, other) in [(OWN, ELSEWHERE), (ELSEWHERE, OWN)] {
+        let desk = mixed(one, other);
+        assert_eq!(desk.answer(&["--finished"]), all(4, 2));
+        assert_eq!(bottles(&desk), MIXED[2..]);
+        waiting(&desk);
+        // Nothing is left to open, so nothing is written.
+        assert_eq!(desk.answer(&["--finished"]), all(0, 2));
+        assert_eq!(desk.opened(), 4);
+
+        let desk = mixed(one, other);
+        let mut view = desk.watch();
+        view.press(b"a");
+        assert!(view.shows("opened 4 bottles · 2 still waiting"));
+        waiting(&desk);
+        view.quit();
+        let mut view = desk.watch();
+        view.press(b"a");
+        assert!(view.shows("nothing finished"));
+        view.quit();
+        assert_eq!(bottles(&desk), MIXED[2..]);
+    }
+}
+
+#[test]
+fn opening_all_goes_nowhere_and_leaves_the_calling_session_alone() {
+    let desk = Desk::new(OWN, &tmux_pane("%12").replace("s1", HERE));
+    desk.stub("tmux", NOISE);
+    desk.note(OWN, NEXT, HERE, "web", "finished", 5);
+    desk.note(OWN, LAST, LAST, "api", "finished", 5);
+    assert_eq!(desk.answer(&["--finished", "--from", HERE])["opened"], 1);
+    assert_eq!(desk.answer(&["--finished"])["opened"], 1);
+    assert_eq!(desk.calls(), [""; 0]);
+    for other in [&["--raise"][..], &["--id", HERE], &["--after", HERE]] {
+        let output = desk.open(&[&["--finished"], other].concat()).output();
+        assert_eq!(output.unwrap().status.code(), Some(2), "{other:?}");
+    }
+}
+
+#[test]
 fn open_with_nothing_to_open_leaves_no_trace() {
     let home = tempdir().unwrap();
     let desk = Desk { dir: home };
     let calm = json!({ "v": 1, "type": "nothing", "working": 0 });
     assert_eq!(desk.answer(&["--from", HERE]), calm);
+    let none = json!({ "v": 1, "type": "opened_finished", "opened": 0, "waiting": 0 });
+    assert_eq!(desk.answer(&["--finished"]), none);
     assert_eq!(fs::read_dir(desk.dir.path()).unwrap().count(), 0);
 
     fs::create_dir_all(desk.path("home/events")).unwrap();

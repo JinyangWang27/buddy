@@ -155,7 +155,7 @@ pub fn run(
                     break;
                 }
                 let t = start.elapsed().as_secs_f32();
-                watch.press(key.code == KeyCode::Enter, t);
+                watch.press(Press::of(key), t);
             }
         }
         gallery.map_or(Ok(()), Gallery::close)
@@ -395,6 +395,26 @@ fn next_key(mut pause: Duration, mut images: Option<&mut Images>) -> io::Result<
     Ok(None)
 }
 
+/// What a key asks for that does not leave.
+enum Press {
+    /// The most urgent bottle, and its session.
+    Open,
+    /// Every finished bottle.
+    OpenFinished,
+    /// Only takes the text away, as every key does.
+    Other,
+}
+
+impl Press {
+    fn of(key: KeyEvent) -> Self {
+        match key.code {
+            KeyCode::Enter => Self::Open,
+            KeyCode::Char('a') if key.modifiers.is_empty() => Self::OpenFinished,
+            _ => Self::Other,
+        }
+    }
+}
+
 fn is_quit(key: KeyEvent) -> bool {
     match key.code {
         KeyCode::Char('q') | KeyCode::Esc => true,
@@ -568,11 +588,16 @@ impl Watch {
         }
     }
 
-    fn press(&mut self, enter: bool, t: f32) {
+    fn press(&mut self, press: Press, t: f32) {
         let reading = self.message.take().is_some_and(|(_, until)| t < until);
-        if !enter {
-            return;
+        match press {
+            Press::Open => self.open(reading, t),
+            Press::OpenFinished => self.open_finished(t),
+            Press::Other => {}
         }
+    }
+
+    fn open(&mut self, reading: bool, t: f32) {
         let now = store::now();
         let previous = self.shown.as_deref().filter(|_| reading);
         let opened = match &self.store {
@@ -587,11 +612,7 @@ impl Watch {
             Err(e) => vec![format!("could not open the bottle: {e}")],
             Ok(None) if reading => return,
             // The bottle may be in what is missing.
-            Ok(None) if !self.gaps().is_empty() => vec![
-                "nothing waiting, but some logs cannot be read, see `buddy status`".into(),
-                "nothing waiting, but some logs unread".into(),
-                "some logs unread".into(),
-            ],
+            Ok(None) if !self.gaps().is_empty() => but_unread("nothing waiting"),
             Ok(None) => {
                 let calm = "nothing waiting".to_string();
                 match self.state.working(now) {
@@ -600,19 +621,55 @@ impl Watch {
                 }
             }
         };
-        // An earlier jump must not pull the user away from this text, wherever it leads.
-        lock(&self.helpers).jumper.cancel();
-        self.shown = None;
+        self.tell(lines, t);
         if let Ok(Some(opened)) = opened {
             if let Place::Pane { pane, .. } = opened.place {
                 lock(&self.helpers).jumper.jump(pane);
             }
             self.shown = Some(opened.event.id);
         }
+    }
+
+    fn open_finished(&mut self, t: f32) {
+        let now = store::now();
+        let opened = match &self.store {
+            Some(store) => open::open_finished(store, &self.state, now),
+            None => Ok(0),
+        };
+        let lines = match opened {
+            Err(e) => vec![format!("could not open the bottles: {e}")],
+            Ok(0) if !self.gaps().is_empty() => but_unread("nothing finished"),
+            Ok(0) => vec!["nothing finished".into()],
+            Ok(count) => {
+                let bottles = if count == 1 { "bottle" } else { "bottles" };
+                let short = format!("opened {count} {bottles}");
+                match self.state.waiting(now).len() {
+                    0 => vec![short],
+                    waiting => vec![format!("{short} · {waiting} still waiting"), short],
+                }
+            }
+        };
+        self.tell(lines, t);
+    }
+
+    /// Shows this in place of the last text, and forgets which event that was about.
+    fn tell(&mut self, lines: Vec<String>, t: f32) {
+        // An earlier jump must not pull the user away from this text, wherever it leads.
+        lock(&self.helpers).jumper.cancel();
+        self.shown = None;
         self.message = Some((lines, t + READING));
         // Read the new event back before the next frame.
         self.last_read = self.last_read.and_then(|read| read.checked_sub(POLL));
     }
+}
+
+/// Says that there is nothing, and that it could be in what is missing.
+fn but_unread(nothing: &str) -> Vec<String> {
+    vec![
+        format!("{nothing}, but some logs cannot be read, see `buddy status`"),
+        format!("{nothing}, but some logs unread"),
+        "some logs unread".into(),
+    ]
 }
 
 /// Says after each version of a bottle's text that the pane it leads to was guessed. Without room for that, the
