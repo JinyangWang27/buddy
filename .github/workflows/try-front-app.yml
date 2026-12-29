@@ -10,22 +10,43 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15, macos-14]
-    timeout-minutes: 10
+        os: [macos-latest, macos-15]
+    timeout-minutes: 15
     steps:
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - name: Build
+        run: |
+          brew install --cask iterm2 2>&1 | grep success &
+          cargo build --locked 2>&1 | tail -1; wait
       - name: Try
         run: |
           set +e
-          brew install --cask visual-studio-code wave 2>&1 | grep success
-          xattr -dr com.apple.quarantine "/Applications/Visual Studio Code.app" /Applications/Wave.app
-          open -g -a Terminal; open "/Applications/Visual Studio Code.app"; open -g /Applications/Wave.app
-          sleep 10
           sw_vers -productVersion
-          t=$(pgrep -x Terminal)
-          echo "--- chained"
-          q="info -only bundleid,name,applicationtype"
-          a=""; for p in $$ $PPID 1 99999 $t $(pgrep Code) $(pgrep Wave) $(pgrep -x Dock) $(pgrep -x universalaccessd); do a="$a $q #$p"; ps -o pid=,ucomm= -p $p; done
-          lsappinfo $a; echo "exit $?"
-          lsappinfo find bundleid=com.apple.Terminal
-          lsappinfo find bundleid=com.nobody.x; echo "exit $?"
-          time lsappinfo $a >/dev/null
+          B="$PWD/target/debug/buddy"
+          echo "=== script"; bash -x tests/front_app.sh target/debug/buddy 2>&1 | grep -v "sleep\|seq\|^+ for" | tail -30; echo "exit ${PIPESTATUS[0]}"
+          export BUDDY_HOME=/tmp/bh
+          stop='{"session_id":"SID","cwd":"/tmp/SID","hook_event_name":"Stop"}'
+          cat > /tmp/hook.sh <<END
+          #!/bin/bash
+          s=\$1; export BUDDY_HOME=/tmp/bh
+          { echo "\$s CF=\$__CFBundleIdentifier TERM_PROGRAM=\$TERM_PROGRAM"; for i in 1 2 3 4 5; do time (echo '$stop' | sed "s/SID/\$s/g" | '$B' hook claude); done; } > /tmp/out-\$s 2>&1; touch /tmp/done-\$s
+          END
+          chmod +x /tmp/hook.sh
+          printf '\n%s\n' 'case "$TERM_PROGRAM" in iTerm.app) /tmp/hook.sh iterm-$(cat /tmp/how);; esac' | tee -a ~/.zshrc >> ~/.bash_profile
+          xattr -dr com.apple.quarantine /Applications/iTerm.app
+          echo opened >/tmp/how
+          open /Applications/iTerm.app; sleep 12
+          pkill -x iTerm2; sleep 2
+          echo nested >/tmp/how
+          printf '#!/bin/bash\n/tmp/hook.sh terminal\n/Applications/iTerm.app/Contents/MacOS/iTerm2 & sleep 300\n' > /tmp/n.command; chmod +x /tmp/n.command
+          open -a Terminal /tmp/n.command; sleep 14
+          cat /tmp/out-* | grep "CF=\|real"; cat /tmp/bh/panes.json; echo
+          echo "=== none"; /tmp/hook.sh plain; cat /tmp/out-plain | grep "CF=\|real"; grep -c plain /tmp/bh/panes.json
+          echo "=== minimized"
+          osascript -e 'tell application "Terminal" to set miniaturized of every window to true'; echo "osa $?"; open -b com.apple.finder; sleep 2
+          for i in 1 2 3 4; do time $B open --raise; sleep 2; lsappinfo info -only bundleid "$(lsappinfo front)"; done
+          screencapture -x /tmp/s.png; sips -Z 1100 -s format jpeg -s formatOptions 45 /tmp/s.png --out /tmp/s.jpg >/dev/null; echo "SHOT min-${{ matrix.os }} $(base64 -i /tmp/s.jpg | tr -d '\n')"

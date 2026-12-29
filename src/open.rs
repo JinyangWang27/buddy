@@ -154,9 +154,12 @@ struct Shown {
     /// Whether the pane was found by the session's working directory and could be another session's.
     #[serde(skip_serializing_if = "Not::not")]
     inferred: bool,
-    /// Whether the terminal's app came to the front. Only with `--raise` and a known pane.
+    /// Whether the terminal's app came to the front. Only with `--raise` and a known pane or app.
     #[serde(skip_serializing_if = "Option::is_none")]
     raised: Option<bool>,
+    /// The name of the app the session runs in, if that is all Buddy knows. Then the user looks for it there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    app: Option<String>,
     /// What this opening earned. Left out if that is nothing.
     #[serde(skip_serializing_if = "is_nothing")]
     xp: u64,
@@ -272,10 +275,18 @@ fn answer(
         return Ok(Answer::Nothing { working });
     };
     let event = &opened.event;
-    let (jump, terminal, raised) = match &opened.place {
-        _ if is_here(event) => (Jump::Here, None, None),
-        Place::Elsewhere => (Jump::Elsewhere, None, None),
-        Place::Unknown => (Jump::Unknown, None, None),
+    let (jump, terminal, raised, app) = match &opened.place {
+        _ if is_here(event) => (Jump::Here, None, None, None),
+        Place::Elsewhere => (Jump::Elsewhere, None, None, None),
+        Place::Unknown => (Jump::Unknown, None, None, None),
+        // The app is known and the pane is not, so this is no jump, whether or not the app comes.
+        Place::Pane {
+            pane: pane @ Pane::App { name, .. },
+            ..
+        } => {
+            let raised = raise.then(|| raise::raise(pane, &cancelled));
+            (Jump::Unknown, None, raised, Some(name.clone()))
+        }
         Place::Pane { pane, .. } => {
             let jump = match pane.focus(&cancelled) {
                 Some(()) => Jump::Done,
@@ -289,7 +300,7 @@ fn answer(
                 Pane::Ghostty { .. } => matches!(jump, Jump::Done),
                 _ => raise::raise(pane, &cancelled),
             });
-            (jump, Some(pane.terminal()), raised)
+            (jump, Some(pane.terminal()), raised, None)
         }
     };
     let shown = Shown {
@@ -300,6 +311,7 @@ fn answer(
         // Without a jump, it does not matter which pane it would have been.
         inferred: terminal.is_some() && matches!(opened.place, Place::Pane { inferred: true, .. }),
         raised,
+        app,
         // Only now, so that the jump does not wait for it.
         xp: match opened.is_new {
             true => earned_by_opening(reader.logs(), &[&event.id]),

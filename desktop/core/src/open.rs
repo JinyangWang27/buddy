@@ -51,6 +51,9 @@ pub struct Shown {
     /// Whether the terminal came to the front, which it may although the jump failed.
     #[serde(default)]
     pub raised: bool,
+    /// The app the session runs in, if `buddy` cannot find its pane there.
+    #[serde(default)]
+    pub app: Option<String>,
     /// What the opening earned. An older `buddy` does not say it.
     #[serde(default)]
     pub xp: u64,
@@ -125,6 +128,14 @@ pub fn outcome(answer: &Answer) -> Outcome {
     };
     let note = match (shown.jump.as_str(), shown.terminal.as_deref()) {
         ("elsewhere", _) => Some("On another device".into()),
+        ("unknown", _) if shown.raised => {
+            let app = shown.app.as_deref().map_or("Its app".into(), |app| {
+                text::clean(app, text::LONGEST_NAME)
+            });
+            Some(format!(
+                "{app} is in front now. Buddy cannot pick the tab there, so look for this session yourself."
+            ))
+        }
         ("unknown", _) => Some("Buddy does not know its pane".into()),
         ("failed", Some("rex")) => {
             Some("Rex did not bring its pane to the front. Is Remote Control on in its settings? With several Rex apps, set rex_client in the settings.".into())
@@ -283,6 +294,7 @@ mod tests {
             terminal: terminal.map(Into::into),
             inferred: false,
             raised: false,
+            app: None,
             xp: 0,
         })
     }
@@ -343,6 +355,15 @@ mod tests {
             Some("Buddy does not know its pane")
         );
         assert_eq!(outcome(&answer("done", Some("rex"))).lines.len(), 2);
+        // Only the app is known. The pet says so and claims no jump.
+        let in_wave = |raised| {
+            let answer = format!(
+                r#"{{"v":1,"type":"waiting","lines":["web"],"jump":"unknown","raised":{raised},"app":"Wave\n"}}"#
+            );
+            outcome(&parse(answer.as_bytes()).unwrap()).note.unwrap()
+        };
+        assert!(in_wave(true).starts_with("Wave is in front now. Buddy cannot"));
+        assert_eq!(in_wave(false), "Buddy does not know its pane");
         let calm = outcome(&Answer::Nothing { working: 3 });
         assert_eq!(
             calm.note.as_deref(),
