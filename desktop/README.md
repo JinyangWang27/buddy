@@ -170,7 +170,7 @@ While the menu is open at the pointer, the list stays as it is. The one at the i
 
 - **On a Mac**, it is Control, Shift, Command and B. On Windows, it is `Ctrl+Alt+Shift+B`, and the menu says that.
 - **To use another key**, set `shortcut` in the [settings](#settings), such as `"Ctrl+Alt+J"`, and choose `Restart`. It takes Ctrl, Alt, Shift, and Cmd or Win, and then a letter, a digit, F1 to F20, Space, an arrow (`Up`, `Down`, `Left`, `Right`), `Home`, `End`, `PageUp` or `PageDown`. A letter or a digit needs Ctrl or Cmd with it, and only F1 to F20 may stand alone, so that you can go on typing. On a Mac, a letter means its place on a US keyboard. On Windows, Ctrl and Alt together write characters on some keyboards, such as `@` with Q on a German one, so leave those out.
-- **If it does not work**, for example because another app has the key, the menu and a line beside the pet say so and why. The pet tries again after each `Restart`, and when you turn it off and on. A key that macOS itself uses may be given to the pet and still not arrive. Then nothing happens when you press it.
+- **If it does not work**, for example because another app keeps the key to itself, the menu and a line beside the pet say so and why. The pet tries again after each `Restart`, and when you turn it off and on. On a Mac, not every app does that: with one that shares the key, the pet gets it and says nothing. A key that macOS itself uses may be given to the pet and still not arrive. Then nothing happens when you press it.
 - **It also works while the pet is hidden** or turned off with `buddy desktop off`, for as long as the app is open. A window then says if nobody waits, or if the jump failed.
 
 [On Linux](#on-linux), your desktop binds the key.

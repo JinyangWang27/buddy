@@ -4,9 +4,10 @@
 #   bash desktop/tests/key.sh PET BUDDY
 #
 # PET is the program inside `Buddy.app`. The key has to open the bottle of a session that waits, and nothing while it is
-# turned off. While the pet has it, no other app can get it, and if another app had it first, it stays there. The pet has
-# settings and a data directory of its own, but one that runs has to be closed first. Whoever runs this has to allow the
-# terminal to control the Mac, under Privacy & Security > Accessibility, because it types.
+# turned off. While the pet has it, no other app can keep it to itself. If another app does so first, it stays there, and
+# if that one shares it, the pet gets it. The pet has settings and a data directory of its own, but one that runs has to
+# be closed first. Whoever runs this has to allow the terminal to control the Mac, under Privacy & Security >
+# Accessibility, because it types.
 set -euo pipefail
 
 pet=$1
@@ -99,8 +100,12 @@ for kind in exclusive shared; do
     start "$work/$kind" '{"shortcut_on":true}'
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/key-$kind.png"
     press
-    if is_opened 15; then echo "$kind: the pet opened the bottle"; else echo "$kind: the pet did nothing"; fi
+    if [ "$kind" = exclusive ]; then
+        if is_opened 15; then fail "the pet took part in the key that another app keeps to itself"; fi
+    else
+        is_opened 50 || fail "the pet does not get the key that another app shares"
+    fi
     stop
     kill "$rival"
 done
-echo "The key opened the bottle, only while it was on, and belongs to one app at a time"
+echo "The key opened the bottle, only while it was on and no other app kept it to itself"

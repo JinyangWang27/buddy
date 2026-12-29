@@ -128,6 +128,8 @@ mod work {
         };
         until("a click does not bring the window to the front", || {
             if let Some(place) = free() {
+                // A press alone would be where the cursor is, such as on the pet.
+                move_to(place);
                 press(place);
                 release(place);
                 thread::sleep(Duration::from_millis(200));
