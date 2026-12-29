@@ -1,0 +1,63 @@
+name: Try front app
+on:
+  push:
+    branches: [try/front-app]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+          chmod +x .github/try/*.sh
+      - name: What lsappinfo says
+        run: |
+          sw_vers
+          lsappinfo help 2>&1 | head -60 || true
+          lsappinfo list | head -40
+          lsappinfo visibleProcessList || true
+          lsappinfo front
+          time lsappinfo list >/dev/null
+          time ps -A -o pid= -o ppid= >/dev/null
+          time ps -A -o pid= -o ppid= -o comm= >/dev/null
+          ps -A | wc -l
+      - name: Terminal
+        run: |
+          P="$PWD/.github/try/probe.sh"
+          echo "'$P' /tmp/o-terminal Terminal; sleep 600" > /tmp/t.command; chmod +x /tmp/t.command
+          open /tmp/t.command
+          for i in $(seq 30); do [ -f /tmp/o-terminal ] && break; sleep 1; done
+          cat /tmp/o-terminal || true
+          lsappinfo find bundleid=com.apple.Terminal; lsappinfo find bundleid=com.nobody.x; echo "exit $?"
+          asn=$(lsappinfo find bundleid=com.apple.Terminal)
+          lsappinfo info "$asn"; lsappinfo info -only bundleid,name,applicationtype,pid "$asn"
+          lsappinfo find bundlepath=/System/Applications/Utilities/Terminal.app; echo "exit $?"
+      - name: Others
+        run: |
+          P="$PWD/.github/try/probe.sh"
+          brew install --cask iterm2 kitty wezterm wave alacritty 2>&1 | tail -15 || true
+          ls -d /Applications/{iTerm,kitty,WezTerm,Wave,Alacritty}*.app || true
+          xattr -dr com.apple.quarantine /Applications/{iTerm,kitty,WezTerm,Alacritty}.app || true
+          # iTerm2 opens a command file too
+          printf '%s\n' "'$P' /tmp/o-iterm iTerm; sleep 600" > /tmp/i.command; chmod +x /tmp/i.command
+          open -a iTerm /tmp/i.command
+          open -na kitty --args "$P" /tmp/o-kitty kitty
+          open -na WezTerm --args start -- "$P" /tmp/o-wez WezTerm
+          open -na Alacritty --args -e "$P" /tmp/o-ala Alacritty
+          # kitty and Alacritty by their own programs, from a shell in Terminal
+          echo "/Applications/kitty.app/Contents/MacOS/kitty '$P' /tmp/o-kitty-in kitty-from-Terminal; sleep 600" > /tmp/k.command; chmod +x /tmp/k.command
+          open -a Terminal /tmp/k.command
+          sleep 45
+          for f in iterm kitty wez ala kitty-in; do echo "### $f"; cat /tmp/o-$f 2>&1 || true; done
+          ps -A -o pid=,ppid=,uid=,tty=,ucomm=,comm= | grep -i "iterm\|kitty\|wez\|alac" | grep -v grep || true
+          screencapture -x /tmp/s1.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: /tmp/*.png
