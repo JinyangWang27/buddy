@@ -8,6 +8,7 @@ const AGENTS = [
   { name: 'claude', title: 'Claude Code', variable: 'CLAUDE_CONFIG_DIR', folder: '.claude', isOnWindows: true },
   { name: 'codex', title: 'Codex', variable: 'CODEX_HOME', folder: '.codex', isOnWindows: false },
   { name: 'copilot', title: 'GitHub Copilot CLI', variable: 'COPILOT_HOME', folder: '.copilot', isOnWindows: false },
+  { name: 'qwen', title: 'Qwen Code', variable: 'QWEN_HOME', folder: '.qwen', isOnWindows: false },
 ]
 
 export default AGENTS

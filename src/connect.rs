@@ -55,7 +55,14 @@ pub fn connect(request: &Request) -> io::Result<()> {
             if file.is_empty() && is_file_of_hooks(request) {
                 file.insert("version".into(), 1.into());
             }
-            entries::connect(file, name, settings.layout, settings.entries, &command)
+            entries::connect(
+                file,
+                name,
+                settings.layout,
+                settings.not_events,
+                settings.entries,
+                &command,
+            )
         },
     )
 }
@@ -71,7 +78,7 @@ fn is_file_of_hooks(request: &Request) -> bool {
 pub fn disconnect(request: &Request) -> io::Result<()> {
     let Adapter { name, settings, .. } = request.host.adapter();
     change(request, "Buddy has no entries in", None, |file| {
-        entries::disconnect(file, name, settings.layout)
+        entries::disconnect(file, name, settings.layout, settings.not_events)
     })
 }
 

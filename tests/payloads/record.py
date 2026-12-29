@@ -1,7 +1,7 @@
 """Records what the hooks of a real agent program get, for the tests: `python3 record.py claude /path/to/claude`.
 
-It needs tmux and git, and no account. The agent runs in a terminal of its own, with a home folder and settings of its
-own, and a made-up model on this machine answers it (`model.py`). It is asked for something that needs an answer of the
+It needs tmux and git, and no account. The agent runs in a terminal of its own, or as the server behind a desktop app,
+with a home folder and settings of its own, and a made-up model on this machine answers it (`model.py`). It is asked for something that needs an answer of the
 user, the script gives that, and the session ends. The payloads replace those in the folder of that session, with the
 paths, IDs and times changed to made-up ones. `README.md` says which versions were recorded.
 """
@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 import model
@@ -74,6 +75,14 @@ def copilot(root, url, command):
     return {"COPILOT_OFFLINE": "true", "COPILOT_PROVIDER_BASE_URL": f"{url}/v1", "COPILOT_MODEL": "stand-in"}, []
 
 
+def qwen(root, url, command):
+    settings = root / ".qwen"
+    settings.mkdir()
+    more = {"security": {"auth": {"selectedType": "openai"}}, "tools": {"approvalMode": "default"}}
+    (settings / "settings.json").write_text(json.dumps({**grouped(CLAUDE, command), **more}))
+    return {"OPENAI_API_KEY": "none", "OPENAI_BASE_URL": f"{url}/v1", "OPENAI_MODEL": "stand-in"}, []
+
+
 BASH = {"command": "touch new", "description": "Make a file"}
 ESCALATED = {"cmd": "touch new", "sandbox_permissions": "require_escalated", "justification": "To try it"}
 COLOR = {"type": "object", "properties": {"color": {"type": "string", "enum": ["red", "blue"]}}}
@@ -85,6 +94,7 @@ HELPER = {
     "prompt": f"CALL bash {json.dumps(BASH)}",
 }
 PLAN = {"summary": "Do it", "actions": ["interactive", "exit_only"], "recommendedAction": "interactive"}
+QUESTION = {"question": "Which color?", "header": "Color", "options": [{"label": c, "description": c} for c in ("red", "blue")]}
 # For each session the agent, the tool that the model calls, and what the agent then shows.
 SESSIONS = {
     "claude": (claude, "Bash", BASH, "Do you want to"),
@@ -94,6 +104,10 @@ SESSIONS = {
     "copilot-plan": (copilot, "exit_plan_mode", PLAN, "Accept plan"),
     "copilot-failure": (copilot, "view", {"path": "/nowhere"}, "Do you want to"),
     "copilot-subagent": (copilot, "task", HELPER, "Do you want to"),
+    "qwen": (qwen, "run_shell_command", {**BASH, "is_background": False}, "Allow execution of"),
+    "qwen-question": (qwen, "ask_user_question", {"questions": [QUESTION]}, "Enter: Select"),
+    "qwen-plan": (qwen, "exit_plan_mode", {"plan": "Do it"}, "Would you like to proceed"),
+    "qwen-desktop": (qwen, "run_shell_command", {**BASH, "is_background": False}, None),
 }
 
 
@@ -127,6 +141,49 @@ class Terminal:
         self.tmux("send-keys", "-t", "agent", "Enter")
 
 
+class QwenServer:
+    """What Qwen Code Desktop starts and shows in its window, and the calls that the window makes."""
+
+    def __init__(self, folder, env, program):
+        env = {**env, "QWEN_SERVER_TOKEN": "none", "QWEN_CODE_DESKTOP": "1"}
+        # As in `packages/desktop/src-tauri/src/runtime.rs` of Qwen Code.
+        options = ["--port", "0", "--hostname", "127.0.0.1", "--require-auth", "--workspace", folder, "--no-open"]
+        command = [program, "serve", *options]
+        self.process = subprocess.Popen(command, cwd=folder, env=env, stdout=subprocess.PIPE, text=True)
+        self.url = next(m[0] for m in map(re.compile(r"http://127\.0\.0\.1:\d+").search, self.process.stdout) if m)
+
+    def call(self, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        headers = {"Authorization": "Bearer none", "Content-Type": "application/json"}
+        request = urllib.request.Request(self.url + path, data, headers)
+        # Never through a proxy.
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=30) as answer:
+            return json.load(answer)
+
+    def wait_for(self, session, is_there):
+        for _ in range(100):
+            status = self.call(f"/session/{session}/status")
+            if is_there(status):
+                return status
+            time.sleep(0.2)
+        sys.exit(f"it did not come that far: {status}")
+
+    def run(self, prompt):
+        session = self.call("/session", {})["sessionId"]
+        self.call(f"/session/{session}/prompt", {"prompt": [{"type": "text", "text": prompt}]})
+        waiting = self.wait_for(session, lambda status: status["pendingInteractions"])["pendingInteractions"][0]
+        time.sleep(1)
+        once = next(option["optionId"] for option in waiting["options"] if option["kind"] == "allow_once")
+        answer = {"outcome": {"outcome": "selected", "optionId": once}}
+        self.call(f"/session/{session}/permission/{waiting['requestId']}", answer)
+        self.wait_for(session, lambda status: not status["hasActivePrompt"])
+        time.sleep(1)
+
+    def quit(self):
+        self.process.terminate()
+        self.process.wait(30)
+
+
 def clean(text, root):
     """Takes out what belongs to this run. The same ID stays the same."""
     # Claude Code names a folder after the path, with a dash for all but letters and digits.
@@ -139,6 +196,9 @@ def clean(text, root):
     midnight = lambda m: f"2026-01-01T00{m[1]}00{m[1]}00" + ".000" * bool(m[2])
     text = re.sub(r"20\d\d-\d\d-\d\dT\d\d([:-])\d\d[:-]\d\d(\.\d+)?", midnight, text)
     text = re.sub(r"/20\d\d/\d\d/\d\d/", "/2026/01/01/", text)
+    # The same goes for what Qwen Code tells its model after a command. It also puts the time into an ID.
+    text = re.sub(r'\\n\\nIf this command created.*?(?=")', "", text)
+    text = re.sub(r"toolu_\d{13}_\w+", "toolu_1", text)
     text = re.sub(r'("timestamp":)1\d{12}', r"\g<1>1767225600000", text)
     for left in (root.name, re.sub("[^A-Za-z0-9]", "-", root.name), str(Path.home()) + "/"):
         if left in text:
@@ -153,14 +213,14 @@ def run(terminal, agent, tool, arguments, question):
         terminal.tmux("send-keys", "-t", "agent", "2")
         time.sleep(0.5)
         terminal.tmux("send-keys", "-t", "agent", "Enter")
-    terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval")
+    terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval", "Type your message")
     terminal.type(f"CALL {tool} {json.dumps(arguments)}")
     terminal.wait_for(question)
     # Claude Code says that it waits only after about six seconds.
     time.sleep(8 if agent is claude else 2)
     terminal.tmux("send-keys", "-t", "agent", "Enter")
     terminal.wait_for("Done.")
-    terminal.type("/quit" if agent is codex else "/exit")
+    terminal.type("/exit" if agent in (claude, copilot) else "/quit")
     time.sleep(3)
 
 
@@ -177,14 +237,21 @@ def main():
         command = lambda event: f"cat > {raw}/$(date +%s%N)-{event}"
         agent, tool, arguments, question = SESSIONS[name]
         env, options = agent(root, f"http://127.0.0.1:{server.server_port}", command)
-        options += ["--plan"] * (name == "copilot-plan")
+        options += {"copilot-plan": ["--plan"], "qwen-plan": ["--approval-mode", "plan"]}.get(name, [])
         path = f"{Path(shutil.which('node') or '/usr/bin/node').parent}:/usr/local/bin:/usr/bin:/bin"
         env = {"HOME": root, "PATH": path, "LANG": "C.UTF-8", "TERM": "xterm-256color", **env}
-        terminal = Terminal(root / "web", env, [Path(program).absolute(), *options])
-        try:
-            run(terminal, agent, tool, arguments, question)
-        finally:
-            terminal.tmux("kill-server", check=False)
+        if name == "qwen-desktop":
+            app = QwenServer(root / "web", env, Path(program).absolute())
+            try:
+                app.run(f"CALL {tool} {json.dumps(arguments)}")
+            finally:
+                app.quit()
+        else:
+            terminal = Terminal(root / "web", env, [Path(program).absolute(), *options])
+            try:
+                run(terminal, agent, tool, arguments, question)
+            finally:
+                terminal.tmux("kill-server", check=False)
 
         files = sorted(raw.iterdir())
         # All at once, so that an ID is the same in all of them.

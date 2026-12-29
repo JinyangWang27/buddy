@@ -21,6 +21,7 @@ pub const ADAPTER: Adapter = Adapter {
         // Copilot reads every file in that folder, so Buddy has one of its own.
         file: "hooks/buddy.json",
         layout: Layout::Flat,
+        not_events: &[],
         // Copilot also knows these events by names of its own, such as `agentStop`. With those, most payloads do not
         // say which event it is.
         entries: &[

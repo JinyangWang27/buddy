@@ -21,6 +21,7 @@ pub const ADAPTER: Adapter = Adapter {
         // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.
         file: "hooks.json",
         layout: Layout::Grouped,
+        not_events: &[],
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),

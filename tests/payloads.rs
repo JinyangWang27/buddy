@@ -180,3 +180,20 @@ fn a_real_session_of_copilot_is_told_from_start_to_end() {
         assert_told("copilot", session, &expected);
     }
 }
+
+/// The same is told whether a tool, a question or a plan waits for the user, and also by the server that the desktop app
+/// shows in its window.
+#[test]
+fn a_real_session_of_qwen_code_is_told_from_start_to_end() {
+    for session in ["qwen", "qwen-question", "qwen-plan", "qwen-desktop"] {
+        println!("{session}");
+        let expected = [
+            ("UserPromptSubmit", "working"),
+            ("Notification", "needs_you"),
+            ("PostToolUse", "working"),
+            ("Stop", "finished"),
+            ("SessionEnd", "ended"),
+        ];
+        assert_told("qwen", session, &expected);
+    }
+}

@@ -95,6 +95,14 @@ const COPILOT: Host = Host {
     emptied: r#"{"version": 1, "hooks": {}}"#,
 };
 
+const QWEN: Host = Host {
+    name: "qwen",
+    variable: "QWEN_HOME",
+    directory: ".qwen",
+    heading: "\n#### Qwen hooks by hand\n",
+    ..CLAUDE
+};
+
 impl Host {
     /// The command this binary writes. Only plain characters are left alone by the shell.
     fn own(&self) -> String {
@@ -132,7 +140,7 @@ fn command_in(group: &mut Value) -> &mut Value {
 }
 
 fn each(test: impl Fn(&'static Host)) {
-    for host in [&CLAUDE, &CODEX, &COPILOT] {
+    for host in [&CLAUDE, &CODEX, &COPILOT, &QWEN] {
         println!("{}", host.name);
         test(host);
     }
@@ -899,6 +907,26 @@ fn a_repeated_connection_reminds_of_trust_only_in_codex() {
         assert_eq!(setup.text(), text);
         assert_eq!(setup.files(), [host.file]);
     });
+}
+
+/// Qwen Code has switches among its events. In settings of the others, they are something Buddy does not know.
+#[test]
+fn the_switches_of_qwen_for_all_hooks_stay() {
+    let switches =
+        json!({"hooks": {"enabled": true, "disabled": ["say-done"], "notifications": true}});
+    let setup = Setup::with(&QWEN, &switches.to_string());
+    setup.ok(&["connect", "qwen", "--yes"]);
+    let mut settings = read(&setup.settings());
+    assert_eq!(settings["hooks"]["Stop"][0], QWEN.group("Stop"));
+    for (name, value) in switches["hooks"].as_object().unwrap() {
+        assert_eq!(&settings["hooks"][name], value);
+    }
+    setup.ok(&["disconnect", "qwen", "--yes"]);
+    settings = read(&setup.settings());
+    assert_eq!(settings, switches);
+
+    let setup = Setup::with(&CLAUDE, &switches.to_string());
+    assert!(!setup.run(&["connect", "claude", "--yes"]).ok);
 }
 
 /// Copilot takes a hook without a group, also under its own names of the events, and a group as Claude Code has it.

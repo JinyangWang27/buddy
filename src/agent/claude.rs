@@ -2,12 +2,9 @@
 
 use std::env;
 
-use serde::Deserialize;
-use serde::de::IgnoredAny;
-
+use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
 use crate::entries::{Change, Entry, Layout};
-use crate::events::Kind;
 
 pub const ADAPTER: Adapter = Adapter {
     name: "claude",
@@ -20,6 +17,7 @@ pub const ADAPTER: Adapter = Adapter {
         folder: ".claude",
         file: "settings.json",
         layout: Layout::Grouped,
+        not_events: &[],
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),
@@ -46,48 +44,13 @@ pub const ADAPTER: Adapter = Adapter {
 /// A session of Claude Code that such a hook starts inherits it, so a payload has to look like Copilot's too.
 const OF_COPILOT: &str = "COPILOT_HOOK_DEPTH";
 
-/// The only fields Buddy reads.
-#[derive(Deserialize)]
-struct Payload {
-    hook_event_name: String,
-    session_id: String,
-    cwd: Option<String>,
-    notification_type: Option<String>,
-    /// Only Copilot sends it.
-    timestamp: Option<IgnoredAny>,
-}
-
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
     // A session of Copilot is none of Claude Code. Its own entries tell about it.
     if payload.timestamp.is_some() && env::var_os(OF_COPILOT).is_some() {
         return Ok(None);
     }
-    Ok(payload.kind().map(|kind| Report {
-        kind,
-        is_tool_call: payload.hook_event_name.starts_with("PostToolUse"),
-        may_be_unknown: false,
-        session: payload.session_id,
-        folder: payload.cwd,
-    }))
-}
-
-impl Payload {
-    fn kind(&self) -> Option<Kind> {
-        match self.hook_event_name.as_str() {
-            "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Kind::Working),
-            "Notification" => match self.notification_type.as_deref()? {
-                // Not `idle_prompt`. It follows every finished turn and would make all of them wave.
-                "permission_prompt" | "elicitation_dialog" | "elicitation_url_dialog" => {
-                    Some(Kind::NeedsYou)
-                }
-                _ => None,
-            },
-            "Stop" => Some(Kind::Finished),
-            "SessionEnd" => Some(Kind::Ended),
-            _ => None,
-        }
-    }
+    Ok(payload.report())
 }
 
 fn next_steps(changes: &[Change]) -> Vec<&'static str> {

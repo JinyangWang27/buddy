@@ -26,8 +26,10 @@ const onUnix = { skip: process.platform === 'win32' && 'its stand-ins are shell 
 test('the agents are those of the program', () => {
   const known = readdirSync(new URL('src/agent/', root))
     .filter(name => name.endsWith('.rs'))
-    .map(name => {
-      const text = read(`src/agent/${name}`)
+    .map(name => read(`src/agent/${name}`))
+    // The others are what several agents share.
+    .filter(text => text.includes('ADAPTER: Adapter'))
+    .map(text => {
       const field = name => new RegExp(`^ +${name}: "(.*)"`, 'm').exec(text)[1]
       return {
         name: field('name'),
