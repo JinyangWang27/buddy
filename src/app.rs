@@ -13,8 +13,8 @@ use std::{
 
 use crate::pane::Pane;
 
-/// How long the look at the processes and the apps may take together. It is a tenth of that and less on most Macs. The
-/// agent waits for its hook, and without an answer the session has no app until its next event.
+/// How long the look at the processes and the apps may take together. On virtual Macs it took 0.1 to 0.4
+/// seconds. The agent waits for its hook, and without an answer the session has no app until its next event.
 #[cfg(target_os = "macos")]
 const PATIENCE: Duration = Duration::from_secs(1);
 /// Processes between a hook and the app. There are a handful, and a table that changes must not go round for ever.
