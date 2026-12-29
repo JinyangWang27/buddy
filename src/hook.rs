@@ -14,8 +14,9 @@ use crate::{strip, sync};
 
 /// How long a hook waits for its turn to record the pane, each time. The event is written by then. Hooks that
 /// run at once queue up, and each needs a few milliseconds, or some ten on a slow machine. The agent waits for
-/// the hook, so this must end. A Codex hook may wait twice and search for a second, and has to stay below the
-/// timeout in its entry, which is five seconds, or three for hooks that need no search.
+/// the hook, so this must end. A Codex hook may wait twice, search for a second and, on macOS, look for its app
+/// for another. It has to stay below the timeout in its entry, which is five seconds, or three for hooks that need
+/// neither.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// Never fails and never writes to stdout, because the host reacts to both.
@@ -74,6 +75,9 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     // Not in `from_env`, since it leaves the console of this process. Claude Code gives the last hook little time.
     #[cfg(windows)]
     let pane = pane.or_else(|| (!is_over).then(crate::console::own)?);
+    // Not in `from_env` either, which a strip asks too: it takes a look at the processes.
+    #[cfg(target_os = "macos")]
+    let pane = pane.or_else(|| (!is_over).then(crate::app::own)?);
     let mut found = pane.map(|pane| Found {
         known: KnownPane::certain(pane),
         workspace: env::var(WORKSPACE).ok(),

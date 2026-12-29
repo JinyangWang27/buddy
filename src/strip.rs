@@ -119,7 +119,9 @@ fn terminal_of<'a>(pane: &'a Pane, cancelled: &'a AtomicBool) -> Option<Box<dyn 
     Some(match pane {
         Pane::Rex { .. } => Box::new(Rex::of(pane, cancelled)?),
         Pane::Cmux { .. } => Box::new(Beside::of(pane, cancelled)?),
-        Pane::Tmux { .. } | Pane::Ghostty { .. } | Pane::Console { .. } => return None,
+        Pane::Tmux { .. } | Pane::Ghostty { .. } | Pane::Console { .. } | Pane::App { .. } => {
+            return None;
+        }
     })
 }
 

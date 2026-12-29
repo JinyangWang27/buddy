@@ -1,4 +1,6 @@
 mod agent;
+#[cfg(any(target_os = "macos", test))]
+mod app;
 mod background;
 mod beach;
 mod child;

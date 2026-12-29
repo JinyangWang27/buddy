@@ -43,3 +43,8 @@ jobs:
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - name: Test
         run: cargo test --all-features --locked --no-fail-fast
+      # It opens a window of Terminal, so it is no part of the tests above.
+      - name: Bring a terminal to the front
+        if: matrix.os == 'macos-latest'
+        timeout-minutes: 3
+        run: bash tests/front_app.sh target/debug/buddy

@@ -565,7 +565,7 @@ fn the_pane_is_recorded_outside_the_synced_log() {
 }
 
 #[test]
-fn an_unknown_terminal_or_a_malformed_pane_records_nothing() {
+fn an_unknown_terminal_or_a_malformed_pane_records_no_pane() {
     for terminal in [
         &[][..],
         &[("TERM_PROGRAM", "other")],
@@ -580,11 +580,15 @@ fn an_unknown_terminal_or_a_malformed_pane_records_nothing() {
         let home = tempdir().unwrap();
         assert_eq!(stop_in(terminal, home.path()), "");
         assert_eq!(kinds(&home), ["finished"]);
-        // On Windows, the hook finds the console that this test was started in, if it has a window.
+        // On Windows, the hook finds the console that this test was started in, if it has a window. On macOS, it
+        // finds the app.
         let panes = fs::read(home.path().join("panes.json")).unwrap_or(b"[]".into());
         let panes: Vec<Value> = serde_json::from_slice(&panes).unwrap();
-        let is_console = |pane: &Value| cfg!(windows) && pane["terminal"] == "console";
-        assert!(panes.iter().all(is_console), "{panes:?}");
+        let is_real = |pane: &Value| {
+            (cfg!(windows) && pane["terminal"] == "console")
+                || (cfg!(target_os = "macos") && pane["terminal"] == "app")
+        };
+        assert!(panes.iter().all(is_real), "{panes:?}");
     }
 }
 

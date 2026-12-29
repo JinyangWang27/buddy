@@ -17,7 +17,7 @@ use crate::pane::Pane;
 /// ID of the user when the first is taken. A socket with another name raises nothing, rather than another cmux.
 /// Without a recorded socket, the jump went to the default one, that of the release.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn app(pane: &Pane) -> Option<&'static str> {
+pub fn app(pane: &Pane) -> Option<&str> {
     match pane {
         Pane::Rex { .. } => Some("com.superlogical.rex"),
         Pane::Cmux { socket: None, .. } => Some("com.cmuxterm.app"),
@@ -35,6 +35,7 @@ pub fn app(pane: &Pane) -> Option<&'static str> {
         // Windows knows windows and no such IDs.
         Pane::Console { .. } => None,
         Pane::Tmux { .. } => None,
+        Pane::App { id, .. } => Some(id),
     }
 }
 
@@ -87,8 +88,8 @@ pub fn raise(_pane: &Pane, _cancelled: &AtomicBool) -> bool {
     false
 }
 
-/// Whether `lsappinfo find` found a running app. It prints one ID per app, such as `ASN:0x0-0x1d01d:`, and nothing
-/// without one.
+/// Whether `lsappinfo find` found a running app. It prints one ID per app, such as `ASN:0x0-0x1d01d-"Rex":`,
+/// and nothing without one.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn names_an_app(found: &[u8]) -> bool {
     String::from_utf8_lossy(found)
@@ -119,6 +120,11 @@ mod tests {
             socket: "/tmp/tmux-501/default".into(),
         };
         assert_eq!(app(&tmux), None);
+        let wave = Pane::App {
+            id: "dev.commandline.waveterm".into(),
+            name: "Wave".into(),
+        };
+        assert_eq!(app(&wave), Some("dev.commandline.waveterm"));
     }
 
     #[test]
@@ -154,6 +160,8 @@ mod tests {
     fn only_an_answer_with_an_app_id_means_that_it_runs() {
         assert!(names_an_app(b"ASN:0x0-0x1d01d:\n"));
         assert!(names_an_app(b"ASN:0x0-0x1d01d: ASN:0x0-0x2e02e:\n"));
+        // As macOS 26 prints it.
+        assert!(names_an_app(b"ASN:0x0-0x23023-\"Terminal\":\n"));
         for answer in [&b""[..], b"\n", b"lsappinfo: no such app", b"\xff"] {
             assert!(!names_an_app(answer), "{answer:?}");
         }

@@ -1939,6 +1939,32 @@ fn open_raises_the_terminal_only_when_asked_and_only_with_a_pane() {
     assert_eq!(raised["raised"], false);
 }
 
+#[test]
+fn open_names_the_app_of_a_session_whose_pane_it_cannot_find() {
+    let app = |id: &str| {
+        format!(
+            r#"[{{"host":"claude","session":"s1","terminal":"app","id":"{id}","name":"Example"}}]"#
+        )
+    };
+    // No such app runs, so none comes to the front, and none is started.
+    let desk = Desk::new(OWN, &app("org.example.nobody"));
+    let answer = desk.answer(&["--raise"]);
+    assert_eq!(answer["type"], "opened");
+    assert_eq!(answer["jump"], "unknown");
+    assert_eq!(answer["terminal"], Value::Null);
+    assert_eq!(answer["raised"], false);
+    assert_eq!(answer["app"], "Example");
+    let answer = desk.answer(&[]);
+    assert_eq!(answer["raised"], Value::Null);
+    assert_eq!(answer["app"], "Example");
+    // A record that Buddy did not write like this names nothing.
+    let desk = Desk::new(OWN, &app("--help"));
+    let answer = desk.answer(&["--raise"]);
+    assert_eq!(answer["jump"], "unknown");
+    assert_eq!(answer["raised"], Value::Null);
+    assert_eq!(answer["app"], Value::Null);
+}
+
 // On a Mac, the test would bring a Rex that runs to the front.
 #[cfg(not(target_os = "macos"))]
 #[test]
