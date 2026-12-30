@@ -13,7 +13,6 @@ use buddy_desktop_core::shortcut::CAN_TAKE;
 use buddy_desktop_core::sizes;
 use buddy_desktop_core::stream::Image;
 use buddy_desktop_core::switch::Switch;
-use buddy_desktop_core::text;
 use buddy_desktop_core::update::Step;
 use tauri::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
@@ -267,38 +266,14 @@ fn read_shell_home(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
-        let answer = match shell::ask(&shell) {
-            Found::Set(home) => {
-                change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
-                app.state::<Arc<Shared>>().request_restart();
-                format!(
-                    "Your shell sets BUDDY_HOME to {}. The pet reads it now.",
-                    home.display()
-                )
-            }
-            Found::NotSet => {
-                let shared = app.state::<Arc<Shared>>();
-                let setting = shared.lock().settings.buddy_home.clone();
-                match setting {
-                    None => {
-                        "Your shell sets no BUDDY_HOME, so the default data directory is right."
-                            .into()
-                    }
-                    Some(home) => format!(
-                        "Your shell sets no BUDDY_HOME, but the settings of the pet name {}. If that is wrong, remove buddy_home there.",
-                        home.display()
-                    ),
-                }
-            }
-            Found::Relative(home) => format!(
-                "Your shell sets BUDDY_HOME to {home}, which means another folder in each place. Set it to an absolute path."
-            ),
-            Found::Unknown => format!(
-                "{} did not say whether it sets BUDDY_HOME. If you know that it does, set buddy_home in the settings yourself.",
-                shell.display()
-            ),
-        };
-        let answer = text::clean(&answer, text::LONGEST_LINE * 2);
+        let found = shell::ask(&shell);
+        let shared = app.state::<Arc<Shared>>();
+        if let Found::Set(home) = &found {
+            change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
+            shared.request_restart();
+        }
+        let setting = shared.lock().settings.buddy_home.clone();
+        let answer = found.answer(&shell, setting.as_deref());
         on_main(&app, move |app| tell(app, &answer));
     });
 }
