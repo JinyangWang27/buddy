@@ -10,11 +10,12 @@ use serde::Serialize;
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
-use crate::agent::entries::{self, Change};
-use crate::agent::{self, Adapter, Agent, Settings};
 use crate::base::stdio;
-use crate::config_file::ConfigFile;
-use crate::json::{self, Numbers};
+
+use super::config_file::ConfigFile;
+use super::entries::{self, Change};
+use super::json::{self, Numbers};
+use super::{Adapter, Agent, Settings, only_removes};
 
 #[derive(Args)]
 pub struct Request {
@@ -163,13 +164,13 @@ fn change(
 /// What to know before agreeing.
 fn cautions(agent: &Adapter, changes: &[Change], moved: &[String]) -> Vec<String> {
     let mut cautions = (agent.settings.cautions)(changes, moved);
-    if !agent.tells_when_it_waits && !agent::only_removes(changes) {
+    if !agent.tells_when_it_waits && !only_removes(changes) {
         cautions.push(format!(
             "{} does not say when it waits for you, so your Buddy will not wave for it.",
             agent.title
         ));
     }
-    if !agent.is_recorded && !agent::only_removes(changes) {
+    if !agent.is_recorded && !only_removes(changes) {
         cautions.push(format!(
             "Nobody has tried Buddy with {} yet. Its sessions may not show up, or your Buddy may not wave when one \
              waits. Please say how it went at https://github.com/JinyangWang27/buddy/issues.",

@@ -52,7 +52,7 @@ flowchart LR
 | domain | `appearance::alpha` | How opaque a pixel of a pet has to be to count. |
 | domain | `skills::test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `skills::test_failures::cargo` and `skills::test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
 | infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `local_time` tells the time of day and when days start. |
-| infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `config_file`, `appearance::pets` and `skills::recipes`. |
+| infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `agent::config_file`, `appearance::pets` and `skills::recipes`. |
 | infrastructure | `terminal::pane` | What a pane is, as it is recorded: recognize one from a set of variables, and check the shape of each field. |
 | infrastructure | `terminal::command` | Run a command of a terminal or of the system with a deadline, and read what it prints. |
 | infrastructure | `terminal::processes` | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `terminal::app` and `terminal::tab`. |
@@ -71,8 +71,8 @@ flowchart LR
 | infrastructure | `base::background` | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `watch`, `open`, `frames`, `skills::run` and `base::child`. |
 | infrastructure | `base::time` | The clock, in milliseconds since the Unix epoch, and how long a minute and a day are. |
 | infrastructure | `base::stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
-| infrastructure | `config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
-| infrastructure | `json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
+| infrastructure | `agent::config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
+| infrastructure | `agent::json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
 | infrastructure | `sync::transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
 | infrastructure | `sync::git` | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
 | infrastructure | `sync::github` | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |
@@ -81,7 +81,7 @@ flowchart LR
 | application | `open` | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
 | application | `line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
-| application | `usage` | The command `buddy usage`: note the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) that its status line gets, and say them in one line. |
+| application | `agent::usage` | The command `buddy usage`: note the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) that its status line gets, and say them in one line. |
 | domain | `skills::recipe` | The definition of a [recipe](skills.md#recipes-in-the-terminal), what an approval holds and when it fits, how an argument is shown, and whether the reducer and the exit code agree. |
 | infrastructure | `skills::repository` | Which git repository a folder belongs to, and whether that lists it. Reads files and starts nothing. |
 | infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
@@ -93,10 +93,11 @@ flowchart LR
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |
 | application | `status` | The command `buddy status`, as text or as [one JSON object](domain-model.md#the-buddy). It takes from `hatch` what both say about a Buddy. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
-| application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
+| application | `agent::connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
 | application | `agent::entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. The type `Layout` holds all rules that depend on how an agent lays out its hooks. No files and no terminal. |
 | application | `agent::record` | What is recorded when an agent reports something: whether it is news, and then that a plan waits, the event, the request for a sync, the name of the session and its pane, in this order. It also holds how long a hook waits for its turn. |
-| presentation | `main`, `hook` | Parse commands with clap, and hand what an adapter in `agent` makes of a payload to `agent::record`. A hook says what went wrong on stderr only, and always succeeds. |
+| presentation | `main` | Parse commands with clap. |
+| presentation | `agent::hook` | The command `buddy hook`: read a payload, and hand what an adapter makes of it to `agent::record`. It says what went wrong on stderr only, and always succeeds. |
 | presentation | `watch` | Terminal loop, keys and the plain text fallback. |
 | presentation | `frames` | The pet and the state as a stream for the mod. Clock and process end stay here. |
 | presentation | `appearance::art` | How each species is drawn: its pixels, its colors, and how it leans and breathes. |
@@ -119,6 +120,8 @@ The modules below `terminal` use only `base` and each other. `pane`, `command` a
 The modules below `companion` say who the Buddy is and how far it has come. They use only `base` and `events`, and nothing that draws. What they tell about the Buddy for its look is the type `Facts`: its species and its level. Nothing looks different with the level yet.
 
 The modules below `appearance` say what is drawn on this device. Beside `base`, `events` and `companion`, they use the data directory, and no view.
+
+The modules below `agent` are the adapters, one file for each agent program, and what works through them. Only the commands in `hook`, `connect` and `usage` can be named outside, and the enum `Agent`.
 
 Introduce a trait where substitution or testing needs one. There are three, `Transport` in `sync::transport`, `Change` in `hatch` and `Protocol` in `images`.
 

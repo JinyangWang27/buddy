@@ -62,22 +62,8 @@ const BETWEEN_ROOT: (&str, &str) = ("status", "hatch");
 
 /// The modules that still have to move into a group.
 const TO_MOVE: &[&str] = &[
-    "beach",
-    "clock",
-    "config_file",
-    "connect",
-    "daylight",
-    "desktop",
-    "frames",
-    "hook",
-    "images",
-    "journal",
-    "json",
-    "kitty",
-    "line",
-    "open",
-    "usage",
-    "watch",
+    "beach", "clock", "daylight", "desktop", "frames", "images", "journal", "kitty", "line",
+    "open", "watch",
 ];
 
 /// What is used today against the rules above: the user, then what it uses.

@@ -3,16 +3,24 @@
 //! All that is particular to one of them is in its own file, as one `Adapter`. That is a value and not a
 //! trait, so a new agent does not compile until each part is there. Everything else in Buddy knows an agent
 //! only by this enum and through its adapter.
+//!
+//! What works through the adapters is here too: `hook` with `record`, and `connect` with `entries`, `config_file` and
+//! `json`. `usage` is about the limits of Claude Code.
 
 mod claude;
 mod codebuddy;
 mod codex;
+mod config_file;
+pub mod connect;
 mod copilot;
-pub mod entries;
+mod entries;
+pub mod hook;
+mod json;
 mod like_claude;
 mod qwen;
 mod qwenwork;
-pub mod record;
+mod record;
+pub mod usage;
 mod workbuddy;
 
 use std::path::Path;
@@ -47,7 +55,7 @@ pub enum Agent {
 
 /// What Buddy has to know about an agent program.
 #[derive(Clone)]
-pub struct Adapter {
+struct Adapter {
     /// The argument of `buddy hook`, and part of a session's identity in the log and in the pane record. So it
     /// can never change.
     pub name: &'static str,
@@ -66,7 +74,7 @@ pub struct Adapter {
 }
 
 /// What a session did, in Buddy's terms. Prompts, messages and tool input are not in it.
-pub struct Report {
+struct Report {
     pub session: String,
     pub kind: Kind,
     /// The working directory of the session.
@@ -85,7 +93,7 @@ pub struct Report {
 
 /// How the pane of a session is found.
 #[derive(Clone)]
-pub enum PaneOf {
+enum PaneOf {
     /// The agent runs its hooks in the terminal of the session, so their variables name the pane.
     Hook,
     /// The variables may be those of another terminal. This is given what they name, and the working directory
@@ -95,7 +103,7 @@ pub enum PaneOf {
 
 /// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.
 #[derive(Clone)]
-pub struct Settings {
+struct Settings {
     /// The variable that names the folder of the file, if it is set.
     pub variable: Option<&'static str>,
     /// Whether the agent itself takes a `~` at the start of that variable for the home directory.
@@ -122,7 +130,7 @@ impl Agent {
     /// `buddy open` with `--from`.
     pub const WITH_MOD: Self = Self::Claude;
 
-    pub fn from_name(name: &str) -> Option<Self> {
+    fn from_name(name: &str) -> Option<Self> {
         Self::value_variants()
             .iter()
             .copied()
@@ -130,7 +138,7 @@ impl Agent {
     }
 
     /// Every name, for a sentence: `claude, codex or copilot`.
-    pub fn names() -> String {
+    fn names() -> String {
         let names: Vec<_> = Self::value_variants().iter().map(|a| a.name()).collect();
         match names.as_slice() {
             [first @ .., last] if !first.is_empty() => format!("{} or {last}", first.join(", ")),
@@ -142,7 +150,7 @@ impl Agent {
         self.adapter().name
     }
 
-    pub fn adapter(self) -> &'static Adapter {
+    fn adapter(self) -> &'static Adapter {
         match self {
             Self::Claude => &claude::ADAPTER,
             Self::Codex => &codex::ADAPTER,
@@ -165,7 +173,7 @@ const fn entry(event: &'static str) -> Entry {
 }
 
 /// Whether the changes only take entries of Buddy away.
-pub fn only_removes(changes: &[Change]) -> bool {
+fn only_removes(changes: &[Change]) -> bool {
     changes.iter().all(|c| matches!(c, Change::Remove { .. }))
 }
 

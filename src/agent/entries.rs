@@ -114,7 +114,7 @@ pub fn command(program: &str, host: &str) -> String {
 }
 
 /// A text as one word of a shell command. In fish, that only holds without a backslash in it.
-pub fn quoted(text: &str) -> String {
+fn quoted(text: &str) -> String {
     let is_plain = |c: char| c.is_ascii_alphanumeric() || "/._-+,@%:".contains(c);
     if text.chars().all(is_plain) {
         text.into()

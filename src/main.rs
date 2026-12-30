@@ -4,17 +4,13 @@ mod base;
 mod beach;
 mod clock;
 mod companion;
-mod config_file;
-mod connect;
 mod daylight;
 mod desktop;
 mod events;
 mod frames;
 mod hatch;
-mod hook;
 mod images;
 mod journal;
-mod json;
 mod kitty;
 mod level;
 mod line;
@@ -24,7 +20,6 @@ mod status;
 mod store;
 mod sync;
 mod terminal;
-mod usage;
 mod watch;
 
 use std::io::{self, Write};
@@ -32,6 +27,7 @@ use std::process;
 
 use clap::{Args, Parser, Subcommand};
 
+use agent::{connect, hook, usage};
 use appearance::{look, pets};
 use base::{names, stdio};
 use companion::identity;
