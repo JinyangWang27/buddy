@@ -232,10 +232,11 @@ impl Opener {
         let answer = self.take(&process::run(command, PATIENCE)?)?;
         Ok(match answer {
             // It may also wait for something else now, which is another event.
-            Answer::Nothing { .. } => {
-                Outcome::note("That session has gone on. Open the menu again")
-            }
-            answer => outcome(&answer),
+            Answer::Nothing { .. } => Outcome::note("That session has gone on"),
+            answer => Outcome {
+                is_there: answer.brought_the_terminal(),
+                ..outcome(&answer)
+            },
         })
     }
 
@@ -505,14 +506,12 @@ esac
         std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut opener = Opener::default();
         let outcome = opener.open_this("here", &buddy, &[]).unwrap();
+        assert!(outcome.is_there);
         assert_eq!((outcome.lines, outcome.note), (vec!["web".into()], None));
         // A click on the pet then moves on from there.
         let args = opener.args(Instant::now(), true);
         assert_eq!(args, ["open", "--raise", "--after=here"]);
         let outcome = opener.open_this("gone", &buddy, &[]).unwrap();
-        assert_eq!(
-            outcome.note.as_deref(),
-            Some("That session has gone on. Open the menu again")
-        );
+        assert_eq!(outcome.note.as_deref(), Some("That session has gone on"));
     }
 }

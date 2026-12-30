@@ -127,6 +127,16 @@ Built from the repository, and not from [a download](#install).
 
 **On Linux, as an ordinary window** on a virtual screen, on 2026-12-29, with the code after 0.4.0 and made-up events: `Open all 8 finished` in the menu opened the bottles of eight finished sessions with one click and left the two that waited. After a click that earned something, the XP rose from the pet. Neither was tried on macOS yet.
 
+**A [reminder](../desktop/README.md#reminders)** came once in headless Sway on 2026-12-29, with made-up events and a stand-in for the notification service. A click that the stand-in made opened the bottle of that session. No real service on Linux has shown one yet.
+
+On a Mac, its user tried it on 2026-12-30: macOS 27.2.1 with Apple silicon, an app built there, and real sessions of Claude Code in Rex.
+
+- macOS asked for the permission at the first start.
+- With `After 2 minutes`, two sessions each brought one notification, two minutes after they began to wait. No second one came for the first in the next minute and a half.
+- A click opened the bottle of the right session.
+- **A hidden pet came back with that click**, because macOS opened another copy of the app for it. That is mended since, and was not tried again there.
+- About 50 seconds after the click, Rex was on the tab of the other session. Nobody knows whether the jump failed or the tab was changed meanwhile. `buddy open --id` with the same bottle then went to the right one.
+
 **What follows** was seen before the pet dangled, jumped twice and stretched, and before its menu had the level, the sessions, the choice of a pet, the limits of Claude Code and three times to hide. None of these is on record here yet.
 
 **On macOS**, on 2026-12-27, with Rex, its Remote Control on and one session that waited for an approval:

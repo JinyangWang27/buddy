@@ -3,8 +3,9 @@
 //! into the menu, whatever it is. So a further line is one more entry in `LINES`, a further action one in `ACTIONS`, and a
 //! further submenu one in `SUBMENUS`, with its own kind of `Choice` if it offers something new.
 
-use crate::hide::{Hiding, TIMES};
+use crate::hide::{self, Hiding};
 use crate::look::Look;
+use crate::remind::{self, After, CAN_REMIND};
 use crate::status::Status;
 use crate::stream::{Level, State, Stream};
 
@@ -14,6 +15,7 @@ pub struct Facts<'a> {
     pub status: &'a Asked,
     /// While the pet is hidden for a while.
     pub hiding: Option<&'a Hiding>,
+    pub remind_after: After,
 }
 
 /// What `buddy status` has said.
@@ -119,6 +121,8 @@ pub enum Choice {
     Hide(u64),
     /// The end of it.
     Show,
+    /// After that many minutes, or never with 0.
+    Remind(u64),
 }
 
 impl Choice {
@@ -131,6 +135,7 @@ impl Choice {
             Self::Look(Look::Species { species }) => format!("species:{species}"),
             Self::Hide(minutes) => format!("hide:{minutes}"),
             Self::Show => "show:".into(),
+            Self::Remind(minutes) => format!("remind:{minutes}"),
         }
     }
 
@@ -145,6 +150,7 @@ impl Choice {
             "species" => Some(Self::Look(Look::Species { species: what })),
             "hide" => what.parse().ok().map(Self::Hide),
             "show" => Some(Self::Show),
+            "remind" => what.parse().ok().map(Self::Remind),
             _ => None,
         }
     }
@@ -160,7 +166,11 @@ const LINES: &[Line] = &[name, level, counts, usage, drawn, why_not, data_direct
 const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished];
 
 /// From the top, below the actions.
-const SUBMENUS: &[fn(&Facts) -> Submenu] = &[to_visit, looks, hide];
+const SUBMENUS: &[fn(&Facts) -> Submenu] = if CAN_REMIND {
+    &[to_visit, looks, hide, remind]
+} else {
+    &[to_visit, looks, hide]
+};
 
 /// Most sessions in the menu.
 const MOST_SESSIONS: usize = 5;
@@ -301,7 +311,7 @@ fn hide(facts: &Facts) -> Submenu {
         });
         entries.push(Entry::Separator);
     }
-    entries.extend(TIMES.map(|(minutes, text)| Entry::Choice {
+    entries.extend(hide::TIMES.map(|(minutes, text)| Entry::Choice {
         choice: Choice::Hide(minutes),
         text: text.into(),
         mark: facts.hiding.map(|hiding| hiding.minutes == minutes),
@@ -309,6 +319,20 @@ fn hide(facts: &Facts) -> Submenu {
     Submenu {
         title: "Hide",
         entries,
+    }
+}
+
+/// How long a session waits before a notification, with a mark at what holds. None has it if the settings name another
+/// time.
+fn remind(facts: &Facts) -> Submenu {
+    let entries = remind::TIMES.map(|(minutes, text)| Entry::Choice {
+        choice: Choice::Remind(minutes),
+        text: text.into(),
+        mark: Some(facts.remind_after == After(minutes)),
+    });
+    Submenu {
+        title: "Remind me",
+        entries: entries.into(),
     }
 }
 
@@ -325,6 +349,7 @@ mod tests {
             stream,
             status,
             hiding: None,
+            remind_after: After::default(),
         })
         .lines
     }
@@ -334,6 +359,7 @@ mod tests {
             stream,
             status,
             hiding: None,
+            remind_after: After::default(),
         })
         .submenus
     }
@@ -392,6 +418,7 @@ mod tests {
                 stream,
                 status: &Asked::NotYet,
                 hiding: None,
+                remind_after: After::default(),
             };
             let [action] = contents(&facts).actions.try_into().unwrap();
             assert_eq!(action.choice, Choice::OpenFinished);
@@ -486,6 +513,7 @@ mod tests {
                 stream: &stream,
                 status: &Asked::NotYet,
                 hiding,
+                remind_after: After::default(),
             };
             contents(&facts).submenus[2].entries.clone()
         };
@@ -520,6 +548,32 @@ mod tests {
     }
 
     #[test]
+    fn the_time_before_a_reminder_has_a_mark() {
+        let stream = Stream::new(1, Instant::now());
+        let marked = |after: u64| {
+            let facts = Facts {
+                stream: &stream,
+                status: &Asked::NotYet,
+                hiding: None,
+                remind_after: After(after),
+            };
+            let entries = remind(&facts).entries;
+            let marked = entries.into_iter().filter_map(|entry| match entry {
+                Entry::Choice {
+                    choice,
+                    mark: Some(true),
+                    ..
+                } => Some(choice),
+                _ => None,
+            });
+            marked.collect::<Vec<_>>()
+        };
+        assert_eq!(marked(0), [Choice::Remind(0)]);
+        assert_eq!(marked(5), [Choice::Remind(5)]);
+        assert_eq!(marked(7), []);
+    }
+
+    #[test]
     fn an_item_gives_back_what_was_chosen_and_only_becomes_the_same_choice() {
         let choices = [
             Choice::Session("e1".into()),
@@ -532,6 +586,7 @@ mod tests {
             }),
             Choice::Hide(30),
             Choice::Show,
+            Choice::Remind(0),
         ];
         for choice in &choices {
             assert_eq!(Choice::of(&choice.id()).as_ref(), Some(choice));

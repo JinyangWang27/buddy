@@ -231,7 +231,7 @@ fn the_stream_follows_the_logs_of_every_device() {
             format!("web — {news}"),
             format!("web — {}", news.split(" · ").next().unwrap()),
         ];
-        json!({"urgent": urgent, "at": at, "lines": lines})
+        json!({"urgent": urgent, "here": false, "at": at, "lines": lines})
     };
     let expected = json!({
         "v": 1, "type": "state", "waiting": 1, "finished": 1, "working": 0,
@@ -264,6 +264,8 @@ fn renaming_this_device_changes_its_bottles_in_a_running_stream() {
     let stream = Stream::start(home, &[]);
     let expect = |own: &str| {
         let state = stream.state();
+        let here = |i: usize| state["bottles"][i]["here"].as_bool().unwrap();
+        assert_eq!((here(0), here(1)), (true, false));
         let text = |i: usize| {
             state["bottles"][i]["lines"][1]
                 .as_str()
@@ -346,6 +348,9 @@ fn the_sessions_to_go_to_are_listed_also_after_a_wait_was_opened() {
     let first = "claude · web · own-label — waiting for you · just now";
     assert_eq!(list["sessions"][0]["line"], first);
     assert_eq!(list["sessions"][0]["id"], id);
+    let bottles = &stream.state()["bottles"];
+    assert_eq!(bottles[0]["id"], id);
+    assert_eq!(bottles[1].get("id"), None);
     // An ID of another shape than Buddy's own cannot be chosen.
     assert_eq!(list["sessions"][1].get("id"), None);
     // Its bottle is opened, and it still waits. The next one leaves the list with its bottle.

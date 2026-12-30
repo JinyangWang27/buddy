@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::remind::After;
 use crate::shortcut::{self, Shortcut};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -52,6 +53,8 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Not::not")]
     pub shortcut_on: bool,
     pub size: Size,
+    /// In minutes.
+    pub remind_after: After,
 }
 
 impl Settings {
@@ -111,11 +114,12 @@ mod tests {
         let text = fs::read_to_string(&file).unwrap();
         assert_eq!(
             text,
-            "{\n  \"buddy_home\": \"/data/buddy\",\n  \"size\": \"large\"\n}\n"
+            "{\n  \"buddy_home\": \"/data/buddy\",\n  \"size\": \"large\",\n  \"remind_after\": 5\n}\n"
         );
         // Fields that are left out keep their defaults, and unknown ones are ignored.
         fs::write(&file, r#"{"size":"small","later":1}"#).unwrap();
         assert_eq!(Settings::load(&file).unwrap().size, Size::Small);
+        assert_eq!(Settings::load(&file).unwrap().remind_after, After(5));
         fs::write(&file, "{").unwrap();
         assert!(Settings::load(&file).is_err());
     }

@@ -16,6 +16,7 @@ pub mod open;
 pub mod pixels;
 pub mod place;
 pub mod process;
+pub mod remind;
 pub mod settings;
 pub mod shell;
 pub mod shortcut;
