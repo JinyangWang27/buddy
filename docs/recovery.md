@@ -248,7 +248,7 @@ claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the-strip) that a version up to 0.5.0 opened closes with `buddy strip off`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
+Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the-strip) that a version up to 0.5.0 opened closes after its sessions, or with `q`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
 
 **[The desktop pet](../desktop/README.md#install)** needs an update of its own: `npx buddy-pet@latest`, whichever way it was installed, or [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
 

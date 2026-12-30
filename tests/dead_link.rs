@@ -208,7 +208,6 @@ fn nothing_is_written_in_place_of_what_is_away() {
                 &["look", "--pet=mine"],
                 &["look", "--hatched"],
                 &["look", "--reset"],
-                &["strip", "off"],
                 &["desktop", "on"],
                 &["desktop", "off"],
                 &["desktop", "status"],

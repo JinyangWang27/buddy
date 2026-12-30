@@ -63,9 +63,8 @@ What is lost then is a pet that opens by itself beside a session in Rex and cmux
 The owner decided on 2026-12-30 that the strip goes. The desktop pet can be installed, on macOS as a [signed app](031-signing-the-desktop-pet-for-macos.md) that opened on a real Mac.
 
 - **Nothing opens by itself any more,** whatever `strip-on` says. That file, `strips.json` and `strips.lock` stay where an earlier version left them, and nobody reads them. A hook that deletes them would do so for years, for files that harm nobody.
-- **A strip that is open during the update ends by itself.** It runs the program of the earlier version until its sessions are over, and no hook opens the next one. `buddy strip off` still deletes `strip-on`, at which such a strip looks twice a second, so it closes the strip at once.
-- **`buddy strip` stays for a while and says where to go.** It succeeds, also with `on`, although it does nothing then. Whoever has it in a script that sets up a computer wants the rest of that script to run, and sees soon enough that no strip opens. The help does not list it.
-- **`buddy watch --strip` ends at once and says nothing.** During an update, a hook of the earlier version may start the new program with it. A strip that never leaves would be worse than none.
+- **A strip that is open during the update ends by itself.** It runs the program of the earlier version until its sessions are over, and no hook opens the next one.
+- **`buddy strip` and `buddy watch --strip` are gone as well.** A command that only says where to go was written and dropped again: strips were off until turned on, and had been deprecated in the releases before.
 - **With it goes all that Buddy asked Rex and cmux for the strip:** the blocks of a window, a split, the height of a pane, and `CMUX_WORKSPACE_ID`. The jump needs none of these.
 
 How it was used, [its commands](https://github.com/JinyangWang27/buddy/blob/v0.5.0/docs/integration-reference.md#the-commands-of-the-strip) and [what was tried in real terminals](https://github.com/JinyangWang27/buddy/blob/v0.5.0/docs/tried-live.md#the-strip) are in the documentation of 0.5.0.

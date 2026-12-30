@@ -250,12 +250,7 @@ cmux can also ask for a password. Its command takes it from `CMUX_SOCKET_PASSWOR
 
 **The strip is gone.** Up to 0.5.0, `buddy strip on` let `buddy watch` open by itself in a small pane below a session in Rex and cmux. The [desktop pet](../desktop/README.md) takes its place: it shows the sessions of all agents alike, whatever terminal they run in, and takes no rows from them. For a pet beside a session, run `buddy watch` in a pane that you open yourself. [Decision 009](decisions/009-strip-beside-sessions.md#removed) has the reasons.
 
-If strips were on when you updated:
-
-- Nothing opens any more. A strip that is still there closes about ten seconds after the last session beside it, or within seconds after `buddy strip off`.
-- If an older Buddy is still installed, or you go back to one, it opens strips again until `buddy strip off`.
-- `buddy strip`, also with `on`, `off` or `status`, says that the strip is gone and names the desktop pet. It succeeds, so a script that runs it goes on.
-- Buddy no longer reads `strip-on`, `strips.json` and `strips.lock` in the [data directory](architecture.md#data-directory). Delete them if you like.
+If strips were on when you updated, nothing opens any more. A strip that is still there closes about ten seconds after the last session beside it, or when you press `q` in it. The commands `buddy strip` and `buddy watch --strip` are gone too, so take `buddy strip on` out of a script that sets up your computer. `strip-on`, `strips.json` and `strips.lock` in the [data directory](architecture.md#data-directory) are no longer read, and you can delete them. An older Buddy that is still installed opens strips as long as `strip-on` is there.
 
 ## One line for a status line
 

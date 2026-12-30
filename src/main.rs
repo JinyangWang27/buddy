@@ -50,7 +50,6 @@ mod species;
 mod sprite;
 mod stdio;
 mod store;
-mod strip;
 mod sync;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod tab;
@@ -99,9 +98,6 @@ enum Command {
         /// Draw a pet of your own with colored blocks, also where the terminal could show it as an image.
         #[arg(long)]
         blocks: bool,
-        /// What earlier versions opened a strip with. It leaves at once.
-        #[arg(long, hide = true)]
-        strip: bool,
     },
     /// Open the most urgent bottle and go to its session, like Enter in `buddy watch`: the longest wait,
     /// else what finished last. Answers with one JSON object.
@@ -228,12 +224,6 @@ enum Command {
     Sync {
         #[command(subcommand)]
         action: Option<SyncAction>,
-    },
-    /// The strip is gone. Say what takes its place.
-    #[command(hide = true)]
-    Strip {
-        /// What it was once asked for. `off` also closes strips that an earlier version opened.
-        action: Option<String>,
     },
     /// Let the desktop pet show on this device while its app is open. It does until you turn it off. Without a
     /// subcommand, print whether the pet may show.
@@ -406,8 +396,7 @@ fn main() {
     #[cfg(unix)]
     child::exec_if_apart();
     match Cli::parse().command {
-        Command::Watch { strip: true, .. } => {}
-        Command::Watch { wish, blocks, .. } => {
+        Command::Watch { wish, blocks } => {
             let result = watch::run(wish.species, wish.pet.as_deref(), blocks);
             finish("watch", result);
         }
@@ -447,7 +436,6 @@ fn main() {
         Command::Forget { name } => finish("forget", recipes::forget(&name)),
         Command::DeviceName { name } => finish("device-name", device_name(name)),
         Command::Sync { action } => finish("sync", sync(action)),
-        Command::Strip { action } => finish("strip", strip::run(action.as_deref())),
         Command::Desktop { action } => finish("desktop", desktop(action)),
         Command::Connect(request) => finish("connect", connect::connect(&request)),
         Command::Disconnect(request) => finish("disconnect", connect::disconnect(&request)),

@@ -802,11 +802,6 @@ impl Store {
         self.lock("recipes.lock", busy, RECIPES_PATIENCE)
     }
 
-    /// Removes the switch of the strip, which is gone. Strips that an earlier version opened look at it and leave.
-    pub fn forget_strip_switch(&self) -> io::Result<()> {
-        take_away(&self.home.join("strip-on"))
-    }
-
     /// There while the user wants no desktop pet. Whoever opens its app wants one, so that needs no file.
     fn desktop_switch(&self) -> PathBuf {
         self.home.join("desktop-off")
