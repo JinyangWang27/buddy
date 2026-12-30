@@ -9,8 +9,9 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use super::Version;
-use crate::{process, text};
+use super::{Failure, Version};
+use crate::process::{self, Finished};
+use crate::text;
 
 /// The first look at a new app takes macOS some time.
 const PATIENCE: Duration = Duration::from_secs(120);
@@ -37,34 +38,70 @@ impl Signature {
         })
     }
 
-    /// Whether the new app is one of the same hands, unchanged since, and of this very version. Otherwise an old app with
-    /// a good signature could be passed off as a new one.
-    pub fn check(&self, new: &Path, version: Version) -> Result<(), String> {
+    /// Whether the new app is one of the same hands, unchanged since, of this very version, and one for this macOS. An
+    /// old app has a good signature as well, and could be passed off as a new one.
+    pub fn check(&self, new: &Path, version: Version) -> Result<(), Failure> {
         let mut verify = Command::new("/usr/bin/codesign");
         verify.args(["--verify", "--strict", "--all-architectures"]);
         verify.arg(format!("-R={}", self.requirement)).arg(new);
-        let finished = process::run(verify, PATIENCE).map_err(|e| e.to_string())?;
+        let finished = ask(verify)?;
         if finished.code != Some(0) {
             let why = String::from_utf8_lossy(&finished.stderr);
             // The first line begins with the place of the app, which tells the user nothing.
             let why = why.lines().next().unwrap_or_default();
             let why = why.rsplit_once(": ").map_or(why, |(_, why)| why);
             let why = text::clean(why, text::LONGEST_LINE);
-            return Err(format!("its signature is not that of this Buddy: {why}"));
+            return Err(Failure::Refused(format!(
+                "The signature of the new app is not that of this one: {why}"
+            )));
         }
         if self.is_notarized && !is_notarized(new) {
-            return Err("Apple has not notarized it".into());
+            return Err(Failure::Refused(
+                "Apple has not notarized the new app".into(),
+            ));
         }
-        let mut read = Command::new("/usr/libexec/PlistBuddy");
-        read.args(["-c", "Print :CFBundleShortVersionString"]);
-        read.arg(new.join("Contents/Info.plist"));
-        let said = process::run(read, PATIENCE).map_err(|e| e.to_string())?;
-        let said = String::from_utf8_lossy(&said.stdout);
-        if said.trim().parse() != Ok(version) {
-            return Err("it is another version".into());
+        if value(new, "CFBundleShortVersionString")?.parse() != Ok(version) {
+            return Err(Failure::Refused("The new app is another version".into()));
+        }
+        let needed = value(new, "LSMinimumSystemVersion")?;
+        let mut here = Command::new("/usr/bin/sw_vers");
+        here.arg("-productVersion");
+        let here = said(&ask(here)?);
+        if is_older(&here, &needed) {
+            return Err(Failure::Unfit(format!(
+                "Buddy {version} needs macOS {needed} or later, and this is {here}"
+            )));
         }
         Ok(())
     }
+}
+
+fn ask(command: Command) -> Result<Finished, Failure> {
+    let name = command.get_program().display().to_string();
+    process::run(command, PATIENCE)
+        .map_err(|e| Failure::Broken(format!("{name} did not work: {e}")))
+}
+
+/// A value of the `Info.plist` of an app. Empty if there is none.
+fn value(app: &Path, name: &str) -> Result<String, Failure> {
+    let mut read = Command::new("/usr/libexec/PlistBuddy");
+    read.args(["-c", &format!("Print :{name}")]);
+    read.arg(app.join("Contents/Info.plist"));
+    // What it prints without such a value goes to the other output.
+    Ok(said(&ask(read)?))
+}
+
+fn said(finished: &Finished) -> String {
+    let said = String::from_utf8_lossy(&finished.stdout);
+    text::clean(&said, text::LONGEST_NAME)
+}
+
+/// Compares versions of macOS, which have two or three numbers. One that cannot be read is no reason to stop.
+fn is_older(here: &str, needed: &str) -> bool {
+    let numbers = |text: &str| -> Option<Vec<u32>> {
+        text.split('.').map(|part| part.parse().ok()).collect()
+    };
+    matches!((numbers(here), numbers(needed)), (Some(here), Some(needed)) if here < needed)
 }
 
 /// Reads what `codesign` tells. A `#` stands before a requirement that it works out by itself.
@@ -106,5 +143,15 @@ mod tests {
             None
         );
         assert_eq!(requirement("nothing\n"), None);
+    }
+
+    #[test]
+    fn an_app_for_a_later_macos_is_not_for_this_one() {
+        for (here, needed) in [("12.7.6", "13.0"), ("9.1", "10.0"), ("26.0", "26.1")] {
+            assert!(is_older(here, needed) && !is_older(needed, here));
+        }
+        for needed in ["", "soon", "11.0"] {
+            assert!(!is_older("11.0", needed), "{needed}");
+        }
     }
 }

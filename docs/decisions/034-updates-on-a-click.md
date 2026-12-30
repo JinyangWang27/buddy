@@ -27,7 +27,7 @@ Until now, only a terminal updated the pet, and nothing said that there was some
 5. **Old and new app change places in one step of the system.** At no moment is there none. If `buddy` cannot be replaced then, the two change back.
 6. **The old app ends, and a small script starts the new one.** If that does not run some seconds later, the old one takes its place again and says so. `buddy` stays the new one then, which an older pet can use.
 
-If any of it fails, the pet says why, that nothing has changed, and gives the command of npx.
+If any of it fails, the pet says why and gives the command of npx. But if the new app or `buddy` is not genuine, it gives no other way, and says that this should not happen.
 
 **Not every app can do this.** One that was built on a Mac has a signature that no other app can fulfil. One that was opened where the browser put it runs from a copy that nobody may change. Both give the command.
 

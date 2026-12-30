@@ -18,5 +18,7 @@ mod tray;
 mod update;
 
 fn main() {
-    app::run();
+    if !platform::finish_update() {
+        app::run();
+    }
 }

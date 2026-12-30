@@ -17,6 +17,8 @@ use crate::{locate, process};
 pub mod release;
 #[cfg(unix)]
 pub mod replace;
+#[cfg(unix)]
+pub mod restart;
 pub mod signature;
 
 /// How long `buddy --version` may take. The first start of a new program can be slow, because macOS looks at it.
@@ -24,6 +26,9 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Updates the pet, and the `buddy` that it brought.
 pub const NPX: &str = "npx buddy-pet@latest";
+
+/// The button that puts a command into the clipboard.
+pub const COPY: &str = "Copy the command";
 
 /// The argument of the new app when an update starts it, and that of the old one if the new one did not run.
 pub const UPDATED: &str = "--updated";
@@ -123,54 +128,53 @@ impl Program {
     }
 }
 
-/// What to tell the user.
+/// What to tell the user. `U` is what can put a new version into the place of this one.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Answer {
+pub enum Answer<U> {
     /// Nothing to do, or nothing the pet can help with.
     Tell(String),
     /// Something is older than the newest release.
-    Ask { text: String, offer: Offer },
+    Ask { text: String, offer: Offer<U> },
 }
 
 /// What the pet can do about it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Offer {
+pub enum Offer<U> {
     /// Put the new version into the place of this one.
-    Update,
+    Update(U),
     /// Put this command into the clipboard.
     Copy(&'static str),
 }
 
-impl Offer {
+impl<U> Offer<U> {
     /// The text of its button.
-    pub fn title(self) -> &'static str {
+    pub fn title(&self) -> &'static str {
         match self {
-            Self::Update => "Update",
-            Self::Copy(_) => "Copy the command",
+            Self::Update(_) => "Update",
+            Self::Copy(_) => COPY,
         }
     }
 }
 
-/// Compares what is here with the newest release. `can_update` says whether this pet can replace itself.
-pub fn answer(
+/// Compares what is here with the newest release. Without an `updater`, the pet cannot replace itself.
+pub fn answer<U>(
     newest: Version,
     pet: Version,
     program: Option<&Program>,
     home: Option<&Path>,
-    can_update: bool,
-) -> Answer {
+    updater: Option<U>,
+) -> Answer<U> {
     if pet < newest {
         let news = format!("Buddy {newest} is out. You have {pet}.");
-        return if can_update {
-            Answer::Ask {
+        return match updater {
+            Some(updater) => Answer::Ask {
                 text: format!("{news}\n\nThe pet will be gone for a moment and then come back."),
-                offer: Offer::Update,
-            }
-        } else {
-            Answer::Ask {
+                offer: Offer::Update(updater),
+            },
+            None => Answer::Ask {
                 text: format!("{news}\n\nTo update, run this in a terminal:\n{NPX}"),
                 offer: Offer::Copy(NPX),
-            }
+            },
         };
     }
     older_program(newest, program, home)
@@ -178,11 +182,11 @@ pub fn answer(
 }
 
 /// The pet may be new while the `buddy` it runs is not, as after an update of one that Homebrew brought.
-pub fn older_program(
+pub fn older_program<U>(
     newest: Version,
     program: Option<&Program>,
     home: Option<&Path>,
-) -> Option<Answer> {
+) -> Option<Answer<U>> {
     let program = program.filter(|program| program.version < newest)?;
     let news = format!(
         "The pet is up to date, but the program buddy is still {}, and {newest} is out.",
@@ -198,6 +202,23 @@ pub fn older_program(
             program.file.display()
         )),
     })
+}
+
+/// Why an update did not come about. Everything is as before then.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Failure {
+    /// Something did not work here. Another way may.
+    Broken(String),
+    /// The new version does not fit this device, so no other way does.
+    Unfit(String),
+    /// What came is not what the release should hold.
+    Refused(String),
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Self::Broken(why)
+    }
 }
 
 /// How far it is. The pet shows it, and the item in the menu, which takes no click meanwhile.
@@ -271,9 +292,15 @@ mod tests {
     }
 
     /// The answer to the user with 0.7.0 as the newest release.
-    fn told(pet: &str, buddy: Option<&Program>, can_update: bool) -> (String, Option<Offer>) {
+    fn told(pet: &str, buddy: Option<&Program>, can_update: bool) -> (String, Option<Offer<()>>) {
         let home = Some(Path::new("/home/pat"));
-        match answer(version("0.7.0"), version(pet), buddy, home, can_update) {
+        match answer(
+            version("0.7.0"),
+            version(pet),
+            buddy,
+            home,
+            can_update.then_some(()),
+        ) {
             Answer::Tell(text) => (text, None),
             Answer::Ask { text, offer } => (text, Some(offer)),
         }
@@ -284,7 +311,7 @@ mod tests {
         let buddy = program("/opt/homebrew/bin/buddy", "0.6.0");
         let (text, offer) = told("0.6.0", Some(&buddy), true);
         assert!(text.starts_with("Buddy 0.7.0 is out. You have 0.6.0."));
-        assert_eq!(offer, Some(Offer::Update));
+        assert_eq!(offer, Some(Offer::Update(())));
         let (text, offer) = told("0.6.0", None, false);
         assert!(text.ends_with("\nnpx buddy-pet@latest"));
         assert_eq!(offer, Some(Offer::Copy(NPX)));

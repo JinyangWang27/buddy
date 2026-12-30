@@ -5,8 +5,9 @@
 #
 # The apps are signed with a certificate that is made here, so what Apple's own service says about them is the one thing
 # that this cannot try. The mouse and the keys are those of the system. A good release has to replace the app and
-# `~/.local/bin/buddy` and start again. One that somebody else signed, or that is an older app under a new name, has to
-# change nothing. And if the new app does not run, the old one has to come back. This replaces the pet of whoever runs it,
+# `~/.local/bin/buddy` and start again. One that somebody else signed, that is an older app under a new name or that needs
+# a later macOS has to change nothing. And if the new app does not run, the old one has to come back. The old app is
+# started as users start it, by hand and at login. This replaces the pet of whoever runs it,
 # so it runs only where `CI` is set. The terminal needs the permission to control the Mac.
 set -euo pipefail
 
@@ -30,12 +31,14 @@ program=$app/Contents/MacOS/buddy-desktop
 own=$HOME/.local/bin/buddy
 new=99.0.0
 keychain=$work/test.keychain-db
+agent="buddy-update-test"
 searched=()
 while IFS= read -r line; do
     line=${line#*\"}
     searched+=("${line%\"*}")
 done < <(security list-keychains -d user)
 finish() {
+    launchctl bootout "gui/$UID/$agent" 2> /dev/null || true
     pkill -f "$program" || true
     # shellcheck disable=SC2046
     kill $(jobs -p) 2> /dev/null || true
@@ -100,7 +103,8 @@ python3 "$work/github.py" "$new" "$releases" > "$work/port" 2> "$work/asked" &
 until [ -s "$work/port" ]; do sleep 0.1; done
 address=http://127.0.0.1:$(cat "$work/port")/releases
 
-# release IDENTITY VERSION [PROGRAM]: a release whose app has this version and, if given, this program.
+# release IDENTITY VERSION [PROGRAM] [MACOS]: a release whose app has this version and, if given, this program, and needs
+# this macOS.
 release() {
     rm -rf "${releases:?}"/*
     target=$(uname -m | sed s/arm64/aarch64/)-apple-darwin
@@ -115,6 +119,7 @@ release() {
     ditto "$built" "$folder/Buddy.app"
     [ -z "${3:-}" ] || cp "$3" "$folder/Buddy.app/Contents/MacOS/buddy-desktop"
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $2" "$folder/Buddy.app/Contents/Info.plist"
+    [ -z "${4:-}" ] || /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $4" "$folder/Buddy.app/Contents/Info.plist"
     cat "$releases"/buddy-"$new"-*.sha256 > "$folder/Buddy.app/Contents/Resources/buddy.sha256"
     sign "$1" "$folder/Buddy.app"
     sh "$root/packaging/pack.sh" "$folder" > /dev/null
@@ -143,7 +148,31 @@ post(.rightMouseUp, .right)
 END
 swiftc -o "$work/hand" "$work/hand.swift"
 
-# Starts the old app, with a session that has finished, chooses the item and accepts.
+export BUDDY_HOME=$work/home BUDDY_DESKTOP_HOME=$work/desktop BUDDY_DESKTOP_RELEASES=$address
+by_hand() {
+    open --env BUDDY_HOME="$BUDDY_HOME" --env BUDDY_DESKTOP_HOME="$BUDDY_DESKTOP_HOME" \
+        --env BUDDY_DESKTOP_RELEASES="$BUDDY_DESKTOP_RELEASES" "$app"
+}
+# As `Open at login` does it. launchd ends what belongs to such an app together with it.
+at_login() {
+    launchctl bootout "gui/$UID/$agent" 2> /dev/null || true
+    cat > "$work/agent.plist" <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$agent</string>
+<key>ProgramArguments</key><array><string>$program</string><string>--at-login</string></array>
+<key>RunAtLoad</key><true/>
+<key>EnvironmentVariables</key><dict>
+<key>BUDDY_HOME</key><string>$BUDDY_HOME</string>
+<key>BUDDY_DESKTOP_HOME</key><string>$BUDDY_DESKTOP_HOME</string>
+<key>BUDDY_DESKTOP_RELEASES</key><string>$BUDDY_DESKTOP_RELEASES</string>
+</dict></dict></plist>
+END
+    launchctl bootstrap "gui/$UID" "$work/agent.plist"
+}
+
+# update NAME START: starts the old app in this way, with a session that has finished, chooses the item and accepts.
 update() {
     rm -rf "$app"
     mkdir -p "$(dirname "$app")" "$(dirname "$own")"
@@ -152,10 +181,14 @@ update() {
     before=$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')
     rm -f "$own"
     cp "$buddy" "$own"
-    export BUDDY_HOME=$work/home BUDDY_DESKTOP_HOME=$work/desktop BUDDY_DESKTOP_RELEASES=$address
     echo '{"session_id":"s1","cwd":"/work/web","hook_event_name":"Stop"}' | "$buddy" hook claude
-    PATH="$(dirname "$own"):$PATH" "$program" --at-login &
-    old=$!
+    "$2"
+    for _ in $(seq 50); do
+        old=$(pgrep -f "^$program" || true)
+        [ -z "$old" ] || break
+        sleep 0.2
+    done
+    [ -n "$old" ] || fail "the pet did not start"
     for _ in $(seq 100); do
         if pgrep -P "$old" -f frames > /dev/null; then break; fi
         sleep 0.2
@@ -173,7 +206,7 @@ version_of() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$
 # With this argument, which only a start by the update has.
 runs_with() { pgrep -f "^$program $1\$" > /dev/null; }
 wait_for() {
-    for _ in $(seq 120); do
+    for _ in $(seq 180); do
         if "$@"; then return; fi
         sleep 0.5
     done
@@ -184,7 +217,7 @@ wait_for() {
 is_tidy() { [ -z "$(find "$(dirname "$app")" "$(dirname "$own")" -maxdepth 1 -name '.[Bb]uddy*')" ]; }
 
 release "$owner" "$new"
-update good
+update good by_hand
 wait_for runs_with --updated
 wait_for is_tidy
 [ "$(version_of "$app")" = "$new" ] || fail "the app is not the new one"
@@ -197,9 +230,10 @@ pkill -f "$program"
 echo "== A good release replaces both, and the pet comes back"
 
 release "$owner" "$new" /usr/bin/false
-update broken
+update broken at_login
 wait_for runs_with --not-updated
 wait_for is_tidy
+[ "$("$own" --version)" = "buddy $new" ] || fail "buddy is not the new one, which an older pet can use"
 [ "$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')" = "$before" ] || fail "the app is not the old one"
 [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-broken-after.png"
 pkill -f "$program"
@@ -207,7 +241,7 @@ echo "== If the new app does not run, the old one comes back"
 
 refuses() {
     : > "$work/asked"
-    update "$1"
+    update "$1" by_hand
     wait_for grep -q "GET /releases/download/.*/buddy-desktop-" "$work/asked"
     sleep 5
     wait_for is_tidy
@@ -223,3 +257,6 @@ echo "== It refuses an app that somebody else signed"
 release "$owner" 0.1.0
 refuses older
 echo "== It refuses an older app under a new name"
+release "$owner" "$new" "" 99.0
+refuses later
+echo "== It leaves out an app that needs a later macOS"

@@ -57,8 +57,8 @@ impl Releases {
         }
     }
 
-    /// Whether its files are there. A release is made first, and its files are built after that. The npm package is one
-    /// of them, and the last to be made.
+    /// Whether its files are there. A release is made first, and gets all its files at once when they are built. One of
+    /// them, the npm package, is the same for every system.
     pub fn is_complete(&self, version: Version) -> Result<bool, String> {
         let file = self.file(version, &format!("buddy-pet-{version}.tgz"));
         // Its first byte, because where GitHub keeps its files, only a download is let in.
