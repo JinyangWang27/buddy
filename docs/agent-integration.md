@@ -114,6 +114,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 **Only on this device**
 
+- The [name you gave a session](#name-your-sessions) of Claude Code, up to 32 characters of it
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started. In [other terminals on a Mac](#other-terminals-on-a-mac), it is the bundle ID and the name of the app.
 - Which windows have a strip, whether strips are on, and whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
@@ -130,17 +131,35 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 **Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 
-A bottle's text is composed from its kind, agent, project and device name. For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent.
+A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent.
 
 ## Several sessions
 
-- Sessions are keyed by device, host and host session ID, and tracked independently. Two sessions in the same directory are two sessions with the same text. On their own device, the [jump](#jump-to-the-pane) tells them apart. On other devices, and without a known pane, nothing does yet.
+- Sessions are keyed by device, host and host session ID, and tracked independently. Two sessions in the same directory are two sessions with the same text, until you [give them names](#name-your-sessions). On their own device, the [jump](#jump-to-the-pane) tells them apart too. On other devices, nothing does yet.
 - Hooks from several sessions may run at once. Their lines do not interleave.
 - Each session has at most one bottle, for its latest news.
 - The Buddy waves while any session needs the user. Opening a bottle does not stop the waving, the session has to move on.
 - Enter in `buddy watch` opens needs-you bottles first, the longest wait before the others, and then finished ones, the latest first. Every list and [`buddy open`](integration-reference.md#open-from-a-program) follow the [same rule](domain-model.md#state).
 - With every bottle opened, Enter shows the session that has waited longest again. Pressed while its text is on screen, it moves on to the next one that waits. This records nothing.
 - `A` (a capital letter) in `buddy watch`, `Open all finished` in the menu of the [desktop pet](../desktop/README.md#open-all-finished-bottles) and `buddy open --finished` open every finished bottle at once, on all your devices, and go nowhere. The bottles of sessions that wait for you stay, so that none of them is missed. The mod cannot do it yet.
+
+### Name your sessions
+
+Two sessions of Claude Code in one folder look the same until they have names. Give one with `/rename login` in the session, or start it with `claude --name login`. Buddy then shows it behind the folder, everywhere it names a session:
+
+```text
+claude · web · login · studio — waiting for you · 3m ago
+claude · web · search · studio — finished · 5m ago
+```
+
+- **A new name shows from your next prompt on.** Only with a prompt does Claude Code tell its hooks the name.
+- **Only names that somebody gave count.** Claude Code also makes up titles from your first prompt. It does not tell its hooks, except for a `/branch` without a name, and there Buddy leaves out what ends in `(Branch)` or `(Branch 2)`. If you type `/rename` without a name, it picks one from the conversation, and that counts like one of yours.
+- **The name stays on this device,** because it can say what you work on. Your other devices show the session without it, and so does this one for theirs.
+- A name longer than 32 characters is cut. Where there is little room, as in the bubble of the desktop pet, the name stays the longest, as in `login — waiting for you`. Only if it does not fit there by itself, the folder stands in its place. So keep names short.
+- After `/clear`, the session keeps its name. With `/clear NAME`, the old one gets that name, and the new one has none.
+- Codex and Copilot CLI tell their hooks no name, so their sessions have none here.
+
+Buddy does not show the git branch instead: two sessions in one folder are always on the same one. The reference says [what is recorded](integration-reference.md#the-name-of-a-session).
 
 ## Jump to the pane
 
