@@ -63,6 +63,7 @@ const BETWEEN_ROOT: (&str, &str) = ("status", "hatch");
 /// The modules that still have to move into a group.
 const TO_MOVE: &[&str] = &[
     "app",
+    "art",
     "beach",
     "choice",
     "clock",

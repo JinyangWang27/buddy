@@ -11,12 +11,12 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 
+use crate::art::Art;
 use crate::clock::TimeOfDay;
 use crate::daylight::{Light, Rgb, mix};
 use crate::journal::Journal;
 use crate::nap;
 use crate::pet::{Mood, VISIBLE};
-use crate::species::Look;
 use crate::sprite::{Frame, Picture};
 
 use boats::{boat, sail, sea_room, write_more};
@@ -61,7 +61,7 @@ pub struct Scene {
 /// Who stands on the beach.
 #[derive(Clone, Copy)]
 pub enum Body<'a> {
-    Species(&'static Look),
+    Species(&'static Art),
     /// A pet of the user's own, scaled to fit into `room`.
     Own(&'a Picture),
     /// The same one, but the terminal shows it as an image. The beach leaves it out, and `render` tells its place.

@@ -128,6 +128,7 @@ pub(super) fn write_message(area: Rect, buf: &mut Buffer, lines: &[String]) {
 mod tests {
     use clap::ValueEnum;
 
+    use crate::art;
     use crate::clock::TimeOfDay;
     use crate::daylight::Light;
     use crate::pet::Mood;
@@ -237,7 +238,7 @@ mod tests {
                         h: f32::from(h) * 2.0,
                         t,
                         quiet: is_quiet(buf.area),
-                        body: Body::Species(species.look()),
+                        body: Body::Species(art::of(species)),
                         mood: Mood::Waiting,
                         nap: None,
                         ink: DARK,

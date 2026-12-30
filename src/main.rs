@@ -1,6 +1,7 @@
 mod agent;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod app;
+mod art;
 mod base;
 mod beach;
 mod choice;
