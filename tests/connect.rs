@@ -948,6 +948,107 @@ fn a_repeated_connection_reminds_of_trust_only_in_codex() {
     });
 }
 
+/// Each agent reads its hooks at another moment, and Codex asks before it runs them. So this is the last thing `connect`
+/// and `disconnect` say, after the result.
+#[test]
+fn what_is_left_to_the_user_is_said_last_for_each_agent() {
+    const TRUST: &str = "Codex skips new and changed hooks until you trust them. It asks at its next start (\"Hooks \
+         need review\"), or open /hooks. Buddy cannot do this for you.\n";
+    each(|host| {
+        let step = match host.name {
+            "claude" => {
+                "Claude Code sessions that are already open may keep their old hooks until you restart them or open \
+                 /hooks in them once.\n"
+            }
+            "codex" => {
+                "Codex sessions that are already open may keep their old hooks until you restart them.\n"
+            }
+            "copilot" => {
+                "Copilot sessions that are already open may keep their old hooks until you restart them.\n"
+            }
+            "qwen" => {
+                "Qwen Code sessions that are already open may keep their old hooks until you restart them, and so \
+                 does the desktop app.\n"
+            }
+            "codebuddy" => {
+                "CodeBuddy Code sessions that are already open may keep their old hooks until you restart them.\n"
+            }
+            "workbuddy" => "Quit WorkBuddy and open it again. Closing its window is not enough.\n",
+            "qwenwork" => {
+                "Quit QwenWork and open it again, because it reads the hooks when it starts.\n"
+            }
+            name => panic!("what is left to the user of {name}?"),
+        };
+        let trust = if host.name == "codex" { TRUST } else { "" };
+        let setup = Setup::new(host);
+        let settings = setup.settings();
+        let count = host.events.len();
+        let out = setup.ok(&["connect", host.name, "--yes"]);
+        let (_, end) = out.split_once("\nChanged ").unwrap();
+        assert_eq!(
+            end,
+            format!("{count} entries in {}.\n{trust}{step}", settings.display())
+        );
+        let out = setup.ok(&["disconnect", host.name, "--yes"]);
+        let (_, end) = out.split_once("\nChanged ").unwrap();
+        // Now that the file is there, by its path behind every link.
+        let real = fs::canonicalize(&settings).unwrap();
+        let backup = fs::canonicalize(setup.backup()).unwrap();
+        assert_eq!(
+            end,
+            format!(
+                "{count} entries in {}.\nThe previous content is in {}.\n{step}",
+                real.display(),
+                backup.display()
+            )
+        );
+    });
+}
+
+#[test]
+fn only_who_connects_an_agent_that_nobody_has_tried_is_warned_and_before_the_question() {
+    each(|host| {
+        let title = match host.name {
+            "workbuddy" => Some("WorkBuddy"),
+            "qwenwork" => Some("QwenWork"),
+            _ => None,
+        };
+        let warning = title.map_or(String::new(), |title| {
+            format!(
+                "Nobody has tried Buddy with {title} yet. Its sessions may not show up, or your Buddy may not wave \
+                 when one waits. Please say how it went at https://github.com/JinyangWang27/buddy/issues.\n"
+            )
+        });
+        let setup = Setup::new(host);
+        // Without a terminal, the question fails. All that was said by then comes before it.
+        let about_the_change = |action: &str| {
+            let ran = setup.run(&[action, host.name]);
+            assert!(!ran.ok, "{}", ran.out);
+            let (_, end) = ran
+                .out
+                .split_once("\nAll other settings and hooks stay.\n")
+                .unwrap();
+            end.to_owned()
+        };
+        assert_eq!(about_the_change("connect"), warning);
+        setup.ok(&["connect", host.name, "--yes"]);
+        assert_eq!(about_the_change("disconnect"), "");
+    });
+}
+
+/// `HOSTS` is written by hand. The help of the program names every agent it knows.
+#[test]
+fn these_tests_go_through_every_agent() {
+    let out = Setup::new(&CLAUDE).ok(&["connect", "--help"]);
+    let (_, values) = out.split_once("Possible values:\n").unwrap();
+    let known: Vec<&str> = values
+        .lines()
+        .map_while(|line| line.trim_start().strip_prefix("- "))
+        .map(|line| line.split_once(':').unwrap().0)
+        .collect();
+    assert_eq!(known, HOSTS.map(|host| host.name));
+}
+
 /// Qwen Code has switches among its events. In settings of the others, they are something Buddy does not know.
 #[test]
 fn the_switches_of_qwen_for_all_hooks_stay() {
