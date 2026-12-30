@@ -24,8 +24,9 @@ use tauri_plugin_autostart::ManagerExt;
 use crate::choice::choose;
 use crate::page::tell;
 use crate::settings::change_settings;
-use crate::shared::{Shared, on_main};
 use crate::showing::turn;
+use crate::state::Shared;
+use crate::threads::on_main;
 use crate::{platform, shortcut, supervisor, update};
 
 /// The one icon.

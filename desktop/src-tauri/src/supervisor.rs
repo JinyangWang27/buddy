@@ -27,8 +27,9 @@ use tauri::{AppHandle, Manager};
 use crate::page::publish;
 use crate::remind::{go_to_awaited, remind};
 use crate::settings::reach_level;
-use crate::shared::{Shared, on_main, settings_error};
 use crate::showing::{end_hiding, follow_switch};
+use crate::state::{Shared, settings_error};
+use crate::threads::on_main;
 use crate::{shortcut, tray, update};
 
 /// How long `buddy status --json` may take.

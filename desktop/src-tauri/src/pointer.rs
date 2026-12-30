@@ -13,7 +13,8 @@ use buddy_desktop_core::hit::{self, DRAGGING, FAR};
 use tauri::{AppHandle, Manager};
 
 use crate::settings::{end_pull, pull};
-use crate::shared::{PET, Shared, on_main};
+use crate::state::{PET, Shared};
+use crate::threads::on_main;
 use crate::{desk, page, platform};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.

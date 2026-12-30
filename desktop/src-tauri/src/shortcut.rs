@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::page::{is_visible, publish, tell};
 use crate::settings::change_settings;
-use crate::shared::Shared;
+use crate::state::Shared;
 use crate::{platform, tray};
 
 /// Takes or gives back the key as the settings say, on the main thread. If that fails, the menu and a line beside the

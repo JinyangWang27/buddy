@@ -13,7 +13,8 @@ use tauri::{AppHandle, Manager};
 
 use crate::desk;
 use crate::page::{publish, show_outcome, tell};
-use crate::shared::{Shared, on_main};
+use crate::state::Shared;
+use crate::threads::on_main;
 
 /// A click: opens the most urgent bottle and jumps to its pane. While the pet waits for another size, it only ends that.
 pub fn click(app: &AppHandle) {

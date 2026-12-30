@@ -9,7 +9,8 @@ use tauri::{AppHandle, Manager};
 
 use crate::jump::jump_by_choice;
 use crate::platform;
-use crate::shared::{Shared, on_main};
+use crate::state::Shared;
+use crate::threads::on_main;
 
 /// Goes to the session with this event after a click on a notification. While the app starts, that waits until the
 /// supervisor has looked for the program.

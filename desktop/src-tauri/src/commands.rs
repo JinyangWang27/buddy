@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, WebviewWindow};
 use crate::jump::click;
 use crate::page::publish;
 use crate::settings::end_pull;
-use crate::shared::{PET, Shared};
+use crate::state::{PET, Shared};
 use crate::{desk, platform, tray};
 
 /// The page has (re)loaded: it gets the whole state again, the pictures first.

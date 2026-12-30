@@ -19,7 +19,8 @@ use tauri::{AppHandle, Manager};
 
 use crate::page::tell;
 use crate::remind::go_to;
-use crate::shared::{Shared, on_main};
+use crate::state::Shared;
+use crate::threads::on_main;
 
 const REFUSED: &str = "macOS does not let Buddy show notifications. Allow them in System Settings, under Notifications, or choose Never.";
 

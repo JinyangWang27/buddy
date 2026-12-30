@@ -11,8 +11,8 @@ use tauri::AppHandle;
 use crate::jump::jump_by_choice;
 use crate::page::tell;
 use crate::settings::{begin_resizing, change_settings, change_size};
-use crate::shared::run_buddy;
 use crate::showing::{hide, opened};
+use crate::threads::run_buddy;
 use crate::{platform, supervisor};
 
 /// Does what the user chose in the menu.
