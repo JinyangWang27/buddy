@@ -26,13 +26,8 @@ use gtk::{gdk, glib};
 use tauri::{AppHandle, LogicalPosition, Manager, WindowEvent};
 
 use super::shell;
-use crate::desk;
-use crate::jump::click;
-use crate::page::publish;
-use crate::pointer::hover;
-use crate::settings::{end_pull, pull};
+use crate::platform::{Calls, calls};
 use crate::state::{PET, Shared};
-use crate::tray::{self, with_menu};
 
 /// How far a press may move before it is a drag, as in `main.js`.
 const DRAG: f64 = 4.0;
@@ -47,6 +42,7 @@ thread_local! {
 
 struct Stage {
     app: AppHandle,
+    calls: Calls,
     page: gtk::Window,
     glove: gtk::Window,
     state: RefCell<State>,
@@ -93,6 +89,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     }
     let stage = Rc::new(Stage {
         app: app.clone(),
+        calls: calls(app),
         page,
         glove,
         state: RefCell::default(),
@@ -121,7 +118,8 @@ pub fn settle(app: &AppHandle) -> bool {
         return true;
     };
     let spot = app.state::<Arc<Shared>>().lock().desk.spot.clone();
-    let aim = desk::aim(app, desk::read_screens(&window, spot.as_ref()));
+    let calls = stage.calls;
+    let aim = (calls.aim)(app, (calls.read_screens)(&window, spot.as_ref()));
     let (canvas, has_new_canvas) = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
@@ -142,7 +140,7 @@ pub fn settle(app: &AppHandle) -> bool {
     stage.show(is_wanted);
     stage.shape();
     if aim.has_new_sides || has_new_canvas {
-        publish(app);
+        (calls.publish)(app);
     }
     true
 }
@@ -251,8 +249,8 @@ impl Stage {
             if is_closed {
                 stage.show(false);
             }
-            desk::settle(&stage.app);
-            publish(&stage.app);
+            (stage.calls.settle)(&stage.app);
+            (stage.calls.publish)(&stage.app);
         });
     }
 
@@ -370,7 +368,7 @@ impl Stage {
             std::mem::replace(&mut shared.lock().pointer.hovering, is_over) != is_over
         };
         if has_changed {
-            hover(&self.app, is_over);
+            (self.calls.hover)(&self.app, is_over);
         }
     }
 
@@ -390,8 +388,8 @@ impl Stage {
     fn lost(&self) {
         if self.state.borrow().press.is_some() {
             self.let_go();
-            desk::settle(&self.app);
-            publish(&self.app);
+            (self.calls.settle)(&self.app);
+            (self.calls.publish)(&self.app);
         }
     }
 
@@ -426,7 +424,7 @@ impl Stage {
                     resizing.grab(press.1, 1.0);
                 }
                 drop(inner);
-                return pull(&self.app, at.1);
+                return (self.calls.pull)(&self.app, at.1);
             }
             let begins = !is_held;
             let drag = *inner
@@ -437,7 +435,7 @@ impl Stage {
             (drag.window(cursor), inner.desk.screens.all.clone(), begins)
         };
         if begins {
-            publish(&self.app);
+            (self.calls.publish)(&self.app);
         }
         let stand = (page_at.0 + canvas.foot.0, page_at.1 + canvas.foot.1);
         if let Some(screen) = place::screen_under(stand, canvas.pet, &screens) {
@@ -459,7 +457,7 @@ impl Stage {
                 .is_some_and(|resizing| resizing.is_pulled())
         };
         if is_pulled {
-            return end_pull(&self.app);
+            return (self.calls.end_pull)(&self.app);
         }
         let glove_at = self.state.borrow().glove_at;
         let drag = self
@@ -480,11 +478,11 @@ impl Stage {
                 let stand = (page_at.0 + canvas.foot.0, page_at.1 + canvas.foot.1);
                 self.stand_at(stand, canvas.pet);
             }
-            desk::settle(&self.app);
-            publish(&self.app);
+            (self.calls.settle)(&self.app);
+            (self.calls.publish)(&self.app);
         } else {
             self.shape();
-            click(&self.app);
+            (self.calls.click)(&self.app);
         }
     }
 
@@ -506,30 +504,31 @@ impl Stage {
         if self.state.borrow().press.is_some() {
             return;
         }
-        let (app, page) = (self.app.clone(), self.page.clone());
+        let (app, calls, page) = (self.app.clone(), self.calls, self.page.clone());
         glib::idle_add_local_once(move || {
             let Some(window) = app.get_webview_window(PET) else {
                 return;
             };
-            let menus = app.state::<tray::Menus>();
-            with_menu(&app, || {
-                let watch = glib::timeout_add_local(MENU, move || {
-                    for menu in gtk::Menu::for_attach_widget(&page) {
-                        if let Some(menu) = menu.downcast_ref::<gtk::Menu>()
-                            && !menu.is_visible()
-                        {
-                            menu.cancel();
-                        }
+            let Some(menu) = (calls.begin_menu)(&app) else {
+                return;
+            };
+            let watch = glib::timeout_add_local(MENU, move || {
+                for menu in gtk::Menu::for_attach_widget(&page) {
+                    if let Some(menu) = menu.downcast_ref::<gtk::Menu>()
+                        && !menu.is_visible()
+                    {
+                        menu.cancel();
                     }
-                    glib::ControlFlow::Continue
-                });
-                let _ = window.popup_menu_at(&menus.menu, LogicalPosition::new(at.0, at.1));
-                watch.remove();
-                // The menu took the news that the cursor left. If it did not, its next movement says so.
-                if let Some(stage) = stage() {
-                    stage.hover(false);
                 }
+                glib::ControlFlow::Continue
             });
+            let _ = window.popup_menu_at(&menu, LogicalPosition::new(at.0, at.1));
+            watch.remove();
+            // The menu took the news that the cursor left. If it did not, its next movement says so.
+            if let Some(stage) = stage() {
+                stage.hover(false);
+            }
+            (calls.end_menu)(&app);
         });
     }
 }

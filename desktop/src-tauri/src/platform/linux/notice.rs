@@ -10,7 +10,7 @@ use gtk::glib;
 use gtk::glib::variant::ToVariant;
 use tauri::AppHandle;
 
-use crate::remind::go_to;
+use crate::platform::calls;
 
 /// Its name, and that of its interface.
 const SERVICE: &str = "org.freedesktop.Notifications";
@@ -85,7 +85,7 @@ fn forget(number: u32) -> Option<String> {
 
 /// Goes to the session after a click on a notification of this app. The service may tell of those of other apps too.
 fn listen(bus: &gio::DBusConnection, app: &AppHandle) {
-    let app = app.clone();
+    let (app, go_to) = (app.clone(), calls(app).go_to);
     #[allow(deprecated)]
     bus.signal_subscribe(
         Some(SERVICE),

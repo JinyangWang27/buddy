@@ -17,8 +17,7 @@ use objc2_user_notifications::{
 };
 use tauri::{AppHandle, Manager};
 
-use crate::page::tell;
-use crate::remind::go_to;
+use crate::platform::calls;
 use crate::state::Shared;
 use crate::threads::on_main;
 
@@ -101,7 +100,7 @@ pub fn ask_to_notify(app: &AppHandle, tells: bool) {
     let handle = app.clone();
     may_notify(move |is_allowed| {
         if tells && !is_allowed {
-            on_main(&handle, |app| tell(app, REFUSED));
+            on_main(&handle, |app| (calls(app).tell)(app, REFUSED));
         }
     });
 }
@@ -129,5 +128,5 @@ pub fn notify(_app: &AppHandle, notice: &Notice) {
 fn clicked_notice(app: &AppHandle, id: String) {
     let shared = app.state::<Arc<Shared>>();
     shared.lock().remind.clicked.note(Instant::now());
-    go_to(app, id);
+    (calls(app).go_to)(app, id);
 }

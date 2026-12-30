@@ -7,7 +7,7 @@ use global_hotkey::hotkey::HotKey;
 use global_hotkey::{Error, GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use tauri::AppHandle;
 
-use crate::jump::press_key;
+use crate::platform::calls;
 
 #[derive(Default)]
 struct Keys {
@@ -38,7 +38,7 @@ pub fn take_key(app: &AppHandle, key: Option<&Shortcut>) -> Result<(), String> {
         };
         if keys.manager.is_none() {
             keys.manager = Some(GlobalHotKeyManager::new().map_err(|e| e.to_string())?);
-            let app = app.clone();
+            let (app, press_key) = (app.clone(), calls(app).press_key);
             GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
                 if event.state == HotKeyState::Pressed {
                     press_key(&app);
