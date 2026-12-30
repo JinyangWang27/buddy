@@ -12,11 +12,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::pane::Pane;
 #[cfg(target_os = "macos")]
-use crate::tab;
-use crate::terminal::Pane;
+use super::tab;
 #[cfg(target_os = "macos")]
-use crate::terminal::{
+use super::{
     command::output,
     processes::{processes, way_up},
 };

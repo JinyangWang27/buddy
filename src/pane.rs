@@ -9,13 +9,12 @@ use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use crate::base::program::find_among;
-use crate::cmux;
-use crate::rex;
-#[cfg(target_os = "macos")]
-use crate::tab;
 use crate::terminal::Pane;
 use crate::terminal::command::{PATIENCE, run};
 use crate::terminal::pane::NOT_TEXT;
+#[cfg(target_os = "macos")]
+use crate::terminal::tab;
+use crate::terminal::{cmux, rex};
 
 /// Where package managers put `tmux`, for a process whose `PATH` lacks them, such as an app that was started from
 /// the Finder or the Dock. Homebrew on Apple silicon and on Intel, MacPorts, then the usual places elsewhere.
@@ -37,7 +36,7 @@ impl Pane {
             Err(env::VarError::NotUnicode(_)) => Some(NOT_TEXT.into()),
         });
         #[cfg(target_os = "linux")]
-        let known = known.or_else(crate::ghostty::own);
+        let known = known.or_else(crate::terminal::ghostty::own);
         known
     }
 
@@ -55,12 +54,14 @@ impl Pane {
             }
             #[cfg(target_os = "linux")]
             Self::Ghostty { surface, shell } => {
-                crate::ghostty::focus(surface, *shell, cancelled)?;
+                crate::terminal::ghostty::focus(surface, *shell, cancelled)?;
             }
             #[cfg(not(target_os = "linux"))]
             Self::Ghostty { .. } => return None,
             #[cfg(windows)]
-            Self::Console { process, born } => crate::console::focus(*process, *born, cancelled)?,
+            Self::Console { process, born } => {
+                crate::terminal::console::focus(*process, *born, cancelled)?
+            }
             #[cfg(not(windows))]
             Self::Console { .. } => return None,
             #[cfg(target_os = "macos")]

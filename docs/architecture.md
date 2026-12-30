@@ -52,17 +52,17 @@ flowchart LR
 | infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `config_file`, `pets` and `skills::recipes`. |
 | infrastructure | `terminal::pane` | What a pane is, as it is recorded: recognize one from a set of variables, and check the shape of each field. |
 | infrastructure | `terminal::command` | Run a command of a terminal or of the system with a deadline, and read what it prints. |
-| infrastructure | `terminal::processes` | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `app` and `tab`. |
+| infrastructure | `terminal::processes` | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `terminal::app` and `terminal::tab`. |
 | infrastructure | `pane` | Find the pane of this process, and run the terminal's commands to focus one. |
-| infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
-| infrastructure | `app` | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `tab` for the tab in Terminal and iTerm2. |
-| infrastructure | `tab` | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |
+| infrastructure | `terminal::raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
+| infrastructure | `terminal::app` | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `terminal::tab` for the tab in Terminal and iTerm2. |
+| infrastructure | `terminal::tab` | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |
 | infrastructure | `agent` | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
-| infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump. |
-| infrastructure | `cmux` | The same for cmux. |
-| infrastructure | `ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
-| infrastructure | `console` | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
-| infrastructure | `base::program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `rex`, `cmux`, `ghostty`, `skills::recipes` and `pane`, which looks for `tmux`. |
+| infrastructure | `terminal::rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump. |
+| infrastructure | `terminal::cmux` | The same for cmux. |
+| infrastructure | `terminal::ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
+| infrastructure | `terminal::console` | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
+| infrastructure | `base::program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `terminal::rex`, `terminal::cmux`, `terminal::ghostty`, `skills::recipes` and `pane`, which looks for `tmux`. |
 | infrastructure | `base::background` | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `watch`, `open`, `frames`, `skills::run` and `base::child`. |
 | infrastructure | `base::time` | The clock, in milliseconds since the Unix epoch, and how long a minute and a day are. |
 | infrastructure | `base::stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |

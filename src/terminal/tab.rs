@@ -5,8 +5,8 @@
 
 use std::process::Command;
 
-use crate::terminal::Pane;
-use crate::terminal::processes::{process, processes, way_up};
+use super::pane::Pane;
+use super::processes::{process, processes, way_up};
 
 pub const TERMINAL: &str = "com.apple.Terminal";
 pub const ITERM2: &str = "com.googlecode.iterm2";

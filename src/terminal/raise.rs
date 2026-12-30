@@ -12,8 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::tab;
-use crate::terminal::Pane;
+use super::pane::Pane;
+use super::tab;
 
 /// The bundle ID of the app that shows a pane. tmux runs inside another terminal, which Buddy does not know, so it
 /// has none.
@@ -64,7 +64,7 @@ const SETTLING: Duration = Duration::from_secs(1);
 pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
     use std::process::Command;
 
-    use crate::terminal::command::{PATIENCE, run};
+    use super::command::{PATIENCE, run};
 
     let Some(app) = app(pane) else {
         return false;
@@ -103,7 +103,7 @@ pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
 #[cfg(windows)]
 pub fn raise(pane: &Pane, cancelled: &AtomicBool) -> bool {
     match pane {
-        Pane::Console { process, born } => crate::console::raise(*process, *born, cancelled),
+        Pane::Console { process, born } => super::console::raise(*process, *born, cancelled),
         _ => false,
     }
 }

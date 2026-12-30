@@ -51,8 +51,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PWSTR};
 
-use crate::terminal::Pane;
-use crate::terminal::command::{PATIENCE, run};
+use super::command::{PATIENCE, run};
+use super::pane::Pane;
 
 /// The hidden command that looks at the console of another process.
 pub const FIND: &str = "find-console";
@@ -575,7 +575,7 @@ mod tests {
     fn a_title_of_any_length_is_put_back() {
         const APART: &str = "BUDDY_TEST_APART";
         if env::var_os(APART).is_none() {
-            let name = "console::tests::a_title_of_any_length_is_put_back";
+            let name = "terminal::console::tests::a_title_of_any_length_is_put_back";
             let output = Command::new(env::current_exe().unwrap())
                 .args([name, "--exact", "--nocapture"])
                 .env(APART, "1")
