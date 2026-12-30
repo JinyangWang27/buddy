@@ -526,7 +526,7 @@ The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manu
 3. It listens to `.socket2.sock` of Hyprland, and asks Ghostty to show the surface, through the action behind a click on its notifications.
 4. It waits for `urgent>>ADDRESS` with the address of a window of that process: two seconds at most, or 0.7 if Ghostty has the focus, and less once one was named. If none comes, it makes sure with `Describe` that Ghostty is not stuck.
 5. If a window was named, it goes back to step 3. One that is named twice in a row and does not have the focus is given it, in Lua or in the older language of Hyprland.
-6. If no window was named and one of Ghostty has the focus, that is the right one, since only a window with the focus does not ask for attention. Its workspace is shown if it is not. Otherwise the jump failed, also after seven rounds.
+6. If no window was named and one of Ghostty has the focus, that is the right one, since only a window with the focus does not ask for attention. Its workspace is shown if it is not. If it did not have the focus yet when the round began, that is not certain, and Buddy goes back to step 3 as if none had been named before. Otherwise the jump failed, also after seven rounds.
 
 ```sh
 busctl --user --timeout=2 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s NAME
