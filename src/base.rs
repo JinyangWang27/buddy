@@ -1,5 +1,5 @@
-//! What any program needs: files, the terminal, text, names, the time, and other processes. Nothing here knows what
-//! Buddy is, and nothing here uses another module of the crate.
+//! What any program needs: files, the terminal, text, names, the time, and other processes. Nothing here holds a rule
+//! of Buddy, and nothing here uses another module of the crate.
 
 pub mod background;
 pub mod child;
