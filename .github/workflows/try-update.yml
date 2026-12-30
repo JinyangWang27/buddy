@@ -1,0 +1,35 @@
+name: Try the update
+on:
+  push:
+    branches: [try/update-mac]
+permissions:
+  contents: read
+concurrency:
+  group: try-update
+  cancel-in-progress: true
+jobs:
+  update:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - run: cargo build --locked
+      - run: (cd desktop && cargo test -p buddy-desktop-core --locked update)
+      - working-directory: desktop/src-tauri
+        run: npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
+      - timeout-minutes: 8
+        env:
+          BUDDY_PICTURES: ${{ github.workspace }}/pictures
+        run: mkdir pictures && bash desktop/tests/update.sh desktop/target/debug/bundle/macos/Buddy.app target/debug/buddy
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures
+          path: pictures/*
+          if-no-files-found: ignore
+          retention-days: 1
