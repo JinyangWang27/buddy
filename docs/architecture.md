@@ -79,10 +79,11 @@ flowchart LR
 | infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
 | application | `skills::recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
 | application | `skills::run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
-| application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. |
+| application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. Also the words in which commands say what is drawn. |
 | application | `look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
 | application | `pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
-| application | `hatch` | The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy status`, the last as text or as one JSON object. What can change about a hatched Buddy implements the trait `Change`. |
+| application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |
+| application | `status` | The command `buddy status`, as text or as [one JSON object](domain-model.md#the-buddy). It takes from `hatch` what both say about a Buddy. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
 | application | `entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. No files and no terminal. |
