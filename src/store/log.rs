@@ -9,10 +9,10 @@ use std::slice;
 use std::thread;
 use std::time::Duration;
 
-use crate::events::Event;
-use crate::files::{
+use crate::base::files::{
     Access, close_to_others, create_private, for_user_only, read_if_any, replace_file,
 };
+use crate::events::Event;
 
 use super::Store;
 

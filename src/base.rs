@@ -1,0 +1,9 @@
+//! What any program needs: files, the terminal, names, and other processes. Nothing here knows what Buddy is, and
+//! nothing here uses another module of the crate.
+
+pub mod background;
+pub mod child;
+pub mod files;
+pub mod names;
+pub mod program;
+pub mod stdio;

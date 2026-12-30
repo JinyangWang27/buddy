@@ -63,9 +63,7 @@ const BETWEEN_ROOT: (&str, &str) = ("status", "hatch");
 /// The modules that still have to move into a group.
 const TO_MOVE: &[&str] = &[
     "app",
-    "background",
     "beach",
-    "child",
     "choice",
     "clock",
     "cmux",
@@ -75,7 +73,6 @@ const TO_MOVE: &[&str] = &[
     "daylight",
     "desktop",
     "entries",
-    "files",
     "frames",
     "ghostty",
     "git",
@@ -89,13 +86,11 @@ const TO_MOVE: &[&str] = &[
     "line",
     "line_fields",
     "look",
-    "names",
     "nap",
     "open",
     "pane",
     "pet",
     "pets",
-    "program",
     "progression",
     "raise",
     "recipe",
@@ -105,7 +100,6 @@ const TO_MOVE: &[&str] = &[
     "run",
     "species",
     "sprite",
-    "stdio",
     "tab",
     "test_failures",
     "transport",
@@ -118,18 +112,13 @@ const TO_MOVE: &[&str] = &[
 const EXCEPTIONS: &[(&str, &str)] = &[
     // `events`: phase 2 ends it.
     ("events", "line_fields"),
-    // `store`: phase 2 ends `files` and `names`, phase 3 `pane`, and phase 7 at the latest `clock` and `journal`.
+    // `store`: phase 3 ends `pane`, and phase 7 at the latest `clock` and `journal`.
     ("store", "clock"),
-    ("store", "files"),
     ("store", "journal"),
-    ("store", "names"),
     ("store", "pane"),
-    // `sync`: phase 2 ends `background`, `names` and `stdio`, and phase 5 the others.
-    ("sync", "background"),
+    // `sync`: phase 5 ends them.
     ("sync", "git"),
     ("sync", "github"),
-    ("sync", "names"),
-    ("sync", "stdio"),
     ("sync", "transport"),
     ("sync", "witness"),
     // `agent`: phase 3 ends `pane`, and phase 6 `entries`.

@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::base::names::{has_id, is_id};
+use crate::base::program::find_among;
 use crate::cmux::Cmux;
-use crate::names::is_id;
-use crate::program::find_among;
 use crate::rex::Rex;
 use crate::tab;
 
@@ -300,11 +300,6 @@ impl Pane {
 /// The `tmux` on the `PATH`, else the first one at a place where package managers put it.
 fn tmux() -> PathBuf {
     find_among("tmux", TMUX_PLACES.map(Into::into))
-}
-
-/// Whether a text is such a prefix and a UUID.
-pub fn has_id(text: &str, prefix: &str) -> bool {
-    text.strip_prefix(prefix).is_some_and(is_id)
 }
 
 /// Returns what a successful command printed. Nothing it prints reaches this terminal.

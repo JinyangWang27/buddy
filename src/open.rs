@@ -8,9 +8,9 @@ use std::process;
 use serde::Serialize;
 
 use crate::agent::Agent;
-use crate::background::cancelled_by_signals;
+use crate::base::background::cancelled_by_signals;
+use crate::base::names::is_id;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
-use crate::names::is_id;
 use crate::pane::Pane;
 use crate::progression::earned_by_opening;
 use crate::raise;

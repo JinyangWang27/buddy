@@ -5,7 +5,7 @@
 
 use std::io;
 
-use crate::stdio::say;
+use crate::base::stdio::say;
 use crate::store::Store;
 
 pub fn on(store: &Store) -> io::Result<()> {

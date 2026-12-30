@@ -7,13 +7,13 @@ use std::ops::Not;
 use clap::ValueEnum;
 use serde::Serialize;
 
+use crate::base::stdio::{self, say};
 use crate::choice::{Choice, DeviceLook, choose};
 use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
 use crate::identity::Buddy;
 use crate::pet::is_id;
 use crate::progression::Progress;
 use crate::species::Species;
-use crate::stdio::{self, say};
 use crate::store::{self, Gap, Reader, Store};
 use crate::sync::{self, HeldBack, Kind as Held};
 use crate::usage;

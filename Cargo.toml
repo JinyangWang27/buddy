@@ -2,7 +2,7 @@
 name = "buddy-cli"
 version = "0.6.0"
 edition = "2024"
-# The oldest that was tried, on macOS. Windows needs 1.101, for one call in `src/background.rs`.
+# The oldest that was tried, on macOS. Windows needs 1.101, for one call in `src/base/background.rs`.
 rust-version = "1.97"
 description = "A terminal pet that shows which of your sessions of Claude Code, Codex and other agents is waiting for you"
 license = "MIT"

@@ -2,9 +2,9 @@
 
 use std::io;
 
+use crate::base::stdio::say;
 use crate::git;
 use crate::github::{self, Access, Content, Repository};
-use crate::stdio::say;
 use crate::store::Store;
 
 use super::{Consent, Setup, run, use_git};

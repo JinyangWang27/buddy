@@ -6,7 +6,7 @@
 use std::process::Command;
 
 use crate::app::way_up;
-use crate::names::is_id;
+use crate::base::names::is_id;
 use crate::pane::Pane;
 
 pub const TERMINAL: &str = "com.apple.Terminal";

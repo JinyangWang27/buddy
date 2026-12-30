@@ -5,9 +5,9 @@ use std::io;
 
 use clap::Args;
 
+use crate::base::stdio::say;
 use crate::choice::{DeviceLook, load};
 use crate::species::Species;
-use crate::stdio::say;
 use crate::store::{self, Store};
 
 /// At most one of these.

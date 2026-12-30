@@ -1,9 +1,8 @@
 mod agent;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod app;
-mod background;
+mod base;
 mod beach;
-mod child;
 mod choice;
 mod clock;
 mod cmux;
@@ -15,7 +14,6 @@ mod daylight;
 mod desktop;
 mod entries;
 mod events;
-mod files;
 mod frames;
 #[cfg(target_os = "linux")]
 mod ghostty;
@@ -32,13 +30,11 @@ mod level;
 mod line;
 mod line_fields;
 mod look;
-mod names;
 mod nap;
 mod open;
 mod pane;
 mod pet;
 mod pets;
-mod program;
 mod progression;
 mod raise;
 mod recipe;
@@ -48,7 +44,6 @@ mod rex;
 mod run;
 mod species;
 mod sprite;
-mod stdio;
 mod store;
 mod sync;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -64,6 +59,7 @@ use std::process;
 
 use clap::{Args, Parser, Subcommand};
 
+use base::{names, stdio};
 use species::Species;
 use store::Store;
 
@@ -394,7 +390,7 @@ fn run(skill: &run::Skill, json: bool) {
 
 fn main() {
     #[cfg(unix)]
-    child::exec_if_apart();
+    base::child::exec_if_apart();
     match Cli::parse().command {
         Command::Watch { wish, blocks } => {
             let result = watch::run(wish.species, wish.pet.as_deref(), blocks);

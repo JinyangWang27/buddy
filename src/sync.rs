@@ -21,10 +21,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::background::cancelled_by_signals;
+use crate::base::background::cancelled_by_signals;
+use crate::base::names::is_canonical_id;
+use crate::base::stdio::say;
 use crate::git::{self, Git};
-use crate::names::is_canonical_id;
-use crate::stdio::say;
 use crate::store::{self, Store};
 use crate::transport::{LARGEST_LOG, Refusal, Transport};
 use crate::witness::{self, Finding};

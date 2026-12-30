@@ -7,8 +7,8 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+use crate::base::program::find;
 use crate::pane::{self, PATIENCE, Pane};
-use crate::program::find;
 
 /// Where the app keeps its command. Only its own terminals have that directory on their `PATH`.
 const BUNDLED: &str = "/Applications/cmux.app/Contents/Resources/bin/cmux";

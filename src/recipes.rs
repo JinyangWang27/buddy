@@ -5,14 +5,14 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use crate::base::files::read_plain_if_any;
+use crate::base::program::{can_run, on_path};
+use crate::base::stdio;
 use crate::events::clean;
-use crate::files::read_plain_if_any;
-use crate::program::{can_run, on_path};
 use crate::recipe::{
     self, Approval, Approvals, Found, LONGEST, Recipe, Reducer, quoted, shortened,
 };
 use crate::repository::Repository;
-use crate::stdio;
 use crate::store::Store;
 
 /// Where the definitions are, from the root of the work tree.

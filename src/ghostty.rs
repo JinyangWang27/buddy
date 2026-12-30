@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::base::program::find;
 use crate::pane::{PATIENCE, Pane, run};
-use crate::program::find;
 
 const SURFACE: &str = "GHOSTTY_SURFACE_ID";
 /// The name of Ghostty's process.

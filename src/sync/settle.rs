@@ -8,8 +8,8 @@ use std::io::{self, ErrorKind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::background::{cancelled_by_signals, end_by_signals_while};
-use crate::stdio::say;
+use crate::base::background::{cancelled_by_signals, end_by_signals_while};
+use crate::base::stdio::say;
 use crate::store::Store;
 use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 use crate::witness::Rewrite;
