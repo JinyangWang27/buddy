@@ -11,8 +11,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::agent::Found;
-use crate::pane::{Pane, WORKSPACE};
+use crate::pane::Pane;
 use crate::store::KnownPane;
 
 /// How long the list of processes may take.
@@ -48,7 +47,7 @@ impl Processes {
 
     /// The pane of the one Codex process with a terminal in this directory. `None` if there are several,
     /// or if anything about them is in doubt.
-    fn search(&self, folder: &Path) -> Option<Found> {
+    fn search(&self, folder: &Path) -> Option<KnownPane> {
         let candidates = candidates(&self.table, system::user()?);
         if candidates.is_empty() || candidates.len() > MOST {
             return None;
@@ -62,9 +61,7 @@ impl Processes {
             let (_, value) = variables.iter().find(|(name, _)| *name == wanted)?;
             Some(value.clone())
         };
-        let known = KnownPane::inferred(Pane::from_vars(value)?);
-        let workspace = value(WORKSPACE);
-        Some(Found { known, workspace })
+        Pane::from_vars(value).map(KnownPane::inferred)
     }
 }
 
@@ -75,7 +72,7 @@ impl Processes {
 /// Returns within `PATIENCE`. Reading a directory on a dead network drive can take forever, and nothing
 /// can stop that. So this runs on a thread of its own, which only reads. If it is stuck, it is left behind
 /// and ends with this process.
-pub fn find(own: Option<Found>, folder: Option<&Path>) -> Option<Found> {
+pub fn find(own: Option<KnownPane>, folder: Option<&Path>) -> Option<KnownPane> {
     let deadline = Instant::now() + PATIENCE;
     let folder = folder.map(Path::to_path_buf);
     // The search gives up a little earlier, to stop a program that still runs.

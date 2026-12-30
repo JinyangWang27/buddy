@@ -4,18 +4,15 @@
 #![cfg(target_os = "macos")]
 
 mod executable;
-mod rex_home;
 
 use std::fs;
 use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use executable::write_script;
-use rex_home::move_rex_home;
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
@@ -370,12 +367,9 @@ fn a_folder_that_cannot_be_resolved_gives_no_pane() {
 }
 
 #[test]
-fn a_session_that_ends_during_the_search_gets_no_pane_and_no_strip() {
+fn a_session_that_ends_during_the_search_gets_no_pane() {
     let mut device = Device::new();
     device.codex(1, "here");
-    device.script("rex", "echo \"$*\" >> calls; exit 1");
-    let on = device.buddy().args(["strip", "on"]).output().unwrap();
-    assert!(on.status.success());
     let end = json!({"session_id": SESSION, "cwd": "/", "hook_event_name": "SessionEnd"});
     let buddy = env!("CARGO_BIN_EXE_buddy");
     let script = format!("echo '{end}' | '{buddy}' hook codex; exec /bin/cat folders");
@@ -384,66 +378,30 @@ fn a_session_that_ends_during_the_search_gets_no_pane_and_no_strip() {
     assert_eq!(device.events(), 2);
     let panes = fs::read_to_string(device.path("home/panes.json")).unwrap();
     assert_eq!(panes, "[]");
-    // A strip would ask Rex within a moment.
-    thread::sleep(Duration::from_millis(300));
-    assert!(!device.path("calls").exists());
 }
 
 /// The server was started in Rex or in another surface of cmux.
 #[test]
-fn a_strip_in_cmux_opens_in_the_workspace_of_the_process_that_was_found() {
+fn in_cmux_the_surface_is_that_of_the_process_that_was_found() {
     let id = |number: u32| format!("00000000-0000-4000-8000-{number:012}");
-    let (surface, workspace, other) = (id(1), id(2), id(9));
+    let (surface, other, block) = (id(1), id(9), block(9));
     let mut device = Device::new();
-    device.script(
-        "cmux",
-        r#"echo "$* $CMUX_WORKSPACE_ID $TERM_PROGRAM [$REX_BLOCK$REX_SERVER$CMUX_SOCKET_CAPABILITY]" >> calls; exit 1"#,
+    device.codex(1, "here").environment = format!(
+        "TERM_PROGRAM=ghostty CMUX_SURFACE_ID={surface} CMUX_SOCKET_PATH=/tmp/a b.sock CMUX_SOCKET_CAPABILITY={SECRET}"
     );
-    let on = device.buddy().args(["strip", "on"]).output().unwrap();
-    assert!(on.status.success());
-    let block = block(9);
     let of_server = [
         ("TERM_PROGRAM", "rex"),
         ("REX_BLOCK", block.as_str()),
         ("REX_SERVER", SERVER),
         ("CMUX_SURFACE_ID", other.as_str()),
         ("CMUX_SOCKET_PATH", "/tmp/other.sock"),
-        ("CMUX_WORKSPACE_ID", other.as_str()),
     ];
-    let environment = format!(
-        "TERM_PROGRAM=ghostty CMUX_SURFACE_ID={surface} CMUX_SOCKET_PATH=/tmp/a b.sock CMUX_SOCKET_CAPABILITY={SECRET}"
-    );
+    device.hook("codex", "Stop", &of_server);
     let panes = json!([{
         "host": "codex", "session": SESSION,
         "terminal": "cmux", "surface": surface, "socket": "/tmp/a b.sock", "inferred": true,
     }]);
-
-    // Without a proper workspace, the pane is good for a jump only.
-    for unknown in ["", " CMUX_WORKSPACE_ID=workspace:1"] {
-        device.processes.clear();
-        device.codex(1, "here").environment = format!("{environment}{unknown}");
-        device.hook("codex", "Stop", &of_server);
-        assert_eq!(device.panes(), panes);
-    }
-    thread::sleep(Duration::from_millis(300));
-    assert!(!device.path("calls").exists());
-
-    device.processes[0].environment = format!("{environment} CMUX_WORKSPACE_ID={workspace}");
-    device.hook("codex", "Stop", &of_server);
     assert_eq!(device.panes(), panes);
-    let start = Instant::now();
-    let calls = loop {
-        let calls = fs::read_to_string(device.path("calls")).unwrap_or_default();
-        if calls.ends_with('\n') {
-            break calls;
-        }
-        assert!(start.elapsed() < Duration::from_secs(10), "no strip");
-        thread::sleep(Duration::from_millis(20));
-    };
-    let expected = format!(
-        "--socket /tmp/a b.sock --json --id-format uuids list-panes --workspace {workspace} {workspace} ghostty []\n"
-    );
-    assert_eq!(calls, expected);
 }
 
 /// A script that runs another hook of the session, once, with these variables. That one is in the process
@@ -545,43 +503,4 @@ fn a_jump_to_such_a_pane_says_that_it_was_inferred() {
     let answer = open();
     assert_eq!(answer["jump"], "done", "{answer}");
     assert!(answer.get("inferred").is_none(), "{answer}");
-}
-
-#[test]
-fn the_strip_opens_beside_the_pane_that_was_found() {
-    strip_opens_beside_the_pane(|_| {});
-}
-
-/// The server of Codex has no `rex` on its `PATH`.
-#[test]
-fn the_strip_opens_too_if_rex_is_only_below_the_home_directory() {
-    strip_opens_beside_the_pane(|device| {
-        move_rex_home(&device.path("bin/rex"), &device.path("person"));
-    });
-}
-
-fn strip_opens_beside_the_pane(prepare: impl FnOnce(&Device)) {
-    let mut device = Device::new();
-    device.codex(1, "here");
-    device.script("rex", "echo \"$*\" >> calls; exit 1");
-    prepare(&device);
-    let on = device.buddy().args(["strip", "on"]).output().unwrap();
-    assert!(on.status.success());
-    let of_server = block(9);
-    let variables = [
-        ("REX_BLOCK", of_server.as_str()),
-        ("REX_SERVER", "unix:///tmp/other.sock"),
-    ];
-    device.hook("codex", "Stop", &variables);
-    let start = Instant::now();
-    let calls = loop {
-        let calls = fs::read_to_string(device.path("calls")).unwrap_or_default();
-        if calls.ends_with('\n') {
-            break calls;
-        }
-        assert!(start.elapsed() < Duration::from_secs(10), "no strip");
-        thread::sleep(Duration::from_millis(20));
-    };
-    assert!(calls.contains(&block(1)) && calls.contains(SERVER));
-    assert!(!calls.contains(&of_server) && !calls.contains("other"));
 }

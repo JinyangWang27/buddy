@@ -241,6 +241,39 @@ fn look(from: Option<&str>) -> Option<(Store, Reader, State)> {
     Some((store, reader, state))
 }
 
+/// Jumps to a pane, and with `raise` also brings its app to the front with `bring`. Whether the app came, if asked.
+fn go(
+    pane: &Pane,
+    raise: bool,
+    focus: impl FnOnce() -> Option<()>,
+    bring: impl FnOnce() -> bool,
+) -> (Jump, Option<bool>) {
+    let jump = || match focus() {
+        Some(()) => Jump::Done,
+        None => Jump::Failed,
+    };
+    if !raise {
+        return (jump(), None);
+    }
+    // Rex goes back to the tab it showed last when it comes to the front, so the jump has to come after that.
+    if matches!(pane, Pane::Rex { .. }) {
+        let raised = bring();
+        return (jump(), Some(raised));
+    }
+    let jump = jump();
+    // Also after a failed jump. A cmux that refused a program from outside its terminals, or whose surface is gone, did
+    // nothing and shows what it showed before. Only `jump` tells whether the pane is there.
+    let raised = match pane {
+        // The jump itself ends with the window in front, or fails.
+        Pane::Ghostty { .. } => matches!(jump, Jump::Done),
+        // So does this one. To iTerm2, `raise` would look like a click on its icon in the Dock, which hides a hotkey
+        // window that the jump has just shown.
+        Pane::AppleTerminal { .. } | Pane::Iterm2 { .. } if matches!(jump, Jump::Done) => true,
+        _ => bring(),
+    };
+    (jump, Some(raised))
+}
+
 fn answer(
     from: Option<&str>,
     after: Option<&str>,
@@ -288,18 +321,8 @@ fn answer(
             (Jump::Unknown, None, raised, Some(name.clone()))
         }
         Place::Pane { pane, .. } => {
-            let jump = match pane.focus(&cancelled) {
-                Some(()) => Jump::Done,
-                None => Jump::Failed,
-            };
-            // Also after a failed jump. Rex may still have moved the focus within the session, and the app then
-            // shows it or its neighbour. A cmux that refused a program from outside its terminals, or whose surface
-            // is gone, did nothing and shows what it showed before. Only `jump` tells whether the pane is there.
-            let raised = raise.then(|| match pane {
-                // The jump itself ends with the window in front, or fails.
-                Pane::Ghostty { .. } => matches!(jump, Jump::Done),
-                _ => raise::raise(pane, &cancelled),
-            });
+            let bring = || raise::raise(pane, &cancelled);
+            let (jump, raised) = go(pane, raise, || pane.focus(&cancelled), bring);
             (jump, Some(pane.terminal()), raised, None)
         }
     };
@@ -323,4 +346,42 @@ fn answer(
     } else {
         Answer::Waiting(shown)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    #[test]
+    fn rex_comes_to_the_front_before_the_jump_and_cmux_after_it() {
+        let rex = Pane::Rex {
+            block: "block:00000000-0000-7000-8000-000000000001".into(),
+            server: None,
+        };
+        let cmux = Pane::Cmux {
+            surface: "00000000-0000-4000-8000-000000000001".into(),
+            socket: None,
+        };
+        for (pane, order) in [(&rex, ["raise", "jump"]), (&cmux, ["jump", "raise"])] {
+            for works in [true, false] {
+                let ran = RefCell::new(Vec::new());
+                let focus = || {
+                    ran.borrow_mut().push("jump");
+                    works.then_some(())
+                };
+                let bring = || {
+                    ran.borrow_mut().push("raise");
+                    true
+                };
+                let (jump, raised) = go(pane, true, focus, bring);
+                assert_eq!(matches!(jump, Jump::Done), works);
+                assert_eq!(raised, Some(true));
+                assert_eq!(ran.into_inner(), order);
+            }
+            let (_, raised) = go(pane, false, || Some(()), || panic!("nobody asked for it"));
+            assert_eq!(raised, None);
+        }
+    }
 }

@@ -1,4 +1,5 @@
-//! The app on a Mac that a session runs in, for a terminal whose panes Buddy cannot find.
+//! The app on a Mac that a session runs in, for a terminal whose panes no variable names. In Terminal and iTerm2, also the
+//! tab.
 //!
 //! It is the first app on the way up from the hook through its parents. The variable `__CFBundleIdentifier` would name
 //! an app without a look at the processes, but not always the right one: a terminal that was started from a shell in
@@ -6,12 +7,15 @@
 
 #[cfg(target_os = "macos")]
 use std::{
+    env,
     process::Command,
     sync::atomic::AtomicBool,
     time::{Duration, Instant},
 };
 
 use crate::pane::Pane;
+#[cfg(target_os = "macos")]
+use crate::tab;
 
 /// How long the look at the processes and the apps may take together. On virtual Macs it took 0.1 to 0.4
 /// seconds. The agent waits for its hook, and without an answer the session has no app until its next event.
@@ -32,21 +36,26 @@ pub fn own() -> Option<Pane> {
         let output = crate::pane::run(command, deadline, &AtomicBool::new(false))?;
         Some(String::from_utf8_lossy(&output).into_owned())
     };
-    let mut ps = Command::new("ps");
-    ps.args(["-A", "-o", "pid=", "-o", "ppid="]);
+    let mut ps = tab::processes();
+    ps.arg("-A");
     let table = run(ps)?;
-    first_app(way_up(&table, parent), |pid| {
+    let way = way_up(&table, parent);
+    let (at, app) = first_app(&way, |pid| {
         // It could take several questions at once, but then repeats an app for each process that is none.
         let mut ask = Command::new("/usr/bin/lsappinfo");
         ask.args(["info", "-only", "bundleid,name,applicationtype"]);
         ask.arg(format!("#{pid}"));
         run(ask)
-    })
-    .filter(Pane::is_valid)
+    })?;
+    let Pane::App { id, .. } = &app else {
+        return None;
+    };
+    let tab = tab::of(id, &way[..=at], &table, |name| env::var(name).ok());
+    tab.or(Some(app)).filter(Pane::is_valid)
 }
 
-/// This process and all above it, the nearest first, from lines of a process ID and that of its parent.
-fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
+/// This process and all above it, the nearest first, from lines that begin with a process ID and that of its parent.
+pub fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
     let parent_of = |wanted: i32| {
         table.lines().find_map(|line| {
             let mut fields = line.split_whitespace().map(str::parse);
@@ -63,35 +72,61 @@ fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
     way
 }
 
+/// What `lsappinfo` says about a process. Nothing at all if that is no app.
+struct App<'a> {
+    id: Option<&'a str>,
+    name: Option<&'a str>,
+    kind: Option<&'a str>,
+}
+
+impl<'a> App<'a> {
+    /// Up to macOS 26, the answer has a line for each value that was asked for, such as `"LSDisplayName"="Wave"`. On
+    /// macOS 27, it has the layout for people: a line with the name and the ASN, one with `bundleID="…"`, and `type="…"`
+    /// among others in a line. In both, `[ NULL ]` stands for a value that is missing.
+    fn read(answer: &'a str) -> Self {
+        let lines = || answer.lines().map(str::trim);
+        let own = |key: &str| {
+            let value = lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('"'))?;
+            value.strip_suffix('"')
+        };
+        // The name comes from the app and may hold anything, so nothing else is looked for in its line.
+        let title = |line: &'a str| line.strip_prefix('"')?.rsplit_once("\" ASN:");
+        let others = || lines().filter(|line| title(line).is_none());
+        let kind = || {
+            let value = others().find_map(|line| Some(line.split_once(" type=\"")?.1))?;
+            Some(value.split_once('"')?.0)
+        };
+        Self {
+            id: own("\"CFBundleIdentifier\"=").or_else(|| own("bundleID=")),
+            name: own("\"LSDisplayName\"=").or_else(|| Some(lines().find_map(title)?.0)),
+            kind: own("\"ApplicationType\"=").or_else(kind),
+        }
+    }
+}
+
 /// The first app on the way that has a place in the Dock. `None` also if an answer is missing, if that app has no ID, or
 /// if another one comes before it that may be the terminal itself, hidden from the Dock. One further up would only be
-/// where that was started from.
-fn first_app(way: Vec<i32>, mut ask: impl FnMut(i32) -> Option<String>) -> Option<Pane> {
+/// where that was started from. With it comes where on the way it is.
+fn first_app(way: &[i32], mut ask: impl FnMut(i32) -> Option<String>) -> Option<(usize, Pane)> {
     let mut hidden = Vec::new();
-    for pid in way {
-        let answer = ask(pid)?;
-        // One line for each, such as `"LSDisplayName"="Wave"`, or `[ NULL ]` for a value that is missing. Nothing at all
-        // about a process that is no app.
-        let value = |key: &str| {
-            let mut lines = answer.lines().map(str::trim);
-            let value = lines.find_map(|line| line.strip_prefix(key)?.strip_prefix("=\""))?;
-            value.strip_suffix('"').map(String::from)
-        };
-        let id = value("\"CFBundleIdentifier\"");
-        match value("\"ApplicationType\"").as_deref() {
+    for (at, pid) in way.iter().enumerate() {
+        let answer = ask(*pid)?;
+        let App { id, name, kind } = App::read(&answer);
+        match kind {
             // A helper of an app has the ID of that app and more, such as `com.microsoft.VSCode.helper`.
             Some("Foreground") => {
                 let id = id?;
                 let helps = |other: &String| {
-                    let rest = other.strip_prefix(&id);
+                    let rest = other.strip_prefix(id);
                     rest.is_some_and(|rest| rest.starts_with('.'))
                 };
-                return hidden.iter().all(helps).then_some(Pane::App {
-                    name: value("\"LSDisplayName\"")?,
-                    id,
-                });
+                if !hidden.iter().all(helps) {
+                    return None;
+                }
+                let (id, name) = (id.into(), name?.into());
+                return Some((at, Pane::App { id, name }));
             }
-            Some("UIElement") => hidden.push(id?),
+            Some("UIElement") => hidden.push(id?.to_string()),
             // `BackgroundOnly`, which never has a window, or no app at all.
             _ => {}
         }
@@ -104,6 +139,8 @@ mod tests {
     use super::*;
 
     const APP: &str = "\"CFBundleIdentifier\"=\"dev.commandline.waveterm\"\n\"LSDisplayName\"=\"Wave\"\n\"ApplicationType\"=\"Foreground\"\n";
+    /// The same on macOS 27.
+    const APP_27: &str = "\"Wave\" ASN:0x0-0xf00f: (in front) \n    bundleID=\"dev.commandline.waveterm\"\n    bundle path=[ NULL ] \n    executable path=[ NULL ] \n !cgsConnection !signalled type=\"Foreground\" flavor=[ NULL ]  Version=[ NULL ]  Arch=!!none \n";
 
     #[test]
     fn the_way_up_starts_at_the_nearest_and_ends_below_launchd() {
@@ -121,39 +158,53 @@ mod tests {
 
     #[test]
     fn the_nearest_app_with_a_place_in_the_dock_counts() {
-        let other = APP.replace("Wave", "Other");
+        nearest_app_counts(APP);
+        nearest_app_counts(APP_27);
+        // The name comes from the app.
+        let odd = "A\" ASN: type=\"UIElement";
+        for app in [APP, APP_27] {
+            let app = app.replace("Wave", odd);
+            assert_eq!(App::read(&app).name, Some(odd));
+            assert_eq!(App::read(&app).kind, Some("Foreground"));
+        }
+    }
+
+    fn nearest_app_counts(app: &str) {
+        let other = app.replace("Wave", "Other");
         let find = |answers: &[&str]| {
-            let way = (0..answers.len() as i32).collect();
-            let app = first_app(way, |pid| Some(answers[pid as usize].into()))?;
-            let Pane::App { id, name } = app else {
-                panic!("{app:?}")
+            let way: Vec<i32> = (0..answers.len() as i32).collect();
+            let (at, found) = first_app(&way, |pid| Some(answers[pid as usize].into()))?;
+            assert!(answers[at].contains("Foreground"));
+            let Pane::App { id, name } = found else {
+                panic!("{found:?}")
             };
             Some((id, name))
         };
         let wave = Some(("dev.commandline.waveterm".into(), "Wave".into()));
-        assert_eq!(find(&["", "\n", APP]), wave);
-        assert_eq!(find(&["", APP, &other]), wave);
+        assert_eq!(find(&["", "\n", app]), wave);
+        assert_eq!(find(&["", app, &other]), wave);
         assert_eq!(find(&["", ""]), None);
-        let helper = APP
+        let helper = app
             .replace("waveterm", "waveterm.helper")
             .replace("Foreground", "UIElement");
-        assert_eq!(find(&[&helper, APP]), wave);
+        assert_eq!(find(&[&helper, app]), wave);
         assert_eq!(
-            find(&[&other.replace("Foreground", "BackgroundOnly"), APP]),
+            find(&[&other.replace("Foreground", "BackgroundOnly"), app]),
             wave
         );
         // A terminal that its user has hidden from the Dock, started from another one.
         for id in ["com.googlecode.iterm2", "dev.commandline.waveterminal"] {
-            let hidden = APP
+            let hidden = app
                 .replace("dev.commandline.waveterm", id)
                 .replace("Foreground", "UIElement");
-            assert_eq!(find(&[&hidden, APP]), None, "{id}");
+            assert_eq!(find(&[&hidden, app]), None, "{id}");
         }
         // An app without an ID, started from another one.
-        let nameless = APP.replace("\"dev.commandline.waveterm\"", "[ NULL ] ");
-        assert_eq!(find(&[&nameless, APP]), None);
-        assert_eq!(find(&["\"ApplicationType\"=\"Foreground\"", APP]), None);
+        let nameless = app.replace("\"dev.commandline.waveterm\"", "[ NULL ] ");
+        assert_eq!(find(&[&nameless, app]), None);
+        assert_eq!(find(&["\"ApplicationType\"=\"Foreground\"", app]), None);
+        assert_eq!(find(&[" pid=5 type=\"Foreground\"", app]), None);
         // No answer is not the same as an answer that says nothing.
-        assert_eq!(first_app(vec![5], |_| None), None);
+        assert_eq!(first_app(&[5], |_| None), None);
     }
 }

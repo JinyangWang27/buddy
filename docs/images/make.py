@@ -468,7 +468,6 @@ def main() -> None:
             home.needs_you("harbor")
             for part, at in (("day", AFTERNOON), ("night", "22:30")):
                 write_png(into / f"beach-{part}.png", still(home, 80, 24, at), SCALE)
-            write_png(into / "strip.png", still(home, 80, 10, AFTERNOON), SCALE)
         if options.only != "stills":
             shore = Home(buddy, folder / "film")
             shore.hatch()

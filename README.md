@@ -15,7 +15,7 @@
 *Above the prompt of Claude Code. Captured there, also with made-up sessions.*
 
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
-- **One click on the pet, or Enter in the terminal, goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com), [tmux](https://github.com/tmux/tmux/wiki) or, on Hyprland, [Ghostty](https://ghostty.org). Some of them [need a setting first](#where-it-works). In any other terminal, the bottle tells you which session it is.
+- **One click on the pet, or Enter in the terminal, goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com), [tmux](https://github.com/tmux/tmux/wiki), [iTerm2](https://iterm2.com), the Terminal of macOS or, on Hyprland, [Ghostty](https://ghostty.org). Some of them [need a setting first](#where-it-works). In any other terminal, the bottle tells you which session it is.
 - **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
 - **The pet can be your own.** The dragon is one of six that are built in. You can also add [a pet of yours](#your-own-pet), for example one that you made in ChatGPT or Codex.
 
@@ -200,10 +200,12 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Rex | [Remote Control](docs/agent-integration.md#jump-to-the-pane) in Rex, which is off at first |
 | cmux | Nothing from inside cmux. From outside, also from the pet on the desktop, [its Automation mode](docs/agent-integration.md#cmux-from-outside), which lets every program of your macOS user control cmux. |
 | tmux | Nothing. It was tried live only on Linux. A click on the pet switches tmux, but does not bring its terminal to the front. |
+| iTerm2 | iTerm2 3.5 or later |
+| Terminal on macOS | [Your permission](docs/agent-integration.md#terminal-and-iterm2), which macOS asks for once |
 | Ghostty on Linux | [Ghostty 1.4 and Hyprland](docs/agent-integration.md#ghostty-on-hyprland) |
 | Windows Terminal | Nothing. It is on trial, like [all on Windows](#platforms). |
 
-On a Mac, a click on the [pet on the desktop](desktop/README.md) also brings any other terminal to the front, such as Terminal or iTerm2. Buddy cannot pick the tab there, so the pet names the session and [you look for it](docs/agent-integration.md#other-terminals-on-a-mac).
+On a Mac, a click on the [pet on the desktop](desktop/README.md) also brings any other terminal to the front, such as Wave or the one of VS Code. Buddy cannot pick the tab there, so the pet names the session and [you look for it](docs/agent-integration.md#other-terminals-on-a-mac).
 
 For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears. In Ghostty, only a Codex that runs without its shared server has a pane.
 
@@ -287,12 +289,6 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 `buddy run` is for your agent. It gives the failures of a test run with `cargo test` or `pytest` in a short form, and refuses to answer rather than guess. [A few cases](docs/skills.md#when-it-refuses) can still fool it. In small [measurements](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way usually needed two test runs, and three or four on its own. Much of that came from `--no-fail-fast`.
 
 [More skills are planned](docs/roadmap.md), which your Buddy learns one by one.
-
-### A strip beside your sessions
-
-![A low, wide strip of the beach: the dragon waves beside two bottles, one of them with a red letter, and one boat is out at sea.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/strip.png)
-
-**The strip is deprecated.** The [pet on the desktop](desktop/README.md) is to take its place. It still works, but gets no new features and will be removed in a later version. In Rex and cmux, `buddy strip on` lets the pet open by itself in a small pane below a session, and it closes after the last session there. Read more about [when it opens](docs/agent-integration.md#the-strip).
 
 ## Documentation
 

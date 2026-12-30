@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn the_shape_stays_and_growth_is_by_whole_factors() {
         for (size, room, expected) in [
-            // A tall and a wide one in a strip.
+            // A tall and a wide one in a low pane.
             ((150, 180), (24, 16), (13, 16)),
             ((192, 60), (24, 16), (24, 8)),
             ((192, 208), (24, 26), (24, 26)),

@@ -12,7 +12,7 @@
 | Pane | Host and host session ID, on one device | Comes only from the environment of this device's own processes: the hook's or, for Codex in its shared server, that of [the one Codex process in the session's folder](agent-integration.md#the-pane-of-a-codex-session), and is then marked as inferred. Never syncs, and never part of an event. |
 | Session name | Host and host session ID, on one device | What the user calls the session, as [its agent tells it](integration-reference.md#the-name-of-a-session). 1 to 32 characters. Only a label, never an identity. Never syncs, and never part of an event. |
 | Buddy | Stable Buddy ID, shared by the devices that hold its hatch | The [earliest valid hatch](decisions/011-identity-from-the-event-logs.md) in all logs. A later hatch changes nothing, and neither does changing projects. Its name is the one of its latest valid rename, else the one it hatched with. Its species is the one of its first valid change of species, else the one it hatched as. Neither changes anything else. Never stored apart from the logs. |
-| Progression | The event logs a device holds | XP and level follow from the events alone, under a numbered [rule set](progression.md). Never stored, never an event, and never a permission. Level 10 only allows [another look](#another-species). |
+| Progression | The event logs a device holds | XP and level follow from the events alone, under a numbered [rule set](progression.md). Never stored, never an event, and never a permission. It only [unlocks looks](progression.md#what-a-level-unlocks). |
 | Journal | The event logs a device holds, and the days of the device that shows it | Counts follow from the events alone. Never stored, never an event. |
 | Species | Stable catalog key | Appearance and animations never grant permissions. |
 
@@ -96,7 +96,7 @@ These are no gaps, and nothing is said:
 | `buddy level` | One line on stderr, with `--json` `gaps` instead. Exit code 0. |
 | `buddy line` | The line ends in `some logs unread`. Nothing on stderr, exit code 0. If the folder `events/` as a whole cannot be read, an error on stderr, no line and exit code 1. |
 | `buddy open`, and `buddy watch` without a terminal | One line on stderr. Stdout and the exit code stay as they are. |
-| `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
+| `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
 | `buddy hatch`, `buddy rename`, `buddy species` | Fail and write nothing |
 | `buddy sync`, `buddy sync restore`, `buddy sync keep` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and neither this device's log nor the copy of it is replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |

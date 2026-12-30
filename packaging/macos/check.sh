@@ -11,6 +11,11 @@ echo "$signature"
 for part in '^Authority=Developer ID Application: ' '^CodeDirectory .*[(,]runtime[),]' '^Timestamp='; do
     grep -q "$part" <<< "$signature" || { echo "::error::The signature has no $part" >&2; exit 1; }
 done
+# With this right, macOS asks whether Buddy may select a tab in Terminal. An app of an older release has no text for the
+# question, so that is no matter of this script.
+rights=$(codesign --display --entitlements - --xml "$1" 2> /dev/null) || true
+grep -q 'com.apple.security.automation.apple-events' <<< "$rights" ||
+    { echo "::error::The app has no right to ask for Terminal" >&2; exit 1; }
 xcrun stapler validate "$1"
 # What Gatekeeper says. It names the source also where it is turned off.
 said=$(spctl --assess --type execute --verbose=2 "$1" 2>&1) || { echo "$said" >&2; exit 1; }
