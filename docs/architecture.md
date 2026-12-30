@@ -42,7 +42,7 @@ flowchart LR
 | domain | `progression` | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
 | domain | `journal` | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
 | domain | `identity` | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
-| domain | `base::names` | What a name of a device or a Buddy may be, what an ID looks like, and new IDs. |
+| domain | `base::names` | What a name of a device or a Buddy may be, and what an ID looks like. It also makes the random IDs that callers pass into the domain. |
 | domain | `base::text` | Take out of a text what could control the terminal or change the direction of a line, and say how long ago something was. |
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
@@ -98,7 +98,7 @@ flowchart LR
 
 The table shows the code as it is. It is planned to [put these modules into groups](refactoring.md), after a [review](architecture-review.md) and by [decision 036](decisions/036-modules-by-what-they-are-for.md).
 
-The modules below `base` are what any program needs. They know nothing of Buddy and use no other module of the crate.
+The modules below `base` are what any program needs. They hold no rule of Buddy and use no other module of the crate.
 
 Introduce a trait where substitution or testing needs one. There are three, `Transport` in `transport`, `Change` in `hatch` and `Protocol` in `images`.
 
