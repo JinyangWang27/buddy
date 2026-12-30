@@ -128,7 +128,7 @@ pub fn watch_in_terminal(home: &Path) -> (Child, File, File) {
 }
 
 /// The same, with the only directory in which it can find other programs.
-pub fn watch_with_path(home: &Path, path: &Path) -> (Child, File, File) {
+fn watch_with_path(home: &Path, path: &Path) -> (Child, File, File) {
     spawn_watch(home, path, false)
 }
 
@@ -285,7 +285,7 @@ impl Desk {
 
 pub struct View {
     pub child: Child,
-    pub tty: File,
+    tty: File,
     pub keys: File,
     pub output: Receiver<u8>,
 }

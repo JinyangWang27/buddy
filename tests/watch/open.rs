@@ -1,4 +1,4 @@
-//! `buddy open`, which does the same without the view.
+//! `buddy open`, which does what Enter does, without the view.
 
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -11,7 +11,7 @@ use tempfile::tempdir;
 use super::desk::{
     BLOCK, Desk, NOISE, OWN, SURFACE, answer, cmux_pane, report, rex_pane, tmux_pane,
 };
-use crate::rex_home::{REX_IN_HOME, move_rex_home};
+use super::rex_home::{REX_IN_HOME, move_rex_home};
 use crate::terminal::{LIMIT, wait};
 
 const ELSEWHERE: &str = "00000000-0000-4000-8000-00000000000b";

@@ -1,4 +1,5 @@
-//! The view itself: how it ends, what it says as text, the journal, the time of day and the boats.
+//! The view itself: how it ends, what it says as text, the journal, the time of day, the boats, logs that cannot be
+//! read, and the sync it starts.
 
 use std::fs::File;
 use std::io::Write;

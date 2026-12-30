@@ -3,8 +3,6 @@
 
 #[path = "../executable/mod.rs"]
 mod executable;
-#[path = "../rex_home/mod.rs"]
-mod rex_home;
 #[path = "../sheet/mod.rs"]
 mod sheet;
 #[path = "../terminal/mod.rs"]
@@ -15,4 +13,5 @@ mod enter;
 mod images;
 mod open;
 mod pet;
+mod rex_home;
 mod view;
