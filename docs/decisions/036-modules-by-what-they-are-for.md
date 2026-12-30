@@ -77,4 +77,5 @@ Only `main` and the commands beside the groups may use `view`. Only `main` uses 
 - Whoever adds a module has to say which group it belongs to, or the test fails.
 - Once the milestone is done, a group that needs another one against the table needs a change of this decision, not an exception. Until then, the test names each exception and the phase that ends it.
 - The boundaries inside a group are only as good as its front. The test does not look there.
+- The test reads the text of the files and not what the compiler makes of it. It refuses the forms that would hide a path from it, and it cannot see a use that names no path.
 - The CLI and the desktop pet still each have some code that looks alike, because they share none.

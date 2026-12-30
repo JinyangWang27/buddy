@@ -180,9 +180,14 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 **What it reads**
 
 1. For each file, the top-level module that it belongs to: the first part of its path below `src/`.
-2. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`. Comments and test modules do not count: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs`.
+2. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`, and every `super::` that leads to a top-level module.
+3. Not comments, and not test modules: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs` that is declared under that mark.
 
 `main` may use everything, so its paths are not read.
+
+**What it refuses** A scan of text keeps only what it can read. So it fails on what would hide a path from it: another name for the whole crate, a `use super::*` that may reach the crate, `#[path]`, `include!`, `#[macro_use]`, and a module named `tests` without the mark of a test, which is then read as code.
+
+**Its limit** It sees paths and nothing else. A module that only calls methods on a value of another module's type names no path, and has no edge here. Only separate crates would make the compiler keep a boundary, and [those were not chosen](decisions/036-modules-by-what-they-are-for.md#what-was-not-chosen).
 
 **What it holds**
 
