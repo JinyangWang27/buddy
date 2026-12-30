@@ -1,6 +1,6 @@
 # The refactoring milestone
 
-**Status** Planned. Nothing on this page is built, except where [the table of the phases](#the-phases) says so. How the code is today is in [Architecture](architecture.md).
+**Status** Under way. [The table of the phases](#the-phases) says what is built. How the code is today is in [Architecture](architecture.md).
 
 The milestone puts the modules of Buddy into groups by what they are for, and gives the groups one direction in which they may use each other. The [review](architecture-review.md) says what is wrong today, and [decision 036](decisions/036-modules-by-what-they-are-for.md) what was decided and what was not chosen. This page says what goes where, in which order, and how one sees that a part is done.
 
@@ -61,9 +61,9 @@ A group has a file beside its folder as its front, as `store` and `sync` have to
 | --- | --- | --- |
 | `files`, `stdio`, `program`, `child` | `base/` | Unchanged |
 | `background` | `base/background.rs` | `start` takes the path of the data directory and not a `Store` |
-| `names` | `base/names.rs` | Gets `has_id` from `pane` |
+| `names` | `base/names.rs` | Gets `has_id` from `pane` and `new_id` from `store` |
 | `events::{clean, ago, days_ago}` | `base/text.rs` | |
-| `store::{now, new_id}` | `base/time.rs` | The domain gets time and IDs from outside, and this is the outside |
+| `store::now` | `base/time.rs` | The domain gets time and IDs from outside, and this is the outside |
 | `events`, `line_fields` | `events.rs`, `events/line_fields.rs` | |
 | `pane`, `rex`, `cmux`, `ghostty`, `console`, `tab`, `app`, `raise` | `terminal/` | Split as in [phase 3](#phase-3--the-terminals) |
 | `store` with `log`, `reader`, `panes` | The same | Gives away `now`, `new_id` and `local_time` |
@@ -152,15 +152,15 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 - **Tests first.** Where no test holds what a move could break, it is added before, in the same pull request or an earlier one.
 - **No integration test is changed**, only added. A move that needs another expectation in `tests/` has changed something that users see. Unit tests move with their module.
 - **The docs move along:** the table of modules in [Architecture](architecture.md), and every page that names a path that moved. Today these are the [domain model](domain-model.md), the [integration reference](integration-reference.md) and the decisions [012](decisions/012-local-time.md), [022](decisions/022-one-file-per-agent.md) and [028](decisions/028-a-repository-through-gh.md).
-- **One step at a time.** A pull request moves code or changes how it is cut, and says which. What only a group needs becomes private when it moves in.
+- **One step at a time.** A commit moves code or changes how it is cut, and says which. A pull request may hold several steps of a phase, each as a commit that builds and passes alone. Then it is merged so that they stay apart. What only a group needs becomes private when it moves in.
 
 ## The phases
 
 | Phase | What | Pull requests | Needs | Status |
 | --- | --- | --- | --- | --- |
-| 0 | The review, decision 036 and this plan | 1 | | This page |
-| [1](#phase-1--the-safety-net) | The test of the boundaries and the contract fixtures | 2–3 | 0 | Planned |
-| [2](#phase-2--the-base) | `base`, and the edges by accident | 1–2 | 1 | Planned |
+| 0 | The review, decision 036 and this plan | 1 | | Done |
+| [1](#phase-1--the-safety-net) | The test of the boundaries and the contract fixtures | 3 | 0 | The test of the boundaries is built. The fixtures and the recording of the mod are under way. |
+| [2](#phase-2--the-base) | `base`, and the edges by accident | 1 | 1 | Done |
 | [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Planned |
 | [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Planned |
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 2 | 2 | Planned |
@@ -180,12 +180,12 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 **What it reads**
 
 1. For each file, the top-level module that it belongs to: the first part of its path below `src/`.
-2. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`, and every `super::` that leads to a top-level module.
-3. Not comments, and not test modules: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs` that is declared under that mark.
+2. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`, and every `super::` that reaches the root of the crate, also from a module inside a file. If it names no module there, it takes an item of `main.rs`, which no module may do.
+3. Not comments, and not test modules. A module is test code by its mark `#[cfg(test)]`, whatever its name, in the file or as a file of its own.
 
 `main` may use everything, so its paths are not read.
 
-**What it refuses** A scan of text keeps only what it can read. So it fails on what would hide a path from it: another name for the whole crate, a `use super::*` that may reach the crate, `#[path]`, `include!`, `#[macro_use]`, and a module named `tests` without the mark of a test, which is then read as code.
+**What it refuses** A scan of text keeps only what it can read. So it fails on what would hide a path from it: another name for the whole crate, a `use super::*` that reaches the root of the crate, `#[path]`, `include!`, `#[macro_use]`, and a module named `tests` without the mark of a test, which is then read as code.
 
 **Its limit** It sees paths and nothing else. A module that only calls methods on a value of another module's type names no path, and has no edge here. Only separate crates would make the compiler keep a boundary, and [those were not chosen](decisions/036-modules-by-what-they-are-for.md#what-was-not-chosen).
 
@@ -246,7 +246,7 @@ A folder `tests/contract/` holds what the real binary writes:
 **Steps**
 
 1. `files`, `stdio`, `program`, `child`, `names` and `background` go below `base/`. `background::start` takes a path, and `has_id` goes from `pane` to `names`.
-2. The text helpers go from `events` to `base/text.rs`, and `now` and `new_id` from `store` to `base/time.rs`. `DEFAULT_NAME` goes from `hatch` to `identity`. One constant stays for the milliseconds of a day.
+2. The text helpers go from `events` to `base/text.rs`, `now` from `store` to `base/time.rs`, and `new_id` from `store` to `base/names.rs`. `line_fields` becomes a part of `events`. `DEFAULT_NAME` goes from `hatch` to `identity`. One constant stays for the milliseconds of a day.
 
 **Pinned by** the whole suite. No test is missing for these moves.
 
