@@ -10,8 +10,9 @@ mod shell;
 use std::env;
 
 use buddy_desktop_core::icon::Size;
+use buddy_desktop_core::shortcut::Shortcut;
 use gtk::prelude::*;
-use tauri::{App, WebviewWindow};
+use tauri::{App, AppHandle, WebviewWindow};
 
 pub use layer::{follow_view, on_window_event, settle};
 pub use notice::{ask_to_notify, notify};
@@ -52,6 +53,14 @@ pub fn refuse(why: &str, is_at_login: bool) {
         );
         dialog.set_title("Buddy");
         dialog.run();
+    }
+}
+
+/// Wayland gives no app the keys of others. The compositor starts a program for a key, which then tells this one.
+pub fn take_key(_app: &AppHandle, key: Option<&Shortcut>) -> Result<(), String> {
+    match key {
+        None => Ok(()),
+        Some(_) => Err("on Linux, the desktop has to bind it to buddy-desktop --next".into()),
     }
 }
 

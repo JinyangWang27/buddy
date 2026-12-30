@@ -16,7 +16,7 @@ The roadmap had left open who sends it, and how to send it only once, since Budd
 - **Five minutes, on by default**, and the menu offers 2, 5, 15 and never. After an approval, a session [counts as waiting until its tool has finished](../agent-integration.md#known-limits-of-codex). With a short time, every longer build that was just approved would be told as a session that waits. Five minutes leave out most of them. The hooks cannot tell the two apart.
 - **What is already due when the app starts, or when another time is chosen, is not told.** The user is there then, and the pet waves. This also keeps a restart from telling anything twice, so nothing has to be stored.
 - **A pet that is hidden or turned off is quiet.** Once it is back, it makes up for it if the session still waits.
-- **It shows what the bubble shows**, the agent, the project and the device, and nothing else of the session. Nothing about a reminder goes into the event logs.
+- **It shows what the bubble shows**, the agent, the project, [the name of the session](../agent-integration.md#name-your-sessions) and the device, and nothing else. Nothing about a reminder goes into the event logs.
 - **A click on it goes to the session**, with `buddy open --id`, like the menu. A pet that is hidden or off stays so. macOS can open the app for that click, or another copy of it, which looks like the user who wants the pet back. So a start within a few seconds of a click counts as part of it, and on macOS the app waits a second before it answers to a start.
 
 ## How each system shows it

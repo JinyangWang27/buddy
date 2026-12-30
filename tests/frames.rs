@@ -367,6 +367,44 @@ fn the_sessions_to_go_to_are_listed_also_after_a_wait_was_opened() {
 }
 
 #[test]
+fn a_session_of_this_device_that_gets_a_name_shows_it_in_a_running_stream() {
+    let home = tempdir().unwrap();
+    let own = "00000000-0000-4000-8000-00000000000a";
+    fs::write(home.path().join("device-id"), own).unwrap();
+    fs::write(home.path().join("device-name"), "desk").unwrap();
+    for device in [own, "other"] {
+        record(home.path(), device, "s", "needs_you", now());
+    }
+    let stream = Stream::start(home.path(), &[]);
+    let list = stream.wait_for("the sessions", |m| m["type"] == "sessions");
+    assert!(!list.to_string().contains("login"));
+    let names = json!([{"host": "claude", "session": "s", "name": "login"}]);
+    fs::write(home.path().join("session-names.json"), names.to_string()).unwrap();
+    // The other device has a session with the same ID, and its name is not known here.
+    let list = stream.wait_for("the name", |m| m["type"] == "sessions");
+    let mut lines: Vec<_> = list["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["line"])
+        .collect();
+    lines.sort_by_key(|line| line.to_string());
+    assert_eq!(
+        lines,
+        [
+            "claude · web · login · desk — waiting for you · just now",
+            "claude · web · other-label — waiting for you · just now",
+        ]
+    );
+    let state = stream.wait_for("the bottles", |m| m["type"] == "state");
+    let bottles = state["bottles"].to_string();
+    assert!(
+        bottles.contains("\"web · login — waiting for you\""),
+        "{bottles}"
+    );
+}
+
+#[test]
 fn a_state_carries_the_two_hundred_most_urgent_bottles() {
     let home = tempdir().unwrap();
     let at = now();

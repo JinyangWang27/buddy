@@ -15,11 +15,14 @@
 //! - `ask_to_notify` has the system ask the user whether the app may show notifications, if it wants to be asked and has
 //!   not been answered yet. If it may not, the pet says so if `tells`. `notify` shows one. A click on it goes to
 //!   its session.
+//! - `take_key` takes a key from all apps for the pet, gives back the one it had, and returns why it could not.
 //! - `ICON` is the size of the icon of the menu.
 //!
-//! Two files hold what several systems have in common: `plain`, where the pet always is an ordinary window, and
-//! `points`, where each screen has points of its own.
+//! Three files hold what several systems have in common: `plain`, where the pet always is an ordinary window, `keys`,
+//! where an app can take a key from all others, and `points`, where each screen has points of its own.
 
+#[cfg(not(target_os = "linux"))]
+mod keys;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -31,6 +34,8 @@ mod points;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(not(target_os = "linux"))]
+pub use keys::*;
 #[cfg(target_os = "linux")]
 pub use linux::*;
 #[cfg(target_os = "macos")]

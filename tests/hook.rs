@@ -906,3 +906,153 @@ fn copilot_waits_for_the_user_only_when_it_says_so() {
         }
     }
 }
+
+/// What a command shows of the sessions.
+fn shown(home: &TempDir, args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .args(args)
+        .env("BUDDY_HOME", home.path())
+        .env("HOME", home.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+const NAMES: &str = "session-names.json";
+
+#[test]
+fn two_sessions_in_one_folder_are_told_apart_by_the_names_their_user_gave_them() {
+    let home = tempdir().unwrap();
+    assert_eq!(shown(&home, &["device-name", "desk"]).lines().count(), 1);
+    let prompt = |session: &str, extra: Value| {
+        send(&home, session, "UserPromptSubmit", extra);
+        send(&home, session, "Stop", json!({}));
+    };
+    let bottles = || {
+        let text = shown(&home, &["watch"]);
+        let places = text.lines().map(|line| line.split(" — ").next().unwrap());
+        places.map(String::from).collect::<Vec<_>>()
+    };
+    // The latest first. Who names nothing gets no file.
+    prompt("s1", json!({"prompt": SECRET}));
+    prompt("s2", json!({"prompt": SECRET}));
+    assert_eq!(bottles(), ["claude · buddy · desk"; 2]);
+    assert!(!home.path().join(NAMES).exists());
+    assert!(!home.path().join("session-names.lock").exists());
+
+    prompt("s1", json!({"session_title": "login"}));
+    prompt("s2", json!({"session_title": " the search page "}));
+    let named = [
+        "claude · buddy · the search page · desk",
+        "claude · buddy · login · desk",
+    ];
+    assert_eq!(bottles(), named);
+    // Only a prompt tells the name. All else leaves it alone.
+    let title = json!({"session_title": "other", "notification_type": "permission_prompt"});
+    send(&home, "s2", "Notification", title);
+    assert_eq!(bottles(), named);
+    let opened: Value = serde_json::from_str(&shown(&home, &["open"])).unwrap();
+    let line = opened["lines"][2].as_str().unwrap();
+    assert_eq!(line, "buddy · the search page — waiting for you · just now");
+
+    // Renamed, and without a name again.
+    prompt("s1", json!({"session_title": "sign up"}));
+    prompt("s2", json!({}));
+    let changed = ["claude · buddy · desk", "claude · buddy · sign up · desk"];
+    assert_eq!(bottles(), changed);
+
+    // `/branch` without a name makes one from the first prompt, and nothing of a prompt is kept.
+    prompt(
+        "s3",
+        json!({"session_title": format!("{SECRET} (Branch 2)")}),
+    );
+    assert_eq!(bottles()[0], "claude · buddy · desk");
+    let names = fs::read_to_string(home.path().join(NAMES)).unwrap();
+    assert!(!names.contains(SECRET), "{names}");
+
+    // They may say what the user works on, so they stay here, for this user only.
+    for private in ["login", "search page", "sign up", "session_title", SECRET] {
+        assert!(!logs(&home).contains(private), "{private}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = fs::metadata(home.path().join(NAMES)).unwrap();
+        assert_eq!(file.permissions().mode() & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn a_name_that_cannot_be_recorded_costs_neither_the_event_nor_the_pane() {
+    let payload = json!({
+        "session_id": "s1", "hook_event_name": "UserPromptSubmit", "session_title": "login",
+    });
+    let prompt = |home: &TempDir| {
+        let start = Instant::now();
+        let errors = hook_in(
+            &REX,
+            home.path(),
+            &["claude"],
+            payload.to_string().as_bytes(),
+        );
+        // Claude Code stops a hook after five seconds.
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert_eq!(kinds(home), ["working"]);
+        let panes = fs::read_to_string(home.path().join("panes.json")).unwrap();
+        assert!(panes.contains("\"s1\""), "{panes}");
+        errors
+    };
+    let home = tempdir().unwrap();
+    let lock = File::create(home.path().join("session-names.lock")).unwrap();
+    lock.lock().unwrap();
+    assert_eq!(prompt(&home), "buddy hook: session-names.lock is busy\n");
+
+    let home = tempdir().unwrap();
+    fs::create_dir(home.path().join(NAMES)).unwrap();
+    assert!(prompt(&home).starts_with("buddy hook: "));
+    assert!(shown(&home, &["watch"]).contains("enjoying"));
+
+    // An entry that this version cannot read costs only itself.
+    let home = tempdir().unwrap();
+    let known = json!({"host": "claude", "session": "s0", "name": "old"});
+    let names = json!([known, {"host": "claude", "session": "s9", "names": []}]);
+    fs::write(home.path().join(NAMES), names.to_string()).unwrap();
+    assert_eq!(prompt(&home), "");
+    let names = fs::read_to_string(home.path().join(NAMES)).unwrap();
+    assert!(names.contains("old") && names.contains("login"), "{names}");
+
+    // One that is damaged is written anew.
+    let home = tempdir().unwrap();
+    fs::write(home.path().join(NAMES), "[{").unwrap();
+    assert_eq!(prompt(&home), "");
+    let names = fs::read_to_string(home.path().join(NAMES)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&names).unwrap(),
+        json!([{"host": "claude", "session": "s1", "name": "login"}])
+    );
+}
+
+#[test]
+fn a_title_that_cannot_be_read_costs_no_event_and_leaves_the_name_alone() {
+    let home = tempdir().unwrap();
+    send(
+        &home,
+        "s1",
+        "UserPromptSubmit",
+        json!({"session_title": "login"}),
+    );
+    // A title that a script cut in the middle of an emoji, and what is no text at all.
+    for title in [r#""fix \ud83d""#, "7", r#"{"a":1}"#] {
+        for (event, kind) in [("Stop", "finished"), ("UserPromptSubmit", "working")] {
+            let payload = format!(
+                r#"{{"session_id":"s1","cwd":"/x/buddy","hook_event_name":"{event}","session_title":{title}}}"#
+            );
+            assert_eq!(hook(home.path(), &["claude"], payload.as_bytes()), "");
+            assert_eq!(kinds(&home).last().unwrap(), kind, "{title}");
+        }
+    }
+    send(&home, "s1", "Stop", json!({}));
+    assert!(shown(&home, &["watch"]).starts_with("claude · buddy · login · "));
+}

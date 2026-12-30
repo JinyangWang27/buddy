@@ -27,6 +27,11 @@ tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 
+# The key for the next session. Not Tauri's plugin: its older version of this does not say if another app on a Mac has
+# the key.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+global-hotkey = "0.11"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # Tauri has them all already. Of this one, only whether a button of the mouse is held.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }

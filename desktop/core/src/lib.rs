@@ -19,6 +19,7 @@ pub mod process;
 pub mod remind;
 pub mod settings;
 pub mod shell;
+pub mod shortcut;
 pub mod status;
 pub mod stream;
 pub mod switch;
