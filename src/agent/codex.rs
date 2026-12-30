@@ -13,14 +13,17 @@ pub const ADAPTER: Adapter = Adapter {
     title: "Codex",
     read,
     tells_when_it_waits: true,
+    is_recorded: true,
     // Its hooks often run in a server that several terminals share.
     pane: PaneOf::Search(pane::find),
     settings: Settings {
-        variable: "CODEX_HOME",
+        variable: Some("CODEX_HOME"),
+        knows_tilde: false,
         folder: ".codex",
         // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.
         file: "hooks.json",
         layout: Layout::Grouped,
+        not_events: &[],
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),
@@ -67,6 +70,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     Ok(payload.kind().map(|kind| Report {
         kind,
         is_tool_call: payload.hook_event_name == "PostToolUse",
+        is_about_plan: false,
         may_be_unknown: false,
         session: payload.session_id,
         folder: payload.cwd,

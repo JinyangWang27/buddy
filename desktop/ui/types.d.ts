@@ -59,6 +59,8 @@ export interface View {
   canvas: Canvas | null;
   dragging: boolean;
   size: number;
+  /** While the user gives the pet another size, the height to keep room for. */
+  room: number | null;
 }
 
 export interface Picture {

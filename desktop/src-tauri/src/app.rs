@@ -17,16 +17,18 @@ use buddy_desktop_core::menu::{self, Asked, Choice, Contents, Facts};
 use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::remind::{After, Clicked, Reminders};
+use buddy_desktop_core::resize::{self, Resizing};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
 use buddy_desktop_core::unlock::News;
+use buddy_desktop_core::update::{Step, Version};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::desk::{Drag, Screens};
-use crate::{desk, platform, pointer, shortcut, supervisor, tray};
+use crate::{desk, platform, pointer, shortcut, supervisor, tray, update};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -83,6 +85,10 @@ pub struct Inner {
     pub held: bool,
     /// The drag that runs.
     pub dragging: Option<Drag>,
+    /// From `Any size` in the menu until the pet has another one. A drag then changes its size and not its place.
+    pub resizing: Option<Resizing>,
+    /// The spot of the pet meanwhile, if it had none.
+    pub resizing_at: Option<Spot>,
     pub hovering: bool,
     /// What the window was last told about letting the mouse through.
     pub ignoring: Option<bool>,
@@ -99,6 +105,10 @@ pub struct Inner {
     is_asking: bool,
     /// A window with a note is open.
     is_telling: bool,
+    /// How far a look for updates is. Only `update` changes it.
+    pub update: Step,
+    /// Whether an update worked that has just started the app. Told once.
+    pub is_updated: Option<bool>,
     pub opener: Option<Opener>,
     /// The bottle to open once the program is found, after a click on a notification that started the app.
     awaited: Option<String>,
@@ -120,12 +130,22 @@ pub struct Inner {
     pub child: Option<Child>,
 }
 
+impl Inner {
+    /// The user is done with the size of the pet, or it does not show any more. Whether that was going on.
+    pub fn stop_resizing(&mut self) -> bool {
+        self.resizing_at = None;
+        self.resizing.take().is_some()
+    }
+}
+
 impl Shared {
     pub fn new(settings_file: PathBuf, spot_file: PathBuf) -> Self {
         let (settings, settings_error) = match Settings::read(&settings_file) {
             Ok(settings) => (settings, None),
             Err(e) => (Settings::default().adopted(), Some(settings_error(&e))),
         };
+        let args: Vec<_> = env::args().collect();
+        let is_updated = update::came_of(&args);
         Self {
             inner: Mutex::new(Inner {
                 settings,
@@ -142,15 +162,22 @@ impl Shared {
                 canvas: None,
                 held: false,
                 dragging: None,
+                resizing: None,
+                resizing_at: None,
                 hovering: false,
                 ignoring: None,
                 hiding: None,
                 reminders: Reminders::default(),
                 clicked: Clicked::default(),
                 switch: Switch::default(),
-                asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
+                asks_if_off: is_by_user(&args),
                 is_asking: false,
                 is_telling: false,
+                update: match is_updated {
+                    Some(true) => Step::Updated(Version::own()),
+                    _ => Step::Idle,
+                },
+                is_updated,
                 opener: Some(Opener::default()),
                 awaited: None,
                 last_click: None,
@@ -193,6 +220,11 @@ impl Shared {
     }
 }
 
+/// Whether the user opened the app, and not the login or an update.
+fn is_by_user(args: &[String]) -> bool {
+    !args.iter().any(|arg| arg == AT_LOGIN) && update::came_of(args).is_none()
+}
+
 /// What to say about a settings file that cannot be read.
 pub fn settings_error(e: &std::io::Error) -> String {
     format!(
@@ -227,6 +259,8 @@ struct View {
     dragging: bool,
     /// The height the pet aims for, in CSS pixels.
     size: u32,
+    /// While the user gives it another one, the height to keep room for.
+    room: Option<u32>,
 }
 
 #[derive(Clone, Serialize)]
@@ -283,18 +317,22 @@ fn view(inner: &Inner) -> View {
             .filter(|news| Some(news.level) == stream.level.as_ref().map(|level| level.level))
             .map(|news| news.text.clone()),
         state: stream.state.clone(),
-        // What the user has to mend comes first.
-        line: inner
-            .settings_error
-            .as_ref()
-            .or(inner.shortcut_error.as_ref())
-            .or(stream.notice.as_ref())
-            .or(inner.hint.as_ref())
-            .cloned(),
+        // What the user has just asked for, and then what they have to mend.
+        line: inner.update.line().or_else(|| {
+            let line = inner.settings_error.as_ref();
+            line.or(inner.shortcut_error.as_ref())
+                .or(stream.notice.as_ref())
+                .or(inner.hint.as_ref())
+                .cloned()
+        }),
         sides: inner.sides,
         canvas: inner.canvas,
         dragging: inner.dragging.is_some(),
-        size: inner.settings.size.height(),
+        size: match &inner.resizing {
+            Some(resizing) => resizing.height(),
+            None => inner.settings.pet_height(),
+        },
+        room: inner.resizing.map(|_| resize::MOST),
     }
 }
 
@@ -415,6 +453,7 @@ fn hold(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shar
     if let Some(drag) = drag {
         desk::drop_pet(&app, drag);
     }
+    end_pull(&app);
 }
 
 /// The mouse moved with the button held on the pet, since a press at `press` on the page. From now on `pointer` moves the window along, until the release.
@@ -427,6 +466,14 @@ fn dragging(
     ratio: f64,
 ) {
     let unit = platform::page_unit(&window, ratio);
+    if shared.lock().resizing.is_some() {
+        if let Some(cursor) = desk::cursor(&app, &window)
+            && let Some(resizing) = &mut shared.lock().resizing
+        {
+            resizing.grab(cursor.1, unit);
+        }
+        return;
+    }
     let drag = desk::grab(&app, &window, (press.0 * unit, press.1 * unit));
     shared.lock().dragging = drag;
     publish(&app);
@@ -437,8 +484,22 @@ fn open(app: AppHandle) {
     click(&app);
 }
 
-/// A click: opens the most urgent bottle and jumps to its pane.
+/// A click: opens the most urgent bottle and jumps to its pane. While the pet waits for another size, it only ends that.
 pub fn click(app: &AppHandle) {
+    let was_resizing = {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        let was_resizing = inner.stop_resizing();
+        if was_resizing {
+            // The second click of a double one opens nothing either.
+            inner.last_click = Some(Instant::now());
+        }
+        was_resizing
+    };
+    if was_resizing {
+        publish(app);
+        return desk::settle(app);
+    }
     go_on(app, |opener, buddy, env| {
         opener.open(buddy, env).map(|answer| open::outcome(&answer))
     });
@@ -485,6 +546,7 @@ pub fn choose(app: &AppHandle, choice: Choice) {
         Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
         Choice::Look(look) => change_look(app, look),
         Choice::Size(size) => change_size(app, |settings| settings.choose(size)),
+        Choice::Resize => begin_resizing(app),
         Choice::Grow => change_size(app, |settings| settings.grow_by_level(!settings.grows)),
         Choice::Hide(minutes) => hide(app, Some(minutes)),
         Choice::Show => opened(app),
@@ -653,9 +715,68 @@ fn change_look(app: &AppHandle, look: Look) {
     });
 }
 
+/// Changes the size in the settings. Whoever was about to give the pet another one is done with that.
 fn change_size(app: &AppHandle, change: impl Fn(&mut Settings)) {
+    app.state::<Arc<Shared>>().lock().stop_resizing();
     change_settings(app, change);
     tray::show_sizes(app);
+    desk::settle(app);
+}
+
+/// Has the pet wait for the user to pull it to another size. The page says how.
+fn begin_resizing(app: &AppHandle) {
+    let is_visible = is_visible(app);
+    let is_there = {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        let is_drawn = inner
+            .layout
+            .as_ref()
+            .is_some_and(|layout| layout.pet.is_some());
+        if is_visible && is_drawn {
+            if inner.spot.is_none() && inner.resizing_at.is_none() {
+                inner.resizing_at = desk::first_spot(&inner);
+            }
+            inner.resizing = Some(Resizing::new(inner.settings.pet_height()));
+        }
+        is_visible && is_drawn
+    };
+    if !is_there {
+        return tell(
+            app,
+            "The pet has to show for that. Show it, then choose this again",
+        );
+    }
+    publish(app);
+    desk::settle(app);
+}
+
+/// The hand that pulls the pet is at this height.
+pub fn pull(app: &AppHandle, y: f64) {
+    let shared = app.state::<Arc<Shared>>();
+    let has_changed = shared
+        .lock()
+        .resizing
+        .as_mut()
+        .is_some_and(|resizing| resizing.pull(y));
+    if has_changed {
+        publish(app);
+    }
+}
+
+/// The hand let go of the pet, which keeps the size it has now. Nothing if none pulled it.
+pub fn end_pull(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    let (pulled, at) = {
+        let mut inner = shared.lock();
+        let pulled = inner.resizing.filter(Resizing::is_pulled);
+        (pulled, pulled.and_then(|_| inner.resizing_at.take()))
+    };
+    if let Some(resizing) = pulled {
+        // So that it stays there with its new size.
+        desk::keep_spot(&shared, at);
+        change_size(app, |settings| settings.resize(resizing.height()));
+    }
 }
 
 /// The cursor came onto the pet or left it.
@@ -904,7 +1025,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if args.iter().any(|arg| arg == shortcut::NEXT) {
                 on_main(app, press_key);
-            } else if !args.iter().any(|arg| arg == AT_LOGIN) {
+            } else if is_by_user(&args) {
                 opened_again(app);
             }
         }))

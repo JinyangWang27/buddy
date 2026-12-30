@@ -11,11 +11,12 @@ use crate::pane::Pane;
 use crate::store::{self, KnownPane, Store};
 use crate::sync;
 
-/// How long a hook waits for its turn to record the pane, each time, and for that to record the name of the session.
-/// The event is written by then. Hooks that run at once queue up, and each needs a few milliseconds, or some ten on a
-/// slow machine. The agent waits for the hook, so this must end. A Codex hook may wait twice, search for a second and,
-/// on macOS, look for its app for another. A Claude Code hook may wait twice at a prompt, and look for its app. It has
-/// to stay below the timeout in its entry, which is five seconds, or three for hooks that need neither.
+/// How long a hook waits for its turn to record the pane, each time, and for that to record the name of the session or
+/// that a plan waits. Except for the plan, the event is written by then. Hooks that run at once queue up, and each
+/// needs a few milliseconds, or some ten on a slow machine. The agent waits for the hook, so this must end. A Codex
+/// hook may wait twice, search for a second and, on macOS, look for its app for another. A Claude Code hook may wait
+/// twice at a prompt, and one of Copilot at a plan, and look for its app. It has to stay below the timeout in its
+/// entry, which is five seconds, or three for hooks that need neither.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// Never fails and never writes to stdout, because the host reacts to both.
@@ -44,7 +45,7 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     let store = Store::open()?;
     let device = store.device()?;
     let now = store::now();
-    if report.is_tool_call {
+    if report.is_tool_call || report.may_be_unknown {
         // Without a recent state the work is news, but only all of the log can tell that nobody knows the session.
         let last = if report.may_be_unknown {
             store.last_state_ever(&device, agent.name, &session)
@@ -53,17 +54,37 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
         };
         let is_open = last.as_ref().is_some_and(|last| last.kind != Kind::Ended);
         let is_unknown = report.may_be_unknown && !is_open;
-        if is_unknown || !work_is_news(last.as_ref(), now) {
+        if is_unknown || report.is_tool_call && !work_is_news(last.as_ref(), now) {
             return Ok(());
         }
     }
+    // The agent runs other tools at the same time as it shows a plan. Neither their end nor their own question is news
+    // then: the session waits already, and only the plan's own answer may end that.
+    // shortcut: a plan goes unnoticed if others wrote 64 KB to the log since, or if it came between this look and the
+    // event below. Looking at all of the log, under a lock, would mend both, if it is ever seen.
+    if (report.is_tool_call || kind == Kind::NeedsYou)
+        && !report.is_about_plan
+        && store
+            .last_state(&device, agent.name, &session)
+            .is_some_and(|last| last.kind == Kind::NeedsYou && store.is_waiting_plan(&last.id))
+    {
+        return Ok(());
+    }
     let is_over = kind == Kind::Ended;
-    // The event comes first and waits for nothing about the pane. Its place in the log also decides which of
+    let id = store::new_id();
+    // Before the event, so that the hook of another tool, which can run right now, never finds the event alone.
+    if report.is_about_plan
+        && kind == Kind::NeedsYou
+        && let Err(e) = store.record_waiting_plan(&id, PATIENCE)
+    {
+        tell(&e);
+    }
+    // The event comes next and waits for nothing about the pane. Its place in the log also decides which of
     // several hooks of the session has the last word about the pane, so no hook can bring back an older one,
     // however long it waits for the record.
     let event = Event {
         schema: SCHEMA,
-        id: store::new_id(),
+        id,
         device_label: store.device_name(&device),
         device,
         at: now,

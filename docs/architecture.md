@@ -4,7 +4,7 @@ Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `b
 
 ```mermaid
 flowchart LR
-    Host[Claude Code, Codex or Copilot CLI] -->|payload on stdin| Hook[buddy hook]
+    Host[Claude Code, Codex or another agent] -->|payload on stdin| Hook[buddy hook]
     Hook -->|append| Own[events/this-device.jsonl]
     Own --> Fold[Fold]
     Own -->|copy| Sync[buddy sync]
@@ -46,8 +46,8 @@ flowchart LR
 | domain | `names` | What a name of a device or a Buddy may be, and what an ID looks like. |
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
-| domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::gates` proves on its own that a run passed. `test_failures::pytest` has a reader and gates of its own. |
-| infrastructure | `store` | Data directory, device ID, log files, pane record, device name, sync setup, request and record, the switch of the desktop pet, files of a pet and clock. |
+| domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::cargo` and `test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
+| infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, locks and clock. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `local_time` tells the time of day and when days start. |
 | infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
 | infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
@@ -65,7 +65,7 @@ flowchart LR
 | infrastructure | `transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
 | infrastructure | `git` | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
 | infrastructure | `github` | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |
-| application | `sync` | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Its part `settle` holds [`restore` and `keep`](sync.md#before-something-is-replaced), and gets the question from outside. Its part `setup` [finds or makes the repository](sync.md#set-it-up-with-github). Hooks and views ask for a sync here. |
+| application | `sync` | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Its part `settle` holds [`restore` and `keep`](sync.md#before-something-is-replaced), and gets the question from outside, and `merge` puts a log together for `restore`. Its part `setup` [finds or makes the repository](sync.md#set-it-up-with-github). `lines` says what may leave and enter, `difference` how two logs differ, `checksum` tells that [between two syncs](sync.md#between-two-syncs), and `reason` puts into words why a log is not sent. `record` keeps how the syncs went, and `schedule` decides when one is due. Hooks and views ask for a sync there. |
 | application | `witness` | The record of [logs that were rewritten](progression.md#another-device-as-a-witness), and what `buddy status` says about it. `sync` compares the logs and adds to it. |
 | application | `open` | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
@@ -86,7 +86,7 @@ flowchart LR
 | presentation | `main`, `hook` | Parse commands with clap, and record what an adapter in `agent` makes of a payload, with the pane of the session. |
 | presentation | `watch` | Terminal loop, keys and the plain text fallback. |
 | presentation | `frames` | The pet and the state as a stream for the mod. Clock and process end stay here. |
-| presentation | `beach`, `species` | Draw the scene. Rendering is a pure function of area, time, look or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, look and pose. |
+| presentation | `beach`, `species` | Draw the scene. Rendering is a pure function of area, time, look or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, look and pose. Each thing on the beach is a part of `beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy` and `writing`. |
 | presentation | `daylight` | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
 | presentation | `nap` | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
 | presentation | `sprite` | Scale the pictures of a pet of your own to the room it has on the beach, or make images of the same size of them. |
@@ -127,6 +127,8 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `sync-background.lock` | Empty, held by the one process that syncs in the background | Never |
 | `sync-status.json` | When the last sync was tried and when it last worked, how many failed since, the last reason, and how many events and lines of this device the other side was last seen to hold, with [checksums](sync.md#between-two-syncs) of what they say. Also a [mark of that copy](sync.md#a-copy-that-is-not-what-this-device-sent), for git the ID of the commit, and of one that may be on its way, and whether that one was to [replace what was there](sync.md#keep-the-log-of-this-device). If the log is held back, how many events differ, whose copy it is and a checksum of the log. The ID of the device that all this is about: if `device-id` holds another one, it does not count. The same goes for the address, of which it holds only a checksum without the login. | Never |
 | `usage.json` | The [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) as each of the 20 latest sessions told them last: the ID of the session, when, and for each limit how much is used and when it resets. Only with `buddy usage --tee` in the status line. A run that Claude Code ends at the wrong moment can leave a draft beside it, `usage.json.` and an ID, which can be deleted. | Never |
+| `waiting-plans.json` | The IDs of the last 200 events that say that [a plan of Copilot CLI waits](integration-reference.md#copilot-cli-hook). Missing if none ever did. | Never |
+| `waiting-plans.lock` | Empty, held while a hook replaces `waiting-plans.json` | Never |
 | `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Only [`buddy pet add`](agent-integration.md#add-a-pet) writes here. If it is killed at the wrong moment, it can leave a draft of a file, with its name and an ID, which can be deleted. | Never |
 
 **Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.
@@ -142,12 +144,12 @@ Hooks, views, the mod and the sync all run `buddy` as the same user, so nothing 
 
 An append is a single write to a file opened in append mode, so lines from concurrent hooks stay whole. If an earlier write was cut off, the next one starts on a new line. [Decision 004](decisions/004-event-logs.md) records the merge rules.
 
-`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json`. Hooks never touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
+`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json` and `waiting-plans.json`. Hooks never touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
 
-A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it.
+A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it. Only that a plan waits is noted before the event, so that the hook of a tool that ends at the same moment knows it. If that fails, the event is written all the same.
 
 - `panes.lock` covers reading `panes.json`, a look at what this device's log has gained since the hook wrote its event, and replacing the file if the pane is another one. That takes a few milliseconds, and some ten on a slow machine. A hook whose pane is on record already takes the lock too, because an older hook may be about to replace the file. Hooks that run at once queue up for it.
-- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. At a prompt of Claude Code, a hook may also wait a second for `session-names.lock`, if the name of the session is not the last on record. So waiting ends after 2.2 seconds for Claude Code, 1.2 for Copilot CLI and 3.2 for Codex. On a Mac, [the look for the app](integration-reference.md#the-jump) can add one more. All that is below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
+- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. At a prompt of Claude Code, a hook may also wait a second for `session-names.lock`, if the name of the session is not the last on record. When Copilot CLI shows a plan, a hook may also wait a second for `waiting-plans.lock`. So waiting ends after 2.2 seconds for Claude Code and Copilot CLI, 3.2 for Codex and 1.2 for the other agents. On a Mac, [the look for the app](integration-reference.md#the-jump) can add one more. All that is below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
 - A hook that gives up says so on stderr. The session then keeps the pane it had on record, if any, until its next event.
 - **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane to the hook that wrote that. It reads only what was added since its own event. If that holds anything of the session, it reads the whole log once, because a line that is there twice [counts where it came first](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). So a hook that had to wait cannot bring back an older pane. If it cannot tell, for example because the log cannot be read, it records no pane and says so on stderr.
 
@@ -161,7 +163,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | Sync with git | Tested in CI, also that a hook does not wait for it. A command that is given up ends, but not what it started, such as git's helper for https. That needs a job object. |
 | `buddy connect claude` | Tested in CI through Git Bash. Without Git for Windows, Claude Code uses PowerShell, where the entries fail. That needs entries without a shell. |
 | `buddy connect codex` | Refuses. It needs a command for the shell that Codex uses there. |
-| `buddy connect copilot` | Refuses. Nobody has tried it there. |
+| `buddy connect` for the other agents | Refuses. Nobody has tried it there. |
 | `buddy frames` | Tested in CI only that it starts and ends with its reader. It does not notice the end of its parent. |
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |
@@ -298,7 +300,7 @@ An MCP process lives for its client connection. No always-on service is required
 - [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md)
 - [018 — The owner of a log may replace its copy](decisions/018-an-owner-may-replace-the-copy.md)
 - [019 — Archives of the program for each release](decisions/019-archives-for-each-release.md), and [029 — Publishing from the release](decisions/029-publishing-from-the-release.md)
-- [020 — The pet on the desktop](decisions/020-the-pet-on-the-desktop.md), and [033 — It grows with its level](decisions/033-sizes-by-level.md)
+- [020 — The pet on the desktop](decisions/020-the-pet-on-the-desktop.md), [033 — It grows with its level](decisions/033-sizes-by-level.md), and [034 — It updates itself on a click](decisions/034-updates-on-a-click.md)
 - [021 — One look for all views of a device](decisions/021-one-look-per-device.md)
 - [022 — One file for each agent program](decisions/022-one-file-per-agent.md)
 - [023 — A mark in the title finds the tab of Windows Terminal](decisions/023-a-mark-in-the-title.md)

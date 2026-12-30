@@ -14,13 +14,16 @@ pub const ADAPTER: Adapter = Adapter {
     title: "GitHub Copilot CLI",
     read,
     tells_when_it_waits: true,
+    is_recorded: true,
     pane: PaneOf::Hook,
     settings: Settings {
-        variable: "COPILOT_HOME",
+        variable: Some("COPILOT_HOME"),
+        knows_tilde: false,
         folder: ".copilot",
         // Copilot reads every file in that folder, so Buddy has one of its own.
         file: "hooks/buddy.json",
         layout: Layout::Flat,
+        not_events: &[],
         // Copilot also knows these events by names of its own, such as `agentStop`. With those, most payloads do not
         // say which event it is.
         entries: &[
@@ -70,6 +73,7 @@ struct Payload {
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
     let is_tool_call = payload.hook_event_name.starts_with("PostToolUse");
+    let is_about_plan = payload.is_about_plan();
     let kind = payload.kind();
     let (session, is_of_subagent) = match payload.parent_agent_id {
         // It has the ID of the session, whoever needs the user.
@@ -86,12 +90,17 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         folder: payload.cwd,
         title: None,
         is_tool_call,
+        is_about_plan,
         // The parent can be a subagent too, and nothing says of whom.
         may_be_unknown: is_of_subagent,
     }))
 }
 
 impl Payload {
+    fn is_about_plan(&self) -> bool {
+        self.tool_name.as_deref() == Some(PLAN)
+    }
+
     fn kind(&self) -> Option<Kind> {
         match self.hook_event_name.as_str() {
             "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Kind::Working),
@@ -100,7 +109,7 @@ impl Payload {
                 "permission_prompt" | "elicitation_dialog" => Some(Kind::NeedsYou),
                 _ => None,
             },
-            "PreToolUse" if self.tool_name.as_deref() == Some(PLAN) => Some(Kind::NeedsYou),
+            "PreToolUse" if self.is_about_plan() => Some(Kind::NeedsYou),
             "Stop" => Some(Kind::Finished),
             "SessionEnd" => Some(Kind::Ended),
             _ => None,

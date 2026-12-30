@@ -24,7 +24,7 @@ Buddy sees events, not reasons. So the counts are close, but not exact:
 
 - After a refusal, the session goes on as well, so a refused request counts as answered.
 - When Codex reviews a request itself, it still counts as answered, although nobody was asked. Codex [does not tell these cases apart](agent-integration.md#known-limits-of-codex).
-- Interrupting Codex records `ended`. The turn earns nothing, and neither does a request that was waiting. Interrupting Claude Code records nothing, so a request that was waiting counts as answered with the next prompt.
+- Interrupting Codex, CodeBuddy Code or WorkBuddy records `ended`. The turn earns nothing, and neither does a request that was waiting. Interrupting Claude Code records nothing, so a request that was waiting counts as answered with the next prompt.
 - Several requests in a row without an event between them count as one answer.
 - If something makes a session go on after its turn ended, such as a background subagent that calls a tool, its next `finished` counts as another turn.
 
@@ -96,6 +96,7 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 | --- | --- |
 | 5 | The medium [size of the pet on the desktop](../desktop/README.md#the-size). A new one starts small. |
 | 10 | Its large size, and [another species](domain-model.md#another-species) for the Buddy, once |
+| 20 | Any size of it between small and large |
 
 All of it is only a look. Access to skills and system permissions remains independent of the level. The sizes belong to one device and can be [unlocked without the level](../desktop/README.md#the-size), for whoever cannot see a small pet well.
 

@@ -12,7 +12,7 @@ With [Node.js](https://nodejs.org) 20 or later, on each of the three systems:
 npx buddy-pet@latest
 ```
 
-This brings the pet, and `buddy` if you have none. The same command updates it, and `npx buddy-pet@latest remove` takes it away. Read more about [what it does](../npm/README.md).
+This brings the pet, and `buddy` if you have none. The same command updates it, as does [a click in its menu](#updates) on a Mac, and `npx buddy-pet@latest remove` takes it away. Read more about [what it does](../npm/README.md).
 
 ### Without Node.js
 
@@ -143,12 +143,12 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. |
 | It has waited for five minutes | [One notification](#reminders), if nobody has opened its bottle |
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
-| The level reaches 5 or 10 | It says that a larger [size](#the-size) is unlocked. One that grows with its level takes it at once. |
+| The level reaches 5, 10 or 20 | It says which [size](#the-size) is unlocked. At 5 and 10, one that grows with its level takes it at once. |
 | Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), the settings, [check for updates](#updates), restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch, and the XP of a click shows without rising. The pet still waves.
 
@@ -209,8 +209,9 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 ## The size
 
-**A new pet is small and grows with its [level](../docs/progression.md#level).** The medium size is unlocked at level 5 and the large one at level 10. When that happens while the pet runs, it says so and takes the new size. `Size` in the menu shows them, a locked one in gray with its level.
+**A new pet is small and grows with its [level](../docs/progression.md#level).** The medium size is unlocked at level 5, the large one at level 10 and any size between small and large at level 20. When that happens while the pet runs, it says so, and at levels 5 and 10 it takes the new size. `Size` in the menu shows them, a locked one in gray with its level.
 
+- **To give it any size**, choose `Any size…` there. Then drag the pet up to make it larger, or down to make it smaller, and let go where it fits. A click leaves it as it is. Its feet stay where they are, except near an edge of the screen: there it first makes room for the largest size. A pet of your own changes smoothly. A species is drawn in whole pixels, so it has nine sizes on a Retina screen, and five on one at 100 %.
 - **To keep the size it has**, turn off `Grow with the level` there. Choosing another size does that too. The next level then still unlocks one, but the pet stays as it is.
 - **If you cannot see a small pet well**, unlock every size at once: choose `Edit settings…`, change the line `"all_sizes": false` to `"all_sizes": true`, save the file and choose `Restart`. Then choose the size in the menu.
 - **If you had the pet before there were locked sizes**, it keeps the size it had, and the smaller ones. The larger ones come with their level. It does not grow by itself unless you choose `Grow with the level`.
@@ -223,6 +224,18 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 `buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. With a `buddy` from before `buddy desktop`, `Show on this device` is gray and the pet always shows.
 
 `Hide` in the menu is the app's own and leaves the switch alone: it hides the pet for 30 minutes, 1 hour or 2 hours. Then the pet comes back by itself, also if the computer slept meanwhile. `Show now` there ends it sooner, as does opening the app again.
+
+## Updates
+
+`Check for updates…` in the menu asks GitHub which release is the newest. **It does so only on that click**, and tells GitHub nothing about you or your sessions.
+
+- **On a Mac, `Update` does it all.** The pet fetches the new version, checks that it is signed by the same developer and notarized by Apple, takes its place and comes back after a moment. If `buddy` is in `~/.local/bin`, where npx puts it, it is updated too. If anything goes wrong, the pet says so, and the app you had stays or comes back.
+- **On Linux and Windows**, `Copy the command` puts `npx buddy-pet@latest` into the clipboard. Paste it into a terminal. For some minutes after a release, that can still bring the version before. It also works for an app that you built yourself, and for one that you opened right from your downloads, which macOS does not let change itself. npx puts the pet into `~/Applications`, so delete another copy elsewhere.
+- **A `buddy` from Homebrew or cargo** stays theirs. If it is older, the pet gives you the command that updates it.
+- **Right after a release**, its files can be missing for up to an hour. The pet then says so.
+- This needs `curl`, which macOS and Windows have.
+
+The first release with this is the one after 0.5.0. To get there, run `npx buddy-pet@latest` once more. [Decision 034](../docs/decisions/034-updates-on-a-click.md) says how the pet knows that a new version is genuine.
 
 ## On Linux
 
@@ -255,7 +268,8 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 | `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `~/.local/bin`, or where Homebrew puts it: `/opt/homebrew/bin`, `/usr/local/bin` or `/home/linuxbrew/.linuxbrew/bin` |
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `all_sizes` | `true` unlocks [every size](#the-size) at any level. For whoever cannot see a small pet well. |
-| `unlocked`, `grows` | Kept by the pet: [what the level has unlocked](#the-size), and whether it grows by itself. A `size` that is not among them does not count. |
+| `unlocked`, `grows` | Kept by the pet: [what the level has unlocked](#the-size), and whether it grows by itself. A `size` that is locked does not count, and neither does a `height` before any size is unlocked. |
+| `height` | Kept by the pet: the height you gave it with `Any size…`, from 64 to 128 points. It counts in place of `size`. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `shortcut` | The [key for the next session](#a-key-for-the-next-session), if not the default one |
 | `shortcut_on` | Whether that key is on, as in the menu |
@@ -285,7 +299,7 @@ The pet is the same, and what is said above holds, with these differences:
 - **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.
 - The pet needs Microsoft's WebView2, which is part of Windows 11 and of a current Windows 10.
 
-What Buddy itself can do on Windows is in [the architecture](../docs/architecture.md#windows). Its hooks for Claude Code need Git for Windows, and Codex and Copilot CLI cannot be connected yet.
+What Buddy itself can do on Windows is in [the architecture](../docs/architecture.md#windows). Its hooks for Claude Code need Git for Windows, and the other agents cannot be connected yet.
 
 ### Build it, or try the build of the workflow
 
@@ -327,6 +341,8 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 15. The [key for the next session](#a-key-for-the-next-session): turned on in the menu, then pressed in Chrome and in a terminal, twice with two sessions that wait. No letter arrives in the app in front. Once more while the pet is hidden, where the keyboard has to be in the terminal afterwards. Then with a key as `shortcut` that another app has.
 16. How much the pet takes with every session idle, and while it moves.
 17. A [reminder](#reminders), with the app built as above and not with `cargo run`. That it comes once and that a click opens the right bottle [was seen](../docs/tried-live.md#the-pet-on-the-desktop). Still to try: whether that click ends on the right tab of Rex, and in other terminals. A click with the pet hidden and with it off, which must neither show it nor ask to turn it on. A notification right after a click on the pet, so that Buddy is the active app, and with another app in full screen. After `Quit Buddy`, a click on one that is still there, which starts the app and goes to the session. After "Don't Allow", choosing a time makes the pet say so.
+18. The [size](#the-size), with [a level to try things with](#a-level-to-try-things-with): whether the pet stays on its feet and does not flicker while you drag it with `Any size…`, also near an edge of the screen and with a pet of your own. That a click ends it without opening a bottle. That `Any size…` from the menu bar says why it cannot be done while the pet is hidden.
+19. An [update](#updates) from one real release to the next, with a `buddy` in `~/.local/bin` and with one of Homebrew. CI updates an app that it signed itself, from a made-up release. Not tried is what needs Apple: the certificate of a release, and that it is notarized.
 
 ### A level to try things with
 

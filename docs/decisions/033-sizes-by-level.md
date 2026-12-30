@@ -2,7 +2,7 @@
 
 **Status** Accepted. Extends [decision 020](020-the-pet-on-the-desktop.md).
 
-A level was only a number and, once, another species. The size of the pet on the desktop is what its user sees all day. So a new pet starts small, and levels 5 and 10 unlock the medium and the large size.
+A level was only a number and, once, another species. The size of the pet on the desktop is what its user sees all day. So a new pet starts small, levels 5 and 10 unlock the medium and the large size, and level 20 any size in between.
 
 ## Who decided
 
@@ -20,6 +20,19 @@ A level was only a number and, once, another species. The size of the pet on the
 - **`"all_sizes": true` in the settings unlocks every size.** Small is half as high as large, and must not keep anybody from seeing the pet. The menu names the line below the sizes, for as long as one of them is locked, and the file has it from the start, as `false`.
 
 It is still only a look. XP, the levels and what an agent may do stay as they are.
+
+## Any size
+
+**`Any size…` in the menu, and then a drag.** Up makes the pet larger and down makes it smaller, as if it was pulled by its head. The feet stay on their spot, except near an edge of the screen, where the largest size would not fit there. It ends when the user lets go, or with a click that changes nothing.
+
+- **A drag at any other time still moves the pet.** So nobody changes the size by accident, and nothing has to be drawn on the pet to take hold of.
+- **It works in the same way on every system**, because it is the drag that the pet has anyway. On Wayland, the wheel would come without the keys that are held, since the pet never has the keyboard, and the wheel alone would change the size while somebody scrolls the page behind.
+- **The window keeps room for the largest size meanwhile.** Only the picture changes, so the pet does not jump while it follows the hand.
+- **From small to large, and no further.** The room around the pet and the texts beside it are made for these.
+- **It does not grow any more afterwards**, like with every size that the user chose. At level 20, there is nothing left to grow into.
+- **The height has a field of its own in the settings,** beside `size`, which keeps the next smaller one. So an app from before can still read the file. It leaves out the height when it next writes, and the pet then has that smaller size.
+
+A list of more sizes in the menu was not chosen: one would open the menu again for each try. Neither was a corner to pull, which would have to appear on the pet whenever the cursor comes.
 
 ## Another device
 

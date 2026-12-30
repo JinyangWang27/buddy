@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Signs the pet for macOS with a Developer ID, has Apple notarize it, and packs it again with Apple's ticket in it.
 #
-#   bash packaging/macos/sign.sh DIR/buddy-desktop-VERSION-universal-apple-darwin.tar.gz
+#   bash packaging/macos/sign.sh DIR/buddy-desktop-VERSION-universal-apple-darwin.tar.gz PROGRAMS
 #
-# That replaces the archive and its sum, and only once everything has worked. The certificate and the key for Apple's
+# PROGRAMS is a folder with the archives of `buddy` for macOS of the same release. Their sums go into the app. This
+# replaces the archive of the pet and its sum, and only once everything has worked. The certificate and the key for Apple's
 # service come from the variables below. docs/decisions/031-signing-the-desktop-pet-for-macos.md says how to get them.
 # Beside them, this runs only Apple's own tools, and never the app.
 set -euo pipefail
@@ -21,7 +22,7 @@ for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_
 done
 [ -z "$missing" ] || fail "The environment signing lacks:$missing. See docs/decisions/031-signing-the-desktop-pet-for-macos.md"
 
-[ $# -eq 1 ] && [ -f "$1" ] || { echo "usage: sign.sh ARCHIVE" >&2; exit 2; }
+[ $# -eq 2 ] && [ -f "$1" ] && [ -d "$2" ] || { echo "usage: sign.sh ARCHIVE PROGRAMS" >&2; exit 2; }
 packaging=$(cd "$(dirname "$0")/.." && pwd)
 folder=$(cd "$(dirname "$1")" && pwd)
 name=$(basename "$1" .tar.gz)
@@ -67,6 +68,16 @@ echo "== The signature"
 tar -xzf "$1" -C "$work"
 app=$work/$name/Buddy.app
 [ -d "$app" ] || fail "$1 holds no Buddy.app"
+# The pet updates itself, and `buddy` too, which nobody signs. So the signed app says which one belongs to it.
+version=${name#buddy-desktop-}
+version=${version%-universal-apple-darwin}
+sums=$app/Contents/Resources/buddy.sha256
+rm -f "$sums"
+for arch in aarch64 x86_64; do
+    archive=buddy-$version-$arch-apple-darwin.tar.gz
+    (cd "$2" && shasum -a 256 -c "$archive.sha256") || fail "$2 has no $archive with its sum"
+    (cd "$2" && shasum -a 256 "$archive") >> "$sums"
+done
 # A new signature has no entitlements but those it is given. That file may have no comments. What it allows is to ask for
 # the permission to select a tab in Terminal.
 codesign --force --options runtime --entitlements "$packaging/../desktop/src-tauri/Entitlements.plist" --timestamp \

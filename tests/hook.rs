@@ -1,4 +1,4 @@
-//! Runs the real binary the way Claude Code, Codex and Copilot CLI run hooks.
+//! Runs the real binary the way the agents run hooks.
 
 #[cfg(unix)]
 mod executable;
@@ -841,6 +841,72 @@ fn a_subagent_of_copilot_ends_the_waiting_however_much_others_did_meanwhile() {
     assert_eq!(event["kind"], "working");
 }
 
+/// As seen in the real program, whose recordings hold only turns that went well.
+#[test]
+fn a_turn_of_codebuddy_code_that_the_user_stopped_leaves_no_bottle() {
+    for agent in ["codebuddy", "workbuddy"] {
+        for (reason, kind) in [
+            (json!("completed"), "finished"),
+            (json!("failed"), "finished"),
+            (json!("cancelled"), "ended"),
+            (json!("interrupted"), "ended"),
+            (json!({"new": 1}), "finished"),
+            (json!(null), "finished"),
+        ] {
+            let home = tempdir().unwrap();
+            let payload = json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": "/a/web",
+                "stop_reason": reason});
+            let errors = hook(home.path(), &[agent], payload.to_string().as_bytes());
+            assert_eq!(errors, "");
+            assert_eq!(kinds(&home), [kind], "{agent} {reason}");
+        }
+    }
+}
+
+/// By its page about hooks. Nobody has recorded it.
+#[test]
+fn qwenwork_waits_for_a_permission_and_not_for_a_result() {
+    for (event, about, expected) in [
+        ("Notification", "permission", vec!["needs_you"]),
+        ("Notification", "permission_prompt", vec!["needs_you"]),
+        ("Notification", "elicitation_dialog", vec!["needs_you"]),
+        ("Notification", "result", vec![]),
+        ("PermissionRequest", "", vec!["needs_you"]),
+        ("Stop", "", vec!["finished"]),
+    ] {
+        let home = tempdir().unwrap();
+        let payload = json!({"hook_event_name": event, "session_id": "s1", "cwd": "/a/web",
+            "notification_type": about});
+        let errors = hook(home.path(), &["qwenwork"], payload.to_string().as_bytes());
+        assert_eq!(errors, "");
+        let told = if logs(&home).is_empty() {
+            vec![]
+        } else {
+            kinds(&home)
+        };
+        assert_eq!(told, expected, "{event} {about}");
+    }
+}
+
+/// The server behind the desktop app of Qwen Code ends with a session of its own, which never began.
+#[test]
+fn the_end_of_a_session_of_qwen_counts_only_if_the_session_is_known() {
+    let home = tempdir().unwrap();
+    let send = |event: &str, session: &str| {
+        let payload = json!({"hook_event_name": event, "session_id": session, "cwd": "/a/web"});
+        let errors = hook(home.path(), &["qwen"], payload.to_string().as_bytes());
+        assert_eq!(errors, "", "{event}");
+    };
+    send("SessionEnd", "server");
+    assert_eq!(logs(&home), "");
+    send("UserPromptSubmit", "session");
+    send("PostToolUse", "session");
+    send("Stop", "session");
+    send("SessionEnd", "server");
+    send("SessionEnd", "session");
+    assert_eq!(kinds(&home), ["working", "finished", "ended"]);
+}
+
 /// Copilot runs the hooks in `.claude/settings.json` of a project too, and gives them the names of Claude Code. A
 /// session of Claude Code that a hook of Copilot started inherits the variable, and counts.
 #[test]
@@ -861,6 +927,82 @@ fn a_hook_for_claude_code_that_copilot_runs_records_nothing() {
     assert_eq!(run("claude", by_copilot.clone()), 0);
     assert_eq!(run("copilot", by_copilot), 1);
     assert_eq!(run("claude", inherits), 1);
+}
+
+/// Copilot shows a plan and runs other tools at the same time. Only an approval is over once any tool has ended.
+#[test]
+fn a_plan_of_copilot_waits_until_the_user_has_decided_about_it() {
+    let tool = |event: &str, tool: &str| json!({"hook_event_name": event, "session_id": "s1", "cwd": "/a/web", "tool_name": tool});
+    let plan = || tool("PreToolUse", "exit_plan_mode");
+    let other = || tool("PostToolUse", "create");
+    let mut of_subagent = other();
+    of_subagent["session_id"] = "sub".into();
+    of_subagent["parent_agent_id"] = "s1".into();
+    let mut asks = tool("Notification", "");
+    asks["notification_type"] = "permission_prompt".into();
+    let failed = || tool("PostToolUseFailure", "view");
+    let decided = || tool("PostToolUse", "exit_plan_mode");
+    let prompt = || tool("UserPromptSubmit", "");
+    let stop = || tool("Stop", "");
+    for (payloads, expected) in [
+        (vec![plan(), other(), failed(), of_subagent], "needs_you"),
+        (vec![plan(), other(), decided()], "needs_you working"),
+        // After the plan was put away with Esc, nothing comes before the next prompt.
+        (vec![plan(), prompt(), other()], "needs_you working"),
+        (
+            vec![plan(), decided(), stop(), other()],
+            "needs_you working finished working",
+        ),
+        (
+            vec![plan(), decided(), asks.clone(), other()],
+            "needs_you working needs_you working",
+        ),
+        // The other tool asks for an approval of its own.
+        (
+            vec![plan(), asks.clone(), other(), decided()],
+            "needs_you working",
+        ),
+        (
+            vec![asks.clone(), plan(), other(), decided()],
+            "needs_you needs_you working",
+        ),
+        (vec![asks, other()], "needs_you working"),
+    ] {
+        let home = tempdir().unwrap();
+        for payload in payloads {
+            let payload = payload.to_string();
+            assert_eq!(hook(home.path(), &["copilot"], payload.as_bytes()), "");
+        }
+        assert_eq!(kinds(&home).join(" "), expected);
+        // Which tool it was stays on the device, and there it is only an ID.
+        assert!(!logs(&home).contains("plan"));
+    }
+}
+
+#[test]
+fn a_plan_of_copilot_is_told_even_if_it_cannot_be_remembered() {
+    let home = tempdir().unwrap();
+    let send = |event: &str, tool: &str| {
+        let payload = json!({"hook_event_name": event, "session_id": "s1", "cwd": "/a/web",
+            "tool_name": tool});
+        hook(home.path(), &["copilot"], payload.to_string().as_bytes())
+    };
+    let file = home.path().join("waiting-plans.json");
+    // A damaged file counts as empty and is filled again.
+    fs::write(&file, "[\"cut").unwrap();
+    assert_eq!(send("PostToolUse", "create"), "");
+    assert_eq!(send("PreToolUse", "exit_plan_mode"), "");
+    assert_eq!(send("PostToolUse", "create"), "");
+    assert_eq!(kinds(&home), ["working", "needs_you"]);
+    assert_eq!(send("PostToolUse", "exit_plan_mode"), "");
+    let lock = File::create(home.path().join("waiting-plans.lock")).unwrap();
+    lock.lock().unwrap();
+    let busy = "buddy hook: waiting-plans.lock is busy\n";
+    assert_eq!(send("PreToolUse", "exit_plan_mode"), busy);
+    // Then it waits like any approval.
+    assert_eq!(send("PostToolUse", "create"), "");
+    let expected = ["working", "needs_you", "working", "needs_you", "working"];
+    assert_eq!(kinds(&home), expected);
 }
 
 /// The matchers keep the others out, but entries by hand may have none.

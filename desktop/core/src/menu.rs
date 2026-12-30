@@ -119,6 +119,8 @@ pub enum Choice {
     OpenFinished,
     Look(Look),
     Size(crate::settings::Size),
+    /// Any size, with the mouse.
+    Resize,
     /// Whether the pet takes each size as it is unlocked, the other way than now.
     Grow,
     /// For that many minutes.
@@ -138,6 +140,7 @@ impl Choice {
             Self::Look(Look::Pet { id }) => format!("pet:{id}"),
             Self::Look(Look::Species { species }) => format!("species:{species}"),
             Self::Size(size) => format!("size:{}", size.title()),
+            Self::Resize => "resize:".into(),
             Self::Grow => "grow:".into(),
             Self::Hide(minutes) => format!("hide:{minutes}"),
             Self::Show => "show:".into(),
@@ -158,6 +161,7 @@ impl Choice {
                 .into_iter()
                 .find(|size| size.title() == what)
                 .map(Self::Size),
+            "resize" => Some(Self::Resize),
             "grow" => Some(Self::Grow),
             "hide" => what.parse().ok().map(Self::Hide),
             "show" => Some(Self::Show),
@@ -596,6 +600,7 @@ mod tests {
                 species: "dragon".into(),
             }),
             Choice::Size(crate::settings::Size::Medium),
+            Choice::Resize,
             Choice::Grow,
             Choice::Hide(30),
             Choice::Show,

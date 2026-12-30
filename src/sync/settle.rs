@@ -12,12 +12,13 @@ use crate::background::{cancelled_by_signals, end_by_signals_while};
 use crate::stdio::say;
 use crate::store::Store;
 use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
+use crate::witness::Rewrite;
 
-use super::{
-    HeldBack, Kind, Merge, Rewrite, Setup, Status, compare, devices, is_sent_understood,
-    is_understood, lines_of, outgoing_copy, receive, restored, run_locked, send, unreadable,
-    whole_lines,
-};
+use super::lines::{is_sent_understood, is_understood, lines_of, outgoing_copy, whole_lines};
+use super::merge::{Merge, restored};
+use super::reason::{HeldBack, Kind};
+use super::record::Status;
+use super::{Setup, compare, devices, receive, run_locked, send, unreadable};
 
 /// How a user agrees to a change.
 pub struct Consent<'a> {

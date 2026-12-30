@@ -36,6 +36,10 @@ body {
   align-items: flex-end;
 }
 
+#root.resizing {
+  cursor: ns-resize;
+}
+
 /* From top to bottom: the bubble, the level, the pet and the line, unless there is no room on that side. */
 #bubble {
   order: 1;

@@ -55,7 +55,14 @@ pub fn connect(request: &Request) -> io::Result<()> {
             if file.is_empty() && is_file_of_hooks(request) {
                 file.insert("version".into(), 1.into());
             }
-            entries::connect(file, name, settings.layout, settings.entries, &command)
+            entries::connect(
+                file,
+                name,
+                settings.layout,
+                settings.not_events,
+                settings.entries,
+                &command,
+            )
         },
     )
 }
@@ -71,14 +78,22 @@ fn is_file_of_hooks(request: &Request) -> bool {
 pub fn disconnect(request: &Request) -> io::Result<()> {
     let Adapter { name, settings, .. } = request.host.adapter();
     change(request, "Buddy has no entries in", None, |file| {
-        entries::disconnect(file, name, settings.layout)
+        entries::disconnect(file, name, settings.layout, settings.not_events)
     })
 }
 
 /// The user's own settings file.
 fn path_of(settings: &Settings) -> io::Result<PathBuf> {
-    let set = env::var_os(settings.variable).filter(|folder| !folder.is_empty());
+    let set = settings.variable.and_then(env::var_os);
+    let set = set.filter(|folder| !folder.is_empty());
     set.map(PathBuf::from)
+        .map(|folder| match folder.strip_prefix("~") {
+            // The shell has not replaced it, as within quotes.
+            Ok(rest) if settings.knows_tilde => {
+                env::home_dir().map_or(folder.clone(), |home| home.join(rest))
+            }
+            _ => folder,
+        })
         .or_else(|| Some(env::home_dir()?.join(settings.folder)))
         .map(|folder| folder.join(settings.file))
         .ok_or_else(|| io::Error::other("no home directory"))
@@ -164,6 +179,13 @@ fn cautions(agent: &Adapter, changes: &[Change], moved: &[String]) -> Vec<String
             agent.title
         ));
     }
+    if !agent.is_recorded && !agent::only_removes(changes) {
+        cautions.push(format!(
+            "Nobody has tried Buddy with {} yet. Its sessions may not show up, or your Buddy may not wave when one \
+             waits. Please say how it went at https://github.com/JinyangWang27/buddy/issues.",
+            agent.title
+        ));
+    }
     cautions
 }
 
@@ -238,7 +260,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn whoever_connects_an_agent_that_does_not_say_when_it_waits_is_told() {
+    fn whoever_connects_an_agent_that_does_not_say_when_it_waits_or_was_never_tried_is_told() {
         let command = String::new();
         let added = [Change::Add {
             event: "Stop".into(),
@@ -258,5 +280,10 @@ mod tests {
         let told = cautions(&silent, &added, &[]);
         assert!(told[0].starts_with("Claude Code does not say when it waits"));
         assert!(cautions(&silent, &removed, &[]).is_empty());
+
+        let untried = Agent::WorkBuddy.adapter();
+        let told = cautions(untried, &added, &[]);
+        assert!(told[0].starts_with("Nobody has tried Buddy with WorkBuddy yet"));
+        assert!(cautions(untried, &removed, &[]).is_empty());
     }
 }

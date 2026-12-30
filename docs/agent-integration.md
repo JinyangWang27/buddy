@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code, Codex and GitHub Copilot CLI, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy and QwenWork, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -117,17 +117,91 @@ By [Microsoft's page about hooks](https://code.visualstudio.com/docs/agent-custo
 ### Known limits of Copilot CLI
 
 - **If you refuse a request or interrupt a turn,** the turn ends without a word to the hooks. The Buddy waves until your next prompt or the end of the session.
-- **With several requests open at once, the Buddy stops waving too early:** as soon as the first tool call has ended, although others still wait on the screen. Copilot runs tool calls side by side, so this can happen in an ordinary turn. If one of two subagents in the background waits, the session can even show as finished.
+- **With several requests open at once, the Buddy stops waving too early:** as soon as the first tool call has ended, although others still wait on the screen. Copilot runs tool calls side by side, so this can happen in an ordinary turn. A plan keeps the Buddy waving until you have decided about it, but an approval that is still open after that does not. If one of two subagents in the background waits, the session can even show as finished.
 - In autopilot, each step counts as a turn of its own.
 - A turn that ends with an error of the model fires no `Stop`, so the session looks busy until it goes stale.
 - After an approval, the Buddy waves until the tool has finished. If a subagent asked that another subagent had started, it waves until the first of the two goes on.
 - The tool calls of a subagent count as work of its session. If one works on in the background after the turn, the finished bottle goes away, and comes back when it is done.
 
+## Connect Qwen Code
+
+```sh
+buddy connect qwen
+```
+
+This is for [Qwen Code](https://github.com/QwenLM/qwen-code), the program `qwen` in a terminal, and for Qwen Code Desktop. The app runs the same program behind its window, with the same file of settings, so one command connects both. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect qwen` removes the entries. What differs:
+
+- The file is `settings.json` in `QWEN_HOME`, or in `~/.qwen` if that is not set. An app that you open from the Dock or a menu does not see a `QWEN_HOME` from the profile of your shell. If you have one, connect the app with `buddy connect qwen --file ~/.qwen/settings.json` too. Qwen Code can also take the variable from an `.env` file, which Buddy does not read.
+- Qwen Code runs the hooks of this file without asking you to trust them. It asks for those of a project, where `--file` can put them.
+- It does not work on Windows yet.
+- It was tried with version 0.34.0. By its page about hooks, an older Qwen Code takes the timeout of five seconds for milliseconds and may stop the hooks, so update it first.
+
+Restart the sessions that are open, and quit and open the desktop app. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app to the front](#other-terminals-on-a-mac) for its sessions, and you look for the session yourself. The reference has [what each event means](integration-reference.md#qwen-code-hook) and [the entries to paste by hand](integration-reference.md#qwen-hooks-by-hand). [Tried live](tried-live.md#hooks) says what was seen working.
+
+### Known limits of Qwen Code
+
+- **If you refuse a request or interrupt a turn,** the turn ends without `Stop`. The Buddy waves until your next prompt or the end of the session.
+- A turn that ends with an API error fires `StopFailure`, which is not mapped. The session looks busy until it goes stale.
+- After an approval, the Buddy waves until the tool has finished.
+- **A session that is closed in the desktop app says nothing about it,** whether you close it or the app does that some minutes after you left it. If it was waiting, the Buddy waves until that [expires](domain-model.md#state), also after you quit the app. Only sessions that are open when you quit end with it.
+- In a terminal, the session that you leave with `/resume` does not end either, and neither does one of `qwen -p`.
+- What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
+- With `"disableAllHooks": true` in its settings, or if you switched Buddy's hooks off in `/hooks`, nothing arrives, and `buddy connect qwen` does not see that.
+
+## Connect CodeBuddy Code and WorkBuddy
+
+```sh
+buddy connect codebuddy
+buddy connect workbuddy
+```
+
+[CodeBuddy Code](https://www.workbuddy.ai/docs/cli/hooks) is Tencent's program `codebuddy` in a terminal, and WorkBuddy is its desktop app. They have a folder each, so each needs its own command. Both work like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect` with the same name removes the entries. What differs:
+
+- **Nobody has tried WorkBuddy with Buddy yet,** and `buddy connect workbuddy` says so before it asks. CodeBuddy Code was [tried](tried-live.md#hooks), also without a terminal, as an app runs it. That WorkBuddy runs the hooks in the folder below comes from [a report of a user](https://cloud.tencent.com/developer/article/2713175) and from the program, which names that folder. Please [say how it went](https://github.com/JinyangWang27/buddy/issues), also if your Buddy does not wave when WorkBuddy waits for you.
+- The file is `settings.json` in `CODEBUDDY_CONFIG_DIR`, or in `~/.codebuddy` if that is not set. For WorkBuddy, it is that in `WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`.
+- CodeBuddy Code runs the hooks of this file without asking you to trust them. It only asks once whether you trust a folder.
+- They do not work on Windows yet.
+
+Restart the sessions of CodeBuddy Code that are open. Quit WorkBuddy and open it again, because closing its window is not enough. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring WorkBuddy to the front](#other-terminals-on-a-mac), and you look for the session yourself. The reference has [what each event means](integration-reference.md#codebuddy-code-and-workbuddy-hook) and [the entries to paste by hand](integration-reference.md#codebuddy-hooks-by-hand).
+
+### Known limits of CodeBuddy Code and WorkBuddy
+
+- **If you refuse a request in the terminal,** the turn ends without `Stop`. The Buddy waves until your next prompt or the end of the session. A turn that you interrupt while it works is told, and leaves no bottle.
+- A turn that ends with an error of the model counts as finished.
+- After an approval, the Buddy waves until the tool has finished.
+- Some sessions never tell their end: one of `codebuddy -p`, one that you leave with `/resume`, and perhaps those of WorkBuddy. If one was waiting, the Buddy waves until that [expires](domain-model.md#state).
+- **WorkBuddy may ask you a question without telling any hook.** That was so when the program inside it was tried without the app. A request for approval was told.
+- If you put Buddy's entries for CodeBuddy Code into the settings of a project with `--file`, WorkBuddy reads them there too, and its sessions appear twice.
+- The Buddy may wave for WorkBuddy although nobody is asked, in the mode `auto`.
+- What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
+
+## Connect QwenWork
+
+```sh
+buddy connect qwenwork
+```
+
+QwenWork is a desktop app of Alibaba Cloud for office work. It is not [Qwen Code](#connect-qwen-code), and has hooks of its own. The command works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect qwenwork` removes the entries. What differs:
+
+- **Nobody has tried it yet,** and `buddy connect qwenwork` says so before it asks. The entries follow [the page of its maker about hooks](https://www.alibabacloud.com/help/en/qwenwork/hooks), as of December 2026. Please [say how it went](https://github.com/JinyangWang27/buddy/issues).
+- The file is `~/.qwenwork/settings.json`, as in the international edition.
+- **The Chinese edition may not work.** It [keeps its skills in `~/.qwenworkcn`](https://help.aliyun.com/zh/qwenwork/skills), and no page says whether it reads hooks of yours at all. If you have it, you can try `buddy connect qwenwork --file ~/.qwenworkcn/settings.json`, and `buddy disconnect` with the same `--file` to undo it.
+- It does not work on Windows yet.
+- Companies can also set [hooks for QwenWork in its administration](https://help.aliyun.com/zh/qwenwork/hooks). Buddy has nothing to do with those.
+
+Quit QwenWork and open it again, because it reads the hooks only when it starts. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring it to the front](#other-terminals-on-a-mac). The reference has [what each event means](integration-reference.md#qwenwork-hook) and [the entries to paste by hand](integration-reference.md#qwenwork-hooks-by-hand).
+
+### Known limits of QwenWork
+
+- Its page leaves open whether a question, a refusal or an interrupted turn is told, and whether closing a task or quitting the app ends its session. If not, the Buddy does not wave at a question. A session that waited goes on waving until your next prompt, or until that [expires](domain-model.md#state), and one that worked looks busy until it goes stale.
+- After an approval, the Buddy waves until the tool has finished.
+- What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
+
 ## What is stored
 
 This is the full list. Everything is in the [data directory](architecture.md#data-directory). On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
-**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (`claude`, `codex` or `copilot`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
+**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
 **Only on this device**
 
@@ -174,7 +248,7 @@ claude · web · search · studio — finished · 5m ago
 - **The name stays on this device,** because it can say what you work on. Your other devices show the session without it, and so does this one for theirs.
 - A name longer than 32 characters is cut. Where there is little room, as in the bubble of the desktop pet, the name stays the longest, as in `login — waiting for you`. Only if it does not fit there by itself, the folder stands in its place. So keep names short.
 - After `/clear`, the session keeps its name. With `/clear NAME`, the old one gets that name, and the new one has none.
-- Codex and Copilot CLI tell their hooks no name, so their sessions have none here.
+- Only Claude Code tells its hooks the name, so sessions of other agents have none here.
 
 Buddy does not show the git branch instead: two sessions in one folder are always on the same one. The reference says [what is recorded](integration-reference.md#the-name-of-a-session).
 
@@ -426,7 +500,7 @@ buddy run unit-tests
 
 ## Inside Claude Code
 
-A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [Claude Code](integration-reference.md#claude-code-hook), [Codex](integration-reference.md#codex-hook) and [Copilot CLI](integration-reference.md#copilot-cli-hook) recorded, so without the hook entries the pet never waves.
+A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [every connected agent](../README.md#where-it-works) recorded, so without the hook entries the pet never waves.
 
 Install the binary first, then the mod, at the prompt of a terminal session:
 

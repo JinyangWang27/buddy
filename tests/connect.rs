@@ -16,9 +16,12 @@ use tempfile::{TempDir, tempdir};
 use terminal::{spawn_asking, wait, wait_for, wait_for_question};
 
 const BUDDY: &str = env!("CARGO_BIN_EXE_buddy");
+/// A variable that means nothing to anyone.
+const NONE: &str = "BUDDY_TEST_NO_VARIABLE";
 /// What differs between the agent programs. The entries come from the docs.
 struct Host {
     name: &'static str,
+    /// `NONE` if its folder is always the one in the home.
     variable: &'static str,
     /// The config directory in the home.
     directory: &'static str,
@@ -95,6 +98,49 @@ const COPILOT: Host = Host {
     emptied: r#"{"version": 1, "hooks": {}}"#,
 };
 
+const QWEN: Host = Host {
+    name: "qwen",
+    variable: "QWEN_HOME",
+    directory: ".qwen",
+    heading: "\n#### Qwen hooks by hand\n",
+    ..CLAUDE
+};
+
+const CODEBUDDY: Host = Host {
+    name: "codebuddy",
+    variable: "CODEBUDDY_CONFIG_DIR",
+    directory: ".codebuddy",
+    heading: "\n#### CodeBuddy hooks by hand\n",
+    ..CLAUDE
+};
+const WORKBUDDY: Host = Host {
+    name: "workbuddy",
+    variable: "WORKBUDDY_CONFIG_DIR",
+    directory: ".workbuddy",
+    heading: "\n#### WorkBuddy hooks by hand\n",
+    events: &[
+        "UserPromptSubmit",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Notification",
+        "PermissionRequest",
+        "Stop",
+        "SessionEnd",
+    ],
+    ..CLAUDE
+};
+const QWENWORK: Host = Host {
+    name: "qwenwork",
+    variable: NONE,
+    directory: ".qwenwork",
+    heading: "\n#### QwenWork hooks by hand\n",
+    ..WORKBUDDY
+};
+/// Every one.
+const HOSTS: [&Host; 7] = [
+    &CLAUDE, &CODEX, &COPILOT, &QWEN, &CODEBUDDY, &WORKBUDDY, &QWENWORK,
+];
+
 impl Host {
     /// The command this binary writes. Only plain characters are left alone by the shell.
     fn own(&self) -> String {
@@ -132,7 +178,7 @@ fn command_in(group: &mut Value) -> &mut Value {
 }
 
 fn each(test: impl Fn(&'static Host)) {
-    for host in [&CLAUDE, &CODEX, &COPILOT] {
+    for host in HOSTS {
         println!("{}", host.name);
         test(host);
     }
@@ -184,7 +230,12 @@ impl Setup {
 
     /// The folder of the settings file.
     fn config(&self) -> PathBuf {
-        self.root.path().join("config").join(self.host.folder)
+        let root = self.root.path();
+        let config = match self.host.variable {
+            NONE => root.join("home").join(self.host.directory),
+            _ => root.join("config"),
+        };
+        config.join(self.host.folder)
     }
 
     fn settings(&self) -> PathBuf {
@@ -203,10 +254,8 @@ impl Setup {
             .args(args)
             .current_dir(self.root.path())
             .env("HOME", home)
-            // The one of the other host is there to be left alone.
-            .env(CLAUDE.variable, self.root.path().join("other-host"))
-            .env(CODEX.variable, self.root.path().join("other-host"))
-            .env(COPILOT.variable, self.root.path().join("other-host"))
+            // Those of the other hosts are there to be left alone.
+            .envs(HOSTS.map(|host| (host.variable, self.root.path().join("other-host"))))
             .env(self.host.variable, self.root.path().join("config"))
             .env("BUDDY_HOME", self.root.path().join("data"));
         command
@@ -314,7 +363,7 @@ fn without_a_config_directory_in_the_environment_it_is_the_one_in_the_home() {
                 .join(host.folder)
                 .join(host.file);
             assert_eq!(keys(&read(&file)["hooks"]), host.events);
-            assert!(!setup.config().exists());
+            assert!(!setup.root.path().join("config").exists());
         }
     });
 }
@@ -497,11 +546,9 @@ fn a_link_survives_and_the_file_it_leads_to_changes() {
         let target = shared.join("target.json");
         fs::write(&target, BUSY).unwrap();
         // One of them relative, as people make them.
-        let up = Path::new(if host.folder.is_empty() {
-            ".."
-        } else {
-            "../.."
-        });
+        let config = setup.config();
+        let depth = config.strip_prefix(setup.root.path()).unwrap();
+        let up: PathBuf = depth.iter().map(|_| "..").collect();
         symlink(up.join("shared/target.json"), setup.settings()).unwrap();
         symlink(&target, there.join(host.file)).unwrap();
 
@@ -899,6 +946,41 @@ fn a_repeated_connection_reminds_of_trust_only_in_codex() {
         assert_eq!(setup.text(), text);
         assert_eq!(setup.files(), [host.file]);
     });
+}
+
+/// Qwen Code has switches among its events. In settings of the others, they are something Buddy does not know.
+#[test]
+fn the_switches_of_qwen_for_all_hooks_stay() {
+    let switches =
+        json!({"hooks": {"enabled": true, "disabled": ["say-done"], "notifications": true}});
+    let setup = Setup::with(&QWEN, &switches.to_string());
+    setup.ok(&["connect", "qwen", "--yes"]);
+    let mut settings = read(&setup.settings());
+    assert_eq!(settings["hooks"]["Stop"][0], QWEN.group("Stop"));
+    for (name, value) in switches["hooks"].as_object().unwrap() {
+        assert_eq!(&settings["hooks"][name], value);
+    }
+    setup.ok(&["disconnect", "qwen", "--yes"]);
+    settings = read(&setup.settings());
+    assert_eq!(settings, switches);
+
+    let setup = Setup::with(&CLAUDE, &switches.to_string());
+    assert!(!setup.run(&["connect", "claude", "--yes"]).ok);
+}
+
+/// Within quotes, the shell leaves the `~` to the program. Codex does not know it.
+#[test]
+fn qwen_code_and_buddy_agree_on_a_tilde() {
+    for (host, folder) in [(&QWEN, "home/mine"), (&CODEX, "~/mine")] {
+        let setup = Setup::new(host);
+        let mut command = setup.command(&["connect", host.name, "--yes"]);
+        let ran = run({
+            command.env(host.variable, "~/mine");
+            command
+        });
+        assert!(ran.ok, "{}", ran.err);
+        assert!(setup.root.path().join(folder).join(host.file).exists());
+    }
 }
 
 /// Copilot takes a hook without a group, also under its own names of the events, and a group as Claude Code has it.

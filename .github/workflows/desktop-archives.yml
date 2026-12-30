@@ -128,6 +128,13 @@ jobs:
         with:
           name: archive-desktop-universal-apple-darwin
           path: dist
+      # The app gets their sums. The pattern leaves out the one above.
+      - name: Fetch those of the program
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: archive-*64-apple-darwin
+          path: programs
+          merge-multiple: true
       - name: Sign and notarize the app
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -135,7 +142,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-        run: bash packaging/macos/sign.sh dist/buddy-desktop-*-universal-apple-darwin.tar.gz
+        run: bash packaging/macos/sign.sh dist/buddy-desktop-*-universal-apple-darwin.tar.gz programs
       # In place of the one that was built, so that nothing after this can take that by mistake.
       - name: Keep the archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -164,8 +171,15 @@ jobs:
         with:
           name: archive-desktop-universal-apple-darwin
           path: dist
+      # The app gets their sums. The pattern leaves out the one above.
+      - name: Fetch those of the program
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: archive-*64-apple-darwin
+          path: programs
+          merge-multiple: true
       - name: Sign with a certificate that nobody knows
-        run: bash packaging/macos/tests/sign.sh dist/buddy-desktop-*-universal-apple-darwin.tar.gz
+        run: bash packaging/macos/tests/sign.sh dist/buddy-desktop-*-universal-apple-darwin.tar.gz programs
 
   install:
     name: Install ${{ matrix.target }} on ${{ matrix.os }}
@@ -210,6 +224,8 @@ jobs:
           git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
           git show FETCH_HEAD:packaging/macos/check.sh > "${RUNNER_TEMP}/check.sh"
           bash "${RUNNER_TEMP}/check.sh" ~/Applications/Buddy.app
+          # The buddy that the app names, for its own updates, is the one that the release will have.
+          (cd dist && shasum -a 256 -c ~/Applications/Buddy.app/Contents/Resources/buddy.sha256)
       # The runner has the libraries already. Of the two, Arch is what Omarchy is made of, and has no image for ARM.
       - name: Walk the steps for Linux in a bare Arch
         if: matrix.target == 'x86_64-unknown-linux-gnu'

@@ -70,7 +70,8 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let window = app.get_webview_window(PET)?;
     let shared = app.state::<Arc<Shared>>();
     // The page does not hear every release: not one outside the window, and none that ends a drag.
-    if platform::is_button_held(&window) == Some(false) {
+    let button = platform::is_button_held(&window);
+    if button == Some(false) {
         let drag = {
             let mut inner = shared.lock();
             inner.held = false;
@@ -79,12 +80,23 @@ fn look(app: &AppHandle) -> Option<Duration> {
         if let Some(drag) = drag {
             desk::drop_pet(app, drag);
         }
+        app::end_pull(app);
     }
     if !window.is_visible().ok()? {
         return None;
     }
     let cursor = desk::cursor(app, &window)?;
-    let drag = shared.lock().dragging;
+    let (drag, is_pulled) = {
+        let inner = shared.lock();
+        (
+            inner.dragging,
+            inner.resizing.is_some_and(|resizing| resizing.is_pulled()),
+        )
+    };
+    if is_pulled {
+        app::pull(app, cursor.1);
+        return Some(DRAGGING);
+    }
     if let Some(drag) = drag {
         desk::drag_along(app, &window, drag, cursor);
         return Some(DRAGGING);
@@ -99,11 +111,14 @@ fn look(app: &AppHandle) -> Option<Duration> {
         let through = hit::lets_through(inner.held, is_hit);
         let has_changed = inner.ignoring != Some(through);
         inner.ignoring = Some(through);
-        let has_moved = inner.hovering != is_hit;
-        inner.hovering = is_hit;
+        // The button itself is asked too, because the page tells of a press a moment later.
+        let is_held = inner.held || button == Some(true);
+        let is_over = hit::stays_over(is_held, inner.hovering, is_hit);
+        let has_moved = inner.hovering != is_over;
+        inner.hovering = is_over;
         (
             has_changed.then_some(through),
-            has_moved.then_some(is_hit),
+            has_moved.then_some(is_over),
             // Often while a drag may begin.
             if inner.held { hit::NEAR } else { wait },
         )
