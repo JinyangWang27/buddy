@@ -12,6 +12,7 @@ use std::sync::Arc;
 use buddy_desktop_core::hit::{Layout, Rect};
 use buddy_desktop_core::pixels::{self, Monitor as InPixels};
 use buddy_desktop_core::place::{self, Point, Screen, Sides, Spot, points};
+use buddy_desktop_core::resize;
 use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, WebviewWindow};
 
 use crate::app::{Inner, PET, Shared, publish};
@@ -208,11 +209,17 @@ pub fn drag_along(app: &AppHandle, window: &WebviewWindow, drag: Drag, cursor: P
     }
 }
 
-/// The size of the pet as it is drawn, or as it will be before the page has drawn it.
+/// The size of the pet as it is drawn, or as it will be before the page has drawn it, for where it stands.
 pub fn pet_size(inner: &Inner) -> Point {
-    let height = f64::from(inner.settings.size.height());
+    let height = f64::from(inner.settings.pet_height());
     let drawn = inner.layout.as_ref().and_then(|layout| layout.pet);
-    drawn.map_or((height * 1.25, height), |pet| (pet.width, pet.height))
+    let (width, height) = drawn.map_or((height * 1.25, height), |pet| (pet.width, pet.height));
+    // While its size changes, there is room for the largest, so that neither its spot nor the window moves with it.
+    let room = f64::from(resize::MOST);
+    match inner.resizing {
+        Some(_) if height > 0.0 => (width * room / height, room),
+        _ => (width, height),
+    }
 }
 
 /// Whether the window should be there. At the start it waits until the pet or the reason why there is none is drawn.

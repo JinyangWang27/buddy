@@ -54,6 +54,8 @@ let lastWaiting = 0;
 let lastLayout = "";
 /** The height the pet aims for. It does not change during a drag, while the window keeps its size. */
 let size = 0;
+/** How wide the pet is, with the room that is kept beside it. */
+let room = 0;
 /** What is drawn at rest, and whether its pixels stay square.
  * @type {{ picture: HTMLCanvasElement, sharp: boolean } | null} */
 let source = null;
@@ -103,6 +105,22 @@ function look() {
   }
 }
 
+/** How wide and high the picture is drawn for this height, in physical pixels.
+ * @returns {[number, number]} */
+function measured(/** @type {number} */ height, /** @type {number} */ ratio) {
+  if (!source) {
+    return [0, 0];
+  }
+  const { picture, sharp } = source;
+  if (sharp) {
+    // Whole physical pixels per pixel of the pet, so that each stays square at any scale.
+    const k = Math.max(1, Math.round((height * ratio) / picture.height));
+    return [picture.width * k, picture.height * k];
+  }
+  const high = Math.round(height * ratio);
+  return [Math.round((high * picture.width) / picture.height), high];
+}
+
 /** Draws the picture as the motion that runs bends it. */
 function draw() {
   if (!view) {
@@ -110,21 +128,19 @@ function draw() {
   }
   canvas.hidden = !source;
   if (!source) {
-    pet.style.width = pet.style.height = "0";
+    pet.style.width = pet.style.height = pet.style.margin = "0";
+    room = 0;
     return;
   }
   const { picture, sharp } = source;
   const ratio = window.devicePixelRatio || 1;
-  let width, height;
-  if (sharp) {
-    // Whole physical pixels per pixel of the pet, so that each stays square at any scale.
-    const k = Math.max(1, Math.round((size * ratio) / picture.height));
-    width = picture.width * k;
-    height = picture.height * k;
-  } else {
-    height = Math.round(size * ratio);
-    width = Math.round((height * picture.width) / picture.height);
-  }
+  let [width, height] = measured(size, ratio);
+  const [widest, highest] = view.room ? measured(view.room, ratio) : [width, height];
+  // As much room on both sides, by whole pixels, and the rest above, so that the feet stay where they are.
+  width -= (widest - width) % 2;
+  const gap = (widest - width) / 2;
+  pet.style.margin = [highest - height, gap, 0].map((side) => `${side / ratio}px`).join(" ");
+  room = widest / ratio;
   const unit = height / UNITS;
   // The canvas has room for every pose, so that it keeps its size.
   const [above, beside] = [Math.ceil(ROOM.above * unit), Math.ceil(ROOM.beside * unit)];
@@ -176,7 +192,9 @@ function snap(/** @type {number} */ units) {
 function followSignals() {
   // Once the drag has begun, the page may not hear the release.
   const touched = hovering || (press !== null && !press.dragging);
-  signals = signalsOf(view, { touched, rises, beats, reduced: reduced.matches }, signals);
+  // A pet that is given another size holds still, so that its size can be seen.
+  const still = reduced.matches || Boolean(view?.room);
+  signals = signalsOf(view, { touched, rises, beats, reduced: still }, signals);
   player.follow(signals, performance.now());
   if (!ticking && player.pose(performance.now())) {
     let last = "";
@@ -240,6 +258,9 @@ function bubbleText() {
   if (!view) {
     return null;
   }
+  if (view.room) {
+    return { text: "Drag the pet up or down, and let go where it fits.", note: "A click leaves it as it is." };
+  }
   const now = Date.now();
   if (opened && opened.until > now) {
     const text = opened.outcome.lines.length ? fitting(opened.outcome.lines) : "";
@@ -283,6 +304,7 @@ function render() {
   }
   const isStale = view.phase !== "live";
   pet.classList.toggle("stale", isStale);
+  root.classList.toggle("resizing", view.room !== null);
   // A new level is told after a drag, when there is room for the text.
   const level = view.level;
   if (level && !view.dragging) {
@@ -360,9 +382,8 @@ function render() {
  * stay sharp and it does not move by a fraction when a text comes. */
 function fit() {
   root.style.width = "";
-  const own = pet.getBoundingClientRect().width;
-  const side = Math.ceil((root.getBoundingClientRect().width - own) / 2 - 0.001);
-  root.style.width = `${own + 2 * side}px`;
+  const side = Math.ceil((root.getBoundingClientRect().width - room) / 2 - 0.001);
+  root.style.width = `${room + 2 * side}px`;
 }
 
 /** Puts the root so that the pet stands where the window has room for it, in a window that is larger than the page.
