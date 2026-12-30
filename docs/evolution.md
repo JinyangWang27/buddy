@@ -58,9 +58,11 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 
 - **Only the command checks the level,** and no reader does, as for [another species](domain-model.md#another-species). A form above the level is refused with the level that it needs, and nothing changes. A chosen form stays if the level falls later.
 - **A chosen form stays when the level rises.** The moment tells of the milestone, and `buddy look --form level` shows it.
-- **Both are kept in `look.json`** beside the [look](agent-integration.md#one-look-for-every-view), for this device alone. They hold for whatever is drawn: a new look keeps them, and `buddy look --reset` forgets the pet or the species and not these two.
-- **They can be there without a look.** Then the file names neither a pet nor a species, and the look is decided as if there was no file. A Buddy from before this feature takes such a file for damaged. It draws the species and says why, until `buddy look` is run with that version, which drops the form and the effects.
-- **Open views follow** like with every look, and so do views that were asked for a pet or a species of their own. Those do not look at the file today once they have what they were asked for.
+- **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. If the form follows the level and the effects are on, there is nothing to keep, and the file is removed.
+- **They hold for whatever is drawn.** The [look](agent-integration.md#one-look-for-every-view) has its own file, `look.json`. So a new look and `buddy look --reset` change neither the form nor the effects, and the form and the effects never change the look.
+- **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. Then the form follows the level, and the effects are on. Either command replaces it.
+- **Every open view follows.** It reads the file as often as the logs, also if it was asked for a pet or a species of its own.
+- **A Buddy from before this feature** never looks at the file, and shows what it always did.
 - **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level. Tests use logs that are made up.
 
 `buddy status --json` gets a field `forms` for the menu of the desktop pet:
@@ -218,10 +220,10 @@ It is measured before it ships, as for [images](decisions/030-images-in-the-live
 
 ## The breakthrough
 
-When the level crosses a milestone while a view is open, the [moment of the level](progression.md#where-it-shows) names it for ten seconds: `Level 30 · First Ascension`. The burst plays, and then the new form is drawn. The CLI waits with the new pictures until the burst is over. Growth has a burst too, and no new form after it.
+When the level crosses a milestone while a view is open, the [moment of the level](progression.md#where-it-shows) names it for ten seconds: `Level 30 · First Ascension`. The new form is drawn at once, and the burst plays around it. Growth has a burst too, and no new form.
 
 - **The rules of the moment stay.** The first level that a view sees is where it starts. Several levels at once are one moment, with the newest milestone among them. A level that was lost and comes back is no news.
-- **A session that waits comes first.** Then there is no burst, also not later, and the new form is drawn at once.
+- **A session that waits comes first.** Then there is no burst, also not later. The new form is drawn all the same.
 - **Where the name does not fit, it is `Level 30!`** as today. The longest one takes 33 columns, and in a pane of 40 the Buddy stands below it. So `buddy watch` names the milestone only where that ends right of the Buddy. The band of the mod drops the name before the level.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked`.
 
