@@ -17,20 +17,22 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::clock::TimeOfDay;
-use crate::events::{Event, Logs, OwnDevice};
+use crate::events::{Event, Logs, OwnDevice, SessionName};
 use crate::files::{
     Access, close_to_others, create_private, create_private_dir, dead_link, for_user_only,
     private_dir, read_if_any, read_inside, read_plain_if_any, remove_if_any, replace_file,
 };
 use crate::journal::{Days, PAST};
-use crate::names::parse_name;
+use crate::names::{parse_name, short_name};
 use crate::pane::Pane;
 
 /// How much of the log's end to search for a session's last state, so hooks stay fast.
 const TAIL: u64 = 64 * 1024;
 /// Sessions whose pane is remembered. The one without an event for the longest goes first.
 const PANES: usize = 200;
-/// Longest session ID a pane is remembered for.
+/// Sessions whose name is remembered. The one without a prompt for the longest goes first.
+const NAMES: usize = 200;
+/// Longest session ID a pane or a name is remembered for.
 const LONGEST_SESSION: usize = 256;
 /// Longest file a device name is read from. Room for 32 characters of four bytes and some space.
 const LONGEST_NAME_FILE: u64 = 256;
@@ -38,6 +40,9 @@ const LONGEST_NAME_FILE: u64 = 256;
 const LONGEST_LOOK: u64 = 1024;
 /// The same for that with the limits of Claude Code.
 const LONGEST_USAGE: u64 = 64 * 1024;
+
+/// The same for that with the names of sessions, far more than `NAMES` of them need.
+const LONGEST_NAMES: u64 = 1024 * 1024;
 
 /// How long an event waits for its log. A hook must not hang because another process does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
@@ -242,12 +247,62 @@ impl Store {
         self.read_device().ok()
     }
 
-    /// This device and its name of now. `None` without an ID, and then no event is its own. Creates
-    /// nothing. The name can change at any time, so ask again for every look.
+    /// This device, its name of now and those of its sessions. `None` without an ID, and then no event is its own.
+    /// Creates nothing. The names can change at any time, so ask again for every look.
     pub fn own_device(&self) -> Option<OwnDevice> {
         let id = self.known_device()?;
         let name = self.device_name(&id);
-        Some(OwnDevice { id, name })
+        // A missing name costs no more than itself.
+        let sessions = self.session_names().unwrap_or_default();
+        Some(OwnDevice { id, name, sessions })
+    }
+
+    fn session_names_file(&self) -> PathBuf {
+        self.home.join("session-names.json")
+    }
+
+    /// Latest last. A damaged file counts as empty, and the next prompts fill it again. Views ask again and again, so
+    /// nothing here can block.
+    fn session_names(&self) -> io::Result<Vec<SessionName>> {
+        let file = read_plain_if_any(&self.session_names_file(), LONGEST_NAMES)?;
+        // One by one, so that an entry of another version costs only itself.
+        let names: Vec<serde_json::Value> =
+            serde_json::from_slice(&file.unwrap_or_default()).unwrap_or_default();
+        let known = |name| serde_json::from_value(name).ok();
+        Ok(names.into_iter().filter_map(known).collect())
+    }
+
+    /// Remembers what the user calls the session of this event, or forgets it if `title` is empty. It stays outside
+    /// `events/`. Whoever never names a session gets no file.
+    pub fn record_session_name(
+        &self,
+        event: &Event,
+        title: &str,
+        patience: Duration,
+    ) -> io::Result<()> {
+        let name = short_name(title)
+            .filter(|_| event.session.len() <= LONGEST_SESSION)
+            .map(|name| SessionName {
+                host: event.host.clone(),
+                session: event.session.clone(),
+                name,
+            });
+        let is_current = |names: &[SessionName]| match &name {
+            Some(name) => names.last() == Some(name),
+            None => !names.iter().any(|known| known.is_of(event)),
+        };
+        // Only a hook of the same session changes its name, and these seldom run at once.
+        if is_current(&self.session_names()?) {
+            return Ok(());
+        }
+        // Held until the file is replaced, so that hooks of several sessions do not undo each other.
+        let busy = "session-names.lock is busy";
+        let _lock = self.lock("session-names.lock", busy, patience)?;
+        let mut names = self.session_names()?;
+        names.retain(|known| !known.is_of(event));
+        names.extend(name);
+        names.drain(..names.len().saturating_sub(NAMES));
+        self.replace_private(&self.session_names_file(), &serde_json::to_vec(&names)?)
     }
 
     fn read_device(&self) -> io::Result<String> {
@@ -2259,6 +2314,39 @@ mod tests {
         }
         let last = store.last_state("a", &work.host, &work.session).unwrap();
         assert_eq!(last.id, "2");
+    }
+
+    #[test]
+    fn only_the_latest_sessions_keep_their_name_and_hooks_at_once_lose_none() {
+        let (_dir, store) = store();
+        store.device().unwrap();
+        let name = |session: &str, title: &str| {
+            let event = of("claude", session);
+            store.record_session_name(&event, title, PATIENCE).unwrap();
+        };
+        thread::scope(|scope| {
+            for n in 0..20 {
+                let name = &name;
+                scope.spawn(move || name(&format!("s{n}"), "one of many"));
+            }
+        });
+        assert_eq!(store.session_names().unwrap().len(), 20);
+        for n in 20..NAMES {
+            name(&format!("s{n}"), "later");
+        }
+        // The one that was longest without a prompt goes, and not the one that was named first.
+        name("s0", "one of many");
+        name("new", "the last");
+        let names = store.session_names().unwrap();
+        assert_eq!(names.len(), NAMES);
+        let has = |session: &str| names.iter().any(|known| known.session == session);
+        assert!(has("s0") && has("new"));
+        // An ID that no agent has, and one that has to be forgotten.
+        name(&"s".repeat(LONGEST_SESSION + 1), "long");
+        name("s0", "");
+        let names = store.session_names().unwrap();
+        assert_eq!(names.len(), NAMES - 1);
+        assert_eq!(names.last().unwrap().name, "the last");
     }
 
     #[test]

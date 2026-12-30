@@ -6,9 +6,12 @@
 
 use std::fs;
 use std::io;
+use std::ops::Not;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use crate::shortcut::{self, Shortcut};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,10 +45,21 @@ pub struct Settings {
     /// The Rex app to use with several connected, passed on as `REX_CLIENT`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rex_client: Option<String>,
+    /// The key for the next session, if it is not the default one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<String>,
+    /// Whether the pet takes that key from all apps. Only the user turns it on.
+    #[serde(skip_serializing_if = "Not::not")]
+    pub shortcut_on: bool,
     pub size: Size,
 }
 
 impl Settings {
+    /// The key for the next session, whether or not it is turned on, or why what the file says is none.
+    pub fn shortcut(&self) -> Result<Shortcut, String> {
+        Shortcut::parse(self.shortcut.as_deref().unwrap_or(shortcut::DEFAULT))
+    }
+
     /// The settings in the file. Without a file, the defaults. A file that cannot be read is an error, so that it is
     /// never overwritten with the defaults.
     pub fn load(file: &Path) -> io::Result<Self> {
@@ -121,6 +135,26 @@ mod tests {
         fs::write(&file, broken).unwrap();
         assert!(Settings::change(&file, small).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), broken);
+    }
+
+    #[test]
+    fn the_key_is_off_until_it_is_turned_on_and_a_wrong_one_spoils_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let settings = Settings::load(&file).unwrap();
+        assert!(!settings.shortcut_on);
+        assert_eq!(settings.shortcut().unwrap().to_string(), shortcut::DEFAULT);
+        // Turned off and on in the menu, the user's own key stays.
+        fs::write(&file, r#"{"shortcut":"Ctrl+Alt+J","shortcut_on":true}"#).unwrap();
+        for is_on in [false, true] {
+            let changed = Settings::change(&file, |settings| settings.shortcut_on = is_on).unwrap();
+            assert_eq!(changed.shortcut().unwrap().to_string(), "Ctrl+Alt+J");
+            assert_eq!(Settings::load(&file).unwrap().shortcut_on, is_on);
+        }
+        fs::write(&file, r#"{"shortcut":"J","size":"small"}"#).unwrap();
+        let settings = Settings::load(&file).unwrap();
+        assert!(settings.shortcut().is_err());
+        assert_eq!(settings.size, Size::Small);
     }
 
     #[test]

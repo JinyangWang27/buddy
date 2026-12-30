@@ -11,7 +11,7 @@ use crate::events::Kind;
 /// The only fields Buddy reads.
 #[derive(Deserialize)]
 pub struct Payload {
-    hook_event_name: String,
+    pub hook_event_name: String,
     session_id: String,
     cwd: Option<String>,
     notification_type: Option<String>,
@@ -27,6 +27,8 @@ impl Payload {
             may_be_unknown: false,
             session: self.session_id,
             folder: self.cwd,
+            // Only Claude Code was seen to tell it, so that is in its own file.
+            title: None,
         })
     }
 

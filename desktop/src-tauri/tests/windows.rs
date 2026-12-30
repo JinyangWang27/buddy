@@ -128,6 +128,8 @@ mod work {
         };
         until("a click does not bring the window to the front", || {
             if let Some(place) = free() {
+                // A press alone would be where the cursor is, such as on the pet.
+                move_to(place);
                 press(place);
                 release(place);
                 thread::sleep(Duration::from_millis(200));
@@ -189,19 +191,41 @@ fn release((x, y): (i32, i32)) {
 }
 
 fn type_key(key: u16) {
-    for flags in [0, KEYEVENTF_KEYUP] {
-        let ki = KEYBDINPUT {
-            wVk: key,
-            wScan: 0,
-            dwFlags: flags,
-            time: 0,
-            dwExtraInfo: 0,
-        };
-        send(INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki },
-        });
+    hold_key(key, 0);
+    hold_key(key, KEYEVENTF_KEYUP);
+}
+
+fn hold_key(key: u16, flags: u32) {
+    let ki = KEYBDINPUT {
+        wVk: key,
+        wScan: 0,
+        dwFlags: flags,
+        time: 0,
+        dwExtraInfo: 0,
+    };
+    send(INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki },
+    });
+}
+
+/// Presses the default key for the next session, Ctrl+Alt+Shift+B, with one key after the other as a hand does.
+fn press_shortcut() {
+    let held = [VK_CONTROL, VK_MENU, VK_SHIFT];
+    for key in held {
+        hold_key(key, 0);
     }
+    type_key(b'B'.into());
+    for key in held {
+        hold_key(key, KEYEVENTF_KEYUP);
+    }
+}
+
+/// Turns the key on in the settings of the pet that starts with this data directory.
+fn turn_shortcut_on(home: &Path) {
+    let folder = home.join("desktop");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("settings.json"), r#"{"shortcut_on":true}"#).unwrap();
 }
 
 /// All windows at the top level, from front to back, with the process each belongs to.
@@ -293,6 +317,8 @@ struct Pet {
 impl Drop for Pet {
     fn drop(&mut self) {
         let _ = self.child.kill();
+        // The next one would otherwise find it and end.
+        let _ = self.child.wait();
     }
 }
 
@@ -687,6 +713,61 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     });
 }
 
+#[test]
+fn the_key_opens_the_next_bottle_only_if_it_is_turned_on_and_free() {
+    let Some((pet, buddy, _desk)) = given() else {
+        return;
+    };
+    let is_opened = |home: &tempfile::TempDir| log(home.path()).contains("\"opened\"");
+    move_to((40, 40));
+    work::open();
+
+    // Nobody turned it on, so it stays with the app in front.
+    let quiet = home();
+    let first = Pet::start(&pet, &buddy, quiet.path());
+    press_shortcut();
+    thread::sleep(Duration::from_secs(2));
+    assert!(!is_opened(&quiet));
+    let width = |pet: &Pet| pet.rect().right - pet.rect().left;
+    let alone = width(&first);
+    drop(first);
+
+    // Another app has it. The pet says so, and does not take part in it.
+    let taken = home();
+    turn_shortcut_on(taken.path());
+    let register = || unsafe {
+        let held = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
+        RegisterHotKey(ptr::null_mut(), 1, held, u32::from(b'B')) != 0
+    };
+    assert!(register());
+    let second = Pet::start(&pet, &buddy, taken.path());
+    // The line is much wider than the pet.
+    until("the pet does not say that the key is taken", || {
+        width(&second) > alone + 60
+    });
+    picture("key-1-taken");
+    press_shortcut();
+    thread::sleep(Duration::from_secs(2));
+    assert!(!is_opened(&taken));
+    drop(second);
+    assert!(unsafe { UnregisterHotKey(ptr::null_mut(), 1) } != 0);
+
+    // Turned on, it opens the bottle, and the app in front stays there.
+    let home = home();
+    turn_shortcut_on(home.path());
+    let third = Pet::start(&pet, &buddy, home.path());
+    assert!(!register(), "the pet does not have the key");
+    work::go_there();
+    press_shortcut();
+    until("the key opens nothing", || is_opened(&home));
+    thread::sleep(Duration::from_millis(500));
+    picture("key-2-pressed");
+    assert!(work::is_in_front());
+    drop(third);
+    until("the key is not given back", register);
+    unsafe { UnregisterHotKey(ptr::null_mut(), 1) };
+}
+
 fn title(window: HWND) -> String {
     let mut title = [0_u16; 512];
     let length = unsafe { GetWindowTextW(window, title.as_mut_ptr(), 512) };
@@ -939,6 +1020,7 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     sessions.open(one, "clicked", "web");
     sessions.open(one, "later", "web");
     work::go_there();
+    turn_shortcut_on(&sessions.home());
     let pet = Pet::start(&pet, &buddy, &sessions.home());
     let body = pet.point_at();
     press(body);
@@ -949,4 +1031,14 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     });
     picture("jump-3-clicked");
     sessions.has_the_keyboard("clicked");
+
+    // The key does it without the mouse, from another app.
+    work::go_there();
+    press_shortcut();
+    until("the key brings no terminal", || {
+        let front = unsafe { GetForegroundWindow() };
+        terminals().contains(&front)
+    });
+    picture("jump-4-key");
+    sessions.has_the_keyboard("later");
 }

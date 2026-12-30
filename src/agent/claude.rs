@@ -2,6 +2,8 @@
 
 use std::env;
 
+use serde::Deserialize;
+
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
 use crate::entries::{Change, Entry, Layout};
@@ -45,13 +47,42 @@ pub const ADAPTER: Adapter = Adapter {
 /// A session of Claude Code that such a hook starts inherits it, so a payload has to look like Copilot's too.
 const OF_COPILOT: &str = "COPILOT_HOOK_DEPTH";
 
+/// Read apart from the rest, and only from a prompt. Anybody may give a session its title, also a script that cuts it in
+/// the middle of a character, and one that cannot be read must not cost the event.
+#[derive(Deserialize)]
+struct Titled {
+    session_title: Option<String>,
+}
+
+/// What the user calls the session. Claude Code itself leaves out a title that it made up, but not that of a branch.
+fn title(input: &[u8]) -> Option<String> {
+    let titled: Titled = serde_json::from_slice(input).ok()?;
+    let title = titled.session_title.filter(|title| !is_of_a_branch(title));
+    Some(title.unwrap_or_default())
+}
+
+/// Whether it is the title that `/branch` gives a session without a name: the first prompt, and then `(Branch)` or
+/// `(Branch 2)`. Buddy keeps nothing of a prompt.
+fn is_of_a_branch(title: &str) -> bool {
+    let number = title
+        .strip_suffix(')')
+        .and_then(|title| title.rsplit_once(" (Branch"))
+        .map(|(_, number)| number.strip_prefix(' ').unwrap_or(number));
+    number.is_some_and(|number| number.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
     // A session of Copilot is none of Claude Code. Its own entries tell about it.
     if payload.timestamp.is_some() && env::var_os(OF_COPILOT).is_some() {
         return Ok(None);
     }
-    Ok(payload.report())
+    let of_prompt = payload.hook_event_name == "UserPromptSubmit";
+    Ok(payload.report().map(|report| Report {
+        // Of the events Buddy asks for, only this one has the title. Without one, the session has no name.
+        title: of_prompt.then(|| title(input)).flatten(),
+        ..report
+    }))
 }
 
 fn next_steps(changes: &[Change]) -> Vec<&'static str> {
@@ -66,4 +97,25 @@ fn next_steps(changes: &[Change]) -> Vec<&'static str> {
         );
     }
     steps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_that_repeats_the_first_prompt_is_no_name() {
+        for (title, is_it) in [
+            // As recorded from Claude Code 2.1.358.
+            ("the very first prompt (Branch)", true),
+            ("the very first prompt (Branch 2)", true),
+            ("the very first prompt (Branch 13)", true),
+            ("login", false),
+            ("(Branch)", false),
+            ("login (Branch of main)", false),
+            ("login (Branch) again", false),
+        ] {
+            assert_eq!(is_of_a_branch(title), is_it, "{title}");
+        }
+    }
 }

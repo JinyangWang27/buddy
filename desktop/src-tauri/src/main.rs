@@ -12,6 +12,7 @@ mod app;
 mod desk;
 mod platform;
 mod pointer;
+mod shortcut;
 mod supervisor;
 mod tray;
 

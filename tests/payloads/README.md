@@ -5,6 +5,7 @@ What the hooks of an agent program got on stdin during one session, one file per
 | Folder | Program | Recorded |
 | --- | --- | --- |
 | `claude` | Claude Code 2.1.358 | 2026-12-27, Linux |
+| `claude-name`, started with `--name login` | Claude Code 2.1.358 | 2026-12-29, Linux |
 | `codex` | Codex CLI 0.180.0, with `--no-daemon` | 2026-12-27, Linux |
 | `copilot`, `copilot-question`, `copilot-plan`, `copilot-failure`, `copilot-subagent` | GitHub Copilot CLI 1.0.129, with `COPILOT_OFFLINE` | 2026-12-27, Linux |
 | `qwen`, `qwen-question`, `qwen-plan`, `qwen-subagent` | Qwen Code 0.34.0 | 2026-12-29, Linux |
@@ -22,6 +23,7 @@ No test and no CI job runs the script. It needs Python 3, git and tmux, and take
 ```sh
 npm install --prefix /some/empty/folder @anthropic-ai/claude-code @openai/codex @github/copilot @qwen-code/qwen-code
 python3 tests/payloads/record.py claude /some/empty/folder/node_modules/.bin/claude
+python3 tests/payloads/record.py claude-name /some/empty/folder/node_modules/.bin/claude
 python3 tests/payloads/record.py codex /some/empty/folder/node_modules/.bin/codex
 for session in copilot copilot-question copilot-plan copilot-failure copilot-subagent; do
   python3 tests/payloads/record.py $session /some/empty/folder/node_modules/.bin/copilot

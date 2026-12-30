@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 
 fn buddy(home: &Path, args: &[&str], input: &str) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
@@ -73,7 +73,10 @@ fn is_asked_for(settings: &Value, event: &str, payload: &Value) -> bool {
 
 /// Connects the agent and plays a session of it. Returns what landed in the log: the event and the kind of each line.
 fn play(agent: &str, session: &str) -> Vec<(String, String)> {
-    let home = tempdir().unwrap();
+    play_in(&tempdir().unwrap(), agent, session)
+}
+
+fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> {
     let file = home.path().join("settings.json");
     let args = ["connect", agent, "--yes", "--file", file.to_str().unwrap()];
     let said = String::from_utf8(buddy(home.path(), &args, "").stdout).unwrap();
@@ -144,6 +147,24 @@ fn a_real_session_of_claude_code_is_told_from_start_to_end() {
         ("SessionEnd", "ended"),
     ];
     assert_told("claude", "claude", &expected);
+    assert_told("claude", "claude-name", &expected);
+}
+
+#[test]
+fn a_real_session_shows_the_name_its_user_gave_it_and_keeps_it_out_of_the_log() {
+    for (session, shown) in [
+        ("claude", "claude · web · device-"),
+        ("claude-name", "claude · web · login · device-"),
+    ] {
+        let home = tempdir().unwrap();
+        play_in(&home, "claude", session);
+        let bottles = String::from_utf8(buddy(home.path(), &["watch"], "").stdout).unwrap();
+        assert!(bottles.starts_with(shown), "{bottles}");
+        for log in fs::read_dir(home.path().join("data/events")).unwrap() {
+            let log = fs::read_to_string(log.unwrap().path()).unwrap();
+            assert!(!log.contains("login"), "{log}");
+        }
+    }
 }
 
 #[test]
