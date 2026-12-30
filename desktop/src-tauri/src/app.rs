@@ -19,6 +19,7 @@ use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
+use buddy_desktop_core::unlock::News;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -61,6 +62,8 @@ pub struct Inner {
     pub settings_error: Option<String>,
     /// Why the key for the next session does not work, while it is turned on.
     pub shortcut_error: Option<String>,
+    /// What the level unlocked when it last rose.
+    news: Option<News>,
     pub stream: Stream,
     /// Pictures of the stream that the page does not have yet.
     pub unsent: Vec<u64>,
@@ -113,15 +116,16 @@ pub struct Inner {
 
 impl Shared {
     pub fn new(settings_file: PathBuf, spot_file: PathBuf) -> Self {
-        let (settings, settings_error) = match Settings::load(&settings_file) {
+        let (settings, settings_error) = match Settings::read(&settings_file) {
             Ok(settings) => (settings, None),
-            Err(e) => (Settings::default(), Some(settings_error(&e))),
+            Err(e) => (Settings::default().adopted(), Some(settings_error(&e))),
         };
         Self {
             inner: Mutex::new(Inner {
                 settings,
                 settings_error,
                 shortcut_error: None,
+                news: None,
                 stream: Stream::new(0, Instant::now()),
                 unsent: Vec::new(),
                 layout: None,
@@ -202,6 +206,8 @@ struct View {
     image: Option<ImageView>,
     name: Option<String>,
     level: Option<Level>,
+    /// What this level unlocked, if it rose to it.
+    news: Option<String>,
     state: Option<State>,
     /// A line of text beside the pet.
     line: Option<String>,
@@ -262,6 +268,11 @@ fn view(inner: &Inner) -> View {
         image,
         name: stream.name(),
         level: stream.level.clone(),
+        news: inner
+            .news
+            .as_ref()
+            .filter(|news| Some(news.level) == stream.level.as_ref().map(|level| level.level))
+            .map(|news| news.text.clone()),
         state: stream.state.clone(),
         // What the user has to mend comes first.
         line: inner
@@ -458,6 +469,8 @@ pub fn choose(app: &AppHandle, choice: Choice) {
         }),
         Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
         Choice::Look(look) => change_look(app, look),
+        Choice::Size(size) => change_size(app, |settings| settings.choose(size)),
+        Choice::Grow => change_size(app, |settings| settings.grow_by_level(!settings.grows)),
         Choice::Hide(minutes) => hide(app, Some(minutes)),
         Choice::Show => opened(app),
     }
@@ -585,6 +598,11 @@ fn change_look(app: &AppHandle, look: Look) {
         }
         supervisor::ask_status(app);
     });
+}
+
+fn change_size(app: &AppHandle, change: impl Fn(&mut Settings)) {
+    change_settings(app, change);
+    tray::show_sizes(app);
 }
 
 /// The cursor came onto the pet or left it.
@@ -723,6 +741,62 @@ pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
     }
 }
 
+/// Unlocks what the level of the stream has, and does nothing if that is nothing new. A file that cannot be written has
+/// its own message once the user changes something.
+pub fn reach_level(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    let reached = {
+        let mut inner = shared.lock();
+        let Some(level) = inner.stream.level.clone() else {
+            return;
+        };
+        let new = inner.settings.reach(level.level);
+        if new.is_empty() {
+            return;
+        }
+        // What a view finds at its start is no news.
+        if level.rose {
+            inner.news = News::new(level.level, &new);
+        }
+        level.level
+    };
+    let _ = Settings::change(&shared.settings_file, |settings| {
+        settings.reach(reached);
+    });
+    tray::show_sizes(app);
+    publish(app);
+}
+
+/// Where `settings.json` and `position.json` are.
+fn folder(app: &AppHandle) -> PathBuf {
+    // The variable keeps a test away from the settings of whoever runs it.
+    env::var_os(FOLDER).map(PathBuf::from).unwrap_or_else(|| {
+        app.path()
+            .app_config_dir()
+            .unwrap_or_else(|_| env::temp_dir().join("buddy-desktop"))
+    })
+}
+
+/// Whether the pet has run on this device before. Whoever never changed a setting and never dragged it has none of its
+/// files, but the folder that its web view made.
+fn has_run(app: &AppHandle, folder: &Path) -> bool {
+    let mut traces = vec![folder.join("settings.json"), folder.join("position.json")];
+    if env::var_os(FOLDER).is_none() {
+        let paths = app.path();
+        if cfg!(target_os = "macos") {
+            let id = &app.config().identifier;
+            let of_web_view = paths
+                .home_dir()
+                .map(|home| home.join("Library/WebKit").join(id));
+            traces.extend(of_web_view);
+            traces.extend(paths.app_cache_dir());
+        } else {
+            traces.extend(paths.app_local_data_dir());
+        }
+    }
+    traces.iter().any(|trace| trace.exists())
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         // A second start shows the pet that runs instead of a second one.
@@ -757,12 +831,7 @@ pub fn run() {
                 platform::refuse(&why, env::args().any(|arg| arg == AT_LOGIN));
                 process::exit(1);
             });
-            // The variable keeps a test away from the settings of whoever runs it.
-            let folder = env::var_os(FOLDER).map(PathBuf::from).unwrap_or_else(|| {
-                app.path()
-                    .app_config_dir()
-                    .unwrap_or_else(|_| env::temp_dir().join("buddy-desktop"))
-            });
+            let folder = folder(app.handle());
             let shared = Arc::new(Shared::new(
                 folder.join("settings.json"),
                 folder.join("position.json"),
@@ -778,6 +847,11 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("the app could not be built");
+    // Before it runs, because the window comes first then, and its web view makes a folder.
+    let own = folder(app.handle());
+    let is_new = !has_run(app.handle(), &own);
+    // What is wrong with the file is told once it is read.
+    let _ = Settings::begin(&own.join("settings.json"), is_new);
     app.run(|app, event| match event {
         // The user opened the app while it runs. macOS then starts no second one.
         #[cfg(target_os = "macos")]

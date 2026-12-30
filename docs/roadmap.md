@@ -34,6 +34,7 @@ These came beside the stages below, and are released or come with the next relea
 | [Sync with one command](sync.md#set-it-up-with-github), [a pet of your own with one command](agent-integration.md#add-a-pet), and that pet [as an image in `buddy watch`](decisions/030-images-in-the-live-view.md) | 0.4.0 | The image in Rex and iTerm2 |
 | [All finished bottles opened at once](../desktop/README.md#open-all-finished-bottles), and [the XP that rises](progression.md#where-it-shows) from the pet on the desktop | 0.5.0 | Both on a Mac, and opening all from inside Claude Code |
 | [The names of sessions](agent-integration.md#name-your-sessions) of Claude Code, to tell those in one folder apart | Next release | Other devices, Codex and Copilot CLI |
+| [Sizes of the pet on the desktop](../desktop/README.md#the-size) that levels 5 and 10 unlock. [Decision 033](decisions/033-sizes-by-level.md) explains it. | Next release | A Mac, a PC and Hyprland, and [any size between small and large](#after-v01) from level 20 on |
 
 ## After v0.1
 

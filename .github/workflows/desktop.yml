@@ -87,6 +87,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 3
         run: PATH="$PWD/target/debug:$PATH" bash desktop/tests/sway.sh desktop/target/debug/buddy-desktop target/debug/buddy
+      - name: Let the pet grow with its level
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 3
+        run: bash desktop/tests/grow.sh desktop/target/debug/buddy-desktop target/debug/buddy
       - name: Start the app without wlr-layer-shell
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 2

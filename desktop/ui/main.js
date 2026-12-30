@@ -52,6 +52,8 @@ let risenUntil = 0;
 let lastLevel = 0;
 let lastWaiting = 0;
 let lastLayout = "";
+/** The height the pet aims for. It does not change during a drag, while the window keeps its size. */
+let size = 0;
 /** What is drawn at rest, and whether its pixels stay square.
  * @type {{ picture: HTMLCanvasElement, sharp: boolean } | null} */
 let source = null;
@@ -116,11 +118,11 @@ function draw() {
   let width, height;
   if (sharp) {
     // Whole physical pixels per pixel of the pet, so that each stays square at any scale.
-    const k = Math.max(1, Math.round((view.size * ratio) / picture.height));
+    const k = Math.max(1, Math.round((size * ratio) / picture.height));
     width = picture.width * k;
     height = picture.height * k;
   } else {
-    height = Math.round(view.size * ratio);
+    height = Math.round(size * ratio);
     width = Math.round((height * picture.width) / picture.height);
   }
   const unit = height / UNITS;
@@ -321,7 +323,7 @@ function render() {
   lastWaiting = isStale ? lastWaiting : waiting;
 
   rise.hidden = !(risenUntil > Date.now() && level);
-  rise.textContent = level ? `Level ${level.level}` : "";
+  rise.textContent = level ? [`Level ${level.level}`, view.news].filter(Boolean).join(" · ") : "";
 
   const content = bubbleText();
   bubble.hidden = !content;
@@ -513,6 +515,9 @@ const listeningView = listen("view", (/** @type {{ payload: View }} */ event) =>
   }
   follow(event.payload.generation);
   view = event.payload;
+  if (!view.dragging || !size) {
+    size = view.size;
+  }
   look();
   render();
 });

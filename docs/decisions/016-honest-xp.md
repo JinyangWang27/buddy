@@ -29,4 +29,4 @@ The [specification](../progression.md#honest-xp) has the rules and their limits.
 
 ## What it cannot do
 
-Whoever writes logs by hand can invent devices and days, and each has limits of its own. The rules stop careless loops. On one's own devices, nothing prevents the rest, and level still gates nothing but [one change of species](011-identity-from-the-event-logs.md#later-changes), which is only a look.
+Whoever writes logs by hand can invent devices and days, and each has limits of its own. The rules stop careless loops. On one's own devices, nothing prevents the rest, and level still gates nothing but looks: [one change of species](011-identity-from-the-event-logs.md#later-changes) and the [size of the pet on the desktop](033-sizes-by-level.md).
