@@ -22,7 +22,7 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 
 ## The first one that was added
 
-GitHub Copilot CLI showed what a recording is for. Its documentation names the events. That the hooks of a subagent come with a session ID of their own, that a plan waits without a notification, and that Copilot also runs the hooks that a project has for Claude Code, was only seen in the real program. It needed two things outside of its own file: a second way to lay out hooks in `entries`, and in `Report` that a session may be one that nobody knows.
+GitHub Copilot CLI showed what a recording is for. Its documentation names the events. That the hooks of a subagent come with a session ID of their own, that a plan waits without a notification, and that Copilot also runs the hooks that a project has for Claude Code, was only seen in the real program. It needed two things outside of its own file: a second way to lay out hooks in `entries`, and in `Report` that a session may be one that nobody knows. A real model later showed a third: Copilot runs other tools while a plan waits, so `Report` also says whether it is about a plan.
 
 ## An agent that takes a plugin instead of hooks
 

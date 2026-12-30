@@ -93,6 +93,7 @@ SESSIONS = {
     "copilot": (copilot, "bash", BASH, "Do you want to"),
     "copilot-question": (copilot, "ask_user", {"message": "Which color?", "requestedSchema": COLOR}, "enter accept"),
     "copilot-plan": (copilot, "exit_plan_mode", PLAN, "Accept plan"),
+    "copilot-plan-beside": (copilot, "together", {"glob": {"pattern": "*"}, "exit_plan_mode": PLAN}, "Accept plan"),
     "copilot-failure": (copilot, "view", {"path": "/nowhere"}, "Do you want to"),
     "copilot-subagent": (copilot, "task", HELPER, "Do you want to"),
 }
@@ -179,7 +180,7 @@ def main():
         agent, tool, arguments, question = SESSIONS[name]
         env, options = agent(root, f"http://127.0.0.1:{server.server_port}", command)
         options += ["--name", "login"] * (name == "claude-name")
-        options += ["--plan"] * (name == "copilot-plan")
+        options += ["--plan"] * name.startswith("copilot-plan")
         path = f"{Path(shutil.which('node') or '/usr/bin/node').parent}:/usr/local/bin:/usr/bin:/bin"
         env = {"HOME": root, "PATH": path, "LANG": "C.UTF-8", "TERM": "xterm-256color", **env}
         terminal = Terminal(root / "web", env, [Path(program).absolute(), *options])

@@ -90,6 +90,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     Ok(payload.kind().map(|kind| Report {
         kind,
         is_tool_call: payload.hook_event_name.starts_with("PostToolUse"),
+        is_about_plan: false,
         may_be_unknown: false,
         // Of the events Buddy asks for, only this one has the title. Without one, the session has no name.
         title: (payload.hook_event_name == "UserPromptSubmit")

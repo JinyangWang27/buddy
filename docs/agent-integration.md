@@ -100,7 +100,7 @@ Restart the sessions that are open. The reference has [what each event means](in
 ### Known limits of Copilot CLI
 
 - **If you refuse a request or interrupt a turn,** the turn ends without a word to the hooks. The Buddy waves until your next prompt or the end of the session.
-- **With several requests open at once, the Buddy stops waving too early:** as soon as the first tool call has ended, although others still wait on the screen. Copilot runs tool calls side by side, so this can happen in an ordinary turn. If one of two subagents in the background waits, the session can even show as finished.
+- **With several requests open at once, the Buddy stops waving too early:** as soon as the first tool call has ended, although others still wait on the screen. Copilot runs tool calls side by side, so this can happen in an ordinary turn. A plan keeps the Buddy waving until you have decided about it, but an approval that is still open after that does not. If one of two subagents in the background waits, the session can even show as finished.
 - In autopilot, each step counts as a turn of its own.
 - A turn that ends with an error of the model fires no `Stop`, so the session looks busy until it goes stale.
 - After an approval, the Buddy waves until the tool has finished. If a subagent asked that another subagent had started, it waves until the first of the two goes on.

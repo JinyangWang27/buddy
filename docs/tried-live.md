@@ -12,7 +12,8 @@ What was seen working in real programs, and what was not, up to version 0.4.0 an
 | Subagents of Claude Code | Not tried |
 | Codex CLI 0.180.0 | After the hooks were trusted, `working`, `finished` and, a minute after `/quit`, `ended` were recorded. The other events have not been seen. |
 | GitHub Copilot CLI 1.0.129, on 2026-12-27 on a Linux server, without an account | Works with the entries that `buddy connect copilot` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Seen: a prompt, an approval, a question, a plan, a failed tool, a subagent that asked for approval, in the foreground and in the background, the end of a turn, `/exit`, `/clear`, and a terminal that was closed. After a refusal and after an interrupted turn, no hook ran. After `buddy disconnect copilot`, nothing was recorded any more. |
-| Copilot CLI, not tried | With a GitHub account and a real model, on macOS, and in Rex, cmux or Ghostty |
+| GitHub Copilot CLI 1.0.126-4, on 2026-12-30 on macOS in Rex, with an account and a real model | With Buddy 0.5.0. Seen: a prompt, an approval, a question, a refusal, the end of a turn, `/exit`, a tab that was closed, and the jump of `buddy open` from another tab. While a plan waited, the Buddy stopped waving at once, because Copilot wrote the plan to a file at the same time. That is mended since. |
+| Copilot CLI, not tried | A subagent with a real model, the GitHub Copilot app, and on macOS in cmux or Ghostty |
 | Claude Code 2.1.358 and Codex CLI 0.180.0 on Linux, in the same way | Their hooks were recorded for [the tests](../tests/payloads/README.md), with an approval in each. Not with Buddy's own entries. |
 | A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
 
