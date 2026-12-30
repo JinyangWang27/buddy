@@ -126,13 +126,25 @@ pub fn wait_for(output: &Receiver<u8>, wanted: &[u8]) -> bool {
     wait_longer_for(output, wanted, LIMIT)
 }
 
+/// For whichever of these comes first.
+pub fn wait_for_any(output: &Receiver<u8>, wanted: &[Vec<u8>]) -> bool {
+    wait_until(output, LIMIT, |seen| {
+        wanted.iter().any(|wanted| seen.ends_with(wanted))
+    })
+}
+
 /// For what a busy machine can miss, and what then comes again.
 pub fn wait_longer_for(output: &Receiver<u8>, wanted: &[u8], limit: Duration) -> bool {
+    wait_until(output, limit, |seen| seen.ends_with(wanted))
+}
+
+/// Reads until what was read since the call is enough.
+fn wait_until(output: &Receiver<u8>, limit: Duration, is_enough: impl Fn(&[u8]) -> bool) -> bool {
     let deadline = Instant::now() + limit;
     let mut seen = Vec::new();
     while let Ok(byte) = output.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         seen.push(byte);
-        if seen.ends_with(wanted) {
+        if is_enough(&seen) {
             return true;
         }
     }
