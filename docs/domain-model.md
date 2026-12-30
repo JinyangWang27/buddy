@@ -96,7 +96,7 @@ These are no gaps, and nothing is said:
 | `buddy level` | One line on stderr, with `--json` `gaps` instead. Exit code 0. |
 | `buddy line` | The line ends in `some logs unread`. Nothing on stderr, exit code 0. If the folder `events/` as a whole cannot be read, an error on stderr, no line and exit code 1. |
 | `buddy open`, and `buddy watch` without a terminal | One line on stderr. Stdout and the exit code stay as they are. |
-| `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. A strip shows the same, but writes nothing when it ends. |
+| `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
 | `buddy hatch`, `buddy rename`, `buddy species` | Fail and write nothing |
 | `buddy sync`, `buddy sync restore`, `buddy sync keep` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and neither this device's log nor the copy of it is replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |

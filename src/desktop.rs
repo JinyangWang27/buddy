@@ -1,4 +1,4 @@
-//! The switch of the desktop pet. The strip has its own, and neither changes the other.
+//! The switch of the desktop pet.
 //!
 //! The pet is an app that the user opens. Nothing here starts it, looks for it or knows whether it runs. It reads
 //! `buddy frames`, which tells it what was chosen here.

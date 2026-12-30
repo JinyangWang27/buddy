@@ -768,12 +768,6 @@ fn a_command_that_waits_in_vain_says_what_runs_and_names_no_file() {
                 &["rename", "Kiki"],
                 "`buddy sync restore` is replacing this device's log",
             ),
-            (
-                &one,
-                "strips.lock",
-                &["strip", "on"],
-                "another `buddy strip` or a hook that opens a strip is running",
-            ),
         ] {
             scope.spawn(move || {
                 let _lock = hold(home.path(), lock);

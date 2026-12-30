@@ -49,7 +49,7 @@ Two more things about iTerm2 3.6.11 are known from its source. One number for a 
 
 - **In tmux and screen.** tmux takes the question for the title of the pane, and passes no images on. `TMUX`, `STY` and `TERM` tell, the last one also over SSH.
 - **On Windows,** where the answer would look like keys, `Esc` first, and that leaves the view.
-- **In a strip,** which is [deprecated](009-strip-beside-sessions.md#deprecated) and gets nothing new.
+- **In a strip,** which was [deprecated](009-strip-beside-sessions.md#deprecated) then and has since been [removed](009-strip-beside-sessions.md#removed).
 
 ## Another way, another picture
 

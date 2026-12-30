@@ -283,12 +283,6 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 
 [More skills are planned](docs/roadmap.md), which your Buddy learns one by one.
 
-### A strip beside your sessions
-
-![A low, wide strip of the beach: the dragon waves beside two bottles, one of them with a red letter, and one boat is out at sea.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/strip.png)
-
-**The strip is deprecated.** The [pet on the desktop](desktop/README.md) is to take its place. It still works, but gets no new features and will be removed in a later version. In Rex and cmux, `buddy strip on` lets the pet open by itself in a small pane below a session, and it closes after the last session there. Read more about [when it opens](docs/agent-integration.md#the-strip).
-
 ## Documentation
 
 - [Recovery](docs/recovery.md): when something is wrong, updates and removal

@@ -66,14 +66,7 @@ pub enum PaneOf {
     Hook,
     /// The variables may be those of another terminal. This is given what they name, and the working directory
     /// of the session. It takes time.
-    Search(fn(Option<Found>, Option<&Path>) -> Option<Found>),
-}
-
-/// Where a session was found.
-pub struct Found {
-    pub known: KnownPane,
-    /// Of cmux, as the process has it in its environment. Not checked yet.
-    pub workspace: Option<String>,
+    Search(fn(Option<KnownPane>, Option<&Path>) -> Option<KnownPane>),
 }
 
 /// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.

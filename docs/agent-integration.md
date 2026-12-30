@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code, Codex and GitHub Copilot CLI, how the jump to a session works, and what the strip and the pet inside Claude Code do. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex and GitHub Copilot CLI, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -62,7 +62,7 @@ Sessions that are already open may keep their old hooks, so restart them.
 
 ### The pane of a Codex session
 
-Buddy needs to know the pane of a session for the [jump](#jump-to-the-pane) and the [strip](#the-strip). By default, interactive Codex sessions share a background server, and it cannot tell which pane a session is in. **So Buddy takes the pane of the one Codex process in the session's folder**, and marks it as inferred. This is what to expect:
+Buddy needs to know the pane of a session for the [jump](#jump-to-the-pane). By default, interactive Codex sessions share a background server, and it cannot tell which pane a session is in. **So Buddy takes the pane of the one Codex process in the session's folder**, and marks it as inferred. This is what to expect:
 
 - **Two sessions in one folder get no pane**, neither of them, from the next event on. A session keeps the pane it already has until its own next event.
 - With `codex -C DIR`, or if the session changes its folder, the process stays in the folder it was started in. So no pane is found, or that of another session which runs alone in that folder.
@@ -116,7 +116,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 - The [name you gave a session](#name-your-sessions) of Claude Code, up to 32 characters of it
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started. In [Terminal and iTerm2](#terminal-and-iterm2), it is that too, and the device of the tab or the ID that iTerm2 gave the session. In [other terminals on a Mac](#other-terminals-on-a-mac), it is the bundle ID and the name of the app.
-- Which windows have a strip, whether strips are on, and whether the desktop pet is off
+- Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
@@ -248,41 +248,11 @@ cmux can also ask for a password. Its command takes it from `CMUX_SOCKET_PASSWOR
 
 ## The strip
 
-**The strip is deprecated.** It works as described here, but gets no new features and will be removed in a later version. The [desktop pet](../desktop/README.md) will take its place: it shows the sessions of all agents alike, whatever terminal they run in. From 0.3.0 on, you can [download it](../desktop/README.md#install) for macOS, for Hyprland on Linux, and on trial for Windows.
+**The strip is gone.** Up to 0.5.0, `buddy strip on` let `buddy watch` open by itself in a small pane below a session in Rex and cmux. The [desktop pet](../desktop/README.md) takes its place: it shows the sessions of all agents alike, whatever terminal they run in, and takes no rows from them. For a pet beside a session, run `buddy watch` in a pane that you open yourself. [Decision 009](decisions/009-strip-beside-sessions.md#removed) has the reasons.
 
-`buddy watch` can open by itself in a small pane below an agent session, for agents that cannot draw a pet themselves, such as Codex. This works in Rex and in cmux. What a window is in Rex is a workspace in cmux: the panes one sees together. [Decision 009](decisions/009-strip-beside-sessions.md) explains the design.
+If strips were on when you updated, nothing opens any more. A strip that is still there closes about ten seconds after the last session beside it, or when you press `q` in it. If an agent was killed, its strip stays until the pane of the agent closes, or for 12 hours. To close all of them at once, delete the file `strip-on` in the [data directory](architecture.md#data-directory).
 
-| Command | Effect |
-| --- | --- |
-| `buddy strip on` | Opens strips on this device from now on. Forgets which ones you closed. |
-| `buddy strip off` | Opens none. Those that are open close within seconds. |
-| `buddy strip` or `buddy strip status` | Prints whether strips are on |
-
-It is off until you turn it on. The hooks of the agent have to be in place, for [Claude Code](#set-it-up), [Codex](#add-the-codex-hooks) or [Copilot CLI](#connect-copilot-cli). Sessions of each open a strip, also if the mod already shows the pet inside Claude Code.
-
-**It opens** when a hook records an event of a session in a Rex pane or a cmux surface, unless the event is the end of the session. Each window or workspace gets at most one, below the session that came first. It asks for 8 rows, but takes at most 40 percent of the pane. In cmux, it opens with half of the pane and [shrinks](integration-reference.md#the-height-in-cmux) once it runs and is on screen. The focus stays where it is. The strip shows what [`buddy look`](#one-look-for-every-view) chose, else [your own pet](#your-own-pet) if there is exactly one, else the species of the hatched Buddy. It has no option of its own. Sessions that work are [boats at sea](architecture.md#boats), those of Codex too. In the strip, the keys work as in any `buddy watch`, except `A`, and it goes to another pane only when you press Enter in it.
-
-**It closes** by itself about ten seconds after the last session in its window ended, its pane closed or moved away, or it recorded nothing for 12 hours. The strip looks every three seconds. If the terminal does not answer, the strip stays. It also stays while it cannot write down that it is leaving, for a minute at most.
-
-**If you close it**, with `q` or like any other pane, that window or workspace gets none again until `buddy strip on`. This also holds in the ten seconds after the last session ended. Buddy notices it at the next event, when a strip is gone that had not decided to leave. So one that crashed or was killed counts as closed by you too.
-
-In cmux, it needs [no setting](integration-reference.md#access-to-cmux). The reference has [the commands it runs](integration-reference.md#the-commands-of-the-strip).
-
-### Known limits of the strip
-
-- After cmux is quit and opened again, a strip does not come back as one.
-- A surface in cmux keeps the `CMUX_WORKSPACE_ID` it started with. After a session is moved to another workspace, it opens no strip there. A strip that is moved stays open until you close it or run `buddy strip off`.
-- If cmux makes the split but answers too late, Buddy knows the strip only once it runs. An event in between can open a second one.
-- The line that starts the strip in cmux may end up in the history of your shell.
-- A shell that asks something when it starts, or starts another program, may keep the strip in cmux from opening.
-- cmux asks before it closes a pane with a running program, the strip included.
-- For a Codex session in the shared background server, the strip opens beside [the one Codex process in its folder](#the-pane-of-a-codex-session). With two in one folder, it opens none and keeps none open. In cmux, it probably opens none in the default mode, unless the server was itself started in a terminal of cmux.
-- Interrupting a turn in Codex counts as the end of the session. The strip then closes after ten seconds, and the next prompt opens it again.
-- An agent that was killed reports no end. The strip stays until its pane closes, or for 12 hours.
-- Sessions in tmux inside Rex or cmux open no strip.
-- While a pane is zoomed, a new strip stays hidden behind it.
-- For about three seconds after `buddy strip on`, closing a strip that was already open may not count, and the next event opens it again. Close it once more.
-- If Rex restarts and brings back a window under its old ID but without the strip, that counts as closed by you.
+The commands `buddy strip` and `buddy watch --strip` are gone too, so take `buddy strip on` out of a script that sets up your computer. Buddy no longer reads `strip-on`, `strips.json` and `strips.lock`, so you can delete all three. An older Buddy that is still installed opens strips as long as `strip-on` is there.
 
 ## One line for a status line
 
@@ -500,21 +470,21 @@ The band shows the [level](progression.md) and a bar of the way to the next one,
 
 A pet lives in `pets/<id>/` in the [data directory](architecture.md#data-directory), as `pet.json` and a sprite sheet. The ID is the name of the folder, up to 64 letters, digits, `-` and `_`. [`buddy pet add`](#add-a-pet) makes it. [Decision 006](decisions/006-your-own-pet.md) explains the design.
 
-**Which pet is drawn** `buddy watch`, the strip and `buddy frames` decide alike. The first that applies counts:
+**Which pet is drawn** `buddy watch` and `buddy frames` decide alike. The first that applies counts:
 
 1. The pet that `--pet ID` names. In the mod, that is the option "Your own pet".
 2. The species that `--species` names. In the mod, that is the option "Species".
-3. The [look of this device](#one-look-for-every-view), if `buddy look` has set one. The strip has no options, so for it this is the first point.
+3. The [look of this device](#one-look-for-every-view), if `buddy look` has set one.
 4. Your own pet, if exactly one in `pets/` can be read.
 5. The species of the hatched Buddy, else `sprout`.
 
 If the pet that `--pet` or the look names cannot be read, a species stands in for it, and never another pet: that of `--species`, else that of the look, else point 5. With several pets and no choice, a species is drawn.
 
-`buddy status` tells which pet is drawn if a view is asked for nothing, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. The strip says nothing. `buddy frames` sends a notice only about a pet or a look that was chosen. The pets are read when a view starts and when the look changes, so a new one appears in views and strips that open later, or once you choose it.
+`buddy status` tells which pet is drawn if a view is asked for nothing, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. `buddy frames` sends a notice only about a pet or a look that was chosen. The pets are read when a view starts and when the look changes, so a new one appears in views that open later, or once you choose it.
 
 #### One look for every view
 
-`buddy look` chooses once for every view on this device: `buddy watch`, the strip, the mod and the [desktop pet](../desktop/README.md#change-the-pet), whose menu runs it too. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
+`buddy look` chooses once for every view on this device: `buddy watch`, the mod and the [desktop pet](../desktop/README.md#change-the-pet), whose menu runs it too. [Decision 021](decisions/021-one-look-per-device.md) explains the design.
 
 | Command | What the views draw |
 | --- | --- |
@@ -562,7 +532,7 @@ A pet of your own is a real image there if the terminal says that it can show im
 
 - `buddy watch --blocks` draws blocks in every terminal.
 - In blocks, a smaller font helps: the pet has twice the pixels in each direction from 44 rows on, and three times from 66.
-- The species, the beach and all on it are blocks everywhere, and so is the pet in a [strip](#the-strip).
+- The species, the beach and all on it are blocks everywhere.
 
 ### The desktop app
 

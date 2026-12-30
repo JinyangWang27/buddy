@@ -1,8 +1,8 @@
 //! The pet's own settings, a small JSON file in the app's configuration folder. They are for this device and this
 //! view only, and never go into Buddy's data directory, which may sync.
 //!
-//! The pet keeps no choice of pet: it draws what `buddy frames` draws without `--pet` and `--species`, like the strip
-//! and `buddy watch`, so that every view shows the same one.
+//! The pet keeps no choice of pet: it draws what `buddy frames` draws without `--pet` and `--species`, like
+//! `buddy watch`, so that every view shows the same one.
 
 use std::fs;
 use std::io;

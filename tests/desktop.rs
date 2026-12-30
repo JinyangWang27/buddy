@@ -60,26 +60,6 @@ fn the_desktop_pet_is_on_until_it_is_turned_off() {
     }
 }
 
-#[test]
-fn the_desktop_pet_and_the_strip_have_switches_of_their_own() {
-    let home = tempdir().unwrap();
-    let home = home.path();
-    let is_strip_on = || buddy(home, &["strip"]).starts_with("The strip is on.");
-    for strip in ["on", "off"] {
-        buddy(home, &["strip", strip]);
-        for desktop in ["off", "on"] {
-            buddy(home, &["desktop", desktop]);
-            assert_eq!(is_strip_on(), strip == "on");
-            assert_eq!(is_on(home), desktop == "on");
-        }
-    }
-    buddy(home, &["desktop", "off"]);
-    for strip in ["on", "off"] {
-        buddy(home, &["strip", strip]);
-        assert!(!is_on(home));
-    }
-}
-
 #[cfg(unix)]
 #[test]
 fn only_the_user_can_read_the_switch() {

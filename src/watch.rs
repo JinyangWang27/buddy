@@ -36,7 +36,6 @@ use crate::species::Species;
 use crate::sprite::Sprite;
 use crate::stdio::{hung_up, print};
 use crate::store::{self, Gap, Reader, Store, tell_gaps};
-use crate::strip::Tending;
 use crate::sync::Receiving;
 
 /// Milliseconds between two pictures of the full beach, of a quiet pane, and of a quiet pane with a pet of
@@ -64,21 +63,12 @@ const GRACE: Duration = Duration::from_millis(400);
 /// How long the guard may take to restore a terminal that might be frozen.
 const RESTORE: Duration = Duration::from_millis(100);
 
-/// `species` and `pet` are what the user asked for, see `choose`. `is_strip` tells that Buddy opened this view
-/// beside agent sessions, so it leaves with them. `only_blocks` keeps it from using images.
-pub fn run(
-    species: Option<Species>,
-    pet: Option<&str>,
-    is_strip: bool,
-    only_blocks: bool,
-) -> io::Result<()> {
+/// `species` and `pet` are what the user asked for, see `choose`. `only_blocks` keeps the view from using images.
+pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret. A strip has
-        // nobody to tell.
-        if !is_strip {
-            explain(choose(Store::from_env().as_ref(), pet, species).why);
-        }
-        return print(&report(is_strip));
+        // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret.
+        explain(choose(Store::from_env().as_ref(), pet, species).why);
+        return print(&report());
     }
     // Leave through the loop when killed, so the terminal is restored.
     let stop = cancelled_by_signals()?;
@@ -86,18 +76,11 @@ pub fn run(
     let start = Instant::now();
     let mut watch = Watch::new(Store::from_env());
     watch.wish = Wish::new(pet, species);
-    if is_strip && let Some(store) = Store::from_env() {
-        lock(&watch.helpers).tending = Tending::start(store, Arc::clone(&stop), || {
-            let (_, rows) = ratatui::crossterm::terminal::size().ok()?;
-            Some(rows.into())
-        });
-    }
     let helpers = Arc::clone(&watch.helpers);
     let (guarded, asked) = (Arc::clone(&helpers), Arc::clone(&stop));
     thread::Builder::new().spawn(move || guard(&asked, &guarded))?;
     watch.look_at_pet();
-    // The strip is deprecated and gets nothing new.
-    let has_images = !only_blocks && !is_strip && images::may_ask();
+    let has_images = !only_blocks && images::may_ask();
     let mut view = |terminal: &mut ratatui::DefaultTerminal| -> io::Result<()> {
         let mut gallery = match has_images {
             true => Some(Gallery::open(terminal.backend_mut())?),
@@ -155,7 +138,7 @@ pub fn run(
                     break;
                 }
                 let t = start.elapsed().as_secs_f32();
-                watch.press(Press::of(key, is_strip), t);
+                watch.press(Press::of(key), t);
             }
         }
         gallery.map_or(Ok(()), Gallery::close)
@@ -176,11 +159,9 @@ pub fn run(
     // First, because some terminals have images of their own for the full-screen view.
     lock(&helpers).take_images_away();
     ratatui::restore();
-    // On the view itself it would leave a mess. Nobody reads what a strip leaves behind.
-    if !is_strip {
-        explain(watch.choice.why.take());
-        tell_gaps("watch", watch.gaps());
-    }
+    // On the view itself it would leave a mess.
+    explain(watch.choice.why.take());
+    tell_gaps("watch", watch.gaps());
     result
 }
 
@@ -228,8 +209,6 @@ fn guard(stop: &AtomicBool, helpers: &Mutex<Helpers>) {
 #[derive(Default)]
 struct Helpers {
     jumper: Jumper,
-    /// Only in a strip.
-    tending: Option<Tending>,
     /// What to write so that no image stays behind. Some terminals would show it over the shell.
     farewell: String,
 }
@@ -238,7 +217,6 @@ impl Helpers {
     /// Returns once none of their commands is left.
     fn stop(&mut self) {
         self.jumper.stop();
-        self.tending = None;
     }
 
     fn take_images_away(&mut self) {
@@ -406,13 +384,12 @@ enum Press {
 }
 
 impl Press {
-    /// A capital letter, because opening all has no way back and text may be typed into the wrong pane. The strip lies
-    /// right below the prompt, and gets nothing new.
-    fn of(key: KeyEvent, is_strip: bool) -> Self {
+    /// A capital letter, because opening all has no way back and text may be typed into the wrong pane.
+    fn of(key: KeyEvent) -> Self {
         let is_plain = (key.modifiers - KeyModifiers::SHIFT).is_empty();
         match key.code {
             KeyCode::Enter => Self::Open,
-            KeyCode::Char('A') if is_plain && !is_strip => Self::OpenFinished,
+            KeyCode::Char('A') if is_plain => Self::OpenFinished,
             _ => Self::Other,
         }
     }
@@ -427,15 +404,13 @@ fn is_quit(key: KeyEvent) -> bool {
 }
 
 /// Plain text for scripts and terminals without a live view. It opens nothing.
-fn report(is_strip: bool) -> String {
+fn report() -> String {
     let (mut state, mut own) = (State::default(), None);
     let mut name = DEFAULT_NAME.to_string();
     if let Some(store) = Store::from_env() {
         let mut reader = store.reader();
         reader.poll();
-        if !is_strip {
-            tell_gaps("watch", reader.gaps());
-        }
+        tell_gaps("watch", reader.gaps());
         state = State::fold(reader.logs());
         own = store.own_device();
         if let Some(buddy) = Buddy::find(reader.logs()) {
@@ -850,19 +825,18 @@ mod tests {
     }
 
     #[test]
-    fn only_a_capital_a_opens_all_and_not_in_a_strip() {
-        let opens_all = |code, modifiers, is_strip| {
-            let press = Press::of(KeyEvent::new(code, modifiers), is_strip);
+    fn only_a_capital_a_opens_all() {
+        let opens_all = |code, modifiers| {
+            let press = Press::of(KeyEvent::new(code, modifiers));
             matches!(press, Press::OpenFinished)
         };
         // Some terminals tell of the key that makes it a capital one.
         for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
-            assert!(opens_all(KeyCode::Char('A'), modifiers, false));
-            assert!(!opens_all(KeyCode::Char('A'), modifiers, true));
-            assert!(!opens_all(KeyCode::Char('a'), modifiers, false));
+            assert!(opens_all(KeyCode::Char('A'), modifiers));
+            assert!(!opens_all(KeyCode::Char('a'), modifiers));
         }
         for modifiers in [KeyModifiers::CONTROL, KeyModifiers::ALT] {
-            assert!(!opens_all(KeyCode::Char('A'), modifiers, false));
+            assert!(!opens_all(KeyCode::Char('A'), modifiers));
         }
     }
 
