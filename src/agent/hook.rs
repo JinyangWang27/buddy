@@ -1,12 +1,13 @@
 //! The command `buddy hook`: turns one payload from an agent host into at most one event. What is recorded is up to
-//! `agent::record`.
+//! `record`.
 
 use std::error::Error;
 use std::io::{self, Read, Write};
 
-use crate::agent::Agent;
-use crate::agent::record::record;
 use crate::store::Store;
+
+use super::Agent;
+use super::record::record;
 
 /// Never fails and never writes to stdout, because the host reacts to both.
 pub fn run(agent: Option<&str>) {

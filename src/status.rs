@@ -6,6 +6,7 @@ use std::ops::Not;
 use clap::ValueEnum;
 use serde::Serialize;
 
+use crate::agent::usage;
 use crate::appearance::choice::{Choice, DeviceLook, Drawn, choose, title};
 use crate::appearance::sheet::is_id;
 use crate::base::stdio::say;
@@ -19,7 +20,6 @@ use crate::hatch::{CAN_CHANGE, hatched, maybe_there, why_it_stays};
 use crate::store::{Gap, Store};
 use crate::sync::witness::{self, Finding, Rewrite};
 use crate::sync::{self, HeldBack, Kind as Held};
-use crate::usage;
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
 const VERSION: u32 = 1;

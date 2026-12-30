@@ -164,7 +164,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Done |
 | [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Done |
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 1 | 2 | Done |
-| [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
+| [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Done |
 | [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
 | [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Done |
 | [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Planned |
@@ -350,7 +350,7 @@ A folder `tests/contract/` holds what the real binary writes:
 - What is left to the user after `buddy connect`, for every agent, through the real binary.
 - The warning about an agent that nobody has tried, through the real binary.
 - Every variant of `Agent` is in the list that the tests of `connect` go through.
-- `buddy connect copilot` into a file named `settings.json` writes no `version`.
+- `buddy connect copilot` into a file named `settings.json` writes no `version`. `copilot_can_read_what_is_left_without_a_complaint` held this already.
 - The waits of a hook add up to less than the timeout of its entry, for each entry that has one.
 - The request for a sync comes before the waits for the name and the pane.
 
