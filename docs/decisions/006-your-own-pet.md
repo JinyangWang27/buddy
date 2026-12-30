@@ -51,7 +51,7 @@ The stream stays at version 1 and gains three types of messages: `picture`, `sho
 
 ## Later changes
 
-**`buddy watch` and the [strip](009-strip-beside-sessions.md#removed), which has since been removed, draw it too.** At first they showed the species, so two different pets were on one screen.
+**`buddy watch` draws it too,** and so did the [strip](009-strip-beside-sessions.md#removed) until it was removed. At first they showed the species, so two different pets were on one screen.
 
 - **One rule for every view.** What was asked for comes first, then the only readable pet, then the species. Hooks start the strip without options, so it needs a rule that works without a choice. Two pets have no natural order, so neither is taken.
 - **`buddy frames` follows the rule too,** without a new version of the stream. Every mod that does not know `picture` always asks for a species, and that still wins.

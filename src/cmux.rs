@@ -3,7 +3,6 @@
 //! Only a UUID and the socket path become arguments. A password never does. If cmux wants one, its own command
 //! finds it.
 
-use std::ffi::OsStr;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
@@ -37,7 +36,7 @@ impl<'a> Cmux<'a> {
     }
 
     /// Returns what the command printed, unless it failed.
-    fn run<S: AsRef<OsStr>>(&self, args: impl IntoIterator<Item = S>) -> Option<Vec<u8>> {
+    fn run(&self, args: &[&str]) -> Option<Vec<u8>> {
         let mut command = Command::new(find("cmux", Some(BUNDLED.into())));
         if let Some(socket) = self.socket {
             command.args(["--socket", socket]);
@@ -50,6 +49,7 @@ impl<'a> Cmux<'a> {
     /// there.
     pub fn focus(&self) -> Option<()> {
         // cmux calls a surface a panel here.
-        self.run(["focus-panel", "--panel", self.surface]).map(drop)
+        self.run(&["focus-panel", "--panel", self.surface])
+            .map(drop)
     }
 }

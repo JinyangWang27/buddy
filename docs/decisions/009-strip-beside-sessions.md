@@ -60,9 +60,9 @@ What is lost then is a pet that opens by itself beside a session in Rex and cmux
 
 ## Removed
 
-The owner decided on 2026-12-30 that the strip goes. The desktop pet can be installed, on macOS as a [signed app](031-signing-the-desktop-pet-for-macos.md) that opened on a real Mac.
+The owner decided on 2026-12-30 that the strip goes. Each release since 0.3.0 has the desktop pet. The releases after 0.5.0 have it [signed](031-signing-the-desktop-pet-for-macos.md) for macOS, and a signed build of `main` has opened on the owner's Mac.
 
-- **Nothing opens by itself any more,** whatever `strip-on` says. That file, `strips.json` and `strips.lock` stay where an earlier version left them, and nobody reads them. A hook that deletes them would do so for years, for files that harm nobody.
+- **Nothing opens by itself any more,** even if `strip-on` is there. That file, `strips.json` and `strips.lock` stay where an earlier version left them, and nobody reads them. A hook that deletes them would do so for years, for files that harm nobody.
 - **A strip that is open during the update ends by itself.** It runs the program of the earlier version until its sessions are over, and no hook opens the next one.
 - **`buddy strip` and `buddy watch --strip` are gone as well.** A command that only says where to go was written and dropped again: strips were off until turned on, and had been deprecated in the releases before.
 - **With it goes all that Buddy asked Rex and cmux for the strip:** the blocks of a window, a split, the height of a pane, and `CMUX_WORKSPACE_ID`. The jump needs none of these.

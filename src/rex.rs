@@ -1,9 +1,8 @@
 //! The commands of Rex. Everything Buddy knows about them is here.
 //!
-//! What Rex prints is checked before it is used, and nothing but an ID becomes an argument.
+//! What Rex prints is checked before it is used, and only IDs and the address of the server become arguments.
 
 use std::env;
-use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -47,7 +46,7 @@ impl<'a> Rex<'a> {
     }
 
     /// Returns what the command printed, unless it failed.
-    fn run<S: AsRef<OsStr>>(&self, args: impl IntoIterator<Item = S>) -> Option<Vec<u8>> {
+    fn run(&self, args: &[&str]) -> Option<Vec<u8>> {
         let mut command = Command::new(find("rex", known_place()));
         if let Some(server) = self.server {
             command.args(["-S", server]);
@@ -59,17 +58,17 @@ impl<'a> Rex<'a> {
     /// Brings the block to the front. `None` means that it may not be there.
     pub fn focus(&self) -> Option<()> {
         // A block ID also names the session that holds it.
-        self.run(["focus", "-s", self.block, self.block])?;
+        self.run(&["focus", "-s", self.block, self.block])?;
         // That moves the focus within the session. The app may still show another one,
         // and switching it needs the session's own ID.
-        let found = self.run(["session", "inspect", self.block, "--json"])?;
+        let found = self.run(&["session", "inspect", self.block, "--json"])?;
         let found: Value = serde_json::from_slice(&found).ok()?;
         let session = found["session_id"].as_str()?;
         // Anything else than an ID is not passed on, and the session may then not be in front.
         if !has_id(session, "session:") {
             return None;
         }
-        self.run(["do", "session.select", &format!("session_id={session}")])?;
+        self.run(&["do", "session.select", &format!("session_id={session}")])?;
         Some(())
     }
 }
