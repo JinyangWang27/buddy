@@ -54,8 +54,9 @@ let lastWaiting = 0;
 let lastLayout = "";
 /** The height the pet aims for. It does not change during a drag, while the window keeps its size. */
 let size = 0;
-/** How wide the pet is, with the room that is kept beside it. */
-let room = 0;
+/** How wide and high the pet is, with the room that is kept beside and above it.
+ * @type {[number, number]} */
+let room = [0, 0];
 /** What is drawn at rest, and whether its pixels stay square.
  * @type {{ picture: HTMLCanvasElement, sharp: boolean } | null} */
 let source = null;
@@ -129,7 +130,7 @@ function draw() {
   canvas.hidden = !source;
   if (!source) {
     pet.style.width = pet.style.height = pet.style.margin = "0";
-    room = 0;
+    room = [0, 0];
     return;
   }
   const { picture, sharp } = source;
@@ -140,7 +141,7 @@ function draw() {
   width -= (widest - width) % 2;
   const gap = (widest - width) / 2;
   pet.style.margin = [highest - height, gap, 0].map((side) => `${side / ratio}px`).join(" ");
-  room = widest / ratio;
+  room = [widest / ratio, highest / ratio];
   const unit = height / UNITS;
   // The canvas has room for every pose, so that it keeps its size.
   const [above, beside] = [Math.ceil(ROOM.above * unit), Math.ceil(ROOM.beside * unit)];
@@ -253,18 +254,19 @@ function lineText() {
   return view.image ? "Out of date" : (view.reason ?? "Out of date");
 }
 
-/** The text of the bubble: the answer of a click for a while, else the bottles while the cursor is over the pet. */
+/** The text of the bubble: the answer of a click for a while, else how to give the pet another size while that goes on, else
+ * the bottles while the cursor is over the pet. */
 function bubbleText() {
   if (!view) {
     return null;
-  }
-  if (view.room) {
-    return { text: "Drag the pet up or down, and let go where it fits.", note: "A click leaves it as it is." };
   }
   const now = Date.now();
   if (opened && opened.until > now) {
     const text = opened.outcome.lines.length ? fitting(opened.outcome.lines) : "";
     return { text, note: opened.outcome.note };
+  }
+  if (view.room) {
+    return { text: "Drag the pet up or down, and let go where it fits.", note: "A click leaves it as it is." };
   }
   if (!hovering) {
     return null;
@@ -382,8 +384,9 @@ function render() {
  * stay sharp and it does not move by a fraction when a text comes. */
 function fit() {
   root.style.width = "";
-  const side = Math.ceil((root.getBoundingClientRect().width - room) / 2 - 0.001);
-  root.style.width = `${room + 2 * side}px`;
+  const [wide] = room;
+  const side = Math.ceil((root.getBoundingClientRect().width - wide) / 2 - 0.001);
+  root.style.width = `${wide + 2 * side}px`;
 }
 
 /** Puts the root so that the pet stands where the window has room for it, in a window that is larger than the page.
@@ -443,6 +446,7 @@ function report() {
     height: Math.ceil(box.height),
     // What the canvas is in, which does not jump with it.
     pet: canvas.hidden ? null : rect(pet),
+    room: canvas.hidden || !view?.room ? null : room,
     rects,
   };
   const ratio = window.devicePixelRatio;
@@ -535,6 +539,10 @@ const listeningView = listen("view", (/** @type {{ payload: View }} */ event) =>
     return;
   }
   follow(event.payload.generation);
+  if (event.payload.room && !view?.room) {
+    // What to do now comes before the answer of an earlier click.
+    opened = null;
+  }
   view = event.payload;
   if (!view.dragging || !size) {
     size = view.size;

@@ -415,7 +415,7 @@ impl Stage {
             }
             if let Some(resizing) = &mut inner.resizing {
                 if !is_held {
-                    resizing.grab(press.1);
+                    resizing.grab(press.1, 1.0);
                 }
                 drop(inner);
                 return app::pull(&self.app, at.1);

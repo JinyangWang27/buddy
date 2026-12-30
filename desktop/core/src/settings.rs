@@ -141,6 +141,7 @@ impl Settings {
             .height
             .filter(|_| self.can_resize())
             .map(|height| height.clamp(resize::LEAST, resize::MOST));
+        self.grows &= self.height.is_none();
         self
     }
 
@@ -205,6 +206,10 @@ impl Settings {
 
     /// The user gave the pet this height with the mouse.
     pub fn resize(&mut self, height: u32) {
+        // The file may have changed meanwhile.
+        if !self.can_resize() {
+            return;
+        }
         if let Some(size) = Size::ALL.into_iter().find(|size| size.height() == height) {
             return self.choose(size);
         }

@@ -211,7 +211,7 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 **A new pet is small and grows with its [level](../docs/progression.md#level).** The medium size is unlocked at level 5, the large one at level 10 and any size between small and large at level 20. When that happens while the pet runs, it says so, and at levels 5 and 10 it takes the new size. `Size` in the menu shows them, a locked one in gray with its level.
 
-- **To give it any size**, choose `Any size…` there. Then drag the pet up to make it larger, or down to make it smaller, and let go where it fits. Its feet stay where they are. A click leaves it as it is. A species is drawn in whole pixels, so it changes in steps, and a pet of your own does not.
+- **To give it any size**, choose `Any size…` there. Then drag the pet up to make it larger, or down to make it smaller, and let go where it fits. A click leaves it as it is. Its feet stay where they are, except near an edge of the screen: there it first makes room for the largest size. A pet of your own changes smoothly. A species is drawn in whole pixels, so it has nine sizes on a Retina screen, and five on one at 100 %.
 - **To keep the size it has**, turn off `Grow with the level` there. Choosing another size does that too. The next level then still unlocks one, but the pet stays as it is.
 - **If you cannot see a small pet well**, unlock every size at once: choose `Edit settings…`, change the line `"all_sizes": false` to `"all_sizes": true`, save the file and choose `Restart`. Then choose the size in the menu.
 - **If you had the pet before there were locked sizes**, it keeps the size it had, and the smaller ones. The larger ones come with their level. It does not grow by itself unless you choose `Grow with the level`.
@@ -256,7 +256,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 | `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `~/.local/bin`, or where Homebrew puts it: `/opt/homebrew/bin`, `/usr/local/bin` or `/home/linuxbrew/.linuxbrew/bin` |
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `all_sizes` | `true` unlocks [every size](#the-size) at any level. For whoever cannot see a small pet well. |
-| `unlocked`, `grows` | Kept by the pet: [what the level has unlocked](#the-size), and whether it grows by itself. A `size` or `height` that is not among them does not count. |
+| `unlocked`, `grows` | Kept by the pet: [what the level has unlocked](#the-size), and whether it grows by itself. A `size` that is locked does not count, and neither does a `height` before any size is unlocked. |
 | `height` | Kept by the pet: the height you gave it with `Any size…`, from 64 to 128 points. It counts in place of `size`. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `shortcut` | The [key for the next session](#a-key-for-the-next-session), if not the default one |

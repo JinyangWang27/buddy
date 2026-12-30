@@ -86,6 +86,8 @@ pub struct Inner {
     pub dragging: Option<Drag>,
     /// From `Any size` in the menu until the pet has another one. A drag then changes its size and not its place.
     pub resizing: Option<Resizing>,
+    /// The spot of the pet meanwhile, if it had none.
+    pub resizing_at: Option<Spot>,
     pub hovering: bool,
     /// What the window was last told about letting the mouse through.
     pub ignoring: Option<bool>,
@@ -123,6 +125,14 @@ pub struct Inner {
     pub child: Option<Child>,
 }
 
+impl Inner {
+    /// The user is done with the size of the pet, or it does not show any more. Whether that was going on.
+    pub fn stop_resizing(&mut self) -> bool {
+        self.resizing_at = None;
+        self.resizing.take().is_some()
+    }
+}
+
 impl Shared {
     pub fn new(settings_file: PathBuf, spot_file: PathBuf) -> Self {
         let (settings, settings_error) = match Settings::read(&settings_file) {
@@ -146,6 +156,7 @@ impl Shared {
                 held: false,
                 dragging: None,
                 resizing: None,
+                resizing_at: None,
                 hovering: false,
                 ignoring: None,
                 hiding: None,
@@ -437,15 +448,15 @@ fn dragging(
     press: Point,
     ratio: f64,
 ) {
+    let unit = platform::page_unit(&window, ratio);
     if shared.lock().resizing.is_some() {
         if let Some(cursor) = desk::cursor(&app, &window)
             && let Some(resizing) = &mut shared.lock().resizing
         {
-            resizing.grab(cursor.1);
+            resizing.grab(cursor.1, unit);
         }
         return;
     }
-    let unit = platform::page_unit(&window, ratio);
     let drag = desk::grab(&app, &window, (press.0 * unit, press.1 * unit));
     shared.lock().dragging = drag;
     publish(&app);
@@ -458,7 +469,16 @@ fn open(app: AppHandle) {
 
 /// A click: opens the most urgent bottle and jumps to its pane. While the pet waits for another size, it only ends that.
 pub fn click(app: &AppHandle) {
-    let was_resizing = app.state::<Arc<Shared>>().lock().resizing.take().is_some();
+    let was_resizing = {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        let was_resizing = inner.stop_resizing();
+        if was_resizing {
+            // The second click of a double one opens nothing either.
+            inner.last_click = Some(Instant::now());
+        }
+        was_resizing
+    };
     if was_resizing {
         publish(app);
         return desk::settle(app);
@@ -680,7 +700,7 @@ fn change_look(app: &AppHandle, look: Look) {
 
 /// Changes the size in the settings. Whoever was about to give the pet another one is done with that.
 fn change_size(app: &AppHandle, change: impl Fn(&mut Settings)) {
-    app.state::<Arc<Shared>>().lock().resizing = None;
+    app.state::<Arc<Shared>>().lock().stop_resizing();
     change_settings(app, change);
     tray::show_sizes(app);
     desk::settle(app);
@@ -688,16 +708,27 @@ fn change_size(app: &AppHandle, change: impl Fn(&mut Settings)) {
 
 /// Has the pet wait for the user to pull it to another size. The page says how.
 fn begin_resizing(app: &AppHandle) {
-    if !is_visible(app) {
+    let is_visible = is_visible(app);
+    let is_there = {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        let is_drawn = inner
+            .layout
+            .as_ref()
+            .is_some_and(|layout| layout.pet.is_some());
+        if is_visible && is_drawn {
+            if inner.spot.is_none() && inner.resizing_at.is_none() {
+                inner.resizing_at = desk::first_spot(&inner);
+            }
+            inner.resizing = Some(Resizing::new(inner.settings.pet_height()));
+        }
+        is_visible && is_drawn
+    };
+    if !is_there {
         return tell(
             app,
             "The pet has to show for that. Show it, then choose this again",
         );
-    }
-    {
-        let shared = app.state::<Arc<Shared>>();
-        let mut inner = shared.lock();
-        inner.resizing = Some(Resizing::new(inner.settings.pet_height()));
     }
     publish(app);
     desk::settle(app);
@@ -718,11 +749,15 @@ pub fn pull(app: &AppHandle, y: f64) {
 
 /// The hand let go of the pet, which keeps the size it has now. Nothing if none pulled it.
 pub fn end_pull(app: &AppHandle) {
-    let pulled = {
-        let shared = app.state::<Arc<Shared>>();
-        shared.lock().resizing.filter(Resizing::is_pulled)
+    let shared = app.state::<Arc<Shared>>();
+    let (pulled, at) = {
+        let mut inner = shared.lock();
+        let pulled = inner.resizing.filter(Resizing::is_pulled);
+        (pulled, pulled.and_then(|_| inner.resizing_at.take()))
     };
     if let Some(resizing) = pulled {
+        // So that it stays there with its new size.
+        desk::keep_spot(&shared, at);
         change_size(app, |settings| settings.resize(resizing.height()));
     }
 }

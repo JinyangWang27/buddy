@@ -14,8 +14,9 @@ pub struct Resizing {
     /// The height it began with.
     before: u32,
     height: u32,
-    /// Where the cursor was when it took hold of the pet, from the top. `None` until then.
-    grip: Option<f64>,
+    /// Where the cursor was when it took hold of the pet, from the top, and how many of its units make a point of the page.
+    /// `None` until then.
+    grip: Option<(f64, f64)>,
 }
 
 impl Resizing {
@@ -35,17 +36,17 @@ impl Resizing {
         self.grip.is_some()
     }
 
-    /// Takes hold of the pet with the cursor at this height.
-    pub fn grab(&mut self, y: f64) {
-        self.grip = Some(y);
+    /// Takes hold of the pet with the cursor at this height. A point of the page has `unit` of those of the cursor.
+    pub fn grab(&mut self, y: f64, unit: f64) {
+        self.grip = Some((y, unit));
     }
 
     /// The cursor is there now. Whether the pet has another height by that.
     pub fn pull(&mut self, y: f64) -> bool {
-        let Some(grip) = self.grip else {
+        let Some((grip, unit)) = self.grip else {
             return false;
         };
-        let height = f64::from(self.before) + grip - y;
+        let height = f64::from(self.before) + (grip - y) / unit;
         let height = height.round().clamp(LEAST.into(), MOST.into()) as u32;
         std::mem::replace(&mut self.height, height) != height
     }
@@ -65,7 +66,7 @@ mod tests {
         let mut resizing = Resizing::new(96);
         // Nobody holds it yet.
         assert!(!resizing.pull(10.0));
-        resizing.grab(500.0);
+        resizing.grab(500.0, 1.0);
         assert!(!resizing.pull(500.0));
         assert!(resizing.pull(489.6));
         assert_eq!(resizing.height(), 106);
@@ -79,5 +80,9 @@ mod tests {
         assert_eq!(resizing.height(), 64);
         resizing.let_go();
         assert_eq!((resizing.height(), resizing.is_pulled()), (96, false));
+        // On Windows with a larger text size, the page is drawn larger.
+        resizing.grab(500.0, 1.5);
+        resizing.pull(485.0);
+        assert_eq!(resizing.height(), 106);
     }
 }
