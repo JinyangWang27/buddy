@@ -166,7 +166,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 2 | 2 | Planned |
 | [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
 | [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
-| [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Planned |
+| [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Step 1 is built |
 | [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Planned |
 
 ## Phase 1 — The safety net
