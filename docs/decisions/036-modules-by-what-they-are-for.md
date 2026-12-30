@@ -11,7 +11,7 @@ The program grew by one file for each thing it learned, and all of them lie side
 - Better cohesion and less coupling, without needless cycles and without rules that exist twice.
 - Clear ownership and clear boundaries.
 - Pragmatic and idiomatic Rust, without abstraction for what may come and without needless crates.
-- Every function stays, everything stays compatible with what users have, and the CLI is still distributed on its own.
+- Everything that Buddy can do stays, all of it stays compatible with what users have, and the CLI is still distributed on its own.
 
 **On the owner's behalf on the same day, and the owner may overrule it:** everything else on this page.
 
