@@ -10,3 +10,4 @@
 /tests/payloads/*/*.json -text
 # Compared byte for byte.
 /tests/contract/*.jsonl -text
+/tests/contract/mod/*.jsonl -text
