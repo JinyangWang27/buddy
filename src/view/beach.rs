@@ -16,9 +16,10 @@ use crate::appearance::art::Art;
 use crate::appearance::mood::Mood;
 use crate::appearance::nap;
 use crate::appearance::sprite::{Frame, Picture};
-use crate::clock::TimeOfDay;
-use crate::daylight::{Light, Rgb, mix};
-use crate::journal::Journal;
+use crate::companion::journal::Journal;
+
+use super::clock::TimeOfDay;
+use super::daylight::{Light, Rgb, mix};
 
 use boats::{boat, sail, sea_room, write_more};
 use bottles::{Placed, bottle, place, surge};

@@ -7,9 +7,9 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
 use crate::base::names::is_id;
-use crate::beach;
 use crate::companion::progression::Progress;
 use crate::events::{Event, OwnDevice, State};
+use crate::view::beach;
 
 /// Version of the messages. A reader refuses one it does not know.
 const VERSION: u32 = 1;

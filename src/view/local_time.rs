@@ -5,8 +5,9 @@ use std::env;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
-use crate::clock::TimeOfDay;
-use crate::journal::{Days, PAST};
+use crate::companion::journal::{Days, PAST};
+
+use super::clock::TimeOfDay;
 
 /// The time of day on the clock of this device, or `None` where its time zone cannot be found.
 pub fn time_of_day(now: u64) -> Option<TimeOfDay> {
@@ -49,8 +50,9 @@ fn time_in(zone: TimeZone, now: u64) -> Option<TimeOfDay> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::NOW;
     use super::*;
+
+    const NOW: u64 = 1_800_000_000_000;
 
     #[test]
     fn the_time_of_day_follows_the_zone_and_its_summer_time() {

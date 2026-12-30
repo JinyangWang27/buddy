@@ -6,7 +6,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
 use crate::appearance::nap;
-use crate::daylight::{Rgb, contrast};
+use crate::view::daylight::{Rgb, contrast};
 
 use super::scenery::open_sky;
 use super::{DARK, PALE, STRIP, View, backdrop, color};
@@ -130,9 +130,9 @@ mod tests {
 
     use crate::appearance::art;
     use crate::appearance::mood::Mood;
-    use crate::clock::TimeOfDay;
     use crate::companion::species::Species;
-    use crate::daylight::Light;
+    use crate::view::clock::TimeOfDay;
+    use crate::view::daylight::Light;
 
     use super::super::bottles::{bottle, place};
     use super::super::buddy::buddy;

@@ -21,16 +21,17 @@ use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::time;
-use crate::beach::{self, Body, LEVEL_STEPS, Level, Scene};
-use crate::clock::TimeOfDay;
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
+use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::events::State;
-use crate::images;
-use crate::journal::{Days, Journal};
 use crate::open::{self, Place};
-use crate::store::{self, Store, tell_gaps};
+use crate::store::{Store, tell_gaps};
+use crate::view::beach::{self, Body, LEVEL_STEPS, Level, Scene};
+use crate::view::clock::TimeOfDay;
+use crate::view::images;
+use crate::view::local_time;
 use crate::view::session::Session;
 
 use gallery::{Gallery, next_key};
@@ -73,7 +74,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
         while !stop.load(Ordering::Relaxed) {
             let t = start.elapsed().as_secs_f32();
             watch.clock.look(time::now(), |now| {
-                (store::time_of_day(now), store::days(now))
+                (local_time::time_of_day(now), local_time::days(now))
             });
             watch.look_out(t);
             // `draw` would do this only after the boats have their places, so the number of those
@@ -458,8 +459,8 @@ mod tests {
 
     use super::*;
     use crate::base::names::new_id;
+    use crate::companion::journal::Shell;
     use crate::events::{Event, Kind, SCHEMA};
-    use crate::journal::Shell;
     use tempfile::tempdir;
 
     /// A view that was asked for nothing.

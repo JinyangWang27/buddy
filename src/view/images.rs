@@ -3,6 +3,8 @@
 //! What a terminal has to be told is behind `Protocol`, one file for each way of showing images. Here is what they
 //! share: ask first, send each picture once, and then only say where it stands.
 
+pub mod kitty;
+
 use std::collections::BTreeSet;
 use std::env;
 

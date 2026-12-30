@@ -2,7 +2,7 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use crate::daylight::Rgb;
+use crate::view::daylight::Rgb;
 
 use super::scenery::{reach, waterline};
 use super::{View, key_at, stance};

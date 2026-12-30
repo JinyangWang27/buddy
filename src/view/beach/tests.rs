@@ -2,7 +2,7 @@ use clap::ValueEnum;
 
 use crate::appearance::art;
 use crate::companion::species::Species;
-use crate::daylight::contrast;
+use crate::view::daylight::contrast;
 
 use super::bottles::glass;
 use super::buddy::room;

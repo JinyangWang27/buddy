@@ -21,10 +21,10 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
-use crate::beach;
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
+use crate::view::beach;
 use crate::view::session::Session;
 
 use figure::{Figure, Player};

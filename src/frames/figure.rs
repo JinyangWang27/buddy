@@ -8,8 +8,8 @@ use crate::appearance::art;
 use crate::appearance::choice::Drawn;
 use crate::appearance::mood::Mood;
 use crate::appearance::pet::{Pet, Play};
-use crate::beach;
 use crate::companion::species::Species;
+use crate::view::beach;
 
 use super::message::{Message, rgba};
 

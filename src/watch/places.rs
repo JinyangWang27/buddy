@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::beach::{Boats, Bottle};
 use crate::events::Event;
+use crate::view::beach::{Boats, Bottle};
 
 /// Where each bottle lies and when it drifted in, so the others stay put as they come and go.
 #[derive(Default)]
