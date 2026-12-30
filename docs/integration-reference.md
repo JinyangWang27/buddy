@@ -266,6 +266,8 @@ LC_ALL=C TZ=UTC0 ps -o pid= -o ppid= -o tty= -o lstart= -A
 /usr/bin/lsappinfo info -only bundleid,name,applicationtype #PROCESS
 ```
 
+Up to macOS 26, the answer has a line such as `"CFBundleIdentifier"="com.apple.Terminal"` for each value. macOS 27 takes the same options, but answers in the layout for people, with `bundleID="com.apple.Terminal"` and `type="Foreground"` among other things. Buddy reads both.
+
 It records the bundle ID and the name of that app as `app`. All of it has one second. On virtual Macs, such a hook took 0.1 to 0.4 seconds instead of 0.005. The hook of a session that ends does not look. An app without a bundle ID is not recorded, and neither is one further up, because that is only where it was started from. The same goes for one of the type `UIElement`, which can be a terminal that its user has hidden from the Dock, unless its ID begins with that of the app further up, as for `com.microsoft.VSCode.helper`. The variable `__CFBundleIdentifier` would be quicker, but it can name the wrong app: in an iTerm2 that was started from a shell in Terminal, it is that of Terminal. An ID may have letters, digits, `-`, `_` and `.` and starts with a letter or a digit.
 
 If that app is `com.apple.Terminal` or `com.googlecode.iterm2`, the hook records the tab instead:
