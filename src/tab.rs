@@ -330,6 +330,55 @@ mod tests {
         );
     }
 
+    /// The start is compared with one that was written on another day, so language and time zone matter as much as the
+    /// columns.
+    #[test]
+    fn the_processes_are_listed_in_the_same_form_every_time() {
+        const COLUMNS: [&str; 8] = ["-o", "pid=", "-o", "ppid=", "-o", "tty=", "-o", "lstart="];
+        let check = |command: &Command, args: &[&str]| {
+            assert_eq!(command.get_program(), "ps");
+            assert_eq!(command.get_args().collect::<Vec<_>>(), args);
+            // In the order of their names. A variable that is taken away would be here with `None`.
+            let variables: Vec<_> = command
+                .get_envs()
+                .map(|(name, value)| (name.to_str().unwrap(), value.and_then(|v| v.to_str())))
+                .collect();
+            assert_eq!(variables, [("LC_ALL", Some("C")), ("TZ", Some("UTC0"))]);
+        };
+        check(&processes(), &COLUMNS);
+        for pane in [terminal_tab(), iterm2_session()] {
+            let mut ran = 0;
+            let done = focus(&pane, |command| {
+                ran += 1;
+                check(&command, &[&COLUMNS[..], &["-A"]].concat());
+                None
+            });
+            assert_eq!((done, ran), (None, 1));
+        }
+    }
+
+    /// The hook hands `of` its own environment, and the reference names these three.
+    #[test]
+    fn only_iterm2_is_asked_for_by_variables() {
+        use std::cell::RefCell;
+
+        for (id, expected) in [
+            (TERMINAL, &[][..]),
+            (
+                ITERM2,
+                &["TERM_PROGRAM", "TERM_PROGRAM_VERSION", "ITERM_SESSION_ID"],
+            ),
+        ] {
+            let asked = RefCell::new(Vec::new());
+            let pane = of(id, &WAY, TABLE, |name| {
+                asked.borrow_mut().push(name.to_string());
+                iterm2(name)
+            });
+            assert!(pane.is_some());
+            assert_eq!(asked.into_inner(), expected);
+        }
+    }
+
     #[test]
     fn a_tab_that_is_closed_or_has_lost_its_app_is_left_alone() {
         let without = |id: &str| {

@@ -595,6 +595,28 @@ fn an_unknown_terminal_or_a_malformed_pane_records_no_pane() {
     }
 }
 
+/// The start of a process goes on record as `ps` writes it, and a jump compares it with what `ps` writes then.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_hook_without_a_pane_lists_the_processes_in_a_fixed_form() {
+    let home = tempdir().unwrap();
+    let bin = tempdir().unwrap();
+    let calls = bin.path().join("calls");
+    // It fails, so no app is looked for.
+    let script = format!(
+        "#!/bin/sh\necho \"$LC_ALL $TZ $*\" >>'{}'\nexit 1\n",
+        calls.display()
+    );
+    write_script(&bin.path().join("ps"), &script);
+    let path = [("PATH", bin.path().to_str().unwrap())];
+    assert_eq!(stop_in(&path, home.path()), "");
+    assert_eq!(kinds(&home), ["finished"]);
+    assert_eq!(
+        fs::read_to_string(calls).unwrap(),
+        "C UTC0 -o pid= -o ppid= -o tty= -o lstart= -A\n"
+    );
+}
+
 #[test]
 fn a_hook_writes_its_event_at_once_and_its_pane_when_the_record_is_free() {
     let home = tempdir().unwrap();
