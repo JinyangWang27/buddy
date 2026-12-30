@@ -164,7 +164,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Planned |
 | [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Planned |
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 2 | 2 | Planned |
-| [6](#phase-6--the-agents) | `agent` | 3–4 | 3, and [the open draft](#work-under-way-elsewhere) | Planned |
+| [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
 | [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
 | [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Planned |
 | [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Planned |
@@ -334,7 +334,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 ## Phase 6 — The agents
 
-**Scope** What is particular to one agent, the hook, and `buddy connect`. It starts after [the open draft](#work-under-way-elsewhere) is merged or parked.
+**Scope** What is particular to one agent, the hook, and `buddy connect`. [A draft for one more agent](#work-under-way-elsewhere) waits until it is done.
 
 **Steps**
 
@@ -446,6 +446,6 @@ A folder `tests/contract/` holds what the real binary writes:
 
 ## Work under way elsewhere
 
-- **An adapter for one more agent is in an open draft.** It changes how settings are written, in the files that phase 6 moves. So phase 6 starts after the draft is merged or parked. If the two meet all the same, whichever lands second is rebased.
+- **An adapter for one more agent is in an open draft.** It changes how settings are written, in the files that phase 6 moves. The owner decided on 2026-12-30 that it waits for the milestone. It is then rebased onto the groups, and what it adds for other formats of settings goes below `agent/`.
 - **New stages of the [roadmap](roadmap.md) wait for the milestone**, or build on groups that are done.
 - **Faults do not wait.** A `fix:` can come at any time. If it touches a file that is about to move, it goes first.
