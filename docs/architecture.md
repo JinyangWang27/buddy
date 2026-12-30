@@ -46,10 +46,10 @@ flowchart LR
 | domain | `base::names` | What a name of a device or a Buddy may be, and what an ID looks like. It also makes the random IDs that callers pass into the domain. |
 | domain | `base::text` | Take out of a text what could control the terminal or change the direction of a line, and say how long ago something was. |
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
-| domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
+| domain | `appearance::pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
 | domain | `skills::test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `skills::test_failures::cargo` and `skills::test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
 | infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `local_time` tells the time of day and when days start. |
-| infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `config_file`, `pets` and `skills::recipes`. |
+| infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `config_file`, `appearance::pets` and `skills::recipes`. |
 | infrastructure | `terminal::pane` | What a pane is, as it is recorded: recognize one from a set of variables, and check the shape of each field. |
 | infrastructure | `terminal::command` | Run a command of a terminal or of the system with a deadline, and read what it prints. |
 | infrastructure | `terminal::processes` | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `terminal::app` and `terminal::tab`. |
@@ -84,9 +84,9 @@ flowchart LR
 | infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
 | application | `skills::recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
 | application | `skills::run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
-| application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. Also the words in which commands say what is drawn. |
-| application | `look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
-| application | `pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
+| application | `appearance::choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. Also the words in which commands say what is drawn. |
+| application | `appearance::look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
+| application | `appearance::pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |
 | application | `status` | The command `buddy status`, as text or as [one JSON object](domain-model.md#the-buddy). It takes from `hatch` what both say about a Buddy. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
@@ -95,11 +95,11 @@ flowchart LR
 | presentation | `main`, `hook` | Parse commands with clap, and record what an adapter in `agent` makes of a payload, with the pane of the session. |
 | presentation | `watch` | Terminal loop, keys and the plain text fallback. |
 | presentation | `frames` | The pet and the state as a stream for the mod. Clock and process end stay here. |
-| presentation | `art` | How each species is drawn: its pixels, its colors, and how it leans and breathes. |
+| presentation | `appearance::art` | How each species is drawn: its pixels, its colors, and how it leans and breathes. |
 | presentation | `beach` | Draw the scene. Rendering is a pure function of area, time, art or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, art and pose. Each thing on the beach is a part of `beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy` and `writing`. |
 | presentation | `daylight` | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
-| presentation | `nap` | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
-| presentation | `sprite` | Scale the pictures of a pet of your own to the room it has on the beach, or make images of the same size of them. |
+| presentation | `appearance::nap` | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
+| presentation | `appearance::sprite` | Scale the pictures of a pet of your own to the room it has on the beach, or make images of the same size of them. |
 | presentation | `images` | [Images over a view](decisions/030-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
 | infrastructure | `kitty` | The commands of the graphics protocol of kitty, and what its answers mean. |
 | presentation | `claude-mod/` | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
@@ -113,6 +113,8 @@ The modules below `skills` are the [skill that comes with Buddy and the recipes]
 The modules below `terminal` use only `base` and each other. `pane`, `command` and `processes` use none of the terminals, and only `own`, `jump` and `raise` choose between them. `src/terminal.rs` lists what the rest of the crate may name.
 
 The modules below `companion` say who the Buddy is and how far it has come. They use only `base` and `events`, and nothing that draws.
+
+The modules below `appearance` say what is drawn on this device. Beside `base`, `events` and `companion`, they use the data directory, and no view.
 
 Introduce a trait where substitution or testing needs one. There are three, `Transport` in `sync::transport`, `Change` in `hatch` and `Protocol` in `images`.
 

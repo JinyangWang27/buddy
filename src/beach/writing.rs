@@ -5,8 +5,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 
+use crate::appearance::nap;
 use crate::daylight::{Rgb, contrast};
-use crate::nap;
 
 use super::scenery::open_sky;
 use super::{DARK, PALE, STRIP, View, backdrop, color};
@@ -128,11 +128,11 @@ pub(super) fn write_message(area: Rect, buf: &mut Buffer, lines: &[String]) {
 mod tests {
     use clap::ValueEnum;
 
-    use crate::art;
+    use crate::appearance::art;
+    use crate::appearance::pet::Mood;
     use crate::clock::TimeOfDay;
     use crate::companion::species::Species;
     use crate::daylight::Light;
-    use crate::pet::Mood;
 
     use super::super::bottles::{bottle, place};
     use super::super::buddy::buddy;

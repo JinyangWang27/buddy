@@ -1,6 +1,6 @@
 //! The "z"s that rise from a Buddy that naps, drawn in pixels like everything else.
 
-use crate::pet::VISIBLE;
+use super::pet::VISIBLE;
 
 /// How long each step of their way up lasts, in milliseconds.
 pub const STEP: u64 = 1500;

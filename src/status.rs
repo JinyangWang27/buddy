@@ -6,15 +6,17 @@ use std::ops::Not;
 use clap::ValueEnum;
 use serde::Serialize;
 
+use crate::appearance::choice::{
+    Choice, DeviceLook, choose, look_text, other_species, own_text, title,
+};
+use crate::appearance::pet::is_id;
 use crate::base::stdio::say;
 use crate::base::time;
-use crate::choice::{Choice, DeviceLook, choose, look_text, other_species, own_text, title};
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::companion::species::Species;
 use crate::events::OwnDevice;
 use crate::hatch::{CAN_CHANGE, hatched, maybe_there, why_it_stays};
-use crate::pet::is_id;
 use crate::store::{Gap, Store};
 use crate::sync::witness::{self, Finding, Rewrite};
 use crate::sync::{self, HeldBack, Kind as Held};

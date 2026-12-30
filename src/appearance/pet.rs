@@ -11,7 +11,7 @@ use image_webp::WebPDecoder;
 use png::{ColorType, Decoder, Transformations};
 use serde::{Deserialize, Serialize};
 
-use crate::nap;
+use super::nap;
 
 /// Size of a frame in the sheet, in pixels.
 const FRAME: (usize, usize) = (192, 208);

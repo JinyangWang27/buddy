@@ -9,7 +9,7 @@ use std::env;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
-use crate::sprite::Picture;
+use crate::appearance::sprite::Picture;
 
 /// The longest answer to a question that is waited for. Longer ones are keys again.
 const LONGEST: usize = 256;

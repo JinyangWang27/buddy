@@ -7,9 +7,10 @@ use clap::Args;
 
 use crate::base::stdio::say;
 use crate::base::time;
-use crate::choice::{DeviceLook, load};
 use crate::companion::species::Species;
 use crate::store::Store;
+
+use super::choice::{DeviceLook, load};
 
 /// At most one of these.
 // No doc comment for the command, because `main` has it.
