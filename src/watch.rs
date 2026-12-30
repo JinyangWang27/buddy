@@ -23,16 +23,15 @@ use crate::base::stdio::{hung_up, print};
 use crate::base::time;
 use crate::beach::{self, Body, LEVEL_STEPS, Level, Scene};
 use crate::clock::TimeOfDay;
-use crate::companion::Facts;
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
-use crate::companion::progression::{Progress, Rises};
+use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::events::State;
 use crate::images;
 use crate::journal::{Days, Journal};
 use crate::open::{self, Place};
-use crate::store::{self, Gap, Reader, Store, tell_gaps};
-use crate::sync::Receiving;
+use crate::store::{self, Store, tell_gaps};
+use crate::view::session::Session;
 
 use gallery::{Gallery, next_key};
 use guard::{Helpers, guard, lock, take_images_away_in_a_panic};
@@ -59,8 +58,8 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
     let stop = cancelled_by_signals()?;
 
     let start = Instant::now();
-    let mut watch = Watch::new(Store::from_env());
-    watch.wish = Wish::new(pet, species);
+    let session = Session::new(Store::from_env(), Wish::new(pet, species), None);
+    let mut watch = Watch::new(session);
     let helpers = Arc::clone(&watch.helpers);
     let (guarded, asked) = (Arc::clone(&helpers), Arc::clone(&stop));
     thread::Builder::new().spawn(move || guard(&asked, &guarded))?;
@@ -83,7 +82,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             let area = terminal.get_frame().area();
             watch.moor(beach::boat_room(area));
             let scene = watch.scene(t);
-            let figure = watch.choice.drawn(&watch.facts);
+            let figure = watch.choice.drawn(&watch.session.facts);
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
                 Some(gallery) => gallery.prepare(terminal.backend_mut(), area, is_new)?,
@@ -149,7 +148,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
     ratatui::restore();
     // On the view itself it would leave a mess.
     explain(watch.choice.why.take());
-    tell_gaps("watch", watch.gaps());
+    tell_gaps("watch", watch.session.gaps());
     result
 }
 
@@ -217,20 +216,13 @@ fn report() -> String {
 }
 
 struct Watch {
-    store: Option<Store>,
-    reader: Option<Reader>,
+    session: Session,
     last_read: Option<Instant>,
-    receiving: Receiving,
-    wish: Wish,
     /// What to draw. The pictures of the pet in it have moved to `own`.
     choice: Choice,
     own: Option<Sprite>,
     /// `own` is another one than in the frame before.
     is_own_new: bool,
-    /// What the logs say about the Buddy. It can arrive or change with a sync.
-    facts: Facts,
-    state: State,
-    progress: Progress,
     rises: Rises,
     /// The level that was reached last and when that stops being news.
     risen: Option<(u64, f32)>,
@@ -255,19 +247,13 @@ impl Drop for Watch {
 }
 
 impl Watch {
-    fn new(store: Option<Store>) -> Self {
+    fn new(session: Session) -> Self {
         Self {
-            reader: store.as_ref().map(Store::reader),
-            store,
+            session,
             last_read: None,
-            receiving: Receiving::default(),
-            wish: Wish::default(),
             choice: Choice::default(),
             own: None,
             is_own_new: false,
-            facts: Facts::default(),
-            state: State::default(),
-            progress: Progress::default(),
             rises: Rises::default(),
             risen: None,
             berths: Berths::default(),
@@ -283,7 +269,7 @@ impl Watch {
 
     /// Takes over what `buddy look` says, if that changed.
     fn look_at_pet(&mut self) {
-        if let Some(mut choice) = self.wish.look(self.store.as_ref()) {
+        if let Some(mut choice) = self.session.new_choice() {
             self.own = choice.pet.take().map(Sprite::new);
             self.is_own_new = true;
             self.choice = choice;
@@ -298,56 +284,49 @@ impl Watch {
         let arrival = self.last_read.map(|_| t);
         self.last_read = Some(Instant::now());
         self.look_at_pet();
-        if let Some(store) = &self.store {
-            self.receiving.keep_up(store);
+        let is_new = self.session.catch_up();
+        // The tide takes the castle at midnight, without any news.
+        if let Some(logs) = self.session.logs()
+            && (is_new || self.counted != self.clock.days)
+        {
+            self.journal = Journal::fold(logs, &self.clock.days);
+            self.counted = self.clock.days;
         }
-        if let Some(reader) = &mut self.reader {
-            let is_new = reader.poll();
-            if is_new {
-                self.state = State::fold(reader.logs());
-                self.progress = Progress::fold(reader.logs());
-                self.facts = Facts::of(Buddy::find(reader.logs()).as_ref(), &self.progress);
-            }
-            // The tide takes the castle at midnight, without any news.
-            if is_new || self.counted != self.clock.days {
-                self.journal = Journal::fold(reader.logs(), &self.clock.days);
-                self.counted = self.clock.days;
-            }
-        }
-        if self.rises.see(self.progress.level) {
-            self.risen = Some((self.progress.level, t + MOMENT));
+        let level = self.session.progress.level;
+        if self.rises.see(level) {
+            self.risen = Some((level, t + MOMENT));
         }
         self.berths
-            .update(&self.state.bottles(time::now()), arrival);
-    }
-
-    fn gaps(&self) -> &[Gap] {
-        self.reader.as_ref().map_or(&[], Reader::gaps)
+            .update(&self.session.state.bottles(time::now()), arrival);
     }
 
     /// Gives every session that works its boat, as far as there is `room`.
     fn moor(&mut self, room: usize) {
-        self.moorings.update(self.state.at_work(time::now()), room);
+        self.moorings
+            .update(self.session.state.at_work(time::now()), room);
     }
 
     fn scene(&self, t: f32) -> Scene {
         let now = time::now();
+        let Session {
+            state, progress, ..
+        } = &self.session;
         Scene {
             time: self.clock.time,
-            mood: Mood::of(&self.state, now),
-            bottles: self.berths.bottles(&self.state.bottles(now)),
+            mood: Mood::of(state, now),
+            bottles: self.berths.bottles(&state.bottles(now)),
             message: match &self.message {
                 Some((lines, until)) if t < *until => lines.clone(),
                 _ => Vec::new(),
             },
             level: Some(Level {
-                number: self.progress.level,
-                steps: self.progress.steps(LEVEL_STEPS),
+                number: progress.level,
+                steps: progress.steps(LEVEL_STEPS),
                 is_new: self
                     .risen
-                    .is_some_and(|(level, until)| level == self.progress.level && t < until),
+                    .is_some_and(|(level, until)| level == progress.level && t < until),
             }),
-            is_incomplete: !self.gaps().is_empty(),
+            is_incomplete: !self.session.gaps().is_empty(),
             boats: self.moorings.boats(),
             journal: self.journal,
         }
@@ -365,8 +344,8 @@ impl Watch {
     fn open(&mut self, reading: bool, t: f32) {
         let now = time::now();
         let previous = self.shown.as_deref().filter(|_| reading);
-        let opened = match &self.store {
-            Some(store) => open::open(store, self.state.next(now, previous), now),
+        let opened = match self.session.store() {
+            Some(store) => open::open(store, self.session.state.next(now, previous), now),
             None => Ok(None),
         };
         let lines = match &opened {
@@ -377,10 +356,10 @@ impl Watch {
             Err(e) => vec![format!("could not open the bottle: {e}")],
             Ok(None) if reading => return,
             // The bottle may be in what is missing.
-            Ok(None) if !self.gaps().is_empty() => but_unread("nothing waiting"),
+            Ok(None) if !self.session.gaps().is_empty() => but_unread("nothing waiting"),
             Ok(None) => {
                 let calm = "nothing waiting".to_string();
-                match self.state.working(now) {
+                match self.session.state.working(now) {
                     0 => vec![calm],
                     n => vec![format!("{calm} · {n} working"), calm],
                 }
@@ -398,8 +377,10 @@ impl Watch {
     /// `shown` is the text on screen.
     fn open_finished(&mut self, shown: Option<(Vec<String>, f32)>, t: f32) {
         let now = time::now();
-        let opened = match &self.store {
-            Some(store) => open::open_finished(store, &self.state, now).map(|opened| opened.len()),
+        let opened = match self.session.store() {
+            Some(store) => {
+                open::open_finished(store, &self.session.state, now).map(|opened| opened.len())
+            }
             None => Ok(0),
         };
         let lines = match opened {
@@ -409,12 +390,12 @@ impl Watch {
                 self.message = shown;
                 return;
             }
-            Ok(0) if !self.gaps().is_empty() => but_unread("nothing finished"),
+            Ok(0) if !self.session.gaps().is_empty() => but_unread("nothing finished"),
             Ok(0) => vec!["nothing finished".into()],
             Ok(count) => {
                 let bottles = if count == 1 { "bottle" } else { "bottles" };
                 let short = format!("opened {count} {bottles}");
-                match self.state.waiting(now).len() {
+                match self.session.state.waiting(now).len() {
                     0 => vec![short],
                     waiting => vec![format!("{short} · {waiting} still waiting"), short],
                 }
@@ -481,6 +462,11 @@ mod tests {
     use crate::journal::Shell;
     use tempfile::tempdir;
 
+    /// A view that was asked for nothing.
+    fn watch_of(store: Option<Store>) -> Watch {
+        Watch::new(Session::new(store, Wish::default(), None))
+    }
+
     fn record(watch: &Watch, session: usize, kind: Kind) {
         record_at(watch, session, kind, time::now());
     }
@@ -497,7 +483,7 @@ mod tests {
             project: "buddy".into(),
             kind,
         };
-        watch.store.as_ref().unwrap().append(&event).unwrap();
+        watch.session.store().unwrap().append(&event).unwrap();
     }
 
     /// Looks at the logs at `t`, however soon after the last time.
@@ -543,7 +529,7 @@ mod tests {
     #[test]
     fn the_logs_are_looked_at_at_once_and_then_only_after_a_pause() {
         let dir = tempdir().unwrap();
-        let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
         record(&watch, 0, Kind::NeedsYou);
         watch.look_out(0.0);
         assert_eq!(watch.scene(0.0).bottles.len(), 1);
@@ -560,7 +546,7 @@ mod tests {
     #[test]
     fn a_second_press_leaves_the_text_about_the_first() {
         let dir = tempdir().unwrap();
-        let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
         for session in 0..3 {
             record(&watch, session, Kind::Finished);
         }
@@ -578,7 +564,7 @@ mod tests {
     fn every_working_session_has_a_boat_that_stays_in_its_place() {
         let dir = tempdir().unwrap();
         let store = || Some(Store::at(dir.path().join("home")));
-        let mut watch = Watch::new(store());
+        let mut watch = watch_of(store());
         assert_eq!(boats(&mut watch, 5), (BTreeMap::new(), 0));
         let mut before = BTreeMap::new();
         for count in 1..=5 {
@@ -618,7 +604,7 @@ mod tests {
         }
         let one = boats(&mut watch, 5);
         assert_eq!((one.0.len(), one.1), (1, 0));
-        assert_eq!(boats(&mut Watch::new(store()), 5), one);
+        assert_eq!(boats(&mut watch_of(store()), 5), one);
     }
 
     #[test]
@@ -648,7 +634,7 @@ mod tests {
     #[test]
     fn the_castle_is_gone_at_midnight_without_any_news() {
         let dir = tempdir().unwrap();
-        let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
         // Whenever this runs, the last moment of one day.
         const DAY: u64 = 24 * 60 * 60_000;
         let now = 20_000 * DAY - 1;
@@ -674,7 +660,7 @@ mod tests {
     #[test]
     fn a_new_level_is_announced_for_a_moment_beside_a_session_that_waits() {
         let dir = tempdir().unwrap();
-        let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
         for session in 0..10 {
             turn(&watch, session);
         }
