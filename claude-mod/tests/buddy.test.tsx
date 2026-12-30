@@ -1079,7 +1079,7 @@ describe('the hatched Buddy', () => {
     // Beside the pet in the terminal there is no name, as before.
     const ui = await $.ui.mount(BAND)
     expect(await wordsOf(ui)).toEqual(['nothing waiting · 2 working'])
-    expect(decode((await ui.find({ type: 'Raster' }))?.props.cells, 20, 8)).toEqual(recorded(HATCHED.at(-1)))
+    expect(decode((await ui.find({ type: 'Raster' }))?.props.cells, 20, 8)).toEqual(recorded(framesOf(HATCHED).at(-1)))
     await ui.unmount()
   })
 
@@ -1809,7 +1809,7 @@ describe('the stream', () => {
   test('may be cut anywhere', () => {
     const output = [...CALM, ...WAITING].join('')
     const whole = new Lines().push(output)
-    expect(whole).toHaveLength(10)
+    expect(whole).toHaveLength(7)
     for (const size of [1, 2, 7, 1000, 1709]) {
       const lines = new Lines()
       const messages = []

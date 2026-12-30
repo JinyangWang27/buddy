@@ -36,6 +36,11 @@ jobs:
           git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
           git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
           git checkout --quiet FETCH_HEAD
+      # The tests of claude-mod need Claude Code, but what they replay does not. The step "Test" compares its source,
+      # tests/contract/, with what the program writes.
+      - name: Compare the recording of claude-mod with the contract
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 claude-mod/tests/record.py --check
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update && rustup default stable
       - name: Format

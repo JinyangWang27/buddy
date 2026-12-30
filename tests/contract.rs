@@ -472,11 +472,14 @@ fn rows(line: &str) -> Vec<Vec<u8>> {
     rows.chunks(width * 4).map(<[u8]>::to_vec).collect()
 }
 
+/// Tells a pose by the rows of a frame and those of the pet at rest.
+type IsPose = fn(&[Vec<u8>], &[Vec<u8>]) -> bool;
+
 impl Stream {
     /// The start of the stream, up to the first state. In place of the first frame, which can show any pose, it has the
     /// first of these poses, and the others follow at the end. Each is a frame that the program really sent, sooner or
-    /// later. A pose is told by its rows and those of the pet at rest.
-    fn with_poses(mut self, poses: &[fn(&[Vec<u8>], &[Vec<u8>]) -> bool]) -> Vec<String> {
+    /// later.
+    fn with_poses(mut self, poses: &[IsPose]) -> Vec<String> {
         self.read_to("state");
         let still = self.kept.iter().find(|line| kind(line) == "still");
         let still = rows(still.unwrap());
