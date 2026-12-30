@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import AGENTS from '../src/agents.js'
+import AGENTS, { agentsHere } from '../src/agents.js'
 import { put, take } from '../src/files.js'
 import { aboutSync } from '../src/install.js'
 import { compare, isOurPet, updateOf } from '../src/programs.js'
@@ -36,11 +36,32 @@ test('the agents are those of the program', () => {
         title: field('title'),
         variable: field('variable'),
         folder: field('folder'),
+        knowsTilde: text.includes('knows_tilde: true'),
         isOnWindows: text.includes('not_on_windows: None'),
       }
     })
   const byName = (a, b) => a.name.localeCompare(b.name)
   assert.deepEqual([...AGENTS].sort(byName), known.sort(byName))
+})
+
+test('an agent is found by the folder in its variable, also with a tilde that the agent itself replaces', onUnix, t => {
+  const home = join(work, 'agents')
+  mkdirSync(join(home, 'mine'), { recursive: true })
+  const names = ['HOME', ...AGENTS.map(agent => agent.variable)]
+  const before = names.map(name => [name, process.env[name]])
+  const set = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value))
+  t.after(() => before.forEach(([name, value]) => set(name, value)))
+  const found = (variable, folder) => {
+    names.forEach(name => set(name, undefined))
+    set('HOME', home)
+    set(variable, folder)
+    return agentsHere().map(agent => agent.name)
+  }
+  assert.deepEqual(found('QWEN_HOME', join(home, 'mine')), ['qwen'])
+  assert.deepEqual(found('QWEN_HOME', '~/mine'), ['qwen'])
+  assert.deepEqual(found('QWEN_HOME', '~/other'), [])
+  // Claude Code takes it for a folder of that name.
+  assert.deepEqual(found('CLAUDE_CONFIG_DIR', '~/mine'), [])
 })
 
 test('the libraries and the identifier are those of the pet', () => {
