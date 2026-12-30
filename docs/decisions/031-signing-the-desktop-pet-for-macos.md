@@ -8,7 +8,7 @@ Up to 0.5.0, `Buddy.app` was signed for itself only. After a download with a bro
 
 **A release has `Buddy.app` signed with the owner's Developer ID, notarized by Apple, and with Apple's ticket in it.** macOS then asks once whether to open an app from the internet, and opens it. With the ticket, it needs no network for that.
 
-- **A job of its own signs the app that was built.** A build runs code of all dependencies, and the certificate must not be beside that. The job `sign` in [`desktop-archives.yml`](../../.github/workflows/desktop-archives.yml) takes the archive, runs [`sign.sh`](../../packaging/macos/sign.sh) with nothing but tools of macOS and Xcode, and puts the signed archive in the place of the other. It never starts the app. Everything after it gets the signed one: the install on both kinds of Mac, the npm package with its sums, and the release.
+- **A job of its own signs the app that was built.** A build runs code of all dependencies, and the certificate must not be beside that. The job `sign` in [`desktop-archives.yml`](../../.github/workflows/desktop-archives.yml) takes the archive, runs [`sign.sh`](../../packaging/macos/sign.sh) with nothing but tools of macOS and Xcode, and puts the signed archive in the place of the other. It never starts the app. Before it signs, it writes the sums of the archives of `buddy` into the app, so that [an update by a click](034-updates-on-a-click.md) can trust that one too. Everything after it gets the signed one: the install on both kinds of Mac, the npm package with its sums, and the release.
 - **The secrets are in an environment `signing`, which lets only `main` in.** It is not the environment `release`: whatever runs [there](029-publishing-from-the-release.md) could publish.
 - **Pull requests and forks sign nothing** and stay green. Their app is signed for itself only, as before. What they do try is the script, with certificates that are made on the spot and [stand-ins for Apple's service](../../packaging/macos/tests/sign.sh).
 - **A release is never unsigned by accident.** If a secret is missing, the certificate has expired or Apple refuses the app, the run fails and says why, and the release gets none of its files, not even the program. A quiet way back to an unsigned app would be found by the first person who downloads it. So **the secrets have to be there before the next release.**
@@ -75,6 +75,7 @@ The release is there, without files. Mend the cause, then "Re-run failed jobs" o
 ## Consequences
 
 - **A release needs Apple's service,** and takes some minutes longer. While that is down, so are releases.
+- **The certificate has to stay with the same team.** Each app [updates itself](034-updates-on-a-click.md) only to one of the team that signed it.
 - **The certificate vouches for what the build made.** A dependency that turns bad would be signed too. The separate job keeps it from the certificate, not from the app.
 - **The program `buddy` is not signed** and not notarized, as before. `npx`, `curl` and Homebrew set no mark, so only a download with a browser is refused. The app does not change that, because it starts the `buddy` that is there. A ticket cannot be put into a plain program, so macOS would ask Apple's servers for it.
 - **Windows is as before.**

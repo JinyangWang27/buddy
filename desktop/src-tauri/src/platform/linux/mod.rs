@@ -8,6 +8,7 @@ mod notice;
 mod shell;
 
 use std::env;
+use std::process::Command;
 
 use buddy_desktop_core::icon::Size;
 use buddy_desktop_core::shortcut::Shortcut;
@@ -69,4 +70,14 @@ pub fn is_button_held(window: &WebviewWindow) -> Option<bool> {
     let pointer = window.display().default_seat()?.pointer()?;
     let (_, _, _, held) = window.device_position(&pointer);
     Some(held.contains(gtk::gdk::ModifierType::BUTTON1_MASK))
+}
+
+pub fn open_page(address: &str) {
+    let _ = Command::new("xdg-open").arg(address).spawn();
+}
+
+/// The text stays there for as long as the app runs.
+pub fn copy(text: &str) -> bool {
+    gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(text);
+    true
 }

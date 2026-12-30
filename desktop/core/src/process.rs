@@ -1,6 +1,6 @@
 //! Runs a short command of `buddy`, such as `buddy open`, and gives it up after a while.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -93,6 +93,23 @@ pub fn carry_out(command: Command, name: &str, too_old: &str) -> Result<(), Stri
     }
 }
 
+/// Hands a short text to a command that reads it, such as one for the clipboard. Whether it took it.
+pub fn feed(mut command: Command, text: &str) -> bool {
+    let child = without_window(&mut command)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    child.is_ok_and(|mut child| {
+        // Closed right after, so that the command knows that this was all.
+        let is_written = child
+            .stdin
+            .take()
+            .is_some_and(|mut stdin| stdin.write_all(text.as_bytes()).is_ok());
+        child.wait().is_ok_and(|status| status.success()) && is_written
+    })
+}
+
 /// Reads a pipe while the command runs. A full one would stop it.
 fn read_along(pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
@@ -122,6 +139,13 @@ mod tests {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", script]);
         command
+    }
+
+    #[test]
+    fn a_command_gets_the_text_and_then_the_end_of_it() {
+        assert!(feed(sh("[ \"$(cat)\" = 'npx it' ]"), "npx it"));
+        assert!(!feed(sh("cat; exit 1"), "npx it"));
+        assert!(!feed(Command::new("/no/such/command"), "npx it"));
     }
 
     #[test]

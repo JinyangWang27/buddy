@@ -15,6 +15,7 @@ mod pointer;
 mod shortcut;
 mod supervisor;
 mod tray;
+mod update;
 
 fn main() {
     app::run();

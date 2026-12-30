@@ -22,12 +22,13 @@ use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
 use buddy_desktop_core::unlock::News;
+use buddy_desktop_core::update::{Step, Version};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::desk::{Drag, Screens};
-use crate::{desk, platform, pointer, shortcut, supervisor, tray};
+use crate::{desk, platform, pointer, shortcut, supervisor, tray, update};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -104,6 +105,10 @@ pub struct Inner {
     is_asking: bool,
     /// A window with a note is open.
     is_telling: bool,
+    /// How far a look for updates is. Only `update` changes it.
+    pub update: Step,
+    /// Whether an update worked that has just started the app. Told once.
+    pub is_updated: Option<bool>,
     pub opener: Option<Opener>,
     /// The bottle to open once the program is found, after a click on a notification that started the app.
     awaited: Option<String>,
@@ -139,6 +144,8 @@ impl Shared {
             Ok(settings) => (settings, None),
             Err(e) => (Settings::default().adopted(), Some(settings_error(&e))),
         };
+        let args: Vec<_> = env::args().collect();
+        let is_updated = update::came_of(&args);
         Self {
             inner: Mutex::new(Inner {
                 settings,
@@ -163,9 +170,14 @@ impl Shared {
                 reminders: Reminders::default(),
                 clicked: Clicked::default(),
                 switch: Switch::default(),
-                asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
+                asks_if_off: is_by_user(&args),
                 is_asking: false,
                 is_telling: false,
+                update: match is_updated {
+                    Some(true) => Step::Updated(Version::own()),
+                    _ => Step::Idle,
+                },
+                is_updated,
                 opener: Some(Opener::default()),
                 awaited: None,
                 last_click: None,
@@ -206,6 +218,11 @@ impl Shared {
         self.restart.store(true, Ordering::SeqCst);
         self.stop_child();
     }
+}
+
+/// Whether the user opened the app, and not the login or an update.
+fn is_by_user(args: &[String]) -> bool {
+    !args.iter().any(|arg| arg == AT_LOGIN) && update::came_of(args).is_none()
 }
 
 /// What to say about a settings file that cannot be read.
@@ -300,14 +317,14 @@ fn view(inner: &Inner) -> View {
             .filter(|news| Some(news.level) == stream.level.as_ref().map(|level| level.level))
             .map(|news| news.text.clone()),
         state: stream.state.clone(),
-        // What the user has to mend comes first.
-        line: inner
-            .settings_error
-            .as_ref()
-            .or(inner.shortcut_error.as_ref())
-            .or(stream.notice.as_ref())
-            .or(inner.hint.as_ref())
-            .cloned(),
+        // What the user has just asked for, and then what they have to mend.
+        line: inner.update.line().or_else(|| {
+            let line = inner.settings_error.as_ref();
+            line.or(inner.shortcut_error.as_ref())
+                .or(stream.notice.as_ref())
+                .or(inner.hint.as_ref())
+                .cloned()
+        }),
         sides: inner.sides,
         canvas: inner.canvas,
         dragging: inner.dragging.is_some(),
@@ -1008,7 +1025,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if args.iter().any(|arg| arg == shortcut::NEXT) {
                 on_main(app, press_key);
-            } else if !args.iter().any(|arg| arg == AT_LOGIN) {
+            } else if is_by_user(&args) {
                 opened_again(app);
             }
         }))

@@ -26,7 +26,7 @@ use tauri::{AppHandle, Manager};
 use crate::app::{
     Shared, end_hiding, follow_switch, go_to_awaited, on_main, publish, remind, settings_error,
 };
-use crate::{shortcut, tray};
+use crate::{shortcut, tray, update};
 
 /// How long `buddy status --json` may take.
 const STATUS_PATIENCE: Duration = Duration::from_secs(10);
@@ -107,10 +107,12 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             let fault = Fault::Unstartable(missing.to_string());
             fail(app, shared, generation, fault);
             go_to_awaited(app);
+            update::greet(app);
             return false;
         }
     };
     go_to_awaited(app);
+    update::greet(app);
 
     // The menu names the Buddy and the data directory that the CLI reads with this environment.
     let number = next_question(shared);

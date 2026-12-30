@@ -17,9 +17,12 @@
 //!   its session.
 //! - `take_key` takes a key from all apps for the pet, gives back the one it had, and returns why it could not.
 //! - `ICON` is the size of the icon of the menu.
+//! - `open_page` opens an address in the browser, and `copy` puts a text into the clipboard.
+//! - `updater` gives the `Updater` that puts a new app into the place of this one, or `None` if it cannot be replaced.
 //!
-//! Three files hold what several systems have in common: `plain`, where the pet always is an ordinary window, `keys`,
-//! where an app can take a key from all others, and `points`, where each screen has points of its own.
+//! Four files hold what several systems have in common: `plain`, where the pet always is an ordinary window, `keys`,
+//! where an app can take a key from all others, `points`, where each screen has points of its own, and `stays`, where the
+//! app cannot replace itself.
 
 #[cfg(not(target_os = "linux"))]
 mod keys;
@@ -31,6 +34,8 @@ mod macos;
 mod plain;
 #[cfg(not(windows))]
 mod points;
+#[cfg(not(target_os = "macos"))]
+mod stays;
 #[cfg(windows)]
 mod windows;
 
@@ -44,5 +49,7 @@ pub use macos::*;
 pub use plain::*;
 #[cfg(not(windows))]
 pub use points::*;
+#[cfg(not(target_os = "macos"))]
+pub use stays::*;
 #[cfg(windows)]
 pub use windows::*;
