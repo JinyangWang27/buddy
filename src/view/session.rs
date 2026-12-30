@@ -1,8 +1,82 @@
-//! What a view knows of the logs.
+//! What a view knows of the logs, and how a running one keeps up with them.
 
 use crate::agent::Agent;
+use crate::appearance::choice::{Choice, Wish};
+use crate::companion::Facts;
+use crate::companion::identity::Buddy;
+use crate::companion::progression::Progress;
 use crate::events::{Logs, State};
-use crate::store::Store;
+use crate::store::{Gap, Reader, Store};
+use crate::sync::Receiving;
+
+/// What a running view knows. When it looks is up to the view, and so is what it does between the two steps: first
+/// `new_choice`, then `catch_up`.
+pub struct Session {
+    /// `None` without a place for the data directory. Then there is nothing to know.
+    store: Option<Store>,
+    reader: Option<Reader>,
+    receiving: Receiving,
+    wish: Wish,
+    /// The Claude Code session that shows the view.
+    from: Option<String>,
+    /// Without the finished bottle of `from`.
+    pub state: State,
+    pub progress: Progress,
+    /// What the logs say about the Buddy. It can arrive or change with a sync.
+    pub facts: Facts,
+    /// The name of the Buddy, `None` if there is none.
+    pub name: Option<String>,
+}
+
+impl Session {
+    /// Reads nothing yet.
+    pub fn new(store: Option<Store>, wish: Wish, from: Option<&str>) -> Self {
+        Self {
+            reader: store.as_ref().map(Store::reader),
+            store,
+            receiving: Receiving::default(),
+            wish,
+            from: from.map(Into::into),
+            state: State::default(),
+            progress: Progress::default(),
+            facts: Facts::default(),
+            name: None,
+        }
+    }
+
+    /// What to draw from now on, if `buddy look` changed that. The first time there is always something.
+    pub fn new_choice(&mut self) -> Option<Choice> {
+        self.wish.look(self.store.as_ref())
+    }
+
+    /// Starts a sync if one is due, looks at the logs, and folds them again if they changed. Returns whether they did.
+    /// What cannot be read any more stays as it was, and only `gaps` tells of it.
+    pub fn catch_up(&mut self) -> bool {
+        let Some((store, reader)) = self.store.as_ref().zip(self.reader.as_mut()) else {
+            return false;
+        };
+        self.receiving.keep_up(store);
+        if !reader.poll() {
+            return false;
+        }
+        let logs = reader.logs();
+        let buddy = Buddy::find(logs);
+        self.state = state_for(store, logs, self.from.as_deref());
+        self.progress = Progress::fold(logs);
+        self.facts = Facts::of(buddy.as_ref(), &self.progress);
+        self.name = buddy.as_ref().map(Buddy::shown_name);
+        true
+    }
+
+    pub fn store(&self) -> Option<&Store> {
+        self.store.as_ref()
+    }
+
+    /// What the last `catch_up` could not read.
+    pub fn gaps(&self) -> &[Gap] {
+        self.reader.as_ref().map_or(&[], Reader::gaps)
+    }
+}
 
 /// The state for the user of this Claude Code session, or for nobody in particular. The user has just read the reply
 /// of the session they call from. Its finished bottle would often be the latest news, and lead nowhere.
