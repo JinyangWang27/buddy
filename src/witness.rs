@@ -9,8 +9,8 @@ use std::io;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::base::names::is_canonical_id;
 use crate::events::{DAY, clean, days_ago};
-use crate::names::is_canonical_id;
 use crate::store::Store;
 
 /// How long `buddy status` names a finding in its text. With `--json`, it always does.

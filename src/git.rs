@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::child::{End, end_of, stop};
-use crate::files::private_dir;
+use crate::base::child::{End, end_of, stop};
+use crate::base::files::private_dir;
 use crate::store::new_id;
 use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 

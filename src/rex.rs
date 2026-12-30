@@ -10,8 +10,9 @@ use std::time::Instant;
 
 use serde_json::Value;
 
-use crate::pane::{self, PATIENCE, Pane, has_id};
-use crate::program::find;
+use crate::base::names::has_id;
+use crate::base::program::find;
+use crate::pane::{self, PATIENCE, Pane};
 
 /// Where Rex keeps its command, below the user's home. Only its own terminals have that directory on the
 /// `PATH`. On a Mac, Rex points `Current` to another version when it updates. Elsewhere, this is where its

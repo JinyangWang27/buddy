@@ -106,7 +106,7 @@ mod joined {
     use std::time::{Duration, Instant};
 
     use super::{End, end_of, stop};
-    use crate::background::leave_terminal;
+    use crate::base::background::leave_terminal;
 
     /// The name under which this binary is started to become a program. It is no command of `buddy`: whoever
     /// allowed an agent all of those did not allow it to start anything.

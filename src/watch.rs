@@ -19,7 +19,8 @@ use ratatui::crossterm::terminal::{
 use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 
-use crate::background::cancelled_by_signals;
+use crate::base::background::cancelled_by_signals;
+use crate::base::stdio::{hung_up, print};
 use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene, Spot};
 use crate::choice::{self, Choice, Wish, choose};
 use crate::clock::TimeOfDay;
@@ -34,7 +35,6 @@ use crate::pane::Jumper;
 use crate::progression::{Progress, Rises};
 use crate::species::Species;
 use crate::sprite::Sprite;
-use crate::stdio::{hung_up, print};
 use crate::store::{self, Gap, Reader, Store, tell_gaps};
 use crate::sync::Receiving;
 

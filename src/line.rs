@@ -2,8 +2,8 @@
 
 use std::io;
 
+use crate::base::stdio::say;
 use crate::events::State;
-use crate::stdio::say;
 use crate::store::{self, Store};
 
 /// Reads the logs once and writes nothing but the line. A shell prompt captures only stdout, so what is

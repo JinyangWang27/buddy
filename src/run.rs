@@ -7,9 +7,9 @@
 use std::io::{self, IsTerminal, Read};
 use std::str::FromStr;
 
+use crate::base::stdio::say;
 use crate::recipe::{self, Reducer};
 use crate::recipes::{self, Refusal};
-use crate::stdio::say;
 use crate::test_failures;
 
 /// More than a large suite prints. The input is held in memory.
@@ -106,8 +106,8 @@ fn start(id: &str, json: bool) -> Result<bool, Failure> {
     use signal_hook::consts::SIGHUP;
     use signal_hook::flag;
 
-    use crate::background::{STOPPING, parent};
-    use crate::child::{End, Limits, Outcome, Start, run_joined};
+    use crate::base::background::{STOPPING, parent};
+    use crate::base::child::{End, Limits, Outcome, Start, run_joined};
 
     // Before anything is started, so that no signal is missed.
     let parent_before = parent();

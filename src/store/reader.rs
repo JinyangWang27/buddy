@@ -11,8 +11,8 @@ use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 
+use crate::base::files::dead_link;
 use crate::events::{Event, Logs};
-use crate::files::dead_link;
 
 use super::Store;
 use super::log::{complete, open_present};

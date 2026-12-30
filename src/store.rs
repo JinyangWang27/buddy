@@ -18,12 +18,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
-use crate::events::{Event, OwnDevice, SessionName};
-use crate::files::{
+use crate::base::files::{
     Access, create_private, create_private_dir, dead_link, private_dir, read_if_any, read_inside,
     read_plain_if_any, remove_if_any, replace_file,
 };
-use crate::names::{parse_name, short_name};
+use crate::base::names::{parse_name, short_name};
+use crate::events::{Event, OwnDevice, SessionName};
 
 pub use local_time::{days, time_of_day};
 pub use panes::KnownPane;

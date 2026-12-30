@@ -10,6 +10,11 @@ pub fn is_id(text: &str) -> bool {
     text.len() == 36 && Uuid::parse_str(text).is_ok()
 }
 
+/// Whether a text is such a prefix and a UUID.
+pub fn has_id(text: &str, prefix: &str) -> bool {
+    text.strip_prefix(prefix).is_some_and(is_id)
+}
+
 /// Whether a text is an ID exactly as Buddy writes it. In capitals, a device ID would be another one with
 /// the same file on many disks.
 pub fn is_canonical_id(text: &str) -> bool {

@@ -197,7 +197,7 @@ impl Event {
 /// Text from a log may come from another device. Nothing in it may control the terminal or change the order
 /// in which the rest of the line is shown. Every text from a log goes through here before it is shown.
 ///
-/// `names::parse_name` still accepts the direction characters: if this version refused a hatch or a rename
+/// `base::names::parse_name` still accepts the direction characters: if this version refused a hatch or a rename
 /// that an older one counts, two devices could name different Buddies.
 pub fn clean(text: &str) -> String {
     text.replace(|c: char| c.is_control() || is_direction(c), "?")

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::background::{self, cancelled_by_signals, leave_terminal};
+use crate::base::background::{self, cancelled_by_signals, leave_terminal};
 use crate::store::{self, Store};
 
 use super::record::Status;
@@ -99,7 +99,10 @@ impl Receiving {
 pub const BACKGROUND: &str = "background";
 
 pub(super) fn start(store: &Store) {
-    background::start(store, &["sync", BACKGROUND]);
+    // Without an absolute path, nothing starts.
+    if let Ok(home) = store.absolute_home() {
+        background::start(&home, &["sync", BACKGROUND]);
+    }
 }
 
 /// Syncs for as long as there is a reason to. At most one such process does so, and it prints nothing.

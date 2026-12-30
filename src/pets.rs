@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 
+use crate::base::files::{read_file, read_inside};
+use crate::base::stdio::{confirm, say};
 use crate::choice::DeviceLook;
-use crate::files::{read_file, read_inside};
 use crate::look;
 use crate::pet;
-use crate::stdio::{confirm, say};
 use crate::store::Store;
 
 #[derive(Subcommand)]

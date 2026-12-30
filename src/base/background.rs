@@ -2,6 +2,7 @@
 
 use std::env;
 use std::io;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -10,13 +11,10 @@ use std::thread;
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::flag;
 
-use crate::store::Store;
-
-/// Runs a hidden command in a process of its own that holds none of this one's pipes. Never waits and
-/// never fails. The command has to call `leave_terminal` first.
-pub fn start(store: &Store, args: &[&str]) {
+/// Runs a hidden command in a process of its own that holds none of this one's pipes. `home` is the absolute path of
+/// the data directory. Never waits and never fails. The command has to call `leave_terminal` first.
+pub fn start(home: &Path, args: &[&str]) {
     let spawn = || -> io::Result<Child> {
-        let home = store.absolute_home()?;
         let mut command = Command::new(env::current_exe()?);
         #[cfg(windows)]
         {
@@ -36,7 +34,7 @@ pub fn start(store: &Store, args: &[&str]) {
         command
             .args(args)
             // It may outlive the directory this process was started in.
-            .current_dir(&home)
+            .current_dir(home)
             .env("BUDDY_HOME", home)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

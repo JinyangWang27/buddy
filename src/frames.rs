@@ -16,16 +16,16 @@ use serde::Serialize;
 use signal_hook::flag;
 
 use crate::agent::Agent;
-use crate::background::{self, STOPPING};
+use crate::base::background::{self, STOPPING};
+use crate::base::names::is_id;
+use crate::base::stdio::hung_up;
 use crate::beach;
 use crate::choice::{self, Choice, Wish};
 use crate::events::{Event, OwnDevice, State};
 use crate::identity::Buddy;
-use crate::names::is_id;
 use crate::pet::{Mood, Pet, Play};
 use crate::progression::{Progress, Rises};
 use crate::species::Species;
-use crate::stdio::hung_up;
 use crate::store::{self, Store};
 use crate::sync::Receiving;
 

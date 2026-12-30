@@ -11,10 +11,10 @@ use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
 use crate::agent::{self, Adapter, Agent, Settings};
+use crate::base::stdio;
 use crate::config_file::ConfigFile;
 use crate::entries::{self, Change, Layout};
 use crate::json::{self, Numbers};
-use crate::stdio;
 
 #[derive(Args)]
 pub struct Request {

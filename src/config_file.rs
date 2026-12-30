@@ -7,7 +7,7 @@ use std::path::{self, Path, PathBuf};
 
 use uuid::Uuid;
 
-use crate::files::{Access, read_if_any, replace_file};
+use crate::base::files::{Access, read_if_any, replace_file};
 
 pub struct ConfigFile {
     named: PathBuf,
