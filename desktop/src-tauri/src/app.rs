@@ -784,12 +784,13 @@ fn has_run(app: &AppHandle, folder: &Path) -> bool {
     if env::var_os(FOLDER).is_none() {
         let paths = app.path();
         if cfg!(target_os = "macos") {
-            let id = &app.config().identifier;
-            let of_web_view = paths
-                .home_dir()
-                .map(|home| home.join("Library/WebKit").join(id));
-            traces.extend(of_web_view);
-            traces.extend(paths.app_cache_dir());
+            // Outside of an app, as with `cargo run`, the web view goes by the name of the program.
+            let names = [app.config().identifier.as_str(), env!("CARGO_PKG_NAME")];
+            if let Ok(home) = paths.home_dir() {
+                for folder in ["Library/WebKit", "Library/Caches"] {
+                    traces.extend(names.map(|name| home.join(folder).join(name)));
+                }
+            }
         } else {
             traces.extend(paths.app_local_data_dir());
         }
@@ -850,7 +851,7 @@ pub fn run() {
     // Before it runs, because the window comes first then, and its web view makes a folder.
     let own = folder(app.handle());
     let is_new = !has_run(app.handle(), &own);
-    // What is wrong with the file is told once it is read.
+    // What is wrong with a file that is there is told once it is read.
     let _ = Settings::begin(&own.join("settings.json"), is_new);
     app.run(|app, event| match event {
         // The user opened the app while it runs. macOS then starts no second one.

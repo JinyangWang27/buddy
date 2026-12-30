@@ -8,6 +8,7 @@ use std::fs;
 use std::io;
 use std::ops::Not;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -202,14 +203,20 @@ impl Settings {
     /// Changes the file and gives what is in it now. It is read first, so that what was edited meanwhile stays. A file
     /// that cannot be read is an error and stays as it is, since it may hold settings that the user can still repair.
     pub fn change(file: &Path, change: impl FnOnce(&mut Self)) -> io::Result<Self> {
+        // One at a time, or one thread could write over what another has just changed.
+        static CHANGING: Mutex<()> = Mutex::new(());
+        let _changing = CHANGING.lock();
         let mut settings = Self::read(file)?;
         change(&mut settings);
         settings.save(file)?;
         Ok(settings)
     }
 
-    /// Writes the file whole, through a file beside it, so that a crash leaves the old one.
+    /// Writes the file whole, through a file beside it, so that a crash leaves the old one. A link stays one, and the file
+    /// it leads to is replaced.
     pub fn save(&self, file: &Path) -> io::Result<()> {
+        let real = fs::canonicalize(file);
+        let file = real.as_deref().unwrap_or(file);
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder)?;
         }
@@ -359,6 +366,22 @@ mod tests {
         fs::write(&file, "{").unwrap();
         assert!(Settings::begin(&file, false).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_settings_stays_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, real) = (
+            dir.path().join("settings.json"),
+            dir.path().join("dotfiles.json"),
+        );
+        fs::write(&real, r#"{"size":"large"}"#).unwrap();
+        std::os::unix::fs::symlink(&real, &file).unwrap();
+        Settings::begin(&file, false).unwrap();
+        assert!(fs::symlink_metadata(&file).unwrap().is_symlink());
+        let settings = Settings::load(&real).unwrap();
+        assert!(settings.has(Reward::LargeSize));
     }
 
     #[test]

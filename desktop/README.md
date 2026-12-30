@@ -196,7 +196,7 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 **A new pet is small and grows with its [level](../docs/progression.md#level).** The medium size is unlocked at level 5 and the large one at level 10. When that happens while the pet runs, it says so and takes the new size. `Size` in the menu shows them, a locked one in gray with its level.
 
-- **To keep a size**, choose it there. The next level then unlocks another one, but the pet stays as it is, until you choose `Grow with the level`.
+- **To keep the size it has**, turn off `Grow with the level` there. Choosing another size does that too. The next level then still unlocks one, but the pet stays as it is.
 - **If you cannot see a small pet well**, unlock every size at once: choose `Edit settings…`, change the line `"all_sizes": false` to `"all_sizes": true`, save the file and choose `Restart`. Then choose the size in the menu.
 - **If you had the pet before there were locked sizes**, it keeps the size it had, and the smaller ones. The larger ones come with their level. It does not grow by itself unless you choose `Grow with the level`.
 - **What was unlocked stays**, also if the level falls. It holds for this device. On another one, a new pet starts small and gets its size once [sync](../docs/sync.md) has brought the logs.
@@ -240,7 +240,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 | `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `~/.local/bin`, or where Homebrew puts it: `/opt/homebrew/bin`, `/usr/local/bin` or `/home/linuxbrew/.linuxbrew/bin` |
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
 | `all_sizes` | `true` unlocks [every size](#the-size) at any level. For whoever cannot see a small pet well. |
-| `unlocked`, `grows` | Kept by the pet: [what the level has unlocked](#the-size), and whether it grows by itself. A `size` that is not unlocked does not count. |
+| `unlocked`, `grows` | Kept by the pet: [what the level has unlocked](#the-size), and whether it grows by itself. A `size` that is not among them does not count. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
 | `shortcut` | The [key for the next session](#a-key-for-the-next-session), if not the default one |
 | `shortcut_on` | Whether that key is on, as in the menu |
@@ -310,9 +310,10 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 
 ### A level to try things with
 
-[`desktop/tests/level.sh`](tests/level.sh) writes a made-up log, so that you can see a low level, and one that rises, without touching your own Buddy. Quit the pet first, because only one runs at a time. From the folder of the repository, with a pet that you built:
+[`desktop/tests/level.sh`](tests/level.sh) writes a made-up log, so that you can see a low level, and one that rises, without touching your own Buddy. Quit the pet first, because only one runs at a time. From the folder of the repository:
 
 ```sh
+(cd desktop && cargo build -p buddy-desktop)
 sh desktop/tests/level.sh /tmp/buddy-level 4
 BUDDY_HOME=/tmp/buddy-level BUDDY_DESKTOP_HOME=/tmp/buddy-level/desktop desktop/target/debug/buddy-desktop
 ```

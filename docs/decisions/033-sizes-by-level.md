@@ -29,6 +29,8 @@ Each device has its own size, as it has its own place for the pet. **Before its 
 
 A pet that ran before may have left no settings, because the file is only written once something is changed. Without a look at anything else, the update would shrink it. So the pet counts as new only if there are neither settings, nor a place that it was dragged to, nor the folder that its web view makes on the first run. That is looked at once, before the window opens, and then written into the settings.
 
+**An older app does not know these settings** and leaves them out when it next writes the file. After a later update, the pet counts as one from before: it keeps its size, and grows again only if its user turns that on. For the same reason, a file with a `size` and no record of what is unlocked has that size unlocked.
+
 If that folder was deleted or its place differs from what is known, a pet that nobody ever touched starts small after the update. Its user finds the reason in the menu.
 
 ## Another reward
