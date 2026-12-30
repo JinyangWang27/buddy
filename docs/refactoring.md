@@ -1,0 +1,451 @@
+# The refactoring milestone
+
+**Status** Planned. Nothing on this page is built, except where [the table of the phases](#the-phases) says so. How the code is today is in [Architecture](architecture.md).
+
+The milestone puts the modules of Buddy into groups by what they are for, and gives the groups one direction in which they may use each other. The [review](architecture-review.md) says what is wrong today, and [decision 036](decisions/036-modules-by-what-they-are-for.md) what was decided and what was not chosen. This page says what goes where, in which order, and how one sees that a part is done.
+
+## What it must not change
+
+**Nobody who uses Buddy should notice it.** These are contracts, and every one of them stays as documented:
+
+- The commands, their options, their output on stdout and stderr, and their exit codes.
+- The [files of the data directory](architecture.md#data-directory), byte for byte where another version reads them.
+- [The stream](integration-reference.md#the-stream) of `buddy frames`, the answers of [`buddy open`](integration-reference.md#open-from-a-program), and `buddy status --json`.
+- The entries that `buddy connect` writes, and how it treats what others have in the same file.
+- The settings of the desktop pet, its menu and its updates.
+
+A fault that is found on the way is not mended in a move. The [review lists those that are known](architecture-review.md#faults-seen-on-the-way), and each gets a `fix:` of its own.
+
+## The target
+
+This is the planned tree of `src/`:
+
+```
+src/
+  main.rs            clap and dispatch, nothing else
+  hatch.rs           buddy hatch, rename, species
+  status.rs          buddy status
+  level.rs           buddy level
+  base/              what any program needs
+    files.rs stdio.rs text.rs names.rs program.rs background.rs child.rs time.rs
+  events.rs          events, their order, the fold of the state
+    events/line_fields.rs
+  terminal.rs        which pane a session is in, and the jump to it
+    terminal/{pane,command,processes,tmux,rex,cmux,ghostty,console,tab,app,own,jump,raise}.rs
+  store.rs           the data directory
+    store/{log,reader,panes}.rs
+  companion.rs       who the Buddy is and how far it has come
+    companion/{identity,species,progression,journal}.rs
+  appearance.rs      what is drawn on this device
+    appearance/{choice,mood,art,pet,sheet,nap,sprite,look,pets}.rs
+  sync.rs            the exchange between devices
+    sync/{…as now…, transport, git, github, witness}.rs
+  skills.rs          recipes and the bundled skill
+    skills/{recipe,recipes,run,repository}.rs, skills/test_failures/…
+  agent.rs           one adapter for each agent program, the hook, and connect
+    agent/{claude,codex,…,like_claude}.rs, agent/codex/pane.rs
+    agent/{entries,record,hook,connect,config_file,json,usage}.rs
+  view.rs            what shows the sessions and takes the user to one
+    view/session.rs                 what watch and frames both know of the logs
+    view/watch.rs, view/watch/{guard,gallery,places}.rs
+    view/frames.rs, view/frames/{message,figure}.rs
+    view/{open,line,desktop,clock,local_time,daylight}.rs
+    view/beach.rs, view/beach/…, view/images.rs, view/images/kitty.rs
+```
+
+A group has a file beside its folder as its front, as `store` and `sync` have today. There is no `mod.rs`.
+
+### Where every module of today goes
+
+| Today | Target | Note |
+| --- | --- | --- |
+| `files`, `stdio`, `program`, `child` | `base/` | Unchanged |
+| `background` | `base/background.rs` | `start` takes the path of the data directory and not a `Store` |
+| `names` | `base/names.rs` | Gets `has_id` from `pane` |
+| `events::{clean, ago, days_ago}` | `base/text.rs` | |
+| `store::{now, new_id}` | `base/time.rs` | The domain gets time and IDs from outside, and this is the outside |
+| `events`, `line_fields` | `events.rs`, `events/line_fields.rs` | |
+| `pane`, `rex`, `cmux`, `ghostty`, `console`, `tab`, `app`, `raise` | `terminal/` | Split as in [phase 3](#phase-3--the-terminals) |
+| `store` with `log`, `reader`, `panes` | The same | Gives away `now`, `new_id` and `local_time` |
+| `store/local_time`, `clock` | `view/local_time.rs`, `view/clock.rs` | Only the live view uses them |
+| `identity`, `progression`, `journal` | `companion/` | `DEFAULT_NAME` moves into `identity` |
+| `species` | `companion/species.rs` and `appearance/art.rs` | The names there, the pixels here |
+| `choice`, `pet`, `nap`, `sprite` | `appearance/` | `pet` becomes `mood`, `sheet` (the format and the IDs) and `pet` (how it plays) |
+| `look`, `pets` | `appearance/` | Their commands need nothing above |
+| `hatch` | `hatch.rs` and `status.rs` | Both beside the groups |
+| `level` | `level.rs` | |
+| `sync` with its parts | The same | |
+| `transport`, `git`, `github`, `witness` | `sync/` | |
+| `recipe`, `recipes`, `run`, `repository`, `test_failures` | `skills/` | |
+| `agent` with its adapters | The same | The adapters stay directly in `src/agent/`, where a test of the npm package reads them |
+| `entries`, `connect`, `config_file`, `json`, `usage` | `agent/` | Also what comes for other formats of settings |
+| `hook` | `agent/hook.rs` and `agent/record.rs` | The first reads stdin, picks the adapter and tells errors. The second records one report. |
+| `watch`, `frames`, `open`, `line`, `desktop` | `view/` | `watch` and `frames` are split |
+| `beach`, `daylight`, `images`, `kitty` | `view/` | `kitty` below `images` |
+
+### Who may use whom
+
+| Group | May use |
+| --- | --- |
+| `base` | Nothing of the program |
+| `events` | `base` |
+| `terminal` | `base` |
+| `companion` | `base`, `events` |
+| `store` | `base`, `events`, and of `terminal` only the type `Pane` |
+| `sync` | `base`, `events`, `store` |
+| `skills` | `base`, `store` |
+| `appearance` | `base`, `events`, `companion`, `store` |
+| `agent` | `base`, `events`, `store`, `terminal`, `sync` |
+| `view` | All of the above |
+| `hatch`, `status`, `level`, `main` | Everything |
+
+Nothing uses `view` but the last row. Nothing uses the files of the last row but `main`, except that `status` may use `hatch`.
+
+### What the two running views share
+
+`view/session.rs` is a plain struct without a trait. It owns the store, the reader, `Receiving`, the `Wish` and the session that called (`--from`). It gives the folded `State`, the `Progress`, the hatched species and the name to show, and also the logs and the gaps.
+
+It has two methods and not one, because both views do something between them. The first takes over a new choice of `buddy look`. The second catches up: it starts a sync if one is due, looks at the logs, folds them, hides the finished bottle of the caller, and says whether anything is new. The rule for that bottle is a function, `state_for`, which `open` uses too.
+
+| Where | What stays there |
+| --- | --- |
+| `watch` | The journal and the days, the moment of a new level, the places of bottles and boats, the text on the screen, the sprite |
+| `frames` | The device's own name, the switch of the desktop pet, all that was sent last, the figure |
+| Both, each on its own | The pace of the loop, `Rises`, the call for the mood, signals, and how it ends when the other side is gone |
+
+The commands that read the logs once, `line`, `level`, `status` and `open`, keep their few lines. What they do about a gap [differs on purpose](domain-model.md#what-cannot-be-read).
+
+### Between identity and appearance
+
+`companion` never uses `appearance`. Two small types cross the line:
+
+- **The facts from the logs:** the hatched species and the level.
+- **What a choice draws:** the user's own pet with its ID, or a species.
+
+`Choice` keeps the ID after a view has taken the pixels of the pet. So `status`, `watch` and `frames` can ask the same function. Looks that change with the level would later add a table to `companion` and a lookup to `appearance`. Nothing of that is built in this milestone.
+
+### The desktop pet
+
+**In the core,** `size.rs` gets the type `Size` and its bounds, which ends the cycle of `resize` and `settings`. `stream.rs` becomes `stream/{mod,message,lines}.rs` and `backoff.rs`. Rules of the app that need no window move here and get unit tests. `menu.rs` and `place.rs` stay whole, and so does `settings.rs` apart from `Size`.
+
+**In the app,** each layer uses only those above it in this table:
+
+| Layer | Files | What it does |
+| --- | --- | --- |
+| State | `state.rs` | The shared state, its fields grouped by feature. It uses no other module of the app. |
+| Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
+| Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
+| Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |
+| Features | `settings`, `showing`, `shortcut`, `remind`, `update`, `jump`, `status` | They change the state and call `present` |
+| Coordination | `app`, `commands`, `pointer`, `actions`, `supervisor` | The start, the threads, the commands of the page and the menu, and what follows from a line of the stream |
+
+The rule stays that nothing is called on the window, the menu or the page while the lock is held.
+
+### Between the programs
+
+The CLI, the desktop pet and the mod share no code. A folder of [recorded lines](#the-contract-fixtures) holds them together.
+
+## Rules for every pull request
+
+- **Its title** starts with `test:` for tests that come before a move, `refactor:` for a move, or `docs:`.
+- **The checks** of [Contributing](../CONTRIBUTING.md) pass, and for `desktop/` [those of the desktop pet](../desktop/README.md#checks) too.
+- **Tests first.** Where no test holds what a move could break, it is added before, in the same pull request or an earlier one.
+- **No integration test is changed**, only added. A move that needs another expectation in `tests/` has changed something that users see. Unit tests move with their module.
+- **The docs move along:** the table of modules in [Architecture](architecture.md), and every page that names a path that moved. Today these are the [domain model](domain-model.md), the [integration reference](integration-reference.md) and the decisions [012](decisions/012-local-time.md), [022](decisions/022-one-file-per-agent.md) and [028](decisions/028-a-repository-through-gh.md).
+- **One step at a time.** A pull request moves code or changes how it is cut, and says which. What only a group needs becomes private when it moves in.
+
+## The phases
+
+| Phase | What | Pull requests | Needs | Status |
+| --- | --- | --- | --- | --- |
+| 0 | The review, decision 036 and this plan | 1 | | This page |
+| [1](#phase-1--the-safety-net) | The test of the boundaries and the contract fixtures | 2–3 | 0 | Planned |
+| [2](#phase-2--the-base) | `base`, and the edges by accident | 1–2 | 1 | Planned |
+| [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Planned |
+| [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Planned |
+| [5](#phase-5--sync-and-skills) | `sync` and `skills` | 2 | 2 | Planned |
+| [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
+| [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
+| [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Planned |
+| [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Planned |
+
+## Phase 1 — The safety net
+
+**Scope** Two things that tell when a later phase goes wrong. No code in `src/` changes.
+
+### The test of the boundaries
+
+`tests/architecture.rs` reads the files in `src/` as text and needs nothing but `std`. Because it reads text, it also sees the code for other systems than the one it runs on.
+
+**What it reads**
+
+1. For each file, the top-level module that it belongs to: the first part of its path below `src/`.
+2. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`, and every `super::` that leads to a top-level module.
+3. Not comments, and not test modules: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs` that is declared under that mark.
+
+`main` may use everything, so its paths are not read.
+
+**What it refuses** A scan of text keeps only what it can read. So it fails on what would hide a path from it: another name for the whole crate, a `use super::*` that may reach the crate, `#[path]`, `include!`, `#[macro_use]`, and a module named `tests` without the mark of a test, which is then read as code.
+
+**Its limit** It sees paths and nothing else. A module that only calls methods on a value of another module's type names no path, and has no edge here. Only separate crates would make the compiler keep a boundary, and [those were not chosen](decisions/036-modules-by-what-they-are-for.md#what-was-not-chosen).
+
+**What it holds**
+
+- The table [who may use whom](#who-may-use-whom), with `status` → `hatch`. For `store`, it allows the path to `Pane` and nothing else of `terminal`.
+- **The list of modules still to move:** every top-level module that is neither a group nor a command beside them.
+- **The named exceptions:** pairs such as `agent` → `pane`, each with the phase that ends it. `events`, `store`, `sync` and `agent` are groups by name from the start, and use modules that have not moved yet. So most exceptions are there from the first day.
+- **The cycles of today:** the [two that the review found](architecture-review.md#the-numbers), among all top-level modules.
+
+**When it fails**
+
+| Case | What the message says |
+| --- | --- |
+| A group uses another one that the table does not allow | The two groups |
+| A group uses a module that is still to move, without a named exception | The pair |
+| Anything but `main` uses a command beside the groups, except `status` → `hatch`, without a named exception | The pair |
+| A module on the list is gone from `src/` | Take it off the list. So the list gets shorter with every move. |
+| A top-level module is no group, no command beside them, and not on the list | It has to go into a group |
+| An exception is not needed any more | Take it out |
+| The table itself has a cycle | The cycle |
+| Modules use each other in a circle that is not among the cycles of today | The cycle |
+| A cycle of today is gone or has become smaller | Update the list. So no cycle comes back. |
+
+Apart from that, modules that are still to move may use each other as today. The part that reads paths gets tests of its own with short pieces of text: braces, a comment, a test module, a path in the middle of a line.
+
+### The contract fixtures
+
+A folder `tests/contract/` holds what the real binary writes:
+
+| File | Content |
+| --- | --- |
+| The stream | JSON lines of `buddy frames`, with at least one line for each type: `frame`, `picture`, `show`, `still`, `notice`, `buddy`, `level`, `desktop`, `sessions` and `state` |
+| The answers | One answer of `buddy open` for each `type` and for each value of `jump`, and that of `--finished` |
+| The status | `buddy status --json` |
+
+- **A test of the CLI makes them** with the real binary, in a temporary data directory, with made-up logs, a small pet that the test draws, and stand-ins for the commands of terminals. Then it compares them with the files, byte for byte.
+- **What changes with each run is made fixed** before that: times, IDs that Buddy makes, and the path of the data directory. They keep their form, so that a reader still accepts them.
+- **There is one documented way to write them anew**, a variable for that one test. It never does so by itself. A change of these files in a pull request is then a change of the format, and has to be meant.
+- **An answer that only one system can give** is compared on that system, and read on all.
+- **The tests of the desktop core read every line** by a relative path, and check what they understood. That needs no built `buddy`.
+- **`claude-mod/tests/recorded.ts` is generated from them.** A check that needs no Claude Code generates it again in CI and fails if it differs.
+- **In CI, a missing `BUDDY_BIN` fails** the tests in `desktop/core/tests/frames.rs`, instead of letting them pass.
+- **The workflow of the desktop pet** also runs when `tests/contract/` changes.
+
+**Steps** 1. The test of the boundaries. 2. The fixtures, with the test of the CLI, the tests of the desktop core and the workflow. 3. The recording of the mod and its check.
+
+**Must stay** The tests that run the real binary in `desktop/core/tests/frames.rs`. Fixtures show the format, and only these show that the programs work together.
+
+**Not in scope** Running the tests of the mod in CI, which needs Claude Code. The type of the page in `desktop/ui/types.d.ts`.
+
+**Done when** both tests run on every pull request, a made-up field in the stream makes them fail, and [Contributing](../CONTRIBUTING.md) says how to use them. This phase also mends two of the [known faults](architecture-review.md#confirmed-in-the-code), since they are in the checks themselves: the stale recording, and the tests that pass without running.
+
+## Phase 2 — The base
+
+**Scope** The modules that know nothing of Buddy, and the [edges by accident](architecture-review.md#a-flat-list-and-edges-by-accident).
+
+**Steps**
+
+1. `files`, `stdio`, `program`, `child`, `names` and `background` go below `base/`. `background::start` takes a path, and `has_id` goes from `pane` to `names`.
+2. The text helpers go from `events` to `base/text.rs`, and `now` and `new_id` from `store` to `base/time.rs`. `DEFAULT_NAME` goes from `hatch` to `identity`. One constant stays for the milliseconds of a day.
+
+**Pinned by** the whole suite. No test is missing for these moves.
+
+**Must stay** What `clean` removes, the words of `ago`, and the form of an ID.
+
+**Not in scope** `store/local_time.rs`. It uses `clock` and `journal`, and moves with the live view in phase 7. Until then, the test has an exception for it.
+
+**Done when** `base` uses nothing of the program, and none of `watch` → `hatch`, `git` → `store` for an ID, and `background` → `store` is left.
+
+## Phase 3 — The terminals
+
+**Scope** Everything that finds a pane or goes to one. Afterwards, the cycle of seven is gone.
+
+**Steps**
+
+1. **Pins**, see below. Nothing moves.
+2. **Three modules that depend on no terminal:** `pane` (the type, the variables and the check of its shape, with the checks that are in `tab` today), `command` (`run` and its deadline) and `processes` (the table of `ps` and the walk upwards). This ends the tie of `app` and `tab`. Each terminal then needs `pane` only for what step 3 takes out of it.
+3. **`tmux`, `jump` and `own`** get files of their own. `jump` is the dispatch that `Pane::focus` is today, and `own` finds the pane of the hook, with what `hook` does itself today. `rex` and `cmux` take fields, as `ghostty` and `console` do. This ends the cycle of seven: nothing that a terminal uses calls a terminal any more.
+4. **All of it goes below `terminal/`.** Two traps: `src/console.rs` names one of its tests by its path in a string, and a mistake there fails only on Windows, where CI may fail without failing the run. And the integration reference links `src/tab.rs`.
+
+**Pinned by** the unit tests in `pane`, `tab`, `app` and `raise`, `tests/hook.rs`, `tests/codex_pane.rs`, `tests/codex_proc.rs`, `tests/ghostty.rs`, `tests/watch/enter.rs`, `tests/watch/open.rs` and `tests/front_app.sh`.
+
+**Pins to add first**
+
+- The literal JSON in `panes.json` for all eight variants of `Pane`. Reading back what was just written does not notice a renamed field.
+- Every variable that is read when a pane is recorded is in the list that the search for Codex uses.
+- The arguments and the environment of the `ps` that `tab` runs.
+- Raise and jump for Ghostty, Terminal and iTerm2, in the unit test of `open`.
+
+**Must stay**
+
+- `panes.json` byte for byte, every variable that is read, and every command with its arguments. The two calls of `ps` stay apart.
+- The limits: 5 seconds for a jump and again for bringing the app to the front, 1 second for finding the app, and 0.9 and 0.1 seconds for the search for Codex.
+- The order of raise and jump for each terminal, the exit codes, and the values of `terminal` in the answer of `buddy open`.
+- At the end of a session, the look for Ghostty still runs, and those of Windows and macOS do not.
+
+**Not in scope** One walk for the three ways up the process tree, or one way for the three in which Buddy tells that a process is still the same.
+
+**Done when** the cycle of seven is gone, and the test of the boundaries lists none of these modules as still to move. `store` uses only the type `Pane`.
+
+## Phase 4 — Who the Buddy is, and how it looks
+
+**Scope** The groups `companion` and `appearance`, and `buddy status`.
+
+**Steps**
+
+1. Pin the art of the dragon, then split `species.rs` into names and art.
+2. Move `buddy status` out of `hatch.rs` into `status.rs`.
+3. Make the two groups. `pet.rs` is split, and `VISIBLE` and the constants of a nap move so that `pet` and `nap` no longer use each other.
+4. Add the [two types](#between-identity-and-appearance) between the groups, and use them in `status`, `watch` and `frames`.
+
+**Pinned by**
+
+| What | Test |
+| --- | --- |
+| Species | `the_keys_in_the_logs_stay_as_they_are`, `every_picture_is_complete`, `the_first_five_species_look_as_they_always_did` |
+| Status | `a_hatched_buddy_is_the_same_in_another_process`, `before_level_10_the_species_stays`, `status_offers_what_there_is_to_choose_and_says_what_is_drawn` |
+| Pets and naps | `tests/pets.rs`, `a_pet_plays_the_row_of_the_state_and_sends_each_picture_once`, `a_pet_naps_in_pictures_that_are_sent_once` |
+| What is drawn | `the_look_of_the_device_comes_after_a_choice_for_the_view_and_before_the_only_pet`, `what_was_asked_for_comes_before_the_only_pet_and_the_species_before_none_or_several` |
+
+**Pins to add first** The dragon, before step 1. Before step 4, one table of the look, the pets, the hatched species and a species that this version does not know, checked against `status`, `watch` and `frames` together.
+
+**Must stay** The form of the events. The six names of the species and their order, for clap and in the logs. The help texts, which are the comments of the enum. `look.json` and `pet.json`. The text and the JSON of `status`, `look`, `species`, `hatch` and `rename`.
+
+**Not in scope** Looks that change with the level. Reading the logs before the pet is loaded, which waits for the stage that needs it.
+
+**Done when** `companion` uses only `base` and `events`, the cycle of `nap` and `pet` is gone, and no view works out on its own whether a pet or a species is drawn.
+
+## Phase 5 — Sync and skills
+
+**Scope** Moves only.
+
+**Steps**
+
+1. `transport`, `git`, `github` and `witness` go below `sync/`.
+2. `recipe`, `recipes`, `run`, `repository` and `test_failures` go below a new `skills/`.
+
+**Pinned by** `tests/sync/`, `tests/recipes.rs`, `tests/run.rs`, `tests/pytest.rs` and the unit tests that move along. No pin is missing.
+
+**Must stay** Every file format and every message, the arguments of `git` and `gh`, and the rules for what may leave the device.
+
+**Not in scope** Anything inside these files.
+
+**Done when** the test of the boundaries lists none of these modules as still to move, and `skills` uses only `base` and `store`.
+
+## Phase 6 — The agents
+
+**Scope** What is particular to one agent, the hook, and `buddy connect`. [A draft for one more agent](#work-under-way-elsewhere) waits until it is done.
+
+**Steps**
+
+1. **Pins**, see below.
+2. **`entries` goes below `agent/`**, and the rules of a layout become methods of `Layout`. The two definitions of "a file of hooks" then stand side by side.
+3. **`record.rs` comes out of `hook.rs`**, with the same effects in the same order.
+4. **`hook`, `connect`, `config_file`, `json` and `usage`** go below `agent/`.
+
+**Pinned by** `tests/connect.rs`, among them `copilot_can_read_what_is_left_without_a_complaint`, `hooks_of_others_for_copilot_stay_in_either_layout`, `a_hook_of_copilot_that_someone_else_shares_is_theirs` and `a_fresh_directory_gets_the_file_with_exactly_the_documented_entries`. Also by `tests/hook.rs`, `tests/payloads.rs`, `tests/codex_pane.rs`, `tests/usage.rs`, `tests/sync/background.rs` and `npm/tests/parts.test.js`.
+
+**Pins to add first**
+
+- What is left to the user after `buddy connect`, for every agent, through the real binary.
+- The warning about an agent that nobody has tried, through the real binary.
+- Every variant of `Agent` is in the list that the tests of `connect` go through.
+- `buddy connect copilot` into a file named `settings.json` writes no `version`.
+- The waits of a hook add up to less than the timeout of its entry, for each entry that has one.
+- The request for a sync comes before the waits for the name and the pane.
+
+**Must stay**
+
+- A hook ends with exit code 0 and writes nothing to stdout, whatever happens.
+- The order: a waiting plan, the event, the request for a sync, the name, the pane.
+- The nine fields of an event, and `Adapter::name`, which is in the logs.
+- The entries exactly as documented. In settings files, the hooks of others, the order of the keys, links and the backup, and that nothing is written if the file changed during the question.
+- The adapters directly in `src/agent/`, with their fields written out. The npm test reads them there, down to `not_on_windows: None`.
+
+**Not in scope** Sharing what Copilot's events mean with `like_claude`, because [decision 022](decisions/022-one-file-per-agent.md) wants a type for each format. A helper for sentences that several adapters repeat, unless the npm test can still read the fields.
+
+**Done when** `connect` names no layout, `hook.rs` holds no rule about what is recorded, and the test of the boundaries lists none of these modules as still to move.
+
+## Phase 7 — The views
+
+**Scope** `watch`, `frames`, `open`, `line`, `desktop`, and all that draws the beach.
+
+**Steps**
+
+1. **A pin**, see below.
+2. **Split the two files**, moves only: `watch` into `guard`, `gallery` and `places`, `frames` into `message` and `figure`.
+3. **`state_for`**, the one rule for the caller's finished bottle, for `open` and `frames`.
+4. **`view/session.rs`**, [as above](#what-the-two-running-views-share). `frames` uses it first, then `watch`.
+5. **The rest goes below `view/`**, with `clock` and `local_time`.
+
+**Pinned by**
+
+| What | Test |
+| --- | --- |
+| The bytes of each type of line | The [fixtures](#the-contract-fixtures) of phase 1 |
+| The order of the stream | `the_hatched_buddy_gives_its_name_and_the_species_unless_one_was_asked_for`, `a_reader_that_skips_what_it_does_not_know_misses_nothing_else` |
+| The caller's bottle | `a_session_does_not_see_its_own_finished_bottle`, `a_session_without_a_device_id_hides_nothing_and_creates_no_file`, `open_leaves_out_the_finished_bottle_of_the_session_it_was_called_from` |
+| A new look | `a_running_stream_follows_the_look_unless_it_was_asked_for_something`, `an_open_view_follows_the_look_of_the_device` |
+| How `watch` ends | `signals_restore_the_terminal`, `a_closed_terminal_ends_the_view` |
+| Journal, gaps, sync | `the_castle_is_gone_at_midnight_without_any_news`, `tests/gaps.rs`, `views_receive_by_themselves_and_an_opened_bottle_disappears_elsewhere` |
+
+**Pin to add first** That an open `watch` receives a sync without a key press. The test for that covers only `frames`.
+
+**Must stay**
+
+- The stream: its version, the names of the fields, and which are left out. The order is notice, picture or frame, `buddy`, `level`, `desktop`, `still`, `sessions`, `state`. Only changes are sent, and each picture once for each pet.
+- How both end, the exit codes with a gap, and every text of `watch`.
+- `frames`, `line`, `level` and `status` write nothing. Only the running views start a sync that receives.
+- The first look comes at once, and then one about every 250 ms. Whether a sync is due is checked at most every 500 ms.
+
+**Not in scope** One loop for both views. The commands that read the logs once. The [three faults](architecture-review.md#faults-seen-on-the-way) of the running views: the animation of `watch`, the level after a gap, and the end by the guard.
+
+**Done when** the order of look, sync, poll and fold stands in one place, `store` uses nothing of `companion` or `view`, and nothing but the files beside the groups uses `view`.
+
+## Phase 8 — The desktop pet
+
+**Scope** `desktop/core` and `desktop/src-tauri`. It needs only phase 1 and can run beside phases 2 to 7.
+
+**Steps**
+
+1. **Core:** `size.rs`, and the split of `stream.rs`.
+2. **Core:** the rules that need no window come out of the app, each with unit tests. These are what the page shows (`view.rs`), where the window goes and whether it is wanted (`aim.rs`), the arguments of a start (`start.rs`), the file of the spot, the double click, how often the status is asked, and the texts of the hints. The spot and the settings then share one way to replace a file.
+3. **App:** `state.rs`, which uses no other module, and `status.rs` out of `supervisor.rs`. The page and the menu ask for the status themselves today, when the pointer comes or the menu opens. That goes to the coordination, so that no view calls a feature.
+4. **App:** the menu at the icon only shows, and `actions.rs` carries out what is chosen, together with what `choice.rs` does.
+5. **App:** `platform/` gets its callbacks as a struct of plain functions.
+6. **App:** `present.rs`. It comes last, because it touches every feature.
+
+**Pinned by** the unit tests of the core, `desktop/src-tauri/tests/windows.rs`, and `sway.sh`, `grow.sh`, `key.sh` and `update.sh` in `desktop/tests/`. Steps 3 to 6 need the workflow of the desktop pet green on all three systems.
+
+**Pins to add first** With step 2: which text comes first, whether the window is wanted, how a hidden pet tells something, that an older answer of the status never replaces a newer one, and the arguments of a start. With step 4: which action belongs to each fixed item of the menu.
+
+**What the checks cannot see** A drag, clicks that go through and the jump are tried on a real desktop only on Windows. Of the menu, a Mac tries only the update. So the pull requests of steps 3 to 6 say what a person tried on a Mac and in Hyprland, or that nobody did.
+
+**Must stay**
+
+- `settings.json` and `position.json`, and that a broken settings file is never overwritten.
+- `BUDDY_DESKTOP_HOME`, `BUDDY_DESKTOP_RELEASES` and `BUDDY_DESKTOP_PLAIN`, and the arguments `--at-login`, `--next`, `--updated` and `--not-updated`.
+- The IDs, texts and order of the menu, and that no item changes while the menu is open at the pointer.
+- The six commands and four events of the page.
+- The update, with [all that must not change about it](decisions/034-updates-on-a-click.md#consequences).
+- The rule about the lock.
+
+**Not in scope** What the page decides for itself in `desktop/ui/`. The [threshold of alpha and the double click](architecture-review.md#confirmed-in-the-code), which change what a user notices.
+
+**Done when** neither the core nor the app has a cycle, `platform/` uses no feature, no feature calls the page, the window or the menu except through `present`, and the rules of step 2 have unit tests.
+
+## Phase 9 — The end
+
+**Scope** What was only right for the way there goes away.
+
+- The test of the boundaries has no list of modules still to move, and no exceptions.
+- [Architecture](architecture.md) describes the groups first, and then the modules in each. The layer stays a column.
+- [Decision 036](decisions/036-modules-by-what-they-are-for.md) is marked as done, and this page says so for every phase.
+
+**Done when** a new contributor finds the right folder for a change from the table of groups alone, and the test refuses a wrong one.
+
+## Work under way elsewhere
+
+- **An adapter for one more agent is in an open draft.** It changes how settings are written, in the files that phase 6 moves. The owner decided on 2026-12-30 that it waits for the milestone. It is then rebased onto the groups, and what it adds for other formats of settings goes below `agent/`.
+- **New stages of the [roadmap](roadmap.md) wait for the milestone**, or build on groups that are done.
+- **Faults do not wait.** A `fix:` can come at any time. If it touches a file that is about to move, it goes first.

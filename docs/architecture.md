@@ -95,6 +95,8 @@ flowchart LR
 | infrastructure | `kitty` | The commands of the graphics protocol of kitty, and what its answers mean. |
 | presentation | `claude-mod/` | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
 
+The table shows the code as it is. It is planned to [put these modules into groups](refactoring.md), after a [review](architecture-review.md) and by [decision 036](decisions/036-modules-by-what-they-are-for.md).
+
 Introduce a trait where substitution or testing needs one. There are three, `Transport` in `transport`, `Change` in `hatch` and `Protocol` in `images`.
 
 ## Data directory
@@ -313,3 +315,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [031 — Signing the desktop pet for macOS](decisions/031-signing-the-desktop-pet-for-macos.md)
 - [032 — Reminding of a session that waits](decisions/032-reminding-of-a-session-that-waits.md)
 - [035 — A Buddy takes another form with its level](decisions/035-forms-by-level.md)
+- [036 — Modules by what they are for](decisions/036-modules-by-what-they-are-for.md), proposed
