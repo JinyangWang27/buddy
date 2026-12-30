@@ -2,7 +2,6 @@
 //! What that is, `view` of the core decides.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use buddy_desktop_core::menu::{self, Facts};
 use buddy_desktop_core::open::Outcome;
@@ -11,8 +10,6 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::state::{Inner, PET, Shared};
-use crate::threads::on_main;
-use crate::{desk, platform, tray};
 
 fn view(inner: &Inner) -> View {
     view::view(&view::Facts {
@@ -32,19 +29,17 @@ fn view(inner: &Inner) -> View {
     })
 }
 
-/// Sends the page the view as it is once the main thread gets to it, with the pictures it lacks before it. All views
-/// go this way, so none can overtake a newer one. The caller must not hold the lock.
-pub fn publish(app: &AppHandle) {
-    let shared = app.state::<Arc<Shared>>();
-    if !shared.is_publishing.swap(true, Ordering::AcqRel) {
-        on_main(app, publish_now);
-    }
+/// What has to follow a view that was sent.
+pub struct Sent {
+    /// The menu holds something else now, in `shown_menu`.
+    pub is_new_menu: bool,
+    /// It is the first view with something to show.
+    pub begins: bool,
 }
 
-fn publish_now(app: &AppHandle) {
+/// Sends the page the view as it is, with the pictures it lacks before it. Only `present::publish` calls it.
+pub fn send(app: &AppHandle) -> Sent {
     let shared = app.state::<Arc<Shared>>();
-    // First, so that a change from now on is sent again.
-    shared.is_publishing.store(false, Ordering::Release);
     let (pictures, view, name, is_new_menu, begins) = {
         let mut inner = shared.lock();
         let unsent = std::mem::take(&mut inner.page.unsent);
@@ -82,13 +77,10 @@ fn publish_now(app: &AppHandle) {
     {
         let _ = window.set_title(&name);
     }
-    if is_new_menu {
-        tray::follow(app);
+    Sent {
+        is_new_menu,
+        begins,
     }
-    if begins {
-        desk::settle(app);
-    }
-    platform::follow_view();
 }
 
 /// Shows it in the bubble for a while, or in a window while the pet is not there. That is one at a time: a key is

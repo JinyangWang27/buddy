@@ -16,6 +16,7 @@ mod jump;
 mod page;
 mod platform;
 mod pointer;
+mod present;
 mod remind;
 mod settings;
 mod shortcut;

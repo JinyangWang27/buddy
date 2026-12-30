@@ -22,7 +22,7 @@ use buddy_desktop_core::status::{self, ANYWAY};
 use buddy_desktop_core::stream::{Change, Fault, LONGEST_LINE, Read, read_line};
 use tauri::AppHandle;
 
-use crate::page::publish;
+use crate::present::publish;
 use crate::remind::{go_to_awaited, remind};
 use crate::settings::reach_level;
 use crate::showing::{end_hiding, follow_switch};

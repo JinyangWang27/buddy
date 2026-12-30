@@ -7,16 +7,17 @@ use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::unlock::News;
 use tauri::{AppHandle, Manager};
 
-use crate::page::{is_visible, publish, tell};
+use crate::page::{is_visible, tell};
+use crate::present::{publish, settle};
 use crate::state::{Shared, settings_error};
-use crate::{desk, tray};
+use crate::tray;
 
 /// Changes the size in the settings. Whoever was about to give the pet another one is done with that.
 pub fn change_size(app: &AppHandle, change: impl Fn(&mut Settings)) {
     app.state::<Arc<Shared>>().lock().stop_resizing();
     change_settings(app, change);
     tray::show_sizes(app);
-    desk::settle(app);
+    settle(app);
 }
 
 /// Has the pet wait for the user to pull it to another size. The page says how.
@@ -45,7 +46,7 @@ pub fn begin_resizing(app: &AppHandle) {
         );
     }
     publish(app);
-    desk::settle(app);
+    settle(app);
 }
 
 /// The hand that pulls the pet is at this height.

@@ -12,7 +12,6 @@ use buddy_desktop_core::pixels::{self, Monitor as InPixels};
 use buddy_desktop_core::place::{self, Point, Screen, Spot, points};
 use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, WebviewWindow};
 
-use crate::page::publish;
 use crate::platform::{self, SHARES_PIXELS};
 use crate::state::{PET, Shared};
 
@@ -181,13 +180,14 @@ pub fn aim(app: &AppHandle, screens: Screens) -> Aim {
 }
 
 /// Fits the window to what the page drew, puts it where the pet stands, and shows or hides it. While the pet is
-/// dragged, the window is the user's, and this happens at the end.
-pub fn settle(app: &AppHandle) {
+/// dragged, the window is the user's, and this happens at the end. Whether the page has to be told, since its texts go
+/// to another side. Where the system has its own way to place the pet, it has told the page already.
+pub fn settle(app: &AppHandle) -> bool {
     if platform::settle(app) {
-        return;
+        return false;
     }
     let Some(window) = app.get_webview_window(PET) else {
-        return;
+        return false;
     };
     let (spot, layout) = {
         let shared = app.state::<Arc<Shared>>();
@@ -212,9 +212,7 @@ pub fn settle(app: &AppHandle) {
             window.hide()
         };
     }
-    if aim.has_new_sides {
-        publish(app);
-    }
+    aim.has_new_sides
 }
 
 /// The spot of a window that was dropped at `at`, in points.
@@ -227,10 +225,10 @@ fn dropped(window: &WebviewWindow, at: Point, layout: &Layout) -> Option<Spot> {
     place::dropped(at, layout, &read_screens(window, None).all)
 }
 
-/// The end of a drag. The pet stands where it was dropped from now on.
-pub fn drop_pet(app: &AppHandle, drag: Drag) {
+/// The end of a drag. The pet stands where it was dropped from now on. `false` if its window is gone.
+pub fn drop_pet(app: &AppHandle, drag: Drag) -> bool {
     let Some(window) = app.get_webview_window(PET) else {
-        return;
+        return false;
     };
     let shared = app.state::<Arc<Shared>>();
     // A drag that moved nothing is none, and leaves the spot of a screen that is gone as it is.
@@ -240,6 +238,5 @@ pub fn drop_pet(app: &AppHandle, drag: Drag) {
         let layout = shared.lock().page.layout.clone().unwrap_or_default();
         shared.keep_spot(dropped(&window, at, &layout));
     }
-    settle(app);
-    publish(app);
+    true
 }
