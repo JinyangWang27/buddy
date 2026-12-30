@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::events::Event;
-use crate::pane::Pane;
+use crate::terminal::Pane;
 
 use super::log::Written;
 use super::{LONGEST_SESSION, Store, entries};

@@ -50,7 +50,10 @@ flowchart LR
 | domain | `skills::test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `skills::test_failures::cargo` and `skills::test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
 | infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `local_time` tells the time of day and when days start. |
 | infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `config_file`, `pets` and `skills::recipes`. |
-| infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
+| infrastructure | `terminal::pane` | What a pane is, as it is recorded: recognize one from a set of variables, and check the shape of each field. |
+| infrastructure | `terminal::command` | Run a command of a terminal or of the system with a deadline, and read what it prints. |
+| infrastructure | `terminal::processes` | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `app` and `tab`. |
+| infrastructure | `pane` | Find the pane of this process, and run the terminal's commands to focus one. |
 | infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
 | infrastructure | `app` | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `tab` for the tab in Terminal and iTerm2. |
 | infrastructure | `tab` | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |

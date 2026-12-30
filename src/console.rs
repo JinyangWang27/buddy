@@ -51,7 +51,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PWSTR};
 
-use crate::pane::{PATIENCE, Pane, run};
+use crate::terminal::Pane;
+use crate::terminal::command::{PATIENCE, run};
 
 /// The hidden command that looks at the console of another process.
 pub const FIND: &str = "find-console";

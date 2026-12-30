@@ -101,20 +101,15 @@ const TO_MOVE: &[&str] = &[
 
 /// What is used today against the rules above: the user, then what it uses.
 const EXCEPTIONS: &[(&str, &str)] = &[
-    // `store`: phase 3 ends `pane`, and phase 7 at the latest `clock` and `journal`.
+    // `store`: phase 7 at the latest ends them.
     ("store", "clock"),
     ("store", "journal"),
-    ("store", "pane"),
-    // `agent`: phase 3 ends `pane`, and phase 6 `entries`.
+    // `agent`: phase 6 ends it.
     ("agent", "entries"),
-    ("agent", "pane"),
 ];
 
 /// The modules that use each other in a circle today, without `main`.
-const KNOWN_CYCLES: &[&[&str]] = &[
-    &["app", "cmux", "console", "ghostty", "pane", "rex", "tab"],
-    &["nap", "pet"],
-];
+const KNOWN_CYCLES: &[&[&str]] = &[&["nap", "pet"]];
 
 /// For every module, the modules it uses.
 type Graph = BTreeMap<String, BTreeSet<String>>;

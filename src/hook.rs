@@ -9,9 +9,9 @@ use crate::agent::{Agent, PaneOf, Report};
 use crate::base::names::new_id;
 use crate::base::time;
 use crate::events::{Event, Kind, SCHEMA, work_is_news};
-use crate::pane::Pane;
 use crate::store::{KnownPane, Store};
 use crate::sync;
+use crate::terminal::Pane;
 
 /// How long a hook waits for its turn to record the pane, each time, and for that to record the name of the session or
 /// that a plan waits. Except for the plan, the event is written by then. Hooks that run at once queue up, and each

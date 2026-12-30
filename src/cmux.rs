@@ -8,7 +8,8 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use crate::base::program::find;
-use crate::pane::{self, PATIENCE, Pane};
+use crate::terminal::Pane;
+use crate::terminal::command::{self, PATIENCE};
 
 /// Where the app keeps its command. Only its own terminals have that directory on their `PATH`.
 const BUNDLED: &str = "/Applications/cmux.app/Contents/Resources/bin/cmux";
@@ -42,7 +43,7 @@ impl<'a> Cmux<'a> {
             command.args(["--socket", socket]);
         }
         command.args(args);
-        pane::run(command, self.deadline, self.cancelled)
+        command::run(command, self.deadline, self.cancelled)
     }
 
     /// Brings the surface to the front, with its workspace and window. `None` means that it may not be

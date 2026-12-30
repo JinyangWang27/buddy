@@ -19,7 +19,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::base::program::find;
-use crate::pane::{PATIENCE, Pane, run};
+use crate::terminal::command::{PATIENCE, run};
+use crate::terminal::pane::{Pane, ghostty_id};
 
 const SURFACE: &str = "GHOSTTY_SURFACE_ID";
 /// The name of Ghostty's process.
@@ -66,7 +67,7 @@ pub fn own() -> Option<Pane> {
 /// Another terminal that was started from Ghostty may pass on its variables. So the first process above with a
 /// terminal of its own has to be a child of Ghostty and to have the same ID.
 fn own_in(proc: &Path, mut pid: i32, surface: String) -> Option<Pane> {
-    id_of(&surface)?;
+    ghostty_id(&surface)?;
     for _ in 0..DEEPEST {
         let process = Process::read(proc, pid)?;
         if process.session == pid && process.terminal != 0 {
@@ -79,14 +80,6 @@ fn own_in(proc: &Path, mut pid: i32, surface: String) -> Option<Pane> {
         pid = process.parent;
     }
     None
-}
-
-/// The number that Ghostty wrote as `0x` and 16 digits.
-pub fn id_of(surface: &str) -> Option<u64> {
-    let digits = surface.strip_prefix("0x")?;
-    let is_hex = digits.len() == 16 && digits.bytes().all(|b| b.is_ascii_hexdigit());
-    let id = is_hex.then(|| u64::from_str_radix(digits, 16).ok())??;
-    (id != 0).then_some(id)
 }
 
 /// The Ghostty that shows this surface, if the shell that it started there still runs. A process that got the number
@@ -148,7 +141,7 @@ fn focus_in(
     deadline: Instant,
     cancelled: &AtomicBool,
 ) -> Option<()> {
-    let id = id_of(surface)?;
+    let id = ghostty_id(surface)?;
     let ghostty = host(&system.proc, shell, surface)?;
     let (hyprland, windows) = hyprland_with(&system.hypr, ghostty, deadline, cancelled)?;
     let bus = Bus {
