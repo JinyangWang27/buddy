@@ -52,6 +52,8 @@ pub struct Layout {
     pub height: f64,
     /// Where the picture of the pet is, if one is drawn.
     pub pet: Option<Rect>,
+    /// How wide and high the pet may become where it stands, while the user gives it another size.
+    pub room: Option<(f64, f64)>,
     /// The bubble, the badge and lines of text: they take the mouse as a whole.
     pub rects: Vec<Rect>,
 }
@@ -69,6 +71,9 @@ impl Layout {
             width: self.width * factor,
             height: self.height * factor,
             pet: self.pet.as_ref().map(times),
+            room: self
+                .room
+                .map(|(width, height)| (width * factor, height * factor)),
             rects: self.rects.iter().map(times).collect(),
         }
     }
@@ -193,6 +198,7 @@ mod tests {
 
     fn layout() -> Layout {
         Layout {
+            room: None,
             width: 100.0,
             height: 60.0,
             // Drawn 10 times as large, at (20, 30).

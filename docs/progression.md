@@ -96,6 +96,7 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 | --- | --- |
 | 5 | The medium [size of the pet on the desktop](../desktop/README.md#the-size). A new one starts small. |
 | 10 | Its large size, and [another species](domain-model.md#another-species) for the Buddy, once |
+| 20 | Any size of it between small and large |
 
 All of it is only a look. Access to skills and system permissions remains independent of the level. The sizes belong to one device and can be [unlocked without the level](../desktop/README.md#the-size), for whoever cannot see a small pet well.
 

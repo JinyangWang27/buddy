@@ -369,10 +369,15 @@ impl Stage {
         }
     }
 
-    /// Forgets a press and a drag, without a click or a new place.
+    /// Forgets a press and a drag, without a click, a new place or a new size.
     fn let_go(&self) {
         self.state.borrow_mut().press = None;
-        self.app.state::<Arc<Shared>>().lock().dragging = None;
+        let shared = self.app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        inner.dragging = None;
+        if let Some(resizing) = &mut inner.resizing {
+            resizing.let_go();
+        }
     }
 
     /// The mouse is here and the button is not held, so its release went elsewhere, as to a lock screen. The pet
@@ -403,10 +408,19 @@ impl Stage {
         let shared = self.app.state::<Arc<Shared>>();
         let (page_at, screens, begins) = {
             let mut inner = shared.lock();
-            let begins = inner.dragging.is_none();
-            if begins && (at.0 - press.0).hypot(at.1 - press.1) <= DRAG {
+            let is_held = inner.dragging.is_some()
+                || inner.resizing.is_some_and(|resizing| resizing.is_pulled());
+            if !is_held && (at.0 - press.0).hypot(at.1 - press.1) <= DRAG {
                 return;
             }
+            if let Some(resizing) = &mut inner.resizing {
+                if !is_held {
+                    resizing.grab(press.1, 1.0);
+                }
+                drop(inner);
+                return app::pull(&self.app, at.1);
+            }
+            let begins = !is_held;
             let drag = *inner.dragging.get_or_insert(Drag::new(glove_at, press));
             let cursor = (glove_at.0 + at.0, glove_at.1 + at.1);
             (drag.window(cursor), inner.screens.all.clone(), begins)
@@ -424,6 +438,16 @@ impl Stage {
         self.motion(at);
         if self.state.borrow_mut().press.take().is_none() {
             return;
+        }
+        let is_pulled = {
+            let shared = self.app.state::<Arc<Shared>>();
+            shared
+                .lock()
+                .resizing
+                .is_some_and(|resizing| resizing.is_pulled())
+        };
+        if is_pulled {
+            return app::end_pull(&self.app);
         }
         let glove_at = self.state.borrow().glove_at;
         let drag = self.app.state::<Arc<Shared>>().lock().dragging.take();

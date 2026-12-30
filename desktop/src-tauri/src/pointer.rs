@@ -79,12 +79,23 @@ fn look(app: &AppHandle) -> Option<Duration> {
         if let Some(drag) = drag {
             desk::drop_pet(app, drag);
         }
+        app::end_pull(app);
     }
     if !window.is_visible().ok()? {
         return None;
     }
     let cursor = desk::cursor(app, &window)?;
-    let drag = shared.lock().dragging;
+    let (drag, is_pulled) = {
+        let inner = shared.lock();
+        (
+            inner.dragging,
+            inner.resizing.is_some_and(|resizing| resizing.is_pulled()),
+        )
+    };
+    if is_pulled {
+        app::pull(app, cursor.1);
+        return Some(DRAGGING);
+    }
     if let Some(drag) = drag {
         desk::drag_along(app, &window, drag, cursor);
         return Some(DRAGGING);

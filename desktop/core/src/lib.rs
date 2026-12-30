@@ -17,6 +17,7 @@ pub mod pixels;
 pub mod place;
 pub mod process;
 pub mod remind;
+pub mod resize;
 pub mod settings;
 pub mod shell;
 pub mod shortcut;

@@ -344,6 +344,7 @@ mod tests {
     /// The page with nothing but the pet, and with a bubble of 260 by 60 on the given side.
     fn bare() -> Layout {
         Layout {
+            room: None,
             width: PET.0 + 2.0 * SIDE,
             height: PET.1 + TOP + BOTTOM,
             pet: Some(rect(SIDE, TOP, PET.0, PET.1)),
@@ -363,6 +364,7 @@ mod tests {
             Upright::Below => TOP,
         };
         Layout {
+            room: None,
             width,
             height: PET.1 + TOP + BOTTOM + 64.0,
             pet: Some(rect(x, y, PET.0, PET.1)),

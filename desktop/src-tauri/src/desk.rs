@@ -208,11 +208,22 @@ pub fn drag_along(app: &AppHandle, window: &WebviewWindow, drag: Drag, cursor: P
     }
 }
 
-/// The size of the pet as it is drawn, or as it will be before the page has drawn it.
+/// The size of the pet as it is drawn, or as it will be before the page has drawn it, for where it stands.
 pub fn pet_size(inner: &Inner) -> Point {
-    let height = f64::from(inner.settings.size.height());
-    let drawn = inner.layout.as_ref().and_then(|layout| layout.pet);
-    drawn.map_or((height * 1.25, height), |pet| (pet.width, pet.height))
+    let height = f64::from(inner.settings.pet_height());
+    let layout = inner.layout.as_ref();
+    // While its size changes, there is room for the largest, so that neither its spot nor the window moves with it.
+    let room = layout.and_then(|layout| layout.room);
+    let drawn = layout
+        .and_then(|layout| layout.pet)
+        .map(|pet| (pet.width, pet.height));
+    room.or(drawn).unwrap_or((height * 1.25, height))
+}
+
+/// The spot of a pet that has none and stands where every pet does at first. There, its feet depend on its size.
+pub fn first_spot(inner: &Inner) -> Option<Spot> {
+    let (pet, all) = (pet_size(inner), &inner.screens.all);
+    place::dropped_at(place::stand(None, pet, all)?, pet, all)
 }
 
 /// Whether the window should be there. At the start it waits until the pet or the reason why there is none is drawn.
@@ -243,14 +254,19 @@ pub fn aim(app: &AppHandle, screens: Screens) -> Aim {
     inner.screens.clone_from(&screens);
     let pet = pet_size(&inner);
     let all = &screens.all;
-    let stand = place::stand(inner.spot.as_ref(), pet, all);
+    let spot = inner.spot.as_ref().or(inner.resizing_at.as_ref());
+    let stand = place::stand(spot, pet, all);
     let sides: Sides = stand.map_or(inner.sides, |stand| place::sides(stand, pet, all));
     let has_new_sides = std::mem::replace(&mut inner.sides, sides) != sides;
+    let is_wanted = is_wanted(&inner);
+    if !is_wanted {
+        inner.stop_resizing();
+    }
     Aim {
         stand,
         screens,
         has_new_sides,
-        is_wanted: is_wanted(&inner),
+        is_wanted,
         is_dragged: inner.dragging.is_some(),
     }
 }
@@ -327,7 +343,7 @@ pub fn stand_at(app: &AppHandle, at: Point, pet: Point) {
     keep_spot(&shared, place::dropped_at(at, pet, &screens));
 }
 
-fn keep_spot(shared: &Shared, spot: Option<Spot>) {
+pub fn keep_spot(shared: &Shared, spot: Option<Spot>) {
     if let Some(spot) = spot {
         shared.lock().spot = Some(spot.clone());
         let _ = save_spot(&shared.spot_file, &spot);
