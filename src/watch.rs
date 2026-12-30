@@ -847,6 +847,23 @@ mod tests {
     }
 
     #[test]
+    fn the_logs_are_looked_at_at_once_and_then_only_after_a_pause() {
+        let dir = tempdir().unwrap();
+        let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
+        record(&watch, 0, Kind::NeedsYou);
+        watch.look_out(0.0);
+        assert_eq!(watch.scene(0.0).bottles.len(), 1);
+        record(&watch, 1, Kind::NeedsYou);
+        // However slow this machine is, the pause is not over.
+        watch.last_read = Instant::now().checked_add(Duration::from_secs(60));
+        watch.look_out(0.1);
+        assert_eq!(watch.scene(0.1).bottles.len(), 1);
+        watch.last_read = Instant::now().checked_sub(Duration::from_millis(250));
+        watch.look_out(0.3);
+        assert_eq!(watch.scene(0.3).bottles.len(), 2);
+    }
+
+    #[test]
     fn a_second_press_leaves_the_text_about_the_first() {
         let dir = tempdir().unwrap();
         let mut watch = Watch::new(Some(Store::at(dir.path().join("home"))));
