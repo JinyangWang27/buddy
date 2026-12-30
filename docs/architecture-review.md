@@ -53,7 +53,7 @@ The rules are mostly in the right place, and most exist once. What is wrong is w
 
 Three near copies stay on purpose:
 
-- **A child process with a deadline** is written three times, in `pane`, `git` and the desktop. Git needs its input, its errors and a process group, and the desktop is a workspace of its own.
+- **A child process with a deadline** is written four times, in `pane`, `git`, `child` and the desktop. Git needs its input, its errors and a process group, `child` gives `buddy run` both outputs of a command in one pipe and ends all that it started, and the desktop is a workspace of its own.
 - **The walk up the process tree** has three sources, `ps`, `/proc` and the Windows API, with different rules for where it stops.
 - **The commands that read the logs once** need three or four lines each. What they do about a gap differs, and [is specified so](domain-model.md#what-cannot-be-read).
 
@@ -165,7 +165,7 @@ An agent with another format of settings also touches `entries` and `connect`.
 - **The menu at the icon is a view and also carries out what is chosen in it.** So every feature needs the menu, and the menu needs every feature.
 - **The code for each system calls back into the features**, for a key or a click on a notification.
 
-**Rules without a test.** Several rules in the app need no window: which of several texts shows, whether the window should be there, when a click is a double click, how often `buddy status` is asked, and what the arguments of a start mean. The app has no unit test, so only the tests of the whole pet reach them. Those try a drag, the menu and a jump on a real desktop only on Windows.
+**Rules without a test.** Several rules in the app need no window: which of several texts shows, whether the window should be there, when a click is a double click, how often `buddy status` is asked, and what the arguments of a start mean. The app has no unit test, so only the tests of the whole pet reach them. Those try a drag and a jump on a real desktop only on Windows, and the menu only there and, for the update, on a Mac.
 
 **What it costs.** A new feature of the pet touches the shared state, the menu and the page, and forgets one of them easily. An error shows only on a real desktop.
 
@@ -195,7 +195,7 @@ None of these is fixed by a move. Each gets a `fix:` of its own, with a test, or
 - **A double click** on the desktop pet is 400 ms, "as in the mod", where it is 500 ms.
 - **The two readers of the stream have different limits.** The longest line is 512 KiB for the desktop core and 1 MiB for the mod. The mod refuses a level whose XP is outside its bounds, and the core takes it.
 - **The animation of `watch` does not start over**, as that of `frames` does. It is among the [known debts](roadmap.md#known-debts).
-- **Without a home directory, each command does something else.** `line`, `level` and `status` fail, `open` answers `nothing`, and `watch` without a terminal prints its line about the beach. No specification says which is meant.
+- **Without a home directory, each command does something else.** `line`, `level` and `status` fail, `open` answers `nothing`, and `watch` without a terminal prints its line about the beach. The [domain model](domain-model.md#the-buddy) says it for `status`, and no page for the others.
 - **The names of sessions are read with a limit**, and the waiting plans and the panes without one.
 - **Six adapters refuse Windows with the same sentence**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) gives another reason: nobody has tried it.
 - **`desktop/core/tests/frames.rs` passes without running anything** when `BUDDY_BIN` is not set. It says so, but the run is green.

@@ -197,7 +197,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | --- | --- |
 | A group uses another one that the table does not allow | The two groups |
 | A group uses a module that is still to move, without a named exception | The pair |
-| Anything but `main` uses a command beside the groups, except `status` → `hatch` | The pair |
+| Anything but `main` uses a command beside the groups, except `status` → `hatch`, without a named exception | The pair |
 | A module on the list is gone from `src/` | Take it off the list. So the list gets shorter with every move. |
 | A top-level module is no group, no command beside them, and not on the list | It has to go into a group |
 | An exception is not needed any more | Take it out |
@@ -258,8 +258,8 @@ A folder `tests/contract/` holds what the real binary writes:
 **Steps**
 
 1. **Pins**, see below. Nothing moves.
-2. **Three modules that depend on no terminal:** `pane` (the type, the variables and the check of its shape, with the checks that are in `tab` today), `command` (`run` and its deadline) and `processes` (the table of `ps` and the walk upwards). This ends the cycle.
-3. **`tmux`, `jump` and `own`** get files of their own. `own` finds the pane of the hook, with what `hook` does itself today. `rex` and `cmux` take fields, as `ghostty` and `console` do.
+2. **Three modules that depend on no terminal:** `pane` (the type, the variables and the check of its shape, with the checks that are in `tab` today), `command` (`run` and its deadline) and `processes` (the table of `ps` and the walk upwards). This ends the tie of `app` and `tab`. Each terminal then needs `pane` only for what step 3 takes out of it.
+3. **`tmux`, `jump` and `own`** get files of their own. `jump` is the dispatch that `Pane::focus` is today, and `own` finds the pane of the hook, with what `hook` does itself today. `rex` and `cmux` take fields, as `ghostty` and `console` do. This ends the cycle of seven: nothing that a terminal uses calls a terminal any more.
 4. **All of it goes below `terminal/`.** Two traps: `src/console.rs` names one of its tests by its path in a string, and a mistake there fails only on Windows, where CI may fail without failing the run. And the integration reference links `src/tab.rs`.
 
 **Pinned by** the unit tests in `pane`, `tab`, `app` and `raise`, `tests/hook.rs`, `tests/codex_pane.rs`, `tests/codex_proc.rs`, `tests/ghostty.rs`, `tests/watch/enter.rs`, `tests/watch/open.rs` and `tests/front_app.sh`.
@@ -336,7 +336,7 @@ A folder `tests/contract/` holds what the real binary writes:
 1. **Pins**, see below.
 2. **`entries` goes below `agent/`**, and the rules of a layout become methods of `Layout`. The two definitions of "a file of hooks" then stand side by side.
 3. **`record.rs` comes out of `hook.rs`**, with the same effects in the same order.
-4. **`connect`, `config_file`, `json` and `usage`** go below `agent/`.
+4. **`hook`, `connect`, `config_file`, `json` and `usage`** go below `agent/`.
 
 **Pinned by** `tests/connect.rs`, among them `copilot_can_read_what_is_left_without_a_complaint`, `hooks_of_others_for_copilot_stay_in_either_layout`, `a_hook_of_copilot_that_someone_else_shares_is_theirs` and `a_fresh_directory_gets_the_file_with_exactly_the_documented_entries`. Also by `tests/hook.rs`, `tests/payloads.rs`, `tests/codex_pane.rs`, `tests/usage.rs`, `tests/sync/background.rs` and `npm/tests/parts.test.js`.
 
@@ -405,7 +405,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 1. **Core:** `size.rs`, and the split of `stream.rs`.
 2. **Core:** the rules that need no window come out of the app, each with unit tests. These are what the page shows (`view.rs`), where the window goes and whether it is wanted (`aim.rs`), the arguments of a start (`start.rs`), the file of the spot, the double click, how often the status is asked, and the texts of the hints. The spot and the settings then share one way to replace a file.
-3. **App:** `state.rs`, which uses no other module, and `status.rs` out of `supervisor.rs`.
+3. **App:** `state.rs`, which uses no other module, and `status.rs` out of `supervisor.rs`. The page and the menu ask for the status themselves today, when the pointer comes or the menu opens. That goes to the coordination, so that no view calls a feature.
 4. **App:** the menu at the icon only shows, and `actions.rs` carries out what is chosen, together with what `choice.rs` does.
 5. **App:** `platform/` gets its callbacks as a struct of plain functions.
 6. **App:** `present.rs`. It comes last, because it touches every feature.
@@ -414,7 +414,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 **Pins to add first** With step 2: which text comes first, whether the window is wanted, how a hidden pet tells something, that an older answer of the status never replaces a newer one, and the arguments of a start. With step 4: which action belongs to each fixed item of the menu.
 
-**What the checks cannot see** A drag, clicks that go through, the menu and the jump are tried on a real desktop only on Windows. So the pull requests of steps 3 to 6 say what a person tried on a Mac and in Hyprland, or that nobody did.
+**What the checks cannot see** A drag, clicks that go through and the jump are tried on a real desktop only on Windows. Of the menu, a Mac tries only the update. So the pull requests of steps 3 to 6 say what a person tried on a Mac and in Hyprland, or that nobody did.
 
 **Must stay**
 
