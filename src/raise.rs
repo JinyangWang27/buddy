@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use crate::pane::Pane;
+use crate::tab;
 
 /// The bundle ID of the app that shows a pane. tmux runs inside another terminal, which Buddy does not know, so it
 /// has none.
@@ -35,6 +36,8 @@ pub fn app(pane: &Pane) -> Option<&str> {
         // Windows knows windows and no such IDs.
         Pane::Console { .. } => None,
         Pane::Tmux { .. } => None,
+        Pane::AppleTerminal { .. } => Some(tab::TERMINAL),
+        Pane::Iterm2 { .. } => Some(tab::ITERM2),
         Pane::App { id, .. } => Some(id),
     }
 }
@@ -125,6 +128,22 @@ mod tests {
             name: "Wave".into(),
         };
         assert_eq!(app(&wave), Some("dev.commandline.waveterm"));
+        // Also after a jump there that failed.
+        let born = "Tue Dec 29 18:01:02 2026";
+        let terminal = Pane::AppleTerminal {
+            device: "/dev/ttys001".into(),
+            process: 420,
+            born: born.into(),
+            app: 400,
+        };
+        assert_eq!(app(&terminal), Some("com.apple.Terminal"));
+        let iterm2 = Pane::Iterm2 {
+            place: "w0t0p0:00000000-0000-4000-8000-0000000000AB".into(),
+            process: 420,
+            born: born.into(),
+            app: 400,
+        };
+        assert_eq!(app(&iterm2), Some("com.googlecode.iterm2"));
     }
 
     #[test]

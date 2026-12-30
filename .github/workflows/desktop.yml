@@ -65,6 +65,8 @@ jobs:
         run: |
           npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
           codesign --verify --verbose ../target/debug/bundle/macos/Buddy.app
+          # The text of the question whether Buddy may select a tab in Terminal.
+          plutil -extract NSAppleEventsUsageDescription raw ../target/debug/bundle/macos/Buddy.app/Contents/Info.plist
       - name: Press the key for the next session
         if: matrix.os == 'macos-latest'
         timeout-minutes: 5
