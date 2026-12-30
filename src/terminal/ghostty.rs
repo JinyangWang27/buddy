@@ -19,8 +19,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::base::program::find;
-use crate::terminal::command::{PATIENCE, run};
-use crate::terminal::pane::{Pane, ghostty_id};
+
+use super::command::{PATIENCE, run};
+use super::pane::{Pane, ghostty_id};
 
 const SURFACE: &str = "GHOSTTY_SURFACE_ID";
 /// The name of Ghostty's process.

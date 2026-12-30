@@ -1,23 +1,16 @@
 mod agent;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod app;
 mod art;
 mod base;
 mod beach;
 mod choice;
 mod clock;
-mod cmux;
 mod config_file;
 mod connect;
-#[cfg(windows)]
-mod console;
 mod daylight;
 mod desktop;
 mod entries;
 mod events;
 mod frames;
-#[cfg(target_os = "linux")]
-mod ghostty;
 mod hatch;
 mod hook;
 mod identity;
@@ -34,16 +27,12 @@ mod pane;
 mod pet;
 mod pets;
 mod progression;
-mod raise;
-mod rex;
 mod skills;
 mod species;
 mod sprite;
 mod status;
 mod store;
 mod sync;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod tab;
 mod terminal;
 mod usage;
 mod watch;
@@ -57,6 +46,8 @@ use base::{names, stdio};
 use skills::{recipe, recipes, run};
 use species::Species;
 use store::Store;
+#[cfg(windows)]
+use terminal::console;
 
 /// A terminal pet that shows which of your coding agents is waiting for you.
 // Without the name, clap takes that of the package.

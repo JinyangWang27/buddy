@@ -12,7 +12,8 @@ use serde_json::Value;
 
 use crate::base::names::has_id;
 use crate::base::program::find;
-use crate::terminal::command::{PATIENCE, run};
+
+use super::command::{PATIENCE, run};
 
 /// Where Rex keeps its command, below the user's home. Only its own terminals have that directory on the
 /// `PATH`. On a Mac, Rex points `Current` to another version when it updates. Elsewhere, this is where its

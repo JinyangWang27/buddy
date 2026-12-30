@@ -13,10 +13,9 @@ use crate::base::names::{is_id, new_id};
 use crate::base::time;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::progression::earned_by_opening;
-use crate::raise;
 use crate::store::{self, Reader, Store};
 use crate::sync;
-use crate::terminal::Pane;
+use crate::terminal::{Pane, raise};
 
 /// Version of the answer. A reader refuses one it does not know.
 const VERSION: u32 = 1;
