@@ -13,7 +13,7 @@ use std::fmt;
 
 use serde::{Serialize, Serializer};
 
-use crate::events::clean;
+use crate::base::text::clean;
 
 mod answer;
 mod cargo;

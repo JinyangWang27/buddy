@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::base::time::{DAY, MINUTE};
+use crate::base::text::{ago, clean};
+use crate::base::time::MINUTE;
 use crate::line_fields;
 
 pub const SCHEMA: u32 = 1;
@@ -190,48 +191,6 @@ impl Event {
             lines.push(format!("{project} — {news}"));
         }
         lines
-    }
-}
-
-/// Text from a log may come from another device. Nothing in it may control the terminal or change the order
-/// in which the rest of the line is shown. Every text from a log goes through here before it is shown.
-///
-/// `base::names::parse_name` still accepts the direction characters: if this version refused a hatch or a rename
-/// that an older one counts, two devices could name different Buddies.
-pub fn clean(text: &str) -> String {
-    text.replace(|c: char| c.is_control() || is_direction(c), "?")
-}
-
-/// The characters with the Unicode property `Bidi_Control`. They are invisible and set the direction of the
-/// text around them. The other invisible ones (category Cf) stay, because names need them: U+200D joins the
-/// parts of an emoji, and U+200C keeps letters apart, for example in Persian.
-fn is_direction(c: char) -> bool {
-    matches!(
-        c,
-        // The marks.
-        '\u{61c}' | '\u{200e}' | '\u{200f}'
-        // The embeddings and overrides, and the end of either.
-        | '\u{202a}'..='\u{202e}'
-        // The isolates and their end.
-        | '\u{2066}'..='\u{2069}'
-    )
-}
-
-/// How long ago something was, from milliseconds.
-pub fn ago(age: u64) -> String {
-    match age / MINUTE {
-        0 => "just now".into(),
-        minutes @ 1..60 => format!("{minutes}m ago"),
-        minutes => format!("{}h ago", minutes / 60),
-    }
-}
-
-/// The same for what can be years old.
-pub fn days_ago(age: u64) -> String {
-    match age / DAY {
-        0 => ago(age),
-        1 => "1 day ago".into(),
-        days => format!("{days} days ago"),
     }
 }
 
@@ -763,7 +722,7 @@ mod tests {
     }
 
     #[test]
-    fn bottle_text_drops_what_changes_the_direction_and_keeps_joined_characters() {
+    fn bottle_text_drops_what_changes_the_direction() {
         let directions = "\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}";
         for c in directions.chars() {
             let mut done = event("a", "s", "1", NOW, Kind::Finished);
@@ -779,10 +738,6 @@ mod tests {
                 sessions: vec![],
             };
             assert_eq!(done.device_name(Some(&own)), "own?");
-        }
-        // A family, a Persian word, and Hebrew letters, which have a direction of their own.
-        for name in ["👨\u{200d}👩\u{200d}👧", "می\u{200c}خواهم", "שלום"] {
-            assert_eq!(clean(name), name);
         }
     }
 

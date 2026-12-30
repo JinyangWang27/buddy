@@ -4,7 +4,7 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
-use crate::events::ago;
+use crate::base::text::ago;
 use crate::git;
 use crate::store::Store;
 use crate::witness::Rewrite;
