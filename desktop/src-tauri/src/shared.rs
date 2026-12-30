@@ -16,19 +16,18 @@ use buddy_desktop_core::place::{Canvas, Sides, Spot};
 use buddy_desktop_core::remind::{Clicked, Reminders};
 use buddy_desktop_core::resize::Resizing;
 use buddy_desktop_core::settings::Settings;
+use buddy_desktop_core::start;
 use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::unlock::News;
 use buddy_desktop_core::update::{Step, Version};
 use tauri::{AppHandle, Manager};
 
+use crate::desk;
 use crate::desk::{Drag, Screens};
-use crate::{desk, update};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
-/// The argument of a start at login, which is none by the user.
-pub const AT_LOGIN: &str = "--at-login";
 
 /// Everything the threads share, behind one lock.
 ///
@@ -136,7 +135,7 @@ impl Shared {
             Err(e) => (Settings::default().adopted(), Some(settings_error(&e))),
         };
         let args: Vec<_> = env::args().collect();
-        let is_updated = update::came_of(&args);
+        let is_updated = start::came_of(&args);
         Self {
             inner: Mutex::new(Inner {
                 settings,
@@ -161,7 +160,7 @@ impl Shared {
                 reminders: Reminders::default(),
                 clicked: Clicked::default(),
                 switch: Switch::default(),
-                asks_if_off: is_by_user(&args),
+                asks_if_off: start::is_by_user(&args),
                 is_asking: false,
                 is_telling: false,
                 update: match is_updated {
@@ -209,11 +208,6 @@ impl Shared {
         self.restart.store(true, Ordering::SeqCst);
         self.stop_child();
     }
-}
-
-/// Whether the user opened the app, and not the login or an update.
-pub fn is_by_user(args: &[String]) -> bool {
-    !args.iter().any(|arg| arg == AT_LOGIN) && update::came_of(args).is_none()
 }
 
 /// What to say about a settings file that cannot be read.

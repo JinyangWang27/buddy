@@ -5,13 +5,14 @@ use std::sync::Arc;
 use std::{env, process};
 
 use buddy_desktop_core::settings::Settings;
+use buddy_desktop_core::start::{self, AT_LOGIN, Second};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 use crate::jump::press_key;
 use crate::page::publish;
-use crate::shared::{AT_LOGIN, Shared, is_by_user, on_main};
+use crate::shared::{Shared, on_main};
 use crate::showing::opened_again;
-use crate::{commands, desk, platform, pointer, shortcut, supervisor, tray};
+use crate::{commands, desk, platform, pointer, supervisor, tray};
 
 /// Names another folder for `settings.json` and `position.json`.
 const FOLDER: &str = "BUDDY_DESKTOP_HOME";
@@ -26,37 +27,34 @@ fn folder(app: &AppHandle) -> PathBuf {
     })
 }
 
-/// Whether the pet has run on this device before. Whoever never changed a setting and never dragged it has none of its
-/// files, but the folder that its web view made.
+/// Whether the pet has run on this device before, by its own files and those of its web view.
 fn has_run(app: &AppHandle, folder: &Path) -> bool {
-    let mut traces = vec![folder.join("settings.json"), folder.join("position.json")];
+    let mut web_view = Vec::new();
     if env::var_os(FOLDER).is_none() {
         let paths = app.path();
         if cfg!(target_os = "macos") {
             // Outside of an app, as with `cargo run`, the web view goes by the name of the program.
             let names = [app.config().identifier.as_str(), env!("CARGO_PKG_NAME")];
             if let Ok(home) = paths.home_dir() {
-                for folder in ["Library/WebKit", "Library/Caches"] {
-                    traces.extend(names.map(|name| home.join(folder).join(name)));
-                }
+                web_view.extend(start::web_view_on_a_mac(&home, names));
             }
         } else {
-            traces.extend(paths.app_local_data_dir());
+            web_view.extend(paths.app_local_data_dir());
         }
     }
-    traces.iter().any(|trace| trace.exists())
+    start::has_run(folder, &web_view)
 }
 
 pub fn run() {
     let app = tauri::Builder::default()
         // A second start shows the pet that runs instead of a second one.
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if args.iter().any(|arg| arg == shortcut::NEXT) {
-                on_main(app, press_key);
-            } else if is_by_user(&args) {
-                opened_again(app);
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(
+            |app, args, _cwd| match Second::of(&args) {
+                Second::Next => on_main(app, press_key),
+                Second::Pet => opened_again(app),
+                Second::Nothing => {}
+            },
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -83,6 +81,7 @@ pub fn run() {
         })
         .setup(|app| {
             let hears_mouse = platform::prepare(app).unwrap_or_else(|why| {
+                // Not read any further than that: an argument after it that is no UTF-8 would end the app without a word.
                 platform::refuse(&why, env::args().any(|arg| arg == AT_LOGIN));
                 process::exit(1);
             });

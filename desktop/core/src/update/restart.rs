@@ -16,8 +16,8 @@ use std::time::Duration;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::process::{Pid, test_kill_process};
 
-use super::{NOT_UPDATED, UPDATED};
 use crate::process;
+use crate::start::{NOT_UPDATED, UPDATED};
 
 /// The first argument of the program that does this. The rest is what `Restart` holds.
 const FINISH: &str = "--finish-update";

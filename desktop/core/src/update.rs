@@ -30,10 +30,6 @@ pub const NPX: &str = "npx buddy-pet@latest";
 /// The button that puts a command into the clipboard.
 pub const COPY: &str = "Copy the command";
 
-/// The argument of the new app when an update starts it, and that of the old one if the new one did not run.
-pub const UPDATED: &str = "--updated";
-pub const NOT_UPDATED: &str = "--not-updated";
-
 /// The version of a release. Buddy has no others, such as one with `-beta`.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Version(u64, u64, u64);

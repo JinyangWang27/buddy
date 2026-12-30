@@ -12,9 +12,6 @@ use crate::settings::change_settings;
 use crate::shared::Shared;
 use crate::{platform, tray};
 
-/// The argument that asks the app that is open for the next session.
-pub const NEXT: &str = "--next";
-
 /// Takes or gives back the key as the settings say, on the main thread. If that fails, the menu and a line beside the
 /// pet say so for as long as it is turned on.
 pub fn follow(app: &AppHandle) {
