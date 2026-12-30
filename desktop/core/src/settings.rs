@@ -14,6 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::remind::After;
+use crate::resize;
 use crate::shortcut::{self, Shortcut};
 use crate::unlock::Reward;
 
@@ -49,7 +50,7 @@ impl Size {
     }
 
     /// The height the pet aims for, in CSS pixels.
-    pub fn height(self) -> u32 {
+    pub const fn height(self) -> u32 {
         match self {
             Self::Small => 64,
             Self::Medium => 96,
@@ -91,6 +92,9 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Not::not")]
     pub shortcut_on: bool,
     pub size: Size,
+    /// In points, if the user gave the pet a height that is none of the sizes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
     /// In minutes.
     pub remind_after: After,
 }
@@ -133,7 +137,17 @@ impl Settings {
         if !self.can_have(self.size) {
             self.size = self.largest();
         }
+        self.height = self
+            .height
+            .filter(|_| self.can_resize())
+            .map(|height| height.clamp(resize::LEAST, resize::MOST));
+        self.grows &= self.height.is_none();
         self
+    }
+
+    /// The height the pet aims for, in points.
+    pub fn pet_height(&self) -> u32 {
+        self.height.unwrap_or(self.size.height())
     }
 
     /// Whether a level has unlocked this.
@@ -146,6 +160,11 @@ impl Settings {
     /// Whether the pet may have this size.
     pub fn can_have(&self, size: Size) -> bool {
         self.all_sizes == Some(true) || self.is_unlocked(size)
+    }
+
+    /// Whether the pet may have any size between small and large.
+    pub fn can_resize(&self) -> bool {
+        self.all_sizes == Some(true) || self.has(Reward::AnySize)
     }
 
     fn is_unlocked(&self, size: Size) -> bool {
@@ -169,10 +188,11 @@ impl Settings {
         new
     }
 
-    /// Turns the growing on or off. The pet never shrinks with it.
+    /// Turns the growing on or off. It never brings a smaller one of the sizes.
     pub fn grow_by_level(&mut self, grows: bool) {
         self.grows = grows;
         if grows {
+            self.height = None;
             self.size = self.size.max(self.largest());
         }
     }
@@ -181,6 +201,23 @@ impl Settings {
     pub fn choose(&mut self, size: Size) {
         self.grows &= size == self.size;
         self.size = size;
+        self.height = None;
+    }
+
+    /// The user gave the pet this height with the mouse.
+    pub fn resize(&mut self, height: u32) {
+        // The file may have changed meanwhile.
+        if !self.can_resize() {
+            return;
+        }
+        if let Some(size) = Size::ALL.into_iter().find(|size| size.height() == height) {
+            return self.choose(size);
+        }
+        self.grows = false;
+        self.height = Some(height);
+        // For an app that does not know the height.
+        let smaller = Size::ALL.into_iter().filter(|size| size.height() < height);
+        self.size = smaller.max().unwrap_or(Size::Small);
     }
 
     /// The key for the next session, whether or not it is turned on, or why what the file says is none.
@@ -337,7 +374,7 @@ mod tests {
         // A second device can get both at once with its first sync.
         Settings::begin(&file, true).unwrap();
         let mut settings = Settings::read(&file).unwrap();
-        assert_eq!(settings.reach(12), Reward::ALL);
+        assert_eq!(settings.reach(12), [Reward::MediumSize, Reward::LargeSize]);
         assert_eq!(settings.size, Size::Large);
     }
 
@@ -405,6 +442,42 @@ mod tests {
         assert_eq!(settings.size, Size::Large);
         settings.grow_by_level(false);
         assert_eq!(settings.size, Size::Large);
+    }
+
+    #[test]
+    fn any_size_comes_at_level_twenty_and_stays_as_the_user_left_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        Settings::begin(&file, true).unwrap();
+        let mut settings = Settings::read(&file).unwrap();
+        settings.reach(19);
+        assert!(!settings.can_resize());
+        assert_eq!(settings.reach(20), [Reward::AnySize]);
+        assert!(settings.can_resize());
+        assert_eq!((settings.pet_height(), settings.grows), (128, true));
+        settings.resize(110);
+        settings.save(&file).unwrap();
+        let mut settings = Settings::read(&file).unwrap();
+        assert_eq!((settings.pet_height(), settings.grows), (110, false));
+        // An app from before draws the size below it.
+        assert_eq!(settings.size, Size::Medium);
+        // The height of a size is that size.
+        settings.resize(96);
+        assert_eq!((settings.height, settings.size), (None, Size::Medium));
+        settings.resize(70);
+        settings.choose(Size::Small);
+        assert_eq!(settings.pet_height(), 64);
+        settings.resize(70);
+        settings.grow_by_level(true);
+        assert_eq!(settings.pet_height(), 128);
+        // By hand, and without the level.
+        let read = |text: &str| {
+            fs::write(&file, text).unwrap();
+            Settings::read(&file).unwrap().pet_height()
+        };
+        assert_eq!(read(r#"{"unlocked":[],"height":110,"size":"small"}"#), 64);
+        assert_eq!(read(r#"{"unlocked":["any_size"],"height":500}"#), 128);
+        assert_eq!(read(r#"{"all_sizes":true,"height":70}"#), 70);
     }
 
     #[test]

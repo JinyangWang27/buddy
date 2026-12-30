@@ -176,6 +176,7 @@ mod tests {
             (152.0, 0.0)
         };
         Layout {
+            room: None,
             width,
             height: 128.0 + above,
             pet: Some(rect((width - PET.0) / 2.0, 28.0 + above, PET.0, PET.1)),

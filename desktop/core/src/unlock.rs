@@ -12,16 +12,19 @@ use serde::{Deserialize, Serialize};
 pub enum Reward {
     MediumSize,
     LargeSize,
+    /// Every one between small and large.
+    AnySize,
 }
 
 impl Reward {
-    pub const ALL: [Self; 2] = [Self::MediumSize, Self::LargeSize];
+    pub const ALL: [Self; 3] = [Self::MediumSize, Self::LargeSize, Self::AnySize];
 
     /// The first level that has it.
     pub fn level(self) -> u64 {
         match self {
             Self::MediumSize => 5,
             Self::LargeSize => 10,
+            Self::AnySize => 20,
         }
     }
 
@@ -30,6 +33,7 @@ impl Reward {
         match self {
             Self::MediumSize => "medium size",
             Self::LargeSize => "large size",
+            Self::AnySize => "any size",
         }
     }
 }
@@ -66,7 +70,7 @@ mod tests {
         );
         // Several levels at once, as after a sync.
         assert_eq!(
-            text(&Reward::ALL).as_deref(),
+            text(&[Reward::MediumSize, Reward::LargeSize]).as_deref(),
             Some("medium size and large size unlocked")
         );
     }

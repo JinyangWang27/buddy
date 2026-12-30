@@ -36,7 +36,7 @@ These came beside the stages below, and are released or come with the next relea
 | [All finished bottles opened at once](../desktop/README.md#open-all-finished-bottles), and [the XP that rises](progression.md#where-it-shows) from the pet on the desktop | 0.5.0 | Both on a Mac, and opening all from inside Claude Code |
 | [A reminder](../desktop/README.md#reminders) from the pet on the desktop, once a session has waited for some minutes. [Decision 032](decisions/032-reminding-of-a-session-that-waits.md) explains it. | Next release | Windows, and a click with a hidden pet on a Mac |
 | [The names of sessions](agent-integration.md#name-your-sessions) of Claude Code, to tell those in one folder apart | Next release | Other devices |
-| [Sizes of the pet on the desktop](../desktop/README.md#the-size) that levels 5 and 10 unlock. [Decision 033](decisions/033-sizes-by-level.md) explains it. | Next release | A Mac, a PC and Hyprland, and [any size between small and large](#after-v01) from level 20 on |
+| [Sizes of the pet on the desktop](../desktop/README.md#the-size) that levels 5 and 10 unlock, and any size in between from level 20 on. [Decision 033](decisions/033-sizes-by-level.md) explains it. | Next release | A Mac, a PC and Hyprland |
 
 ## After v0.1
 
