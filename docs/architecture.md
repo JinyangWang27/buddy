@@ -95,7 +95,8 @@ flowchart LR
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
 | application | `agent::entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. The type `Layout` holds all rules that depend on how an agent lays out its hooks. No files and no terminal. |
-| presentation | `main`, `hook` | Parse commands with clap, and record what an adapter in `agent` makes of a payload, with the pane of the session. |
+| application | `agent::record` | What is recorded when an agent reports something: whether it is news, and then that a plan waits, the event, the request for a sync, the name of the session and its pane, in this order. It also holds how long a hook waits for its turn. |
+| presentation | `main`, `hook` | Parse commands with clap, and hand what an adapter in `agent` makes of a payload to `agent::record`. A hook says what went wrong on stderr only, and always succeeds. |
 | presentation | `watch` | Terminal loop, keys and the plain text fallback. |
 | presentation | `frames` | The pet and the state as a stream for the mod. Clock and process end stay here. |
 | presentation | `appearance::art` | How each species is drawn: its pixels, its colors, and how it leans and breathes. |

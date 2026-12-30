@@ -12,6 +12,7 @@ pub mod entries;
 mod like_claude;
 mod qwen;
 mod qwenwork;
+pub mod record;
 mod workbuddy;
 
 use std::path::Path;
@@ -169,7 +170,7 @@ pub fn only_removes(changes: &[Change]) -> bool {
 }
 
 #[cfg(test)]
-pub use codex::LONGEST_SEARCH;
+use codex::LONGEST_SEARCH;
 
 #[cfg(test)]
 mod tests {
