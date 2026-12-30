@@ -21,6 +21,9 @@ pub(super) const TAIL: u64 = 64 * 1024;
 
 /// How long an event waits for its log. A hook must not hang because another process does.
 const HOOK_PATIENCE: Duration = Duration::from_millis(200);
+/// For the test that adds up the waits of a hook.
+#[cfg(test)]
+pub const LONGEST_APPEND: Duration = HOOK_PATIENCE;
 /// How long the replacement of this device's log waits for events that are being written.
 const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
 

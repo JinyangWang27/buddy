@@ -20,6 +20,9 @@ const GLANCE: Duration = Duration::from_millis(500);
 const PATIENCE: Duration = Duration::from_millis(900);
 /// How long after that the hook goes on without an answer.
 const LAST_MOMENT: Duration = Duration::from_millis(100);
+/// For the test that adds up the waits of a hook.
+#[cfg(test)]
+pub const LONGEST_SEARCH: Duration = PATIENCE.saturating_add(LAST_MOMENT);
 /// With more Codex processes than this, none is looked at.
 const MOST: usize = 8;
 /// The name of the program, and the command that makes it a server.

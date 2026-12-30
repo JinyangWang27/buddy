@@ -8,6 +8,9 @@ use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
 use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 
+#[cfg(test)]
+pub use pane::LONGEST_SEARCH;
+
 pub const ADAPTER: Adapter = Adapter {
     name: "codex",
     title: "Codex",

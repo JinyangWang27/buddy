@@ -26,6 +26,8 @@ use crate::base::names::{parse_name, short_name};
 use crate::events::{Event, OwnDevice, SessionName};
 
 pub use local_time::{days, time_of_day};
+#[cfg(test)]
+pub use log::LONGEST_APPEND;
 pub use panes::KnownPane;
 pub use reader::{Gap, Reader, tell_gaps};
 

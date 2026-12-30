@@ -132,3 +132,71 @@ fn project(folder: Option<&Path>) -> String {
         .and_then(Path::file_name)
         .map_or("unknown".into(), |name| name.to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    use clap::ValueEnum;
+    use serde_json::json;
+
+    use crate::agent::LONGEST_SEARCH;
+    use crate::store::LONGEST_APPEND;
+    use crate::terminal::LONGEST_LOOK;
+
+    use super::*;
+
+    /// Everything a hook can wait for, in its order.
+    fn longest(report: &Report, pane: &PaneOf) -> Duration {
+        let is_over = report.kind == Kind::Ended;
+        let waits_for_plan = report.is_about_plan && report.kind == Kind::NeedsYou;
+        let waits = [
+            (waits_for_plan, PATIENCE),
+            (true, LONGEST_APPEND),
+            (report.title.is_some(), PATIENCE),
+            (!is_over, LONGEST_LOOK),
+            // The pane, or that a search for it begins.
+            (true, PATIENCE),
+            // The search, and what it found.
+            (
+                matches!(pane, PaneOf::Search(_)) && !is_over,
+                LONGEST_SEARCH + PATIENCE,
+            ),
+        ];
+        waits
+            .iter()
+            .filter(|(is_there, _)| *is_there)
+            .map(|(_, wait)| *wait)
+            .sum()
+    }
+
+    /// The agent stops a hook after that, and what it had not recorded yet is lost.
+    #[test]
+    fn the_waits_of_a_hook_end_before_the_timeout_of_its_entry() {
+        for agent in Agent::value_variants() {
+            let adapter = agent.adapter();
+            for entry in adapter.settings.entries {
+                // The matcher of a tool is its name, and that of a notification a list of types.
+                let about = entry.matcher.unwrap_or("Bash");
+                let payload = json!({
+                    "hook_event_name": entry.event,
+                    "session_id": "s1",
+                    "session_title": "a name",
+                    "cwd": "/a/web",
+                    "tool_name": about.trim_start_matches('^').trim_end_matches('$'),
+                    "notification_type": about.split('|').next(),
+                });
+                let what = format!("{} {}", adapter.name, entry.event);
+                let report = (adapter.read)(payload.to_string().as_bytes()).unwrap();
+                let report = report.unwrap_or_else(|| panic!("{what} records nothing"));
+                let timeout = match entry.timeout {
+                    Some(seconds) => Duration::from_secs(seconds.into()),
+                    None => {
+                        assert_eq!(what, "claude SessionEnd", "how long does it get?");
+                        Duration::from_millis(1500)
+                    }
+                };
+                let longest = longest(&report, &adapter.pane);
+                assert!(longest < timeout, "{what}: {longest:?} of {timeout:?}");
+            }
+        }
+    }
+}
