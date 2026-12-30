@@ -80,6 +80,11 @@ fn below(home: Option<&Path>) -> impl Iterator<Item = PathBuf> {
         .flat_map(|home| BELOW_HOME.iter().map(|folder| home.join(folder)))
 }
 
+/// Where a download of `buddy` goes, by hand and with npx.
+pub fn download(home: Option<&Path>) -> Option<PathBuf> {
+    below(home).last().map(|folder| folder.join(NAME))
+}
+
 /// Why there is no `buddy` to run.
 #[derive(Debug, PartialEq)]
 pub enum Missing {

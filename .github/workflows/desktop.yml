@@ -73,6 +73,12 @@ jobs:
         env:
           BUDDY_PICTURES: ${{ github.workspace }}/pictures
         run: mkdir pictures && bash desktop/tests/key.sh desktop/target/debug/bundle/macos/Buddy.app/Contents/MacOS/buddy-desktop target/debug/buddy
+      - name: Update the app by a click
+        if: matrix.os == 'macos-latest'
+        timeout-minutes: 8
+        env:
+          BUDDY_PICTURES: ${{ github.workspace }}/pictures
+        run: bash desktop/tests/update.sh desktop/target/debug/bundle/macos/Buddy.app target/debug/buddy
       - name: Keep the pictures of the screen
         if: ${{ !cancelled() && matrix.os == 'macos-latest' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

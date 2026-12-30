@@ -26,7 +26,7 @@ use tauri::{AppHandle, Manager};
 use crate::app::{
     Shared, end_hiding, follow_switch, go_to_awaited, on_main, publish, remind, settings_error,
 };
-use crate::{shortcut, tray};
+use crate::{shortcut, tray, update};
 
 /// How long `buddy status --json` may take.
 const STATUS_PATIENCE: Duration = Duration::from_secs(10);
@@ -99,6 +99,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         inner.env = env.clone();
         inner.buddy = found.as_ref().ok().cloned();
     }
+    update::greet(app);
     let buddy = match found {
         Ok(buddy) => buddy,
         Err(missing) => {

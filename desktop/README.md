@@ -12,7 +12,7 @@ With [Node.js](https://nodejs.org) 20 or later, on each of the three systems:
 npx buddy-pet@latest
 ```
 
-This brings the pet, and `buddy` if you have none. The same command updates it, and `npx buddy-pet@latest remove` takes it away. Read more about [what it does](../npm/README.md).
+This brings the pet, and `buddy` if you have none. The same command updates it, as does [a click in its menu](#updates) on a Mac, and `npx buddy-pet@latest remove` takes it away. Read more about [what it does](../npm/README.md).
 
 ### Without Node.js
 
@@ -148,7 +148,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), the settings, [check for updates](#updates), restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch, and the XP of a click shows without rising. The pet still waves.
 
@@ -224,6 +224,18 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 `buddy desktop off` hides the pet on this device, and `buddy desktop on` shows it again, while the app is open. `Show on this device` in the menu runs the same commands. If you open the app while the pet is off, it asks whether to turn it on. A start at login does not ask. With a `buddy` from before `buddy desktop`, `Show on this device` is gray and the pet always shows.
 
 `Hide` in the menu is the app's own and leaves the switch alone: it hides the pet for 30 minutes, 1 hour or 2 hours. Then the pet comes back by itself, also if the computer slept meanwhile. `Show now` there ends it sooner, as does opening the app again.
+
+## Updates
+
+`Check for updates…` in the menu asks GitHub which release is the newest. **It does so only on that click**, and tells GitHub nothing about you or your sessions.
+
+- **On a Mac, `Update` does it all.** The pet fetches the new version, checks that it is signed by the same developer and notarized by Apple, takes its place and comes back after a moment. If `buddy` is in `~/.local/bin`, where npx puts it, it is updated too. If anything goes wrong, the pet says so, and the app you had stays or comes back.
+- **On Linux and Windows**, `Copy the command` puts `npx buddy-pet@latest` into the clipboard. Paste it into a terminal. For some minutes after a release, that can still bring the version before. It also works for an app that you built yourself, and for one that you opened right from your downloads, which macOS does not let change itself. npx puts the pet into `~/Applications`, so delete another copy elsewhere.
+- **A `buddy` from Homebrew or cargo** stays theirs. If it is older, the pet gives you the command that updates it.
+- **Right after a release**, its files can be missing for up to an hour. The pet then says so.
+- This needs `curl`, which macOS and Windows have.
+
+The first release with this is the one after 0.5.0. To get there, run `npx buddy-pet@latest` once more. [Decision 034](../docs/decisions/034-updates-on-a-click.md) says how the pet knows that a new version is genuine.
 
 ## On Linux
 
@@ -330,6 +342,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 16. How much the pet takes with every session idle, and while it moves.
 17. A [reminder](#reminders), with the app built as above and not with `cargo run`. That it comes once and that a click opens the right bottle [was seen](../docs/tried-live.md#the-pet-on-the-desktop). Still to try: whether that click ends on the right tab of Rex, and in other terminals. A click with the pet hidden and with it off, which must neither show it nor ask to turn it on. A notification right after a click on the pet, so that Buddy is the active app, and with another app in full screen. After `Quit Buddy`, a click on one that is still there, which starts the app and goes to the session. After "Don't Allow", choosing a time makes the pet say so.
 18. The [size](#the-size), with [a level to try things with](#a-level-to-try-things-with): whether the pet stays on its feet and does not flicker while you drag it with `Any size…`, also near an edge of the screen and with a pet of your own. That a click ends it without opening a bottle. That `Any size…` from the menu bar says why it cannot be done while the pet is hidden.
+19. An [update](#updates) from one real release to the next, with a `buddy` in `~/.local/bin` and with one of Homebrew. CI updates an app that it signed itself, from a made-up release. Not tried is what needs Apple: the certificate of a release, and that it is notarized.
 
 ### A level to try things with
 
