@@ -617,6 +617,34 @@ fn a_hook_without_a_pane_lists_the_processes_in_a_fixed_form() {
     );
 }
 
+/// A session that ends gives its hook little time, so nothing looks at the processes then.
+///
+/// This covers macOS only. The search for the console on Windows is left out by the same rule, and no test holds that.
+/// On Linux, the look for Ghostty runs all the same, which `tests/ghostty.rs` holds.
+#[cfg(target_os = "macos")]
+#[test]
+fn at_the_end_of_a_session_no_hook_looks_at_the_processes() {
+    let home = tempdir().unwrap();
+    let bin = tempdir().unwrap();
+    let calls = bin.path().join("calls");
+    let script = format!("#!/bin/sh\necho called >>'{}'\nexit 1\n", calls.display());
+    write_script(&bin.path().join("ps"), &script);
+    let path = [("PATH", bin.path().to_str().unwrap())];
+    let input = json!({"session_id": "s1", "cwd": "/tmp/buddy", "hook_event_name": "SessionEnd"});
+    let errors = hook_in(
+        &path,
+        home.path(),
+        &["claude"],
+        input.to_string().as_bytes(),
+    );
+    assert_eq!(errors, "");
+    assert_eq!(kinds(&home), ["ended"]);
+    assert!(!calls.exists());
+    // Any other event does call it, so the stand-in is the one that would have been called.
+    assert_eq!(stop_in(&path, home.path()), "");
+    assert!(calls.exists());
+}
+
 #[test]
 fn a_hook_writes_its_event_at_once_and_its_pane_when_the_record_is_free() {
     let home = tempdir().unwrap();
