@@ -13,7 +13,7 @@ use crate::page::tell;
 use crate::settings::{begin_resizing, change_settings, change_size};
 use crate::showing::{hide, opened};
 use crate::threads::run_buddy;
-use crate::{platform, supervisor};
+use crate::{platform, status};
 
 /// Does what the user chose in the menu.
 pub fn choose(app: &AppHandle, choice: Choice) {
@@ -49,6 +49,6 @@ fn change_look(app: &AppHandle, look: Look) {
         if let Err(why) = chosen {
             tell(app, &why);
         }
-        supervisor::ask_status(app);
+        status::ask_status(app);
     });
 }

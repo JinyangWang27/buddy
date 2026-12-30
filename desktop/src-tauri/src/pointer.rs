@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 use crate::settings::{end_pull, pull};
 use crate::state::{PET, Shared};
 use crate::threads::on_main;
-use crate::{desk, page, platform};
+use crate::{desk, page, platform, status};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
 const SCREENS: Duration = Duration::from_secs(2);
@@ -132,7 +132,16 @@ fn look(app: &AppHandle) -> Option<Duration> {
         let _ = window.set_ignore_cursor_events(through);
     }
     if let Some(hover) = hover {
-        page::hover(app, hover);
+        self::hover(app, hover);
     }
     Some(wait)
+}
+
+/// The cursor came onto the pet or left it, as `look` found, or as the system told.
+pub fn hover(app: &AppHandle, is_over: bool) {
+    page::show_hover(app, is_over);
+    if is_over {
+        // A right click may follow.
+        status::ask_status_soon(app);
+    }
 }

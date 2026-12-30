@@ -21,6 +21,7 @@ mod settings;
 mod shortcut;
 mod showing;
 mod state;
+mod status;
 mod supervisor;
 mod threads;
 mod tray;

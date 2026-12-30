@@ -5,9 +5,7 @@
 //! picture stays, drawn gray, with the reason.
 
 use std::env;
-use std::ffi::OsString;
 use std::io::BufReader;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -20,20 +18,19 @@ use buddy_desktop_core::menu::Asked;
 use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
-use buddy_desktop_core::status::{self, ANYWAY, SOON, Status};
+use buddy_desktop_core::status::{self, ANYWAY};
 use buddy_desktop_core::stream::{Change, Fault, LONGEST_LINE, Read, read_line};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::page::publish;
 use crate::remind::{go_to_awaited, remind};
 use crate::settings::reach_level;
 use crate::showing::{end_hiding, follow_switch};
 use crate::state::{Shared, settings_error};
+use crate::status::{ask_status_after, next_question, read_status, show_status};
 use crate::threads::on_main;
 use crate::{shortcut, tray, update};
 
-/// How long `buddy status --json` may take.
-const STATUS_PATIENCE: Duration = Duration::from_secs(10);
 /// How often `tick` looks.
 const TICK: Duration = Duration::from_millis(250);
 
@@ -218,64 +215,6 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     shared.lock().stream.end(Fault::Ended(code));
     publish(app);
     became_live
-}
-
-fn next_question(shared: &Shared) -> u64 {
-    shared.asked.fetch_add(1, Ordering::Relaxed) + 1
-}
-
-fn read_status(buddy: &Path, env: &[(OsString, OsString)]) -> Option<Status> {
-    let mut ask = Command::new(buddy);
-    ask.args(["status", "--json"]).envs(env.iter().cloned());
-    let finished = process::run(ask, STATUS_PATIENCE).ok()?;
-    status::parse(&finished.stdout)
-}
-
-/// Has the menu show an answer, unless it has a newer one.
-fn show_status(app: &AppHandle, number: u64, status: Asked) {
-    {
-        let shared = app.state::<Arc<Shared>>();
-        let mut inner = shared.lock();
-        if !inner.status.answered.take(number) {
-            return;
-        }
-        inner.status.last = status;
-    }
-    publish(app);
-}
-
-/// Asks `buddy status` again for the menu, which cannot ask as it opens: the look may have changed in a terminal, and
-/// a pet may be new. Without an answer, the menu says so, rather than something old.
-pub fn ask_status(app: &AppHandle) {
-    let app = app.clone();
-    thread::spawn(move || {
-        let shared = app.state::<Arc<Shared>>();
-        let number = next_question(&shared);
-        let (buddy, env) = {
-            let inner = shared.lock();
-            (inner.program.buddy.clone(), inner.program.env.clone())
-        };
-        // Without a program, the supervisor has said so.
-        if let Some(buddy) = buddy {
-            let status = read_status(&buddy, &env);
-            show_status(&app, number, Asked::from(status));
-        }
-    });
-}
-
-/// The same when the menu may open soon, which happens often.
-pub fn ask_status_soon(app: &AppHandle) {
-    ask_status_after(app, SOON);
-}
-
-/// The same if the last time was that long ago.
-fn ask_status_after(app: &AppHandle, pause: Duration) {
-    let shared = app.state::<Arc<Shared>>();
-    let now = Instant::now();
-    let is_due = shared.lock().status.asked_at.is_due(now, pause);
-    if is_due {
-        ask_status(app);
-    }
 }
 
 /// A stream that never started.
