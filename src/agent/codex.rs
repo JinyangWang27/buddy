@@ -5,6 +5,7 @@ mod pane;
 use serde::Deserialize;
 
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
+use crate::document::Format;
 use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 
@@ -22,6 +23,7 @@ pub const ADAPTER: Adapter = Adapter {
         folder: ".codex",
         // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.
         file: "hooks.json",
+        format: Format::Json,
         layout: Layout::Grouped,
         not_events: &[],
         entries: &[

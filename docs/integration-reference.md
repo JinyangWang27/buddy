@@ -442,6 +442,70 @@ You can also merge this into the file yourself. `buddy connect qwenwork` recogni
 
 Use the full path to `buddy` if QwenWork does not find it. To remove Buddy, delete these entries or run `buddy disconnect qwenwork`.
 
+## Hermes hook
+
+Hermes Agent runs `buddy hook hermes`, and [the same rules](#claude-code-hook) hold. Its sessions appear among the bottles as `hermes · project · device`. The events and fields are those that version 0.19.0 [was seen to send](../tests/payloads/README.md) in December 2026, and those of [its page about hooks](https://hermesagent.com/docs/user-guide/features/hooks) for version 1.1.
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `pre_llm_call` | `working` | Comes once for each turn. Only if `platform` is `cli`, `tui`, `desktop` or `acp`, which is an editor. The other platforms are chat apps, scheduled jobs and subagents. |
+| `post_tool_call` | `working` | Under the same rule as for Claude Code |
+| `pre_approval_request` | `needs_you` | Not if `surface` is `smart`, because a model decides then |
+| `post_approval_response` | `working` | Under the same rule. Also after a refusal and after a request that nobody answered, because the turn goes on. |
+| `pre_tool_call` | `needs_you` | Only for `clarify`, the tool with which Hermes asks you something |
+| `on_session_end` | `finished` | Comes at the end of each turn, in spite of its name. If the turn was `interrupted`, it is `ended`. |
+| `on_session_finalize` | `ended` | The real end of the session |
+
+Everything else is ignored.
+
+- **All but a prompt counts only in a session that is known,** which means that a prompt of it was recorded. Only `pre_llm_call` always names the platform.
+- **The ID of the session is the first part of `turn_id`,** which has the form `session:task:random`, and `session_id` if there is none. The two events about an approval have an empty `session_id`. When Hermes shortens a long conversation in the middle of a turn, the session gets another ID, and the turn keeps the old one.
+- **A turn that nobody asked for is left out.** After some turns, Hermes goes over the conversation once more to learn from it, under the same session. Its task has a random ID then, where that of a turn of yours is the ID of the session. The one prompt of `hermes -z` has a random one too.
+- `pre_llm_call` and `on_session_end` hold your prompt, and some events the whole conversation. Buddy reads none of it.
+
+### A settings file in YAML
+
+The hooks of Hermes stand in `~/.hermes/config.yaml`, among all its other settings. What holds for [the JSON files](#what-connect-changes) holds here too, but for this:
+
+- **Buddy replaces only the lines from `hooks:` to the next key at the start of a line,** or adds them at the end. All others stay, letter by letter. Within `hooks`, the settings of others stay as well, but they are written anew, in Buddy's layout and without comments.
+- **Before it writes, Buddy reads its own result again,** and compares it with the file as it was. If anything but its own entries is different, it writes nothing. So it refuses a file that is one mapping in braces, one with quotes around `"hooks"`, or one whose `hooks` something else refers to. It also refuses one that is not valid YAML, or in which a key appears twice.
+- Hermes runs a command without a shell. So the entry has no `2>/dev/null || true` at its end. If the program is gone, Hermes writes a line to its log and goes on.
+- `disconnect` removes the `hooks` that Buddy leaves empty.
+
+Hermes remembers which hooks you allowed in `shell-hooks-allowlist.json`, by the event and the command. Buddy neither reads nor writes that file.
+
+#### Hermes hooks by hand
+
+You can also add this to the file yourself, with the full path if Hermes does not find `buddy`. `buddy connect hermes` recognizes these entries later. If the file has `hooks:` already, put the events below that.
+
+```yaml
+hooks:
+  pre_llm_call:
+    - command: buddy hook hermes
+      timeout: 5
+  post_tool_call:
+    - command: buddy hook hermes
+      timeout: 5
+  pre_approval_request:
+    - command: buddy hook hermes
+      timeout: 5
+  post_approval_response:
+    - command: buddy hook hermes
+      timeout: 5
+  pre_tool_call:
+    - matcher: clarify
+      command: buddy hook hermes
+      timeout: 5
+  on_session_end:
+    - command: buddy hook hermes
+      timeout: 5
+  on_session_finalize:
+    - command: buddy hook hermes
+      timeout: 5
+```
+
+To remove Buddy, delete these entries or run `buddy disconnect hermes`.
+
 ## The jump
 
 [The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.

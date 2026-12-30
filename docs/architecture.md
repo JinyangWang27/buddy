@@ -63,6 +63,8 @@ flowchart LR
 | infrastructure | `stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
 | infrastructure | `config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
 | infrastructure | `json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
+| infrastructure | `yaml` | Take the hooks out of a YAML file, and replace [only their lines](integration-reference.md#a-settings-file-in-yaml). |
+| infrastructure | `document` | The text of a settings file as the object whose hooks change, and back: which of the two formats it has, and what else changes in the text. |
 | infrastructure | `transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
 | infrastructure | `git` | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
 | infrastructure | `github` | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |

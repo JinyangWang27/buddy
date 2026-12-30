@@ -8,6 +8,7 @@ paths, IDs and times changed to made-up ones. `README.md` says which versions we
 
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,8 @@ CLAUDE = """SessionStart UserPromptSubmit PreToolUse PermissionRequest Notificat
     Stop SubagentStop SessionEnd""".split()
 CODEX = "SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop Interrupt SessionEnd".split()
 COPILOT = [*CLAUDE, "SubagentStart", "ErrorOccurred"]
+HERMES = """on_session_start pre_llm_call pre_tool_call pre_approval_request post_approval_response post_tool_call
+    post_llm_call subagent_start subagent_stop on_session_end on_session_finalize""".split()
 
 
 def grouped(events, command):
@@ -90,6 +93,26 @@ def codebuddy(root, url, command):
     return {"CODEBUDDY_API_KEY": "none", "CODEBUDDY_BASE_URL": f"{url}/v1", "CODEBUDDY_MODEL": "stand-in"}, []
 
 
+def hermes(root, url, command, turns_to_review=0):
+    settings = root / ".hermes"
+    settings.mkdir()
+    # Hermes runs a command without a shell. JSON is YAML too.
+    hooks = {event: [{"command": f"sh -c {shlex.quote(command(event))}", "timeout": 5}] for event in HERMES}
+    more = {
+        "model": {"provider": "custom", "default": "stand-in", "base_url": f"{url}/v1", "api_key": "none"},
+        "approvals": {"mode": "manual"},
+        "memory": {"nudge_interval": turns_to_review},
+        "hooks_auto_accept": True,
+    }
+    (settings / "config.yaml").write_text(json.dumps({"hooks": hooks, **more}))
+    return {}, []
+
+
+def hermes_review(root, url, command):
+    """After each turn, it goes over the conversation once more to learn from it. By itself, only after ten."""
+    return hermes(root, url, command, 1)
+
+
 BASH = {"command": "touch new", "description": "Make a file"}
 ESCALATED = {"cmd": "touch new", "sandbox_permissions": "require_escalated", "justification": "To try it"}
 COLOR = {"type": "object", "properties": {"color": {"type": "string", "enum": ["red", "blue"]}}}
@@ -109,7 +132,11 @@ QWEN_HELPER = {
     "subagent_type": "general-purpose",
     "run_in_background": False,
 }
-# For each session the agent, the tool that the model calls, and what the agent then shows each time it asks.
+# Hermes only asks before a command that it takes for dangerous.
+HERMES_BASH = {"command": "rm -rf new"}
+HERMES_HELPER = {"goal": f"CALL terminal {json.dumps(HERMES_BASH)}"}
+# For each session the agent, the tool that the model calls, and what the agent then shows each time it asks. The answer
+# is the Enter key, if no other one stands beside that.
 SESSIONS = {
     "claude": (claude, "Bash", BASH, "Do you want to"),
     "claude-name": (claude, "Bash", BASH, "Do you want to"),
@@ -127,6 +154,11 @@ SESSIONS = {
     "codebuddy": (codebuddy, "Bash", BASH, "Do you want to proceed"),
     "codebuddy-question": (codebuddy, "AskUserQuestion", {"questions": [QUESTION]}, "Enter to select", "Ready to submit"),
     "qwen-desktop": (qwen, "run_shell_command", QWEN_BASH),
+    "hermes": (hermes, "terminal", HERMES_BASH, "Allow once"),
+    "hermes-question": (hermes, "clarify", {"question": "Which color?", "choices": ["red", "blue"]}, "Enter to confirm"),
+    "hermes-stopped": (hermes, "terminal", {"command": "sleep 20"}, ("sleep 20  (", "C-c")),
+    "hermes-subagent": (hermes, "delegate_task", HERMES_HELPER),
+    "hermes-review": (hermes_review, "terminal", HERMES_BASH, "Allow once"),
 }
 
 
@@ -221,6 +253,13 @@ def clean(text, root):
     # The same goes for what Qwen Code tells its model after a command. It also puts the time into an ID.
     text = re.sub(r'\\n\\nIf this command created.*?(?=")', "", text)
     text = re.sub(r"toolu_\d{13}_\w+", "toolu_1", text)
+    # Hermes has the time in the ID of a session, and random digits in those of a turn, a subagent and its task.
+    session = lambda m: ids.setdefault(m[0], f"20260101_000000_{len(ids) + 1:06}")
+    text = re.sub(r"20\d{6}_\d{6}_[0-9a-f]{6}", session, text)
+    turn = lambda m: ids.setdefault(m[0], f"{m[1]}{len(ids) + 1:08}")
+    text = re.sub(r"(:|sa-0-|deleg_)[0-9a-f]{8}(?![-\w])", turn, text)
+    # What it writes for the model at the start of a turn of its own goes up to the end of the text.
+    text = re.sub(r'(Review the conversation above|DELEGATION BATCH COMPLETE)(?:[^"\\]|\\.)*', r"\1", text)
     text = re.sub(r'("timestamp":)1\d{12}', r"\g<1>1767225600000", text)
     for left in (root.name, re.sub("[^A-Za-z0-9]", "-", root.name), str(Path.home()) + "/"):
         if left in text:
@@ -241,11 +280,15 @@ def run(terminal, agent, tool, arguments, questions):
     terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval", "Type your message", "for agents")
     terminal.type(f"CALL {tool} {json.dumps(arguments)}")
     for question in questions:
+        question, key = question if isinstance(question, tuple) else (question, "Enter")
         terminal.wait_for(question)
         # Claude Code says that it waits only after about six seconds.
         time.sleep(8 if agent is claude else 2)
-        terminal.tmux("send-keys", "-t", "agent", "Enter")
-    terminal.wait_for("Done.")
+        terminal.tmux("send-keys", "-t", "agent", key)
+    terminal.wait_for("Done.", "[exit 130]")
+    if agent in (hermes, hermes_review):
+        # It may start one more turn by itself, to learn from this one or once a subagent has ended.
+        time.sleep(5)
     terminal.type("/exit" if agent in (claude, copilot, codebuddy) else "/quit")
     time.sleep(3)
 
@@ -287,7 +330,7 @@ def main():
         files = sorted(raw.iterdir())
         # All at once, so that an ID is the same in all of them.
         payloads = clean("\n".join(file.read_text().strip() for file in files), root).split("\n")
-        if len(payloads) != len(files) or not files[-1].name.endswith("-SessionEnd"):
+        if len(payloads) != len(files) or not files[-1].name.endswith(("-SessionEnd", "-on_session_finalize")):
             sys.exit(f"the recording is not complete: {[file.name for file in files]}")
         target = HERE / name
         shutil.rmtree(target, ignore_errors=True)

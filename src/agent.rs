@@ -8,6 +8,7 @@ mod claude;
 mod codebuddy;
 mod codex;
 mod copilot;
+mod hermes;
 mod like_claude;
 mod qwen;
 mod qwenwork;
@@ -17,6 +18,7 @@ use std::path::Path;
 
 use clap::ValueEnum;
 
+use crate::document::Format;
 use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 use crate::store::KnownPane;
@@ -41,6 +43,8 @@ pub enum Agent {
     /// QwenWork
     #[value(name = "qwenwork")]
     QwenWork,
+    /// Hermes Agent
+    Hermes,
 }
 
 /// What Buddy has to know about an agent program.
@@ -101,6 +105,7 @@ pub struct Settings {
     /// The folder otherwise, in the home directory.
     pub folder: &'static str,
     pub file: &'static str,
+    pub format: Format,
     pub layout: Layout,
     /// What else can stand among the lists of the events. Buddy leaves it alone.
     pub not_events: &'static [&'static str],
@@ -149,6 +154,7 @@ impl Agent {
             Self::CodeBuddy => &codebuddy::ADAPTER,
             Self::WorkBuddy => &workbuddy::ADAPTER,
             Self::QwenWork => &qwenwork::ADAPTER,
+            Self::Hermes => &hermes::ADAPTER,
         }
     }
 }
@@ -186,7 +192,7 @@ mod tests {
         assert!(Agent::from_name("").is_none());
         assert_eq!(
             Agent::names(),
-            "claude, codex, copilot, qwen, codebuddy, workbuddy or qwenwork"
+            "claude, codex, copilot, qwen, codebuddy, workbuddy, qwenwork or hermes"
         );
     }
 

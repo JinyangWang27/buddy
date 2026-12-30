@@ -24,7 +24,7 @@ Buddy sees events, not reasons. So the counts are close, but not exact:
 
 - After a refusal, the session goes on as well, so a refused request counts as answered.
 - When Codex reviews a request itself, it still counts as answered, although nobody was asked. Codex [does not tell these cases apart](agent-integration.md#known-limits-of-codex).
-- Interrupting Codex, CodeBuddy Code or WorkBuddy records `ended`. The turn earns nothing, and neither does a request that was waiting. Interrupting Claude Code, Copilot CLI or Qwen Code records nothing, so a request that was waiting counts as answered with the next prompt.
+- Interrupting Codex, CodeBuddy Code, WorkBuddy or Hermes Agent records `ended`. The turn earns nothing, and neither does a request that was waiting. Interrupting Claude Code, Copilot CLI or Qwen Code records nothing, so a request that was waiting counts as answered with the next prompt.
 - Several requests in a row without an event between them count as one answer.
 - If something makes a session go on after its turn ended, such as a background subagent that calls a tool, its next `finished` counts as another turn.
 

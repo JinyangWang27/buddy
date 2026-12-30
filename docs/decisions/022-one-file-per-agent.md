@@ -6,7 +6,7 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 
 ## Decision
 
-**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`: Copilot CLI has one of its own, all others share that of Claude Code, and an adapter names which one it uses.
+**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`: Copilot CLI and Hermes Agent have one of their own, all others share that of Claude Code, and an adapter names which one it uses. It also names [the format of the file](#an-agent-whose-settings-are-yaml).
 
 | Part of an adapter | What it says |
 | --- | --- |
@@ -28,6 +28,20 @@ GitHub Copilot CLI showed what a recording is for. Its documentation names the e
 ## Agents that took over the hooks of Claude Code
 
 Qwen Code and CodeBuddy Code have the events, the fields and the settings of Claude Code under other names of files. What such payloads mean is once in `src/agent/like_claude.rs`. The next agent like that is a file with its name, its settings and its entries, and `read` only holds what it does differently. An agent whose payloads merely look similar, as those of Codex and Copilot CLI, keeps a type of its own.
+
+## An agent whose settings are YAML
+
+Hermes Agent has hooks like the others, but in `config.yaml`, where its user keeps all other settings too, with comments. A JSON file is read as a whole and written anew. Done to this one, that would cost every comment.
+
+**So Buddy replaces only the lines of `hooks`, and then checks itself.** It finds the lines in a simple way: from `hooks:` at the start of a line to the next line that starts with anything but a space or a comment. That is wrong for some YAML that a person could write. So it reads the text before and after with a real parser. If anything but `hooks` differs, or `hooks` is not what it should be, it refuses the file and changes nothing. A mistake in finding the lines can cost a connection, but never a setting.
+
+- **The parser is `yaml-rust2`,** without its optional features. It is written in Rust alone, and Buddy only reads with it. `serde_yaml`, which more programs use, is no longer maintained.
+- **Buddy writes the few lines itself.** `hooks` holds only maps, lists, texts, numbers and yes or no. What the parser reads there and Buddy could not write again, such as a number with a fraction, is refused.
+- **Comments within `hooks` go.** To keep them, Buddy would need an editor for YAML, and those in Rust are young. The preview says it, and the backup has them.
+
+The formats are in `document`, and what an entry is stays in `entries`. So the preview, the question, the backup and `disconnect` are the same for both.
+
+**Not chosen:** `hermes config set`, because it needs Hermes on the `PATH`, and Buddy could not show beforehand what it changes. Neither was a plugin for Hermes, which would have to be updated with Buddy and does nothing that its hooks do not.
 
 ## An agent that nobody could record
 

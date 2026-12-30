@@ -17,6 +17,8 @@ pub enum Layout {
     Grouped,
     /// A list of hooks, each with its matcher: `[{"matcher": …, "bash": …}]`. Copilot understands groups in it too.
     Flat,
+    /// A list of hooks as Hermes has them: `[{"matcher": …, "command": …}]`. It runs the command without a shell.
+    Plain,
 }
 
 /// One entry that a host needs to run `buddy hook`.
@@ -49,8 +51,10 @@ pub enum Change {
 }
 
 /// The command of an entry that runs this program.
-pub fn command(program: &str, host: &str) -> String {
-    format!("{} hook {host}{TAIL}", quoted(program))
+pub fn command(program: &str, host: &str, layout: Layout) -> String {
+    // Without a shell, the tail would be arguments. A missing binary is then only a line in the log of the agent.
+    let tail = if layout == Layout::Plain { "" } else { TAIL };
+    format!("{} hook {host}{tail}", quoted(program))
 }
 
 /// A text as one word of a shell command. In fish, that only holds without a backslash in it.
@@ -128,6 +132,10 @@ fn check(settings: &Object, layout: Layout, not_events: &[&str]) -> Result<(), S
         if not_events.contains(&event.as_str()) {
             continue;
         }
+        // Hermes has settings of its own beside the events, and leaves out whatever is not a hook.
+        if layout == Layout::Plain {
+            continue;
+        }
         let groups = groups
             .as_array()
             .ok_or_else(|| format!("`hooks.{event}` is not a list"))?;
@@ -157,14 +165,18 @@ fn hooks_in(group: &Value) -> &[Value] {
 
 /// The events in which a hook of someone else is at another place than before. A host may remember a
 /// hook by its place.
-pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
-    fn places<'a>(settings: &'a Object, host: &str) -> Vec<(&'a str, usize, usize)> {
+pub fn moved(before: &Object, after: &Object, host: &str, layout: Layout) -> Vec<String> {
+    fn places<'a>(
+        settings: &'a Object,
+        host: &str,
+        layout: Layout,
+    ) -> Vec<(&'a str, usize, usize)> {
         let mut places = Vec::new();
         let hooks = settings.get("hooks").and_then(Value::as_object);
         for (event, groups) in hooks.into_iter().flatten() {
             for (i, group) in groups.as_array().into_iter().flatten().enumerate() {
                 for (j, hook) in hooks_in(group).iter().enumerate() {
-                    if own_command(hook, host).is_none() {
+                    if own_command(hook, host, layout).is_none() {
                         places.push((event.as_str(), i, j));
                     }
                 }
@@ -173,7 +185,8 @@ pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
         places
     }
     // Their order never changes, so the same hook has the same number in both.
-    let pairs = places(before, host).into_iter().zip(places(after, host));
+    let pairs = places(before, host, layout).into_iter();
+    let pairs = pairs.zip(places(after, host, layout));
     let mut events: Vec<String> = pairs
         .filter(|(old, new)| old != new)
         .map(|((event, ..), _)| event.into())
@@ -187,9 +200,10 @@ pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
 const COMMANDS: [&str; 6] = ["command", "bash", "powershell", "linux", "osx", "windows"];
 
 /// The command of a hook if it is Buddy's. One that also has a command of someone else is not.
-fn own_command<'a>(hook: &'a Value, host: &str) -> Option<&'a str> {
-    // Copilot takes a hook without a type for a command.
+fn own_command<'a>(hook: &'a Value, host: &str, layout: Layout) -> Option<&'a str> {
+    // Copilot takes a hook without a type for a command. Hermes knows no types.
     let is_command = match hook.get("type") {
+        _ if layout == Layout::Plain => true,
         Some(kind) => kind == "command",
         None => hook.get("bash").is_some(),
     };
@@ -227,7 +241,7 @@ pub fn connect(
             None => slice::from_mut(group),
         });
         for hook in lists.flatten() {
-            if own_command(hook, host).is_none() {
+            if own_command(hook, host, layout).is_none() {
                 continue;
             }
             found.push(event.clone());
@@ -270,6 +284,12 @@ pub fn connect(
                     item.insert("timeoutSec".into(), timeout.into());
                 }
             }
+            Layout::Plain => {
+                item.insert("command".into(), command.into());
+                if let Some(timeout) = entry.timeout {
+                    item.insert("timeout".into(), timeout.into());
+                }
+            }
         }
         settings
             .entry("hooks")
@@ -308,7 +328,7 @@ pub fn disconnect(
             return true;
         };
         let mut is_foreign = |hook: &Value| {
-            let Some(command) = own_command(hook, host) else {
+            let Some(command) = own_command(hook, host, layout) else {
                 return true;
             };
             changes.push(Change::Remove {
@@ -422,7 +442,10 @@ mod tests {
         let before = settings.as_object().unwrap();
         let mut after = before.clone();
         disconnect(&mut after, "codex", Layout::Grouped, &[]).unwrap();
-        assert_eq!(moved(before, &after, "codex"), ["Group", "Same"]);
+        assert_eq!(
+            moved(before, &after, "codex", Layout::Grouped),
+            ["Group", "Same"]
+        );
         let mut after = before.clone();
         connect(
             &mut after,
@@ -433,17 +456,20 @@ mod tests {
             "/new/buddy hook codex",
         )
         .unwrap();
-        assert!(moved(before, &after, "codex").is_empty());
+        assert!(moved(before, &after, "codex", Layout::Grouped).is_empty());
     }
 
     #[test]
     fn a_command_for_any_path_is_recognized_again() {
         for program in ["/bin/buddy", "/My Tools/buddy", "/it's $1 \"a\"=`b`/buddy"] {
-            let command = command(program, "claude");
+            let command = command(program, "claude", Layout::Grouped);
             assert!(is_own(&command, "claude"), "{command}");
             let words = words(command.strip_suffix(TAIL).unwrap()).unwrap();
             assert_eq!(words[0], program);
         }
-        assert!(!is_own(&command("/bin/buddy-dev", "claude"), "claude"));
+        assert!(!is_own(
+            &command("/bin/buddy-dev", "claude", Layout::Grouped),
+            "claude"
+        ));
     }
 }

@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
+use crate::document::Format;
 use crate::entries::{Change, Entry, Layout};
 
 pub const ADAPTER: Adapter = Adapter {
@@ -20,6 +21,7 @@ pub const ADAPTER: Adapter = Adapter {
         knows_tilde: false,
         folder: ".claude",
         file: "settings.json",
+        format: Format::Json,
         layout: Layout::Grouped,
         not_events: &[],
         entries: &[

@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy and QwenWork, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy, QwenWork and Hermes Agent, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -196,6 +196,34 @@ Quit QwenWork and open it again, because it reads the hooks only when it starts.
 - Its page leaves open whether a question, a refusal or an interrupted turn is told, and whether closing a task or quitting the app ends its session. If not, the Buddy does not wave at a question. A session that waited goes on waving until your next prompt, or until that [expires](domain-model.md#state), and one that worked looks busy until it goes stale.
 - After an approval, the Buddy waves until the tool has finished.
 - What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
+
+## Connect Hermes Agent
+
+```sh
+buddy connect hermes
+```
+
+[Hermes Agent](https://hermesagent.com/docs/user-guide/features/hooks) is an open source agent of Nous Research, in a terminal and as a desktop app. The command works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same backup. `buddy disconnect hermes` removes the entries. What differs:
+
+- The file is `config.yaml` in `HERMES_HOME`, or in `~/.hermes` if that is not set. It holds all your settings, so Buddy replaces only the lines of `hooks` in it, and every other line stays as it is, with its comments. A comment within `hooks` goes, and the preview says so. A file that Buddy cannot change in this way [is refused](integration-reference.md#a-settings-file-in-yaml).
+- **You have to allow the entries in Hermes.** Start `hermes` in a terminal, and it asks once for each of the seven, "Allow this hook to run?". Answer `y`. **Buddy cannot do this for you and never records your answer.** `hermes hooks list` shows which ones are allowed.
+- The desktop app and the chat apps have no terminal to ask in. They leave out what you have not allowed yet, without a word. So start `hermes` in a terminal first, and then quit the app and open it again.
+- A profile of Hermes has a folder of its own. Connect it with `--file` and the path of its `config.yaml`.
+- It does not work on Windows yet.
+- **It was tried only with version 0.19.0, in a terminal on Linux.** There, `hermes --tui` ran no hooks at all. By its page about hooks, version 1.1 has the same events and runs them in `--tui` and in the desktop app too. Please [say how it went](https://github.com/JinyangWang27/buddy/issues).
+
+**Only sessions that you type into at your computer count:** those in a terminal, in the desktop app and in an editor. Hermes can also answer in Telegram and other chat apps, and work by a schedule. Those sessions leave no bottles, because nobody at the computer waits for them, and they earn nothing.
+
+The reference has [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
+
+### Known limits of Hermes Agent
+
+- **After an update that moves `buddy`,** `buddy connect hermes` changes the path, and Hermes asks you about each entry again.
+- In the desktop app, a session can have the name of another folder than that of your project, because all of them run in one server of Hermes.
+- A subagent leaves no bottles. Hermes refuses by itself what a subagent would have to ask you for. Once a subagent in the background is done, Hermes goes on with your session by itself, and that is one more finished turn.
+- If a model decides about approvals, with `approvals.mode: smart`, the Buddy does not wave for them.
+- A turn that you interrupt leaves no bottle.
+- `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not.
 
 ## What is stored
 

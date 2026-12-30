@@ -2,6 +2,7 @@
 
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry};
+use crate::document::Format;
 use crate::entries::{Entry, Layout};
 use crate::events::Kind;
 
@@ -17,6 +18,7 @@ pub const ADAPTER: Adapter = Adapter {
         knows_tilde: false,
         folder: ".qwenwork",
         file: "settings.json",
+        format: Format::Json,
         layout: Layout::Grouped,
         not_events: &[],
         entries: &[

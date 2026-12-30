@@ -888,6 +888,63 @@ fn qwenwork_waits_for_a_permission_and_not_for_a_result() {
     }
 }
 
+/// The recordings in `payloads` are of the terminal, where the user decides. The rest is by its page about hooks and its
+/// code.
+#[test]
+fn hermes_tells_only_of_those_who_sit_at_this_computer() {
+    let prompt = |platform: &str| {
+        json!({"hook_event_name": "pre_llm_call", "session_id": "s1", "cwd": "/a/web",
+            "extra": {"turn_id": "s1:s1:1", "platform": platform}})
+    };
+    let approval = |event: &str, surface: &str, session: &str| {
+        json!({"hook_event_name": event, "session_id": "", "cwd": "/a/web",
+            "extra": {"turn_id": format!("{session}:{session}:1"), "surface": surface}})
+    };
+    let end = |session: &str, interrupted: bool| {
+        json!({"hook_event_name": "on_session_end", "session_id": session, "cwd": "/a/web",
+            "extra": {"interrupted": interrupted}})
+    };
+    let told = |payloads: &[Value]| {
+        let home = tempdir().unwrap();
+        for payload in payloads {
+            let errors = hook(home.path(), &["hermes"], payload.to_string().as_bytes());
+            assert_eq!(errors, "");
+        }
+        if logs(&home).is_empty() {
+            return vec![];
+        }
+        kinds(&home)
+    };
+    for platform in ["cli", "tui", "desktop", "acp"] {
+        assert_eq!(told(&[prompt(platform)]), ["working"], "{platform}");
+    }
+    let ask = "pre_approval_request";
+    let answered = "post_approval_response";
+    for platform in ["telegram", "cron", "subagent", ""] {
+        let session = [
+            prompt(platform),
+            approval(ask, "gateway", "s1"),
+            approval(answered, "gateway", "s1"),
+            end("s1", false),
+        ];
+        assert!(told(&session).is_empty(), "{platform}");
+    }
+    // A model decides about the first one, and the second one belongs to somebody else.
+    let session = [
+        prompt("cli"),
+        approval(ask, "smart", "s1"),
+        approval(ask, "cli", "s2"),
+        approval(ask, "cli", "s1"),
+        approval(answered, "smart", "s1"),
+        end("s1", true),
+    ];
+    assert_eq!(told(&session), ["working", "needs_you", "ended"]);
+    // Hermes gave the session another ID in the middle of the turn.
+    let mut renamed = end("s2", false);
+    renamed["extra"]["turn_id"] = "s1:s1:1".into();
+    assert_eq!(told(&[prompt("desktop"), renamed]), ["working", "finished"]);
+}
+
 /// The server behind the desktop app of Qwen Code ends with a session of its own, which never began.
 #[test]
 fn the_end_of_a_session_of_qwen_counts_only_if_the_session_is_known() {

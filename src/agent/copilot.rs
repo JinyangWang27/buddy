@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::{Adapter, PaneOf, Report, Settings, entry};
+use crate::document::Format;
 use crate::entries::{Entry, Layout};
 use crate::events::Kind;
 
@@ -22,6 +23,7 @@ pub const ADAPTER: Adapter = Adapter {
         folder: ".copilot",
         // Copilot reads every file in that folder, so Buddy has one of its own.
         file: "hooks/buddy.json",
+        format: Format::Json,
         layout: Layout::Flat,
         not_events: &[],
         // Copilot also knows these events by names of its own, such as `agentStop`. With those, most payloads do not

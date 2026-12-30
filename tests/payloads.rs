@@ -10,6 +10,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
 use tempfile::{TempDir, tempdir};
+use yaml_rust2::{Yaml, YamlLoader};
 
 fn buddy(home: &Path, args: &[&str], input: &str) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
@@ -56,6 +57,18 @@ fn recorded(session: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// What the tests need of a settings file. JSON is YAML too.
+fn settings_in(yaml: &Yaml) -> Value {
+    match yaml {
+        Yaml::Hash(fields) => fields
+            .iter()
+            .map(|(key, value)| (key.as_str().unwrap().to_string(), settings_in(value)))
+            .collect(),
+        Yaml::Array(items) => items.iter().map(settings_in).collect(),
+        value => value.as_str().into(),
+    }
+}
+
 /// Whether an agent with these settings runs a hook for this payload.
 fn is_asked_for(settings: &Value, event: &str, payload: &Value) -> bool {
     let entries = settings["hooks"][event].as_array();
@@ -80,7 +93,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
     let file = home.path().join("settings.json");
     let args = ["connect", agent, "--yes", "--file", file.to_str().unwrap()];
     let said = String::from_utf8(buddy(home.path(), &args, "").stdout).unwrap();
-    let settings: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let settings = YamlLoader::load_from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    let settings = settings_in(&settings[0]);
     let log = || {
         let events = home.path().join("data/events");
         let files = fs::read_dir(events).into_iter().flatten();
@@ -89,7 +103,9 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
             .collect::<String>()
     };
     let mut told = Vec::new();
-    for (event, payload) in recorded(session) {
+    let recorded = recorded(session);
+    let first = recorded[0].1.clone();
+    for (event, payload) in recorded {
         let parsed: Value = serde_json::from_str(&payload).unwrap();
         if !is_asked_for(&settings, &event, &parsed) {
             continue;
@@ -103,7 +119,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
             assert_eq!(line["project"], "web");
             // The first ID in each recording. Another one is that of a subagent.
             let id = line["session"].as_str().unwrap();
-            assert!(id.ends_with("-000000000001"), "{event}: {id}");
+            let is_first = id.ends_with("-000000000001") || first.contains(&format!("\"{id}\""));
+            assert!(is_first, "{event}: {id}");
             // For the others, a plan is like any approval.
             let is_about_plan = agent == "copilot" && parsed["tool_name"] == "exit_plan_mode";
             let about = if is_about_plan { " of the plan" } else { "" };
@@ -124,10 +141,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
     ] {
         assert!(!log().contains(private), "{agent}: {private}");
     }
-    let waits = told.iter().any(|(_, kind)| kind == "needs_you");
-    assert_eq!(
-        !waits,
-        said.contains("does not say when it waits"),
+    assert!(
+        !said.contains("does not say when it waits"),
         "{agent}: {said}"
     );
     told
@@ -274,4 +289,39 @@ fn the_program_in_workbuddy_is_told_from_start_to_end() {
         ("SessionEnd", "ended"),
     ];
     assert_told("workbuddy", "codebuddy", &expected);
+}
+
+/// After a review, which Hermes starts by itself, nobody waits for anything, so it tells nothing.
+#[test]
+fn a_real_session_of_hermes_is_told_from_start_to_end() {
+    for session in ["hermes", "hermes-review"] {
+        println!("{session}");
+        let expected = [
+            ("pre_llm_call", "working"),
+            ("pre_approval_request", "needs_you"),
+            ("post_approval_response", "working"),
+            ("on_session_end", "finished"),
+            ("on_session_finalize", "ended"),
+        ];
+        assert_told("hermes", session, &expected);
+    }
+    let expected = [
+        ("pre_llm_call", "working"),
+        ("pre_tool_call", "needs_you"),
+        ("post_tool_call", "working"),
+        ("on_session_end", "finished"),
+        ("on_session_finalize", "ended"),
+    ];
+    assert_told("hermes", "hermes-question", &expected);
+    let expected = [("pre_llm_call", "working"), ("on_session_end", "ended")];
+    assert_told("hermes", "hermes-stopped", &expected);
+    // The subagent runs beside the user's session, which goes on by itself once that is done.
+    let expected = [
+        ("pre_llm_call", "working"),
+        ("on_session_end", "finished"),
+        ("pre_llm_call", "working"),
+        ("on_session_end", "finished"),
+        ("on_session_finalize", "ended"),
+    ];
+    assert_told("hermes", "hermes-subagent", &expected);
 }

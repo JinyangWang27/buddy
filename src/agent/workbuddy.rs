@@ -1,6 +1,7 @@
 //! WorkBuddy, the desktop app of Tencent. It runs the program of CodeBuddy Code with a folder of its own.
 
 use super::{Adapter, PaneOf, Settings, codebuddy, entry};
+use crate::document::Format;
 use crate::entries::Layout;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -15,6 +16,7 @@ pub const ADAPTER: Adapter = Adapter {
         knows_tilde: false,
         folder: ".workbuddy",
         file: "settings.json",
+        format: Format::Json,
         layout: Layout::Grouped,
         not_events: &[],
         entries: &[

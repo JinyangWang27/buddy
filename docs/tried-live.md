@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.5.0 and in what 0.6.0 adds to it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.5.0 in what 0.6.0 adds to it, and with Hermes Agent, which comes after that. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
@@ -22,6 +22,8 @@ What was seen working in real programs, and what was not, up to version 0.5.0 an
 | CodeBuddy Code without a terminal, in the same way, with the entries of `buddy connect workbuddy` | A script stood for the app, and `CODEBUDDY_CONFIG_DIR` named `~/.workbuddy`. Both `codebuddy --acp` and `codebuddy-acp-server` ran the hooks of that folder and not those of `~/.codebuddy`. A prompt, an approval, the end of a turn and one that was stopped were recorded. The first told no end of the session. A question was shown only by the second, and no hook ran for it. |
 | WorkBuddy | The app was not tried, only the program of the row above |
 | QwenWork | Not tried, and we know of no part of it that runs without the app |
+| Hermes Agent 0.19.0, on 2026-12-30 on a Linux server, without an account | Works with the entries that `buddy connect hermes` wrote, in the same way as Qwen Code. Hermes asked about each of the seven entries when it started. Seen with them: a prompt, an approval, the end of a turn and `/quit`. Seen [without them](../tests/payloads/README.md): a question, a turn that was interrupted, a subagent whose command Hermes refused by itself, and a turn that Hermes started to learn from the last one. After `buddy disconnect hermes`, the file was as before. `hermes --tui` ran no hooks. |
+| Hermes Agent, not tried | A version from 1.0 on, the desktop app, an editor, an account and a real model, macOS |
 | Claude Code 2.1.358 and Codex CLI 0.180.0 on Linux, in the same way | Their hooks were recorded for [the tests](../tests/payloads/README.md), with an approval in each. Not with Buddy's own entries. |
 | A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
 | Codex in the ChatGPT desktop app, reported on 2026-12-29 | Its user reported that after `buddy connect codex`, a finished task there brought a bottle to the desktop pet. The versions were not noted, and an approval was not mentioned. |

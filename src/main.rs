@@ -13,6 +13,7 @@ mod connect;
 mod console;
 mod daylight;
 mod desktop;
+mod document;
 mod entries;
 mod events;
 mod files;
@@ -58,6 +59,7 @@ mod transport;
 mod usage;
 mod watch;
 mod witness;
+mod yaml;
 
 use std::io::{self, Write};
 use std::process;
