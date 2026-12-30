@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use buddy_desktop_core::remind;
 use buddy_desktop_core::stream::Phase;
 use tauri::{AppHandle, Manager};
 
@@ -43,16 +44,10 @@ pub fn remind(app: &AppHandle) {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
         let inner = &mut *inner;
-        // What a stream that ended has said about the sessions counts no more.
-        let Some(state) = inner
-            .stream
-            .state
-            .as_ref()
-            .filter(|_| inner.stream.is_live())
-        else {
+        let Some(state) = inner.stream.live_state() else {
             return;
         };
-        let is_quiet = inner.hiding.is_some() || !inner.switch.is_on();
+        let is_quiet = remind::is_quiet(inner.hiding.is_some(), inner.switch);
         let after = inner.settings.remind_after;
         inner.reminders.due(state, after, now, is_quiet)
     };
