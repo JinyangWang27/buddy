@@ -45,5 +45,5 @@ The files are the same on every system. `open.jsonl` is written and compared onl
 In `mod/`, the frames are real, but which poses come, when and after which others depends on the machine:
 
 - **A species** The test waits until the program has sent certain poses, which takes about seven seconds: the one at rest, and for the pet that waves the two places of the arm, both while it breathes in without wind and with open eyes. The first of them stands in place of the first frame. The other follows the first state, as all later frames do. So the program sent every line, but not these two frames in a row.
-- **A pet of the user's own** Its order is kept as it came. A mood starts with its first picture, and a picture is only named after another one. So two pictures always take turns.
+- **A pet of the user's own** After the first state, only `picture` and `show` are kept, in the order in which they came. A mood starts with its first picture, and a picture is only named after another one. So two pictures always take turns.
 - **Ages** The events are 5 seconds older than the 2 and 7 minutes that their texts tell. That holds for 55 seconds, and the test waits no more than 30 for the start.

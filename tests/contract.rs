@@ -590,7 +590,8 @@ fn block_sheet() -> Vec<u8> {
 }
 
 /// A mood starts with its first picture, and one is only named when another was shown before. So two pictures always
-/// take turns, however many steps a slow machine misses.
+/// take turns, whatever a slow machine misses. Each lasts a quarter of a second. A machine that looked exactly every
+/// half second, again and again, would see only one of them, and then this test fails after its 30 seconds.
 #[test]
 fn the_mod_replays_a_pet_of_the_users_own() {
     let began = now();
