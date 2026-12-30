@@ -124,8 +124,6 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     // `agent`: phase 3 ends `pane`, and phase 6 `entries`.
     ("agent", "entries"),
     ("agent", "pane"),
-    // A root file: phase 2 ends it.
-    ("watch", "hatch"),
 ];
 
 /// The modules that use each other in a circle today, without `main`.
