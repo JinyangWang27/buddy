@@ -302,7 +302,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 | What | Test |
 | --- | --- |
-| Species | `the_keys_in_the_logs_stay_as_they_are`, `every_picture_is_complete`, `the_first_five_species_look_as_they_always_did` |
+| Species | `the_keys_in_the_logs_stay_as_they_are`, `every_picture_is_complete`, `every_species_looks_as_it_always_did` |
 | Status | `a_hatched_buddy_is_the_same_in_another_process`, `before_level_10_the_species_stays`, `status_offers_what_there_is_to_choose_and_says_what_is_drawn` |
 | Pets and naps | `tests/pets.rs`, `a_pet_plays_the_row_of_the_state_and_sends_each_picture_once`, `a_pet_naps_in_pictures_that_are_sent_once` |
 | What is drawn | `the_look_of_the_device_comes_after_a_choice_for_the_view_and_before_the_only_pet`, `what_was_asked_for_comes_before_the_only_pet_and_the_species_before_none_or_several` |
