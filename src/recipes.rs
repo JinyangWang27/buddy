@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::base::files::read_plain_if_any;
 use crate::base::program::{can_run, on_path};
 use crate::base::stdio;
-use crate::events::clean;
+use crate::base::text::clean;
 use crate::recipe::{
     self, Approval, Approvals, Found, LONGEST, Recipe, Reducer, quoted, shortened,
 };

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::events::clean;
+use crate::base::text::clean;
 
 /// Bytes of a definition. A person has to read all of it.
 pub const LONGEST: u64 = 8 * 1024;

@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::base::stdio::say;
+use crate::base::text::ago;
 use crate::base::time;
-use crate::events::ago;
 use crate::store::Store;
 
 /// Sessions whose last report is kept, to tell a new one from one that is only repeated.

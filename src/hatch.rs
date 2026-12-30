@@ -9,9 +9,10 @@ use serde::Serialize;
 
 use crate::base::names::new_id;
 use crate::base::stdio::{self, say};
+use crate::base::text::{clean, days_ago};
 use crate::base::time;
 use crate::choice::{Choice, DeviceLook, choose};
-use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
+use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA};
 use crate::identity::Buddy;
 use crate::pet::is_id;
 use crate::progression::Progress;
