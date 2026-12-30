@@ -176,6 +176,13 @@ pub fn lets_through(is_held: bool, is_hit: bool) -> bool {
     !is_held && !is_hit
 }
 
+/// Whether the cursor counts as over the pet, decided anew for each reading. That opens and closes the bubble. While the
+/// button is held, it stays as it was. A fast hand leaves the pet before the page has told of the drag, and if the
+/// bubble closed then, the pet could jump by the height of it.
+pub fn stays_over(is_held: bool, was_over: bool, is_hit: bool) -> bool {
+    if is_held { was_over } else { is_hit }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,5 +358,16 @@ mod tests {
         assert!(lets_through(false, false));
         assert!(!lets_through(false, true));
         assert!(!lets_through(true, false));
+    }
+
+    #[test]
+    fn whether_the_cursor_is_over_the_pet_does_not_change_while_the_button_is_held() {
+        for is_hit in [false, true] {
+            assert_eq!(stays_over(false, true, is_hit), is_hit);
+            assert_eq!(stays_over(false, false, is_hit), is_hit);
+            // Pressed on the pet, or beside it.
+            assert!(stays_over(true, true, is_hit));
+            assert!(!stays_over(true, false, is_hit));
+        }
     }
 }

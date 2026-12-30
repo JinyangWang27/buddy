@@ -676,8 +676,8 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     assert_eq!(work::clicks(), clicks + 1);
     assert!(home.path().join("desktop/position.json").is_file());
 
-    // Held by its feet, the cursor leaves the pet before it has moved enough for a drag. If the bubble closed then, the
-    // pet would jump up by the height of it once the drag begins.
+    // Held by its feet, the pet is left by the cursor before that has moved enough for a drag. If the bubble closed then,
+    // the pet would jump up by the height of it once the drag begins.
     let (start, open) = (pet.point_at(), pet.rect().top);
     let feet = pet.feet().unwrap();
     move_to(feet);
