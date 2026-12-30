@@ -1,5 +1,5 @@
 //! Runs the real binary to check `buddy look` and what it changes in `buddy hatch` and `buddy status`. How the
-//! views follow it is checked in `frames.rs` and `watch.rs`.
+//! views follow it is checked in `frames.rs` and `watch/`.
 
 mod sheet;
 
