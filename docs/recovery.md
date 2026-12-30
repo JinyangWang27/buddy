@@ -11,7 +11,6 @@ What to do when something is wrong, and how to update or remove Buddy. Buddy has
 | `buddy watch \| cat` | One line per unopened bottle, without the live view |
 | `buddy connect claude`, `buddy connect codex`, `buddy connect copilot` | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
 | `buddy sync status` | Whether sync is set up, when it last worked and why it failed |
-| `buddy strip status` | Whether strips are on, but not why one did not open |
 | `buddy desktop status` | Whether the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) may show, but not whether its app is open |
 | `buddy skills` | Which recipes this repository has, and which of them were learned here |
 
@@ -50,7 +49,7 @@ Go through this in order:
 
 **The Buddy waves although nothing waits.** After an interrupted turn, Claude Code and Copilot CLI tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex) and [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli).
 
-**A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux. In a terminal that Buddy cannot jump in, the desktop pet brings [only its app](agent-integration.md#other-terminals-on-a-mac) to the front, and only on a Mac. After an update of Buddy, that works from the next event of the session on.
+**A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux. In Terminal, it is [a permission of macOS](agent-integration.md#terminal-and-iterm2). In a terminal that Buddy cannot jump in, the desktop pet brings [only its app](agent-integration.md#other-terminals-on-a-mac) to the front, and only on a Mac. After an update of Buddy, that works from the next event of the session on.
 
 ## A log cannot be read
 
@@ -182,7 +181,6 @@ A command that finds another one at work waits for up to five seconds. Then it c
 | --- | --- |
 | ``another `buddy hatch`, `buddy rename` or `buddy species` is running`` | One of them, in another terminal |
 | ``another `buddy sync` is running`` | A sync, which may have started by itself |
-| ``another `buddy strip` or a hook that opens a strip is running`` | One of them |
 | ``events are being added to this device's log all the time`` | Agents, so often that `buddy sync restore` never got its turn |
 | `` `buddy sync restore` is replacing this device's log `` | That command |
 
@@ -202,22 +200,6 @@ A hook can also say `panes.lock is busy`. You only see that if you run one by ha
 - **2, no answer.** Run the command of the definition yourself. The [skill says what it does not understand](skills.md#what-it-reads).
 
 If Buddy was killed with SIGKILL, the program it had started goes on until it ends by itself.
-
-## The strip
-
-The strip is [deprecated](agent-integration.md#the-strip), but still works.
-
-**It does not open.** The reason is never shown, so check these:
-
-- `buddy strip status` says that it is on.
-- The session runs directly in Rex or cmux, not in tmux.
-- Its [hooks work](#no-bottles-appear). The strip opens with the next event, for example a prompt.
-- You did not close it in this window before. After that, it stays away until you run `buddy strip on` again.
-- For Codex, only [one session runs in the folder](agent-integration.md#the-pane-of-a-codex-session).
-
-**It does not go away.** `buddy strip off` closes all of them within seconds. You can also press `q` in it. If an agent was killed, its strip stays until the pane of the agent closes, or for 12 hours.
-
-More is in the [limits of the strip](agent-integration.md#known-limits-of-the-strip).
 
 ## The pet inside Claude Code is only a line of text
 
@@ -266,7 +248,7 @@ claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-Then restart open sessions and `buddy watch`. For strips, run `buddy strip off`, wait until they are gone, and run `buddy strip on`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
+Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the-strip) that a version up to 0.5.0 opened closes after its sessions, or with `q`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
 
 **[The desktop pet](../desktop/README.md#install)** needs an update of its own: `npx buddy-pet@latest`, whichever way it was installed, or [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
 
@@ -301,7 +283,7 @@ A Buddy hatches once. It can [become another species](domain-model.md#another-sp
 
 **To be rid of it everywhere**, run `buddy sync off` on every device, delete the repository, and then delete the data directory on every device.
 
-Close `buddy watch`, strips and agent sessions first, because every event writes the directory again.
+Close `buddy watch` and agent sessions first, because every event writes the directory again.
 
 ## Remove everything
 
@@ -315,10 +297,9 @@ Close `buddy watch`, strips and agent sessions first, because every event writes
 
    If you put `buddy line` or `buddy usage` into the status line of Claude Code, take it out of `statusLine` in its `settings.json` yourself. Without the program, `buddy usage --tee | ` leaves the command behind it without input.
 
-2. Close the strips and stop syncing:
+2. Stop syncing:
 
    ```sh
-   buddy strip off
    buddy sync off
    ```
 

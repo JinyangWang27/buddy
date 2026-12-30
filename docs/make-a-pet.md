@@ -32,7 +32,7 @@ THE SHEET
 HOW TO DRAW IT
 - Write one Python script with Pillow that draws all frames with the same functions. All colors and sizes, also of the things it holds, are constants at the top, and a frame is a pose: a few numbers such as the angle of an arm. Do not use an image generator, because it changes the pet from frame to frame.
 - Draw each cell at least 4 times as large and scale it down, for smooth edges.
-- The pet is shown small: about 100 pixels high on the desktop, and only 24 by 26 pixels in some terminals. So use a big head, few and simple shapes, strong colors and a dark outline. Tell the rows apart by the pose and by what it holds, not only by the face.
+- The pet is shown small: 64 to 128 pixels high on the desktop, and only 24 by 26 pixels in some terminals. So use a big head, few and simple shapes, strong colors and a dark outline. Tell the rows apart by the pose and by what it holds, not only by the face.
 - It stands on any background, light or dark. No background, no text, and no "z"s for sleep, because Buddy adds those.
 - Keep the body at the same size and on the same ground line in all rows, except while it hops. Fill the height of the cell, but leave at least 4 pixels free at every edge, also around raised arms and things it holds.
 - Buddy cuts the same empty margin off all frames that it draws. One thing that sticks out far makes the pet smaller everywhere, so keep arms and things close to the body.
@@ -41,7 +41,7 @@ HOW TO DRAW IT
 CHECK IT BEFORE YOU SAY THAT IT IS DONE
 1. Let a script check the size, the transparent background, 6 filled cells in rows 0, 6, 7 and 8, empty cells elsewhere, and the free edges.
 2. Make a picture with the frames of each row side by side, on a light and on a dark background, and look at it yourself. Look for parts that are cut off, float or lie in front of the wrong thing, and for anything that jumps where it should not.
-3. Shrink the frames to 100 and to 26 pixels high and look again. Can you still tell what it is, which row it is, and that it moves?
+3. Shrink the frames to 64 and to 26 pixels high and look again. Can you still tell what it is, which row it is, and that it moves?
 4. Fix what you find and look again, until you find nothing more. If you cannot look at pictures, tell me so.
 
 ADD IT

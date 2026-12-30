@@ -88,6 +88,7 @@ PLAN = {"summary": "Do it", "actions": ["interactive", "exit_only"], "recommende
 # For each session the agent, the tool that the model calls, and what the agent then shows.
 SESSIONS = {
     "claude": (claude, "Bash", BASH, "Do you want to"),
+    "claude-name": (claude, "Bash", BASH, "Do you want to"),
     "codex": (codex, "exec_command", ESCALATED, "Would you like to"),
     "copilot": (copilot, "bash", BASH, "Do you want to"),
     "copilot-question": (copilot, "ask_user", {"message": "Which color?", "requestedSchema": COLOR}, "enter accept"),
@@ -177,6 +178,7 @@ def main():
         command = lambda event: f"cat > {raw}/$(date +%s%N)-{event}"
         agent, tool, arguments, question = SESSIONS[name]
         env, options = agent(root, f"http://127.0.0.1:{server.server_port}", command)
+        options += ["--name", "login"] * (name == "claude-name")
         options += ["--plan"] * (name == "copilot-plan")
         path = f"{Path(shutil.which('node') or '/usr/bin/node').parent}:/usr/local/bin:/usr/bin:/bin"
         env = {"HOME": root, "PATH": path, "LANG": "C.UTF-8", "TERM": "xterm-256color", **env}

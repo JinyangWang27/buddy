@@ -25,7 +25,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-latest is not the latest macOS. The runner for Xcode 27 has macOS 27.
+        os: [ubuntu-latest, macos-latest, xcode-27, windows-latest]
     steps:
       # git itself, so that the workflow needs no action of others for it. The first fetch
       # is that of a clone, which takes the object format of the repository, whichever it has.
@@ -45,6 +46,6 @@ jobs:
         run: cargo test --all-features --locked --no-fail-fast
       # It opens a window of Terminal, so it is no part of the tests above.
       - name: Bring a terminal to the front
-        if: matrix.os == 'macos-latest'
+        if: runner.os == 'macOS'
         timeout-minutes: 3
         run: bash tests/front_app.sh target/debug/buddy

@@ -27,9 +27,19 @@ tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 
+# The key for the next session. Not Tauri's plugin: its older version of this does not say if another app on a Mac has
+# the key.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+global-hotkey = "0.11"
+
 [target.'cfg(target_os = "macos")'.dependencies]
-# Only whether a button of the mouse is held. Tauri has it already.
+# Tauri has them all already. Of this one, only whether a button of the mouse is held.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
+# The rest is for notifications.
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [target.'cfg(windows)'.dependencies]
 # What Tauri does not offer: whether a button of the mouse is held, one call that moves and sizes a window, which

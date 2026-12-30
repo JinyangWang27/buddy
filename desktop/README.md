@@ -140,13 +140,15 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 
 | Action | What happens |
 | --- | --- |
-| A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. No sound and no notification. |
+| A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. |
+| It has waited for five minutes | [One notification](#reminders), if nobody has opened its bottle |
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
+| The level reaches 5 or 10 | It says that a larger [size](#the-size) is unlocked. One that grows with its level takes it at once. |
 | Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), the size, [show on this device](#on-and-off), open at login, the settings, restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), the settings, restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch, and the XP of a click shows without rising. The pet still waves.
 
@@ -156,11 +158,38 @@ Near an edge of the screen, the bubble and the line of text go to the side where
 
 If `buddy frames` ends, or sends something the app cannot read, the pet turns gray, says why when you point at it, and the app starts it again after a second, then after twice as long each time, up to a minute. A pet that holds still is not a fault: the stream writes only what changes.
 
+## Reminders
+
+If a session of this device has waited for five minutes and nobody has opened its bottle, the pet shows one notification of the system, with the text of the bottle. A click on it goes to that session, as from [the menu](#go-to-a-session). `Remind me` in the menu changes the time to 2 or 15 minutes, or to never. [Decision 032](../docs/decisions/032-reminding-of-a-session-that-waits.md) says why it is so.
+
+- **Once for each wait.** A session that goes on and asks again is a new one. A session that has finished is never told.
+- **Only sessions of this device**, so that several devices that [sync](../docs/sync.md) do not all tell the same one. A session on a device without the pet is not told.
+- **Not what has waited that long already** when you start the pet or choose another time.
+- **While the pet is hidden or off, it is quiet.** Once it is back, it tells what still waits.
+- **It can be wrong after an approval.** A session counts as waiting [until its tool has finished](../docs/agent-integration.md#known-limits-of-codex). So a build that you approved and that takes more than five minutes brings one too.
+- **macOS asks once** whether Buddy may show notifications, when the pet first starts. If you said no, allow them in System Settings, under Notifications. There you can also turn off the sound. After `cargo run`, there are none.
+- On Linux, a service for notifications has to run, such as mako or dunst. **On Windows, there are none yet**, and the menu has no `Remind me`.
+- **It is not taken back** when the session goes on meanwhile. A click on it then says so. It names the project, the device and [the name of the session](../docs/agent-integration.md#name-your-sessions), also on a locked screen if your system shows notifications there.
+- With a `buddy` that is older than this, there are none.
+
 ## Go to a session
 
 A click on the pet opens the most urgent session. `Go to session` in the menu lists up to five: those that wait, with the longest wait first, and then those that have finished. A click there opens that one and jumps to it, with `buddy open --id`. If it has gone on meanwhile, the pet says so and opens no other. While the pet is hidden, a window says it.
 
 While the menu is open at the pointer, the list stays as it is. The one at the icon can change below the first session that differs, while you look at it. With a `buddy` whose stream has no `sessions`, the item is gray, as it is when there is no such session.
+
+## A key for the next session
+
+`Next session with ⌃⇧⌘B` in the menu turns on a key that does from any app what a click on the pet does. So it goes to the next session that waits, and pressed again within a minute, to the one after that. Two presses within less than half a second are one, like a double click. Once no bottle of a session that waits is left, it opens those of finished sessions too, as a click does.
+
+**It is off until you turn it on**, because a key that the pet takes is gone from every other app. It needs no permission.
+
+- **On a Mac**, it is Control, Shift, Command and B. On Windows, it is `Ctrl+Alt+Shift+B`, and the menu says that.
+- **To use another key**, set `shortcut` in the [settings](#settings), such as `"Ctrl+Alt+J"`, and choose `Restart`. It takes Ctrl, Alt, Shift, and Cmd or Win, and then a letter, a digit, F1 to F20, Space, an arrow (`Up`, `Down`, `Left`, `Right`), `Home`, `End`, `PageUp` or `PageDown`. A letter or a digit needs Ctrl or Cmd with it, and only F1 to F20 may stand alone, so that you can go on typing. On a Mac, a letter means its place on a US keyboard. On Windows, Ctrl and Alt together write characters on some keyboards, such as `@` with Q on a German one, so leave those out.
+- **If it does not work**, for example because another app keeps the key to itself, the menu and a line beside the pet say so and why. The pet tries again after each `Restart`, and when you turn it off and on. On a Mac, not every app does that: with one that shares the key, the pet gets it and says nothing. A key that macOS itself uses may be given to the pet and still not arrive. Then nothing happens when you press it.
+- **It also works while the pet is hidden** or turned off with `buddy desktop off`, for as long as the app is open. A window then says if nobody waits, or if the jump failed.
+
+[On Linux](#on-linux), your desktop binds the key.
 
 ## Open all finished bottles
 
@@ -170,13 +199,24 @@ With more than one, the item says how many, as in `Open all 8 finished`. It is g
 
 ## Change the pet
 
-The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in the strip and `buddy watch`. `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
+The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in `buddy watch`. `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
 
 - To go back to no choice at all, run `buddy look --reset` in a terminal.
 - With several pets of your own and none chosen, the menu says why it draws the species instead.
 - What there is to choose and which one has the mark is asked anew once a minute, and also when the cursor comes onto the pet or, except on Linux, onto the icon of the menu.
 - With a `buddy` whose `buddy status --json` has no `looks`, the item is gray.
 - **The icon of the menu shows the same pet**, and changes with it. It holds still whatever the pet does, and stays while the pet is hidden. Until `buddy frames` has said how the pet looks, it is the sprout of the app. With a `buddy` whose stream has no `still`, it does not follow the pet. The app itself keeps the sprout in the Finder and in launchers.
+
+## The size
+
+**A new pet is small and grows with its [level](../docs/progression.md#level).** The medium size is unlocked at level 5 and the large one at level 10. When that happens while the pet runs, it says so and takes the new size. `Size` in the menu shows them, a locked one in gray with its level.
+
+- **To keep the size it has**, turn off `Grow with the level` there. Choosing another size does that too. The next level then still unlocks one, but the pet stays as it is.
+- **If you cannot see a small pet well**, unlock every size at once: choose `Edit settings…`, change the line `"all_sizes": false` to `"all_sizes": true`, save the file and choose `Restart`. Then choose the size in the menu.
+- **If you had the pet before there were locked sizes**, it keeps the size it had, and the smaller ones. The larger ones come with their level. It does not grow by itself unless you choose `Grow with the level`.
+- **What was unlocked stays**, also if the level falls. It holds for this device. On another one, a new pet starts small and gets its size once [sync](../docs/sync.md) has brought the logs.
+
+[Decision 033](../docs/decisions/033-sizes-by-level.md) says why it is so.
 
 ## On and off
 
@@ -203,6 +243,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 - **On an empty workspace, a drag reaches only about 200 points to the side at a time.** With no window there, Hyprland ends it at the edge of the pet's own surface. The pet stays where it got to, so drag it again.
 - **The pet shows above a window in full screen.** Hyprland cannot pass such a window straight to the screen while the pet is on that monitor, which matters for games. `Hide` in the menu helps.
 - **`Open at login`** writes `~/.config/autostart/Buddy.desktop`. Hyprland alone does not read that folder. If your session does not either, start the app with `--at-login` from Hyprland's configuration, for example with `exec-once = ~/.local/bin/buddy-desktop --at-login`.
+- **The [key for the next session](#a-key-for-the-next-session)** is not in the menu, since Wayland gives no app the keys of others. Bind one in Hyprland's configuration instead, for example with `bind = SUPER CTRL, B, exec, ~/.local/bin/buddy-desktop --next`. It asks the pet that is open. If none is, it starts one, and the next press goes to a session.
 - **The jump** works for tmux as on macOS, and for [Ghostty 1.4 or later in Hyprland](../docs/agent-integration.md#ghostty-on-hyprland). Rex and cmux were only tried on macOS. In any other terminal, the pet shows the text of the bottle.
 
 ## Settings
@@ -213,8 +254,13 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 | --- | --- |
 | `buddy` | The path of `buddy`, if it is not on the `PATH`, in `~/.cargo/bin`, `~/.local/bin`, or where Homebrew puts it: `/opt/homebrew/bin`, `/usr/local/bin` or `/home/linuxbrew/.linuxbrew/bin` |
 | `buddy_home` | The data directory, passed on as `BUDDY_HOME`. Set it if your shell sets `BUDDY_HOME`: an app from the Finder does not see it, and would read another data directory than your hooks write to. `Read BUDDY_HOME from your shell` in the menu fills it in: it starts your shell once, as a terminal does, with `.zshrc` or `.bashrc`. |
+| `all_sizes` | `true` unlocks [every size](#the-size) at any level. For whoever cannot see a small pet well. |
+| `unlocked`, `grows` | Kept by the pet: [what the level has unlocked](#the-size), and whether it grows by itself. A `size` that is not among them does not count. |
 | `rex_client` | Passed on as `REX_CLIENT`, for several connected Rex apps |
+| `shortcut` | The [key for the next session](#a-key-for-the-next-session), if not the default one |
+| `shortcut_on` | Whether that key is on, as in the menu |
 | `size` | `small`, `medium` or `large`: 64, 96 or 128 points high |
+| `remind_after` | The minutes until a [reminder](#reminders), 5 if it is left out. Any whole number from 0 on works, and `0` means never. |
 
 ## The jump from the desktop
 
@@ -223,7 +269,9 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 - **Rex** needs Remote Control in its settings. Without it, the pet says so after a click.
 - **cmux** refuses programs from outside its terminals unless you turn on its Automation mode, in Settings > Automation in cmux. That allows every program of your macOS user to control cmux, so it is your choice. Buddy never changes it. Without it, the pet shows the text of the bottle and brings cmux to the front as it is.
 - **tmux** switches its client, but the terminal around it is not known and is not brought to the front. The pet adds `/opt/homebrew/bin` and `/usr/local/bin` to the `PATH` of its processes, so a tmux from Homebrew is found.
-- **Any other terminal on a Mac**, such as Terminal or iTerm2, comes to the front as it is. Buddy cannot pick the tab there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
+- **Terminal** needs [your permission](../docs/agent-integration.md#terminal-and-iterm2). At the first click, macOS asks whether Buddy may control Terminal. The question stays, but the click waits for five seconds at most. So click again after you have allowed it. Without the permission, Terminal comes to the front as it is, and the pet says so.
+- **iTerm2** needs version 3.5 or later and no permission.
+- **Any other terminal on a Mac**, such as Wave or the one of VS Code, comes to the front as it is. Buddy cannot pick the tab there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
 
 ## On Windows
 
@@ -231,6 +279,7 @@ The pet is the same, and what is said above holds, with these differences:
 
 - **Its menu is in the notification area** of the taskbar, maybe behind the arrow there, and a right click on the pet opens it too. The pet has no button in the taskbar.
 - `buddy` is looked for on the `PATH` and in `%USERPROFILE%\.cargo\bin` and `%USERPROFILE%\.local\bin`. The settings are in `%APPDATA%\com.github.jinyangwang27.buddy.desktop\`.
+- **There are no [reminders](#reminders)** yet.
 - **`Read BUDDY_HOME from your shell` is not in the menu**, since an app gets the same variables of the user as a terminal. Set `buddy_home` in the settings if only a profile of PowerShell or Git Bash sets `BUDDY_HOME`.
 - **A click jumps to the tab of the session** in [Windows Terminal](../docs/agent-integration.md#windows-terminal), or to its console window. If Buddy cannot tell the tab, its window comes to the front and the bubble says so. A session in another terminal, such as that of VS Code, has no pane.
 - **A session inside WSL does not show.** Its hooks write to the data directory inside WSL, and the pet reads that of Windows.
@@ -246,7 +295,7 @@ Each run of [the workflow](../.github/workflows/desktop.yml) that touched the pe
 
 ### To try on Windows
 
-Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. A second test opens Windows Terminal with several tabs and windows, and a console window, jumps to each and types there. A script stands for the agent. What they cannot tell:
+Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, the key for the next session, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. A second test opens Windows Terminal with several tabs and windows, and a console window, jumps to each and types there. A script stands for the agent. What they cannot tell:
 
 1. How it looks while it moves: whether it flickers or jumps while a bubble opens or the cursor comes and goes.
 2. A real mouse or touchpad: click, drag, and a click right after the cursor came in fast.
@@ -274,8 +323,22 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 12. The XP that rises after a click on the pet and after `Open all finished`: whether it moves smoothly, and in the picture of your own pet too. `Open all finished`, `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
-14. A session in Wave, iTerm2 or Terminal, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows.
-15. How much the pet takes with every session idle, and while it moves.
+14. A session in Wave, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows. The same in iTerm2 and Terminal with several tabs, where the tab of the session has to come, and in Terminal once without the permission.
+15. The [key for the next session](#a-key-for-the-next-session): turned on in the menu, then pressed in Chrome and in a terminal, twice with two sessions that wait. No letter arrives in the app in front. Once more while the pet is hidden, where the keyboard has to be in the terminal afterwards. Then with a key as `shortcut` that another app has.
+16. How much the pet takes with every session idle, and while it moves.
+17. A [reminder](#reminders), with the app built as above and not with `cargo run`. That it comes once and that a click opens the right bottle [was seen](../docs/tried-live.md#the-pet-on-the-desktop). Still to try: whether that click ends on the right tab of Rex, and in other terminals. A click with the pet hidden and with it off, which must neither show it nor ask to turn it on. A notification right after a click on the pet, so that Buddy is the active app, and with another app in full screen. After `Quit Buddy`, a click on one that is still there, which starts the app and goes to the session. After "Don't Allow", choosing a time makes the pet say so.
+
+### A level to try things with
+
+[`desktop/tests/level.sh`](tests/level.sh) writes a made-up log, so that you can see a low level, and one that rises, without touching your own Buddy. Quit the pet first, because only one runs at a time. From the folder of the repository:
+
+```sh
+(cd desktop && cargo build -p buddy-desktop)
+sh desktop/tests/level.sh /tmp/buddy-level 4
+BUDDY_HOME=/tmp/buddy-level BUDDY_DESKTOP_HOME=/tmp/buddy-level/desktop desktop/target/debug/buddy-desktop
+```
+
+It is a new pet there, with settings of its own. `sh desktop/tests/level.sh /tmp/buddy-level 5` in another terminal makes it grow. `rm -r /tmp/buddy-level` removes it all.
 
 ## To try on Linux
 
@@ -286,6 +349,7 @@ In Hyprland on a real computer. So far, the pet [showed there](../docs/tried-liv
 3. How much the pet takes: `buddy-desktop`, its two processes of WebKit and Hyprland in `top`, with the pet at rest.
 4. Whether your bar shows the icon, and whether its menu works there.
 5. Suspend and resume, and closing the lid with a second monitor.
+6. A [reminder](#reminders) with your notification service: whether it shows, and a click on it.
 
 Results go into [Tried live](../docs/tried-live.md).
 
@@ -307,7 +371,13 @@ On Windows, `BUDDY_BIN` ends in `.exe`, and two more tests try the pet and the j
 cargo test -p buddy-desktop --test windows --locked
 ```
 
+On Linux, two scripts start the pet in Sway without a screen, as the workflow does: `tests/sway.sh` and `tests/grow.sh`, both with the paths of the pet and of `buddy`.
+
 What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.
+
+### Add a reward for a level
+
+Add one variant to `Reward` in `core/src/unlock.rs`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
 
 ### Add a motion
 

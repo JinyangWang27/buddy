@@ -2,6 +2,8 @@
 
 export interface Bottle {
   urgent: boolean;
+  id: string | null;
+  here: boolean;
   at: number;
   lines: string[];
 }
@@ -49,6 +51,8 @@ export interface View {
   image: Image | null;
   name: string | null;
   level: Level | null;
+  /** What this level unlocked, if it rose to it. */
+  news: string | null;
   state: State | null;
   line: string | null;
   sides: Sides;

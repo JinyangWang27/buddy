@@ -23,8 +23,10 @@ use buddy_desktop_core::status::{self, Status};
 use buddy_desktop_core::stream::{Backoff, Change, Fault, LONGEST_LINE, Read, read_line};
 use tauri::{AppHandle, Manager};
 
-use crate::app::{Shared, end_hiding, follow_switch, on_main, publish, settings_error};
-use crate::tray;
+use crate::app::{
+    Shared, end_hiding, follow_switch, go_to_awaited, on_main, publish, remind, settings_error,
+};
+use crate::{shortcut, tray};
 
 /// How long `buddy status --json` may take.
 const STATUS_PATIENCE: Duration = Duration::from_secs(10);
@@ -66,7 +68,7 @@ fn supervise(app: &AppHandle, shared: &Shared) {
 
 /// One run of `buddy frames`, from its start to its end. Whether it became live.
 fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
-    let loaded = Settings::load(&shared.settings_file);
+    let loaded = Settings::read(&shared.settings_file);
     let settings = {
         let mut inner = shared.lock();
         match loaded {
@@ -79,7 +81,10 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         }
         inner.settings.clone()
     };
-    on_main(app, tray::show_size);
+    on_main(app, |app| {
+        tray::show_sizes(app);
+        shortcut::follow(app);
+    });
     let home = env::home_dir();
     let path = env::var_os("PATH");
     let found = find_buddy(settings.buddy.as_deref(), path.as_deref(), home.as_deref());
@@ -101,9 +106,11 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             show_status(app, next_question(shared), Asked::NoAnswer);
             let fault = Fault::Unstartable(missing.to_string());
             fail(app, shared, generation, fault);
+            go_to_awaited(app);
             return false;
         }
     };
+    go_to_awaited(app);
 
     // The menu names the Buddy and the data directory that the CLI reads with this environment.
     let number = next_question(shared);
@@ -191,6 +198,8 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             tray::draw(app, &still);
         }
         if change.view || is_filled {
+            // First, so that the page gets a new level and what it unlocked at once.
+            on_main(app, crate::app::reach_level);
             publish(app);
         }
         if is_over {
@@ -288,7 +297,8 @@ fn fail(app: &AppHandle, shared: &Shared, generation: u64, fault: Fault) {
     publish(app);
 }
 
-/// Ends a stream that takes too long to start and the time for which the pet was hidden, and keeps the menu up to date.
+/// Ends a stream that takes too long to start and the time for which the pet was hidden, reminds of sessions that wait,
+/// and keeps the menu up to date.
 fn tick(app: &AppHandle, shared: &Shared) {
     loop {
         thread::sleep(TICK);
@@ -298,6 +308,7 @@ fn tick(app: &AppHandle, shared: &Shared) {
             publish(app);
         }
         end_hiding(app);
+        remind(app);
         ask_status_after(app, ANYWAY);
     }
 }

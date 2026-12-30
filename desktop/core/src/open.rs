@@ -73,6 +73,19 @@ pub fn parse(answer: &[u8]) -> Option<Answer> {
     serde_json::from_slice(answer).ok()
 }
 
+impl Answer {
+    /// Whether the user looks at the terminal now, and either at the right place or in an app where Buddy never knows it.
+    /// After a jump that failed, the terminal may be in front too, but at another place, and the user has to hear why.
+    pub fn brought_the_terminal(&self) -> bool {
+        match self {
+            Self::Opened(shown) | Self::Waiting(shown) => {
+                shown.jump == "done" || (shown.jump == "unknown" && shown.raised)
+            }
+            Self::Nothing { .. } | Self::OpenedFinished { .. } => false,
+        }
+    }
+}
+
 /// What the bubble shows after a click.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Outcome {
@@ -82,6 +95,9 @@ pub struct Outcome {
     pub note: Option<String>,
     /// The XP that rises from the pet, if any.
     pub xp: u64,
+    /// The user looks at the terminal by now. While the pet is hidden, no window then comes in front of it with the note.
+    #[serde(skip)]
+    pub is_there: bool,
 }
 
 impl Outcome {
@@ -157,6 +173,17 @@ pub fn outcome(answer: &Answer) -> Outcome {
             "Its window did not come to the front. The tab may be closed, or its terminal runs as administrator."
                 .into(),
         ),
+        ("failed", Some("apple_terminal")) if shown.raised => Some(
+            "Terminal is in front now, but not the tab. macOS may not let Buddy choose it: allow Terminal for Buddy in System Settings > Privacy & Security > Automation, and click again. Or the tab is closed."
+                .into(),
+        ),
+        ("failed", Some("iterm2")) if shown.raised => {
+            Some("iTerm2 is in front now, but this session is not open there any more.".into())
+        }
+        ("failed", Some(terminal @ ("apple_terminal" | "iterm2"))) => {
+            let app = if terminal == "iterm2" { "iTerm2" } else { "Terminal" };
+            Some(format!("It ran in {app}, which did not come to the front. Is it still open?"))
+        }
         ("failed", _) => Some("The jump failed".into()),
         ("done", _) if shown.inferred => Some("guessed pane".into()),
         _ => None,
@@ -169,6 +196,7 @@ pub fn outcome(answer: &Answer) -> Outcome {
             .collect(),
         note,
         xp: shown.xp,
+        is_there: false,
     }
 }
 
@@ -215,10 +243,11 @@ impl Opener {
         let answer = self.take(&process::run(command, PATIENCE)?)?;
         Ok(match answer {
             // It may also wait for something else now, which is another event.
-            Answer::Nothing { .. } => {
-                Outcome::note("That session has gone on. Open the menu again")
-            }
-            answer => outcome(&answer),
+            Answer::Nothing { .. } => Outcome::note("That session has gone on"),
+            answer => Outcome {
+                is_there: answer.brought_the_terminal(),
+                ..outcome(&answer)
+            },
         })
     }
 
@@ -344,6 +373,25 @@ mod tests {
                 .unwrap()
                 .contains("cannot tell the tab")
         );
+        // The app came to the front without the tab.
+        let only_the_app = |terminal| {
+            let answer = format!(
+                r#"{{"v":1,"type":"waiting","lines":[],"jump":"failed","terminal":"{terminal}","raised":true}}"#
+            );
+            outcome(&parse(answer.as_bytes()).unwrap()).note.unwrap()
+        };
+        assert!(only_the_app("apple_terminal").contains("Privacy & Security > Automation"));
+        assert!(only_the_app("iterm2").starts_with("iTerm2 is in front now, but"));
+        assert!(
+            note("failed", Some("apple_terminal"))
+                .unwrap()
+                .starts_with("It ran in Terminal,")
+        );
+        assert!(
+            note("failed", Some("iterm2"))
+                .unwrap()
+                .starts_with("It ran in iTerm2,")
+        );
         assert_eq!(
             note("elsewhere", None).as_deref(),
             Some("On another device")
@@ -367,6 +415,19 @@ mod tests {
             calm.note.as_deref(),
             Some("Nobody waits for you · 3 working")
         );
+    }
+
+    #[test]
+    fn the_terminal_came_after_a_jump_or_when_only_its_app_is_in_front() {
+        assert!(answer("done", Some("tmux")).brought_the_terminal());
+        assert!(!answer("failed", Some("rex")).brought_the_terminal());
+        assert!(!answer("elsewhere", None).brought_the_terminal());
+        assert!(!Answer::Nothing { working: 1 }.brought_the_terminal());
+        let app =
+            r#"{"v":1,"type":"waiting","lines":[],"jump":"unknown","raised":true,"app":"Wave"}"#;
+        assert!(parse(app.as_bytes()).unwrap().brought_the_terminal());
+        let refused = r#"{"v":1,"type":"waiting","lines":[],"jump":"failed","raised":true,"terminal":"cmux"}"#;
+        assert!(!parse(refused.as_bytes()).unwrap().brought_the_terminal());
     }
 
     #[test]
@@ -475,14 +536,12 @@ esac
         std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut opener = Opener::default();
         let outcome = opener.open_this("here", &buddy, &[]).unwrap();
+        assert!(outcome.is_there);
         assert_eq!((outcome.lines, outcome.note), (vec!["web".into()], None));
         // A click on the pet then moves on from there.
         let args = opener.args(Instant::now(), true);
         assert_eq!(args, ["open", "--raise", "--after=here"]);
         let outcome = opener.open_this("gone", &buddy, &[]).unwrap();
-        assert_eq!(
-            outcome.note.as_deref(),
-            Some("That session has gone on. Open the menu again")
-        );
+        assert_eq!(outcome.note.as_deref(), Some("That session has gone on"));
     }
 }

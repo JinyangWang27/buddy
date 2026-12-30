@@ -85,6 +85,23 @@ impl Kind {
 pub struct OwnDevice {
     pub id: String,
     pub name: String,
+    /// Of its sessions, those that the user gave a name.
+    pub sessions: Vec<SessionName>,
+}
+
+/// What the user calls a session of this device. It is never part of an event, because it may say what the user works
+/// on, and events leave the device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SessionName {
+    pub host: String,
+    pub session: String,
+    pub name: String,
+}
+
+impl SessionName {
+    pub fn is_of(&self, event: &Event) -> bool {
+        self.host == event.host && self.session == event.session
+    }
 }
 
 impl Event {
@@ -139,7 +156,16 @@ impl Event {
         })
     }
 
-    /// The bottle's text from complete to shortest, so narrow panes can pick one that fits.
+    /// What the user calls its session, if that is one of this device.
+    fn session_name(&self, own: Option<&OwnDevice>) -> Option<String> {
+        let own = own.filter(|own| own.id == self.device)?;
+        let known = own.sessions.iter().find(|known| known.is_of(self))?;
+        Some(clean(&known.name))
+    }
+
+    /// The bottle's text from complete to shortest, so narrow panes can pick one that fits. Of a
+    /// session with a name, the name stays the longest, since it tells two in one folder apart. Only if it is too long
+    /// by itself, the project stands alone.
     pub fn lines(&self, now: u64, own: Option<&OwnDevice>) -> Vec<String> {
         let (host, project) = (clean(&self.host), clean(&self.project));
         let device = self.device_name(own);
@@ -149,12 +175,22 @@ impl Event {
             "finished"
         };
         let ago = ago(self.age(now));
-        vec![
-            format!("{host} · {project} · {device} — {news} · {ago}"),
-            format!("{project} · {device} — {news} · {ago}"),
-            format!("{project} — {news} · {ago}"),
-            format!("{project} — {news}"),
-        ]
+        let name = self.session_name(own);
+        let place = match &name {
+            Some(name) => format!("{project} · {name}"),
+            None => project.clone(),
+        };
+        let mut lines = vec![
+            format!("{host} · {place} · {device} — {news} · {ago}"),
+            format!("{place} · {device} — {news} · {ago}"),
+            format!("{place} — {news} · {ago}"),
+            format!("{place} — {news}"),
+        ];
+        if let Some(name) = name {
+            lines.push(format!("{name} — {news}"));
+            lines.push(format!("{project} — {news}"));
+        }
+        lines
     }
 }
 
@@ -392,15 +428,6 @@ impl State {
             && self.working(now) == 0
     }
 
-    /// Whether a session has not reported its end, unless it was silent for so long that it may have
-    /// ended without doing so.
-    pub fn is_live(&self, device: &str, host: &str, session: &str, now: u64) -> bool {
-        let key = (device.into(), host.into(), session.into());
-        self.sessions
-            .get(&key)
-            .is_some_and(|s| s.last.kind != Kind::Ended && s.last.age(now) < EXPIRY)
-    }
-
     /// Sessions that have finished and whose bottle is unopened.
     pub fn finished(&self, now: u64) -> usize {
         self.finished_bottles(now).len()
@@ -455,23 +482,6 @@ mod tests {
             logs.entry(event.device.clone()).or_default().push(event);
         }
         State::fold(&logs)
-    }
-
-    #[test]
-    fn a_session_is_live_until_it_ends_or_was_silent_for_long() {
-        for (kind, live) in [
-            (Kind::Working, true),
-            (Kind::NeedsYou, true),
-            (Kind::Finished, true),
-            (Kind::Ended, false),
-        ] {
-            let state = fold(vec![event("a", "s", "1", NOW, kind.clone())]);
-            let at = |now| state.is_live("a", "claude", "s", now);
-            assert_eq!(at(NOW + EXPIRY - 1), live, "{kind:?}");
-            assert!(!at(NOW + EXPIRY));
-            assert!(!state.is_live("b", "claude", "s", NOW));
-            assert!(!state.is_live("a", "codex", "s", NOW));
-        }
     }
 
     #[test]
@@ -767,6 +777,7 @@ mod tests {
             let own = OwnDevice {
                 id: "a".into(),
                 name: format!("own{c}"),
+                sessions: vec![],
             };
             assert_eq!(done.device_name(Some(&own)), "own?");
         }
@@ -781,6 +792,7 @@ mod tests {
         let own = OwnDevice {
             id: "a".into(),
             name: "desk".into(),
+            sessions: vec![],
         };
         let first_line = |device: &str| {
             let done = event(device, "s", "1", NOW, Kind::Finished);
@@ -794,6 +806,57 @@ mod tests {
             first_line("b"),
             "claude · buddy · b-label — finished · just now"
         );
+    }
+
+    fn called(host: &str, session: &str, name: &str) -> SessionName {
+        SessionName {
+            host: host.into(),
+            session: session.into(),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn a_session_with_a_name_shows_it_until_only_the_project_fits() {
+        let own = OwnDevice {
+            id: "a".into(),
+            name: "desk".into(),
+            sessions: vec![called("claude", "s1", "login"), called("codex", "s2", "no")],
+        };
+        let lines = |device: &str, session: &str| {
+            let ask = event(device, session, "1", NOW, Kind::NeedsYou);
+            ask.lines(NOW, Some(&own))
+        };
+        assert_eq!(
+            lines("a", "s1"),
+            [
+                "claude · buddy · login · desk — waiting for you · just now",
+                "buddy · login · desk — waiting for you · just now",
+                "buddy · login — waiting for you · just now",
+                "buddy · login — waiting for you",
+                "login — waiting for you",
+                "buddy — waiting for you",
+            ]
+        );
+        // One without a name, one whose ID belongs to another agent here, and one of another device.
+        let plain = "claude · buddy · desk — waiting for you · just now";
+        assert_eq!(lines("a", "s3")[0], plain);
+        assert_eq!(lines("a", "s2")[0], plain);
+        assert_eq!(lines("a", "s2").len(), 4);
+        assert_eq!(lines("b", "s1")[0], plain.replace("desk", "b-label"));
+    }
+
+    #[test]
+    fn the_name_of_a_session_controls_nothing() {
+        let own = OwnDevice {
+            id: "a".into(),
+            name: "desk".into(),
+            sessions: vec![called("claude", "s", "a\x1b[2J\nb\u{202e}c")],
+        };
+        let done = event("a", "s", "1", NOW, Kind::Finished);
+        let line = &done.lines(NOW, Some(&own))[0];
+        let text = "claude · buddy · a?[2J?b?c · desk — finished · just now";
+        assert_eq!(line, text);
     }
 
     #[test]

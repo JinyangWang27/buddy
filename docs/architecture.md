@@ -1,6 +1,6 @@
 # Architecture
 
-Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `buddy frames`, `buddy open`, `buddy line`, `buddy level` and `buddy status` read them, and no service runs in between. If [sync](sync.md) is set up, hooks and views start short background runs of `buddy sync`, which exchange copies of the logs with other devices. If the [strip](agent-integration.md#the-strip) is on, hooks also start short runs that open `buddy watch` beside a session. A [mod](agent-integration.md#inside-claude-code), a plugin that draws inside Claude Code, shows what `buddy frames` sends and calls `buddy open`. [`buddy connect`](agent-integration.md#set-it-up) adds the hooks to the settings of a host, and takes no part after that.
+Buddy is one Rust package with one binary. Hooks write events, `buddy watch`, `buddy frames`, `buddy open`, `buddy line`, `buddy level` and `buddy status` read them, and no service runs in between. If [sync](sync.md) is set up, hooks and views start short background runs of `buddy sync`, which exchange copies of the logs with other devices. A [mod](agent-integration.md#inside-claude-code), a plugin that draws inside Claude Code, shows what `buddy frames` sends and calls `buddy open`. [`buddy connect`](agent-integration.md#set-it-up) adds the hooks to the settings of a host, and takes no part after that.
 
 ```mermaid
 flowchart LR
@@ -9,8 +9,6 @@ flowchart LR
     Own --> Fold[Fold]
     Own -->|copy| Sync[buddy sync]
     Hook -.->|starts| Sync
-    Hook -.->|starts| Strip[buddy strip open]
-    Strip -->|split| Terminal
     Watch -.->|starts| Sync
     Frames -.->|starts| Sync
     Open -.->|starts| Sync
@@ -49,17 +47,18 @@ flowchart LR
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
 | domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::gates` proves on its own that a run passed. `test_failures::pytest` has a reader and gates of its own. |
-| infrastructure | `store` | Data directory, device ID, log files, pane record, device name, sync setup, request and record, the switch and record of strips, the switch of the desktop pet, files of a pet and clock. |
+| infrastructure | `store` | Data directory, device ID, log files, pane record, device name, sync setup, request and record, the switch of the desktop pet, files of a pet and clock. |
 | infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
 | infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
+| infrastructure | `tab` | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |
 | infrastructure | `agent` | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
-| infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump and the strip. |
-| infrastructure | `cmux` | The same for cmux, and how high a strip should be there. |
+| infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump. |
+| infrastructure | `cmux` | The same for cmux. |
 | infrastructure | `ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
 | infrastructure | `console` | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
 | infrastructure | `program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `rex`, `cmux` and `pane`, which looks for `tmux`. |
-| infrastructure | `background` | Start a hidden command of this binary without waiting, leave the terminal, and stop on signals. Shared by `sync` and `strip`. `watch`, `open` and `frames` use its signals. |
+| infrastructure | `background` | Start a hidden command of this binary without waiting, leave the terminal, and stop on signals. `sync` uses all of it, and `watch`, `open` and `frames` only the signals. |
 | infrastructure | `stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
 | infrastructure | `config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
 | infrastructure | `json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
@@ -81,7 +80,6 @@ flowchart LR
 | application | `look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
 | application | `pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy status`, the last as text or as one JSON object. What can change about a hatched Buddy implements the trait `Change`. |
-| application | `strip` | When a [strip](agent-integration.md#the-strip) opens, when it leaves and which windows go without. The commands of `buddy strip`. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
 | application | `entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. No files and no terminal. |
@@ -96,7 +94,7 @@ flowchart LR
 | infrastructure | `kitty` | The commands of the graphics protocol of kitty, and what its answers mean. |
 | presentation | `claude-mod/` | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
 
-Introduce a trait where substitution or testing needs one. There are four, `Transport` in `transport`, `Terminal` in `strip`, `Change` in `hatch` and `Protocol` in `images`.
+Introduce a trait where substitution or testing needs one. There are three, `Transport` in `transport`, `Change` in `hatch` and `Protocol` in `images`.
 
 ## Data directory
 
@@ -115,14 +113,13 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
 | `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one, and when. Missing if nothing is chosen. | Never |
-| `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. On macOS, the bundle ID and the name of the app for a session without a known pane. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
+| `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. For Terminal and iTerm2, also the IDs of two processes and when one of them was started. On macOS, the bundle ID and the name of the app for a session without a known pane. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
 | `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
 | `recipes.lock` | Empty, held while `recipes.json` is replaced | Never |
 | `rewritten-logs.json` | Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): for each finding the ID and name of the device, the time and four counts. At most 20 of one device and 200 in all. If it [cannot be read](progression.md#what-is-stored-in-addition), it is not replaced. | Never |
-| `strip-on` | Empty, there while [strips](agent-integration.md#the-strip) are on | Never |
-| `strips.json` | For each of the 200 windows of Rex and workspaces of cmux whose strip changed last, its ID, the block or surface ID of the strip, and whether it is open, leaving or dismissed. | Never |
-| `strips.lock` | Empty, held while a strip opens or `strips.json` is replaced | Never |
+| `session-names.json` | The [names of the sessions](integration-reference.md#the-name-of-a-session) that have one, of the 200 with the latest prompts: the agent, the ID of the session, and the name. Missing if no session ever had one. | Never |
+| `session-names.lock` | Empty, held while a hook replaces `session-names.json` | Never |
 | `sync.json` | The transport and its address, which can hold a token. | Never |
 | `sync/git/` | A bare repository for the [git transport](sync.md#the-git-transport). It can be fetched again. | Only this device's branch, and [a default branch](sync.md#the-default-branch) without any log if the repository is empty |
 | `sync.lock` | Empty, held during a sync | Never |
@@ -141,18 +138,18 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 - `pets/` is yours, so Buddy leaves the permissions of what is there alone. What `buddy pet add` writes is for you only.
 - On Windows, Buddy sets nothing. `%LOCALAPPDATA%` belongs to one user already. A folder elsewhere that `BUDDY_HOME` names has the access rules of the folder above it.
 
-Hooks, views, the mod, strips and the sync all run `buddy` as the same user, so nothing else has to read these files.
+Hooks, views, the mod and the sync all run `buddy` as the same user, so nothing else has to read these files.
 
 An append is a single write to a file opened in append mode, so lines from concurrent hooks stay whole. If an earlier write was cut off, the next one starts on a new line. [Decision 004](decisions/004-event-logs.md) records the merge rules.
 
-`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `strips.json`, which hooks never touch themselves. Nor do they touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
+`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json`. Hooks never touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
 
 A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it.
 
 - `panes.lock` covers reading `panes.json`, a look at what this device's log has gained since the hook wrote its event, and replacing the file if the pane is another one. That takes a few milliseconds, and some ten on a slow machine. A hook whose pane is on record already takes the lock too, because an older hook may be about to replace the file. Hooks that run at once queue up for it.
-- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. So waiting ends after 1.2 seconds for Claude Code and Copilot CLI and 3.2 for Codex, below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
-- A hook that gives up says so on stderr. The session then keeps the pane it had on record, if any, and gets no strip until its next event.
-- **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane and the strip to the hook that wrote that. It reads only what was added since its own event. If that holds anything of the session, it reads the whole log once, because a line that is there twice [counts where it came first](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). So a hook that had to wait cannot bring back an older pane. If it cannot tell, for example because the log cannot be read, it records no pane and says so on stderr.
+- **A hook waits for its turn for at most a second**, and at most 0.2 seconds before that for `log.lock`. A Codex hook takes `panes.lock` twice and [searches for a second at most](agent-integration.md#the-pane-of-a-codex-session) in between. At a prompt of Claude Code, a hook may also wait a second for `session-names.lock`, if the name of the session is not the last on record. So waiting ends after 2.2 seconds for Claude Code, 1.2 for Copilot CLI and 3.2 for Codex. On a Mac, [the look for the app](integration-reference.md#the-jump) can add one more. All that is below the timeout of five seconds in their entries. The hooks of Codex with a timeout of three seconds only remove a pane, and end after 1.2.
+- A hook that gives up says so on stderr. The session then keeps the pane it had on record, if any, until its next event.
+- **The latest event of a session decides about its pane.** Under the lock, a hook looks whether the log holds a later one, and then leaves the pane to the hook that wrote that. It reads only what was added since its own event. If that holds anything of the session, it reads the whole log once, because a line that is there twice [counts where it came first](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile). So a hook that had to wait cannot bring back an older pane. If it cannot tell, for example because the log cannot be read, it records no pane and says so on stderr.
 
 ## Windows
 
@@ -169,7 +166,6 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |
 | Jump | To [Windows Terminal](agent-integration.md#windows-terminal) and to a console window. CI tries it with the real one, and with a stand-in for the agent. |
-| Strip | None |
 | The pane of a Codex session | None. Nobody looks into other processes there. |
 | Recipes | Refused, with a clear error. Ending all that a command started needs a job object. `buddy skills` works. |
 | The mod | Never tried |
@@ -180,7 +176,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 
 `buddy watch` looks for new events every 250 ms. It reads each file from where it stopped, and from the start if the file shrank or was replaced. It folds all events again only when something changed, for the sessions, the [level](progression.md) and the [journal](domain-model.md#the-journal). It counts the journal again when a new day starts, too.
 
-A new bottle arrives with the next high water, or with a wave of its own if that is more than 4.5 seconds away. Bottles from before the view opened already lie on the sand. At most five are drawn, fewer in narrow panes, and those that [come first](domain-model.md#state) are chosen. A bottle keeps its place in the picture while the others come and go, unless there are more than fit. So the picture does not show the order. In the quiet strip only the Buddy, the lone wave and arriving bottles move.
+A new bottle arrives with the next high water, or with a wave of its own if that is more than 4.5 seconds away. Bottles from before the view opened already lie on the sand. At most five are drawn, fewer in narrow panes, and those that [come first](domain-model.md#state) are chosen. A bottle keeps its place in the picture while the others come and go, unless there are more than fit. So the picture does not show the order. In a quiet pane only the Buddy, the lone wave and arriving bottles move.
 
 ### A pet of your own
 
@@ -188,7 +184,7 @@ It is an image where the terminal can show one, and drawn in half blocks elsewhe
 
 ### Time of day
 
-The beach has the time of day of the device that shows it, also in the strip and in quiet panes.
+The beach has the time of day of the device that shows it, also in quiet panes.
 
 | From | To | The beach |
 | --- | --- | --- |
@@ -207,13 +203,13 @@ The beach has the time of day of the device that shows it, also in the strip and
 
 ### Napping
 
-When [nothing is happening](domain-model.md#napping), a species lies down with closed eyes and a small and a larger "z" rise from it. [A pet of your own](agent-integration.md#your-own-pet) holds still and gets the same "z"s. On the full beach a species breathes slowly and the larger "z" comes and goes. In quiet panes everything stands still. A strip has room for the small one only.
+When [nothing is happening](domain-model.md#napping), a species lies down with closed eyes and a small and a larger "z" rise from it. [A pet of your own](agent-integration.md#your-own-pet) holds still and gets the same "z"s. On the full beach a species breathes slowly and the larger "z" comes and goes. In quiet panes everything stands still, and a low one has room for the small one only.
 
 ### Boats
 
 Each session that works is a boat out at sea. When it finishes, the boat is gone and its bottle washes ashore. The sessions are those that `buddy frames` counts as `working`, from all devices, under the same [limit for stale work](domain-model.md#state).
 
-- At most five boats are drawn, between the Buddy and the right edge: 5 in a strip of 80 columns, 2 at 40. If more sessions work, `+3` at the right end of the sea tells how many have no boat. Below 31 columns or 7 rows there is no room for either.
+- At most five boats are drawn, between the Buddy and the right edge: 5 in a quiet pane of 80 columns, 2 at 40. If more sessions work, `+3` at the right end of the sea tells how many have no boat. Below 31 columns or 7 rows there is no room for either.
 - The place of a boat follows from the device, the host and the ID of its session. If another boat lies there already, it takes the next free one. It stays there while others come and go, until the pane becomes too small for it. So after a restart, boats whose places collided can lie in another order.
 - Bottles that float by and the Buddy are in front of the boats. The number waits while a bottle is in its place.
 - On the full beach they lie at different distances and bob by a pixel. In quiet panes they stand still, just behind the horizon, with the sail against the sky.
@@ -225,9 +221,9 @@ The sandcastle is the work of today, and the shells are the seven days before, w
 | Pane | What it shows |
 | --- | --- |
 | From 80 columns and 24 rows | The castle at the right end of the sand, and the shells in one row to the left of it. Yesterday is beside the castle, the oldest day furthest left. |
-| Below 80 columns or 24 rows, which a strip normally is | Neither. There is no free sand, and small panes stay quiet. |
+| Below 80 columns or 24 rows | Neither. There is no free sand, and small panes stay quiet. |
 
-- Only the size of the pane decides, as for the rest of the beach. A strip that you make large enough shows the journal, too.
+- Only the size of the pane decides, as for the rest of the beach.
 - Both lie below the highest wave and the bottles, and leave out the room for a pet of your own. So nothing covers them and they cover nothing.
 - Seven shells are wider than the sand between the Buddy and the castle at 80 columns. There the row goes on beyond the Buddy, with the two oldest days at the left edge. In tall panes it passes in front of its feet.
 - Each day has its own place, so a day without work is a gap.
@@ -291,7 +287,7 @@ An MCP process lives for its client connection. No always-on service is required
 - [006 — Your own pet](decisions/006-your-own-pet.md)
 - [007 — Sync transports](decisions/007-sync-transports.md)
 - [008 — Who runs sync](decisions/008-who-runs-sync.md)
-- [009 — The strip beside sessions](decisions/009-strip-beside-sessions.md)
+- [009 — The strip beside sessions, removed](decisions/009-strip-beside-sessions.md)
 - [010 — XP from the event logs](decisions/010-xp-from-the-event-logs.md)
 - [011 — Identity from the event logs](decisions/011-identity-from-the-event-logs.md)
 - [012 — Local time from the time zone files](decisions/012-local-time.md)
@@ -302,7 +298,7 @@ An MCP process lives for its client connection. No always-on service is required
 - [017 — Skills from three sources, taught one by one](decisions/017-skills-taught-one-by-one.md)
 - [018 — The owner of a log may replace its copy](decisions/018-an-owner-may-replace-the-copy.md)
 - [019 — Archives of the program for each release](decisions/019-archives-for-each-release.md), and [029 — Publishing from the release](decisions/029-publishing-from-the-release.md)
-- [020 — The pet on the desktop](decisions/020-the-pet-on-the-desktop.md)
+- [020 — The pet on the desktop](decisions/020-the-pet-on-the-desktop.md), and [033 — It grows with its level](decisions/033-sizes-by-level.md)
 - [021 — One look for all views of a device](decisions/021-one-look-per-device.md)
 - [022 — One file for each agent program](decisions/022-one-file-per-agent.md)
 - [023 — A mark in the title finds the tab of Windows Terminal](decisions/023-a-mark-in-the-title.md)
@@ -312,3 +308,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [028 — The repository for sync, made through `gh`](decisions/028-a-repository-through-gh.md)
 - [030 — Images in the live view](decisions/030-images-in-the-live-view.md)
 - [031 — Signing the desktop pet for macOS](decisions/031-signing-the-desktop-pet-for-macos.md)
+- [032 — Reminding of a session that waits](decisions/032-reminding-of-a-session-that-waits.md)

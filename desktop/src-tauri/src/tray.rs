@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use buddy_desktop_core::icon;
 use buddy_desktop_core::menu::{Action, Choice, Entry, Submenu as Wanted};
-use buddy_desktop_core::settings::Size;
 use buddy_desktop_core::shell::{self, Found};
+use buddy_desktop_core::shortcut::CAN_TAKE;
+use buddy_desktop_core::sizes;
 use buddy_desktop_core::stream::Image;
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::text;
@@ -21,7 +22,7 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::app::{self, Shared};
-use crate::{platform, supervisor};
+use crate::{platform, shortcut, supervisor};
 
 /// The one icon.
 const TRAY: &str = "buddy";
@@ -35,8 +36,9 @@ pub struct Menus {
     pub menu: Menu<Wry>,
     follows: Mutex<Follows>,
     switch: CheckMenuItem<Wry>,
-    sizes: [(Size, CheckMenuItem<Wry>); 3],
+    sizes: Mutex<Group>,
     autostart: CheckMenuItem<Wry>,
+    shortcut: CheckMenuItem<Wry>,
 }
 
 /// What follows the state.
@@ -112,29 +114,16 @@ fn lock<T>(items: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let action = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let size = app.state::<Arc<Shared>>().lock().settings.size;
     let check = |id: &str, text: &str, checked| {
         CheckMenuItem::with_id(app, id, text, true, checked, None::<&str>)
     };
-    let sizes = [
-        (
-            Size::Small,
-            check("size-small", "Small", size == Size::Small)?,
-        ),
-        (
-            Size::Medium,
-            check("size-medium", "Medium", size == Size::Medium)?,
-        ),
-        (
-            Size::Large,
-            check("size-large", "Large", size == Size::Large)?,
-        ),
-    ];
-    let size_menu =
-        Submenu::with_items(app, "Size", true, &[&sizes[0].1, &sizes[1].1, &sizes[2].1])?;
+    // `show_sizes` fills it.
+    let sizes = Group::new(app, "Size")?;
     let switch = check("switch", ON, true)?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = check("autostart", "Open at login", is_enabled)?;
+    // `shortcut::follow` gives it its text.
+    let shortcut = check("shortcut", "", false)?;
     let shell_home = action("shell-home", "Read BUDDY_HOME from your shell")?;
     let settings = action("settings", "Edit settings…")?;
     let restart = action("restart", "Restart")?;
@@ -144,9 +133,10 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         app,
         &[
             &separator()?,
-            &size_menu,
+            &sizes.menu,
             &switch,
             &autostart,
+            &shortcut,
             &separator()?,
             &shell_home,
             &settings,
@@ -155,6 +145,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &quit,
         ],
     )?;
+    if !CAN_TAKE {
+        menu.remove(&shortcut)?;
+    }
     if !shell::CAN_ASK {
         menu.remove(&shell_home)?;
     }
@@ -178,9 +171,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         menu,
         follows: Mutex::default(),
         switch,
-        sizes,
+        sizes: Mutex::new(sizes),
         autostart,
+        shortcut,
     });
+    show_sizes(app);
     Ok(())
 }
 
@@ -201,9 +196,6 @@ pub fn draw(app: &AppHandle, still: &Image) {
 fn on_menu(app: &AppHandle, event: MenuEvent) {
     let shared = app.state::<Arc<Shared>>();
     match event.id.as_ref() {
-        "size-small" => set_size(app, Size::Small),
-        "size-medium" => set_size(app, Size::Medium),
-        "size-large" => set_size(app, Size::Large),
         "switch" => {
             let switch = shared.lock().switch;
             // The click has already changed the mark. It follows once the command has worked.
@@ -223,6 +215,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
                 .autostart
                 .set_checked(launch.is_enabled().unwrap_or(false));
         }
+        "shortcut" => shortcut::toggle(app),
         "shell-home" => read_shell_home(app),
         "settings" => edit_settings(app, &shared.settings_file),
         "restart" => shared.request_restart(),
@@ -237,18 +230,17 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     }
 }
 
-fn set_size(app: &AppHandle, size: Size) {
-    app::change_settings(app, |settings| settings.size = size);
-    show_size(app);
+/// Shows the sizes by the settings, which may have been edited in the file.
+pub fn show_sizes(app: &AppHandle) {
+    let wanted = sizes::submenu(&app.state::<Arc<Shared>>().lock().settings);
+    lock(&app.state::<Menus>().sizes).follow(app, &wanted);
 }
 
-/// Marks the size in the settings, which may have been edited in the file.
-pub fn show_size(app: &AppHandle) {
-    let size = app.state::<Arc<Shared>>().lock().settings.size;
+/// Shows which key goes to the next session, and whether it is turned on.
+pub fn show_shortcut(app: &AppHandle, title: &str, is_on: bool) {
     let menus = app.state::<Menus>();
-    for (each, item) in &menus.sizes {
-        let _ = item.set_checked(*each == size);
-    }
+    let _ = menus.shortcut.set_text(title);
+    let _ = menus.shortcut.set_checked(is_on);
 }
 
 /// Runs the user's shell once, only on this click, and takes its `BUDDY_HOME` into the settings.
@@ -313,6 +305,7 @@ fn edit_settings(app: &AppHandle, file: &Path) {
 
 /// Has the menu show what follows the state as it is now.
 pub fn follow(app: &AppHandle) {
+    show_sizes(app);
     let menus = app.state::<Menus>();
     let contents = app.state::<Arc<Shared>>().lock().shown_menu.clone();
     let mut follows = lock(&menus.follows);
@@ -345,9 +338,12 @@ pub fn follow(app: &AppHandle) {
     let top = top + actions.len();
     for (at, wanted) in contents.submenus.iter().enumerate() {
         if at == groups.len() {
-            let Ok(group) = Group::new(app, &menus.menu, wanted.title, top + at) else {
+            let Ok(group) = Group::new(app, wanted.title) else {
                 return;
             };
+            if menus.menu.insert(&group.menu, top + at).is_err() {
+                return;
+            }
             groups.push(group);
         }
         groups[at].follow(app, wanted);
@@ -386,11 +382,9 @@ fn resize(
 }
 
 impl Group {
-    fn new(app: &AppHandle, menu: &Menu<Wry>, title: &str, at: usize) -> tauri::Result<Self> {
-        let group = Submenu::new(app, title, false)?;
-        menu.insert(&group, at)?;
+    fn new(app: &AppHandle, title: &str) -> tauri::Result<Self> {
         Ok(Self {
-            menu: group,
+            menu: Submenu::new(app, title, false)?,
             entries: Vec::new(),
         })
     }

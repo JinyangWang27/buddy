@@ -260,17 +260,6 @@ fn all_output(home: &Path, args: &[&str], size: (u16, u16)) -> String {
     String::from_utf8_lossy(&seen).into_owned()
 }
 
-/// Without that, a strip leaves at once, mostly before it has drawn anything.
-fn turn_strip_on(home: &Path) {
-    let on = Command::new(env!("CARGO_BIN_EXE_buddy"))
-        .args(["strip", "on"])
-        .env("BUDDY_HOME", home)
-        .env("HOME", home)
-        .output()
-        .unwrap();
-    assert!(on.status.success());
-}
-
 const SPROUT: &[u8] = b"2;131;187;120";
 
 const QUESTION: &[u8] = b"\x1b_Gi=1651860480,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
@@ -343,10 +332,8 @@ fn nobody_is_asked_who_could_not_answer_or_should_not() {
     let home = tempdir().unwrap();
     let home = home.path();
     install(home, "mine", "sheet.png", &block_sheet(200));
-    turn_strip_on(home);
     for (args, vars) in [
         (&["--blocks"][..], &[][..]),
-        (&["--strip"], &[]),
         (&[], &[("TMUX", "/tmp/tmux,1,0")]),
         (&[], &[("STY", "1.screen")]),
         // As over SSH from inside tmux.
@@ -503,24 +490,16 @@ fn the_only_pet_of_the_users_own_is_drawn_in_every_size() {
     let home = tempdir().unwrap();
     let home = home.path();
     install(home, "mine", "sheet.png", &block_sheet(200));
-    turn_strip_on(home);
-    for (args, size) in [
-        (&["--strip"][..], (80, 8)),
-        (&[], (40, 10)),
-        (&[], (79, 24)),
-        (&[], (80, 23)),
-        (&[], (80, 24)),
-        (&[], (120, 50)),
-    ] {
+    for size in [(80, 8), (40, 10), (79, 24), (80, 23), (80, 24), (120, 50)] {
         let is_quiet = size.0 < 80 || size.1 < 24;
-        let (mut child, _tty, mut master) = watch_sized(home, args, size);
+        let (mut child, _tty, mut master) = watch_sized(home, &[], size);
         let output = read_in_background(master.try_clone().unwrap());
         // Both frames of the idle row, then the first one again. The second one stays for a quarter of a second.
         // If the machine is too busy to draw it in that time, it comes again after four and a half.
         for column in [0, 1, 0] {
             let wanted = code(color(0, column, 200), is_quiet);
             let is_seen = wait_longer_for(&output, &wanted, Duration::from_secs(30));
-            assert!(is_seen, "{args:?} {size:?}: {column}");
+            assert!(is_seen, "{size:?}: {column}");
         }
         master.write_all(b"q").unwrap();
         assert!(wait(&mut child).success());
@@ -554,7 +533,7 @@ fn a_pet_of_the_users_own_takes_the_row_of_the_state() {
 }
 
 #[test]
-fn a_strip_shows_a_nap_until_something_happens() {
+fn a_low_pane_shows_a_nap_until_something_happens() {
     let home = tempdir().unwrap();
     let home = home.path();
     install(home, "mine", "sheet.png", &block_sheet(200));
@@ -581,10 +560,9 @@ fn a_strip_shows_a_nap_until_something_happens() {
 }
 
 #[test]
-fn the_size_decides_about_the_journal_and_not_the_strip() {
+fn the_size_decides_about_the_journal() {
     let home = tempdir().unwrap();
     let home = home.path();
-    turn_strip_on(home);
     // A big day in the middle of the week, whichever day it is by the time the view looks.
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let at = now.as_millis() as u64 - 4 * 24 * 60 * 60_000;
@@ -600,11 +578,9 @@ fn the_size_decides_about_the_journal_and_not_the_strip() {
     // The orange of a starfish at noon, and as a quiet pane would soften the scenery.
     let starfish = ["2;236;112;40", "2;177;94;45"];
     for (size, is_shown) in [((80, 24), true), ((80, 23), false), ((80, 8), false)] {
-        for args in [&[][..], &["--strip"]] {
-            let seen = all_output(home, args, size);
-            let is_there = starfish.iter().any(|color| seen.contains(color));
-            assert_eq!(is_there, is_shown, "{args:?} {size:?}");
-        }
+        let seen = all_output(home, &[], size);
+        let is_there = starfish.iter().any(|color| seen.contains(color));
+        assert_eq!(is_there, is_shown, "{size:?}");
     }
 }
 
@@ -706,51 +682,34 @@ fn what_was_asked_for_comes_before_the_only_pet_and_the_species_before_none_or_s
     let sunshine = "Levey is enjoying the sunshine on the beach.\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), sunshine);
     assert!(String::from_utf8(output.stderr).unwrap().starts_with(torn));
-
-    // A strip without a terminal has nobody to tell either.
-    let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
-        .args(["watch", "--strip"])
-        .env("BUDDY_HOME", broken.path())
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), sunshine);
-    assert!(output.stderr.is_empty());
 }
 
 #[test]
-fn an_open_view_and_a_strip_follow_the_look_of_the_device() {
+fn an_open_view_follows_the_look_of_the_device() {
     const PEBBLE: &[u8] = b"2;160;123;94";
     let home = tempdir().unwrap();
     let home = home.path();
     install(home, "mine", "sheet.png", &block_sheet(200));
     install(home, "other", "sheet.png", &block_sheet(100));
-    turn_strip_on(home);
     let mine = code(color(0, 0, 200), true);
-    for args in [&[][..], &["--strip"]] {
-        let look = |choice: &str| {
-            let command = Command::new(env!("CARGO_BIN_EXE_buddy"))
-                .args(["look", choice])
-                .env("BUDDY_HOME", home)
-                .output();
-            assert!(command.unwrap().status.success(), "{choice}");
-        };
-        look("--species=pebble");
-        let (mut child, _tty, mut master) =
-            spawn_watch_with(home, &home.join("no-commands"), args, false);
-        let output = read_in_background(master.try_clone().unwrap());
-        assert!(wait_for(&output, PEBBLE), "{args:?}: not the look");
-        look("--pet=mine");
-        assert!(wait_for(&output, &mine), "{args:?}: never became the pet");
-        look("--hatched");
-        assert!(
-            wait_for(&output, SPROUT),
-            "{args:?}: never became the species"
-        );
-        master.write_all(b"q").unwrap();
-        assert!(wait(&mut child).success());
-    }
+    let look = |choice: &str| {
+        let command = Command::new(env!("CARGO_BIN_EXE_buddy"))
+            .args(["look", choice])
+            .env("BUDDY_HOME", home)
+            .output();
+        assert!(command.unwrap().status.success(), "{choice}");
+    };
+    look("--species=pebble");
+    let (mut child, _tty, mut master) =
+        spawn_watch_with(home, &home.join("no-commands"), &[], false);
+    let output = read_in_background(master.try_clone().unwrap());
+    assert!(wait_for(&output, PEBBLE), "not the look");
+    look("--pet=mine");
+    assert!(wait_for(&output, &mine), "never became the pet");
+    look("--hatched");
+    assert!(wait_for(&output, SPROUT), "never became the species");
+    master.write_all(b"q").unwrap();
+    assert!(wait(&mut child).success());
 }
 
 #[test]
@@ -775,15 +734,6 @@ fn a_session_that_works_has_a_boat_until_it_finishes() {
 }
 
 #[test]
-fn a_strip_keeps_the_reason_to_itself() {
-    let home = tempdir().unwrap();
-    install(home.path(), "torn", "sheet.png", b"no picture");
-    turn_strip_on(home.path());
-    let seen = all_output(home.path(), &["--strip", "--pet=torn"], (80, 8));
-    assert!(!seen.contains("buddy watch:"));
-}
-
-#[test]
 fn a_log_that_cannot_be_read_is_told_after_enter_and_after_leaving() {
     let desk = Desk::new(OWN, "[]");
     let log = desk.path("home/events/other.jsonl");
@@ -794,11 +744,6 @@ fn a_log_that_cannot_be_read_is_told_after_enter_and_after_leaving() {
     assert!(view.shows("some logs"));
     let end = view.quit();
     assert!(end.contains("buddy watch: part of the event logs"), "{end}");
-
-    // A strip has nobody to tell when it ends.
-    turn_strip_on(&desk.path("home"));
-    let seen = all_output(&desk.path("home"), &["--strip"], (80, 10));
-    assert!(!seen.contains("buddy watch:"));
 }
 
 #[test]

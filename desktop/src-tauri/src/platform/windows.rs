@@ -2,7 +2,8 @@ use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::icon::Size;
 use buddy_desktop_core::pixels;
 use buddy_desktop_core::place::Point;
-use tauri::{App, Manager, WebviewWindow};
+use buddy_desktop_core::remind::Notice;
+use tauri::{App, AppHandle, Manager, WebviewWindow};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
@@ -117,6 +118,11 @@ pub fn with_menu(window: &WebviewWindow, show: impl FnOnce()) {
         }
     }
 }
+
+pub fn ask_to_notify(_app: &AppHandle, _tells: bool) {}
+
+/// Windows shows no notification of an app that is not registered there, and the pet comes without an installer.
+pub fn notify(_app: &AppHandle, _notice: &Notice) {}
 
 fn handle(window: &WebviewWindow) -> Option<HWND> {
     window.hwnd().ok().map(|handle| handle.0)
