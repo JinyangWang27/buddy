@@ -129,7 +129,7 @@ enum Command {
     /// Hatch your Buddy. If there is one already, here or on a device that has synced, it stays as it is.
     Hatch {
         /// 1 to 32 characters.
-        #[arg(value_name = "NAME", value_parser = names::parse_name, default_value = hatch::DEFAULT_NAME)]
+        #[arg(value_name = "NAME", value_parser = names::parse_name, default_value = identity::DEFAULT_NAME)]
         name: String,
         /// Sprout if left out. If you have a pet of your own, it is drawn instead where possible.
         #[arg(long, value_enum)]

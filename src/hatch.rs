@@ -25,9 +25,6 @@ use crate::witness::{self, Finding, Rewrite};
 /// Version of the answer with `--json`. A reader refuses one it does not know.
 const VERSION: u32 = 1;
 
-/// The name of a Buddy that was given none.
-pub const DEFAULT_NAME: &str = "Levey";
-
 /// What to say instead of asking for a hatch if a Buddy may be among the events that only the sync repository
 /// holds.
 fn maybe_there(why: HeldBack, own: Option<&str>) -> String {
