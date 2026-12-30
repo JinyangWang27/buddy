@@ -1,5 +1,7 @@
 # Review of the architecture
 
+**The milestone that followed is done** since 2026-12-31. [What was done](refactoring.md#what-was-done) also lists the faults of this page that are still open.
+
 This page describes the code of 0.6.0, at the commit `13a580f`, on 2026-12-30. It is a snapshot, and the code will leave it behind: nobody keeps it up to date. What follows from it is in [the milestone](refactoring.md), and why in [decision 036](decisions/036-modules-by-what-they-are-for.md). How the code is now is in [Architecture](architecture.md).
 
 ## How it was made

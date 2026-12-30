@@ -1,8 +1,8 @@
 # 036 — Modules by what they are for
 
-**Status** Proposed. Nothing of it is built yet. [The milestone](../refactoring.md) says in which order it comes, and how one sees that a part is done.
+**Status** Accepted, and carried out on 2026-12-31. The groups, the table of who may use whom and the recorded lines are built as decided here. What was corrected on the way is in [the plan](../refactoring.md) and concerns the order of the steps and the place of single files, not this decision. How the code is now is in [Architecture](../architecture.md#the-groups).
 
-The program grew by one file for each thing it learned, and all of them lie side by side: 56 modules at the top level, where each may use every other. Seven of them use each other in a circle, and two more do too. The [review](../architecture-review.md) has the evidence. The rules in these files are mostly sound, and most exist once. What is missing is a line between what a part offers and what is its own business, and a direction in which one part may use another.
+Before, the program had grown by one file for each thing it learned, and all of them lay side by side: 56 modules at the top level, where each could use every other. Seven of them used each other in a circle, and two more did too. The [review](../architecture-review.md) has the evidence. The rules in these files were mostly sound, and most existed once. What was missing was a line between what a part offers and what is its own business, and a direction in which one part may use another.
 
 ## Who decided
 
@@ -18,7 +18,7 @@ The program grew by one file for each thing it learned, and all of them lie side
 ## Decision
 
 1. **One package, one binary, no new crate.** `buddy-cli` is published on its own. The boundaries come from modules: a group is one module at the top level, with a file that is its front, such as `src/terminal.rs` beside `src/terminal/`. `store` and `sync` have that form already.
-2. **A group is what the code is for, not its layer.** The layer of a file stays a column in the [table of modules](../architecture.md).
+2. **A group is what the code is for, not its layer.** The layer of a file stays a column in the [tables of modules](../architecture.md#the-modules).
 3. **Groups use each other in one direction**, by [the table below](#who-may-use-whom). A test keeps it.
 4. **The front of a group says what others may use.** When a file moves into a group, what only the group needs becomes private to it. Nobody goes through the whole program for that.
 5. **No new trait and no framework.** The three traits stay: `Transport`, `Change` and `Protocol`. Terminals stay an enum with matches, and agents an enum and a struct, as in [decision 022](022-one-file-per-agent.md). The desktop pet gets plain functions and a rule about who owns what.
@@ -72,10 +72,10 @@ Only `main` and the commands beside the groups may use `view`. Only `main` uses 
 
 ## Consequences
 
-- Most paths in `src/` change. A branch that is open meanwhile has to be rebased, and `git log --follow` is needed to see the history of a file.
+- Most paths in `src/` changed. A branch from before has to be rebased, and `git log --follow` is needed to see the history of a file.
 - No path, file, option or answer changes for users.
 - Whoever adds a module has to say which group it belongs to, or the test fails.
-- Once the milestone is done, a group that needs another one against the table needs a change of this decision, not an exception. Until then, the test names each exception and the phase that ends it.
+- A group that needs another one against the table needs a change of this decision, not an exception. The test knows none.
 - The boundaries inside a group are only as good as its front. The test does not look there.
 - The test reads the text of the files and not what the compiler makes of it. It refuses the forms that would hide a path from it, and it cannot see a use that names no path.
 - The CLI and the desktop pet still each have some code that looks alike, because they share none.
