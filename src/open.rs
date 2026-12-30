@@ -385,4 +385,60 @@ mod tests {
             assert_eq!(raised, None);
         }
     }
+
+    /// Their jump ends with the window in front, so the app is raised only if that of Terminal or iTerm2 failed.
+    #[test]
+    fn ghostty_terminal_and_iterm2_come_to_the_front_by_their_jump() {
+        let born = "Tue Dec 29 18:01:02 2026";
+        let ghostty = Pane::Ghostty {
+            surface: "0x00000000000000ab".into(),
+            shell: 420,
+        };
+        let terminal = Pane::AppleTerminal {
+            device: "/dev/ttys003".into(),
+            process: 420,
+            born: born.into(),
+            app: 400,
+        };
+        let iterm2 = Pane::Iterm2 {
+            place: "w0t1p0:00000000-0000-4000-8000-0000000000AB".into(),
+            process: 420,
+            born: born.into(),
+            app: 400,
+        };
+        let (jump, both) = (&["jump"][..], &["jump", "raise"][..]);
+        for (pane, name, after_a_failure) in [
+            (&ghostty, "ghostty", jump),
+            (&terminal, "apple_terminal", both),
+            (&iterm2, "iterm2", both),
+        ] {
+            // What the answer carries as `terminal`.
+            assert_eq!(pane.terminal(), name);
+            for works in [true, false] {
+                for comes in [true, false] {
+                    let ran = RefCell::new(Vec::new());
+                    let focus = || {
+                        ran.borrow_mut().push("jump");
+                        works.then_some(())
+                    };
+                    let bring = || {
+                        ran.borrow_mut().push("raise");
+                        comes
+                    };
+                    let (jump, raised) = go(pane, true, focus, bring);
+                    let order = if works { &["jump"] } else { after_a_failure };
+                    assert_eq!(ran.into_inner(), order, "{name} {works}");
+                    assert_eq!(matches!(jump, Jump::Done), works, "{name}");
+                    // Without a raise of its own, it is as much in front as the jump brought it.
+                    let is_in_front = works || (order.contains(&"raise") && comes);
+                    assert_eq!(raised, Some(is_in_front), "{name} {works} {comes}");
+                }
+            }
+            for works in [Some(()), None] {
+                let (jump, raised) = go(pane, false, || works, || panic!("nobody asked for it"));
+                assert_eq!(matches!(jump, Jump::Done), works.is_some(), "{name}");
+                assert_eq!(raised, None, "{name}");
+            }
+        }
+    }
 }

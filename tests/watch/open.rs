@@ -523,6 +523,39 @@ fn open_ends_by_itself_when_the_terminal_fails_or_hangs() {
     }
 }
 
+/// Never with `--raise`, which would bring the real app to the front.
+#[test]
+fn open_names_the_terminal_of_a_tab_or_a_surface_that_is_gone() {
+    for (terminal, fields) in [
+        // No process has such a number.
+        (
+            "ghostty",
+            r#""surface":"0x00000000000000ab","shell":2147483647"#,
+        ),
+        (
+            "apple_terminal",
+            r#""device":"/dev/ttys003","process":420,"born":"Tue Dec 29 18:01:02 2026","app":400"#,
+        ),
+        (
+            "iterm2",
+            r#""place":"w0t1p0:00000000-0000-4000-8000-0000000000AB","process":420,"born":"Tue Dec 29 18:01:02 2026","app":400"#,
+        ),
+    ] {
+        let pane =
+            format!(r#"[{{"host":"claude","session":"s1","terminal":"{terminal}",{fields}}}]"#);
+        let desk = Desk::new(OWN, &pane);
+        // It lists nothing, so the app is never asked for the tab.
+        desk.stub("ps", "exit 0");
+        let answer = desk.answer(&[]);
+        assert_eq!(answer["type"], "opened", "{terminal}");
+        assert_eq!(answer["jump"], "failed", "{terminal}");
+        assert_eq!(answer["terminal"], terminal);
+        assert_eq!(answer["raised"], Value::Null, "{terminal}");
+        let asks = cfg!(target_os = "macos") && terminal != "ghostty";
+        assert_eq!(desk.calls().len(), usize::from(asks), "{terminal}");
+    }
+}
+
 #[test]
 fn stopping_open_stops_a_command_that_hangs() {
     for signal in [Signal::TERM, Signal::INT, Signal::HUP] {
