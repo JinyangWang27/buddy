@@ -44,6 +44,7 @@ mod store;
 mod sync;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod tab;
+mod terminal;
 mod usage;
 mod watch;
 

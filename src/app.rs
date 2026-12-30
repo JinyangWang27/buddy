@@ -9,22 +9,22 @@
 use std::{
     env,
     process::Command,
-    sync::atomic::AtomicBool,
     time::{Duration, Instant},
 };
 
-use crate::pane::Pane;
 #[cfg(target_os = "macos")]
 use crate::tab;
+use crate::terminal::Pane;
+#[cfg(target_os = "macos")]
+use crate::terminal::{
+    command::output,
+    processes::{processes, way_up},
+};
 
 /// How long the look at the processes and the apps may take together. On virtual Macs it took 0.1 to 0.4
 /// seconds. The agent waits for its hook, and without an answer the session has no app until its next event.
 #[cfg(target_os = "macos")]
 const PATIENCE: Duration = Duration::from_secs(1);
-/// Processes between a hook and the app. There are a handful, and a table that changes must not go round for ever.
-const DEEPEST: usize = 64;
-/// The first process, which starts all apps and is none.
-const LAUNCHD: i32 = 1;
 
 /// The app this process runs in. `None` if no parent is an app, as over SSH or in a multiplexer whose server has left
 /// the terminal it was started from.
@@ -32,11 +32,8 @@ const LAUNCHD: i32 = 1;
 pub fn own() -> Option<Pane> {
     let parent = rustix::process::getppid()?.as_raw_nonzero().get();
     let deadline = Instant::now() + PATIENCE;
-    let run = |command| {
-        let output = crate::pane::run(command, deadline, &AtomicBool::new(false))?;
-        Some(String::from_utf8_lossy(&output).into_owned())
-    };
-    let mut ps = tab::processes();
+    let run = |command| output(command, deadline);
+    let mut ps = processes();
     ps.arg("-A");
     let table = run(ps)?;
     let way = way_up(&table, parent);
@@ -52,24 +49,6 @@ pub fn own() -> Option<Pane> {
     };
     let tab = tab::of(id, &way[..=at], &table, |name| env::var(name).ok());
     tab.or(Some(app)).filter(Pane::is_valid)
-}
-
-/// This process and all above it, the nearest first, from lines that begin with a process ID and that of its parent.
-pub fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
-    let parent_of = |wanted: i32| {
-        table.lines().find_map(|line| {
-            let mut fields = line.split_whitespace().map(str::parse);
-            let (pid, parent) = (fields.next()?.ok()?, fields.next()?.ok()?);
-            (pid == wanted).then_some(parent)
-        })
-    };
-    let mut way = Vec::new();
-    while pid > LAUNCHD && way.len() < DEEPEST {
-        way.push(pid);
-        let Some(parent) = parent_of(pid) else { break };
-        pid = parent;
-    }
-    way
 }
 
 /// What `lsappinfo` says about a process. Nothing at all if that is no app.
@@ -141,20 +120,6 @@ mod tests {
     const APP: &str = "\"CFBundleIdentifier\"=\"dev.commandline.waveterm\"\n\"LSDisplayName\"=\"Wave\"\n\"ApplicationType\"=\"Foreground\"\n";
     /// The same on macOS 27.
     const APP_27: &str = "\"Wave\" ASN:0x0-0xf00f: (in front) \n    bundleID=\"dev.commandline.waveterm\"\n    bundle path=[ NULL ] \n    executable path=[ NULL ] \n !cgsConnection !signalled type=\"Foreground\" flavor=[ NULL ]  Version=[ NULL ]  Arch=!!none \n";
-
-    #[test]
-    fn the_way_up_starts_at_the_nearest_and_ends_below_launchd() {
-        // Shell, server and app of Wave, among others.
-        let table =
-            "    1     0\n 1960     1\n 1965  1960\n 1966  1960\n 2001  1965\n 2002  2001\n";
-        assert_eq!(way_up(table, 2002), [2002, 2001, 1965, 1960]);
-        assert!(way_up(table, 1).is_empty());
-        assert!(way_up(table, 0).is_empty());
-        // It may have ended, or its parent.
-        assert_eq!(way_up(table, 7), [7]);
-        assert_eq!(way_up("x y\n\n5 -3\n 6\n", 5), [5]);
-        assert_eq!(way_up("5 6\n6 5\n", 5).len(), DEEPEST);
-    }
 
     #[test]
     fn the_nearest_app_with_a_place_in_the_dock_counts() {

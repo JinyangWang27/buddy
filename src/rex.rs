@@ -12,7 +12,8 @@ use serde_json::Value;
 
 use crate::base::names::has_id;
 use crate::base::program::find;
-use crate::pane::{self, PATIENCE, Pane};
+use crate::terminal::Pane;
+use crate::terminal::command::{self, PATIENCE};
 
 /// Where Rex keeps its command, below the user's home. Only its own terminals have that directory on the
 /// `PATH`. On a Mac, Rex points `Current` to another version when it updates. Elsewhere, this is where its
@@ -53,7 +54,7 @@ impl<'a> Rex<'a> {
             command.args(["-S", server]);
         }
         command.arg("--autostart=false").args(args);
-        pane::run(command, self.deadline, self.cancelled)
+        command::run(command, self.deadline, self.cancelled)
     }
 
     /// Brings the block to the front. `None` means that it may not be there.

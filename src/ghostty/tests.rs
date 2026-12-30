@@ -37,22 +37,6 @@ fn found(proc: &Path, pid: i32) -> Option<i32> {
 }
 
 #[test]
-fn an_id_is_what_ghostty_writes_and_nothing_else() {
-    assert_eq!(id_of(ID), Some(0xab));
-    assert_eq!(id_of("0xffffffffffffffff"), Some(u64::MAX));
-    for text in [
-        "",
-        "ab",
-        "0xab",
-        "0x0000000000000000",
-        "0x+0000000000000ab",
-        "0x000000000000000ab",
-    ] {
-        assert_eq!(id_of(text), None, "{text}");
-    }
-}
-
-#[test]
 fn the_shell_is_the_first_process_above_with_a_terminal_of_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let proc = dir.path();

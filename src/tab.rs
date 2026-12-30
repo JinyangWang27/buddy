@@ -5,9 +5,8 @@
 
 use std::process::Command;
 
-use crate::app::way_up;
-use crate::base::names::is_id;
-use crate::pane::Pane;
+use crate::terminal::Pane;
+use crate::terminal::processes::{process, processes, way_up};
 
 pub const TERMINAL: &str = "com.apple.Terminal";
 pub const ITERM2: &str = "com.googlecode.iterm2";
@@ -39,35 +38,6 @@ const SELECT_TAB: &str = r#"on run argv
 	end tell
 	error "no such tab"
 end run"#;
-
-/// A process in the list of `ps`.
-struct Process<'a> {
-    id: i32,
-    /// Such as `ttys001`, or `??` without one.
-    device: &'a str,
-    born: String,
-}
-
-/// Lists processes with their parent, their terminal and when they were started. Always in the same language and time
-/// zone, because the start is compared with that of another day.
-pub fn processes() -> Command {
-    let mut ps = Command::new("ps");
-    ps.env("LC_ALL", "C").env("TZ", "UTC0");
-    for column in ["pid=", "ppid=", "tty=", "lstart="] {
-        ps.args(["-o", column]);
-    }
-    ps
-}
-
-fn process(table: &str, wanted: i32) -> Option<Process<'_>> {
-    table.lines().find_map(|line| {
-        let mut fields = line.split_whitespace();
-        let id = fields.next()?.parse().ok()?;
-        let (_, device) = (fields.next()?, fields.next()?);
-        let born = fields.collect::<Vec<_>>().join(" ");
-        (id == wanted).then_some(Process { id, device, born })
-    })
-}
 
 /// The tab of this app that a hook runs in. `way` are the processes from the hook up to the app, which is the last one, and
 /// `table` has the lines of `processes`. `None` for any other app, or if anything does not have the expected shape.
@@ -112,33 +82,6 @@ pub fn of(
 fn has_links(version: &str) -> bool {
     let mut parts = version.split('.').map(|part| part.parse().ok());
     matches!((parts.next(), parts.next()), (Some(Some(major)), Some(Some(minor))) if (major, minor) >= FIRST_ITERM2)
-}
-
-/// Whether this is a device of a terminal on macOS, such as `/dev/ttys001`.
-pub fn is_device(text: &str) -> bool {
-    let number = text.strip_prefix("/dev/ttys").unwrap_or_default();
-    (1..=6).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// Whether this is what iTerm2 sets `ITERM_SESSION_ID` to, such as `w0t1p0:` and a UUID.
-pub fn is_place(text: &str) -> bool {
-    let Some((position, id)) = text.split_once(':') else {
-        return false;
-    };
-    position.len() <= 32
-        && position.starts_with('w')
-        && position
-            .bytes()
-            .all(|b| b.is_ascii_digit() || b"wtp".contains(&b))
-        && is_id(id)
-}
-
-/// Whether this can be a start as `ps` writes it, such as `Tue Dec 29 18:01:02 2026`.
-pub fn is_start(text: &str) -> bool {
-    (1..=64).contains(&text.len())
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b" :".contains(&b))
 }
 
 /// Selects the tab and brings its app to the front. `run` returns what a command printed if it succeeded. `None` if the
@@ -267,37 +210,6 @@ mod tests {
             "3.6.20260101-nightly",
         ] {
             assert!(has_links(version), "{version}");
-        }
-    }
-
-    #[test]
-    fn a_record_with_another_shape_is_refused() {
-        for device in ["", "/dev/ttys", "/dev/ttys1x", "ttys001", "/dev/tty", "-e"] {
-            assert!(!is_device(device), "{device}");
-        }
-        for place in [
-            "",
-            ":",
-            "--help",
-            "w0 t0:",
-            &PLACE[1..],
-            &format!("{PLACE}&a=b"),
-        ] {
-            assert!(!is_place(place), "{place}");
-        }
-        assert!(is_start(BORN));
-        for born in ["", "a\nb", "-x", &"a".repeat(65)] {
-            assert!(!is_start(born), "{born}");
-        }
-        for (pane, terminal) in [
-            (terminal_tab(), "apple_terminal"),
-            (iterm2_session(), "iterm2"),
-        ] {
-            assert!(pane.is_valid());
-            assert_eq!(pane.terminal(), terminal);
-            let record = serde_json::to_value(&pane).unwrap();
-            assert_eq!(record["terminal"], terminal);
-            assert_eq!(serde_json::from_value::<Pane>(record).unwrap(), pane);
         }
     }
 
