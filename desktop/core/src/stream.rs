@@ -124,6 +124,11 @@ impl Stream {
         matches!(self.phase, Phase::Stale(_))
     }
 
+    /// The state, as long as the stream is live. What a stream that ended has said about the sessions counts no more.
+    pub fn live_state(&self) -> Option<&State> {
+        self.state.as_ref().filter(|_| self.is_live())
+    }
+
     /// Takes one line. A line that breaks a rule ends the stream, and what came after it does not count.
     pub fn take(&mut self, line: &[u8]) -> Change {
         if self.is_stale() {
@@ -271,6 +276,19 @@ mod tests {
         assert_eq!(stream.take(STATE.as_bytes()), Change::default());
         // What it showed is kept, to be drawn gray.
         assert!(stream.image().is_some());
+    }
+
+    #[test]
+    fn a_state_counts_only_while_its_stream_is_live() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(STATE.as_bytes());
+        // No picture yet.
+        assert!(stream.state.is_some() && stream.live_state().is_none());
+        stream.take(frame().as_bytes());
+        assert_eq!(stream.live_state(), stream.state.as_ref());
+        assert!(stream.live_state().is_some());
+        stream.end(Fault::Ended(None));
+        assert!(stream.state.is_some() && stream.live_state().is_none());
     }
 
     #[test]
