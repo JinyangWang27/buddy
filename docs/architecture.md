@@ -48,7 +48,7 @@ flowchart LR
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
 | domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::cargo` and `test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
 | infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `local_time` tells the time of day and when days start. |
-| infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git`, `config_file`, `pets` and `recipes`. |
+| infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `config_file`, `pets` and `recipes`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
 | infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
 | infrastructure | `app` | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `tab` for the tab in Terminal and iTerm2. |
@@ -64,18 +64,18 @@ flowchart LR
 | infrastructure | `base::stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
 | infrastructure | `config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
 | infrastructure | `json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
-| infrastructure | `transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
-| infrastructure | `git` | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
-| infrastructure | `github` | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |
+| infrastructure | `sync::transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
+| infrastructure | `sync::git` | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
+| infrastructure | `sync::github` | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |
 | application | `sync` | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Its part `settle` holds [`restore` and `keep`](sync.md#before-something-is-replaced), and gets the question from outside, and `merge` puts a log together for `restore`. Its part `setup` [finds or makes the repository](sync.md#set-it-up-with-github). `lines` says what may leave and enter, `difference` how two logs differ, `checksum` tells that [between two syncs](sync.md#between-two-syncs), and `reason` puts into words why a log is not sent. `record` keeps how the syncs went, and `schedule` decides when one is due. Hooks and views ask for a sync there. |
-| application | `witness` | The record of [logs that were rewritten](progression.md#another-device-as-a-witness), and what `buddy status` says about it. `sync` compares the logs and adds to it. |
+| application | `sync::witness` | The record of [logs that were rewritten](progression.md#another-device-as-a-witness), and what `buddy status` says about it. `sync` compares the logs and adds to it. |
 | application | `open` | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | application | `level` | The command `buddy level`, as text or as one JSON object. |
 | application | `line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
 | application | `usage` | The command `buddy usage`: note the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) that its status line gets, and say them in one line. |
 | domain | `recipe` | The definition of a [recipe](skills.md#recipes-in-the-terminal), what an approval holds and when it fits, how an argument is shown, and whether the reducer and the exit code agree. |
 | infrastructure | `repository` | Which git repository a folder belongs to, and whether that lists it. Reads files and starts nothing. |
-| infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `git` and `run`. |
+| infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `run`. |
 | application | `recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
 | application | `run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
 | application | `choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. |
@@ -100,7 +100,7 @@ The table shows the code as it is. It is planned to [put these modules into grou
 
 The modules below `base` are what any program needs. They hold no rule of Buddy and use no other module of the crate.
 
-Introduce a trait where substitution or testing needs one. There are three, `Transport` in `transport`, `Change` in `hatch` and `Protocol` in `images`.
+Introduce a trait where substitution or testing needs one. There are three, `Transport` in `sync::transport`, `Change` in `hatch` and `Protocol` in `images`.
 
 ## Data directory
 

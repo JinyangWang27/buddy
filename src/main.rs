@@ -17,8 +17,6 @@ mod events;
 mod frames;
 #[cfg(target_os = "linux")]
 mod ghostty;
-mod git;
-mod github;
 mod hatch;
 mod hook;
 mod identity;
@@ -48,10 +46,8 @@ mod sync;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod tab;
 mod test_failures;
-mod transport;
 mod usage;
 mod watch;
-mod witness;
 
 use std::io::{self, Write};
 use std::process;

@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 use crate::base::child::{End, end_of, stop};
 use crate::base::files::private_dir;
 use crate::base::names::new_id;
-use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
+
+use super::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 
 /// How long a command may take that only touches this device's disk.
 const LOCAL: Duration = Duration::from_secs(30);
