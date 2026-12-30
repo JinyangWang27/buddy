@@ -72,6 +72,10 @@ impl Session {
         self.store.as_ref()
     }
 
+    pub fn logs(&self) -> Option<&Logs> {
+        self.reader.as_ref().map(Reader::logs)
+    }
+
     /// What the last `catch_up` could not read.
     pub fn gaps(&self) -> &[Gap] {
         self.reader.as_ref().map_or(&[], Reader::gaps)
