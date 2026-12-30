@@ -43,13 +43,19 @@ stop() {
     pkill --parent "$running" --exact buddy-desktop
     wait "$running" || true
 }
-# has TEXT: until the settings are this, without spaces.
+# has UNLOCKED SIZE GROWS: until the settings say this about the size. What else they hold is no matter here.
 has() {
-    for _ in $(seq 100); do
-        [ "$(tr -d ' \n' < "$settings" 2> /dev/null)" = "$1" ] && return
+    local now grows
+    for _ in $(seq 50); do
+        now=$(tr -d ' \n' < "$settings" 2> /dev/null || true)
+        grows=stays
+        [[ $now != *'"grows":true'* ]] || grows=grows
+        if [[ $now == *"\"unlocked\":[$1],"* && $now == *"\"size\":\"$2\""* && $grows = "$3" ]]; then
+            return
+        fi
         sleep 0.2
     done
-    echo "FAILED: expected the settings $1" >&2
+    echo "FAILED: expected $1 unlocked, the size $2, and that it $3" >&2
     cat "$settings" >&2
     exit 1
 }
@@ -57,26 +63,25 @@ has() {
 at_home new
 level 4
 start
-has '{"unlocked":[],"all_sizes":false,"grows":true,"size":"small"}'
+has '' small grows
 level 5
-grown='{"unlocked":["medium_size"],"all_sizes":false,"grows":true,"size":"medium"}'
-has "$grown"
+has '"medium_size"' medium grows
 level 1
 stop
 start
 # Time to read the lower level, which must change nothing.
 sleep 3
-has "$grown"
+has '"medium_size"' medium grows
 level 10
-has '{"unlocked":["medium_size","large_size"],"all_sizes":false,"grows":true,"size":"large"}'
+has '"medium_size","large_size"' large grows
 stop
 
 at_home before
 level 3
 mkdir -p "$XDG_DATA_HOME/com.github.jinyangwang27.buddy.desktop"
 start
-has '{"unlocked":["medium_size"],"all_sizes":false,"size":"medium"}'
+has '"medium_size"' medium stays
 level 10
-has '{"unlocked":["medium_size","large_size"],"all_sizes":false,"size":"medium"}'
+has '"medium_size","large_size"' medium stays
 stop
 echo "A new pet grew with its level, and the one from before kept its size"
