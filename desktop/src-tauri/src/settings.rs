@@ -32,7 +32,7 @@ pub fn begin_resizing(app: &AppHandle) {
             .is_some_and(|layout| layout.pet.is_some());
         if is_visible && is_drawn {
             if inner.desk.spot.is_none() && inner.desk.resizing_at.is_none() {
-                inner.desk.resizing_at = desk::first_spot(&inner);
+                inner.desk.resizing_at = inner.first_spot();
             }
             inner.desk.resizing = Some(Resizing::new(inner.settings.now.pet_height()));
         }
@@ -72,7 +72,7 @@ pub fn end_pull(app: &AppHandle) {
     };
     if let Some(resizing) = pulled {
         // So that it stays there with its new size.
-        desk::keep_spot(&shared, at);
+        shared.keep_spot(at);
         change_size(app, |settings| settings.resize(resizing.height()));
     }
 }
