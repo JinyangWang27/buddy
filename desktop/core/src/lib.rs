@@ -32,3 +32,4 @@ pub mod switch;
 pub mod text;
 pub mod unlock;
 pub mod update;
+pub mod view;

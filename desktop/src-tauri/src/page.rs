@@ -1,116 +1,34 @@
 //! What the page draws, and what it tells the user in the bubble. While the pet does not show, a window tells it.
+//! What that is, `view` of the core decides.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use buddy_desktop_core::menu::Facts;
+use buddy_desktop_core::menu::{self, Facts};
 use buddy_desktop_core::open::Outcome;
-use buddy_desktop_core::place::{Canvas, Sides};
-use buddy_desktop_core::stream::{Level, Phase, Shown, State};
-use buddy_desktop_core::{menu, size};
-use serde::Serialize;
+use buddy_desktop_core::view::{self, PictureView, Telling, Texts, View};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::shared::{Inner, PET, Shared, on_main};
 use crate::{desk, platform, supervisor, tray};
 
-/// What the page draws. It keeps nothing itself but the pictures of the current stream.
-#[derive(Clone, Serialize)]
-struct View {
-    generation: u64,
-    phase: &'static str,
-    reason: Option<String>,
-    image: Option<ImageView>,
-    name: Option<String>,
-    level: Option<Level>,
-    /// What this level unlocked, if it rose to it.
-    news: Option<String>,
-    state: Option<State>,
-    /// A line of text beside the pet.
-    line: Option<String>,
-    sides: Sides,
-    /// Where in the window the pet stands. Without it, the page fills the window.
-    canvas: Option<Canvas>,
-    /// While the pet is dragged, only its picture changes, so that it does not slip in a window that is not placed.
-    dragging: bool,
-    /// The height the pet aims for, in CSS pixels.
-    size: u32,
-    /// While the user gives it another one, the height to keep room for.
-    room: Option<u32>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum ImageView {
-    /// Pixels to draw once.
-    Frame {
-        width: u32,
-        height: u32,
-        pixels: String,
-        /// Whether its pixels stay square, as those of a species.
-        sharp: bool,
-    },
-    /// A picture that the page has.
-    Picture { id: u64 },
-}
-
-#[derive(Clone, Serialize)]
-struct PictureView {
-    generation: u64,
-    id: u64,
-    width: u32,
-    height: u32,
-    pixels: String,
-}
-
 fn view(inner: &Inner) -> View {
-    let stream = &inner.stream;
-    let (phase, reason) = match &stream.phase {
-        Phase::Starting(_) => ("starting", None),
-        Phase::Live => ("live", None),
-        Phase::Stale(fault) => ("stale", Some(fault.to_string())),
-    };
-    let image = match stream.shown {
-        Some(Shown::Picture(id)) => Some(ImageView::Picture { id }),
-        // Also the last picture of the stream before this one, which the page no longer has by its number.
-        _ => stream.image().map(|image| ImageView::Frame {
-            width: image.width,
-            height: image.height,
-            pixels: image.pixels.clone(),
-            sharp: stream.is_frame(),
-        }),
-    };
-    View {
-        generation: stream.generation,
-        phase,
-        reason,
-        image,
-        name: stream.name(),
-        level: stream.level.clone(),
-        news: inner
-            .news
-            .as_ref()
-            .filter(|news| Some(news.level) == stream.level.as_ref().map(|level| level.level))
-            .map(|news| news.text.clone()),
-        state: stream.state.clone(),
-        // What the user has just asked for, and then what they have to mend.
-        line: inner.update.line().or_else(|| {
-            let line = inner.settings_error.as_ref();
-            line.or(inner.shortcut_error.as_ref())
-                .or(stream.notice.as_ref())
-                .or(inner.hint.as_ref())
-                .cloned()
-        }),
+    view::view(&view::Facts {
+        stream: &inner.stream,
+        news: inner.news.as_ref(),
+        texts: Texts {
+            update: inner.update.line(),
+            settings_error: inner.settings_error.as_ref(),
+            shortcut_error: inner.shortcut_error.as_ref(),
+            hint: inner.hint.as_ref(),
+        },
         sides: inner.sides,
         canvas: inner.canvas,
-        dragging: inner.dragging.is_some(),
-        size: match &inner.resizing {
-            Some(resizing) => resizing.height(),
-            None => inner.settings.pet_height(),
-        },
-        room: inner.resizing.map(|_| size::MOST),
-    }
+        is_dragged: inner.dragging.is_some(),
+        resizing: inner.resizing,
+        pet_height: inner.settings.pet_height(),
+    })
 }
 
 /// Sends the page the view as it is once the main thread gets to it, with the pictures it lacks before it. All views
@@ -131,16 +49,7 @@ fn publish_now(app: &AppHandle) {
         let unsent = std::mem::take(&mut inner.unsent);
         let pictures: Vec<_> = unsent
             .into_iter()
-            .filter_map(|id| {
-                let image = inner.stream.pictures.get(&id)?;
-                Some(PictureView {
-                    generation: inner.stream.generation,
-                    id,
-                    width: image.width,
-                    height: image.height,
-                    pixels: image.pixels.clone(),
-                })
-            })
+            .filter_map(|id| PictureView::of(&inner.stream, id))
             .collect();
         let facts = Facts {
             stream: &inner.stream,
@@ -181,25 +90,24 @@ fn publish_now(app: &AppHandle) {
     platform::follow_view();
 }
 
-/// Shows it in the bubble for a while. While the pet is not there, as after a choice in the menu at the icon, a window
-/// says it, but only what the user would not see by itself, and one at a time: a key is quickly pressed again.
+/// Shows it in the bubble for a while, or in a window while the pet is not there. That is one at a time: a key is
+/// quickly pressed again.
 pub fn show_outcome(app: &AppHandle, outcome: Outcome) {
-    if is_visible(app) {
-        let _ = app.emit_to(PET, "opened", outcome);
-    } else if let Some(note) = outcome.note
-        && !outcome.is_there
-    {
-        let mut lines = outcome.lines.into_iter().take(1).collect::<Vec<_>>();
-        lines.push(note);
-        let text = lines.join("\n");
-        let shared = app.state::<Arc<Shared>>();
-        if std::mem::replace(&mut shared.lock().is_telling, true) {
-            return;
+    match Telling::of(outcome, is_visible(app)) {
+        Telling::Bubble(outcome) => {
+            let _ = app.emit_to(PET, "opened", outcome);
         }
-        let handle = app.clone();
-        app.dialog().message(text).title("Buddy").show(move |_| {
-            handle.state::<Arc<Shared>>().lock().is_telling = false;
-        });
+        Telling::Window(text) => {
+            let shared = app.state::<Arc<Shared>>();
+            if std::mem::replace(&mut shared.lock().is_telling, true) {
+                return;
+            }
+            let handle = app.clone();
+            app.dialog().message(text).title("Buddy").show(move |_| {
+                handle.state::<Arc<Shared>>().lock().is_telling = false;
+            });
+        }
+        Telling::Nothing => {}
     }
 }
 
