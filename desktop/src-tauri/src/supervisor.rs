@@ -14,13 +14,14 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use buddy_desktop_core::backoff::Backoff;
 use buddy_desktop_core::locate::{child_env, find_buddy};
 use buddy_desktop_core::menu::Asked;
 use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
 use buddy_desktop_core::status::{self, Status};
-use buddy_desktop_core::stream::{Backoff, Change, Fault, LONGEST_LINE, Read, read_line};
+use buddy_desktop_core::stream::{Change, Fault, LONGEST_LINE, Read, read_line};
 use tauri::{AppHandle, Manager};
 
 use crate::page::publish;
