@@ -93,7 +93,7 @@ pub fn run() {
             ));
             app.manage(Arc::clone(&shared));
             tray::build(app.handle())?;
-            if shared.lock().settings.remind_after.0 > 0 {
+            if shared.lock().settings.now.remind_after.0 > 0 {
                 platform::ask_to_notify(app.handle(), false);
             }
             desk::settle(app.handle());

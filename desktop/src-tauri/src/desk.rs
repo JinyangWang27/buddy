@@ -116,7 +116,7 @@ pub fn cursor(app: &AppHandle, window: &WebviewWindow) -> Option<Point> {
         // As `position` divides the window, so that the two can be compared.
         window.scale_factor().ok()?
     } else {
-        app.state::<Arc<Shared>>().lock().screens.scale
+        app.state::<Arc<Shared>>().lock().desk.screens.scale
     };
     Some(points((at.x, at.y), scale))
 }
@@ -141,7 +141,7 @@ pub fn drag_along(app: &AppHandle, window: &WebviewWindow, drag: Drag, cursor: P
         let Ok(scale) = window.scale_factor() else {
             return;
         };
-        let layout = app.state::<Arc<Shared>>().lock().layout.clone();
+        let layout = app.state::<Arc<Shared>>().lock().page.layout.clone();
         let size = layout.map_or((1.0, 1.0), |layout| (layout.width, layout.height));
         let cursor = (cursor.0 * scale, cursor.1 * scale);
         let (x, y) = pixels::dragged(cursor, drag.grip, size, &read_pixels(window));
@@ -158,12 +158,12 @@ pub fn drag_along(app: &AppHandle, window: &WebviewWindow, drag: Drag, cursor: P
 
 /// The size of the pet, for where it stands.
 pub fn pet_size(inner: &Inner) -> Point {
-    aim::pet_size(inner.layout.as_ref(), inner.settings.pet_height())
+    aim::pet_size(inner.page.layout.as_ref(), inner.settings.now.pet_height())
 }
 
 /// The spot of a pet that has none and stands where every pet does at first.
 pub fn first_spot(inner: &Inner) -> Option<Spot> {
-    aim::first_spot(pet_size(inner), &inner.screens.all)
+    aim::first_spot(pet_size(inner), &inner.desk.screens.all)
 }
 
 /// Works out where the pet belongs on these screens, and keeps them and the sides of the texts.
@@ -171,20 +171,20 @@ pub fn aim(app: &AppHandle, screens: Screens) -> Aim {
     let shared = app.state::<Arc<Shared>>();
     let mut inner = shared.lock();
     let facts = Facts {
-        layout: inner.layout.as_ref(),
-        pet_height: inner.settings.pet_height(),
-        spot: inner.spot.as_ref(),
-        resizing_at: inner.resizing_at.as_ref(),
-        sides: inner.sides,
-        has_begun: inner.has_begun,
+        layout: inner.page.layout.as_ref(),
+        pet_height: inner.settings.now.pet_height(),
+        spot: inner.desk.spot.as_ref(),
+        resizing_at: inner.desk.resizing_at.as_ref(),
+        sides: inner.desk.sides,
+        has_begun: inner.page.has_begun,
         has_image: inner.stream.image().is_some(),
-        is_hidden: inner.hiding.is_some(),
-        is_on: inner.switch.is_on(),
-        is_dragged: inner.dragging.is_some(),
+        is_hidden: inner.showing.hiding.is_some(),
+        is_on: inner.showing.switch.is_on(),
+        is_dragged: inner.pointer.dragging.is_some(),
     };
     let aim = aim::aim(&facts, screens);
-    inner.screens.clone_from(&aim.screens);
-    inner.sides = aim.sides;
+    inner.desk.screens.clone_from(&aim.screens);
+    inner.desk.sides = aim.sides;
     if !aim.is_wanted {
         inner.stop_resizing();
     }
@@ -203,7 +203,7 @@ pub fn settle(app: &AppHandle) {
     let (spot, layout) = {
         let shared = app.state::<Arc<Shared>>();
         let inner = shared.lock();
-        (inner.spot.clone(), inner.layout.clone())
+        (inner.desk.spot.clone(), inner.page.layout.clone())
     };
     let aim = aim(app, read_screens(&window, spot.as_ref()));
     if let (Some(layout), Some(stand)) = (layout, aim.stand)
@@ -248,7 +248,7 @@ pub fn drop_pet(app: &AppHandle, drag: Drag) {
     if let Some(at) = position(&window)
         && at != drag.start
     {
-        let layout = shared.lock().layout.clone().unwrap_or_default();
+        let layout = shared.lock().page.layout.clone().unwrap_or_default();
         keep_spot(&shared, dropped(&window, at, &layout));
     }
     settle(app);
@@ -259,13 +259,13 @@ pub fn drop_pet(app: &AppHandle, drag: Drag) {
 #[cfg(target_os = "linux")]
 pub fn stand_at(app: &AppHandle, at: Point, pet: Point) {
     let shared = app.state::<Arc<Shared>>();
-    let screens = shared.lock().screens.all.clone();
+    let screens = shared.lock().desk.screens.all.clone();
     keep_spot(&shared, place::dropped_at(at, pet, &screens));
 }
 
 pub fn keep_spot(shared: &Shared, spot: Option<Spot>) {
     if let Some(spot) = spot {
-        shared.lock().spot = Some(spot.clone());
+        shared.lock().desk.spot = Some(spot.clone());
         let _ = spot_file::save(&shared.spot_file, &spot);
     }
 }

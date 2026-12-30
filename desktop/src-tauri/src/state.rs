@@ -48,21 +48,67 @@ pub struct Shared {
     pub has_menu: AtomicBool,
 }
 
+/// The state itself, by feature.
 pub struct Inner {
-    pub settings: Settings,
+    pub stream: Stream,
+    pub program: Program,
+    pub settings: Kept,
+    pub shortcut: Shortcut,
+    pub page: Page,
+    pub desk: Desk,
+    pub pointer: Pointer,
+    pub showing: Showing,
+    pub remind: Remind,
+    pub jump: Jump,
+    pub update: Update,
+    pub status: Status,
+}
+
+/// The `buddy` that the pet runs.
+#[derive(Default)]
+pub struct Program {
+    pub buddy: Option<PathBuf>,
+    pub env: Vec<(OsString, OsString)>,
+    /// The `buddy frames` that runs, to end it from elsewhere.
+    pub child: Option<Child>,
+}
+
+/// The settings, and what the level unlocks in them.
+pub struct Kept {
+    pub now: Settings,
     /// Why the settings file cannot be read. Until that is mended, changes last only as long as the app runs.
-    pub settings_error: Option<String>,
-    /// Why the key for the next session does not work, while it is turned on.
-    pub shortcut_error: Option<String>,
+    pub error: Option<String>,
     /// What the level unlocked when it last rose.
     pub news: Option<News>,
-    pub stream: Stream,
+}
+
+/// The key for the next session.
+#[derive(Default)]
+pub struct Shortcut {
+    /// Why it does not work, while it is turned on.
+    pub error: Option<String>,
+}
+
+/// What the page has and what it drew, and what the menu and the title of the window show with it.
+#[derive(Default)]
+pub struct Page {
     /// Pictures of the stream that the page does not have yet.
     pub unsent: Vec<u64>,
     /// What the page drew. `None` before it drew anything.
     pub layout: Option<Layout>,
     /// Whether there is something to show: a first picture and state, or the reason why there is none.
     pub has_begun: bool,
+    /// A window with a note is open.
+    pub is_telling: bool,
+    /// The name that the window has.
+    pub shown_name: Option<String>,
+    /// What the menu holds that follows the state.
+    pub shown_menu: Contents,
+}
+
+/// Where the pet stands, and its window.
+#[derive(Default)]
+pub struct Desk {
     pub screens: Screens,
     /// Where the pet stands. Only a drag changes it. `None` before the first one.
     pub spot: Option<Spot>,
@@ -70,60 +116,78 @@ pub struct Inner {
     pub sides: Sides,
     /// The window, if it has a size of its own and does not follow that of the page.
     pub canvas: Option<Canvas>,
-    /// From a press on the pet until it is released. The window then takes the mouse.
-    pub held: bool,
-    /// The drag that runs.
-    pub dragging: Option<Drag>,
     /// From `Any size` in the menu until the pet has another one. A drag then changes its size and not its place.
     pub resizing: Option<Resizing>,
     /// The spot of the pet meanwhile, if it had none.
     pub resizing_at: Option<Spot>,
+}
+
+/// The mouse on the pet.
+#[derive(Default)]
+pub struct Pointer {
+    /// From a press on the pet until it is released. The window then takes the mouse.
+    pub held: bool,
+    /// The drag that runs.
+    pub dragging: Option<Drag>,
     pub hovering: bool,
     /// What the window was last told about letting the mouse through.
     pub ignoring: Option<bool>,
+}
+
+/// Whether the pet shows.
+pub struct Showing {
     /// Hidden for a while from the menu.
     pub hiding: Option<Hiding>,
-    pub reminders: Reminders,
-    /// The last click on a notification. Only macOS needs it.
-    pub clicked: Clicked,
     /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
     pub switch: Switch,
     /// The user opened the app, and is told if the pet is off once a stream says so.
     pub asks_if_off: Question,
     /// The question about it is open.
     pub is_asking: bool,
-    /// A window with a note is open.
-    pub is_telling: bool,
-    /// How far a look for updates is. Only `update` changes it.
-    pub update: Step,
-    /// Whether an update worked that has just started the app. Told once.
-    pub is_updated: Option<bool>,
-    pub opener: Option<Opener>,
+}
+
+/// The notifications.
+#[derive(Default)]
+pub struct Remind {
+    pub reminders: Reminders,
+    /// The last click on a notification. Only macOS needs it.
+    pub clicked: Clicked,
     /// The bottle to open once the program is found, after a click on a notification that started the app.
     pub awaited: Option<String>,
+}
+
+/// The way to a session.
+pub struct Jump {
+    /// Taken while one runs.
+    pub opener: Option<Opener>,
     pub last_click: Option<Instant>,
-    /// The name that the window has.
-    pub shown_name: Option<String>,
-    /// What the menu holds that follows the state.
-    pub shown_menu: Contents,
-    /// What `buddy status` said last, and the number of that question.
-    pub status: Asked,
+}
+
+/// The updates.
+pub struct Update {
+    /// How far a look for updates is. Only `update` changes it.
+    pub step: Step,
+    /// Whether an update worked that has just started the app. Told once.
+    pub is_updated: Option<bool>,
+}
+
+/// What `buddy status` says.
+#[derive(Default)]
+pub struct Status {
+    /// What it said last, and the number of that question.
+    pub last: Asked,
     pub answered: Answered,
-    /// When `buddy status` was last asked for the menu.
+    /// When it was last asked for the menu.
     pub asked_at: LastAsked,
     /// A line about the setup, such as an empty data directory.
     pub hint: Option<String>,
-    pub buddy: Option<PathBuf>,
-    pub env: Vec<(OsString, OsString)>,
-    /// The `buddy frames` that runs, to end it from elsewhere.
-    pub child: Option<Child>,
 }
 
 impl Inner {
     /// The user is done with the size of the pet, or it does not show any more. Whether that was going on.
     pub fn stop_resizing(&mut self) -> bool {
-        self.resizing_at = None;
-        self.resizing.take().is_some()
+        self.desk.resizing_at = None;
+        self.desk.resizing.take().is_some()
     }
 }
 
@@ -137,48 +201,39 @@ impl Shared {
         let is_updated = start::came_of(&args);
         Self {
             inner: Mutex::new(Inner {
-                settings,
-                settings_error,
-                shortcut_error: None,
-                news: None,
                 stream: Stream::new(0, Instant::now()),
-                unsent: Vec::new(),
-                layout: None,
-                has_begun: false,
-                screens: Screens::default(),
-                spot: spot_file::load(&spot_file),
-                sides: Sides::default(),
-                canvas: None,
-                held: false,
-                dragging: None,
-                resizing: None,
-                resizing_at: None,
-                hovering: false,
-                ignoring: None,
-                hiding: None,
-                reminders: Reminders::default(),
-                clicked: Clicked::default(),
-                switch: Switch::default(),
-                asks_if_off: Question::at_start(start::is_by_user(&args)),
-                is_asking: false,
-                is_telling: false,
-                update: match is_updated {
-                    Some(true) => Step::Updated(Version::own()),
-                    _ => Step::Idle,
+                program: Program::default(),
+                settings: Kept {
+                    now: settings,
+                    error: settings_error,
+                    news: None,
                 },
-                is_updated,
-                opener: Some(Opener::default()),
-                awaited: None,
-                last_click: None,
-                shown_name: None,
-                shown_menu: Contents::default(),
-                status: Asked::default(),
-                answered: Answered::default(),
-                asked_at: LastAsked::default(),
-                hint: None,
-                buddy: None,
-                env: Vec::new(),
-                child: None,
+                shortcut: Shortcut::default(),
+                page: Page::default(),
+                desk: Desk {
+                    spot: spot_file::load(&spot_file),
+                    ..Desk::default()
+                },
+                pointer: Pointer::default(),
+                showing: Showing {
+                    hiding: None,
+                    switch: Switch::default(),
+                    asks_if_off: Question::at_start(start::is_by_user(&args)),
+                    is_asking: false,
+                },
+                remind: Remind::default(),
+                jump: Jump {
+                    opener: Some(Opener::default()),
+                    last_click: None,
+                },
+                update: Update {
+                    step: match is_updated {
+                        Some(true) => Step::Updated(Version::own()),
+                        _ => Step::Idle,
+                    },
+                    is_updated,
+                },
+                status: Status::default(),
             }),
             restart: AtomicBool::new(false),
             asked: AtomicU64::new(0),
@@ -198,7 +253,7 @@ impl Shared {
 
     /// Ends the `buddy frames` that runs. The supervisor starts the next one.
     pub fn stop_child(&self) {
-        if let Some(child) = self.lock().child.as_mut() {
+        if let Some(child) = self.lock().program.child.as_mut() {
             let _ = child.kill();
         }
     }

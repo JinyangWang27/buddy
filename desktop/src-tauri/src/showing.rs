@@ -21,7 +21,7 @@ pub fn turn(app: &AppHandle, on: bool) {
     let run = move |buddy: &Path, env: &[_]| switch::turn(on, buddy, env);
     run_buddy(app, run, move |app, turned| match turned {
         Ok(()) => {
-            let is_turned_on = app.state::<Arc<Shared>>().lock().switch.set(on);
+            let is_turned_on = app.state::<Arc<Shared>>().lock().showing.switch.set(on);
             follow_switch(app, is_turned_on);
         }
         Err(why) => tell(app, &why),
@@ -39,9 +39,12 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
     let (switch, asks) = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        let switch = inner.switch;
-        let is_for_click = inner.clicked.explains_start(Instant::now());
-        (switch, inner.asks_if_off.heard(switch, is_for_click))
+        let switch = inner.showing.switch;
+        let is_for_click = inner.remind.clicked.explains_start(Instant::now());
+        (
+            switch,
+            inner.showing.asks_if_off.heard(switch, is_for_click),
+        )
     };
     tray::show_switch(app, switch);
     if asks {
@@ -59,7 +62,7 @@ pub fn opened_again(app: &AppHandle) {
             thread::sleep(Clicked::LAG);
         }
         let shared = app.state::<Arc<Shared>>();
-        let is_for_click = shared.lock().clicked.explains_start(Instant::now());
+        let is_for_click = shared.lock().remind.clicked.explains_start(Instant::now());
         if !is_for_click {
             on_main(&app, opened);
         }
@@ -71,8 +74,8 @@ pub fn opened(app: &AppHandle) {
     let asks = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        let switch = inner.switch;
-        inner.asks_if_off.opened(switch)
+        let switch = inner.showing.switch;
+        inner.showing.asks_if_off.opened(switch)
     };
     if asks {
         ask_to_turn_on(app);
@@ -83,7 +86,7 @@ pub fn opened(app: &AppHandle) {
 
 fn ask_to_turn_on(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
-    if std::mem::replace(&mut shared.lock().is_asking, true) {
+    if std::mem::replace(&mut shared.lock().showing.is_asking, true) {
         return;
     }
     let handle = app.clone();
@@ -97,7 +100,7 @@ fn ask_to_turn_on(app: &AppHandle) {
             "Leave it off".into(),
         ))
         .show(move |is_yes| {
-            handle.state::<Arc<Shared>>().lock().is_asking = false;
+            handle.state::<Arc<Shared>>().lock().showing.is_asking = false;
             if is_yes {
                 turn(&handle, true);
             }
@@ -108,7 +111,8 @@ fn ask_to_turn_on(app: &AppHandle) {
 /// it comes back.
 pub fn hide(app: &AppHandle, minutes: Option<u64>) {
     let now = (Instant::now(), SystemTime::now());
-    app.state::<Arc<Shared>>().lock().hiding = minutes.map(|minutes| Hiding::new(minutes, now));
+    app.state::<Arc<Shared>>().lock().showing.hiding =
+        minutes.map(|minutes| Hiding::new(minutes, now));
     desk::settle(app);
     publish(app);
 }
@@ -117,7 +121,11 @@ pub fn hide(app: &AppHandle, minutes: Option<u64>) {
 pub fn end_hiding(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     let now = (Instant::now(), SystemTime::now());
-    let ended = shared.lock().hiding.take_if(|hiding| hiding.is_over(now));
+    let ended = shared
+        .lock()
+        .showing
+        .hiding
+        .take_if(|hiding| hiding.is_over(now));
     if ended.is_some() {
         on_main(app, desk::settle);
         publish(app);

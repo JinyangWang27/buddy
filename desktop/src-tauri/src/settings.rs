@@ -26,14 +26,15 @@ pub fn begin_resizing(app: &AppHandle) {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
         let is_drawn = inner
+            .page
             .layout
             .as_ref()
             .is_some_and(|layout| layout.pet.is_some());
         if is_visible && is_drawn {
-            if inner.spot.is_none() && inner.resizing_at.is_none() {
-                inner.resizing_at = desk::first_spot(&inner);
+            if inner.desk.spot.is_none() && inner.desk.resizing_at.is_none() {
+                inner.desk.resizing_at = desk::first_spot(&inner);
             }
-            inner.resizing = Some(Resizing::new(inner.settings.pet_height()));
+            inner.desk.resizing = Some(Resizing::new(inner.settings.now.pet_height()));
         }
         is_visible && is_drawn
     };
@@ -52,6 +53,7 @@ pub fn pull(app: &AppHandle, y: f64) {
     let shared = app.state::<Arc<Shared>>();
     let has_changed = shared
         .lock()
+        .desk
         .resizing
         .as_mut()
         .is_some_and(|resizing| resizing.pull(y));
@@ -65,8 +67,8 @@ pub fn end_pull(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     let (pulled, at) = {
         let mut inner = shared.lock();
-        let pulled = inner.resizing.filter(Resizing::is_pulled);
-        (pulled, pulled.and_then(|_| inner.resizing_at.take()))
+        let pulled = inner.desk.resizing.filter(Resizing::is_pulled);
+        (pulled, pulled.and_then(|_| inner.desk.resizing_at.take()))
     };
     if let Some(resizing) = pulled {
         // So that it stays there with its new size.
@@ -83,12 +85,12 @@ pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
         let mut inner = shared.lock();
         match changed {
             Ok(settings) => {
-                inner.settings = settings;
-                inner.settings_error.take().is_some()
+                inner.settings.now = settings;
+                inner.settings.error.take().is_some()
             }
             Err(e) => {
-                change(&mut inner.settings);
-                inner.settings_error = Some(settings_error(&e));
+                change(&mut inner.settings.now);
+                inner.settings.error = Some(settings_error(&e));
                 false
             }
         }
@@ -109,13 +111,13 @@ pub fn reach_level(app: &AppHandle) {
         let Some(level) = inner.stream.level.clone() else {
             return;
         };
-        let new = inner.settings.reach(level.level);
+        let new = inner.settings.now.reach(level.level);
         if new.is_empty() {
             return;
         }
         // What a view finds at its start is no news.
         if level.rose {
-            inner.news = News::new(level.level, &new);
+            inner.settings.news = News::new(level.level, &new);
         }
         level.level
     };

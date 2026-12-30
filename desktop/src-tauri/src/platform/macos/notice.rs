@@ -128,6 +128,6 @@ pub fn notify(_app: &AppHandle, notice: &Notice) {
 /// A click on a notification of macOS, which may open the app a second time for it.
 fn clicked_notice(app: &AppHandle, id: String) {
     let shared = app.state::<Arc<Shared>>();
-    shared.lock().clicked.note(Instant::now());
+    shared.lock().remind.clicked.note(Instant::now());
     go_to(app, id);
 }
