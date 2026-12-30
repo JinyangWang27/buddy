@@ -252,7 +252,9 @@ After that, it syncs by itself. The repository then holds what each session did 
 
 ### Your own pet
 
-Buddy can show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. From ChatGPT, download the sprite sheet on its Pets screen. If you have none, **[your coding agent can draw one](docs/make-a-pet.md)** from a prompt that you copy. Then one command checks it, copies it into Buddy's data directory and shows it in every view on this device:
+**[Your coding agent can draw a pet](docs/make-a-pet.md)** and add it, from a prompt that you copy.
+
+Buddy can also show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. From ChatGPT, download the sprite sheet on its Pets screen. Then one command checks it, copies it into Buddy's data directory and shows it in every view on this device:
 
 ```sh
 buddy pet add ~/Downloads/spritesheet.png

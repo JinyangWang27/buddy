@@ -1,14 +1,14 @@
 # Have an agent make your pet
 
-You don't have to draw to get a [pet of your own](agent-integration.md#your-own-pet). A coding agent can write a small script that draws one, look at the result and add it to Buddy. The one in the picture came out of [the prompt](#the-prompt) below, from the words "a grumpy little cactus in a clay pot, with a pink flower on its head".
+You don't have to draw to get a [pet of your own](agent-integration.md#your-own-pet). A coding agent can write a small script that draws one, look at the result and add it to Buddy. The one in the picture came out of [the prompt](#the-prompt) below, but for a few sentences that were changed since, and from the words "a grumpy little cactus in a clay pot, with a pink flower on its head. Secretly kind."
 
 ![The cactus in four poses: at rest, shaking two maracas because it waits for you, watering its own flower at work, and holding out a flower in a pot when it has finished.](images/pet-by-an-agent.png)
 
 You need `buddy`, an agent that can run commands and look at pictures, and Python with [Pillow](https://pypi.org/project/pillow/). The agent asks before it installs anything.
 
 1. Start your agent in an empty folder.
-2. Copy the prompt, fill in the first two lines, and send it. A sentence about your pet is enough. Say what it holds or does if you care, else the agent decides.
-3. Look at the GIF that it made, and at your Buddy. Say what you want to change, such as "make the flag bigger and let it wave more". The script then draws every frame anew.
+2. Copy the prompt, replace the two texts in square brackets, and send it. A sentence about your pet is enough. Say what it holds or does if you care, else the agent decides.
+3. Look at the GIF that it made, and at your Buddy. Say what you want to change, such as "make the flag bigger and let it wave more". The script then draws every frame anew. The agent asks before it replaces the pet that you have by then, so say yes, or give the new one another name.
 
 Use an idea of your own, and not a character that belongs to somebody else.
 
@@ -34,19 +34,19 @@ HOW TO DRAW IT
 - Draw each cell at least 4 times as large and scale it down, for smooth edges.
 - The pet is shown small: about 100 pixels high on the desktop, and only 24 by 26 pixels in some terminals. So use a big head, few and simple shapes, strong colors and a dark outline. Tell the rows apart by the pose and by what it holds, not only by the face.
 - It stands on any background, light or dark. No background, no text, and no "z"s for sleep, because Buddy adds those.
-- Keep the body at the same size and on the same ground line in all rows. Fill the height of the cell, but leave at least 4 pixels free at every edge, also around raised arms and things it holds.
+- Keep the body at the same size and on the same ground line in all rows, except while it hops. Fill the height of the cell, but leave at least 4 pixels free at every edge, also around raised arms and things it holds.
 - Buddy cuts the same empty margin off all frames that it draws. One thing that sticks out far makes the pet smaller everywhere, so keep arms and things close to the body.
 - Move it a little in every frame, by 3 pixels or more where it should be seen, and let the last frame lead back to the first.
 
 CHECK IT BEFORE YOU SAY THAT IT IS DONE
 1. Let a script check the size, the transparent background, 6 filled cells in rows 0, 6, 7 and 8, empty cells elsewhere, and the free edges.
-2. Make a picture with the frames of each row side by side, on a light and on a dark background, and look at it yourself. Look for parts that are cut off, float or lie in front of the wrong thing, and for anything that jumps from one frame to the next.
+2. Make a picture with the frames of each row side by side, on a light and on a dark background, and look at it yourself. Look for parts that are cut off, float or lie in front of the wrong thing, and for anything that jumps where it should not.
 3. Shrink the frames to 100 and to 26 pixels high and look again. Can you still tell what it is, which row it is, and that it moves?
 4. Fix what you find and look again, until you find nothing more. If you cannot look at pictures, tell me so.
 
 ADD IT
 - Save the sheet as NAME.png with the name from above and run `buddy pet add NAME.png`. It checks the sheet too, and then shows the pet in every view on this device.
-- If there is a pet with that name already, the command changes nothing. Then ask me whether to replace it, which `--yes` does, or to add this one under another name with `--id OTHER-NAME`. Do the same when you add a changed sheet later. Never use `--yes` before I agreed.
+- If there is a pet with that name already, the command stops, or asks whether to replace it. Do not answer yes and do not use `--yes` before I agreed. Ask me whether to replace it, which `--yes` does, or to add this one under another name with `--id OTHER-NAME`. Do the same when you add a changed sheet later.
 - At the end, make a GIF with the four rows side by side at their real speed, on a light and a dark background, and tell me where it, the sheet and the script are, so that I can ask for changes.
 - Ask me before you install anything.
 ```
@@ -55,14 +55,14 @@ ADD IT
 
 - **A pet that you add is shown at once,** in every view on this device. `buddy look --hatched` brings back your hatched Buddy, and `buddy look --pet NAME` shows the new pet again. If Claude Code does not follow, see [one look for every view](agent-integration.md#one-look-for-every-view).
 - **To add the pet on another device,** copy the sheet there and run `buddy pet add NAME.png`. Sync does not send it.
-- **To use it in ChatGPT or Codex too,** the sheet needs all nine rows. Tell the agent: "Instead of leaving rows 1 to 5 empty, fill them for Codex: row 1 runs to the right and row 2 to the left, with 8 frames each, row 3 waves with 4, row 4 jumps with 5, and row 5 looks sad about a failure with 8." These numbers are from [OpenAI's skill for pets](https://github.com/openai/skills/blob/main/skills/.curated/hatch-pet/references/animation-rows.md). An agent filled them [as told](tried-live.md#one-look-for-every-view), and Buddy took the sheet. Nobody has tried it in ChatGPT or Codex yet.
+- **To use it in ChatGPT or Codex too,** the sheet needs all nine rows. Tell the agent: "Instead of leaving rows 1 to 5 empty, fill them for Codex: row 1 runs to the right and row 2 to the left, with 8 frames each, row 3 waves with 4, row 4 jumps with 5, and row 5 looks sad about a failure with 8. Then also put the pet into `~/.codex/pets/NAME`, as `spritesheet.png` and a `pet.json` with `id`, `displayName`, `description` and `spritesheetPath`. Ask me first if that folder is there already." The rows and the files are from [OpenAI's skill for pets](https://github.com/openai/skills/tree/main/skills/.curated/hatch-pet/references). An agent filled the rows [as told](tried-live.md#one-look-for-every-view), and Buddy took the sheet. Nobody has tried one in ChatGPT or Codex yet.
 
 ## With ChatGPT or Codex
 
-ChatGPT's desktop app can make a pet with generated images instead. By [OpenAI's page about pets](https://learn.chatgpt.com/docs/pets), choose `Create pet` in Settings > Pets and describe it. By the skill that does it, the pet is then a folder in `~/.codex/pets`, which Buddy takes as it is:
+ChatGPT's desktop app can make a pet with generated images instead. By [OpenAI's page about pets](https://learn.chatgpt.com/docs/pets), choose `Create pet` in Settings > Pets and describe it. It uses [this skill](https://github.com/openai/skills/tree/main/skills/.curated/hatch-pet), which saves the pet as a folder in `~/.codex/pets`. Buddy takes such a folder as it is:
 
 ```sh
 buddy pet add ~/.codex/pets/NAME
 ```
 
-Nobody has reported trying that with Buddy yet. If Buddy cannot draw the sheet, it says why and changes nothing.
+Nobody has tried that with a pet from there yet. If Buddy cannot draw the sheet, it says why and changes nothing.
