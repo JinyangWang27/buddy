@@ -13,7 +13,7 @@ use crate::page::publish;
 use crate::showing::opened_again;
 use crate::state::Shared;
 use crate::threads::on_main;
-use crate::{commands, desk, platform, pointer, supervisor, tray};
+use crate::{commands, desk, platform, pointer, status, supervisor, tray};
 
 /// Names another folder for `settings.json` and `position.json`.
 const FOLDER: &str = "BUDDY_DESKTOP_HOME";
@@ -92,7 +92,8 @@ pub fn run() {
                 folder.join("position.json"),
             ));
             app.manage(Arc::clone(&shared));
-            tray::build(app.handle())?;
+            // The menu may open once the cursor is on the icon.
+            tray::build(app.handle(), status::ask_status_soon)?;
             if shared.lock().settings.now.remind_after.0 > 0 {
                 platform::ask_to_notify(app.handle(), false);
             }

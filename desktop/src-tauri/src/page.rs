@@ -12,7 +12,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::state::{Inner, PET, Shared};
 use crate::threads::on_main;
-use crate::{desk, platform, supervisor, tray};
+use crate::{desk, platform, tray};
 
 fn view(inner: &Inner) -> View {
     view::view(&view::Facts {
@@ -122,11 +122,7 @@ pub fn tell(app: &AppHandle, text: &str) {
     show_outcome(app, Outcome::note(text));
 }
 
-/// The cursor came onto the pet or left it.
-pub fn hover(app: &AppHandle, is_over: bool) {
+/// Tells the page that the cursor came onto the pet or left it.
+pub fn show_hover(app: &AppHandle, is_over: bool) {
     let _ = app.emit_to(PET, "hover", is_over);
-    if is_over {
-        // A right click may follow.
-        supervisor::ask_status_soon(app);
-    }
 }

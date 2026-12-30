@@ -27,7 +27,7 @@ use crate::settings::change_settings;
 use crate::showing::turn;
 use crate::state::Shared;
 use crate::threads::on_main;
-use crate::{platform, shortcut, supervisor, update};
+use crate::{platform, shortcut, update};
 
 /// The one icon.
 const TRAY: &str = "buddy";
@@ -118,7 +118,8 @@ fn lock<T>(items: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
+/// Puts the icon there with its menu. `on_enter` hears that the cursor came onto the icon.
+pub fn build(app: &AppHandle, on_enter: fn(&AppHandle)) -> tauri::Result<()> {
     let action = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let check = |id: &str, text: &str, checked| {
         CheckMenuItem::with_id(app, id, text, true, checked, None::<&str>)
@@ -165,10 +166,10 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(on_menu)
-        .on_tray_icon_event(|tray, event| {
+        .on_tray_icon_event(move |tray, event| {
             // Before a click. On Linux, no icon tells of it.
             if let TrayIconEvent::Enter { .. } = event {
-                supervisor::ask_status_soon(tray.app_handle());
+                on_enter(tray.app_handle());
             }
         });
     // Until the stream says how the pet looks, and with a `buddy` that does not say it.
