@@ -26,6 +26,10 @@ use super::{
 #[cfg(target_os = "macos")]
 const PATIENCE: Duration = Duration::from_secs(1);
 
+/// For the test that adds up the waits of a hook.
+#[cfg(all(test, target_os = "macos"))]
+pub(super) const LONGEST: Duration = PATIENCE;
+
 /// The app this process runs in. `None` if no parent is an app, as over SSH or in a multiplexer whose server has left
 /// the terminal it was started from.
 #[cfg(target_os = "macos")]

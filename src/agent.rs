@@ -168,6 +168,9 @@ pub fn only_removes(changes: &[Change]) -> bool {
 }
 
 #[cfg(test)]
+pub use codex::LONGEST_SEARCH;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

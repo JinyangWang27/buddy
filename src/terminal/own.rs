@@ -1,6 +1,8 @@
 //! Finds the pane that this process runs in: by its variables, and where they do not say it, by the processes above it.
 
 use std::env;
+#[cfg(test)]
+use std::time::Duration;
 
 use super::pane::{NOT_TEXT, Pane};
 
@@ -16,6 +18,13 @@ pub fn own(is_over: bool) -> Option<Pane> {
     }
     from_processes()
 }
+
+/// The longest that `own` takes, for the test that adds up the waits of a hook. Only the look at the processes on macOS
+/// has to wait for another program.
+#[cfg(all(test, target_os = "macos"))]
+pub const LONGEST_LOOK: Duration = super::app::LONGEST;
+#[cfg(all(test, not(target_os = "macos")))]
+pub const LONGEST_LOOK: Duration = Duration::ZERO;
 
 fn from_env() -> Option<Pane> {
     let known = Pane::from_vars(|name| match env::var(name) {

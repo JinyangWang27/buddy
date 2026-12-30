@@ -26,6 +26,8 @@ mod tmux;
 #[cfg(unix)]
 pub use command::output;
 pub use jump::{Jumper, focus};
+#[cfg(test)]
+pub use own::LONGEST_LOOK;
 pub use own::own;
 pub use pane::Pane;
 #[cfg(unix)]
