@@ -163,7 +163,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | [2](#phase-2--the-base) | `base`, and the edges by accident | 1 | 1 | Done |
 | [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Planned |
 | [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Planned |
-| [5](#phase-5--sync-and-skills) | `sync` and `skills` | 2 | 2 | Planned |
+| [5](#phase-5--sync-and-skills) | `sync` and `skills` | 1 | 2 | Done |
 | [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
 | [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
 | [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Step 1 is built |
