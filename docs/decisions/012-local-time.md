@@ -14,7 +14,7 @@ The beach in `buddy watch` has a [time of day](../architecture.md#time-of-day). 
 - It looks at the zone again every five minutes. A view that stays open follows a journey and the change to summer time.
 - Only three of its features are on: the standard library, the zone of the system and the zone files. Its own copy of the zone database stays out. On macOS and Linux this builds two more crates, `jiff` and `jiff-core`.
 
-Only `src/store.rs` uses it, beside the clock. The drawing gets whole minutes since midnight. The [journal](../domain-model.md#the-journal) gets the moments at which the last days started, so days of 23 or 25 hours are right.
+Only `src/store/local_time.rs` uses it. The drawing gets whole minutes since midnight. The [journal](../domain-model.md#the-journal) gets the moments at which the last days started, so days of 23 or 25 hours are right.
 
 ## Alternatives
 
