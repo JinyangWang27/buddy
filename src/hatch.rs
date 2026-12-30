@@ -7,7 +7,9 @@ use std::ops::Not;
 use clap::ValueEnum;
 use serde::Serialize;
 
+use crate::base::names::new_id;
 use crate::base::stdio::{self, say};
+use crate::base::time;
 use crate::choice::{Choice, DeviceLook, choose};
 use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
 use crate::identity::Buddy;
@@ -56,11 +58,11 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
         return say(&format!("{text} Nothing was changed."));
     }
     let kind = Kind::Hatched {
-        buddy: store::new_id(),
+        buddy: new_id(),
         name: name.into(),
         species: species.key(),
     };
-    let id = append(&store, store::now(), kind)?;
+    let id = append(&store, time::now(), kind)?;
     // From here on, nothing is a failure, because the hatch is recorded.
     let mut reader = store.reader();
     reader.poll();
@@ -112,7 +114,7 @@ fn decided(reader: &Reader) -> Option<Buddy<'_>> {
 
 /// Writes an event that belongs to no session, asks for a sync and returns the event's ID.
 fn append(store: &Store, at: u64, kind: Kind) -> io::Result<String> {
-    let id = store::new_id();
+    let id = new_id();
     let device = store.device()?;
     store.append(&Event {
         schema: SCHEMA,
@@ -342,7 +344,7 @@ fn change<C: Change>(
         )));
     }
     let done = change.done(&buddy, &choice);
-    let at = store::now().max(change.earliest(&buddy));
+    let at = time::now().max(change.earliest(&buddy));
     append(&store, at, change.kind(id.clone()))?;
     // As after a hatch, nothing is a failure.
     reader.poll();
@@ -432,7 +434,7 @@ fn already_here(store: &Store, buddy: &Buddy) -> String {
     format!(
         "{} is already here, {}.",
         title(buddy.name, buddy.species, &choose(Some(store), None, None)),
-        hatched(buddy.hatched, store.own_device().as_ref(), store::now())
+        hatched(buddy.hatched, store.own_device().as_ref(), time::now())
     )
 }
 
@@ -535,7 +537,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         for gap in gaps {
             let _ = writeln!(io::stderr(), "buddy status: incomplete, {gap}");
         }
-        let now = store::now();
+        let now = time::now();
         let text = describe(
             buddy.as_ref(),
             &progress,
@@ -579,7 +581,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
         looks,
-        usage: usage::known(&store, store::now()),
+        usage: usage::known(&store, time::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),
         held_back: held_back.map(Into::into),

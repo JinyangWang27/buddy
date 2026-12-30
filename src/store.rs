@@ -13,7 +13,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::ops::Not;
 use std::path::{self, Path, PathBuf};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
@@ -593,17 +593,6 @@ impl Store {
         names.sort();
         names
     }
-}
-
-pub fn new_id() -> String {
-    Uuid::new_v4().to_string()
-}
-
-/// Milliseconds since the Unix epoch.
-pub fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |time| time.as_millis() as u64)
 }
 
 #[cfg(test)]

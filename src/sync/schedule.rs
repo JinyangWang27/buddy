@@ -7,7 +7,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::base::background::{self, cancelled_by_signals, leave_terminal};
-use crate::store::{self, Store};
+use crate::base::time;
+use crate::store::Store;
 
 use super::record::Status;
 use super::{Asker, Incoming, attempt};
@@ -59,7 +60,7 @@ fn next_step(store: &Store) -> Step {
     if !store.has_sync_setup() {
         return Step::Nothing;
     }
-    Status::load(store).step(store.is_sync_requested(), store::now())
+    Status::load(store).step(store.is_sync_requested(), time::now())
 }
 
 /// Asks for a sync because this device recorded an event. Does nothing if sync is not set up. Never

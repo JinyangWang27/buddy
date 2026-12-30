@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::base::stdio::say;
+use crate::base::time;
 use crate::events::ago;
-use crate::store::{self, Store};
+use crate::store::Store;
 
 /// Sessions whose last report is kept, to tell a new one from one that is only repeated.
 const SESSIONS: usize = 20;
@@ -139,7 +140,7 @@ pub fn known(store: &Store, now: u64) -> Option<String> {
 /// Prints the line.
 pub fn show() -> io::Result<()> {
     let store = Store::open()?;
-    let line = line(&reports(&store)?, store::now());
+    let line = line(&reports(&store)?, time::now());
     say(&line.unwrap_or_else(|| {
         "Claude Code has told nothing about its limits. `buddy usage --tee` has to stand in its status line.".into()
     }))
@@ -160,7 +161,7 @@ pub fn tee() -> io::Result<()> {
         return Ok(());
     };
     let store = Store::open()?;
-    match add(reports(&store)?, session, limits, store::now()) {
+    match add(reports(&store)?, session, limits, time::now()) {
         // Of two sessions at once, one may be lost. It is noted the next time its status line is drawn.
         Some(reports) => store.set_usage(&serde_json::to_vec(&reports)?),
         None => Ok(()),

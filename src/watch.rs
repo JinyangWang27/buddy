@@ -21,6 +21,7 @@ use ratatui::layout::Rect;
 
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
+use crate::base::time;
 use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene, Spot};
 use crate::choice::{self, Choice, Wish, choose};
 use crate::clock::TimeOfDay;
@@ -88,7 +89,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
         };
         while !stop.load(Ordering::Relaxed) {
             let t = start.elapsed().as_secs_f32();
-            watch.clock.look(store::now(), |now| {
+            watch.clock.look(time::now(), |now| {
                 (store::time_of_day(now), store::days(now))
             });
             watch.look_out(t);
@@ -417,7 +418,7 @@ fn report() -> String {
             name = buddy.shown_name();
         }
     }
-    let now = store::now();
+    let now = time::now();
     let lines: String = state
         .bottles(now)
         .iter()
@@ -531,7 +532,7 @@ impl Watch {
             self.risen = Some((self.progress.level, t + MOMENT));
         }
         self.berths
-            .update(&self.state.bottles(store::now()), arrival);
+            .update(&self.state.bottles(time::now()), arrival);
     }
 
     fn gaps(&self) -> &[Gap] {
@@ -540,11 +541,11 @@ impl Watch {
 
     /// Gives every session that works its boat, as far as there is `room`.
     fn moor(&mut self, room: usize) {
-        self.moorings.update(self.state.at_work(store::now()), room);
+        self.moorings.update(self.state.at_work(time::now()), room);
     }
 
     fn scene(&self, t: f32) -> Scene {
-        let now = store::now();
+        let now = time::now();
         Scene {
             time: self.clock.time,
             mood: choice::mood(&self.state, now),
@@ -576,7 +577,7 @@ impl Watch {
     }
 
     fn open(&mut self, reading: bool, t: f32) {
-        let now = store::now();
+        let now = time::now();
         let previous = self.shown.as_deref().filter(|_| reading);
         let opened = match &self.store {
             Some(store) => open::open(store, self.state.next(now, previous), now),
@@ -610,7 +611,7 @@ impl Watch {
 
     /// `shown` is the text on screen.
     fn open_finished(&mut self, shown: Option<(Vec<String>, f32)>, t: f32) {
-        let now = store::now();
+        let now = time::now();
         let opened = match &self.store {
             Some(store) => open::open_finished(store, &self.state, now).map(|opened| opened.len()),
             None => Ok(0),
@@ -776,19 +777,20 @@ fn hash((device, host, session): &Session) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::names::new_id;
     use crate::events::{Kind, SCHEMA};
     use crate::journal::Shell;
     use crate::pet::Mood;
     use tempfile::tempdir;
 
     fn record(watch: &Watch, session: usize, kind: Kind) {
-        record_at(watch, session, kind, store::now());
+        record_at(watch, session, kind, time::now());
     }
 
     fn record_at(watch: &Watch, session: usize, kind: Kind, at: u64) {
         let event = Event {
             schema: SCHEMA,
-            id: store::new_id(),
+            id: new_id(),
             device: "a".into(),
             device_label: "test".into(),
             at,
@@ -949,7 +951,7 @@ mod tests {
 
     /// A turn that was long enough to earn something.
     fn turn(watch: &Watch, session: usize) {
-        let now = store::now();
+        let now = time::now();
         record_at(watch, session, Kind::Working, now - 20_000);
         record_at(watch, session, Kind::Finished, now);
     }

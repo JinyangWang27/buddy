@@ -6,9 +6,10 @@ use std::io;
 use clap::Args;
 
 use crate::base::stdio::say;
+use crate::base::time;
 use crate::choice::{DeviceLook, load};
 use crate::species::Species;
-use crate::store::{self, Store};
+use crate::store::Store;
 
 /// At most one of these.
 // No doc comment for the command, because `main` has it.
@@ -74,7 +75,7 @@ pub fn choose(store: &Store, look: &DeviceLook) -> io::Result<()> {
             io::Error::other(format!("{why}. The look of this device stays as it was"))
         })?;
     }
-    let file = look.file(store::now())?;
+    let file = look.file(time::now())?;
     store.set_look(&file).map_err(not_replaced)?;
     say(&format!("{} {FOLLOW}", describe(Some(look))))
 }

@@ -9,7 +9,8 @@ use serde::Serialize;
 
 use crate::agent::Agent;
 use crate::base::background::cancelled_by_signals;
-use crate::base::names::is_id;
+use crate::base::names::{is_id, new_id};
+use crate::base::time;
 use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::pane::Pane;
 use crate::progression::earned_by_opening;
@@ -76,7 +77,7 @@ fn record(store: &Store, bottles: &[&Event], now: u64) -> io::Result<()> {
     let device_label = store.device_name(&device);
     let opened = |bottle: &&Event| Event {
         schema: SCHEMA,
-        id: store::new_id(),
+        id: new_id(),
         device: device.clone(),
         device_label: device_label.clone(),
         at: now,
@@ -215,7 +216,7 @@ fn answer_finished(from: Option<&str>) -> io::Result<Answer> {
             xp: 0,
         });
     };
-    let now = store::now();
+    let now = time::now();
     let opened = open_finished(&store, &state, now)?;
     let bottles: Vec<&str> = opened.iter().map(|bottle| bottle.id.as_str()).collect();
     Ok(Answer::OpenedFinished {
@@ -285,7 +286,7 @@ fn answer(
     let Some((store, reader, state)) = look(from) else {
         return Ok(Answer::Nothing { working: 0 });
     };
-    let now = store::now();
+    let now = time::now();
     let is_here = |event: &Event| {
         // Another agent's session may have the same ID.
         event.host == Agent::WITH_MOD.name()

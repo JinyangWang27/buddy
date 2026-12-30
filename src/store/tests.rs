@@ -1,5 +1,6 @@
 use tempfile::{TempDir, tempdir};
 
+use crate::base::names::new_id;
 use crate::events::{Kind, SCHEMA};
 
 use super::*;

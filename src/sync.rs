@@ -24,8 +24,9 @@ use serde::{Deserialize, Serialize};
 use crate::base::background::cancelled_by_signals;
 use crate::base::names::is_canonical_id;
 use crate::base::stdio::say;
+use crate::base::time;
 use crate::git::{self, Git};
-use crate::store::{self, Store};
+use crate::store::Store;
 use crate::transport::{LARGEST_LOG, Refusal, Transport};
 use crate::witness::{self, Finding};
 
@@ -101,7 +102,7 @@ fn exchange(
             // place for the record, the log counts more than the finding.
             if let Some(rewrite) = rewrite {
                 let name = last_name(&log, &device);
-                let _ = witness::note(store, Finding::new(&device, &name, rewrite, store::now()));
+                let _ = witness::note(store, Finding::new(&device, &name, rewrite, time::now()));
             }
             Ok(is_new)
         });
@@ -360,7 +361,7 @@ fn attempt(
     // Recorded before anything starts. If that is impossible, runs could follow each other endlessly.
     // How the last one ended stays until this one has ended too.
     let mut status = Status::load(store);
-    status.attempt = Some(store::now());
+    status.attempt = Some(time::now());
     status.save(store)?;
     let was_requested = store.take_sync_request()?;
     let result = Setup::load(store)
@@ -374,7 +375,7 @@ fn attempt(
     if result.is_err() && was_requested {
         store.request_sync()?;
     }
-    let now = store::now();
+    let now = time::now();
     status.attempt = Some(now);
     status.keep_out(incoming);
     match &result {
@@ -413,7 +414,7 @@ pub fn status(store: &Store) -> io::Result<bool> {
         return Ok(false);
     }
     let Setup::Git { url } = Setup::load(store)?;
-    let now = store::now();
+    let now = time::now();
     let (mut text, is_well) = report(store, &git::without_login(&url), now);
     // This is no fault of the sync, so it does not count for the answer.
     if let Some(hint) = witness::hint(&witness::findings(store), now) {
