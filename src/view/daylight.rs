@@ -1,6 +1,6 @@
 //! What the time of day does to the beach: the colors of the scenery, the sun, the moon and the stars.
 
-use crate::clock::TimeOfDay;
+use super::clock::TimeOfDay;
 
 /// Red, green and blue from 0 to 255.
 pub type Rgb = [f32; 3];

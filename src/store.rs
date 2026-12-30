@@ -1,7 +1,6 @@
-//! The data directory: this device's identity, its settings, and the locks over them. The parts hold the event logs,
-//! the record of panes, and the clock.
+//! The data directory: this device's identity, its settings, and the locks over them. The parts hold the event logs
+//! and the record of panes.
 
-mod local_time;
 mod log;
 mod panes;
 mod reader;
@@ -25,7 +24,6 @@ use crate::base::files::{
 use crate::base::names::{parse_name, short_name};
 use crate::events::{Event, OwnDevice, SessionName};
 
-pub use local_time::{days, time_of_day};
 #[cfg(test)]
 pub use log::LONGEST_APPEND;
 pub use panes::KnownPane;

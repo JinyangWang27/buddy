@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use crate::daylight::{Rgb, mix};
+use crate::view::daylight::{Rgb, mix};
 
 use super::finds::found;
 use super::{View, stance, subdue};

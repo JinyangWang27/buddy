@@ -61,17 +61,10 @@ const ROOT: &[&str] = &["main", "hatch", "status", "level"];
 const BETWEEN_ROOT: (&str, &str) = ("status", "hatch");
 
 /// The modules that still have to move into a group.
-const TO_MOVE: &[&str] = &[
-    "beach", "clock", "daylight", "desktop", "frames", "images", "journal", "kitty", "line",
-    "open", "watch",
-];
+const TO_MOVE: &[&str] = &["desktop", "frames", "line", "open", "watch"];
 
 /// What is used today against the rules above: the user, then what it uses.
-const EXCEPTIONS: &[(&str, &str)] = &[
-    // `store`: phase 7 at the latest ends them.
-    ("store", "clock"),
-    ("store", "journal"),
-];
+const EXCEPTIONS: &[(&str, &str)] = &[];
 
 /// The modules that use each other in a circle today, without `main`.
 const KNOWN_CYCLES: &[&[&str]] = &[];

@@ -4,7 +4,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
-use crate::daylight::Rgb;
+use crate::view::daylight::Rgb;
 
 use super::bottles::bottle;
 use super::scenery::horizon;
@@ -133,9 +133,9 @@ pub(super) fn write_more(area: Rect, buf: &mut Buffer, more: usize, view: View) 
 mod tests {
     use crate::appearance::art;
     use crate::appearance::mood::Mood;
-    use crate::clock::TimeOfDay;
     use crate::companion::species::Species;
-    use crate::daylight::Light;
+    use crate::view::clock::TimeOfDay;
+    use crate::view::daylight::Light;
 
     use super::super::bottles::place;
     use super::super::buddy::buddy;

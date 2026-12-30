@@ -6,7 +6,7 @@ use crate::appearance::art::Art;
 use crate::appearance::mood::Mood;
 use crate::appearance::nap;
 use crate::appearance::sprite::Picture;
-use crate::daylight::Rgb;
+use crate::view::daylight::Rgb;
 
 use super::writing::{LEVEL_COLUMNS, LEVEL_ROOM};
 use super::{Body, View, drawn, is_quiet, key_at, pixels, stance};

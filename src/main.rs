@@ -1,17 +1,11 @@
 mod agent;
 mod appearance;
 mod base;
-mod beach;
-mod clock;
 mod companion;
-mod daylight;
 mod desktop;
 mod events;
 mod frames;
 mod hatch;
-mod images;
-mod journal;
-mod kitty;
 mod level;
 mod line;
 mod open;

@@ -1,7 +1,7 @@
 //! The sandcastle and the shells of the journal.
 
-use crate::daylight::{DAYLIGHT, Rgb};
-use crate::journal::{Journal, PAST, STAGES, Shell};
+use crate::companion::journal::{Journal, PAST, STAGES, Shell};
+use crate::view::daylight::{DAYLIGHT, Rgb};
 
 use super::buddy::{feet, own_room};
 use super::scenery::{reach, waterline_limit};
@@ -184,9 +184,9 @@ mod tests {
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
 
-    use crate::clock::TimeOfDay;
     use crate::companion::species::Species;
-    use crate::daylight::Light;
+    use crate::view::clock::TimeOfDay;
+    use crate::view::daylight::Light;
 
     use super::super::tests::{
         at_minute, at_sea, block, bottles, frame, frame_with, minutes, rgb, with_level,

@@ -12,9 +12,9 @@ use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 
 use crate::appearance::sprite::Sprite;
-use crate::beach::{self, Spot};
-use crate::images::{self, Exhibit, Heard, Images};
-use crate::kitty::Kitty;
+use crate::view::beach::{self, Spot};
+use crate::view::images::kitty::Kitty;
+use crate::view::images::{self, Exhibit, Heard, Images};
 
 use super::guard::{Helpers, lock};
 
