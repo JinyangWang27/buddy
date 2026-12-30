@@ -20,6 +20,8 @@ use serde_json::json;
 #[cfg(unix)]
 use super::world::{Device, Git, LIMIT, failure};
 use super::world::{World, files_but_panes, is_syncing, spawn, wait_until};
+#[cfg(unix)]
+use crate::terminal;
 
 #[test]
 fn an_event_is_sent_by_itself_and_so_is_the_next_one() {
@@ -246,6 +248,51 @@ fn views_receive_by_themselves_and_an_opened_bottle_disappears_elsewhere() {
     stream.wait_for("an empty beach", |state| !state.contains("· web ·"));
     b.settle();
     assert!(!git.overlapped());
+}
+
+/// Nobody presses a key until the bottle is there.
+#[cfg(unix)]
+#[test]
+fn an_open_live_view_receives_by_itself() {
+    // The note in the bottle of a session that waits, on the full beach. Nothing else has this color.
+    const NOTE: &[u8] = b"2;240;104;88";
+    let world = World::new();
+    let git = Git::new(&world);
+    let (a, b) = (git.device(&world, "a"), world.device("b"));
+    a.set_up();
+    b.set_up();
+    let before = git.fetches();
+    let size = (80, 24);
+    let mut command = a.command(&["watch"]);
+    command.env("BUDDY_TIME", "12:00");
+    let (mut child, _tty, mut master) = terminal::spawn_sized(command, false, size);
+    let output = terminal::read_in_background(master.try_clone().unwrap());
+    let mut written = Vec::new();
+    let mut screen_until = |what: &str, wanted: &[u8]| {
+        // The view never stops writing, so this is for the whole wait.
+        let deadline = Instant::now() + LIMIT;
+        while !written.ends_with(wanted) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            written.push(output.recv_timeout(left).unwrap_or_else(|_| {
+                let screen = terminal::screen(&String::from_utf8_lossy(&written), size);
+                panic!("the view never showed {what}. The last screen:\n{screen}")
+            }));
+        }
+        written.windows(NOTE.len()).any(|part| part == NOTE)
+    };
+    // The sky at the top, which is in the first frame.
+    assert!(!screen_until("the beach", b"2;96;182;236"));
+    b.hook("web");
+    wait_until("the event", || world.holds(&b, "web"));
+    // The last sync is recent, so the view asked for none.
+    assert_eq!(git.fetches(), before);
+    a.age(30);
+    assert!(screen_until("the bottle", NOTE));
+    a.settle();
+    assert_eq!(git.fetches(), before + 1);
+    assert!(!git.overlapped());
+    master.write_all(b"q").unwrap();
+    assert!(terminal::wait(&mut child).success());
 }
 
 #[cfg(unix)]
