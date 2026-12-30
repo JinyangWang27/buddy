@@ -8,7 +8,7 @@ use buddy_desktop_core::unlock::News;
 use tauri::{AppHandle, Manager};
 
 use crate::page::{is_visible, publish, tell};
-use crate::shared::{Shared, settings_error};
+use crate::state::{Shared, settings_error};
 use crate::{desk, tray};
 
 /// Changes the size in the settings. Whoever was about to give the pet another one is done with that.

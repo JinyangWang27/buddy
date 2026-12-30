@@ -1,12 +1,12 @@
-//! What the threads share, behind one lock, and what they all need to use it.
+//! What the threads share, behind one lock. It uses no other module of the app.
 
+use std::env;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
-use std::{env, thread};
 
 use buddy_desktop_core::aim::{Drag, Screens};
 use buddy_desktop_core::hide::Hiding;
@@ -24,7 +24,6 @@ use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::{Question, Switch};
 use buddy_desktop_core::unlock::News;
 use buddy_desktop_core::update::{Step, Version};
-use tauri::{AppHandle, Manager};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -215,32 +214,4 @@ pub fn settings_error(e: &std::io::Error) -> String {
     format!(
         "settings.json cannot be read, so changes last only until you quit. Choose Edit settings, mend it, then Restart: {e}"
     )
-}
-
-/// Runs something on the main thread, soon, or at once if this is it. The caller must not hold the lock.
-pub fn on_main(app: &AppHandle, run: impl FnOnce(&AppHandle) + Send + 'static) {
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || run(&handle));
-}
-
-/// Runs a command of `buddy` that changes something, only because the user asked for it, with the program and the
-/// environment of the stream. What came of it goes to the main thread.
-pub fn run_buddy(
-    app: &AppHandle,
-    run: impl FnOnce(&Path, &[(OsString, OsString)]) -> Result<(), String> + Send + 'static,
-    then: impl FnOnce(&AppHandle, Result<(), String>) + Send + 'static,
-) {
-    let app = app.clone();
-    thread::spawn(move || {
-        let (buddy, env) = {
-            let shared = app.state::<Arc<Shared>>();
-            let inner = shared.lock();
-            (inner.buddy.clone(), inner.env.clone())
-        };
-        let result = match buddy {
-            Some(buddy) => run(&buddy, &env),
-            None => Err("buddy is not installed, or cannot run.".into()),
-        };
-        on_main(&app, move |app| then(app, result));
-    });
 }

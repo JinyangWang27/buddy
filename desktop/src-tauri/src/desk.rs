@@ -15,7 +15,7 @@ use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, Webv
 
 use crate::page::publish;
 use crate::platform::{self, SHARES_PIXELS};
-use crate::shared::{Inner, PET, Shared};
+use crate::state::{Inner, PET, Shared};
 
 /// Largest window, in points, whatever the page asks for.
 const LARGEST: f64 = 2000.0;

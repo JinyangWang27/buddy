@@ -10,8 +10,9 @@ use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 use crate::jump::press_key;
 use crate::page::publish;
-use crate::shared::{Shared, on_main};
 use crate::showing::opened_again;
+use crate::state::Shared;
+use crate::threads::on_main;
 use crate::{commands, desk, platform, pointer, supervisor, tray};
 
 /// Names another folder for `settings.json` and `position.json`.

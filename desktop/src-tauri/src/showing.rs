@@ -12,7 +12,8 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::page::{publish, tell};
-use crate::shared::{Shared, on_main, run_buddy};
+use crate::state::Shared;
+use crate::threads::{on_main, run_buddy};
 use crate::{desk, tray};
 
 /// Runs `buddy desktop on` or `off`. If it worked, it counts at once, also while no stream runs that would say so.

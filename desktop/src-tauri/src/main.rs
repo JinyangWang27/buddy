@@ -18,10 +18,11 @@ mod platform;
 mod pointer;
 mod remind;
 mod settings;
-mod shared;
 mod shortcut;
 mod showing;
+mod state;
 mod supervisor;
+mod threads;
 mod tray;
 mod update;
 

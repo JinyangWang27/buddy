@@ -13,7 +13,8 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 use crate::page::{publish, tell};
 use crate::platform::{self, Updater};
-use crate::shared::{Shared, on_main};
+use crate::state::Shared;
+use crate::threads::on_main;
 use crate::tray;
 
 /// Names another address with releases, for a test. A new app from there needs the same signature.

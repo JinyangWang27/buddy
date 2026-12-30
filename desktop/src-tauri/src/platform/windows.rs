@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
-use crate::shared::PET;
+use crate::state::PET;
 
 /// Every position is in the same physical pixels, whatever the scale of a screen is.
 pub const SHARES_PIXELS: bool = true;

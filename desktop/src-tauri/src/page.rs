@@ -10,7 +10,8 @@ use buddy_desktop_core::view::{self, PictureView, Telling, Texts, View};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::shared::{Inner, PET, Shared, on_main};
+use crate::state::{Inner, PET, Shared};
+use crate::threads::on_main;
 use crate::{desk, platform, supervisor, tray};
 
 fn view(inner: &Inner) -> View {
