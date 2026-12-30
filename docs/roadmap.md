@@ -43,6 +43,10 @@ These came beside the stages below:
 | [A key for the next session](../desktop/README.md#a-key-for-the-next-session) from any app | 0.6.0 | A person has to press it on a Mac and a PC |
 | [A prompt with which an agent draws a pet of your own](make-a-pet.md) | 0.6.0 | Other agents than Claude Code, and a person |
 
+## Before the next stage
+
+The code is put into groups by what it is for before the next stage is built. Users should notice nothing of it. [The refactoring milestone](refactoring.md) says in which steps, and new stages wait for it or build on the groups that are done.
+
 ## After v0.1
 
 **The order.** Honest XP has to come before mastery, because only mastery adds something worth farming. It does not have to come before all of skills. So its two parts stand apart, and what helps soonest comes first. This was decided on the owner's behalf on 2026-12-25, together with the questions about [honest XP](decisions/016-honest-xp.md) and [skills](decisions/017-skills-taught-one-by-one.md). The owner may overrule any of it. That the stage "Skills where you work" waits if the first skill saves nothing was the owner's own decision. After the measurements, the owner decided that [it starts](#the-slices-of-skills-where-you-work).

@@ -181,7 +181,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 
 1. The top-level modules, from the `mod` lines of `src/main.rs`.
 2. For each file, the top-level module that it belongs to: the first part of its path below `src/`.
-3. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`. Comments and test modules do not count: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs`.
+3. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`. A `super::` that leads out of the top-level module counts too. Comments and test modules do not: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs`.
 
 **What it holds**
 

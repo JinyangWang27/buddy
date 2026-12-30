@@ -8,7 +8,7 @@ This page describes the code of 0.6.0, at the commit `13a580f`, on 2026-12-30. I
 - Five audits read the code, each one area: the running views, the terminals, the Buddy and its look, the agents, and the desktop pet.
 - The claims on this page were checked against the code. What was only concluded from reading, and never seen to happen, is marked as **not confirmed**.
 
-Nothing was built or run for it, and nothing was changed.
+Buddy was not built or run for it, and nothing was changed.
 
 ## The numbers
 
@@ -186,7 +186,7 @@ The CLI, the desktop pet and the [mod](agent-integration.md#inside-claude-code) 
 
 ## Faults seen on the way
 
-None of these is fixed by a move. Each gets a `fix:` of its own, with a test, or a decision that it is meant so.
+None of these is fixed by a move. Each gets a `fix:` of its own, with a test, or a decision that it is meant so. Only the two that are about the checks themselves, the stale recording and the tests that pass without running, are mended by [phase 1](refactoring.md#phase-1--the-safety-net).
 
 ### Confirmed in the code
 
