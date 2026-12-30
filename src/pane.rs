@@ -9,8 +9,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use crate::base::program::find_among;
-use crate::cmux::Cmux;
-use crate::rex::Rex;
+use crate::cmux;
+use crate::rex;
 #[cfg(target_os = "macos")]
 use crate::tab;
 use crate::terminal::Pane;
@@ -42,11 +42,11 @@ impl Pane {
     }
 
     /// Runs the terminal's own commands for a few seconds at most. `None` means that one of them failed
-    /// and the pane may not be in front.
+    /// and the pane may not be in front. For a pane that `is_valid`, as every one that the store hands out.
     pub fn focus(&self, cancelled: &AtomicBool) -> Option<()> {
         match self {
-            Self::Rex { .. } => Rex::of(self, cancelled)?.focus()?,
-            Self::Cmux { .. } => Cmux::of(self, cancelled)?.focus()?,
+            Self::Rex { block, server } => rex::focus(block, server.as_deref(), cancelled)?,
+            Self::Cmux { surface, socket } => cmux::focus(surface, socket.as_deref(), cancelled)?,
             Self::Tmux { pane, socket } => {
                 let mut command = Command::new(tmux());
                 // Given a pane, this changes session, window and pane.

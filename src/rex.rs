@@ -12,8 +12,7 @@ use serde_json::Value;
 
 use crate::base::names::has_id;
 use crate::base::program::find;
-use crate::terminal::Pane;
-use crate::terminal::command::{self, PATIENCE};
+use crate::terminal::command::{PATIENCE, run};
 
 /// Where Rex keeps its command, below the user's home. Only its own terminals have that directory on the
 /// `PATH`. On a Mac, Rex points `Current` to another version when it updates. Elsewhere, this is where its
@@ -25,28 +24,37 @@ const IN_HOME: &str = if cfg!(target_os = "macos") {
     ".local/bin/rex"
 };
 
-/// One block and the server that holds it, for a few commands in a row.
-pub struct Rex<'a> {
-    block: &'a str,
+/// Brings the block to the front. `None` means that it may not be there. The shape of both was checked when they were
+/// read from the record.
+pub fn focus(block: &str, server: Option<&str>, cancelled: &AtomicBool) -> Option<()> {
+    let rex = Rex {
+        server,
+        deadline: Instant::now() + PATIENCE,
+        cancelled,
+    };
+    // A block ID also names the session that holds it.
+    rex.run(&["focus", "-s", block, block])?;
+    // That moves the focus within the session. The app may still show another one,
+    // and switching it needs the session's own ID.
+    let found = rex.run(&["session", "inspect", block, "--json"])?;
+    let found: Value = serde_json::from_slice(&found).ok()?;
+    let session = found["session_id"].as_str()?;
+    // Anything else than an ID is not passed on, and the session may then not be in front.
+    if !has_id(session, "session:") {
+        return None;
+    }
+    rex.run(&["do", "session.select", &format!("session_id={session}")])?;
+    Some(())
+}
+
+/// The server that holds a block, for a few commands in a row.
+struct Rex<'a> {
     server: Option<&'a str>,
     deadline: Instant,
     cancelled: &'a AtomicBool,
 }
 
-impl<'a> Rex<'a> {
-    /// `None` for a pane of another terminal, or one that is not valid.
-    pub fn of(pane: &'a Pane, cancelled: &'a AtomicBool) -> Option<Self> {
-        match pane {
-            Pane::Rex { block, server } if pane.is_valid() => Some(Self {
-                block,
-                server: server.as_deref(),
-                deadline: Instant::now() + PATIENCE,
-                cancelled,
-            }),
-            _ => None,
-        }
-    }
-
+impl Rex<'_> {
     /// Returns what the command printed, unless it failed.
     fn run(&self, args: &[&str]) -> Option<Vec<u8>> {
         let mut command = Command::new(find("rex", known_place()));
@@ -54,24 +62,7 @@ impl<'a> Rex<'a> {
             command.args(["-S", server]);
         }
         command.arg("--autostart=false").args(args);
-        command::run(command, self.deadline, self.cancelled)
-    }
-
-    /// Brings the block to the front. `None` means that it may not be there.
-    pub fn focus(&self) -> Option<()> {
-        // A block ID also names the session that holds it.
-        self.run(&["focus", "-s", self.block, self.block])?;
-        // That moves the focus within the session. The app may still show another one,
-        // and switching it needs the session's own ID.
-        let found = self.run(&["session", "inspect", self.block, "--json"])?;
-        let found: Value = serde_json::from_slice(&found).ok()?;
-        let session = found["session_id"].as_str()?;
-        // Anything else than an ID is not passed on, and the session may then not be in front.
-        if !has_id(session, "session:") {
-            return None;
-        }
-        self.run(&["do", "session.select", &format!("session_id={session}")])?;
-        Some(())
+        run(command, self.deadline, self.cancelled)
     }
 }
 
