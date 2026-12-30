@@ -25,7 +25,7 @@ use tempfile::tempdir;
 
 use desk::{all_output, block_sheet, code, color, hatch, watch_sized};
 use sheet::install;
-use terminal::{LIMIT, read_in_background, wait};
+use terminal::{LIMIT, read_in_background, screen, wait};
 
 const PEBBLE: Option<&str> = Some(r#"{"kind":"species","species":"pebble","at":1}"#);
 const HATCHED: Option<&str> = Some(r#"{"kind":"hatched","at":1}"#);
@@ -244,37 +244,6 @@ fn drawn_on_screen(output: &str) -> Vec<&'static str> {
     let codes = COLORS.map(|(name, color)| (name, String::from_utf8(code(color, true)).unwrap()));
     let shown = codes.iter().filter(|(_, code)| output.contains(code));
     shown.map(|(name, _)| *name).collect()
-}
-
-/// The text on a terminal of this size after this output, for the message of a test that fails.
-fn screen(output: &str, (columns, rows): (u16, u16)) -> String {
-    let (columns, rows) = (usize::from(columns), usize::from(rows));
-    let mut cells = vec![vec![' '; columns]; rows];
-    let (mut row, mut column) = (0, 0);
-    for part in output.split('\x1b').skip(1) {
-        // Only what starts with a bracket moves the cursor. A backslash ends a longer command.
-        let text = if let Some(command) = part.strip_prefix('[') {
-            let end = command.find(|c: char| c.is_ascii_alphabetic());
-            let (command, text) = command.split_at(end.map_or(command.len(), |end| end + 1));
-            if let Some(place) = command.strip_suffix('H') {
-                let mut place = place.split(';').map(|n| n.parse().unwrap_or(1).max(1) - 1);
-                (row, column) = (place.next().unwrap_or(0), place.next().unwrap_or(0));
-            } else if command.ends_with('J') {
-                cells.fill(vec![' '; columns]);
-            }
-            text
-        } else {
-            part.strip_prefix('\\').unwrap_or_default()
-        };
-        for c in text.chars() {
-            if let Some(cell) = cells.get_mut(row).and_then(|row| row.get_mut(column)) {
-                *cell = c;
-            }
-            column += 1;
-        }
-    }
-    let lines = cells.into_iter().map(String::from_iter);
-    lines.collect::<Vec<_>>().join("\n")
 }
 
 #[test]
