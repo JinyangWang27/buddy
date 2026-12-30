@@ -112,6 +112,9 @@ struct Setup {
     is_nameless: bool,
     /// Whether the window with the focus is on a workspace that does not show.
     is_hidden: bool,
+    /// A window that gets the focus between two steps of Buddy: right after Hyprland was asked for the window with the
+    /// focus for the time with this number, and before Ghostty is asked.
+    slips_in: Option<(usize, &'static str)>,
 }
 
 const SETUP: Setup = Setup {
@@ -122,6 +125,7 @@ const SETUP: Setup = Setup {
     bells: &[],
     is_nameless: false,
     is_hidden: false,
+    slips_in: None,
 };
 
 #[derive(Default)]
@@ -160,6 +164,8 @@ impl Desk {
         let (connected, connection) = mpsc::channel();
         let shared = Arc::clone(&seen);
         thread::spawn(move || {
+            let mut events = None;
+            let mut looks = 0;
             for socket in requests.incoming() {
                 let mut socket = socket.unwrap();
                 let mut request = [0; 1024];
@@ -172,6 +178,7 @@ impl Desk {
                 {
                     let _ = listener.write_all(b"workspace>>2\nurgent>>bbb\nurgent>>?\nurg");
                     let _ = listener.write_all(b"ent>>aaa\n");
+                    events = listener.try_clone().ok();
                     let _ = connected.send(listener);
                 }
                 let mut seen = shared.lock().unwrap();
@@ -196,6 +203,15 @@ impl Desk {
                         "ok".into()
                     }
                 };
+                looks += usize::from(request == "j/activewindow");
+                // Written before the old answer goes out, so it is surely there when Buddy reads that.
+                if let Some((look, window)) = setup.slips_in
+                    && request == "j/activewindow"
+                    && look == looks
+                {
+                    seen.active = window.into();
+                    writeln!(events.as_ref().unwrap(), "urgent>>{window}").unwrap();
+                }
                 let _ = socket.write_all(answer.as_bytes());
             }
         });
@@ -375,6 +391,50 @@ fn a_bell_in_another_window_does_not_lead_there() {
             }
         }
     }
+}
+
+#[test]
+fn a_window_that_gets_the_focus_just_before_ghostty_is_asked_is_found() {
+    for active in ["aaa", "bbb"] {
+        let desk = Desk::new(Setup {
+            active,
+            slips_in: Some((1, "ccc")),
+            ..SETUP
+        });
+        assert_eq!(desk.focus(), Some(()), "{active}");
+        assert_eq!(desk.active(), "ccc", "{active}");
+        assert!(desk.told().is_empty(), "{active}");
+        assert_eq!(desk.asked().len(), 2, "{active}");
+    }
+}
+
+#[test]
+fn a_window_of_another_app_that_gets_the_focus_meanwhile_is_a_failure() {
+    let desk = Desk::new(Setup {
+        active: "bbb",
+        wanted: None,
+        slips_in: Some((1, "aaa")),
+        ..SETUP
+    });
+    assert_eq!(desk.focus(), None);
+    assert!(desk.told().is_empty());
+    assert_eq!(desk.asked().len(), 1);
+}
+
+#[test]
+fn bells_before_and_after_a_silent_round_are_not_in_a_row() {
+    // The right window has the focus from the second round on, so Ghostty has nothing to say. The bell in the second
+    // round is one of another app, which does not count.
+    let desk = Desk::new(Setup {
+        wanted: None,
+        bells: &["bbb", "aaa", "bbb"],
+        slips_in: Some((2, "ccc")),
+        ..SETUP
+    });
+    assert_eq!(desk.focus(), Some(()));
+    assert_eq!(desk.active(), "ccc");
+    assert!(desk.told().is_empty());
+    assert_eq!(desk.asked().len(), 4);
 }
 
 #[test]

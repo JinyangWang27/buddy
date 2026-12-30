@@ -195,7 +195,15 @@ fn focus_in(
             // One that is hidden behind a zoomed split is the exception, and nothing tells that from here.
             Wait::TimedOut => {
                 let (now, _) = hyprland.active_window()?;
-                return hyprland.focus(active.filter(|address| *address == now)?);
+                if active == Some(now) {
+                    return hyprland.focus(now);
+                }
+                if !is_its_own(now) {
+                    return None;
+                }
+                // It got the focus only after this round began, and its word may be among those thrown away. Whether it
+                // is the right one shows when Ghostty is asked once more. No window was named, so none is in a row.
+                last = None;
             }
             Wait::Over => return None,
         }
