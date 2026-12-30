@@ -444,7 +444,10 @@ mod tests {
                     match step {
                         // Before the lock, so this one does not have to wait for it.
                         1 => {
-                            let lock = store.lock("log.lock", "", Duration::ZERO);
+                            // A program that another test starts holds a copy of every open file until it runs, also of
+                            // the lock of "old". `rebuild_log` itself would hold it all this time.
+                            let patience = Duration::from_secs(30);
+                            let lock = store.lock("log.lock", "", patience);
                             drop(lock.expect("the log is worked out without the lock"));
                             add("before");
                         }
