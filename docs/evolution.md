@@ -132,7 +132,7 @@ If you want it to change its shape too, give it more sheets. `pet.json` may name
 
 **`buddy pet add` without `--form` replaces only the sheet of `spritesheetPath`.** It keeps `forms` and `aura` in the `pet.json` that is there. Today it writes a `pet.json` with nothing but `spritesheetPath`, so a version from before this drops both. The sheets then stay in the folder unused. From a folder that is added, only the main sheet is taken, as today.
 
-ChatGPT and Codex should skip the keys that they do not know. That has to be tried. Buddy never writes into their folders.
+ChatGPT and Codex should skip the keys that they do not know. That has to be tried. Buddy never writes into their pets.
 
 [The prompt for a pet](make-a-pet.md) gets a paragraph about sheets for forms once this is there.
 

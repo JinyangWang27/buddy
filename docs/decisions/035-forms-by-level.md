@@ -43,7 +43,7 @@ This differs from [decision 033](033-sizes-by-level.md), where an update takes n
 - **Today's looks as the infant form,** for the reason above.
 - **An event in the logs for the chosen form.** It would follow to devices where the user wants another one, as with [the look](021-one-look-per-device.md#what-was-not-chosen).
 - **To keep the forms that were reached on each device,** as for the sizes. It would store what the logs say already, and devices could disagree.
-- **The effects as pixels in the stream.** The aura moves all the time, so a stream that is silent while nothing changes would never be silent again. The desktop could also draw them no finer than the CLI does.
+- **The effects as pixels in the stream.** The aura moves all the time, so each view would get new pixels without end, also for a pet that holds still. The desktop could also draw them no finer than the CLI does.
 - **Image files for the species.** They would need a loader and a place in the package, and could not be read in a review.
 - **A new XP curve.** The levels fit the one there is.
 - **A `--form` for a single view,** as `--species` is. It would be a documented way around the level. Tests use logs that are made up.
