@@ -10,12 +10,11 @@ use buddy_desktop_core::aim::{self, Aim, Drag, Facts, Screens};
 use buddy_desktop_core::hit::{Layout, Rect};
 use buddy_desktop_core::pixels::{self, Monitor as InPixels};
 use buddy_desktop_core::place::{self, Point, Screen, Spot, points};
-use buddy_desktop_core::spot_file;
 use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, WebviewWindow};
 
 use crate::page::publish;
 use crate::platform::{self, SHARES_PIXELS};
-use crate::state::{Inner, PET, Shared};
+use crate::state::{PET, Shared};
 
 /// Largest window, in points, whatever the page asks for.
 const LARGEST: f64 = 2000.0;
@@ -156,16 +155,6 @@ pub fn drag_along(app: &AppHandle, window: &WebviewWindow, drag: Drag, cursor: P
     }
 }
 
-/// The size of the pet, for where it stands.
-pub fn pet_size(inner: &Inner) -> Point {
-    aim::pet_size(inner.page.layout.as_ref(), inner.settings.now.pet_height())
-}
-
-/// The spot of a pet that has none and stands where every pet does at first.
-pub fn first_spot(inner: &Inner) -> Option<Spot> {
-    aim::first_spot(pet_size(inner), &inner.desk.screens.all)
-}
-
 /// Works out where the pet belongs on these screens, and keeps them and the sides of the texts.
 pub fn aim(app: &AppHandle, screens: Screens) -> Aim {
     let shared = app.state::<Arc<Shared>>();
@@ -249,23 +238,8 @@ pub fn drop_pet(app: &AppHandle, drag: Drag) {
         && at != drag.start
     {
         let layout = shared.lock().page.layout.clone().unwrap_or_default();
-        keep_spot(&shared, dropped(&window, at, &layout));
+        shared.keep_spot(dropped(&window, at, &layout));
     }
     settle(app);
     publish(app);
-}
-
-/// The pet stands with its feet at this place from now on, where a drag left them.
-#[cfg(target_os = "linux")]
-pub fn stand_at(app: &AppHandle, at: Point, pet: Point) {
-    let shared = app.state::<Arc<Shared>>();
-    let screens = shared.lock().desk.screens.all.clone();
-    keep_spot(&shared, place::dropped_at(at, pet, &screens));
-}
-
-pub fn keep_spot(shared: &Shared, spot: Option<Spot>) {
-    if let Some(spot) = spot {
-        shared.lock().desk.spot = Some(spot.clone());
-        let _ = spot_file::save(&shared.spot_file, &spot);
-    }
 }

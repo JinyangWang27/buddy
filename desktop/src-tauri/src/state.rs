@@ -8,12 +8,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
-use buddy_desktop_core::aim::{Drag, Screens};
+use buddy_desktop_core::aim::{self, Drag, Screens};
 use buddy_desktop_core::hide::Hiding;
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::menu::{Asked, Contents};
 use buddy_desktop_core::open::Opener;
-use buddy_desktop_core::place::{Canvas, Sides, Spot};
+use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::remind::{Clicked, Reminders};
 use buddy_desktop_core::resize::Resizing;
 use buddy_desktop_core::settings::Settings;
@@ -189,6 +189,16 @@ impl Inner {
         self.desk.resizing_at = None;
         self.desk.resizing.take().is_some()
     }
+
+    /// The size of the pet, for where it stands.
+    pub fn pet_size(&self) -> Point {
+        aim::pet_size(self.page.layout.as_ref(), self.settings.now.pet_height())
+    }
+
+    /// The spot of a pet that has none and stands where every pet does at first.
+    pub fn first_spot(&self) -> Option<Spot> {
+        aim::first_spot(self.pet_size(), &self.desk.screens.all)
+    }
 }
 
 impl Shared {
@@ -261,6 +271,14 @@ impl Shared {
     pub fn request_restart(&self) {
         self.restart.store(true, Ordering::SeqCst);
         self.stop_child();
+    }
+
+    /// The pet stands there from now on, also after a restart. Nothing changes without a spot.
+    pub fn keep_spot(&self, spot: Option<Spot>) {
+        if let Some(spot) = spot {
+            self.lock().desk.spot = Some(spot.clone());
+            let _ = spot_file::save(&self.spot_file, &spot);
+        }
     }
 }
 

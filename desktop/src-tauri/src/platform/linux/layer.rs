@@ -125,7 +125,7 @@ pub fn settle(app: &AppHandle) -> bool {
     let (canvas, has_new_canvas) = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        let canvas = Canvas::new(desk::pet_size(&inner));
+        let canvas = Canvas::new(inner.pet_size());
         (canvas, inner.desk.canvas.replace(canvas) != Some(canvas))
     };
     let is_wanted = aim.is_wanted && aim.stand.is_some();
@@ -478,7 +478,7 @@ impl Stage {
                 && !drag.is_back(cursor)
             {
                 let stand = (page_at.0 + canvas.foot.0, page_at.1 + canvas.foot.1);
-                desk::stand_at(&self.app, stand, canvas.pet);
+                self.stand_at(stand, canvas.pet);
             }
             desk::settle(&self.app);
             publish(&self.app);
@@ -486,6 +486,13 @@ impl Stage {
             self.shape();
             click(&self.app);
         }
+    }
+
+    /// The pet stands with its feet at this place from now on, where a drag left them.
+    fn stand_at(&self, at: Point, pet: Point) {
+        let shared = self.app.state::<Arc<Shared>>();
+        let screens = shared.lock().desk.screens.all.clone();
+        shared.keep_spot(place::dropped_at(at, pet, &screens));
     }
 
     /// The same menu as in the tray, which Hyprland itself does not show. Not from within the event, because it only
