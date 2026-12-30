@@ -1,23 +1,18 @@
 //! The live view: follows the event logs, draws the beach and opens bottles.
 
-use std::collections::BTreeMap;
+mod gallery;
+mod guard;
+mod places;
+
 use std::io::{self, IsTerminal, Write};
 use std::mem;
-use std::panic;
 use std::process;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ratatui::crossterm::cursor::Show;
-use ratatui::crossterm::event::{self, Event as Input, KeyCode, KeyEvent, KeyModifiers};
-use ratatui::crossterm::terminal::{
-    BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate,
-};
-use ratatui::crossterm::{execute, queue};
-use ratatui::layout::Rect;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::appearance::art;
 use crate::appearance::choice::{Choice, Drawn, Wish, choose};
@@ -26,20 +21,22 @@ use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::time;
-use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene, Spot};
+use crate::beach::{self, Body, LEVEL_STEPS, Level, Scene};
 use crate::clock::TimeOfDay;
 use crate::companion::Facts;
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::progression::{Progress, Rises};
 use crate::companion::species::Species;
-use crate::events::{Event, State};
-use crate::images::{self, Exhibit, Heard, Images};
+use crate::events::State;
+use crate::images;
 use crate::journal::{Days, Journal};
-use crate::kitty::Kitty;
 use crate::open::{self, Place};
 use crate::store::{self, Gap, Reader, Store, tell_gaps};
 use crate::sync::Receiving;
-use crate::terminal::Jumper;
+
+use gallery::{Gallery, next_key};
+use guard::{Helpers, guard, lock, take_images_away_in_a_panic};
+use places::{Berths, Moorings};
 
 /// Milliseconds between two pictures of the full beach, of a quiet pane, and of a quiet pane with a pet of
 /// the user's own, whose frames are 250 ms apart. Looking just as rarely would now and then miss one.
@@ -50,21 +47,6 @@ const POLL: Duration = Duration::from_millis(250);
 const READING: f32 = 8.0;
 /// Seconds a new level is announced.
 const MOMENT: f32 = 10.0;
-/// How long a pane keeps its size before images are sent for it. While somebody drags its edge, each step would
-/// send another one.
-const SETTLED: Duration = Duration::from_millis(250);
-/// How long the rest of an answer of the terminal may take once its start is there.
-const REST: Duration = Duration::from_millis(500);
-/// A terminal that has not answered after this time is not going to.
-const ANSWER: Duration = Duration::from_secs(2);
-/// How long the view stays for an answer when it is left before that.
-const LAST_WAIT: Duration = Duration::from_millis(150);
-/// How often the guard looks at the terminal and the stop flag.
-const TICK: Duration = Duration::from_millis(50);
-/// How long the loop may take to leave after a signal. It wakes at least every 250 ms.
-const GRACE: Duration = Duration::from_millis(400);
-/// How long the guard may take to restore a terminal that might be frozen.
-const RESTORE: Duration = Duration::from_millis(100);
 
 /// `species` and `pet` are what the user asked for, see `choose`. `only_blocks` keeps the view from using images.
 pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io::Result<()> {
@@ -176,207 +158,6 @@ fn explain(why: Option<String>) {
         // Nothing helps if stderr is closed.
         let _ = writeln!(io::stderr(), "buddy watch: {why}");
     }
-}
-
-/// Ends the process when the loop cannot. Crossterm reads a closed terminal forever, waits for the
-/// rest of an incomplete key without a limit, and a frozen pane blocks drawing.
-fn guard(stop: &AtomicBool, helpers: &Mutex<Helpers>) {
-    let mut asked = None;
-    let gone = loop {
-        // Waiting in `poll` instead would miss a hangup on macOS once a key was pressed.
-        thread::sleep(TICK);
-        if hung_up(&io::stdin()) {
-            break true;
-        }
-        if stop.load(Ordering::Relaxed) && asked.get_or_insert_with(Instant::now).elapsed() > GRACE
-        {
-            break false;
-        }
-    };
-    // Kept locked until the end, so no other jump starts.
-    let mut helpers = lock(helpers);
-    helpers.stop();
-    if !gone {
-        let (done, restored) = channel();
-        // The blocked loop may hold stdout, so this may never finish.
-        let farewell = mem::take(&mut helpers.farewell);
-        thread::spawn(move || {
-            take_away(&farewell);
-            let _ = ratatui::try_restore();
-            let _ = execute!(io::stdout(), Show);
-            let _ = done.send(());
-        });
-        let _ = restored.recv_timeout(RESTORE);
-    }
-    process::exit(0);
-}
-
-/// What runs commands of the terminal beside the loop.
-#[derive(Default)]
-struct Helpers {
-    jumper: Jumper,
-    /// What to write so that no image stays behind. Some terminals would show it over the shell.
-    farewell: String,
-}
-
-impl Helpers {
-    /// Returns once none of their commands is left.
-    fn stop(&mut self) {
-        self.jumper.stop();
-    }
-
-    fn take_images_away(&mut self) {
-        take_away(&mem::take(&mut self.farewell));
-    }
-}
-
-/// Ends a command that may have been cut off, writes this one, and ends the frame. There is nobody left to tell if
-/// that fails.
-fn take_away(farewell: &str) {
-    if !farewell.is_empty() {
-        let mut out = io::stdout();
-        let _ = write!(out, "\x1b\\{farewell}");
-        let _ = execute!(out, EndSynchronizedUpdate);
-    }
-}
-
-fn lock(helpers: &Mutex<Helpers>) -> MutexGuard<'_, Helpers> {
-    helpers.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The hook of ratatui leaves the full-screen view, so this has to come before it.
-fn take_images_away_in_a_panic(helpers: Arc<Mutex<Helpers>>) {
-    let next = panic::take_hook();
-    panic::set_hook(Box::new(move |info| {
-        // The thread that panics may hold it already.
-        if let Ok(mut helpers) = helpers.try_lock() {
-            helpers.take_images_away();
-        }
-        next(info);
-    }));
-}
-
-/// The images over the beach, if the terminal can show them. Until it says so, the pet is drawn in blocks.
-struct Gallery {
-    images: Images,
-    asked: Instant,
-    /// The size they were made for.
-    area: Option<Rect>,
-    /// When that changed last.
-    resized: Option<Instant>,
-}
-
-impl Gallery {
-    /// Asks the terminal. One that does not understand may print the question, so the view is cleared after it.
-    fn open(out: &mut impl Write) -> io::Result<Self> {
-        let (images, question) = Images::ask(Kitty);
-        write!(out, "{question}")?;
-        execute!(out, Clear(ClearType::All))?;
-        Ok(Self {
-            images,
-            asked: Instant::now(),
-            area: None,
-            resized: None,
-        })
-    }
-
-    /// Starts a frame of this size, and tells whether the pet is an image in it. `is_new` tells that it is not the
-    /// pet of the frame before.
-    fn prepare(&mut self, out: &mut impl Write, area: Rect, is_new: bool) -> io::Result<bool> {
-        let is_resized = self.area.is_some_and(|before| before != area);
-        self.area = Some(area);
-        if is_resized {
-            self.resized = Some(Instant::now());
-        }
-        let is_ready = self.images.is_ready();
-        if is_ready {
-            // What changes together is then seen together.
-            queue!(out, BeginSynchronizedUpdate)?;
-        }
-        // A new size has cleared the terminal, and it differs whether that took the images along.
-        if is_resized || is_new || !is_ready {
-            write!(out, "{}", self.images.clear())?;
-        }
-        let is_settled = self
-            .resized
-            .is_none_or(|resized| resized.elapsed() >= SETTLED);
-        Ok(is_ready && is_settled)
-    }
-
-    /// Ends the frame, which was drawn in this size, with the picture of the pet that has this number, or without one.
-    fn show(
-        &mut self,
-        out: &mut impl Write,
-        area: Rect,
-        pet: Option<(&Sprite, (usize, Spot))>,
-        helpers: &Mutex<Helpers>,
-    ) -> io::Result<()> {
-        if self.area != Some(area) {
-            // Drawing cleared the terminal once more, so the next frame starts over, whatever its size.
-            self.area = Some(Rect::ZERO);
-        }
-        let is_quiet = beach::is_quiet(area);
-        let text = match &pet {
-            Some((sprite, (id, spot))) => {
-                let picture = || sprite.image(*id, spot.frame, |c| beach::tint(c, is_quiet));
-                let is_hidden = |x, y| spot.hidden.contains(&(x, y).into());
-                self.images.show(&[Exhibit {
-                    // At most eight for each mood.
-                    name: *id as u8,
-                    picture: &picture,
-                    parts: images::parts(spot.cells, sprite.image_size(spot.frame), is_hidden),
-                }])
-            }
-            None => self.images.show(&[]),
-        };
-        // Before anything is written, because the guard may have to clean up in the middle of it.
-        lock(helpers).farewell = self.images.farewell();
-        write!(out, "{text}")?;
-        if self.images.is_ready() {
-            queue!(out, EndSynchronizedUpdate)?;
-        }
-        out.flush()
-    }
-
-    /// Waits a moment for an answer that is on its way, or the shell would get it.
-    fn close(mut self) -> io::Result<()> {
-        if !self.images.is_waiting() || self.asked.elapsed() > ANSWER {
-            return Ok(());
-        }
-        let deadline = Instant::now() + LAST_WAIT;
-        while self.images.is_waiting()
-            && event::poll(deadline.saturating_duration_since(Instant::now()))?
-        {
-            if let Input::Key(key) = event::read()? {
-                self.images.hear(key);
-            }
-        }
-        Ok(())
-    }
-}
-
-/// The next key that the user presses, if one comes in this time. What the terminal answers about images is none.
-fn next_key(mut pause: Duration, mut images: Option<&mut Images>) -> io::Result<Option<KeyEvent>> {
-    while event::poll(pause)? {
-        let Input::Key(key) = event::read()? else {
-            return Ok(None);
-        };
-        if !key.is_press() {
-            return Ok(None);
-        }
-        match images
-            .as_mut()
-            .map_or(Heard::Key, |images| images.hear(key))
-        {
-            Heard::Key => return Ok(Some(key)),
-            Heard::Piece => pause = REST,
-            Heard::End => return Ok(None),
-        }
-    }
-    if let Some(images) = images {
-        images.stop_listening();
-    }
-    Ok(None)
 }
 
 /// What a key asks for that does not leave.
@@ -690,100 +471,13 @@ impl Clock {
     }
 }
 
-/// Where each bottle lies and when it drifted in, so the others stay put as they come and go.
-#[derive(Default)]
-struct Berths(BTreeMap<String, (usize, Option<f32>)>);
-
-impl Berths {
-    fn update(&mut self, bottles: &[&Event], arrival: Option<f32>) {
-        self.0.retain(|id, _| bottles.iter().any(|b| b.id == *id));
-        for bottle in bottles {
-            if !self.0.contains_key(&bottle.id) {
-                let taken = |slot: &usize| self.0.values().any(|(other, _)| other == slot);
-                let slot = (0..).find(|slot| !taken(slot)).unwrap_or_default();
-                self.0.insert(bottle.id.clone(), (slot, arrival));
-            }
-        }
-    }
-
-    fn bottles(&self, bottles: &[&Event]) -> Vec<Bottle> {
-        bottles
-            .iter()
-            .filter_map(|bottle| {
-                let &(slot, arrival) = self.0.get(&bottle.id)?;
-                Some(Bottle {
-                    urgent: bottle.needs_you(),
-                    slot,
-                    arrival,
-                })
-            })
-            .collect()
-    }
-}
-
-/// Device, host and ID of a session.
-type Session = (String, String, String);
-
-/// Which boat belongs to which session, so the others stay put as they come and go.
-#[derive(Default)]
-struct Moorings {
-    slots: BTreeMap<Session, usize>,
-    more: usize,
-}
-
-impl Moorings {
-    fn update<'a>(&mut self, working: impl Iterator<Item = &'a Event>, room: usize) {
-        let working: Vec<Session> = working
-            .map(|event| {
-                (
-                    event.device.clone(),
-                    event.host.clone(),
-                    event.session.clone(),
-                )
-            })
-            .collect();
-        self.slots
-            .retain(|session, slot| *slot < room && working.contains(session));
-        for session in &working {
-            if self.slots.len() == room {
-                break;
-            }
-            if !self.slots.contains_key(session) {
-                // Its own place if that is free, else the next one.
-                let wanted = hash(session) as usize % room;
-                let taken = |slot: &usize| self.slots.values().any(|other| other == slot);
-                let mut slots = (0..room).map(|i| (wanted + i) % room);
-                if let Some(slot) = slots.find(|slot| !taken(slot)) {
-                    self.slots.insert(session.clone(), slot);
-                }
-            }
-        }
-        self.more = working.len() - self.slots.len();
-    }
-
-    fn boats(&self) -> Boats {
-        Boats {
-            slots: self.slots.values().copied().collect(),
-            more: self.more,
-        }
-    }
-}
-
-/// The same number for the same session in every run, by FNV-1a.
-fn hash((device, host, session): &Session) -> u32 {
-    let bytes = [device, host, session]
-        .into_iter()
-        .flat_map(|part| part.bytes().chain([0]));
-    bytes.fold(0x811c_9dc5, |hash, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
-    })
-}
-
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::base::names::new_id;
-    use crate::events::{Kind, SCHEMA};
+    use crate::events::{Event, Kind, SCHEMA};
     use crate::journal::Shell;
     use tempfile::tempdir;
 
