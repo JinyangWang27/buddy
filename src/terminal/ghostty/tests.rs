@@ -1,6 +1,6 @@
 use std::os::unix::net::UnixListener;
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use super::*;
@@ -155,6 +155,9 @@ impl Desk {
         }));
 
         let requests = UnixListener::bind(sockets.join(".socket.sock")).unwrap();
+        let listeners = UnixListener::bind(sockets.join(".socket2.sock")).unwrap();
+        listeners.set_nonblocking(true).unwrap();
+        let (connected, connection) = mpsc::channel();
         let shared = Arc::clone(&seen);
         thread::spawn(move || {
             for socket in requests.incoming() {
@@ -162,6 +165,15 @@ impl Desk {
                 let mut request = [0; 1024];
                 let length = socket.read(&mut request).unwrap();
                 let request = String::from_utf8(request[..length].to_vec()).unwrap();
+                // From before anyone was asked. It has to be there before the first answer about the focus, since what
+                // comes after that counts. So it is not left to the other thread, which may start late.
+                if request == "j/activewindow"
+                    && let Ok((mut listener, _)) = listeners.accept()
+                {
+                    let _ = listener.write_all(b"workspace>>2\nurgent>>bbb\nurgent>>?\nurg");
+                    let _ = listener.write_all(b"ent>>aaa\n");
+                    let _ = connected.send(listener);
+                }
                 let mut seen = shared.lock().unwrap();
                 let answer = match request.as_str() {
                     "j/clients" => WINDOWS.to_string(),
@@ -188,13 +200,11 @@ impl Desk {
             }
         });
 
-        let listeners = UnixListener::bind(sockets.join(".socket2.sock")).unwrap();
         let (log, shared) = (dir.path().join("asked"), Arc::clone(&seen));
         thread::spawn(move || {
-            let mut listener = listeners.accept().unwrap().0;
-            // From before anyone was asked.
-            let _ = listener.write_all(b"workspace>>2\nurgent>>bbb\nurgent>>?\nurg");
-            let _ = listener.write_all(b"ent>>aaa\n");
+            let Ok(mut listener) = connection.recv() else {
+                return;
+            };
             let mut bells = setup.bells.iter();
             for asked in 1.. {
                 while fs::read_to_string(&log).map_or(0, |text| text.lines().count()) < asked {
