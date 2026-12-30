@@ -4,15 +4,13 @@
 //! All of this runs on the main thread, and the lock of the shared state is never held during a call to the window:
 //! such a call can wait for the main thread or send an event at once, and both may need the lock.
 
-use std::fs;
-use std::io;
-use std::path::Path;
 use std::sync::Arc;
 
 use buddy_desktop_core::aim::{self, Aim, Drag, Facts, Screens};
 use buddy_desktop_core::hit::{Layout, Rect};
 use buddy_desktop_core::pixels::{self, Monitor as InPixels};
 use buddy_desktop_core::place::{self, Point, Screen, Spot, points};
+use buddy_desktop_core::spot_file;
 use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, WebviewWindow};
 
 use crate::page::publish;
@@ -21,20 +19,6 @@ use crate::shared::{Inner, PET, Shared};
 
 /// Largest window, in points, whatever the page asks for.
 const LARGEST: f64 = 2000.0;
-
-/// The spot from the last run. A file that cannot be read counts as none: the pet then stands where it does at first.
-pub fn load_spot(file: &Path) -> Option<Spot> {
-    serde_json::from_slice(&fs::read(file).ok()?).ok()
-}
-
-fn save_spot(file: &Path, spot: &Spot) -> io::Result<()> {
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let new = file.with_extension("json.new");
-    fs::write(&new, serde_json::to_vec(spot)?)?;
-    fs::rename(new, file)
-}
 
 /// The screens for a pet with this spot.
 pub fn read_screens(window: &WebviewWindow, spot: Option<&Spot>) -> Screens {
@@ -282,6 +266,6 @@ pub fn stand_at(app: &AppHandle, at: Point, pet: Point) {
 pub fn keep_spot(shared: &Shared, spot: Option<Spot>) {
     if let Some(spot) = spot {
         shared.lock().spot = Some(spot.clone());
-        let _ = save_spot(&shared.spot_file, &spot);
+        let _ = spot_file::save(&shared.spot_file, &spot);
     }
 }

@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+use crate::file;
 use crate::remind::After;
 use crate::shortcut::{self, Shortcut};
 use crate::size::{LEAST, MOST, Size};
@@ -211,19 +212,12 @@ impl Settings {
         Ok(settings)
     }
 
-    /// Writes the file whole, through a file beside it, so that a crash leaves the old one. A link stays one, and the file
-    /// it leads to is replaced.
+    /// Writes the file whole. A link stays one, and the file it leads to is replaced.
     pub fn save(&self, file: &Path) -> io::Result<()> {
         let real = fs::canonicalize(file);
-        let file = real.as_deref().unwrap_or(file);
-        if let Some(folder) = file.parent() {
-            fs::create_dir_all(folder)?;
-        }
         let mut text = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
         text.push('\n');
-        let new = file.with_extension("json.new");
-        fs::write(&new, text)?;
-        fs::rename(new, file)
+        file::replace(real.as_deref().unwrap_or(file), text.as_bytes())
     }
 }
 

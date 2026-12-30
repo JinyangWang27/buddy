@@ -6,6 +6,7 @@
 
 pub mod aim;
 pub mod backoff;
+mod file;
 pub mod hide;
 pub mod hit;
 pub mod icon;
@@ -25,6 +26,7 @@ pub mod shell;
 pub mod shortcut;
 pub mod size;
 pub mod sizes;
+pub mod spot_file;
 pub mod start;
 pub mod status;
 pub mod stream;
