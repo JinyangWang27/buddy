@@ -575,6 +575,36 @@ fn the_switch_of_the_desktop_pet_comes_before_the_state_and_changes_a_running_st
     assert_eq!(stream.wait_for("the switch", is_switch), switch(true));
 }
 
+/// The logs are on a disk that goes away and comes back.
+#[test]
+fn a_gap_that_comes_while_a_stream_runs_is_told_and_takes_nothing_away() {
+    let dir = tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let home = path("home");
+    record(&home, "own", "a", "needs_you", now());
+    record(&home, "own", "b", "finished", now());
+    record(&home, "own", "c", "working", now());
+    fs::rename(home.join("events"), path("disk")).unwrap();
+    symlink(path("disk"), home.join("events")).unwrap();
+    let stream = Stream::start(&home, &[]);
+    let before = stream.state();
+    let counts = |state: &Value| ["waiting", "finished", "working"].map(|key| state[key].clone());
+    assert_eq!(counts(&before), [1, 1, 1]);
+    assert_eq!(before.get("incomplete"), None);
+
+    fs::rename(path("disk"), path("away")).unwrap();
+    let mut during = stream.state();
+    assert_eq!(during["incomplete"], true);
+    // Apart from that, and from how long ago something was, it is the same.
+    let bottles = |state: &Value| state["bottles"].as_array().unwrap().len();
+    assert_eq!((counts(&during), bottles(&during)), (counts(&before), 2));
+    fs::rename(path("away"), path("disk")).unwrap();
+    while during["incomplete"] == true {
+        during = stream.state();
+    }
+    assert_eq!((counts(&during), bottles(&during)), (counts(&before), 2));
+}
+
 /// Turns the pet off and makes the data directory unreadable while a stream runs. `hide` does that, and `back`
 /// takes it back.
 fn stays_off(home: &Path, hide: impl Fn(), back: impl Fn()) {
