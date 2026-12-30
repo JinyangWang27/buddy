@@ -17,7 +17,7 @@ use buddy_desktop_core::process;
 use buddy_desktop_core::status::{self, SOON, Status};
 use tauri::{AppHandle, Manager};
 
-use crate::page::publish;
+use crate::present::publish;
 use crate::state::Shared;
 
 /// How long `buddy status --json` may take.

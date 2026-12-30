@@ -11,8 +11,9 @@ use buddy_desktop_core::update::{self, Answer, COPY, Failure, NPX, Offer, Progra
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
-use crate::page::{publish, tell};
+use crate::page::tell;
 use crate::platform::{self, Updater};
+use crate::present::publish;
 use crate::state::Shared;
 use crate::threads::on_main;
 use crate::tray;

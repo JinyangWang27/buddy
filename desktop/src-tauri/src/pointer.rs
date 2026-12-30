@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 use crate::settings::{end_pull, pull};
 use crate::state::{PET, Shared};
 use crate::threads::on_main;
-use crate::{desk, page, platform, status};
+use crate::{desk, page, platform, present, status};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
 const SCREENS: Duration = Duration::from_secs(2);
@@ -63,7 +63,7 @@ fn follow_screens(app: &AppHandle) {
     };
     // Windows may have moved the window itself, also while a screen was away for less than the time between two looks.
     if has_changed || platform::SHARES_PIXELS {
-        desk::settle(app);
+        present::settle(app);
     }
 }
 
@@ -80,7 +80,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
             inner.pointer.dragging.take()
         };
         if let Some(drag) = drag {
-            desk::drop_pet(app, drag);
+            present::drop_pet(app, drag);
         }
         end_pull(app);
     }

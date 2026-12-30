@@ -9,8 +9,9 @@ use buddy_desktop_core::start::{self, AT_LOGIN, Second};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 use crate::jump::{click, press_key};
-use crate::page::{publish, tell};
+use crate::page::tell;
 use crate::platform::Calls;
+use crate::present::{publish, settle};
 use crate::showing::opened_again;
 use crate::state::Shared;
 use crate::threads::on_main;
@@ -31,7 +32,7 @@ const CALLS: Calls = Calls {
     pull: settings::pull,
     end_pull: settings::end_pull,
     publish,
-    settle: desk::settle,
+    settle,
     read_screens: desk::read_screens,
     aim: desk::aim,
     begin_menu: tray::begin_menu,
@@ -96,7 +97,7 @@ pub fn run() {
                 publish(window.app_handle());
                 // Windows has sized the window anew, and may have moved it.
                 if platform::SHARES_PIXELS {
-                    on_main(window.app_handle(), desk::settle);
+                    on_main(window.app_handle(), settle);
                 }
             }
         })
@@ -117,7 +118,7 @@ pub fn run() {
             if shared.lock().settings.now.remind_after.0 > 0 {
                 platform::ask_to_notify(app.handle(), false);
             }
-            desk::settle(app.handle());
+            settle(app.handle());
             supervisor::start(app.handle().clone(), shared);
             if !hears_mouse {
                 pointer::start(app.handle().clone());

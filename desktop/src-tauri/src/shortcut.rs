@@ -7,7 +7,8 @@ use std::sync::Arc;
 use buddy_desktop_core::shortcut;
 use tauri::{AppHandle, Manager};
 
-use crate::page::{is_visible, publish, tell};
+use crate::page::{is_visible, tell};
+use crate::present::publish;
 use crate::settings::change_settings;
 use crate::state::Shared;
 use crate::{platform, tray};

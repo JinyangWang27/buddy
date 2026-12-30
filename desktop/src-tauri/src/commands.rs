@@ -7,7 +7,7 @@ use buddy_desktop_core::place::Point;
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use crate::jump::click;
-use crate::page::publish;
+use crate::present::{self, publish};
 use crate::settings::end_pull;
 use crate::state::{PET, Shared};
 use crate::{desk, platform, tray};
@@ -37,7 +37,7 @@ pub fn layout(
 ) {
     let layout = layout.times(platform::page_unit(&window, ratio));
     shared.lock().page.layout = Some(layout);
-    desk::settle(&app);
+    present::settle(&app);
 }
 
 /// A press on the pet, or its release.
@@ -64,7 +64,7 @@ pub fn hold(
         let _ = window.set_ignore_cursor_events(false);
     }
     if let Some(drag) = drag {
-        desk::drop_pet(&app, drag);
+        present::drop_pet(&app, drag);
     }
     end_pull(&app);
 }
