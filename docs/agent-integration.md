@@ -155,6 +155,7 @@ Restart the sessions of CodeBuddy Code that are open. Quit WorkBuddy and open it
 - Some sessions never tell their end: one of `codebuddy -p`, one that you leave with `/resume`, and perhaps those of WorkBuddy. If one was waiting, the Buddy waves until that [expires](domain-model.md#state).
 - **WorkBuddy may ask you a question without telling any hook.** That was so when the program inside it was tried without the app. A request for approval was told.
 - If you put Buddy's entries for CodeBuddy Code into the settings of a project with `--file`, WorkBuddy reads them there too, and its sessions appear twice.
+- The Buddy may wave for WorkBuddy although nobody is asked, in the mode `auto`.
 - What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 
 ## What is stored
@@ -208,7 +209,7 @@ claude · web · search · studio — finished · 5m ago
 - **The name stays on this device,** because it can say what you work on. Your other devices show the session without it, and so does this one for theirs.
 - A name longer than 32 characters is cut. Where there is little room, as in the bubble of the desktop pet, the name stays the longest, as in `login — waiting for you`. Only if it does not fit there by itself, the folder stands in its place. So keep names short.
 - After `/clear`, the session keeps its name. With `/clear NAME`, the old one gets that name, and the new one has none.
-- Codex and Copilot CLI tell their hooks no name, so their sessions have none here.
+- Only Claude Code tells its hooks the name, so sessions of other agents have none here.
 
 Buddy does not show the git branch instead: two sessions in one folder are always on the same one. The reference says [what is recorded](integration-reference.md#the-name-of-a-session).
 
@@ -460,7 +461,7 @@ buddy run unit-tests
 
 ## Inside Claude Code
 
-A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [Claude Code](integration-reference.md#claude-code-hook), [Codex](integration-reference.md#codex-hook) and [Copilot CLI](integration-reference.md#copilot-cli-hook) recorded, so without the hook entries the pet never waves.
+A mod is a plugin whose code draws in Claude Code's own interface. Buddy's lives in `claude-mod/`. [Decision 005](decisions/005-pet-inside-claude-code.md) explains the design. It shows what the hooks of [every connected agent](../README.md#where-it-works) recorded, so without the hook entries the pet never waves.
 
 Install the binary first, then the mod, at the prompt of a terminal session:
 

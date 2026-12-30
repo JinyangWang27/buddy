@@ -30,11 +30,12 @@ These came beside the stages below, and are released or come with the next relea
 | [The pet on the desktop](../desktop/README.md): a small window above all others with the same pet, which goes to the session that waits when it is clicked. On macOS, on Linux in Hyprland, and on trial on Windows. [Decision 020](decisions/020-the-pet-on-the-desktop.md) explains it. | 0.3.0 | The jump from it in cmux and tmux, and [all else that nobody has tried](tried-live.md#the-pet-on-the-desktop) |
 | [Installing it all with `npx buddy-pet`](../npm/README.md), and [downloads for each release](decisions/025-downloads-of-the-desktop-pet.md) | 0.3.0 | A person has to try them on a Mac, a PC and a Linux desktop |
 | [GitHub Copilot CLI](agent-integration.md#connect-copilot-cli) as the third agent | 0.3.0 | An account and a real model |
+| [Qwen Code](agent-integration.md#connect-qwen-code), and [CodeBuddy Code and WorkBuddy](agent-integration.md#connect-codebuddy-code-and-workbuddy) | Next release | An account and a real model, and the desktop apps themselves |
 | [One look for every view](agent-integration.md#one-look-for-every-view), and [another species](domain-model.md#another-species) from level 10 on | 0.3.0 | |
 | [Sync with one command](sync.md#set-it-up-with-github), [a pet of your own with one command](agent-integration.md#add-a-pet), and that pet [as an image in `buddy watch`](decisions/030-images-in-the-live-view.md) | 0.4.0 | The image in Rex and iTerm2 |
 | [All finished bottles opened at once](../desktop/README.md#open-all-finished-bottles), and [the XP that rises](progression.md#where-it-shows) from the pet on the desktop | 0.5.0 | Both on a Mac, and opening all from inside Claude Code |
 | [A reminder](../desktop/README.md#reminders) from the pet on the desktop, once a session has waited for some minutes. [Decision 032](decisions/032-reminding-of-a-session-that-waits.md) explains it. | Next release | Windows, and a click with a hidden pet on a Mac |
-| [The names of sessions](agent-integration.md#name-your-sessions) of Claude Code, to tell those in one folder apart | Next release | Other devices, Codex and Copilot CLI |
+| [The names of sessions](agent-integration.md#name-your-sessions) of Claude Code, to tell those in one folder apart | Next release | Other devices |
 | [Sizes of the pet on the desktop](../desktop/README.md#the-size) that levels 5 and 10 unlock. [Decision 033](decisions/033-sizes-by-level.md) explains it. | Next release | A Mac, a PC and Hyprland, and [any size between small and large](#after-v01) from level 20 on |
 
 ## After v0.1

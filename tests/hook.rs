@@ -1,4 +1,4 @@
-//! Runs the real binary the way Claude Code, Codex, Copilot CLI and Qwen Code run hooks.
+//! Runs the real binary the way the agents run hooks.
 
 #[cfg(unix)]
 mod executable;
@@ -850,6 +850,7 @@ fn a_turn_of_codebuddy_code_that_the_user_stopped_leaves_no_bottle() {
             (json!("failed"), "finished"),
             (json!("cancelled"), "ended"),
             (json!("interrupted"), "ended"),
+            (json!({"new": 1}), "finished"),
             (json!(null), "finished"),
         ] {
             let home = tempdir().unwrap();

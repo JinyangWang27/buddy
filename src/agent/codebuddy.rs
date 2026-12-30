@@ -1,5 +1,7 @@
 //! CodeBuddy Code, the program of Tencent in a terminal.
 
+use serde::Deserialize;
+
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry};
 use crate::entries::{Entry, Layout};
@@ -46,6 +48,18 @@ pub const WAITS: Entry = Entry {
     ..entry("Notification")
 };
 
+/// Read apart from the rest, because one that cannot be read must not cost the event.
+#[derive(Deserialize)]
+struct Reason {
+    stop_reason: String,
+}
+
+/// Whether the user stopped the turn that this `Stop` is about.
+fn was_stopped(input: &[u8]) -> bool {
+    serde_json::from_slice(input)
+        .is_ok_and(|Reason { stop_reason }| ["cancelled", "interrupted"].contains(&&*stop_reason))
+}
+
 /// Also what WorkBuddy passes on.
 pub fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
@@ -53,10 +67,7 @@ pub fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         // Only the entries of WorkBuddy ask for it.
         "PermissionRequest" => Some(Kind::NeedsYou),
         // The user stopped the turn, so it neither works nor waits, and there is no news to read.
-        "Stop" => match payload.stop_reason.as_deref() {
-            Some("cancelled" | "interrupted") => Some(Kind::Ended),
-            _ => Some(Kind::Finished),
-        },
+        "Stop" if was_stopped(input) => Some(Kind::Ended),
         _ => payload.kind(),
     };
     Ok(payload.report_as(kind))

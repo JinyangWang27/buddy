@@ -19,7 +19,7 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 
 - **An enum and a struct, no trait and no plugins of Buddy.** Buddy supports a short list of agents, and each is compiled in. Leaving out a part of an adapter does not compile. A plugin system would have to load code of others, and nobody needs that.
 - **An ability that is missing is declared, not discovered.** An agent that cannot say that it waits may be connected all the same, but its user learns that at once and not after a missed question.
-- **Each agent has a recording of a real session** in [`tests/payloads/`](../../tests/payloads/README.md). The tests connect the agent, pass on only what the new entries ask for, and compare what lands in the log. If an agent changes its format, recording again shows it. A payload that was written by hand never stands among them.
+- **Each agent has a recording of a real session** in [`tests/payloads/`](../../tests/payloads/README.md), except [one that nobody could record](#an-agent-that-nobody-could-record). The tests connect the agent, pass on only what the new entries ask for, and compare what lands in the log. If an agent changes its format, recording again shows it. A payload that was written by hand never stands among them.
 
 ## The first one that was added
 

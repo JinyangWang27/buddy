@@ -17,8 +17,6 @@ pub struct Payload {
     notification_type: Option<String>,
     /// Claude Code does not send it.
     pub timestamp: Option<IgnoredAny>,
-    /// How a turn ended. Only CodeBuddy Code sends it.
-    pub stop_reason: Option<String>,
 }
 
 impl Payload {
