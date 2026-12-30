@@ -11,9 +11,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 
+use crate::appearance::alpha::VISIBLE;
 use crate::appearance::art::Art;
+use crate::appearance::mood::Mood;
 use crate::appearance::nap;
-use crate::appearance::pet::{Mood, VISIBLE};
 use crate::appearance::sprite::{Frame, Picture};
 use crate::clock::TimeOfDay;
 use crate::daylight::{Light, Rgb, mix};

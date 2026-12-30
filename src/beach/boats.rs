@@ -132,7 +132,7 @@ pub(super) fn write_more(area: Rect, buf: &mut Buffer, more: usize, view: View) 
 #[cfg(test)]
 mod tests {
     use crate::appearance::art;
-    use crate::appearance::pet::Mood;
+    use crate::appearance::mood::Mood;
     use crate::clock::TimeOfDay;
     use crate::companion::species::Species;
     use crate::daylight::Light;

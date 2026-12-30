@@ -1,5 +1,5 @@
-//! The command `buddy pet`: brings a pet of the user's own into the data directory. How it is drawn is decided in
-//! `pet`, and where in `choice`.
+//! The command `buddy pet`: brings a pet of the user's own into the data directory. What a sheet has to be is in
+//! `sheet`, and which pet is drawn is decided in `choice`.
 
 use std::fs;
 use std::io;
@@ -13,7 +13,7 @@ use crate::store::Store;
 
 use super::choice::DeviceLook;
 use super::look;
-use super::pet;
+use super::sheet;
 
 #[derive(Subcommand)]
 pub enum Action {
@@ -48,7 +48,7 @@ pub fn run(action: &Action) -> io::Result<()> {
 }
 
 fn id(text: &str) -> Result<String, &'static str> {
-    pet::is_id(text)
+    sheet::is_id(text)
         .then(|| text.into())
         .ok_or("expected up to 64 letters, digits, - and _")
 }
@@ -58,7 +58,8 @@ fn add(request: &Add) -> io::Result<()> {
     let source = &request.source;
     let refused = |why| io::Error::other(format!("{why}. No pet was added"));
     let sheet = find(source).map_err(refused)?;
-    pet::parse(&sheet).map_err(|why| refused(format!("{source:?} is no pet: {why}. {LAYOUT}")))?;
+    sheet::parse(&sheet)
+        .map_err(|why| refused(format!("{source:?} is no pet: {why}. {LAYOUT}")))?;
     let id = request.id.clone().or_else(|| name(source));
     let id = id.unwrap_or_else(|| UNNAMED.into());
 
@@ -67,11 +68,11 @@ fn add(request: &Add) -> io::Result<()> {
     if folder.is_symlink() {
         folder = fs::canonicalize(&folder).unwrap_or(folder);
     }
-    let present = pet::find_sheet(|name, longest| store.pet_file(&id, name, longest));
+    let present = sheet::find_sheet(|name, longest| store.pet_file(&id, name, longest));
     if present.is_ok_and(|present| present == sheet) {
         say(&format!("Your own pet {id} has this sheet already."))?;
     } else {
-        let files = pet::files(sheet)?;
+        let files = sheet::files(sheet)?;
         let is_there = |(name, _): &(&str, _)| fs::symlink_metadata(folder.join(name)).is_ok();
         if !request.yes && files.iter().any(is_there) {
             say(&format!(
@@ -93,21 +94,21 @@ fn add(request: &Add) -> io::Result<()> {
 fn find(source: &Path) -> Result<Vec<u8>, String> {
     if source.is_dir() {
         // It may have been downloaded, so what it names has to be in it.
-        return pet::find_sheet(|name, longest| read_inside(source, name, longest))
+        return sheet::find_sheet(|name, longest| read_inside(source, name, longest))
             .map_err(|why| format!("{source:?} is no pet: {why}"));
     }
-    read_file(source, pet::LONGEST_SHEET).map_err(|why| format!("{source:?} {why}"))
+    read_file(source, sheet::LONGEST_SHEET).map_err(|why| format!("{source:?} {why}"))
 }
 
 /// The ID that a file or folder suggests.
 fn name(source: &Path) -> Option<String> {
     if !source.is_dir() {
-        return pet::id_from(&source.file_stem()?.to_string_lossy());
+        return sheet::id_from(&source.file_stem()?.to_string_lossy());
     }
     // `.` has a name too.
     let folder = match source.file_name() {
         Some(_) => source.into(),
         None => fs::canonicalize(source).ok()?,
     };
-    pet::id_from(&folder.file_name()?.to_string_lossy())
+    sheet::id_from(&folder.file_name()?.to_string_lossy())
 }
