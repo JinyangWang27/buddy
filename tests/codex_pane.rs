@@ -4,14 +4,12 @@
 #![cfg(target_os = "macos")]
 
 mod executable;
-mod rex_home;
 
 use std::fs;
 use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use executable::write_script;

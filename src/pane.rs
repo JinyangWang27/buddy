@@ -36,6 +36,7 @@ const TMUX_PLACES: [&str; 5] = [
     "/home/linuxbrew/.linuxbrew/bin/tmux",
 ];
 /// Every variable that decides about a pane. Nothing else is taken from the environment of another process.
+#[cfg(unix)]
 pub const VARIABLES: [&str; 7] = [
     "TERM_PROGRAM",
     "TMUX_PANE",

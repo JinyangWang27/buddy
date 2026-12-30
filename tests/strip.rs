@@ -64,9 +64,9 @@ fn whatever_the_strip_is_asked_it_says_that_it_is_gone_and_what_takes_its_place(
         assert!(said.contains("/desktop/README.md\n") && said.contains("`buddy watch`"));
         assert!(!nowhere.exists(), "{args:?}");
         // Strips that are still open look at the switch, and only `off` is meant for them.
-        assert!(is_untouched(home.path(), "strip-on"), "{args:?}");
         if args != ["strip", "off"] {
             assert_eq!(buddy(home.path(), &args), said);
+            assert!(is_untouched(home.path(), "strip-on"), "{args:?}");
         }
     }
     buddy(home.path(), &["strip", "off"]);

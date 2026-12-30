@@ -252,7 +252,8 @@ cmux can also ask for a password. Its command takes it from `CMUX_SOCKET_PASSWOR
 
 If strips were on when you updated:
 
-- Nothing opens any more, and there is nothing to turn off. A strip that is still there closes about ten seconds after the last session beside it, or within seconds after `buddy strip off`.
+- Nothing opens any more. A strip that is still there closes about ten seconds after the last session beside it, or within seconds after `buddy strip off`.
+- If an older Buddy is still installed, or you go back to one, it opens strips again until `buddy strip off`.
 - `buddy strip`, also with `on`, `off` or `status`, says that the strip is gone and names the desktop pet. It succeeds, so a script that runs it goes on.
 - Buddy no longer reads `strip-on`, `strips.json` and `strips.lock` in the [data directory](architecture.md#data-directory). Delete them if you like.
 
