@@ -3,9 +3,8 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use crate::witness::Rewrite;
-
 use super::lines::{Content, Fields, content, is_understood, key, lines_of};
+use super::witness::Rewrite;
 
 /// Whether a log begins with everything that a copy holds of this device, line by line. The name of the
 /// device does not count, because every copy carries the current one.

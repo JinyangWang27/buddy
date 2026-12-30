@@ -5,12 +5,11 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 
-use crate::witness::Rewrite;
-
 use super::difference::rewritten;
 use super::lines::{
     Content, content, is_sent_understood, is_understood, key, lines_of, outgoing_copy,
 };
+use super::witness::Rewrite;
 
 /// Who understands what a restored log says about an event so far.
 #[derive(Clone, Copy, PartialEq)]

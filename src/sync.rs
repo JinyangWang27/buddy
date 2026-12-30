@@ -6,6 +6,8 @@
 
 mod checksum;
 mod difference;
+mod git;
+mod github;
 mod lines;
 mod merge;
 mod reason;
@@ -13,6 +15,8 @@ mod record;
 mod schedule;
 mod settle;
 mod setup;
+mod transport;
+pub mod witness;
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
@@ -25,16 +29,16 @@ use crate::base::background::cancelled_by_signals;
 use crate::base::names::is_canonical_id;
 use crate::base::stdio::say;
 use crate::base::time;
-use crate::git::{self, Git};
 use crate::store::Store;
-use crate::transport::{LARGEST_LOG, Refusal, Transport};
-use crate::witness::{self, Finding};
 
 use checksum::Seen;
 use difference::{extends, rewritten};
+use git::Git;
 use lines::{incoming_copy, last_name, outgoing_copy, whole_lines};
 use record::{Status, held_back_by};
 use schedule::start;
+use transport::{LARGEST_LOG, Refusal, Transport};
+use witness::Finding;
 
 pub use reason::{HeldBack, Kind};
 pub use record::held_back;

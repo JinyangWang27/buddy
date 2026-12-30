@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::git::{DEFAULT_COMMIT, OF_A_SESSION};
+use super::git::{DEFAULT_COMMIT, OF_A_SESSION};
 
 const HOST: &str = "github.com";
 /// How `gh` ends if it has no login.

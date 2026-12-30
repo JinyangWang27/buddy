@@ -4,12 +4,11 @@ use std::fs;
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
-use crate::witness::Rewrite;
-
 use super::checksum::PRINTS;
 use super::lines::is_understood;
 use super::merge::Merge;
 use super::settle::Look;
+use super::witness::Rewrite;
 use super::*;
 
 pub(super) const OTHER: &str = "00000000-0000-4000-8000-00000000000b";

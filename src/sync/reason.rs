@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::witness::Rewrite;
+use super::witness::Rewrite;
 
 /// Why this device's log is not sent.
 #[derive(Clone, Copy, Debug, PartialEq)]

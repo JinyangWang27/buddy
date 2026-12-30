@@ -15,7 +15,7 @@ Sync needs a private repository. Until now, each user had to make one by hand an
 - **It uses the login of the device**, not that of one session, as [every sync does](008-who-runs-sync.md). So `gh` runs without `GH_TOKEN` and the like, or it could make a repository that a sync cannot reach.
 - **It does not change the settings of git.** If git cannot sign in, it names the command that helps. The repository is remembered by then, so a second run goes on from there.
 
-What is particular to GitHub is in `src/github.rs`. The order of the steps, the questions and the refusals are in `src/sync/setup.rs`. Another host would be a file beside the first one.
+What is particular to GitHub is in `src/sync/github.rs`. The order of the steps, the questions and the refusals are in `src/sync/setup.rs`. Another host would be a file beside the first one.
 
 ## What was not chosen
 

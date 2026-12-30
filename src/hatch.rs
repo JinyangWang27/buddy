@@ -18,9 +18,9 @@ use crate::pet::is_id;
 use crate::progression::Progress;
 use crate::species::Species;
 use crate::store::{self, Gap, Reader, Store};
+use crate::sync::witness::{self, Finding, Rewrite};
 use crate::sync::{self, HeldBack, Kind as Held};
 use crate::usage;
-use crate::witness::{self, Finding, Rewrite};
 
 /// Version of the answer with `--json`. A reader refuses one it does not know.
 const VERSION: u32 = 1;

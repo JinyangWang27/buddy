@@ -75,8 +75,6 @@ const TO_MOVE: &[&str] = &[
     "entries",
     "frames",
     "ghostty",
-    "git",
-    "github",
     "hook",
     "identity",
     "images",
@@ -101,10 +99,8 @@ const TO_MOVE: &[&str] = &[
     "sprite",
     "tab",
     "test_failures",
-    "transport",
     "usage",
     "watch",
-    "witness",
 ];
 
 /// What is used today against the rules above: the user, then what it uses.
@@ -113,11 +109,6 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     ("store", "clock"),
     ("store", "journal"),
     ("store", "pane"),
-    // `sync`: phase 5 ends them.
-    ("sync", "git"),
-    ("sync", "github"),
-    ("sync", "transport"),
-    ("sync", "witness"),
     // `agent`: phase 3 ends `pane`, and phase 6 `entries`.
     ("agent", "entries"),
     ("agent", "pane"),
