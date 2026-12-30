@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::super::tests::{check_text, try_all};
-use super::super::{Format, format_of, gates as cargo_gates, read, without_colors};
+use super::super::{Format, cargo::gates as cargo_gates, format_of, read, without_colors};
 use super::gates;
 
 /// The recorded outputs, with whether pytest ended well. They are not in the published package, and then there are
