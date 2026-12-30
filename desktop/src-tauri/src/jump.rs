@@ -11,8 +11,7 @@ use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::stream::Phase;
 use tauri::{AppHandle, Manager};
 
-use crate::page::{show_outcome, tell};
-use crate::present::{publish, settle};
+use crate::present::{publish_and_settle, show_outcome, tell};
 use crate::state::Shared;
 use crate::threads::on_main;
 
@@ -29,8 +28,7 @@ pub fn click(app: &AppHandle) {
         was_resizing
     };
     if was_resizing {
-        publish(app);
-        return settle(app);
+        return publish_and_settle(app);
     }
     go_on(app, |opener, buddy, env| {
         opener.open(buddy, env).map(|answer| open::outcome(&answer))

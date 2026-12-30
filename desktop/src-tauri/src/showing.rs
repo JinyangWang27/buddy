@@ -11,11 +11,9 @@ use buddy_desktop_core::switch;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-use crate::page::tell;
-use crate::present::{publish, settle};
+use crate::present::{settle, settle_and_publish, settle_soon_and_publish, show_switch, tell};
 use crate::state::Shared;
 use crate::threads::{on_main, run_buddy};
-use crate::tray;
 
 /// Runs `buddy desktop on` or `off`. If it worked, it counts at once, also while no stream runs that would say so.
 pub fn turn(app: &AppHandle, on: bool) {
@@ -47,7 +45,7 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
             inner.showing.asks_if_off.heard(switch, is_for_click),
         )
     };
-    tray::show_switch(app, switch);
+    show_switch(app, switch);
     if asks {
         ask_to_turn_on(app);
     }
@@ -114,8 +112,7 @@ pub fn hide(app: &AppHandle, minutes: Option<u64>) {
     let now = (Instant::now(), SystemTime::now());
     app.state::<Arc<Shared>>().lock().showing.hiding =
         minutes.map(|minutes| Hiding::new(minutes, now));
-    settle(app);
-    publish(app);
+    settle_and_publish(app);
 }
 
 /// Shows the pet again once its time is up. The supervisor asks, several times a second.
@@ -128,7 +125,6 @@ pub fn end_hiding(app: &AppHandle) {
         .hiding
         .take_if(|hiding| hiding.is_over(now));
     if ended.is_some() {
-        on_main(app, settle);
-        publish(app);
+        settle_soon_and_publish(app);
     }
 }

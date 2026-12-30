@@ -9,9 +9,8 @@ use buddy_desktop_core::start::{self, AT_LOGIN, Second};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 use crate::jump::{click, press_key};
-use crate::page::tell;
 use crate::platform::Calls;
-use crate::present::{publish, settle};
+use crate::present::{publish, settle, tell};
 use crate::showing::opened_again;
 use crate::state::Shared;
 use crate::threads::on_main;

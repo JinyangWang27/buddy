@@ -1,13 +1,11 @@
-//! What the page draws, and what it tells the user in the bubble. While the pet does not show, a window tells it.
-//! What that is, `view` of the core decides.
+//! What the page draws, and what it tells the user in the bubble. What that is, `view` of the core decides.
 
 use std::sync::Arc;
 
 use buddy_desktop_core::menu::{self, Facts};
 use buddy_desktop_core::open::Outcome;
-use buddy_desktop_core::view::{self, PictureView, Telling, Texts, View};
+use buddy_desktop_core::view::{self, PictureView, Texts, View};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_dialog::DialogExt;
 
 use crate::state::{Inner, PET, Shared};
 
@@ -83,35 +81,9 @@ pub fn send(app: &AppHandle) -> Sent {
     }
 }
 
-/// Shows it in the bubble for a while, or in a window while the pet is not there. That is one at a time: a key is
-/// quickly pressed again.
-pub fn show_outcome(app: &AppHandle, outcome: Outcome) {
-    match Telling::of(outcome, is_visible(app)) {
-        Telling::Bubble(outcome) => {
-            let _ = app.emit_to(PET, "opened", outcome);
-        }
-        Telling::Window(text) => {
-            let shared = app.state::<Arc<Shared>>();
-            if std::mem::replace(&mut shared.lock().page.is_telling, true) {
-                return;
-            }
-            let handle = app.clone();
-            app.dialog().message(text).title("Buddy").show(move |_| {
-                handle.state::<Arc<Shared>>().lock().page.is_telling = false;
-            });
-        }
-        Telling::Nothing => {}
-    }
-}
-
-pub fn is_visible(app: &AppHandle) -> bool {
-    app.get_webview_window(PET)
-        .is_some_and(|window| window.is_visible().unwrap_or(false))
-}
-
-/// Tells the user something as the answer to what they did.
-pub fn tell(app: &AppHandle, text: &str) {
-    show_outcome(app, Outcome::note(text));
+/// Shows what came of a click in the bubble, for a while.
+pub fn show_opened(app: &AppHandle, outcome: Outcome) {
+    let _ = app.emit_to(PET, "opened", outcome);
 }
 
 /// Tells the page that the cursor came onto the pet or left it.

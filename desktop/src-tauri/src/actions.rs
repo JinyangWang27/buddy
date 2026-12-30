@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::jump::jump_by_choice;
-use crate::page::tell;
+use crate::present::tell;
 use crate::settings::{begin_resizing, change_settings, change_size};
 use crate::showing::{hide, opened, turn};
 use crate::state::Shared;
