@@ -408,6 +408,8 @@ pub(super) fn add_lines(log: &mut File, lines: &[u8]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use crate::events::Kind;
 
     use super::super::tests::{event, line, store};
@@ -484,28 +486,43 @@ mod tests {
     fn many_events_at_once_survive_a_log_that_is_replaced_again_and_again() {
         let (_dir, store) = store();
         let device = store.device().unwrap();
+        // How many events each writer is done with.
+        let done = [const { AtomicUsize::new(0) }; 4];
         thread::scope(|scope| {
-            for writer in 0..4 {
-                let (store, device) = (&store, &device);
+            let write = |writer: usize| {
+                let (store, device, done) = (&store, &device, &done[writer]);
                 scope.spawn(move || {
                     for n in 0..50 {
                         let event = event(device, &format!("{writer}-{n}"), Kind::Working);
-                        if writer % 2 == 0 {
+                        if writer.is_multiple_of(2) {
                             store.append(&event).unwrap();
                         } else {
-                            // As if it never got the lock.
+                            // As if it never got the lock. The folder comes first, as in `append`.
+                            store.prepare_events().unwrap();
                             let text = line(&event);
                             let mut log = store.open_log(device).unwrap();
                             add_lines(&mut log, text.as_bytes()).unwrap();
                             store.ensure(&event, text.as_bytes()).unwrap();
                         }
+                        done.fetch_add(1, Ordering::Relaxed);
                     }
-                });
-            }
-            for _ in 0..20 {
-                store
-                    .rebuild_log(&device, b"", b"", <[u8]>::to_vec, || Ok(()))
-                    .unwrap();
+                })
+            };
+            let writers = [0, 1, 2, 3].map(write);
+            for _ in 0..7 {
+                // `ensure` brings an event back three times, and each time takes another new log to lose it again.
+                for _ in 0..3 {
+                    store
+                        .rebuild_log(&device, b"", b"", <[u8]>::to_vec, || Ok(()))
+                        .unwrap();
+                }
+                // So an event that is being written now may not meet a fourth one.
+                let before = done.each_ref().map(|done| done.load(Ordering::Relaxed));
+                for ((writer, done), before) in writers.iter().zip(&done).zip(before) {
+                    while !writer.is_finished() && done.load(Ordering::Relaxed) == before {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                }
             }
         });
         let ids: HashSet<String> = ids(&store, &device).into_iter().collect();
