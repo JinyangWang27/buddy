@@ -199,7 +199,7 @@ Quit QwenWork and open it again, because it reads the hooks only when it starts.
 
 ## What is stored
 
-This is the full list. Everything is in the [data directory](architecture.md#data-directory). On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
+This is the full list. Nearly everything is in the [data directory](architecture.md#data-directory), and the end of this section names the rest. On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
 **In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
@@ -207,6 +207,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 - The [name you gave a session](#name-your-sessions) of Claude Code, up to 32 characters of it
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started. In [Terminal and iTerm2](#terminal-and-iterm2), it is that too, and the device of the tab or the ID that iTerm2 gave the session. In [other terminals on a Mac](#other-terminals-on-a-mac), it is the bundle ID and the name of the app.
+- Which [plans of Copilot CLI](integration-reference.md#copilot-cli-hook) waited for you: the IDs of the last 200 such events, and nothing of the plan
 - Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
@@ -222,7 +223,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 **Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 
-A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent.
+A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent, and the desktop pet keeps its settings and its place on the screen in [a folder of its own](../desktop/README.md#settings).
 
 ## Several sessions
 

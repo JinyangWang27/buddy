@@ -24,7 +24,7 @@ Buddy sees events, not reasons. So the counts are close, but not exact:
 
 - After a refusal, the session goes on as well, so a refused request counts as answered.
 - When Codex reviews a request itself, it still counts as answered, although nobody was asked. Codex [does not tell these cases apart](agent-integration.md#known-limits-of-codex).
-- Interrupting Codex, CodeBuddy Code or WorkBuddy records `ended`. The turn earns nothing, and neither does a request that was waiting. Interrupting Claude Code records nothing, so a request that was waiting counts as answered with the next prompt.
+- Interrupting Codex, CodeBuddy Code or WorkBuddy records `ended`. The turn earns nothing, and neither does a request that was waiting. Interrupting Claude Code, Copilot CLI or Qwen Code records nothing, so a request that was waiting counts as answered with the next prompt.
 - Several requests in a row without an event between them count as one answer.
 - If something makes a session go on after its turn ended, such as a background subagent that calls a tool, its next `finished` counts as another turn.
 
@@ -109,7 +109,7 @@ All of it is only a look. Access to skills and system permissions remains indepe
 | Inside Claude Code, with `/pet` | The same and the XP |
 | [The pet on the desktop](../desktop/README.md#what-it-does) | The same and the XP, in one line of its menu |
 
-**When a click on the desktop pet earns something,** `+5 XP` rises from the pet. So it does after `Go to session` in its menu, and after `Open all finished` with the sum of all bottles. It is only what the click itself earned, worked out by the rules above. So nothing rises for a turn that was too short, and nothing yet for a session that waits: its bottle earns once you have answered.
+**When a click on the desktop pet earns something,** `+5 XP` rises from the pet. So it does with the [key for the next session](../desktop/README.md#a-key-for-the-next-session), after `Go to session` in its menu, and after `Open all finished` with the sum of all bottles. It is only what the click itself earned, worked out by the rules above. So nothing rises for a turn that was too short, and nothing yet for a session that waits: its bottle earns once you have answered.
 
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 
@@ -185,7 +185,7 @@ It guards against two things: XP that is farmed without real work, and logs that
 
 | Question | Answer from the logs |
 | --- | --- |
-| How long did a turn take? | Roughly known, by the clock of its device, from [its beginning](#rule-set-2) to `finished`. Interrupting Claude Code records nothing, so the next turn seems to begin with the abandoned one and can look hours long. A tool call of a background subagent after the end begins a "turn" that nobody asked for. |
+| How long did a turn take? | Roughly known, by the clock of its device, from [its beginning](#rule-set-2) to `finished`. Interrupting Claude Code, Copilot CLI or Qwen Code records nothing, so the next turn seems to begin with the abandoned one and can look hours long. A tool call of a background subagent after the end begins a "turn" that nobody asked for. |
 | Did the agent do anything in it? | Not known. A prompt and a tool call are both `working`, and a tool call in the first minute after another `working` [leaves no event](domain-model.md#state). |
 | Was it a headless run, such as `claude -p` or `codex exec`? | Not known. Its events look the same. |
 | Was the user there? | Not known. Even an answered request can be one that [Codex reviewed itself](agent-integration.md#known-limits-of-codex). |

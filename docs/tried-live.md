@@ -7,7 +7,7 @@ What was seen working in real programs, and what was not, up to version 0.5.0 an
 | What | State |
 | --- | --- |
 | Claude Code, with entries added by hand | Works. The hook recorded the surface and the socket of a session in cmux. |
-| Claude Code, with entries that `buddy connect` wrote | Works on [Windows Server](#the-jump), without an account. Not tried on macOS and Linux, and neither is what open sessions do after a change. |
+| Claude Code, with entries that `buddy connect` wrote | Works on [Windows Server](#the-jump) and, as the next row says, on a Linux server, both without an account. Not on record from macOS, and not tried is what open sessions do after a change. |
 | [Names of sessions](agent-integration.md#name-your-sessions) in Claude Code 2.1.358, on 2026-12-29 on a Linux server, without an account | Works with the entries that `buddy connect claude` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Of two sessions in one folder, `buddy watch` in a pipe and `buddy open` showed the one that was started with `--name` by its name. The other one had its name with the first prompt after `/rename`, and kept it after `/clear`. Not after `/clear NAME`, which names the old session. `/branch NAME` gave the new session that name, and `/branch` alone the first prompt as its title, which Buddy leaves out. Not tried: `/rename` without a name, the desktop app of Claude, the names in the menu of the desktop pet and in the mod. |
 | Subagents of Claude Code | Not tried |
 | Codex CLI 0.180.0 | After the hooks were trusted, `working`, `finished` and, a minute after `/quit`, `ended` were recorded. The other events have not been seen. |
@@ -121,7 +121,11 @@ As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28, with a p
 
 ## The pet on the desktop
 
-Built from the repository, and not from [a download](#install).
+Built from the repository, and not from [a download](#install), but for the signed app.
+
+**A signed app**, from a build of `main`, opened on its user's Mac before 0.6.0. No more was reported of it.
+
+**The [key for the next session](../desktop/README.md#a-key-for-the-next-session) and the [update](../desktop/README.md#updates) by a click** were seen only on machines of GitHub: the key on macOS and Windows, and the update on macOS, from a made-up release with a certificate made there. No person has tried either.
 
 **A pet that [grows with its level](../desktop/README.md#the-size)** was seen on Linux on 2026-12-30, in headless Sway and as an ordinary window on a virtual screen, with made-up logs. It took the medium and the large size at levels 5 and 10, also when the level rose during a drag, where it grew after the drop. The menu showed the locked sizes and chose the others. With `Any size…`, a species and a pet of its user's own followed the cursor between small and large, on their feet and without moving, and kept the size where they were let go. A click left them as they were and opened nothing. In Sway, a small addition to the program took the place of the menu, which does not open there without a mouse. Nobody has tried it on macOS, on Windows or in Hyprland yet.
 

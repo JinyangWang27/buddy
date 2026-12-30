@@ -97,7 +97,7 @@ The last line appears only if the latest attempt failed. The address is shown wi
 
 ## What syncs
 
-Only copies of the logs in `events/` in the [data directory](architecture.md#data-directory). Each device writes one file there, named after its device ID. Never sync the whole data directory. It holds the device ID, and two devices with the same ID would write to the same file. It also holds the device name, which reaches other devices only [inside events](#labels), the address of the repository, the record of the last syncs, and the terminal panes of this device's sessions, which mean nothing elsewhere.
+Only copies of the logs in `events/` in the [data directory](architecture.md#data-directory). Each device writes one file there, named after its device ID. Never sync the whole data directory. It holds the device ID, and two devices with the same ID would write to the same file. It also holds the device name, which reaches other devices only [inside events](#labels), the address of the repository, the record of the last syncs, and the terminal panes of this device's sessions, which mean nothing elsewhere. [The names of your sessions](agent-integration.md#name-your-sessions) are there too, and they are to stay on this device.
 
 ## Why copying files is safe
 

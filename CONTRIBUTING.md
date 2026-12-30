@@ -23,9 +23,11 @@ cargo llvm-cov --all-features         # a table in the terminal
 cargo llvm-cov report --html --open   # the same run, line by line in the browser
 ```
 
-CI measures it on Linux, prints the table and sends the result to [Codecov](https://codecov.io/gh/JinyangWang27/buddy). A program that a test starts with an empty environment is not counted.
+CI measures it on Linux, prints the table and sends the result to [Codecov](https://codecov.io/gh/JinyangWang27/buddy). A program that a test starts with an empty environment is not counted. Neither is the desktop pet.
 
-CI has no live terminal program, no Rex, tmux or cmux, no Claude Code, no Codex and none of the other agents. The tests use stand-ins for them. On macOS, it also opens a window of Terminal, for `tests/front_app.sh`. If you try something in a real one, record it in [Tried live](docs/tried-live.md). A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
+**The [desktop pet](desktop/README.md)** is a workspace of its own, which these commands leave out. For changes in `desktop/`, run [its checks](desktop/README.md#checks). [Its workflow](.github/workflows/desktop.yml) runs them too.
+
+CI has no Rex, tmux or cmux, no Claude Code, no Codex and none of the other agents. The tests use stand-ins for them. The only real terminals there are Terminal on macOS, for `tests/front_app.sh`, and Windows Terminal, in the workflow of the desktop pet. If you try something in a real one, record it in [Tried live](docs/tried-live.md). A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
 
 The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. The README names it too.
 

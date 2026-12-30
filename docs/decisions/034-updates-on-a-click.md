@@ -1,6 +1,6 @@
 # 034 — The pet on the desktop updates itself on a click
 
-**Status** Accepted. Extends [decision 020](020-the-pet-on-the-desktop.md), [025](025-downloads-of-the-desktop-pet.md) and [031](031-signing-the-desktop-pet-for-macos.md). No release has updated itself yet: the first one that can is the next, so the first update by a click is to the one after it.
+**Status** Accepted. Extends [decision 020](020-the-pet-on-the-desktop.md), [025](025-downloads-of-the-desktop-pet.md) and [031](031-signing-the-desktop-pet-for-macos.md). The first release that can update itself is 0.6.0, so the first update by a click is to the one after it.
 
 Until now, only a terminal updated the pet, and nothing said that there was something new. Most who got it from a friend, with npx, never look at the repository.
 
