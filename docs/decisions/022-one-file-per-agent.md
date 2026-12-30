@@ -38,7 +38,7 @@ A desktop app such as WorkBuddy needs an account and a screen, so it cannot be r
 - If parts of it run without the app, those are tried, and the tests play a recording of them to its entries.
 - [Tried live](../tried-live.md) lists it as not tried.
 
-The first one who has the app can record it with entries that write their input to a file. Then the recording joins the others, and `is_recorded` becomes `true`. No payload is written by hand to stand in for one.
+The first one who has the app can record it with entries that write their input to a file. Then the recording joins the others, and `is_recorded` becomes `true`. No payload in `tests/payloads/` is written by hand to stand in for one.
 
 ## An agent that takes a plugin instead of hooks
 

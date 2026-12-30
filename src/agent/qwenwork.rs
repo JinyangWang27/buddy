@@ -1,4 +1,4 @@
-//! QwenWork, the desktop app of Alibaba Cloud for office work. It is not Qwen Code, and shares no file with it.
+//! QwenWork, the desktop app of Alibaba Cloud for office work. It is not Qwen Code, and has a settings file of its own.
 
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry};

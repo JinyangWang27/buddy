@@ -167,13 +167,18 @@ buddy connect qwenwork
 QwenWork is a desktop app of Alibaba Cloud for office work. It is not [Qwen Code](#connect-qwen-code), and has hooks of its own. The command works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect qwenwork` removes the entries. What differs:
 
 - **Nobody has tried it yet,** and `buddy connect qwenwork` says so before it asks. The entries follow [the page of its maker about hooks](https://www.alibabacloud.com/help/en/qwenwork/hooks), as of December 2026. Please [say how it went](https://github.com/JinyangWang27/buddy/issues).
-- The file is `~/.qwenwork/settings.json`.
+- The file is `~/.qwenwork/settings.json`, as in the international edition.
+- **The Chinese edition may not work.** It [keeps its skills in `~/.qwenworkcn`](https://help.aliyun.com/zh/qwenwork/skills), and no page says whether it reads hooks of yours at all. If you have it, you can try `buddy connect qwenwork --file ~/.qwenworkcn/settings.json`, and `buddy disconnect` with the same `--file` to undo it.
 - It does not work on Windows yet.
 - Companies can also set [hooks for QwenWork in its administration](https://help.aliyun.com/zh/qwenwork/hooks). Buddy has nothing to do with those.
 
 Quit QwenWork and open it again, because it reads the hooks only when it starts. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring it to the front](#other-terminals-on-a-mac). The reference has [what each event means](integration-reference.md#qwenwork-hook) and [the entries to paste by hand](integration-reference.md#qwenwork-hooks-by-hand).
 
-What its page leaves open is whether a question, a refusal, an interrupted turn or a closed session is told. If not, the Buddy may not wave at a question, a session that waited goes on waving until your next prompt, and one that worked looks busy until that [expires](domain-model.md#state).
+### Known limits of QwenWork
+
+- Its page leaves open whether a question, a refusal or an interrupted turn is told, and whether closing a task or quitting the app ends its session. If not, the Buddy does not wave at a question. A session that waited goes on waving until your next prompt, or until that [expires](domain-model.md#state), and one that worked looks busy until it goes stale.
+- After an approval, the Buddy waves until the tool has finished.
+- What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 
 ## What is stored
 

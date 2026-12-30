@@ -25,7 +25,7 @@ export function agentsHere() {
 
 /** The folder of its settings, as `buddy connect` finds it. */
 function folderOf({ variable, folder, knowsTilde }) {
-  const set = process.env[variable]
+  const set = variable && process.env[variable]
   if (!set) return join(homedir(), folder)
   // The shell has not replaced it, as within quotes.
   return knowsTilde && /^~(\/|$)/.test(set) ? join(homedir(), set.slice(1)) : set

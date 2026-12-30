@@ -189,4 +189,14 @@ mod tests {
             "claude, codex, copilot, qwen, codebuddy, workbuddy or qwenwork"
         );
     }
+
+    /// `buddy connect` warns of the others.
+    #[test]
+    fn only_an_agent_with_a_recording_counts_as_recorded() {
+        let recordings = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/payloads");
+        for agent in Agent::value_variants() {
+            let is_there = recordings.join(agent.name()).is_dir();
+            assert_eq!(agent.adapter().is_recorded, is_there, "{}", agent.name());
+        }
+    }
 }

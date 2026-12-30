@@ -869,6 +869,7 @@ fn qwenwork_waits_for_a_permission_and_not_for_a_result() {
     for (event, about, expected) in [
         ("Notification", "permission", vec!["needs_you"]),
         ("Notification", "permission_prompt", vec!["needs_you"]),
+        ("Notification", "elicitation_dialog", vec!["needs_you"]),
         ("Notification", "result", vec![]),
         ("PermissionRequest", "", vec!["needs_you"]),
         ("Stop", "", vec!["finished"]),
