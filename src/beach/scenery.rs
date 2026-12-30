@@ -1,4 +1,4 @@
-//! The sky, the sea and the sand, without anything on them.
+//! The sky, the sea and the sand, with the finds that lie on it.
 
 use std::f32::consts::PI;
 

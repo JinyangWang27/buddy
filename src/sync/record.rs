@@ -10,7 +10,7 @@ use crate::store::Store;
 use crate::witness::Rewrite;
 
 use super::checksum::{Hash, Hashes, PRINTS, Print, Seen};
-use super::held_back::{HeldBack, Kind};
+use super::reason::{HeldBack, Kind};
 use super::{Incoming, Setup};
 
 /// Why this device's log would not be sent, as far as the record of the last syncs tells. Asks nobody else, so

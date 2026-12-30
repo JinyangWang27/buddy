@@ -36,7 +36,7 @@ fn days_in(zone: TimeZone, now: u64) -> Option<Days> {
     Some(Days::starting(starts))
 }
 
-pub(super) fn local(zone: TimeZone, now: u64) -> Option<ZonedDateTime> {
+fn local(zone: TimeZone, now: u64) -> Option<ZonedDateTime> {
     let now = Timestamp::from_millisecond(now.try_into().ok()?).ok()?;
     Some(now.to_zoned_datetime(zone))
 }

@@ -6,9 +6,9 @@
 
 mod checksum;
 mod difference;
-mod held_back;
 mod lines;
 mod merge;
+mod reason;
 mod record;
 mod schedule;
 mod settle;
@@ -35,7 +35,7 @@ use lines::{incoming_copy, last_name, outgoing_copy, whole_lines};
 use record::{Status, held_back_by};
 use schedule::start;
 
-pub use held_back::{HeldBack, Kind};
+pub use reason::{HeldBack, Kind};
 pub use record::held_back;
 pub use schedule::{BACKGROUND, Receiving, background, request};
 pub use settle::{Consent, keep, restore};

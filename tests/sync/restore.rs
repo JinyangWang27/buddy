@@ -818,3 +818,40 @@ fn the_way_out_that_waits_in_vain_for_the_log_says_why() {
     assert!(!errors.contains("log.lock"), "{errors}");
     assert_eq!(a.log(&a.id()), log);
 }
+
+/// An event that readers do not understand must not cost one that they do, on either side.
+#[test]
+fn a_restore_mends_what_can_no_longer_be_read_and_keeps_what_can() {
+    let world = World::new();
+    let a = world.device("a");
+    a.ask("one");
+    a.ask("two");
+    a.set_up();
+    let path = a.log_path(&a.id());
+    let whole = a.log(&a.id()).unwrap();
+    let bottles = a.bottles();
+    // The name of the device is gone from the first line.
+    let mut first: Value = serde_json::from_str(whole.lines().next().unwrap()).unwrap();
+    first
+        .as_object_mut()
+        .unwrap()
+        .remove("device_label")
+        .unwrap();
+    let rest = whole.split_once('\n').unwrap().1;
+    fs::write(&path, format!("{first}\n{rest}")).unwrap();
+    assert_ne!(a.bottles(), bottles);
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+    let said = a.ok(&["sync", "restore"]);
+    assert!(said.contains("1 changed back"), "{said}");
+    assert_eq!(a.bottles(), bottles);
+    assert!(a.ok(&["sync", "restore"]).contains("lacks nothing"));
+
+    // The copy has the first event only as a newer Buddy may have written it.
+    let whole = a.log(&a.id()).unwrap();
+    a.forge(&whole.replacen("\"v\":1", "\"v\":9", 1));
+    a.ok(&["sync", "restore", "--yes"]);
+    assert_eq!(a.events(&a.id()).len(), 3);
+    assert_eq!(a.bottles().lines().count(), bottles.lines().count());
+    assert!(a.bottles().contains("one"));
+    assert!(a.ok(&["sync"]).contains("log was unchanged"));
+}

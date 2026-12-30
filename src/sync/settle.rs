@@ -14,9 +14,9 @@ use crate::store::Store;
 use crate::transport::{LARGEST_LOG, LARGEST_SAVED, Refusal, Transport};
 use crate::witness::Rewrite;
 
-use super::held_back::{HeldBack, Kind};
 use super::lines::{is_sent_understood, is_understood, lines_of, outgoing_copy, whole_lines};
 use super::merge::{Merge, restored};
+use super::reason::{HeldBack, Kind};
 use super::record::Status;
 use super::{Setup, compare, devices, receive, run_locked, send, unreadable};
 

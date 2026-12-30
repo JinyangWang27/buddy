@@ -331,16 +331,6 @@ impl Device<'_> {
     }
 }
 
-/// What `buddy status` says about the only log it cannot read.
-pub fn gap(device: &Device) -> String {
-    let output = device.run(&["status"]);
-    assert_eq!(output.status.code(), Some(1));
-    let errors = String::from_utf8(output.stderr).unwrap();
-    let gap = errors.strip_prefix("buddy status: incomplete, ").unwrap();
-    assert_eq!(gap.lines().count(), 1, "{gap}");
-    gap.trim_end().into()
-}
-
 pub const THIRD: &str = "00000000-0000-4000-8000-00000000000c";
 
 /// A device that has something to send, while the remote has news in the logs of two others.

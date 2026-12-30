@@ -10,7 +10,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::events::Event;
-use crate::files::{Access, replace_file};
 use crate::pane::Pane;
 
 use super::log::Written;
@@ -221,9 +220,7 @@ impl Store {
         places.retain(|p| !p.is_of(event));
         places.extend(place);
         drop_oldest(&mut places);
-        let (path, draft) = (self.panes(), self.home.join("panes.json.new"));
-        let places = serde_json::to_vec(&places)?;
-        replace_file(&path, &draft, &places, &Access::Private, false)
+        self.replace_private(&self.panes(), &serde_json::to_vec(&places)?)
     }
 }
 

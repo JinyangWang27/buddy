@@ -122,7 +122,7 @@ pub(super) fn line(device: &str, id: &str) -> String {
     json!({"v": 1, "id": id, "device": device, "device_label": "old-host.local"}).to_string() + "\n"
 }
 
-pub(super) fn log(dir: &TempDir, device: &str) -> Option<String> {
+fn log(dir: &TempDir, device: &str) -> Option<String> {
     fs::read_to_string(dir.path().join(format!("home/events/{device}.jsonl"))).ok()
 }
 

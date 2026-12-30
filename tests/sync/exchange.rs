@@ -10,11 +10,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use super::world::{
-    Device, OTHER, THIRD, World, failure, files, gap, line, output, parsed, wait_until, with_news,
-};
+use super::world::{Device, OTHER, THIRD, World, failure, files, line, output, parsed, with_news};
 #[cfg(unix)]
-use super::world::{Git, modes, script, spawn};
+use super::world::{Git, modes, script, spawn, wait_until};
+
+/// What `buddy status` says about the only log it cannot read.
+fn gap(device: &Device) -> String {
+    let output = device.run(&["status"]);
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    let gap = errors.strip_prefix("buddy status: incomplete, ").unwrap();
+    assert_eq!(gap.lines().count(), 1, "{gap}");
+    gap.trim_end().into()
+}
 
 #[test]
 fn a_bottle_reaches_the_other_device_and_opening_it_there_clears_it_here() {
@@ -165,23 +173,6 @@ fn a_change_of_species_that_got_lost_here_is_not_made_again() {
     assert_eq!(a.log(&a.id()).unwrap(), before);
     a.ok(&["sync", "restore"]);
     assert!(a.ok(&["status"]).starts_with("Momo the dragon\n"));
-}
-
-#[test]
-fn a_hatch_and_a_rename_are_sent_by_themselves() {
-    let world = World::new();
-    let a = world.device("a");
-    a.set_up();
-    for (command, name) in [("hatch", "Momo"), ("rename", "Kiki")] {
-        a.ok(&[command, name]);
-        wait_until("the name arrives", || {
-            let branch = a.branch();
-            world.branches().contains(&branch)
-                && world
-                    .on_remote(&["show", &format!("{branch}:events.jsonl")], b"")
-                    .contains(name)
-        });
-    }
 }
 
 #[test]

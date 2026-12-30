@@ -369,3 +369,20 @@ fn an_interrupted_sync_by_hand_does_not_hide_the_last_failure() {
     a.ok(&["sync"]);
     assert!(!a.ok(&["sync", "status"]).contains("failed"));
 }
+
+#[test]
+fn a_hatch_and_a_rename_are_sent_by_themselves() {
+    let world = World::new();
+    let a = world.device("a");
+    a.set_up();
+    for (command, name) in [("hatch", "Momo"), ("rename", "Kiki")] {
+        a.ok(&[command, name]);
+        wait_until("the name arrives", || {
+            let branch = a.branch();
+            world.branches().contains(&branch)
+                && world
+                    .on_remote(&["show", &format!("{branch}:events.jsonl")], b"")
+                    .contains(name)
+        });
+    }
+}

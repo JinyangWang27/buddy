@@ -68,7 +68,7 @@ pub(super) fn rewritten(new: &[u8], old: &[u8], device: &str) -> Option<Rewrite>
 
 /// Whether two lines are the same to every reader, apart from the name of the device. `extends` need not ask
 /// whether they are understood: all that this device sends has one name in each line and no field twice.
-pub(super) fn is_same((old, before): (&[u8], Fields), (new, now): (&[u8], Fields)) -> bool {
+fn is_same((old, before): (&[u8], Fields), (new, now): (&[u8], Fields)) -> bool {
     old == new || content(&before) == content(&now) && is_understood(old) == is_understood(new)
 }
 
