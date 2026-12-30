@@ -13,8 +13,9 @@ use buddy_desktop_core::update::{
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
-use crate::app::{Shared, on_main, publish, tell};
+use crate::page::{publish, tell};
 use crate::platform::{self, Updater};
+use crate::shared::{Shared, on_main};
 use crate::tray;
 
 /// Names another address with releases, for a test. A new app from there needs the same signature.

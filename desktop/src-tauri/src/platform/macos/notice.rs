@@ -1,6 +1,9 @@
 //! Notifications through `UNUserNotificationCenter`. Tauri's plugin for notifications still uses the deprecated interface
 //! before it, and does not tell whether macOS showed anything.
 
+use std::sync::Arc;
+use std::time::Instant;
+
 use block2::{DynBlock, RcBlock};
 use buddy_desktop_core::remind::Notice;
 use objc2::rc::Retained;
@@ -12,9 +15,11 @@ use objc2_user_notifications::{
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
     UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
-use crate::app::{clicked_notice, on_main, tell};
+use crate::page::tell;
+use crate::remind::go_to;
+use crate::shared::{Shared, on_main};
 
 const REFUSED: &str = "macOS does not let Buddy show notifications. Allow them in System Settings, under Notifications, or choose Never.";
 
@@ -117,4 +122,11 @@ pub fn notify(_app: &AppHandle, notice: &Notice) {
         UNUserNotificationCenter::currentNotificationCenter()
             .addNotificationRequest_withCompletionHandler(&request, None);
     });
+}
+
+/// A click on a notification of macOS, which may open the app a second time for it.
+fn clicked_notice(app: &AppHandle, id: String) {
+    let shared = app.state::<Arc<Shared>>();
+    shared.lock().clicked.note(Instant::now());
+    go_to(app, id);
 }

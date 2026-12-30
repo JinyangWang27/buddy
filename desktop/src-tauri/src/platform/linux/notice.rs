@@ -10,7 +10,7 @@ use gtk::glib;
 use gtk::glib::variant::ToVariant;
 use tauri::AppHandle;
 
-use crate::app::go_to;
+use crate::remind::go_to;
 
 /// Its name, and that of its interface.
 const SERVICE: &str = "org.freedesktop.Notifications";

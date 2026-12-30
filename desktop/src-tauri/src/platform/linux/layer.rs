@@ -25,9 +25,12 @@ use gtk::{gdk, glib};
 use tauri::{AppHandle, LogicalPosition, Manager, WindowEvent};
 
 use super::shell;
-use crate::app::{self, PET, Shared, publish};
 use crate::desk::{self, Drag};
-use crate::tray;
+use crate::jump::click;
+use crate::page::{hover, publish};
+use crate::settings::{end_pull, pull};
+use crate::shared::{PET, Shared};
+use crate::tray::{self, with_menu};
 
 /// How far a press may move before it is a drag, as in `main.js`.
 const DRAG: f64 = 4.0;
@@ -365,7 +368,7 @@ impl Stage {
             std::mem::replace(&mut shared.lock().hovering, is_over) != is_over
         };
         if has_changed {
-            app::hover(&self.app, is_over);
+            hover(&self.app, is_over);
         }
     }
 
@@ -418,7 +421,7 @@ impl Stage {
                     resizing.grab(press.1, 1.0);
                 }
                 drop(inner);
-                return app::pull(&self.app, at.1);
+                return pull(&self.app, at.1);
             }
             let begins = !is_held;
             let drag = *inner.dragging.get_or_insert(Drag::new(glove_at, press));
@@ -447,7 +450,7 @@ impl Stage {
                 .is_some_and(|resizing| resizing.is_pulled())
         };
         if is_pulled {
-            return app::end_pull(&self.app);
+            return end_pull(&self.app);
         }
         let glove_at = self.state.borrow().glove_at;
         let drag = self.app.state::<Arc<Shared>>().lock().dragging.take();
@@ -466,7 +469,7 @@ impl Stage {
             publish(&self.app);
         } else {
             self.shape();
-            app::click(&self.app);
+            click(&self.app);
         }
     }
 
@@ -487,7 +490,7 @@ impl Stage {
                 return;
             };
             let menus = app.state::<tray::Menus>();
-            app::with_menu(&app, || {
+            with_menu(&app, || {
                 let watch = glib::timeout_add_local(MENU, move || {
                     for menu in gtk::Menu::for_attach_widget(&page) {
                         if let Some(menu) = menu.downcast_ref::<gtk::Menu>()

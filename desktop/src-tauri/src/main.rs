@@ -9,10 +9,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod choice;
+mod commands;
 mod desk;
+mod jump;
+mod page;
 mod platform;
 mod pointer;
+mod remind;
+mod settings;
+mod shared;
 mod shortcut;
+mod showing;
 mod supervisor;
 mod tray;
 mod update;

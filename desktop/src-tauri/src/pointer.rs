@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 use buddy_desktop_core::hit::{self, DRAGGING, FAR};
 use tauri::{AppHandle, Manager};
 
-use crate::app::{self, PET, Shared, on_main};
-use crate::{desk, platform};
+use crate::settings::{end_pull, pull};
+use crate::shared::{PET, Shared, on_main};
+use crate::{desk, page, platform};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
 const SCREENS: Duration = Duration::from_secs(2);
@@ -80,7 +81,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
         if let Some(drag) = drag {
             desk::drop_pet(app, drag);
         }
-        app::end_pull(app);
+        end_pull(app);
     }
     if !window.is_visible().ok()? {
         return None;
@@ -94,7 +95,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
         )
     };
     if is_pulled {
-        app::pull(app, cursor.1);
+        pull(app, cursor.1);
         return Some(DRAGGING);
     }
     if let Some(drag) = drag {
@@ -127,7 +128,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
         let _ = window.set_ignore_cursor_events(through);
     }
     if let Some(hover) = hover {
-        app::hover(app, hover);
+        page::hover(app, hover);
     }
     Some(wait)
 }
