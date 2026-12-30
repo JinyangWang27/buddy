@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.6.0](https://github.com/JinyangWang27/buddy/compare/v0.5.0...v0.6.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove the strip, the pane that opened by itself in Rex and cmux ([#92](https://github.com/JinyangWang27/buddy/issues/92))
+
+### Features
+
+* bring any other terminal on a Mac to the front ([#81](https://github.com/JinyangWang27/buddy/issues/81)) ([0d5bc37](https://github.com/JinyangWang27/buddy/commit/0d5bc370981bcf6c5f35d8d4e58f1f18819f31f1))
+* connect CodeBuddy Code and WorkBuddy ([#97](https://github.com/JinyangWang27/buddy/issues/97)) ([243d92d](https://github.com/JinyangWang27/buddy/commit/243d92db9208b8e122531f68427538a144ba4afb))
+* connect Qwen Code ([#83](https://github.com/JinyangWang27/buddy/issues/83)) ([58c06fe](https://github.com/JinyangWang27/buddy/commit/58c06fe58adab0683fbe06a968a1942b42712df0))
+* connect QwenWork ([#99](https://github.com/JinyangWang27/buddy/issues/99)) ([4662a5e](https://github.com/JinyangWang27/buddy/commit/4662a5e8e0e2cbb2d025e14ee6ccd38c7d469cde))
+* give the desktop pet any size from level 20 on ([#93](https://github.com/JinyangWang27/buddy/issues/93)) ([1e51c4b](https://github.com/JinyangWang27/buddy/commit/1e51c4b9c9ba1324aa8d91f395ea0fe9ae5fc862))
+* go to the next session with a key from any app ([#85](https://github.com/JinyangWang27/buddy/issues/85)) ([1fb6886](https://github.com/JinyangWang27/buddy/commit/1fb68864d03019f827720d794864fc9c1d1c1cec))
+* jump to the tab in Terminal and iTerm2 ([#88](https://github.com/JinyangWang27/buddy/issues/88)) ([ee40347](https://github.com/JinyangWang27/buddy/commit/ee40347838d0a44b906cf915f7029654603c7d1e))
+* let the desktop pet grow with its level ([#89](https://github.com/JinyangWang27/buddy/issues/89)) ([ff35c55](https://github.com/JinyangWang27/buddy/commit/ff35c5511f7f226950b20b51b7c27716f89013f5))
+* remind of a session that has waited for some minutes ([#84](https://github.com/JinyangWang27/buddy/issues/84)) ([2b3752b](https://github.com/JinyangWang27/buddy/commit/2b3752b79f218823ba1a9963df1a549ef91097fc))
+* remove the strip, the pane that opened by itself in Rex and cmux ([#92](https://github.com/JinyangWang27/buddy/issues/92)) ([99eb80d](https://github.com/JinyangWang27/buddy/commit/99eb80dd29350a209c14dabd414acca0312653f8))
+* show the names of Claude Code sessions, to tell those in one folder apart ([#86](https://github.com/JinyangWang27/buddy/issues/86)) ([7f2e716](https://github.com/JinyangWang27/buddy/commit/7f2e7163f3979c313cc104d1eadfbdd93e1744a6))
+* sign and notarize the desktop pet for macOS ([#78](https://github.com/JinyangWang27/buddy/issues/78)) ([6de9a3a](https://github.com/JinyangWang27/buddy/commit/6de9a3acb00a38f4aabcda3450ec18f610fcfbf5))
+* update the desktop pet by a click in its menu ([ee7905d](https://github.com/JinyangWang27/buddy/commit/ee7905dae724e857cb777c5152195d89ba0c88b0))
+* update the desktop pet by a click in its menu ([#100](https://github.com/JinyangWang27/buddy/issues/100)) ([a92755c](https://github.com/JinyangWang27/buddy/commit/a92755cf84d9031058ae1f4a574d40230143eefd))
+
+
+### Bug Fixes
+
+* end a jump from outside Rex on the right tab ([#90](https://github.com/JinyangWang27/buddy/issues/90)) ([07fa0cc](https://github.com/JinyangWang27/buddy/commit/07fa0cc5a44c6e1ac2082b2dc02eec71c0b8d836))
+* keep the pet under a hand that drags it fast ([#95](https://github.com/JinyangWang27/buddy/issues/95)) ([2f9b52a](https://github.com/JinyangWang27/buddy/commit/2f9b52a8203e47fa0cc8a35bd61d1b27b544b39f))
+* keep waving while a plan of Copilot CLI waits ([#96](https://github.com/JinyangWang27/buddy/issues/96)) ([c11cb74](https://github.com/JinyangWang27/buddy/commit/c11cb74f1e0a6be4670a63f9daf3320e14665c81))
+
 ## [0.5.0](https://github.com/JinyangWang27/buddy/compare/v0.4.0...v0.5.0) (2026-12-29)
 
 
