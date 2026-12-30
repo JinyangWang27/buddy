@@ -19,7 +19,7 @@ git diff tests/cargo_test
 ```
 
 1. Read the difference. Hashes, thread numbers, times and the order in which tests end change every time.
-2. If the format changed, change `src/test_failures/cargo.rs` or its parts, build, and write only the answers again with `record.py --answers`.
+2. If the format changed, change `src/skills/test_failures/cargo.rs` or its parts, build, and write only the answers again with `record.py --answers`.
 3. Never keep an answer that says less than cargo did. The script prints how cargo ended for each output.
 4. Name the new version here, in `tests/run.rs` and in [the specification](../../docs/skills.md#what-it-reads).
 
