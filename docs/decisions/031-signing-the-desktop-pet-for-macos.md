@@ -1,6 +1,6 @@
 # 031 — Signing the desktop pet for macOS
 
-**Status** Accepted. Replaces what [decision 025](025-downloads-of-the-desktop-pet.md#nothing-is-signed) says about macOS. No release has been signed yet.
+**Status** Accepted. Replaces what [decision 025](025-downloads-of-the-desktop-pet.md#nothing-is-signed) says about macOS. The first signed release is 0.6.0.
 
 Up to 0.5.0, `Buddy.app` was signed for itself only. After a download with a browser, macOS refused to open it, and the way around that is in the System Settings.
 

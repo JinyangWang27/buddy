@@ -1,16 +1,17 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.4.0 and a little after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.5.0 and in what 0.6.0 adds to it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
 | What | State |
 | --- | --- |
 | Claude Code, with entries added by hand | Works. The hook recorded the surface and the socket of a session in cmux. |
-| Claude Code, with entries that `buddy connect` wrote | Works on [Windows Server](#the-jump), without an account. Not tried on macOS and Linux, and neither is what open sessions do after a change. |
+| Claude Code, with entries that `buddy connect` wrote | Works on [Windows Server](#the-jump) and, as the next row says, on a Linux server, both without an account. Not on record from macOS, and not tried is what open sessions do after a change. |
 | [Names of sessions](agent-integration.md#name-your-sessions) in Claude Code 2.1.358, on 2026-12-29 on a Linux server, without an account | Works with the entries that `buddy connect claude` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Of two sessions in one folder, `buddy watch` in a pipe and `buddy open` showed the one that was started with `--name` by its name. The other one had its name with the first prompt after `/rename`, and kept it after `/clear`. Not after `/clear NAME`, which names the old session. `/branch NAME` gave the new session that name, and `/branch` alone the first prompt as its title, which Buddy leaves out. Not tried: `/rename` without a name, the desktop app of Claude, the names in the menu of the desktop pet and in the mod. |
 | Subagents of Claude Code | Not tried |
 | Codex CLI 0.180.0 | After the hooks were trusted, `working`, `finished` and, a minute after `/quit`, `ended` were recorded. The other events have not been seen. |
+| Copilot without a terminal, on 2026-12-29 on a Linux server, without an account | Works with the entries that `buddy connect copilot` wrote, both through `copilot --acp` 1.0.129 and through GitHub's SDK for editors, `@github/copilot-sdk` 1.0.34, which loads the hooks if `enableConfigDiscovery` is on. A script stood for the editor and [another for the model](../tests/payloads/README.md). Seen: a prompt, an approval, the end of the turn and that of the session. VS Code and the GitHub Copilot app themselves were not tried. |
 | GitHub Copilot CLI 1.0.129, on 2026-12-27 on a Linux server, without an account | Works with the entries that `buddy connect copilot` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Seen: a prompt, an approval, a question, a plan, a failed tool, a subagent that asked for approval, in the foreground and in the background, the end of a turn, `/exit`, `/clear`, and a terminal that was closed. After a refusal and after an interrupted turn, no hook ran. After `buddy disconnect copilot`, nothing was recorded any more. |
 | GitHub Copilot CLI 1.0.126-4, on 2026-12-30 on macOS in Rex, with an account and a real model | With Buddy 0.5.0. Seen: a prompt, an approval, a question, a refusal, the end of a turn, `/exit`, a tab that was closed, and the jump of `buddy open` from another tab. While a plan waited, the Buddy stopped waving at once, because Copilot wrote the plan to a file at the same time. That is mended since. |
 | Copilot CLI, not tried | A subagent with a real model, the GitHub Copilot app, and on macOS in cmux or Ghostty |
@@ -23,6 +24,8 @@ What was seen working in real programs, and what was not, up to version 0.4.0 an
 | QwenWork | Not tried, and we know of no part of it that runs without the app |
 | Claude Code 2.1.358 and Codex CLI 0.180.0 on Linux, in the same way | Their hooks were recorded for [the tests](../tests/payloads/README.md), with an approval in each. Not with Buddy's own entries. |
 | A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
+| Codex in the ChatGPT desktop app, reported on 2026-12-29 | Its user reported that after `buddy connect codex`, a finished task there brought a bottle to the desktop pet. The versions were not noted, and an approval was not mentioned. |
+| Claude's desktop app on macOS, on 2026-12-30, with a plugin made for the test and not with Buddy | In one new conversation, which ran as a Cowork task, `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop` ran on Linux in Anthropic's cloud, and none on the Mac. The app started the plugin's local MCP server on the Mac. A call that Claude made itself reached it, but those of `mcp_tool` hooks on `UserPromptSubmit` and `Stop` did not. Claude asked its question as plain text, so the turn just ended with `Stop`. Not tried: an approval, a question with choices, a chat, and a task that runs on the computer itself. |
 
 ## The jump
 
@@ -100,6 +103,8 @@ New in 0.2.0.
 
 `buddy pet add` worked on macOS on 2026-12-28, with a sheet that was drawn for the test: `buddy watch` then [showed that pet](#a-pet-of-your-own-in-buddy-watch). Not tried yet: a sheet from ChatGPT and a folder from Codex.
 
+**Pets that an agent drew** from [the prompt](make-a-pet.md), on 2026-12-30 on a Linux server: four agents of Claude Code, all with the same model and each new and without Buddy's code, got versions of it that differ in a few sentences, with an idea each. All four sheets passed the check of `buddy pet add`. In the first two pets, the waiting row moved too little to notice, so the prompt now asks for more. One name was taken already, and that agent stopped and asked. After a yes, another one made a flag larger with the script that was there, and replaced the pet. One was also told to fill the rows for Codex, and the checker of OpenAI's skill found no fault in that sheet. Two of the pets were looked at in `buddy watch` in kitty and as the desktop pet in Sway, without a graphics card: idle, at work, finished and waiting, each with the right row. Not tried: other agents and models, an agent without Pillow, macOS, and what a person makes of the prompt.
+
 [`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch` and `buddy frames` run. Not tried yet in a real terminal program: the mod in Claude Code, which changes between a species and a picture there.
 
 ## A pet of your own in `buddy watch`
@@ -116,7 +121,11 @@ As [an image](decisions/030-images-in-the-live-view.md), on 2026-12-28, with a p
 
 ## The pet on the desktop
 
-Built from the repository, and not from [a download](#install).
+Built from the repository, and not from [a download](#install), but for the signed app.
+
+**A signed app**, from a build of `main`, opened on its user's Mac before 0.6.0. No more was reported of it.
+
+**The [key for the next session](../desktop/README.md#a-key-for-the-next-session) and the [update](../desktop/README.md#updates) by a click** were seen only on machines of GitHub: the key on macOS and Windows, and the update on macOS, from a made-up release with a certificate made there. No person has tried either.
 
 **A pet that [grows with its level](../desktop/README.md#the-size)** was seen on Linux on 2026-12-30, in headless Sway and as an ordinary window on a virtual screen, with made-up logs. It took the medium and the large size at levels 5 and 10, also when the level rose during a drag, where it grew after the drop. The menu showed the locked sizes and chose the others. With `Any size…`, a species and a pet of its user's own followed the cursor between small and large, on their feet and without moving, and kept the size where they were let go. A click left them as they were and opened nothing. In Sway, a small addition to the program took the place of the menu, which does not open there without a mouse. Nobody has tried it on macOS, on Windows or in Hyprland yet.
 

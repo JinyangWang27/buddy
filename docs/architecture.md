@@ -21,7 +21,7 @@ flowchart LR
     Frames -->|pixels and state| Mod[mod in Claude Code]
     Hook -->|pane| Panes[panes.json]
     Panes --> Watch
-    Watch -->|focus| Terminal[Rex, tmux, cmux, Ghostty or Windows Terminal]
+    Watch -->|focus| Terminal[Rex, tmux, cmux, iTerm2, Terminal, Ghostty or Windows Terminal]
     Mod -->|button or command| Open[buddy open]
     Fold --> Open
     Fold --> Level[buddy level, status and line]
@@ -48,17 +48,18 @@ flowchart LR
 | domain | `pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
 | domain | `test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `test_failures::cargo` and `test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
 | infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, locks and clock. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `local_time` tells the time of day and when days start. |
-| infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git` and `config_file`. |
+| infrastructure | `files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `git`, `config_file`, `pets` and `recipes`. |
 | infrastructure | `pane` | Recognize the terminal pane from a set of variables and run the terminal's commands to focus it. |
 | infrastructure | `raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
+| infrastructure | `app` | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `tab` for the tab in Terminal and iTerm2. |
 | infrastructure | `tab` | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |
 | infrastructure | `agent` | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
 | infrastructure | `rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump. |
 | infrastructure | `cmux` | The same for cmux. |
 | infrastructure | `ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
 | infrastructure | `console` | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
-| infrastructure | `program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `rex`, `cmux` and `pane`, which looks for `tmux`. |
-| infrastructure | `background` | Start a hidden command of this binary without waiting, leave the terminal, and stop on signals. `sync` uses all of it, and `watch`, `open` and `frames` only the signals. |
+| infrastructure | `program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `rex`, `cmux`, `ghostty`, `recipes` and `pane`, which looks for `tmux`. |
+| infrastructure | `background` | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `watch`, `open`, `frames`, `run` and `child`. |
 | infrastructure | `stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
 | infrastructure | `config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
 | infrastructure | `json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |

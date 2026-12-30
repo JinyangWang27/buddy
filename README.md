@@ -17,7 +17,7 @@
 
 - **One look instead of a tour of all panes.** Every session that needs you or has finished sends a bottle, the most urgent one first. It works for sessions in any terminal, and for those on [your other devices](#on-several-devices) too.
 - **One click on the pet, or Enter in the terminal, goes to the session** if it runs on this device in [Rex](https://www.superlogical.com/rex), [cmux](https://cmux.com), [tmux](https://github.com/tmux/tmux/wiki), [iTerm2](https://iterm2.com), the Terminal of macOS or, on Hyprland, [Ghostty](https://ghostty.org). Some of them [need a setting first](#where-it-works). In any other terminal, the bottle tells you which session it is.
-- **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
+- **It is private.** Buddy has no server and never stores prompts, messages or tool input. It keeps what your sessions did and when, with the names of their folders and those you gave the sessions, [on your device](docs/agent-integration.md#what-is-stored). Nothing leaves it unless you set up sync.
 - **The pet can be your own.** The dragon is one of six that are built in. You can also add [a pet of yours](#your-own-pet), for example one that you made in ChatGPT or Codex.
 
 **It is young.** The [changelog](CHANGELOG.md) says what each version brought, and [Tried live](docs/tried-live.md) what was seen working in real programs and what was not.
@@ -127,7 +127,7 @@ For Codex:
 buddy connect codex
 ```
 
-For GitHub Copilot CLI:
+For GitHub Copilot CLI, and it should cover [Copilot in VS Code](docs/agent-integration.md#copilot-in-vs-code) too:
 
 ```sh
 buddy connect copilot
@@ -160,7 +160,7 @@ Each shows the hooks it would add to the settings of that agent, and asks `[y/N]
 
 ### 4. Watch it
 
-**On the desktop**, on macOS and in Hyprland or a compositor like it, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
+**On the desktop**, on macOS and in Hyprland or a compositor like it, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. If a session has waited for five minutes, it [reminds you once](desktop/README.md#reminders). On a Mac, [a key](desktop/README.md#a-key-for-the-next-session) that you turn on in its menu goes to the next session from any app. With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
 
 **In a terminal**, run your agent in one window, tab or pane, and this in a second one beside it:
 
@@ -204,7 +204,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | --- | --- |
 | Claude Code | [`buddy connect claude`](docs/agent-integration.md#set-it-up). For the pet above the prompt or in a side pane, also [the mod](#5-bring-it-into-claude-code). |
 | Codex | [`buddy connect codex`](docs/agent-integration.md#add-the-codex-hooks), and trust in its hooks |
-| GitHub Copilot CLI | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli). It was tried only on Linux and [without an account](docs/tried-live.md#hooks). |
+| GitHub Copilot CLI | [`buddy connect copilot`](docs/agent-integration.md#connect-copilot-cli). It was [tried](docs/tried-live.md#hooks) on Linux without an account, and on macOS in Rex with one. |
 | Qwen Code | [`buddy connect qwen`](docs/agent-integration.md#connect-qwen-code), for the program in a terminal and for Qwen Code Desktop. It was tried only on Linux and [without an account](docs/tried-live.md#hooks), and not in the window of the app. |
 | CodeBuddy Code | [`buddy connect codebuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). It was tried only on Linux and [without an account](docs/tried-live.md#hooks). |
 | WorkBuddy | [`buddy connect workbuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). Nobody has tried it yet. |
@@ -280,7 +280,9 @@ After that, it syncs by itself. The repository then holds what each session did 
 
 ### Your own pet
 
-Buddy can show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. From ChatGPT, download the sprite sheet on its Pets screen. Then one command checks it, copies it into Buddy's data directory and shows it in every view on this device:
+**[Your coding agent can draw a pet](docs/make-a-pet.md)** and add it, from a prompt that you copy.
+
+Buddy can also show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. From ChatGPT, download the sprite sheet on its Pets screen. Then one command checks it, copies it into Buddy's data directory and shows it in every view on this device:
 
 ```sh
 buddy pet add ~/Downloads/spritesheet.png
@@ -301,6 +303,8 @@ buddy pet add ~/Downloads/spritesheet.png
 
 Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before. When a click on the pet on the desktop opens the bottle of a finished session, `+5 XP` rises from it.
 
+That pet also [grows with the level](desktop/README.md#the-size). A new one is small, level 5 brings the medium size and level 10 the large one, and from level 20 on, it can have any size in between. If you cannot see a small one well, you can unlock them all at once.
+
 ### Skills
 
 `buddy run` is for your agent. It gives the failures of a test run with `cargo test` or `pytest` in a short form, and refuses to answer rather than guess. [A few cases](docs/skills.md#when-it-refuses) can still fool it. In small [measurements](docs/skills.md#whole-tasks) with one model and two made-up projects, an agent that got its `cargo test` output this way usually needed two test runs, and three or four on its own. Much of that came from `--no-fail-fast`.
@@ -312,6 +316,7 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 - [Recovery](docs/recovery.md): when something is wrong, updates and removal
 - [The pet on the desktop](desktop/README.md): install, menu, settings
 - [Buddy with your coding agents](docs/agent-integration.md): connect, jump, the pet inside Claude Code, your own pet
+- [Have an agent make your pet](docs/make-a-pet.md): a prompt to copy
 - [Sync](docs/sync.md), [progression](docs/progression.md) and [skills](docs/skills.md)
 - [Tried live](docs/tried-live.md) and the [changelog](CHANGELOG.md)
 - For contributors: [contributing](CONTRIBUTING.md), [agent instructions](AGENTS.md), [architecture](docs/architecture.md), [domain model](docs/domain-model.md), [integration reference](docs/integration-reference.md), [roadmap](docs/roadmap.md)

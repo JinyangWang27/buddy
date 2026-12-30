@@ -96,7 +96,7 @@ Then connect Claude Code with `& "$HOME\.local\bin\buddy.exe" connect claude`. T
 
 A download with `curl` as above starts without a question. **A download with a browser gets a mark, and then the system asks first:**
 
-- **macOS** asks once whether to open an app from the internet. In the Finder, move `Buddy.app` to a folder for applications before you open it, because `Open at login` remembers where it is. [Releases after 0.5.0 are signed and notarized](../docs/decisions/031-signing-the-desktop-pet-for-macos.md). macOS refuses to open an older one. System Settings has `Open Anyway` for it under Privacy & Security, for about an hour after you tried. `xattr -dr com.apple.quarantine ~/Applications/Buddy.app` does the same.
+- **macOS** asks once whether to open an app from the internet. In the Finder, move `Buddy.app` to a folder for applications before you open it, because `Open at login` remembers where it is. [From 0.6.0 on, it is signed and notarized](../docs/decisions/031-signing-the-desktop-pet-for-macos.md). macOS refuses to open an older one. System Settings has `Open Anyway` for it under Privacy & Security, for about an hour after you tried. `xattr -dr com.apple.quarantine ~/Applications/Buddy.app` does the same.
 - **Windows** says "Windows protected your PC", because the pet is not signed there. `More info` and then `Run anyway` start it.
 - **Smart App Control**, which some PCs with Windows 11 have on, refuses the pet however it was downloaded, and [has no exception for one app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions).
 
@@ -140,7 +140,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 
 | Action | What happens |
 | --- | --- |
-| A session starts to wait | The pet waves, jumps once and shows the number of sessions that wait. |
+| A session starts to wait | The pet waves and shows the number of sessions that wait, in red. It jumps once if none waited before. While none waits, a gray number counts those that have finished. |
 | It has waited for five minutes | [One notification](#reminders), if nobody has opened its bottle |
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
 | The level reaches 5, 10 or 20 | It says which [size](#the-size) is unlocked. At 5 and 10, one that grows with its level takes it at once. |
@@ -148,7 +148,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), the settings, [check for updates](#updates), restart and quit. |
+| Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), [read `BUDDY_HOME` from your shell](#settings), the settings, [check for updates](#updates), restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch, and the XP of a click shows without rising. The pet still waves.
 
@@ -235,11 +235,11 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 - **Right after a release**, its files can be missing for up to an hour. The pet then says so.
 - This needs `curl`, which macOS and Windows have.
 
-The first release with this is the one after 0.5.0. To get there, run `npx buddy-pet@latest` once more. [Decision 034](../docs/decisions/034-updates-on-a-click.md) says how the pet knows that a new version is genuine.
+The first release with this is 0.6.0. To get there from an older one, run `npx buddy-pet@latest` once more. [Decision 034](../docs/decisions/034-updates-on-a-click.md) says how the pet knows that a new version is genuine.
 
 ## On Linux
 
-It needs a Wayland compositor with the protocol `wlr-layer-shell`, by which bars and launchers float above windows. It was tried in [Hyprland](../docs/tried-live.md#the-pet-on-the-desktop). Others have the protocol too, such as Sway and KDE Plasma, and were not tried. **On GNOME and on X11, the app says that it cannot float there and ends.** `buddy watch` shows the same pet in any terminal.
+It needs a Wayland compositor with the protocol `wlr-layer-shell`, by which bars and launchers float above windows. It was tried in [Hyprland](../docs/tried-live.md#the-pet-on-the-desktop). Others have the protocol too. In Sway, it was tried without a screen, and in KDE Plasma not at all. **On GNOME and on X11, the app says that it cannot float there and ends.** `buddy watch` shows the same pet in any terminal.
 
 To build it, you need Rust 1.97 or later and, besides [the libraries to run it](#install), `base-devel` on Arch Linux and Omarchy. On Ubuntu 24.04 or later, it is `build-essential`, `pkg-config`, `libwebkit2gtk-4.1-dev` and `libgtk-layer-shell-dev`. From this folder:
 
@@ -285,7 +285,7 @@ What each terminal needs is in [the guide](../docs/agent-integration.md#jump-to-
 - **tmux** switches its client, but the terminal around it is not known and is not brought to the front. The pet adds `/opt/homebrew/bin` and `/usr/local/bin` to the `PATH` of its processes, so a tmux from Homebrew is found.
 - **Terminal** needs [your permission](../docs/agent-integration.md#terminal-and-iterm2). At the first click, macOS asks whether Buddy may control Terminal. The question stays, but the click waits for five seconds at most. So click again after you have allowed it. Without the permission, Terminal comes to the front as it is, and the pet says so.
 - **iTerm2** needs version 3.5 or later and no permission.
-- **Any other terminal on a Mac**, such as Wave or the one of VS Code, comes to the front as it is. Buddy cannot pick the tab there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
+- **Any other terminal on a Mac**, such as Wave or the one of VS Code, comes to the front as it is. So should an app that runs an agent without a terminal, such as WorkBuddy. Buddy cannot pick the tab or the session there. The pet says so, and [you look for the session](../docs/agent-integration.md#other-terminals-on-a-mac).
 
 ## On Windows
 
@@ -309,7 +309,7 @@ Each run of [the workflow](../.github/workflows/desktop.yml) that touched the pe
 
 ### To try on Windows
 
-Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, the key for the next session, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. A second test opens Windows Terminal with several tabs and windows, and a console window, jumps to each and types there. A script stands for the agent. What they cannot tell:
+Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop of Windows Server with one screen, and moves a mouse there that Windows makes up. That test covers the window above the one in front, the keyboard that stays there, clicks that go through where nothing is drawn, the bubble, a click, the menu, a drag, the switch, that no console shows, and that no `buddy.exe` is left if the pet is killed. A second test turns on the key for the next session, presses it, and tries it while another app has it. A third one opens Windows Terminal with several tabs and windows, and a console window, jumps to each and types there. A script stands for the agent. What they cannot tell:
 
 1. How it looks while it moves: whether it flickers or jumps while a bubble opens or the cursor comes and goes.
 2. A real mouse or touchpad: click, drag, and a click right after the cursor came in fast.
@@ -322,7 +322,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 
 ## To try on a Mac
 
-What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 with Rex, a drag, the menu, and `buddy desktop off` and `on`, all before the pet got its motions and the rest of its menu. Everything else is still to be tried.
+What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 with Rex, a drag, the menu, and `buddy desktop off` and `on`, all before the pet got its motions and the rest of its menu. Since then, a click [to cmux, Terminal and iTerm2](../docs/tried-live.md#the-jump) and a reminder. What the steps below do not call seen is still to be tried.
 
 1. In Chrome, with Rex behind it and Remote Control on: a session that starts to wait makes the pet wave within about half a second. A click brings Rex to the front with the right session, and the bottle is gone in `buddy watch` and in the mod.
 2. The same in cmux, where a click works with Automation mode on by the word of its user, with several sessions and windows, and in tmux inside Rex.
@@ -337,7 +337,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 11. `buddy desktop off` and `on` in a terminal, the item in the menu, and opening the app again from the Finder while the pet is off: the question must come to the front.
 12. The XP that rises after a click on the pet and after `Open all finished`: whether it moves smoothly, and in the picture of your own pet too. `Open all finished`, `Go to session` and `Change pet` in both menus, with several sessions that wait. Also from the menu bar while the pet is hidden, and while a session starts to wait with the submenu open there.
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
-14. A session in Wave, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows. The same in iTerm2 and Terminal with several tabs, where the tab of the session has to come, and in Terminal once without the permission.
+14. A session in Wave, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows. In Terminal, a click [brought the right window](../docs/tried-live.md#the-jump), and in iTerm2 the right one of two tabs. Still to try there: several tabs in Terminal, several windows in iTerm2, another Space, full screen, and Terminal once without the permission.
 15. The [key for the next session](#a-key-for-the-next-session): turned on in the menu, then pressed in Chrome and in a terminal, twice with two sessions that wait. No letter arrives in the app in front. Once more while the pet is hidden, where the keyboard has to be in the terminal afterwards. Then with a key as `shortcut` that another app has.
 16. How much the pet takes with every session idle, and while it moves.
 17. A [reminder](#reminders), with the app built as above and not with `cargo run`. That it comes once and that a click opens the right bottle [was seen](../docs/tried-live.md#the-pet-on-the-desktop). Still to try: whether that click ends on the right tab of Rex, and in other terminals. A click with the pet hidden and with it off, which must neither show it nor ask to turn it on. A notification right after a click on the pet, so that Buddy is the active app, and with another app in full screen. After `Quit Buddy`, a click on one that is still there, which starts the app and goes to the session. After "Don't Allow", choosing a time makes the pet say so.
@@ -381,19 +381,19 @@ node --test tests/motion.test.js
 
 `BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows.
 
-On Windows, `BUDDY_BIN` ends in `.exe`, and two more tests try the pet and the jump on the desktop. They move the mouse, cover the screen and open terminals for a minute, so they run only if `BUDDY_PET` names a pet that was built with `--release`. They need Windows Terminal, Git for Windows and Node. They have a data directory and settings of their own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
+On Windows, `BUDDY_BIN` ends in `.exe`, and three more tests try the pet, its key and the jump on the desktop. They move the mouse, cover the screen and open terminals for a minute, so they run only if `BUDDY_PET` names a pet that was built with `--release`. They need Windows Terminal, Git for Windows and Node. They have a data directory and settings of their own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
 
 ```sh
 cargo test -p buddy-desktop --test windows --locked
 ```
 
-On Linux, two scripts start the pet in Sway without a screen, as the workflow does: `tests/sway.sh` and `tests/grow.sh`, both with the paths of the pet and of `buddy`.
+On Linux, two scripts start the pet in Sway without a screen, as the workflow does: `tests/sway.sh` and `tests/grow.sh`, both with the paths of the pet and of `buddy`. On a Mac, `tests/key.sh` presses the key for the next session, with the paths of the program inside `Buddy.app` and of `buddy`. `tests/update.sh` updates the app by a click, with the paths of `Buddy.app` and of `buddy`. It replaces your own pet, so it runs only where `CI` is set. Both need the permission to control the Mac.
 
 What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.
 
 ### Add a reward for a level
 
-Add one variant to `Reward` in `core/src/unlock.rs`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
+Add one variant to `Reward` in `core/src/unlock.rs`, also to its list `ALL`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
 
 ### Add a motion
 

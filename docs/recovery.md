@@ -47,7 +47,7 @@ Go through this in order:
    buddy watch | cat)
    ```
 
-**The Buddy waves although nothing waits.** After an interrupted turn, most agents tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex), [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli), [Qwen Code](agent-integration.md#known-limits-of-qwen-code), [CodeBuddy Code and WorkBuddy](agent-integration.md#known-limits-of-codebuddy-code-and-workbuddy) and [QwenWork](agent-integration.md#known-limits-of-qwenwork).
+**The Buddy waves although nothing waits.** After an interrupted turn or a refused request, some agents tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex), [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli), [Qwen Code](agent-integration.md#known-limits-of-qwen-code), [CodeBuddy Code and WorkBuddy](agent-integration.md#known-limits-of-codebuddy-code-and-workbuddy) and [QwenWork](agent-integration.md#known-limits-of-qwenwork).
 
 **A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux. In Terminal, it is [a permission of macOS](agent-integration.md#terminal-and-iterm2). In a terminal that Buddy cannot jump in, the desktop pet brings [only its app](agent-integration.md#other-terminals-on-a-mac) to the front, and only on a Mac. After an update of Buddy, that works from the next event of the session on.
 
@@ -221,6 +221,7 @@ These lines appear for a few seconds as a toast, or as the answer to `/pet-open`
 | `Claude Code refused these commands of Buddy: …` | Claude Code has commands of its own with these names. The pet and Buddy's other commands work. |
 | `Went to a guessed pane, which can be the wrong one.`, and ` · guessed pane` after the text of a bottle in `buddy watch` | The session is one of Codex, and Buddy took [the pane of the one Codex process in its folder](agent-integration.md#the-pane-of-a-codex-session). |
 | `Rex did not bring its pane to the front. Is Remote Control on in its settings?` | See what [each terminal needs](agent-integration.md#jump-to-the-pane). For a guessed pane, the line says `the guessed pane`. |
+| `Its terminal did not bring the pane to the front.` | The same. Terminal needs [a permission of macOS](agent-integration.md#terminal-and-iterm2). Or the tab is closed. |
 
 ## A new feature is missing
 
@@ -250,7 +251,7 @@ claude plugin update buddy@buddy
 
 Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the-strip) that a version up to 0.5.0 opened closes after its sessions, or with `q`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
 
-**[The desktop pet](../desktop/README.md#install)** needs an update of its own: [`Check for updates…`](../desktop/README.md#updates) in its menu after 0.5.0, or `npx buddy-pet@latest`, whichever way it was installed, or [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
+**[The desktop pet](../desktop/README.md#install)** is updated by `npx buddy-pet@latest`, whichever way it was installed. Homebrew and cargo do not update it. From 0.6.0 on, [`Check for updates…`](../desktop/README.md#updates) in its menu does it by a click on a Mac, together with a `buddy` in `~/.local/bin`. On Linux and Windows, that gives you the command. Without Node.js, take [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
 
 ## Two installs
 

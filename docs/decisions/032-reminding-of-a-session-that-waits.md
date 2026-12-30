@@ -1,6 +1,6 @@
 # 032 — Reminding of a session that waits
 
-**Status** Accepted. Extends [decision 020](020-the-pet-on-the-desktop.md). Not in a release yet. [Tried on one Mac](../tried-live.md#the-pet-on-the-desktop).
+**Status** Accepted. Extends [decision 020](020-the-pet-on-the-desktop.md). In releases since 0.6.0. [Tried on one Mac](../tried-live.md#the-pet-on-the-desktop).
 
 The pet waves when a session waits. Whoever is at another desk, or has something in full screen, does not see that. So after some minutes, the pet on the desktop shows one notification of the system.
 

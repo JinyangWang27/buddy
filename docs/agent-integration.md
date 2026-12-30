@@ -36,6 +36,15 @@ Sessions that are already open may need a restart, or `/hooks` opened once, befo
 - `cwd` follows the session. After Claude changes directory, the project label does too.
 - What subagents do counts as work of their parent session, with [some side effects](integration-reference.md#subagents).
 
+### Chats and Cowork tasks in Claude's desktop app
+
+**Buddy does not see them,** as far as was tried. This is not about Claude Code in the same app, where the mod [shows the pet](#the-desktop-app).
+
+- **Chats** ignore the hooks of plugins, by [Anthropic's page about them](https://claude.com/docs/plugins/platform-support).
+- **Cowork tasks** can run in Anthropic's cloud, and an ordinary new conversation in the app can be one. The one that [was tried](tried-live.md#hooks) was. The hooks of a plugin ran in that cloud too, and none on the computer, where Buddy is. A task that runs on the computer itself was not tried.
+
+Hooks that call an MCP tool did not reach the computer either. By [a report to Anthropic](https://github.com/anthropics/claude-code/issues/111902), such hooks never run in these tasks. Only a tool call that Claude made itself got through. Buddy does not use that way: it would cost a step in every turn, and Claude can forget it.
+
 ## Connect Codex
 
 ### Add the Codex hooks
@@ -81,7 +90,7 @@ With none or several in the folder, or with anything in doubt, no pane is record
 - Tool calls and permission requests of subagents carry the session ID of their parent and count as its own, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 - In the shared server, `SessionEnd` fires about 60 seconds after nobody has the session open and it is idle. So the session shows as ended about a minute after `/quit`, or later if a turn was still running.
 - By the source, a resumed session keeps its ID. A fork gets a new one and is another session.
-- The ChatGPT desktop app reviews and runs the same hooks, so its Codex sessions should appear too, without a pane or with [the wrong one](#the-pane-of-a-codex-session).
+- The ChatGPT desktop app reviews and runs the same hooks, so its Codex tasks appear too: [a finished one brought a bottle](tried-live.md#hooks). They have no pane or [the wrong one](#the-pane-of-a-codex-session).
 
 ## Connect Copilot CLI
 
@@ -89,13 +98,21 @@ With none or several in the folder, or with anything in doubt, no pane is record
 buddy connect copilot
 ```
 
-This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli), the program `copilot` in a terminal, and not for Copilot in an editor. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect copilot` removes the entries. What differs:
+This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli), the program `copilot` in a terminal, and should also work for [Copilot in VS Code and the GitHub Copilot app](#copilot-in-vs-code). It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect copilot` removes the entries. What differs:
 
 - The file is `hooks/buddy.json` in `COPILOT_HOME`, or in `~/.copilot` if that is not set. It is Buddy's own, so nothing of yours is in it.
 - Copilot runs the hooks without asking you to trust them.
 - It does not work on Windows yet.
 
 Restart the sessions that are open. The reference has [what each event means](integration-reference.md#copilot-cli-hook) and [the entries to paste by hand](integration-reference.md#copilot-hooks-by-hand).
+
+### Copilot in VS Code
+
+By [Microsoft's page about hooks](https://code.visualstudio.com/docs/agent-customization/hooks), VS Code, the GitHub Copilot app and Copilot CLI run Copilot and its hooks in the same way. So on macOS and Linux, `buddy connect copilot` should cover all three, with nothing more to set up. Copilot [was tried](tried-live.md#hooks) without a terminal, as an editor runs it, with an approval but not with a question or a plan. Nobody has tried VS Code or the app yet.
+
+- Choose Copilot as the session target in VS Code. The older one, Local, may run the same entries, but it has no event for a request, so the Buddy would not wave. Microsoft removes it in February 2027. Nobody has tried it.
+- A session that you hand to the cloud does not run the hooks of your computer.
+- On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the editor or the app to the front](#other-terminals-on-a-mac). You look for the session yourself.
 
 ### Known limits of Copilot CLI
 
@@ -182,7 +199,7 @@ Quit QwenWork and open it again, because it reads the hooks only when it starts.
 
 ## What is stored
 
-This is the full list. Everything is in the [data directory](architecture.md#data-directory). On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
+This is the full list. Nearly everything is in the [data directory](architecture.md#data-directory), and the end of this section names the rest. On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
 **In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
@@ -190,6 +207,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 - The [name you gave a session](#name-your-sessions) of Claude Code, up to 32 characters of it
 - The [terminal pane](#jump-to-the-pane) of each session, with the address or path of the terminal's socket. That can be a full path below your home directory. On Windows, it is the ID of a process and when that was started. In [Terminal and iTerm2](#terminal-and-iterm2), it is that too, and the device of the tab or the ID that iTerm2 gave the session. In [other terminals on a Mac](#other-terminals-on-a-mac), it is the bundle ID and the name of the app.
+- Which [plans of Copilot CLI](integration-reference.md#copilot-cli-hook) waited for you: the IDs of the last 200 such events, and nothing of the plan
 - Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
@@ -205,7 +223,7 @@ This is the full list. Everything is in the [data directory](architecture.md#dat
 
 **Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 
-A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent.
+A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent, and the desktop pet keeps its settings and its place on the screen in [a folder of its own](../desktop/README.md#settings).
 
 ## Several sessions
 
@@ -575,7 +593,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 
 #### Add a pet
 
-`buddy pet add FILE` copies a pet into `pets/<id>/` and then does the same as `buddy look --pet ID`. `FILE` is a sprite sheet, or a folder with a `pet.json` that names one, such as a pet from Codex. It stays as it is.
+`buddy pet add FILE` copies a pet into `pets/<id>/` and then does the same as `buddy look --pet ID`. `FILE` is a sprite sheet, or a folder with a `pet.json` that names one, such as a pet from Codex. It stays as it is. If you have none, [an agent can make one](make-a-pet.md).
 
 - **The sheet is checked first,** by the same rules as when it is drawn. If it is refused, the command says why, ends with 1 and changes nothing.
 - **The ID** is the name of the file or folder. Whatever an ID cannot have becomes a hyphen, so `Levey (1).png` becomes `Levey-1`. If nothing is left, it is `my-pet`. `--id ID` sets another one.

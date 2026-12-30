@@ -24,7 +24,7 @@ You need Node.js 20 or later for this, and not afterwards. It works on macOS 11 
 4. **It runs `buddy connect` for each agent that you use.** That shows the hooks it would add to the settings of the agent, and asks before it writes. On Windows, that is only Claude Code, whose hooks need Git for Windows.
 5. **It says what is left to you**: a name and a species for your Buddy, a restart of open sessions, and [`buddy sync setup`](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#set-it-up-with-github) if you have more than one device.
 
-The installer sends nothing anywhere, and this package has no dependencies and no install script. Of the programs, only the pet for macOS is [signed](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/031-signing-the-desktop-pet-for-macos.md), in releases after 0.5.0. The others start all the same, because a file that was not downloaded by a browser gets no mark. Only Smart App Control, which some PCs with Windows 11 have on, refuses them.
+The installer sends nothing anywhere, and this package has no dependencies and no install script. Of the programs, only the pet for macOS is [signed](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/031-signing-the-desktop-pet-for-macos.md), from 0.6.0 on. The others start all the same, because a file that was not downloaded by a browser gets no mark. Only Smart App Control, which some PCs with Windows 11 have on, refuses them.
 
 ## Update and remove
 
@@ -33,7 +33,7 @@ npx buddy-pet@latest
 npx buddy-pet@latest remove
 ```
 
-The first replaces what is there, also while the pet runs. The second lists what it will take away and asks. Before that, `buddy disconnect` takes its hooks out of your agents, which asks too, unless another `buddy` is there that needs them. The history and the level of your Buddy stay, and it says where.
+The first replaces what is there, also while the pet runs. From 0.6.0 on, a Mac can do the same [by a click in the menu of the pet](https://github.com/JinyangWang27/buddy/blob/main/desktop/README.md#updates). The second lists what it will take away and asks. Before that, `buddy disconnect` takes its hooks out of your agents, which asks too, unless another `buddy` is there that needs them. The history and the level of your Buddy stay, and it says where.
 
 `--yes` agrees to every question in advance, also to the hooks.
 

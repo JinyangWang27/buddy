@@ -19,7 +19,7 @@ Everything else is ignored.
 
 The hook never writes to stdout, because Claude Code adds the stdout of some hooks to the conversation. It always exits 0, also for malformed input, an unknown host or an unwritable data directory, because exit code 2 blocks some actions. Diagnostics go to stderr.
 
-If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in the background after it recorded an event. It does not wait for it and says nothing about it. The background process holds none of the hook's pipes and has no terminal. Without a sync, the hook starts nothing. The same goes for the [Codex hook](#codex-hook).
+If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in the background after it recorded an event. It does not wait for it and says nothing about it. The background process holds none of the hook's pipes and has no terminal. Without a sync, the hook starts nothing. The same goes for the hooks of all other agents.
 
 Of the payload, Buddy uses `hook_event_name`, `session_id`, `notification_type`, `session_title` and the last part of `cwd`. [What is stored](agent-integration.md#what-is-stored) is the full list of what it keeps.
 
@@ -184,21 +184,21 @@ The server has no terminal, and nothing in the payload leads to one. **Then the 
 With none or several in the folder, or with anything in doubt, for example a Codex process whose folder cannot be resolved, no pane is recorded, and opening the bottle only shows the text.
 
 - On macOS it runs `ps` and `lsof`, on Linux `ps`, and it reads `/proc`. On other systems no pane is found.
-- Of the environment of the one process that was found, only the variables in [this table](#the-jump) and `TERM_PROGRAM` are taken. Everything else is dropped at once. It is never stored, logged or shown.
+- Of the environment of the one process that was found, only `TERM_PROGRAM` and the variables of tmux, Rex and cmux in [this table](#the-jump) are taken. Everything else is dropped at once. It is never stored, logged or shown.
 - `ps` on macOS writes the arguments and the environment into one line, joined by spaces. Buddy takes off the arguments, which it asks for separately. A variable counts only if its name starts exactly one word, and its value ends before the next word that looks like `NAME=`. If a name occurs twice, if another word with a `=` follows the value, or if the value holds a backslash, which `ps` uses for characters it cannot show, there is no pane.
 - **A text in another variable can pass for a pane on macOS.** `ps` does not show where a value ends. With `NOTE=use TMUX_PANE=%3 TMUX=/tmp/default,7,0`, Buddy takes the last two for variables. This needs three things at once: the Codex process has none of the real variables for that terminal, its `TERM_PROGRAM` is not set or names that terminal, and the value of some other variable contains such a text after a space. The jump then goes to the pane that the text names.
 - For the same reason, a socket path that contains a space and then something like `b=` is cut short on macOS. The jump then fails.
 - The server is the process whose first argument is `app-server`, alone or followed by an option. If other words follow, it may be a prompt that begins with that word, since `ps` on macOS does not show where an argument ends. Then, and if the word stands anywhere else, that process is in doubt and no pane is recorded.
 - With more than eight Codex processes in terminals, none is looked at.
-- **The event is written first and never waits for this**, also if Codex has a terminal of its own. So if the session ends while the hook still looks, the end is the later event and the session stays ended. Right after the event, the hook removes an older pane of the session. It may have to [wait for other hooks](architecture.md#data-directory) before it can, for a second at most. A bottle opened before that still leads to the older pane. If the hook gives up, that pane stays until the session's next event. After that, finding the pane usually takes about 0.15 seconds, and a bottle opened meanwhile shows only the text. The search is left out when the session ends.
+- **The event is written first and never waits for this**, also if Codex has a terminal of its own. So if the session ends while the hook still looks, the end is the later event and the session stays ended. Right after the event, the hook removes an older pane of the session. It may have to [wait for other hooks](architecture.md#data-directory) before it can, for a second at most. On a Mac, [the look for the app](#the-jump) comes before that if no variable names a pane. A bottle opened before that still leads to the older pane. If the hook gives up, that pane stays until the session's next event. After that, finding the pane usually takes about 0.15 seconds, and a bottle opened meanwhile shows only the text. The search is left out when the session ends.
 - **After one second, the hook goes on without a pane**, whatever the search is waiting for, for example a folder on a network drive that does not answer. The search runs on a thread that only reads, and ends with the hook.
 - **A later hook of the same session wins.** Each hook puts an ID on record before it asks `ps` anything, also if Codex has a terminal of its own. The pane it finds counts only if that ID is still there and the log holds no later event of the session. So a slow hook cannot bring back the pane of a session that has ended or moved meanwhile. A search that found nothing, or that a later event overtook, removes its own ID and nothing else. So does one that cannot read the log any more, which it says on stderr.
 
 ## Copilot CLI hook
 
-GitHub Copilot CLI runs `buddy hook copilot` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `copilot · project · device`.
+GitHub Copilot CLI runs `buddy hook copilot` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `copilot · project · device`, also those of [VS Code and the GitHub Copilot app](agent-integration.md#copilot-in-vs-code), if they run the hooks as expected.
 
-The events and fields were recorded from [the real program](../tests/payloads/README.md), version 1.0.129, and compared with `copilot help hooks` and the [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) in December 2026. Copilot has two names for most events. Buddy uses those of Claude Code, such as `Stop` and not `agentStop`, because only then does the payload say which event it is.
+The events and fields were recorded from [the real program](../tests/payloads/README.md), version 1.0.129, and 1.0.130-18 for a tool that ends while a plan waits. They were compared with `copilot help hooks` and the [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) in December 2026. Copilot has two names for most events. Buddy uses those of Claude Code, such as `Stop` and not `agentStop`, because only then does the payload say which event it is.
 
 | Hook event | Recorded as | Notes |
 | --- | --- | --- |
@@ -446,7 +446,7 @@ Use the full path to `buddy` if QwenWork does not find it. To remove Buddy, dele
 
 [The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.
 
-With each event it records, the hook also notes the terminal pane it runs in. It reads these environment variables and no others for this:
+With each event it records, the hook also notes the terminal pane it runs in. For this it reads these environment variables, two more for iTerm2, which are named below, and no others:
 
 | Terminal | `TERM_PROGRAM` | Variables | Recorded |
 | --- | --- | --- | --- |
