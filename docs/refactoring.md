@@ -37,7 +37,7 @@ src/
   companion.rs       who the Buddy is and how far it has come
     companion/{identity,species,progression,journal}.rs
   appearance.rs      what is drawn on this device
-    appearance/{choice,mood,art,pet,sheet,nap,sprite,look,pets}.rs
+    appearance/{choice,mood,art,pet,sheet,nap,alpha,sprite,look,pets}.rs
   sync.rs            the exchange between devices
     sync/{…as now…, transport, git, github, witness}.rs
   skills.rs          recipes and the bundled skill
@@ -68,9 +68,9 @@ A group has a file beside its folder as its front, as `store` and `sync` have to
 | `pane`, `rex`, `cmux`, `ghostty`, `console`, `tab`, `app`, `raise` | `terminal/` | Split as in [phase 3](#phase-3--the-terminals) |
 | `store` with `log`, `reader`, `panes` | The same | Gives away `now`, `new_id` and `local_time` |
 | `store/local_time`, `clock` | `view/local_time.rs`, `view/clock.rs` | Only the live view uses them |
-| `identity`, `progression`, `journal` | `companion/` | `DEFAULT_NAME` moves into `identity` |
+| `identity`, `progression`, `journal` | `companion/` | `DEFAULT_NAME` moves into `identity`. `journal` follows in phase 7, because `store/local_time` uses it until then. |
 | `species` | `companion/species.rs` and `appearance/art.rs` | The names there, the pixels here |
-| `choice`, `pet`, `nap`, `sprite` | `appearance/` | `pet` becomes `mood`, `sheet` (the format and the IDs) and `pet` (how it plays) |
+| `choice`, `pet`, `nap`, `sprite` | `appearance/` | `pet` becomes `mood`, `sheet` (the format and the IDs), `pet` (how it plays) and `alpha` (the constant `VISIBLE`, which `nap` and `sheet` share) |
 | `look`, `pets` | `appearance/` | Their commands need nothing above |
 | `hatch` | `hatch.rs` and `status.rs` | Both beside the groups |
 | `level` | `level.rs` | |
@@ -162,7 +162,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | [1](#phase-1--the-safety-net) | The test of the boundaries and the contract fixtures | 3 | 0 | The test of the boundaries is built. The fixtures and the recording of the mod are under way. |
 | [2](#phase-2--the-base) | `base`, and the edges by accident | 1 | 1 | Done |
 | [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Done |
-| [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Planned |
+| [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Done |
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 1 | 2 | Done |
 | [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
 | [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
@@ -194,7 +194,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 - The table [who may use whom](#who-may-use-whom), with `status` → `hatch`. For `store`, it allows the path to `Pane` and nothing else of `terminal`.
 - **The list of modules still to move:** every top-level module that is neither a group nor a command beside them.
 - **The named exceptions:** pairs such as `agent` → `pane`, each with the phase that ends it. `events`, `store`, `sync` and `agent` are groups by name from the start, and use modules that have not moved yet. So most exceptions are there from the first day.
-- **The cycles of today:** the [two that the review found](architecture-review.md#the-numbers), among all top-level modules.
+- **The cycles of today:** what is left of the [two that the review found](architecture-review.md#the-numbers), among all top-level modules.
 
 **When it fails**
 
