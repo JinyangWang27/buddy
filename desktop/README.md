@@ -391,6 +391,23 @@ On Linux, two scripts start the pet in Sway without a screen, as the workflow do
 
 What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.
 
+### Where a change belongs
+
+- **A rule that needs no window** goes into the core, `core/src/`, with unit tests: when something shows, what a text says, what counts as a click. [`core/src/lib.rs`](core/src/lib.rs) lists its modules, and each says at its top what it is for.
+- **What the page draws** is in `ui/`.
+- **Everything else** is the app, `src-tauri/src/`. Its files are in layers, and each uses only those above it in this table, or others of its own:
+
+| Layer | Files | What it does |
+| --- | --- | --- |
+| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
+| Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
+| Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
+| Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |
+| Features | `settings`, `showing`, `shortcut`, `remind`, `update`, `jump`, `status` | They change the state and call `present` |
+| Coordination | `app`, `commands`, `pointer`, `actions`, `supervisor` | The start, the threads, the commands of the page and the menu, and what follows from a line of the stream |
+
+No module uses another one in a circle. **Nothing is called on the window, the menu or the page while the lock of the state is held.** No test checks these rules.
+
 ### Add a reward for a level
 
 Add one variant to `Reward` in `core/src/unlock.rs`, also to its list `ALL`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).

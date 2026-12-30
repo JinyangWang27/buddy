@@ -128,16 +128,7 @@ The commands that read the logs once, `line`, `level`, `status` and `open`, keep
 
 **In the core,** `size.rs` gets the type `Size` and its bounds, which ends the cycle of `resize` and `settings`. `stream.rs` becomes `stream/{mod,message,lines}.rs` and `backoff.rs`. Rules of the app that need no window move here and get unit tests. `menu.rs` and `place.rs` stay whole, and so does `settings.rs` apart from `Size`.
 
-**In the app,** each layer uses only those above it in this table:
-
-| Layer | Files | What it does |
-| --- | --- | --- |
-| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
-| Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
-| Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
-| Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |
-| Features | `settings`, `showing`, `shortcut`, `remind`, `update`, `jump`, `status` | They change the state and call `present` |
-| Coordination | `app`, `commands`, `pointer`, `actions`, `supervisor` | The start, the threads, the commands of the page and the menu, and what follows from a line of the stream |
+**In the app,** the files are in layers, and each uses only those above it: the state, the systems, the views, what shows a change, the features, and the coordination. [The page of the desktop pet](../desktop/README.md#where-a-change-belongs) says which file is in which.
 
 The rule stays that nothing is called on the window, the menu or the page while the lock is held.
 
