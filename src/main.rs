@@ -34,18 +34,14 @@ mod pet;
 mod pets;
 mod progression;
 mod raise;
-mod recipe;
-mod recipes;
-mod repository;
 mod rex;
-mod run;
+mod skills;
 mod species;
 mod sprite;
 mod store;
 mod sync;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod tab;
-mod test_failures;
 mod usage;
 mod watch;
 
@@ -55,6 +51,7 @@ use std::process;
 use clap::{Args, Parser, Subcommand};
 
 use base::{names, stdio};
+use skills::{recipe, recipes, run};
 use species::Species;
 use store::Store;
 
