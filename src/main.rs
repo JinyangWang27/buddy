@@ -116,7 +116,7 @@ enum Command {
         /// This one instead of the most urgent, by the `id` that `buddy frames` gives it. Opens nothing if it is gone.
         #[arg(long, value_name = "ID", value_parser = id, conflicts_with = "after")]
         id: Option<String>,
-        /// After the jump, bring the terminal's app to the front, for a program outside the terminal such as a
+        /// With the jump, bring the terminal's app to the front, for a program outside the terminal such as a
         /// desktop pet. On macOS only if the app is known and runs. On Windows, a jump brings the
         /// window anyway, and with this the answer says whether it came.
         #[arg(long)]

@@ -371,7 +371,7 @@ Then `buddy open` or `buddy watch` restores the window if it is minimized, shows
 | `--from=ID` | The Claude Code session it is called from. Its own finished bottle is left out, as in [the stream](#the-stream), and one that waits opens without a jump. With every bottle opened, the sessions that wait after it come first. |
 | `--after=ID` | The `id` of the last answer. With every bottle opened, the next session that waits follows. While there are bottles, it changes nothing. |
 | `--id=ID` | The session or bottle with this `id` of [`sessions`](#the-stream) instead of the most urgent. If its session has gone on, also if it waits for something else now, or the finished bottle was opened meanwhile, the answer is `nothing`, and no other one is opened in its place. Not together with `--after`. |
-| `--raise` | After the jump, also bring the terminal's app to the front. For a program outside the terminal, such as a desktop pet, behind whose window the terminal would stay. See [below](#bring-the-terminal-to-the-front). |
+| `--raise` | With the jump, also bring the terminal's app to the front. For a program outside the terminal, such as a desktop pet, behind whose window the terminal would stay. See [below](#bring-the-terminal-to-the-front). |
 | `--finished` | Every finished bottle at once instead of one. Nothing jumps, and the bottles of sessions that wait stay. Only together with `--from`. The [answer](#open-all-finished-bottles) is another one. |
 
 The first three take a UUID and nothing else. They are only compared with what the logs hold.
@@ -412,7 +412,7 @@ A `buddy` that does not know the option ends with exit code 2 and opens nothing.
 
 ### Bring the terminal to the front
 
-With `--raise`, Buddy runs these after the terminal's own commands, also after a jump that failed. Rex may then still have moved the focus within its session, and cmux may have refused a program from outside its terminals. Ghostty, Terminal and iTerm2 are different, as said below.
+With `--raise`, Buddy runs these after the terminal's own commands, also after a jump that failed. cmux, for one, may have refused a program from outside its terminals. For Rex, they run before its commands, because Rex goes back to the tab it showed last when it comes to the front. Buddy then waits until `lsappinfo front` names Rex, for one second at most. Ghostty, Terminal and iTerm2 are different, as said below.
 
 ```sh
 /usr/bin/lsappinfo find bundleid=APP
