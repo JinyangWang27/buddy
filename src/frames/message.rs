@@ -1,0 +1,192 @@
+//! The messages of the stream: their form, what goes into each, and how one is sent.
+
+use std::io::{self, Write};
+use std::ops::Not;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::Serialize;
+
+use crate::base::names::is_id;
+use crate::beach;
+use crate::companion::progression::Progress;
+use crate::events::{Event, OwnDevice, State};
+
+/// Version of the messages. A reader refuses one it does not know.
+const VERSION: u32 = 1;
+/// A state carries at most this many bottles, the most urgent ones, so that its line stays far below
+/// what a reader accepts.
+const MOST_BOTTLES: usize = 200;
+/// A list to choose from is of no use if it is longer.
+const MOST_SESSIONS: usize = 20;
+
+#[derive(Serialize)]
+struct Line<'a> {
+    v: u32,
+    #[serde(flatten)]
+    message: &'a Message,
+}
+
+#[derive(PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub(super) enum Message {
+    Frame {
+        width: usize,
+        height: usize,
+        /// Base64 of four bytes per pixel, red, green, blue and alpha, row by row from the top.
+        /// Alpha is 255, or 0 where nothing is drawn.
+        pixels: String,
+    },
+    /// A picture to keep, in place of an earlier one with this ID, which was of another pet. It is shown when a
+    /// `Show` names it.
+    Picture {
+        id: usize,
+        width: usize,
+        height: usize,
+        /// Like those of a frame, with any alpha.
+        pixels: String,
+    },
+    /// Stands for a frame with the pixels of a picture that was sent before.
+    Show { picture: usize },
+    /// The pet at rest, whatever it does now, as an icon shows it. Sent at the start and when another pet is
+    /// drawn or chosen again. Other readers skip it.
+    Still {
+        width: usize,
+        height: usize,
+        /// Like those of a picture.
+        pixels: String,
+    },
+    /// Something the user should know, in one line. An empty one takes back the last.
+    Notice { text: String },
+    /// Whether the user wants the desktop pet on this device. `None` only at the start, if nobody can know yet.
+    /// Other readers skip it.
+    Desktop { on: Option<bool> },
+    /// Who the Buddy is, `None` if it is gone from the logs. Not sent before one has hatched.
+    Buddy { name: Option<String> },
+    State {
+        /// Sessions that wait for the user, also after their bottles were opened.
+        waiting: usize,
+        /// Sessions with an unopened finished bottle, also those that `bottles` has no room for.
+        finished: usize,
+        working: usize,
+        /// Unopened, most urgent first, and no more than `MOST_BOTTLES`.
+        bottles: Vec<Bottle>,
+        /// Part of the event logs cannot be read, so something may be missing. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        incomplete: bool,
+        /// The Buddy naps. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        napping: bool,
+    },
+    /// Every session to go to, for a list to choose from. Other readers skip it.
+    Sessions {
+        /// The most urgent first, and no more than `MOST_SESSIONS`.
+        sessions: Vec<Visit>,
+        /// How many there are besides.
+        rest: usize,
+    },
+    /// How far the Buddy has come. The names are those of `buddy level --json`.
+    Level {
+        level: u64,
+        xp: u64,
+        /// The total at which this level started.
+        level_xp: u64,
+        /// The total at which the next one starts.
+        next_level_xp: u64,
+        /// This message brings a higher level than any before it. Never the first one of a stream.
+        rose: bool,
+    },
+}
+
+/// What a bottle's text shows, and nothing else about the session.
+#[derive(PartialEq, Serialize)]
+pub(super) struct Bottle {
+    urgent: bool,
+    /// As that of a `Visit`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    /// Its session runs on this device.
+    here: bool,
+    /// Milliseconds since the Unix epoch.
+    at: u64,
+    /// The text from complete to shortest.
+    lines: Vec<String>,
+}
+
+/// A session that waits, or one with a finished bottle.
+#[derive(PartialEq, Serialize)]
+pub(super) struct Visit {
+    /// For `buddy open --id`. Left out if it has another shape than the IDs Buddy makes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    /// The complete text, as of a bottle. A list has room for it.
+    line: String,
+}
+
+pub(super) fn send(message: &Message) -> io::Result<()> {
+    let v = VERSION;
+    let mut line = serde_json::to_vec(&Line { v, message })?;
+    line.push(b'\n');
+    let mut stdout = io::stdout().lock();
+    stdout.write_all(&line)?;
+    stdout.flush()
+}
+
+pub(super) fn frame(pixels: &[Option<[u8; 3]>]) -> Message {
+    let (width, height) = beach::PORTRAIT;
+    Message::Frame {
+        width,
+        height,
+        pixels: STANDARD.encode(rgba(pixels)),
+    }
+}
+
+/// Four bytes per pixel of a species, as a frame has them.
+pub(super) fn rgba(pixels: &[Option<[u8; 3]>]) -> Vec<u8> {
+    let rgba = |pixel: &Option<[u8; 3]>| pixel.map_or([0; 4], |[r, g, b]| [r, g, b, 255]);
+    pixels.iter().flat_map(rgba).collect()
+}
+
+pub(super) fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> Message {
+    let bottles = state.bottles(now);
+    let bottles = bottles.iter().take(MOST_BOTTLES).map(|bottle| Bottle {
+        urgent: bottle.needs_you(),
+        id: shown_id(bottle),
+        here: own.is_some_and(|own| own.id == bottle.device),
+        at: bottle.at,
+        lines: bottle.lines(now, own),
+    });
+    Message::State {
+        waiting: state.waiting(now).len(),
+        finished: state.finished(now),
+        working: state.working(now),
+        bottles: bottles.collect(),
+        incomplete,
+        napping: state.is_napping(now),
+    }
+}
+
+fn shown_id(event: &Event) -> Option<String> {
+    Some(event.id.clone()).filter(|id| is_id(id))
+}
+
+pub(super) fn sessions(state: &State, now: u64, own: Option<&OwnDevice>) -> Message {
+    let events = state.to_visit(now);
+    let sessions = events.iter().take(MOST_SESSIONS).map(|event| Visit {
+        id: shown_id(event),
+        line: event.lines(now, own).swap_remove(0),
+    });
+    Message::Sessions {
+        sessions: sessions.collect(),
+        rest: events.len().saturating_sub(MOST_SESSIONS),
+    }
+}
+
+pub(super) fn level(progress: &Progress, rose: bool) -> Message {
+    Message::Level {
+        level: progress.level,
+        xp: progress.xp,
+        level_xp: progress.level_xp,
+        next_level_xp: progress.next_level_xp,
+        rose,
+    }
+}
