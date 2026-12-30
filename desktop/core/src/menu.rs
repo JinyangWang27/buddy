@@ -1,7 +1,8 @@
 //! What the menu holds that follows the state: the lines at its top, which only tell something, the actions, and the
 //! submenus to choose from. All of it comes from the `Facts` alone, and is decided here. The app only puts it
 //! into the menu, whatever it is. So a further line is one more entry in `LINES`, a further action one in `ACTIONS`, and a
-//! further submenu one in `SUBMENUS`, with its own kind of `Choice` if it offers something new.
+//! further submenu one in `SUBMENUS`, with its own kind of `Choice` if it offers something new. The [sizes](crate::sizes)
+//! stand further below, among the settings, and come from those alone.
 
 use crate::hide::{self, Hiding};
 use crate::look::Look;
@@ -117,6 +118,9 @@ pub enum Choice {
     /// Every finished bottle.
     OpenFinished,
     Look(Look),
+    Size(crate::settings::Size),
+    /// Whether the pet takes each size as it is unlocked, the other way than now.
+    Grow,
     /// For that many minutes.
     Hide(u64),
     /// The end of it.
@@ -133,6 +137,8 @@ impl Choice {
             Self::OpenFinished => "open-finished:".into(),
             Self::Look(Look::Pet { id }) => format!("pet:{id}"),
             Self::Look(Look::Species { species }) => format!("species:{species}"),
+            Self::Size(size) => format!("size:{}", size.title()),
+            Self::Grow => "grow:".into(),
             Self::Hide(minutes) => format!("hide:{minutes}"),
             Self::Show => "show:".into(),
             Self::Remind(minutes) => format!("remind:{minutes}"),
@@ -148,6 +154,11 @@ impl Choice {
             "open-finished" => Some(Self::OpenFinished),
             "pet" => Some(Self::Look(Look::Pet { id: what })),
             "species" => Some(Self::Look(Look::Species { species: what })),
+            "size" => crate::settings::Size::ALL
+                .into_iter()
+                .find(|size| size.title() == what)
+                .map(Self::Size),
+            "grow" => Some(Self::Grow),
             "hide" => what.parse().ok().map(Self::Hide),
             "show" => Some(Self::Show),
             "remind" => what.parse().ok().map(Self::Remind),
@@ -584,6 +595,8 @@ mod tests {
             Choice::Look(Look::Species {
                 species: "dragon".into(),
             }),
+            Choice::Size(crate::settings::Size::Medium),
+            Choice::Grow,
             Choice::Hide(30),
             Choice::Show,
             Choice::Remind(0),
@@ -591,7 +604,7 @@ mod tests {
         for choice in &choices {
             assert_eq!(Choice::of(&choice.id()).as_ref(), Some(choice));
         }
-        for other in ["quit", "size-small", "later:x", "hide:long"] {
+        for other in ["quit", "size:huge", "later:x", "hide:long"] {
             assert_eq!(Choice::of(other), None);
         }
         let entry = |choice: &Choice, text: &str| Entry::Choice {

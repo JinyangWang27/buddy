@@ -35,6 +35,7 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - **No new art otherwise.** The five moods of the stream, a badge with the number of sessions that wait, and the text of the bottles. A species is enlarged by whole factors, so that its pixels stay square at any scale.
 - **The pet keeps no choice of pet.** It runs `buddy frames` without `--pet` and `--species`, so it draws what the strip and `buddy watch` draw by default. A choice of the pet that every view follows belongs in the CLI. The menu offers that one: it runs [`buddy look`](021-one-look-per-device.md), and `buddy status --json` says in `looks` what there is to choose. So the menu never offers a species that the installed `buddy` does not know.
 - **The icon of the menu is the pet at rest.** It changes with the pet and with nothing else, so that it stays an icon and costs nothing. The stream sends that picture as `still`, because only the CLI knows when another pet is drawn: the app sees poses, and cannot tell one from another pet. It shows the whole pet, since nobody can say where the head of a pet of the user's own is.
+- **Its size grows with the level.** [Decision 033](033-sizes-by-level.md) is about that.
 - **Whether it shows is a switch of the CLI too**, `buddy desktop on` and `off`, which the stream reports. The app follows it and changes it only when asked.
 
 ## A key for the next session

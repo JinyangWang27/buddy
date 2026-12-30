@@ -68,7 +68,7 @@ fn supervise(app: &AppHandle, shared: &Shared) {
 
 /// One run of `buddy frames`, from its start to its end. Whether it became live.
 fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
-    let loaded = Settings::load(&shared.settings_file);
+    let loaded = Settings::read(&shared.settings_file);
     let settings = {
         let mut inner = shared.lock();
         match loaded {
@@ -82,7 +82,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         inner.settings.clone()
     };
     on_main(app, |app| {
-        tray::show_size(app);
+        tray::show_sizes(app);
         shortcut::follow(app);
     });
     let home = env::home_dir();
@@ -198,6 +198,8 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             tray::draw(app, &still);
         }
         if change.view || is_filled {
+            // First, so that the page gets a new level and what it unlocked at once.
+            on_main(app, crate::app::reach_level);
             publish(app);
         }
         if is_over {

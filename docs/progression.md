@@ -90,7 +90,14 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 | 10 | 4500 |
 | 20 | 19000 |
 
-**Level 10 lets the Buddy [change its species](domain-model.md#another-species),** once. That is only a look, and all that a level allows. Access to skills and system permissions remains independent of it.
+### What a level unlocks
+
+| Level | What |
+| --- | --- |
+| 5 | The medium [size of the pet on the desktop](../desktop/README.md#the-size). A new one starts small. |
+| 10 | Its large size, and [another species](domain-model.md#another-species) for the Buddy, once |
+
+All of it is only a look. Access to skills and system permissions remains independent of the level. The sizes belong to one device and can be [unlocked without the level](../desktop/README.md#the-size), for whoever cannot see a small pet well.
 
 ## Where it shows
 
@@ -105,7 +112,7 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 
-**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds.
+**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one.
 
 - The first level a view sees is where it starts. Opening a view never celebrates.
 - Several levels at once, as after a sync, are one moment with the newest level.
@@ -171,7 +178,7 @@ The command writes no files and starts no sync. Without any logs, it is level 1 
 
 It guards against two things: XP that is farmed without real work, and logs that were edited by hand. It does not make XP comparable between people. That would take a server, and Buddy has none.
 
-**It detects, and it cannot prevent.** The owner of a device can write whatever they like into its log, or run `buddy hook claude` with a made-up payload. Such an event looks like any other. Level still [gates nothing but one change of the look](#level), so all of this is about a number the user can trust.
+**It detects, and it cannot prevent.** The owner of a device can write whatever they like into its log, or run `buddy hook claude` with a made-up payload. Such an event looks like any other. Level still [gates nothing but looks](#what-a-level-unlocks), so all of this is about a number the user can trust.
 
 ### What the logs can tell
 
