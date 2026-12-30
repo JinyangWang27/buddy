@@ -1,8 +1,8 @@
 # 009 — A strip that looks after itself
 
-**Status** Accepted, [deprecated](#deprecated) on 2026-12-27 in favor of [020](020-the-pet-on-the-desktop.md)
+**Status** [Deprecated](#deprecated) on 2026-12-27 and [removed](#removed) on 2026-12-30 in favor of [020](020-the-pet-on-the-desktop.md). All but the last section describes how it was up to 0.5.0.
 
-Codex and other agents cannot draw a pet, so `buddy watch` should [open beside them](../agent-integration.md#the-strip) and go away with them. Something has to open it, know that it is there and close it.
+Codex and other agents cannot draw a pet, so `buddy watch` should open beside them and go away with them. Something has to open it, know that it is there and close it.
 
 ## Off until the user says so
 
@@ -57,3 +57,15 @@ The strip was made for agents that cannot draw a pet. The [pet on the desktop](0
 - **It is removed once the desktop pet can take its place.** From 0.3.0 on, [each release has it](025-downloads-of-the-desktop-pet.md) for macOS and for Linux with Hyprland, and on trial for Windows. The strip is still there, because nobody has reported [such an install](../tried-live.md#install) from a computer of their own yet. When it goes is the owner's decision, and no version or date is set.
 
 What is lost then is a pet that opens by itself beside a session in Rex and cmux without another app. `buddy watch` in a pane of one's own stays.
+
+## Removed
+
+The owner decided on 2026-12-30 that the strip goes. The desktop pet can be installed, on macOS as a [signed app](031-signing-the-desktop-pet-for-macos.md) that opened on a real Mac.
+
+- **Nothing opens by itself any more,** whatever `strip-on` says. That file, `strips.json` and `strips.lock` stay where an earlier version left them, and nobody reads them. A hook that deletes them would do so for years, for files that harm nobody.
+- **A strip that is open during the update ends by itself.** It runs the program of the earlier version until its sessions are over, and no hook opens the next one. `buddy strip off` still deletes `strip-on`, at which such a strip looks twice a second, so it closes the strip at once.
+- **`buddy strip` stays for a while and says where to go.** It succeeds, also with `on`, although it does nothing then. Whoever has it in a script that sets up a computer wants the rest of that script to run, and sees soon enough that no strip opens. The help does not list it.
+- **`buddy watch --strip` ends at once and says nothing.** During an update, a hook of the earlier version may start the new program with it. A strip that never leaves would be worse than none.
+- **With it goes all that Buddy asked Rex and cmux for the strip:** the blocks of a window, a split, the height of a pane, and `CMUX_WORKSPACE_ID`. The jump needs none of these.
+
+How it was used, [its commands](https://github.com/JinyangWang27/buddy/blob/v0.5.0/docs/integration-reference.md#the-commands-of-the-strip) and [what was tried in real terminals](https://github.com/JinyangWang27/buddy/blob/v0.5.0/docs/tried-live.md#the-strip) are in the documentation of 0.5.0.

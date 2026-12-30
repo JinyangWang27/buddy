@@ -295,7 +295,6 @@ mod tests {
         ] {
             assert!(pane.is_valid());
             assert_eq!(pane.terminal(), terminal);
-            assert_eq!(pane.variables(None), None);
             let record = serde_json::to_value(&pane).unwrap();
             assert_eq!(record["terminal"], terminal);
             assert_eq!(serde_json::from_value::<Pane>(record).unwrap(), pane);

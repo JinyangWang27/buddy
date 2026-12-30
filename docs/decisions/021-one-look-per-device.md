@@ -2,7 +2,7 @@
 
 **Status** Accepted. Extends [decision 006](006-your-own-pet.md).
 
-Each view was asked by itself which pet to draw: `buddy watch` by `--pet` and `--species`, the mod by its options in `/config`, and the strip not at all. So a cat could sit above the prompt and a dragon in the strip, and with two pets of your own the strip could show neither. A desktop pet would have added one more place to choose.
+Each view was asked by itself which pet to draw: `buddy watch` by `--pet` and `--species`, the mod by its options in `/config`, and the [strip](009-strip-beside-sessions.md#removed), which is gone since, not at all. So a cat could sit above the prompt and a dragon in the strip, and with two pets of your own the strip could show neither. A desktop pet would have added one more place to choose.
 
 ## Decision
 

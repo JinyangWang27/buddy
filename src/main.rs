@@ -99,7 +99,7 @@ enum Command {
         /// Draw a pet of your own with colored blocks, also where the terminal could show it as an image.
         #[arg(long)]
         blocks: bool,
-        /// Leave when no agent session is left beside it. The strip runs this.
+        /// What earlier versions opened a strip with. It leaves at once.
         #[arg(long, hide = true)]
         strip: bool,
     },
@@ -229,15 +229,14 @@ enum Command {
         #[command(subcommand)]
         action: Option<SyncAction>,
     },
-    /// Deprecated, to be removed in a later version: the desktop pet will take its place. Let `buddy watch` open
-    /// by itself in a small pane below agent sessions, once per window in Rex and once per workspace in cmux.
-    /// Without a subcommand, print whether it does.
+    /// The strip is gone. Say what takes its place.
+    #[command(hide = true)]
     Strip {
-        #[command(subcommand)]
-        action: Option<StripAction>,
+        /// What it was once asked for. `off` also closes strips that an earlier version opened.
+        action: Option<String>,
     },
-    /// Let the desktop pet show on this device while its app is open. It does until you turn it off. The strip
-    /// has a switch of its own. Without a subcommand, print whether the pet may show.
+    /// Let the desktop pet show on this device while its app is open. It does until you turn it off. Without a
+    /// subcommand, print whether the pet may show.
     Desktop {
         #[command(subcommand)]
         action: Option<DesktopAction>,
@@ -312,19 +311,6 @@ enum SyncAction {
 }
 
 #[derive(Subcommand)]
-enum StripAction {
-    /// Open strips from now on, also in windows and workspaces where you closed one.
-    On,
-    /// Open no strips. Those that are open close within seconds.
-    Off,
-    /// Print whether strips open.
-    Status,
-    /// What hooks start. Prints nothing.
-    #[command(name = strip::OPEN, hide = true)]
-    Open,
-}
-
-#[derive(Subcommand)]
 enum DesktopAction {
     /// Show the pet while its app is open. Does not open the app.
     On,
@@ -380,19 +366,6 @@ fn sync(action: Option<SyncAction>) -> io::Result<()> {
     }
 }
 
-fn strip(action: Option<StripAction>) -> io::Result<()> {
-    let store = Store::open()?;
-    match action {
-        None | Some(StripAction::Status) => strip::status(&store),
-        Some(StripAction::On) => strip::on(&store),
-        Some(StripAction::Off) => strip::off(&store),
-        Some(StripAction::Open) => {
-            strip::open(&store);
-            Ok(())
-        }
-    }
-}
-
 fn desktop(action: Option<DesktopAction>) -> io::Result<()> {
     let store = Store::open()?;
     match action {
@@ -433,12 +406,9 @@ fn main() {
     #[cfg(unix)]
     child::exec_if_apart();
     match Cli::parse().command {
-        Command::Watch {
-            wish,
-            blocks,
-            strip,
-        } => {
-            let result = watch::run(wish.species, wish.pet.as_deref(), strip, blocks);
+        Command::Watch { strip: true, .. } => {}
+        Command::Watch { wish, blocks, .. } => {
+            let result = watch::run(wish.species, wish.pet.as_deref(), blocks);
             finish("watch", result);
         }
         // These tell by themselves what went wrong.
@@ -477,7 +447,7 @@ fn main() {
         Command::Forget { name } => finish("forget", recipes::forget(&name)),
         Command::DeviceName { name } => finish("device-name", device_name(name)),
         Command::Sync { action } => finish("sync", sync(action)),
-        Command::Strip { action } => finish("strip", strip(action)),
+        Command::Strip { action } => finish("strip", strip::run(action.as_deref())),
         Command::Desktop { action } => finish("desktop", desktop(action)),
         Command::Connect(request) => finish("connect", connect::connect(&request)),
         Command::Disconnect(request) => finish("disconnect", connect::disconnect(&request)),

@@ -61,5 +61,5 @@ What a system asks depends on the way: a browser marks what it downloads, and Ga
 
 - A release has nine archives and nine sums, and [the npm package](026-npm-package.md) with its own. It takes longer until they are there, about a quarter of an hour.
 - The program has an archive for Windows, although Windows is [not supported yet](../architecture.md#windows). The README of the program does not offer it.
-- The condition for removing the strip is met with the first release that has these files. When it goes is the owner's decision.
+- The condition for removing the strip is met with the first release that has these files. It was [removed](009-strip-beside-sessions.md#removed) after 0.5.0.
 - To add missing files to a release from before the list, take the workflow of that release: `gh workflow run release.yml --ref v0.2.0 -f tag=v0.2.0`.

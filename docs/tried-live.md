@@ -42,27 +42,6 @@ What was seen working in real programs, and what was not, up to version 0.4.0 an
 | `buddy open --raise` | Brought Rex in front of Chrome, from the [desktop pet](#the-pet-on-the-desktop). `lsappinfo find bundleid=…` prints a line such as `ASN:0x0-0x23023-"Terminal":` for an app that runs and an empty one otherwise, both with exit code 0. Still to try on a Mac: whether `Rex Server.app` alone counts as Rex running; `open -b` from an app in the background with Rex minimized, on another Space and in full screen; cmux beside cmux NIGHTLY; two installed copies of one app; the bundle ID of the `rex-app@snapshot` cask. |
 | `buddy open --raise` with Rex 1.0.2 behind the Finder, on 2026-12-30 on macOS 26.7 | With the jump before `open -b`, as up to 0.5.0, Rex went to the right tab and then back to the one it had shown last, and the answer was still `done`. In nine tries, Rex went back just before `open` returned and was in front a tenth of a second later. With the jump right after `open`, one of eight tries still ended on the wrong tab and one failed after 21 seconds, on a busy Mac. With the wait until Rex is in front, 16 of 16 ended on the right tab, in about 0.3 seconds. The events were made up. |
 
-## The strip
-
-**In cmux 0.65.2**, with one Claude Code session:
-
-- A prompt opened a strip within two seconds, and the focus stayed on the session. That was in the default mode, in which a command from a Rex pane was refused.
-- In a workspace that was not shown, the strip kept half of the height until the workspace was shown, and then took 8 rows.
-- Further prompts opened no second one.
-- `buddy strip off` closed it, and after `buddy strip on` the next prompt opened a new one at the right height.
-- After `q` in the strip, a prompt opened none, until `buddy strip on`.
-- It left between 12 and 16 seconds after the session ended, and its pane closed.
-
-Not tried there: two sessions in one workspace, strips in two workspaces, Enter in the strip, a low pane, how it looks, a session in the shared server of Codex, and whether cmux restores the pane with a plain shell after it was quit.
-
-**In Rex 1.0.1**, in a tab in the background:
-
-- A strip opened without taking the focus, and a second session in the window opened no second one.
-- It closed 13 seconds after the sessions ended, came back with a new prompt, and closed with `buddy strip off`.
-- For a session in the shared server of Codex CLI 0.180.0, a prompt opened the strip in the session's tab within three seconds, and it left within half a minute after `SessionEnd`.
-
-Not tried there: closing it by hand, a restart of the Rex server, and how it looks at its real size, because a tab in the background has no layout.
-
 ## The pet inside Claude Code
 
 | Where | State |
@@ -113,7 +92,7 @@ New in 0.2.0.
 
 `buddy pet add` worked on macOS on 2026-12-28, with a sheet that was drawn for the test: `buddy watch` then [showed that pet](#a-pet-of-your-own-in-buddy-watch). Not tried yet: a sheet from ChatGPT and a folder from Codex.
 
-[`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
+[`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch` and `buddy frames` run. Not tried yet in a real terminal program: the mod in Claude Code, which changes between a species and a picture there.
 
 ## A pet of your own in `buddy watch`
 

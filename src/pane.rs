@@ -26,8 +26,6 @@ pub const PATIENCE: Duration = Duration::from_secs(5);
 const NOT_TEXT: &str = "\0";
 /// Longest server address or socket path worth keeping.
 const LONGEST: usize = 1024;
-/// The workspace in which the shell of a cmux surface started. Only the strip needs it.
-pub const WORKSPACE: &str = "CMUX_WORKSPACE_ID";
 /// Where package managers put `tmux`, for a process whose `PATH` lacks them, such as an app that was started from
 /// the Finder or the Dock. Homebrew on Apple silicon and on Intel, MacPorts, then the usual places elsewhere.
 const TMUX_PLACES: [&str; 5] = [
@@ -37,9 +35,8 @@ const TMUX_PLACES: [&str; 5] = [
     "/usr/bin/tmux",
     "/home/linuxbrew/.linuxbrew/bin/tmux",
 ];
-/// Every variable that decides about a pane or the place of its strip. Nothing else is taken from the
-/// environment of another process.
-pub const VARIABLES: [&str; 8] = [
+/// Every variable that decides about a pane. Nothing else is taken from the environment of another process.
+pub const VARIABLES: [&str; 7] = [
     "TERM_PROGRAM",
     "TMUX_PANE",
     "TMUX",
@@ -47,7 +44,6 @@ pub const VARIABLES: [&str; 8] = [
     "REX_SERVER",
     "CMUX_SURFACE_ID",
     "CMUX_SOCKET_PATH",
-    WORKSPACE,
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -192,47 +188,6 @@ impl Pane {
             .filter(Self::is_valid)
     }
 
-    /// What a process has to find in its environment to open a strip beside this pane: each of `VARIABLES`
-    /// with its value, or without one if it must not be set. `None` if there can be no strip.
-    pub fn variables<'a>(
-        &'a self,
-        workspace: Option<&'a str>,
-    ) -> Option<[(&'static str, Option<&'a str>); VARIABLES.len()]> {
-        let values = match self {
-            Self::Rex { block, server } => [
-                ("TERM_PROGRAM", Some("rex")),
-                ("REX_BLOCK", Some(block.as_str())),
-                ("REX_SERVER", server.as_deref()),
-            ]
-            .to_vec(),
-            Self::Cmux { surface, socket } => [
-                ("TERM_PROGRAM", Some("ghostty")),
-                ("CMUX_SURFACE_ID", Some(surface.as_str())),
-                ("CMUX_SOCKET_PATH", socket.as_deref()),
-                (WORKSPACE, Some(workspace.filter(|id| is_id(id))?)),
-            ]
-            .to_vec(),
-            Self::Tmux { .. }
-            | Self::Ghostty { .. }
-            | Self::Console { .. }
-            | Self::AppleTerminal { .. }
-            | Self::Iterm2 { .. }
-            | Self::App { .. } => {
-                return None;
-            }
-        };
-        Some(VARIABLES.map(|name| {
-            let value = values.iter().find(|(known, _)| *known == name);
-            (name, value.and_then(|(_, value)| *value))
-        }))
-    }
-
-    /// The Rex block a process belongs to that Buddy started itself, where tmux cannot be in between.
-    pub fn rex_from_env() -> Option<Self> {
-        read_rex(&|name| env::var(name).ok().filter(|value| !value.is_empty()))
-            .filter(Self::is_valid)
-    }
-
     /// Whether every part has the expected shape. None of them can then pass for an option.
     pub fn is_valid(&self) -> bool {
         let plain = |text: &str| text.len() <= LONGEST && !text.contains(char::is_control);
@@ -352,27 +307,17 @@ pub fn has_id(text: &str, prefix: &str) -> bool {
 }
 
 /// Returns what a successful command printed. Nothing it prints reaches this terminal.
-pub fn run(command: Command, deadline: Instant, cancelled: &AtomicBool) -> Option<Vec<u8>> {
-    outcome(command, deadline, cancelled).ok()
-}
-
-/// The same for a caller who wants the exit code of a command that failed. There is none if it could
-/// not run, was given up or was killed.
-pub fn outcome(
-    mut command: Command,
-    deadline: Instant,
-    cancelled: &AtomicBool,
-) -> Result<Vec<u8>, Option<i32>> {
+pub fn run(mut command: Command, deadline: Instant, cancelled: &AtomicBool) -> Option<Vec<u8>> {
     // Also not after the deadline: a command that is started may act before it can be stopped.
     if cancelled.load(Ordering::Relaxed) || Instant::now() >= deadline {
-        return Err(None);
+        return None;
     }
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| None)?;
+        .ok()?;
     let stdout = child.stdout.take();
     // Read along, a full pipe would stop the command.
     let reader = thread::Builder::new().spawn(move || {
@@ -384,22 +329,20 @@ pub fn outcome(
     let Ok(reader) = reader else {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(None);
+        return None;
     };
     loop {
         match child.try_wait() {
-            Ok(Some(status)) if !status.success() => return Err(status.code()),
+            Ok(Some(status)) if !status.success() => return None,
             // Something the command started may still hold the pipe, so do not wait for its end.
-            Ok(Some(_)) if reader.is_finished() => {
-                return reader.join().ok().flatten().ok_or(None);
-            }
+            Ok(Some(_)) if reader.is_finished() => return reader.join().ok().flatten(),
             Ok(_) if Instant::now() < deadline && !cancelled.load(Ordering::Relaxed) => {
                 thread::sleep(Duration::from_millis(10));
             }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(None);
+                return None;
             }
         }
     }
@@ -471,10 +414,10 @@ mod tests {
         };
         let never = AtomicBool::new(false);
         let now = Instant::now();
-        assert_eq!(outcome(touch(), now, &never), Err(None));
+        assert_eq!(run(touch(), now, &never), None);
         assert!(!mark.exists());
         // The same command runs while there is time.
-        assert!(outcome(touch(), now + Duration::from_secs(10), &never).is_ok());
+        assert!(run(touch(), now + Duration::from_secs(10), &never).is_some());
         assert!(mark.exists());
     }
 
@@ -550,38 +493,6 @@ mod tests {
             let found = pane(&[inner, vars].concat());
             assert_eq!(found.as_ref().map(Pane::terminal), terminal, "{inner:?}");
         }
-    }
-
-    // tmux and cmux are found by a Unix socket, whose path is not absolute on Windows.
-    #[cfg(unix)]
-    #[test]
-    fn a_strip_is_told_its_pane_and_nothing_of_other_terminals() {
-        let rex = Pane::Rex {
-            block: BLOCK.into(),
-            server: None,
-        };
-        let cmux = Pane::Cmux {
-            surface: SURFACE.into(),
-            socket: Some("/tmp/cmux.sock".into()),
-        };
-        for (pane, workspace) in [(&rex, None), (&cmux, Some(SURFACE))] {
-            let variables = pane.variables(workspace).unwrap();
-            let value = |name: &str| {
-                let (_, value) = variables.iter().find(|(known, _)| *known == name)?;
-                value.map(Into::into)
-            };
-            assert_eq!(Pane::from_vars(value).as_ref(), Some(pane));
-            assert_eq!(value(WORKSPACE).as_deref(), workspace);
-            for name in ["REX_BLOCK", "CMUX_SURFACE_ID"] {
-                let is_own = name.to_lowercase().starts_with(pane.terminal());
-                assert_eq!(value(name).is_some(), is_own, "{name}");
-            }
-        }
-        for workspace in [None, Some(""), Some("--help")] {
-            assert_eq!(cmux.variables(workspace), None);
-        }
-        let tmux = pane(&[("TMUX_PANE", "%1"), ("TMUX", "/tmp/default,1,0")]).unwrap();
-        assert_eq!(tmux.variables(Some(SURFACE)), None);
     }
 
     // tmux and cmux are found by a Unix socket, whose path is not absolute on Windows.
@@ -670,7 +581,6 @@ mod tests {
         let pane = read(4242, 134_113_860_000_000_001);
         assert!(pane.is_valid());
         assert_eq!(pane.terminal(), "console");
-        assert_eq!(pane.variables(None), None);
         assert!(!read(0, 1).is_valid() && !read(1, 0).is_valid());
     }
 
@@ -683,7 +593,6 @@ mod tests {
         let wave = read("dev.commandline.waveterm", "Wave");
         assert!(wave.is_valid());
         assert_eq!(wave.terminal(), "app");
-        assert_eq!(wave.variables(None), None);
         assert_eq!(wave.focus(&AtomicBool::new(false)), None);
         assert!(read("org.example.My-App_2", "Terminal für alle").is_valid());
         let endless = "a".repeat(LONGEST + 1);

@@ -802,26 +802,9 @@ impl Store {
         self.lock("recipes.lock", busy, RECIPES_PATIENCE)
     }
 
-    fn strip_switch(&self) -> PathBuf {
-        self.home.join("strip-on")
-    }
-
-    /// Whether the user wants strips on this device, for a command that tells it. Fails if nobody can know.
-    pub fn strip_choice(&self) -> io::Result<bool> {
-        is_there(&self.strip_switch())
-    }
-
-    /// The same for hooks and views, which take what they cannot read for off. Costs one look at the disk.
-    pub fn is_strip_on(&self) -> bool {
-        self.strip_switch().exists()
-    }
-
-    pub fn turn_strip_on(&self) -> io::Result<()> {
-        create_private(&self.strip_switch()).map(drop)
-    }
-
-    pub fn turn_strip_off(&self) -> io::Result<()> {
-        take_away(&self.strip_switch())
+    /// Removes the switch of the strip, which is gone. Strips that an earlier version opened look at it and leave.
+    pub fn forget_strip_switch(&self) -> io::Result<()> {
+        take_away(&self.home.join("strip-on"))
     }
 
     /// There while the user wants no desktop pet. Whoever opens its app wants one, so that needs no file.
@@ -900,27 +883,6 @@ impl Store {
         replace_file(&self.usage_file(), &draft, usage, &Access::Private, false)
     }
 
-    fn strips_file(&self) -> PathBuf {
-        self.home.join("strips.json")
-    }
-
-    /// What `set_strips` kept, if anything.
-    pub fn strips(&self) -> io::Result<Option<Vec<u8>>> {
-        read_if_any(&self.strips_file())
-    }
-
-    /// Remembers the strips of this device. The caller holds the lock from `lock_strips`.
-    pub fn set_strips(&self, strips: &[u8]) -> io::Result<()> {
-        self.replace_private(&self.strips_file(), strips)
-    }
-
-    /// Held from looking for a strip until the new one is remembered, so that two never open at once.
-    pub fn lock_strips(&self, patience: Duration) -> io::Result<File> {
-        self.prepare_home()?;
-        let busy = "another `buddy strip` or a hook that opens a strip is running";
-        self.lock("strips.lock", busy, patience)
-    }
-
     /// The data directory as a path that means the same in every working directory.
     pub fn absolute_home(&self) -> io::Result<PathBuf> {
         path::absolute(&self.home)
@@ -955,14 +917,6 @@ impl Store {
             .into_iter()
             .find(|p| p.host == host && p.session == session)?;
         place.seat.known().filter(|known| known.pane.is_valid())
-    }
-
-    /// The panes of those sessions of this device that `is_wanted` picks by host and session ID.
-    pub fn panes_of(&self, is_wanted: impl Fn(&str, &str) -> bool) -> io::Result<Vec<Pane>> {
-        let mut places = self.places()?;
-        places.retain(|p| is_wanted(&p.host, &p.session));
-        let known = places.into_iter().filter_map(|p| p.seat.known());
-        Ok(known.map(|known| known.pane).collect())
     }
 
     /// Remembers where the session of this event lives now, or forgets it when that is unknown. Returns whether
@@ -2064,7 +2018,6 @@ mod tests {
         let search = Hook::searching(&store, "s");
         assert_eq!(pane_of(&store, "codex", "s"), None);
         assert_eq!(pane_of(&store, "claude", "c"), tmux(1));
-        assert_eq!(store.panes_of(|_, _| true).unwrap(), [found(1)]);
         // An older version drops the entry when it writes the file. Then the search is refused.
         fs::write(store.panes(), "[]").unwrap();
         assert!(!search.finds(2));

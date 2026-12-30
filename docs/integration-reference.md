@@ -19,7 +19,7 @@ Everything else is ignored.
 
 The hook never writes to stdout, because Claude Code adds the stdout of some hooks to the conversation. It always exits 0, also for malformed input, an unknown host or an unwritable data directory, because exit code 2 blocks some actions. Diagnostics go to stderr.
 
-If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in the background after it recorded an event. It does not wait for it and says nothing about it. The background process holds none of the hook's pipes and has no terminal. If the [strip](agent-integration.md#the-strip) is on, the hook starts another such process that may open one. Without both, the hook starts nothing. The same goes for the [Codex hook](#codex-hook).
+If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in the background after it recorded an event. It does not wait for it and says nothing about it. The background process holds none of the hook's pipes and has no terminal. Without a sync, the hook starts nothing. The same goes for the [Codex hook](#codex-hook).
 
 Of the payload, Buddy uses `hook_event_name`, `session_id`, `notification_type`, `session_title` and the last part of `cwd`. [What is stored](agent-integration.md#what-is-stored) is the full list of what it keeps.
 
@@ -105,7 +105,7 @@ The hooks reference says that a subagent's tool calls fire the same `PostToolUse
 
 ## Codex hook
 
-Codex runs `buddy hook codex` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `codex · project · device`. Codex has no way to draw in its own interface, so nothing is shown there. The [desktop pet](../desktop/README.md) counts them like those of Claude Code. The [strip](agent-integration.md#the-strip), which is deprecated, shows the pet beside them.
+Codex runs `buddy hook codex` in the same way, and the same rules hold: at most one event per payload, nothing on stdout, always exit 0. Its sessions appear among the bottles as `codex · project · device`. Codex has no way to draw in its own interface, so nothing is shown there. The [desktop pet](../desktop/README.md) counts them like those of Claude Code.
 
 The events and fields follow the [Codex hooks page](https://learn.chatgpt.com/docs/hooks), read in December 2026, and the source of Codex 0.179.0. In the source of 0.180.0, nothing about hooks that Buddy relies on is different.
 
@@ -179,20 +179,20 @@ By default, interactive Codex sessions share a background server, which also run
 
 So the hook asks `ps` whether the process that started it has a terminal. If it has, Codex runs in a process of its own and the hook's variables count as they do for Claude Code. That is so for `codex exec` in a terminal and for `codex --no-daemon`, or for every session with `daemon_auto_start = false` under `[features]` in `config.toml`.
 
-The server has no terminal, and nothing in the payload leads to one. **Then the pane is that of the one Codex process in the session's folder.** Buddy looks at your own processes that are called `codex`, have a terminal and are not the server. If exactly one of them has the `cwd` of the payload as its working directory, its pane is recorded and marked as `inferred`. The strip and the jump use it like any other. `buddy open` then says `"inferred": true`.
+The server has no terminal, and nothing in the payload leads to one. **Then the pane is that of the one Codex process in the session's folder.** Buddy looks at your own processes that are called `codex`, have a terminal and are not the server. If exactly one of them has the `cwd` of the payload as its working directory, its pane is recorded and marked as `inferred`. The jump uses it like any other. `buddy open` then says `"inferred": true`.
 
 With none or several in the folder, or with anything in doubt, for example a Codex process whose folder cannot be resolved, no pane is recorded, and opening the bottle only shows the text.
 
 - On macOS it runs `ps` and `lsof`, on Linux `ps`, and it reads `/proc`. On other systems no pane is found.
-- Of the environment of the one process that was found, only the variables in [this table](#the-jump), `TERM_PROGRAM` and, for the strip, `CMUX_WORKSPACE_ID` are taken. Everything else is dropped at once. It is never stored, logged or shown.
+- Of the environment of the one process that was found, only the variables in [this table](#the-jump) and `TERM_PROGRAM` are taken. Everything else is dropped at once. It is never stored, logged or shown.
 - `ps` on macOS writes the arguments and the environment into one line, joined by spaces. Buddy takes off the arguments, which it asks for separately. A variable counts only if its name starts exactly one word, and its value ends before the next word that looks like `NAME=`. If a name occurs twice, if another word with a `=` follows the value, or if the value holds a backslash, which `ps` uses for characters it cannot show, there is no pane.
-- **A text in another variable can pass for a pane on macOS.** `ps` does not show where a value ends. With `NOTE=use TMUX_PANE=%3 TMUX=/tmp/default,7,0`, Buddy takes the last two for variables. This needs three things at once: the Codex process has none of the real variables for that terminal, its `TERM_PROGRAM` is not set or names that terminal, and the value of some other variable contains such a text after a space. The jump and the strip then go to the pane that the text names.
+- **A text in another variable can pass for a pane on macOS.** `ps` does not show where a value ends. With `NOTE=use TMUX_PANE=%3 TMUX=/tmp/default,7,0`, Buddy takes the last two for variables. This needs three things at once: the Codex process has none of the real variables for that terminal, its `TERM_PROGRAM` is not set or names that terminal, and the value of some other variable contains such a text after a space. The jump then goes to the pane that the text names.
 - For the same reason, a socket path that contains a space and then something like `b=` is cut short on macOS. The jump then fails.
 - The server is the process whose first argument is `app-server`, alone or followed by an option. If other words follow, it may be a prompt that begins with that word, since `ps` on macOS does not show where an argument ends. Then, and if the word stands anywhere else, that process is in doubt and no pane is recorded.
 - With more than eight Codex processes in terminals, none is looked at.
 - **The event is written first and never waits for this**, also if Codex has a terminal of its own. So if the session ends while the hook still looks, the end is the later event and the session stays ended. Right after the event, the hook removes an older pane of the session. It may have to [wait for other hooks](architecture.md#data-directory) before it can, for a second at most. A bottle opened before that still leads to the older pane. If the hook gives up, that pane stays until the session's next event. After that, finding the pane usually takes about 0.15 seconds, and a bottle opened meanwhile shows only the text. The search is left out when the session ends.
 - **After one second, the hook goes on without a pane**, whatever the search is waiting for, for example a folder on a network drive that does not answer. The search runs on a thread that only reads, and ends with the hook.
-- **A later hook of the same session wins.** Each hook puts an ID on record before it asks `ps` anything, also if Codex has a terminal of its own. The pane it finds counts only if that ID is still there and the log holds no later event of the session. So a slow hook cannot bring back the pane of a session that has ended or moved meanwhile, and opens no strip for it. A search that found nothing, or that a later event overtook, removes its own ID and nothing else. So does one that cannot read the log any more, which it says on stderr.
+- **A later hook of the same session wins.** Each hook puts an ID on record before it asks `ps` anything, also if Codex has a terminal of its own. The pane it finds counts only if that ID is still there and the log holds no later event of the session. So a slow hook cannot bring back the pane of a session that has ended or moved meanwhile. A search that found nothing, or that a later event overtook, removes its own ID and nothing else. So does one that cannot read the log any more, which it says on stderr.
 
 ## Copilot CLI hook
 
@@ -325,7 +325,7 @@ The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manu
 - For cmux, Buddy runs `cmux` from the `PATH`, else `/Applications/cmux.app/Contents/Resources/bin/cmux`. cmux puts its command on the `PATH` of its own terminals only.
 - For tmux, Buddy runs `tmux` from the `PATH`, else the first one of `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`, `/opt/local/bin/tmux`, `/usr/bin/tmux` and `/home/linuxbrew/.linuxbrew/bin/tmux` that you may start: where Homebrew on Apple silicon and on Intel, MacPorts, the system and Homebrew on Linux put it. An app started from the Finder or the Dock has none of the first three on its `PATH`.
 - If cmux is not running or the surface is gone, its command fails and only the text appears. Buddy never starts cmux.
-- `REX_SERVER` can name a server on another machine. For the strip, Buddy would have to be at the same path there.
+- `REX_SERVER` can name a server on another machine.
 
 **For Ghostty,** Buddy first checks again that the shell runs and belongs to a Ghostty. Then it does this, for five seconds at most in total:
 
@@ -428,57 +428,6 @@ On Windows, the jump brings the window to the front too, also if it fails becaus
 - Together they have five seconds, so `buddy open --raise` can take ten seconds with the jump. On Windows, it can take three more. The same signals stop them. `raised` is `false` if the app does not run, is not known or a command fails.
 - `raised` says nothing about the pane. Only `jump` does: after `failed`, cmux may show what it showed before.
 
-## The commands of the strip
-
-[The guide](agent-integration.md#the-strip) says when a strip opens and closes. [Decision 009](decisions/009-strip-beside-sessions.md) explains the design.
-
-The hook only starts a process in the background and does not wait for it. That process runs the commands of the terminal, without a shell and for five seconds at most in total.
-
-In Rex, the strip repeats the first two to look at its window.
-
-```sh
-rex -S SERVER --autostart=false block inspect -s BLOCK BLOCK --json
-rex -S SERVER --autostart=false block ls -s BLOCK -w WINDOW --json
-rex -S SERVER --autostart=false block call -s BLOCK -b BLOCK size
-rex -S SERVER --autostart=false split -s BLOCK -b BLOCK --split=below --focus=false --shell=none --ratio=PERCENT "--label=buddy strip" --env BUDDY_HOME=DIR --env PATH --env SSH_AUTH_SOCK --json -- /path/to/buddy watch --strip
-```
-
-In cmux, the strip repeats the first one. `WORKSPACE` is `CMUX_WORKSPACE_ID`, which the process and the strip read from their own environment. The hook gives the process the variables of the recorded pane and removes those of other terminals. It has to be a UUID, like every ID below.
-
-```sh
-cmux --socket SOCKET --json --id-format uuids list-panes --workspace WORKSPACE
-cmux --socket SOCKET --json --id-format uuids new-split down --workspace WORKSPACE --surface SURFACE --command LINE --focus false
-```
-
-cmux types `LINE` into the login shell of the new pane:
-
-```sh
-exec /usr/bin/env BUDDY_HOME=DIR /path/to/buddy watch --strip
-```
-
-`exec` replaces the shell, so the pane closes when the strip ends, and Buddy needs no command to close it. zsh, bash and fish read the line alike. A path with other characters than letters, digits and a few signs is put in single quotes, as `buddy connect` does. No strip opens if a path holds a backslash or a control character, because fish reads the first differently and the second would be a key, or if the line is longer than 1000 bytes.
-
-In Rex, a strip is recognized by its label or by its block ID in `strips.json`, so you may rename it. In cmux, only the surface ID in `strips.json` tells. What the terminal answers is checked. A list of blocks or panes counts only if every ID in it has the expected shape and the one that was asked about is among them. In cmux, it also has to name the workspace. Otherwise nothing changes until the next event or look. Only an ID with the expected shape becomes an argument.
-
-### The height in cmux
-
-cmux always splits a pane in half. So the strip sets its height itself, after it has looked at its workspace:
-
-```sh
-cmux --socket SOCKET resize-pane --pane PANE_ABOVE --workspace WORKSPACE -D --amount POINTS
-```
-
-- The list of panes tells the height of the strip in points, and its own terminal tells the rows. That gives the height of a row. The strip keeps nine of them, because the padding takes part of the height, or 40 percent of both panes if that is less. The pane above gets the rest.
-- If there is less than one row to give, nothing happens. After it worked once, the strip never does it again, so a height you choose stays.
-- While the workspace is not on screen, all heights are 0. The strip then waits until it is.
-- If no pane of the same width lies right above, or the command fails, the strip tries again with its next look, three times in all. Then it keeps its height.
-
-### Access to cmux
-
-[By default](agent-integration.md#cmux-from-outside), cmux only accepts commands from processes started in its own terminals. The strip is one. The process that the hook starts was started by one, but has left its terminal. cmux 0.65.2 accepts it, because it inherits `CMUX_SOCKET_CAPABILITY` from the terminal. So the strip needs no setting in cmux. Should cmux refuse it, no strip opens, nothing is said, and the next event tries again.
-
-For a Codex session in the shared server, the workspace is the `CMUX_WORKSPACE_ID` of the Codex process that was found. Without one, the pane is recorded for the jump and no strip opens. Buddy does not take `CMUX_SOCKET_CAPABILITY` from that process, because it is a key. So in the default mode, cmux probably refuses the strip, unless the server was itself started in a terminal of cmux.
-
 ## The mod
 
 ### The stream
@@ -538,9 +487,9 @@ A desktop pet is a window that shows Buddy outside the terminal. [Its app](../de
 | `buddy desktop off` | The pet does not show. One that is there hides within seconds. |
 | `buddy desktop` or `buddy desktop status` | Prints whether the pet may show |
 
-[`buddy strip`](agent-integration.md#the-strip) is a switch of its own: each of the two can be on or off, and neither changes the other. Like the strip's, this one holds for this device only and does not sync.
+The switch holds for this device only and does not sync.
 
-**It is on until you turn it off**, unlike the strip. A strip opens by itself beside an agent, so it needs a yes first. The pet shows only after you opened its app, and that is the yes. With `off` at first, the app would open and show nothing.
+**It is on until you turn it off.** The pet shows only after you opened its app, so it needs no other yes. With `off` at first, the app would open and show nothing.
 
 **If the pet does not follow the switch**, its app reads another [data directory](architecture.md#data-directory), because an app does not see a `BUDDY_HOME` that only your shell sets. Or it still runs a `buddy` from before the switch, until you open it again.
 
@@ -597,7 +546,7 @@ A [pet of your own](agent-integration.md#your-own-pet) shows the state of the se
 - A row without frames is replaced by the idle row. The other rows are not used. Buddy records no failures, so nothing selects the failed row.
 - Buddy knows no row for a [nap](domain-model.md#napping), so the pet holds still, with open eyes if it was drawn that way. Buddy adds a small "z" at its head and a larger one farther up and out, and changes nothing else about it. In `buddy watch` they are pixels of the beach. For the mod they are part of two more pictures, each sent once and only if it naps.
 - The head is the filled area in the upper third of the pet that is nearest to its middle. Thin parts such as feelers do not count, and a "z" may cover a bit of them. Where the picture or the pane ends close above the head, there is only the small "z", beside the head. If the pet fills its picture, that one covers a corner of it.
-- In `buddy watch`, the pet stands where a species does, drawn with the same half blocks, or [as an image](agent-integration.md#in-buddy-watch) of the same size. It gets up to 24 columns and 26 pixel rows, two to a row of text, and twice or more that where a species is also drawn larger. In a quiet pane it gets the full height, 16 pixel rows in a strip of 8 rows. It keeps its shape and the beach shows through its transparent parts. In blocks, it is made smaller by averaging the pixels, so small details fade. It is made larger only by whole factors.
+- In `buddy watch`, the pet stands where a species does, drawn with the same half blocks, or [as an image](agent-integration.md#in-buddy-watch) of the same size. It gets up to 24 columns and 26 pixel rows, two to a row of text, and twice or more that where a species is also drawn larger. In a quiet pane it gets the full height, 16 pixel rows in one of 8 rows. It keeps its shape and the beach shows through its transparent parts. In blocks, it is made smaller by averaging the pixels, so small details fade. It is made larger only by whole factors.
 
 ### Pictures in the desktop app
 
