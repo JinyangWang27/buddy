@@ -130,9 +130,9 @@ mod tests {
 
     use crate::art;
     use crate::clock::TimeOfDay;
+    use crate::companion::species::Species;
     use crate::daylight::Light;
     use crate::pet::Mood;
-    use crate::species::Species;
 
     use super::super::bottles::{bottle, place};
     use super::super::buddy::buddy;

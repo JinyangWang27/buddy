@@ -39,10 +39,10 @@ flowchart LR
 | Layer | Module | Responsibility |
 | --- | --- | --- |
 | domain | `events` | Event types, the order in which every fold reads the logs, the fold of the state, what to open next and every time limit. Time and IDs come from outside. Its part `line_fields` reads the fields that an event can have from a line, and [holds nothing of the others](domain-model.md#large-lines). |
-| domain | `progression` | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
+| domain | `companion::progression` | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
 | domain | `journal` | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
-| domain | `identity` | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
-| domain | `species` | The species there are, their order, and what each is called on the command line and in the logs. The comments of the enum are texts of the help. |
+| domain | `companion::identity` | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
+| domain | `companion::species` | The species there are, their order, and what each is called on the command line and in the logs. The comments of the enum are texts of the help. |
 | domain | `base::names` | What a name of a device or a Buddy may be, and what an ID looks like. It also makes the random IDs that callers pass into the domain. |
 | domain | `base::text` | Take out of a text what could control the terminal or change the direction of a line, and say how long ago something was. |
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
@@ -111,6 +111,8 @@ The modules below `base` are what any program needs. They hold no rule of Buddy 
 The modules below `skills` are the [skill that comes with Buddy and the recipes](skills.md), with their commands. They use only `base` and `store`.
 
 The modules below `terminal` use only `base` and each other. `pane`, `command` and `processes` use none of the terminals, and only `own`, `jump` and `raise` choose between them. `src/terminal.rs` lists what the rest of the crate may name.
+
+The modules below `companion` say who the Buddy is and how far it has come. They use only `base` and `events`, and nothing that draws.
 
 Introduce a trait where substitution or testing needs one. There are three, `Transport` in `sync::transport`, `Change` in `hatch` and `Protocol` in `images`.
 

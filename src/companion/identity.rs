@@ -5,7 +5,8 @@
 use crate::base::names::{is_canonical_id, parse_name};
 use crate::base::text::clean;
 use crate::events::{Event, Kind, Logs, in_order};
-use crate::species::Species;
+
+use super::species::Species;
 
 /// The name of a Buddy that was given none.
 pub const DEFAULT_NAME: &str = "Levey";

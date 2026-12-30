@@ -1,6 +1,6 @@
 //! How each species looks. One letter is one pixel, see `Art::color` for the keys.
 
-use crate::species::Species;
+use crate::companion::species::Species;
 
 type Rgb = [f32; 3];
 

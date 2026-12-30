@@ -1,8 +1,8 @@
 use clap::ValueEnum;
 
 use crate::art;
+use crate::companion::species::Species;
 use crate::daylight::contrast;
-use crate::species::Species;
 
 use super::bottles::glass;
 use super::buddy::room;

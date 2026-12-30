@@ -185,8 +185,8 @@ mod tests {
     use ratatui::layout::Rect;
 
     use crate::clock::TimeOfDay;
+    use crate::companion::species::Species;
     use crate::daylight::Light;
-    use crate::species::Species;
 
     use super::super::tests::{
         at_minute, at_sea, block, bottles, frame, frame_with, minutes, rgb, with_level,
