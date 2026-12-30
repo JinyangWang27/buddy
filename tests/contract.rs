@@ -1,6 +1,7 @@
 //! Writes down what the real binary says to other programs: the stream of `buddy frames`, the answers of `buddy open`
 //! and `buddy status --json`. The files are in `tests/contract/`, and `desktop/core/tests/contract.rs` reads them with
-//! the parsers of the desktop pet. `tests/contract/README.md` tells how to write them anew.
+//! the parsers of the desktop pet. Those in `tests/contract/mod/` are what the tests of `claude-mod/` replay.
+//! `tests/contract/README.md` tells how to write them anew.
 
 #[cfg(unix)]
 #[path = "watch/desk.rs"]
@@ -19,8 +20,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 
 use sheet::{install, png, sheet_size};
 
@@ -28,6 +30,8 @@ use sheet::{install, png, sheet_size};
 const WRITE: &str = "BUDDY_WRITE_CONTRACT";
 /// When to give up on a message. Only a failing test waits this long.
 const LIMIT: Duration = Duration::from_secs(30);
+/// The same for a pose. Those that are waited for come back at least every 40 seconds.
+const POSE_LIMIT: Duration = Duration::from_secs(180);
 /// What stands in the files for the moment at which a test began, in milliseconds since the Unix epoch.
 const FIXED: u64 = 1_800_000_000_000;
 /// Long before that. Nothing about these events depends on the clock.
@@ -66,7 +70,8 @@ fn check(name: &str, lines: &[String]) {
         "tests/contract/{name} is not what buddy writes now, from line {} on.\n file: {}\nbuddy: {}\n\
          Other programs read this. If the change is meant, write the files anew with\n    \
          {WRITE}=1 cargo test --test contract\nThen see whether the desktop pet still understands them, with\n    \
-         cd desktop && cargo test -p buddy-desktop-core --test contract",
+         cd desktop && cargo test -p buddy-desktop-core --test contract\nand give them to the tests of claude-mod, \
+         with\n    python3 claude-mod/tests/record.py > claude-mod/tests/recorded.ts",
         at + 1,
         kept.lines().nth(at).unwrap_or("(nothing)"),
         lines.get(at).map_or("(nothing)", String::as_str),
@@ -160,8 +165,8 @@ impl Drop for Stream {
 }
 
 impl Stream {
-    fn start(home: &Path) -> Self {
-        let mut command = command(home, &["frames"]);
+    fn start(home: &Path, args: &[&str]) -> Self {
+        let mut command = command(home, &[&["frames"], args].concat());
         let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
         let stdout = BufReader::new(child.stdout.take().unwrap());
         let (sender, lines) = channel();
@@ -179,15 +184,19 @@ impl Stream {
         }
     }
 
+    /// The next line, whatever it is. `wanted` is what the caller looks for until `deadline`.
+    fn next(&self, deadline: Instant, wanted: &str) -> String {
+        let left = deadline.saturating_duration_since(Instant::now());
+        self.lines
+            .recv_timeout(left)
+            .unwrap_or_else(|_| panic!("no {wanted} came: {:?}", self.kept))
+    }
+
     /// Reads on until a line of this type, the last one of what a step changes. All of that comes at once.
     fn read_to(&mut self, last: &str) {
         let deadline = Instant::now() + LIMIT;
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let line = self
-                .lines
-                .recv_timeout(left)
-                .unwrap_or_else(|_| panic!("no {last} came: {:?}", self.kept));
+            let line = self.next(deadline, last);
             let kind = kind(&line);
             if kind != "frame" || !self.kept.iter().any(|line| self::kind(line) == "frame") {
                 self.kept.push(line);
@@ -217,8 +226,12 @@ impl Stream {
     }
 }
 
+fn parsed(line: &str) -> Value {
+    serde_json::from_str(line).expect("a line is not JSON")
+}
+
 fn kind(line: &str) -> String {
-    let message: Value = serde_json::from_str(line).expect("a line is not JSON");
+    let message = parsed(line);
     message["type"].as_str().expect("a line has no type").into()
 }
 
@@ -230,7 +243,7 @@ fn the_stream_says_what_the_file_holds() {
     let at = began - AGE;
 
     // Without a data directory, nobody knows whether the desktop pet is wanted.
-    let mut stream = Stream::start(&home);
+    let mut stream = Stream::start(&home, &[]);
     stream.read_to("state");
     // It appears as a whole.
     let draft = dir.path().join("draft");
@@ -274,7 +287,7 @@ fn the_stream_of_a_pet_of_the_users_own_says_what_the_file_holds() {
     install(home, "mine", "sheet.png", &small_sheet());
     install(home, "torn", "sheet.png", b"no picture");
     put(&home.join("look.json"), &look("torn"));
-    let mut stream = Stream::start(home);
+    let mut stream = Stream::start(home, &[]);
     stream.read_to("state");
     // The notice is taken back with the pet that can be drawn.
     put(&home.join("look.json"), &look("mine"));
@@ -416,4 +429,203 @@ fn open_answers_what_the_file_holds() {
     };
     lines.push(only_line(&mut nobody.open(&[])));
     check("open.jsonl", &lines);
+}
+
+/// The age of an event of the mod's recordings. For the next 55 seconds, longer than `LIMIT`, its text tells the same.
+fn minutes(minutes: u64) -> u64 {
+    minutes * 60_000 + 5_000
+}
+
+/// A data directory with one session per entry, all on another device: its project, what it does, and since when.
+fn sessions(began: u64, sessions: &[(&str, &str, u64)]) -> TempDir {
+    let dir = tempdir().unwrap();
+    let line = |(number, (project, kind, age)): (u8, &(&str, &str, u64))| {
+        let id = id(number);
+        let event = json!({
+            "v": 1, "id": id, "device": OTHER, "device_label": "laptop", "at": began - age, "host": "claude",
+            "session": id, "project": project, "kind": kind,
+        });
+        format!("{event}\n")
+    };
+    let log: String = (1..).zip(sessions).map(line).collect();
+    fs::create_dir(dir.path().join("events")).unwrap();
+    fs::write(dir.path().join("events/other.jsonl"), log).unwrap();
+    dir
+}
+
+const CALM: [(&str, &str, u64); 2] = [("site", "working", 0), ("docs", "working", 60_000)];
+
+fn waiting() -> [(&'static str, &'static str, u64); 3] {
+    [
+        ("site", "finished", minutes(7)),
+        ("buddy", "needs_you", minutes(2)),
+        ("docs", "working", 0),
+    ]
+}
+
+/// The rows of a species in a `frame` or a `still`, each with the bytes of its pixels.
+fn rows(line: &str) -> Vec<Vec<u8>> {
+    let message = parsed(line);
+    let pixels = STANDARD.decode(message["pixels"].as_str().unwrap());
+    let width = message["width"].as_u64().unwrap() as usize;
+    let rows = pixels.unwrap();
+    rows.chunks(width * 4).map(<[u8]>::to_vec).collect()
+}
+
+/// Tells a pose by the rows of a frame and those of the pet at rest.
+type IsPose = fn(&[Vec<u8>], &[Vec<u8>]) -> bool;
+
+impl Stream {
+    /// The start of the stream, up to the first state. In place of the first frame, which can show any pose, it has the
+    /// first of these poses, and the others follow at the end. Each is a frame that the program really sent, sooner or
+    /// later.
+    fn with_poses(mut self, poses: &[IsPose]) -> Vec<String> {
+        self.read_to("state");
+        let still = self.kept.iter().find(|line| kind(line) == "still");
+        let still = rows(still.unwrap());
+        let mut found = vec![None; poses.len()];
+        let deadline = Instant::now() + POSE_LIMIT;
+        while found.contains(&None) {
+            let line = self.next(deadline, "frame with the pose");
+            // Once a minute, a text gets older.
+            if kind(&line) != "frame" {
+                continue;
+            }
+            let frame = rows(&line);
+            for (found, is_pose) in found.iter_mut().zip(poses) {
+                if is_pose(&frame, &still) {
+                    found.get_or_insert(line.clone());
+                }
+            }
+        }
+        let mut found = found.into_iter().flatten();
+        let first = self.kept.iter().position(|line| kind(line) == "frame");
+        self.kept[first.unwrap()] = found.next().unwrap();
+        self.kept.extend(found);
+        std::mem::take(&mut self.kept)
+    }
+}
+
+/// Puts `FIXED` in place of the time `began`.
+fn fix_times(lines: &mut [String], began: u64) {
+    for line in lines {
+        for age in [minutes(2), minutes(7)] {
+            let at = |time: u64| format!("\"at\":{}", time - age);
+            *line = line.replace(&at(began), &at(FIXED));
+        }
+    }
+}
+
+fn is_at_rest(frame: &[Vec<u8>], still: &[Vec<u8>]) -> bool {
+    frame == still
+}
+
+/// Whether a waiting species breathes in, without wind and with open eyes, as at rest. Then only the arm can differ.
+fn waves(frame: &[Vec<u8>], still: &[Vec<u8>]) -> bool {
+    /// The rows above the body.
+    const TOP: usize = 5;
+    const EYES: [u8; 4] = [44, 62, 58, 255];
+    let dark = |rows: &[Vec<u8>]| {
+        let pixels = rows.iter().flat_map(|row| row.as_chunks::<4>().0);
+        pixels.filter(|pixel| **pixel == EYES).count()
+    };
+    frame[..TOP] == still[..TOP] && dark(frame) == dark(still)
+}
+
+/// Whether the hand is in the last column, the farther one of its two places.
+fn is_hand_out(frame: &[Vec<u8>]) -> bool {
+    frame.iter().any(|row| row.ends_with(&[255]))
+}
+
+#[test]
+fn the_mod_replays_a_calm_species() {
+    let dir = sessions(now(), &CALM);
+    let stream = Stream::start(dir.path(), &[]);
+    check("mod/calm.jsonl", &stream.with_poses(&[is_at_rest]));
+}
+
+#[test]
+fn the_mod_replays_a_species_that_waves() {
+    let began = now();
+    let dir = sessions(began, &waiting());
+    let stream = Stream::start(dir.path(), &[]);
+    let mut lines = stream.with_poses(&[
+        |frame, still| waves(frame, still) && is_hand_out(frame),
+        |frame, still| waves(frame, still) && !is_hand_out(frame),
+    ]);
+    fix_times(&mut lines, began);
+    check("mod/waiting.jsonl", &lines);
+}
+
+#[test]
+fn the_mod_replays_a_hatched_buddy() {
+    let dir = sessions(now(), &CALM);
+    fs::write(dir.path().join("events/elsewhere.jsonl"), hatched()).unwrap();
+    let stream = Stream::start(dir.path(), &[]);
+    check("mod/hatched.jsonl", &stream.with_poses(&[is_at_rest]));
+}
+
+#[test]
+fn the_mod_replays_a_pet_that_is_missing() {
+    let dir = sessions(now(), &CALM);
+    let stream = Stream::start(dir.path(), &["--pet=nobody"]);
+    check("mod/no-pet.jsonl", &stream.with_poses(&[is_at_rest]));
+}
+
+/// Two frames in every row, each a block of 32 by 40 pixels with a gradient.
+fn block_sheet() -> Vec<u8> {
+    let (width, height) = sheet_size(9);
+    let pixel = |i: u32| {
+        let (x, y) = (i % width, i / width);
+        let (column, row) = (x / 192, y / 208);
+        match (x % 192, y % 208) {
+            (x @ 80..112, y @ 90..130) if column < 2 => {
+                [(x - 80) * 8, (y - 90) * 6, row * 20 + column * 90, 255].map(|v| v as u8)
+            }
+            _ => [0; 4],
+        }
+    };
+    let pixels: Vec<u8> = (0..width * height).flat_map(pixel).collect();
+    png(&pixels, (width, height))
+}
+
+/// A mood starts with its first picture, and one is only named when another was shown before. So two pictures always
+/// take turns, whatever a slow machine misses. Each lasts a quarter of a second. A machine that looked exactly every
+/// half second, again and again, would see only one of them, and then this test fails after its 30 seconds.
+#[test]
+fn the_mod_replays_a_pet_of_the_users_own() {
+    let began = now();
+    let dir = sessions(began, &waiting());
+    install(dir.path(), "block", "sheet.png", &block_sheet());
+    let mut stream = Stream::start(dir.path(), &["--pet=block"]);
+    stream.read_to("state");
+    let deadline = Instant::now() + LIMIT;
+    // Each picture twice.
+    while stream
+        .kept
+        .iter()
+        .filter(|line| kind(line) == "show")
+        .count()
+        < 4
+    {
+        let line = stream.next(deadline, "show");
+        // Once a minute, a text gets older.
+        if ["picture", "show"].contains(&kind(&line).as_str()) {
+            stream.kept.push(line);
+        }
+    }
+    let mut lines = std::mem::take(&mut stream.kept);
+    fix_times(&mut lines, began);
+    check("mod/own-pet.jsonl", &lines);
+}
+
+/// The sessions are on another device, so nothing is jumped to and no terminal is needed.
+#[test]
+fn the_mod_replays_answers_of_buddy_open() {
+    let open = |home: &TempDir| only_line(&mut command(home.path(), &["open"]));
+    let asks = sessions(now(), &[("buddy", "needs_you", minutes(2))]);
+    // A bottle, and then the session that still waits.
+    check("mod/answers.jsonl", &[open(&asks), open(&asks)]);
+    let calm = sessions(now(), &CALM);
+    check("mod/no-answer.jsonl", &[open(&calm)]);
 }

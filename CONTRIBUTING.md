@@ -29,7 +29,7 @@ CI measures it on Linux, prints the table and sends the result to [Codecov](http
 
 **The [desktop pet](desktop/README.md)** is a workspace of its own, which these commands leave out. For changes in `desktop/`, run [its checks](desktop/README.md#checks). [Its workflow](.github/workflows/desktop.yml) runs them too.
 
-CI has no Rex, tmux or cmux, no Claude Code, no Codex and none of the other agents. The tests use stand-ins for them. The only real terminals there are Terminal on macOS, for `tests/front_app.sh`, and Windows Terminal, in the workflow of the desktop pet. If you try something in a real one, record it in [Tried live](docs/tried-live.md). A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
+CI has no Rex, tmux or cmux, no Claude Code, no Codex and none of the other agents. The tests use stand-ins for them. The only real terminals there are Terminal on macOS, for `tests/front_app.sh`, and Windows Terminal, in the workflow of the desktop pet. If you try something in a real one, record it in [Tried live](docs/tried-live.md). A test that needs something only one system has carries a `cfg` for it. Of the checks for `claude-mod/` below, CI only runs the one of the recording, so run the others yourself.
 
 The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. The README names it too.
 
@@ -44,9 +44,13 @@ claude plugin test claude-mod
 
 Type-check it as well. Claude Code writes the types into `claude-mod/.claude-plugin/types/` when an interactive session loads the mod with `claude --plugin-dir claude-mod`. Git ignores them. Then run `npx -p typescript tsc -p claude-mod`.
 
-The tests replay output of the real binary. When the stream or the answer of `buddy open` changes, build it and run `python3 claude-mod/tests/record.py > claude-mod/tests/recorded.ts`.
+The tests replay output of the real binary, `claude-mod/tests/recorded.ts`. It is made from the files described next, so after any change of these, write it anew and run the tests above. CI fails if you did not write it.
 
-The desktop pet is guarded by files too. [`tests/contract/`](tests/contract/README.md) holds what the real binary says in the stream, in the answers of `buddy open` and in `buddy status --json`, and `cargo test` fails if it says anything else. If you meant the change, write the files anew, look at the difference, and run the tests of the pet's core, which read them.
+```sh
+python3 claude-mod/tests/record.py > claude-mod/tests/recorded.ts
+```
+
+The desktop pet and the mod are guarded by files. [`tests/contract/`](tests/contract/README.md) holds what the real binary says in the stream, in the answers of `buddy open` and in `buddy status --json`, and `cargo test` fails if it says anything else. If you meant the change, write the files anew, look at the difference, run the tests of the pet's core, which read them, and write the recording of the mod as above.
 
 ```sh
 BUDDY_WRITE_CONTRACT=1 cargo test --test contract
