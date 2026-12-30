@@ -1,6 +1,15 @@
 //! Keeps the modules under `src/` from growing together while they move into groups, as
-//! `docs/refactoring.md` plans it. It reads the files and looks at every path that starts with `crate::`,
-//! outside comments and test modules. It does not see `super::`, or the bare paths in `src/main.rs`.
+//! `docs/refactoring.md` plans it. It reads the files as text:
+//!
+//! - It reads every path from `crate::`, and from `super::` if that leads to a top-level module. Paths in attributes
+//!   such as `#[serde(with = "crate::…")]` count, too.
+//! - It leaves out comments, other strings, and test modules right under `#[cfg(test)]` or `#[cfg(all(test, …))]`.
+//! - It refuses what would hide a path from it: another name for the whole crate, `use super::*` that may reach it,
+//!   `#[path]`, `include!`, `#[macro_use]`, and a file of tests that is not marked as one.
+//! - It sees only paths. A module that calls a method on a value of another module's type, and never names a path, does
+//!   not count as its user. Neither does one that takes an item from a module that passes it on. The bare paths in
+//!   `src/main.rs` are not read, because `main` may use everything, and `super::Item` for an item of `main.rs` is not
+//!   told from one of the file itself.
 //!
 //! The lists below say how things are today, and they only get shorter:
 //!
@@ -144,8 +153,39 @@ struct Source {
     file: PathBuf,
     /// The top-level module it belongs to.
     owner: String,
-    /// What follows `crate::` in it, such as `store::Store`.
     paths: BTreeSet<String>,
+    refused: Vec<&'static str>,
+}
+
+/// What a file uses, and what in it this test cannot read.
+#[derive(Default)]
+struct Found {
+    /// What follows `crate::`, such as `store::Store`.
+    paths: BTreeSet<String>,
+    /// What is wrong, and what to do about it. The name of the file goes before it.
+    refused: Vec<&'static str>,
+}
+
+const WHOLE_CRATE: &str = "reaches for the whole crate, as in `use crate as other;` or `use super::*;`. Write paths \
+     from `crate::` and name the module, so that this test can read them.";
+const PATH: &str = "has a `#[path]`. Put the file where its module belongs instead, so that this test can tell whose \
+     it is.";
+const INCLUDE: &str =
+    "has an `include!`. Make a module of that file, so that this test can tell whose it is.";
+const MACRO_USE: &str =
+    "has a `#[macro_use]`. Name the macro by its path, so that this test can read it.";
+const UNMARKED: &str = "is named like a file of tests, but the file above it has no `mod tests;` right under a \
+     `#[cfg(test)]`. Add that, or give the module another name.";
+
+#[test]
+fn every_file_can_be_read() {
+    let mut problems = Vec::new();
+    for source in sources() {
+        for refused in &source.refused {
+            problems.push(format!("{} {refused}", source.file.display()));
+        }
+    }
+    report(problems);
 }
 
 #[test]
@@ -378,48 +418,81 @@ fn reach(graph: &Graph, module: &str) -> BTreeSet<String> {
     reached
 }
 
-/// Every Rust file under `src/` that is not a file of tests.
+/// Every Rust file under `src/` but the files of tests.
 fn sources() -> Vec<Source> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut sources = Vec::new();
+    let mut texts = BTreeMap::new();
     let mut folders = vec![root.clone()];
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(&folder).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 folders.push(path);
-                continue;
-            }
-            let inside = path.strip_prefix(&root).unwrap();
-            if let Some(owner) = owner(inside) {
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
                 let text = fs::read_to_string(&path).unwrap();
-                let file = Path::new("src").join(inside);
-                sources.push(Source {
-                    file,
-                    owner,
-                    paths: paths(&text),
-                });
+                texts.insert(path.strip_prefix(&root).unwrap().to_path_buf(), code(&text));
             }
         }
     }
-    sources.sort_by(|a, b| a.file.cmp(&b.file));
-    sources
+    let is_marked = |file: &Path| {
+        let above = above_tests(file)?;
+        Some(
+            above
+                .iter()
+                .any(|file| texts.get(file).is_some_and(|code| declares_tests(code))),
+        )
+    };
+    let files: Vec<_> = texts
+        .iter()
+        .filter(|(file, _)| is_marked(file) != Some(true))
+        .collect();
+    let modules: BTreeSet<String> = files.iter().map(|(file, _)| owner(file)).collect();
+    let read_one = |(file, code): (&PathBuf, &String)| {
+        let Found { paths, mut refused } = read(code, depth(file), &modules);
+        if is_marked(file) == Some(false) {
+            refused.push(UNMARKED);
+        }
+        Source {
+            file: Path::new("src").join(file),
+            owner: owner(file),
+            paths,
+            refused,
+        }
+    };
+    files.into_iter().map(read_one).collect()
 }
 
-/// The top-level module of a file, by its path inside `src/`. `None` for tests and for what is not Rust.
-fn owner(inside: &Path) -> Option<String> {
-    let is_tests = inside
+/// The top-level module of a file, by its path inside `src/`.
+fn owner(inside: &Path) -> String {
+    let first = inside
         .iter()
-        .any(|part| part == "tests" || part == "tests.rs");
-    if is_tests || inside.extension()? != "rs" {
+        .next()
+        .map(Path::new)
+        .and_then(Path::file_stem);
+    first.unwrap().to_str().unwrap().into()
+}
+
+/// How many `super::` lead from a file to the root of the crate.
+fn depth(inside: &Path) -> usize {
+    inside.iter().count() - usize::from(inside.ends_with("mod.rs"))
+}
+
+/// Where the module of tests that a file belongs to by its name has to be declared: one of these files. `None` if it is
+/// not named like tests.
+fn above_tests(inside: &Path) -> Option<[PathBuf; 2]> {
+    let above: PathBuf = inside
+        .iter()
+        .take_while(|part| *part != "tests" && *part != "tests.rs")
+        .collect();
+    if above == inside {
         return None;
     }
-    Some(
-        Path::new(inside.iter().next()?)
-            .file_stem()?
-            .to_str()?
-            .into(),
-    )
+    let file = if above.as_os_str().is_empty() {
+        "main.rs".into()
+    } else {
+        above.with_extension("rs")
+    };
+    Some([file, above.join("mod.rs")])
 }
 
 fn graph(sources: &[Source]) -> Graph {
@@ -466,51 +539,202 @@ fn files_with(sources: &[Source], user: &str, used: &str) -> String {
     files.join(", ")
 }
 
-/// Every path that starts with `crate::` in the text of a file, without the `crate::`.
-fn paths(text: &str) -> BTreeSet<String> {
-    let code = code(text);
-    let mut found = BTreeSet::new();
-    for (at, start) in code.match_indices("crate::") {
-        if !code[..at].ends_with(is_of_name) {
-            read_path(&code[at + start.len()..], "", &mut found);
+/// Reads code that `code` has prepared, of a file that lies `depth` modules below the root of the crate.
+fn read(code: &str, depth: usize, modules: &BTreeSet<String>) -> Found {
+    let code = without_tests(code);
+    let mut found = Found::default();
+    let mut paths = BTreeSet::new();
+    for at in words(&code, "crate").chain(words(&code, "super")) {
+        // `pub(crate)`, `pub(super)` and `pub(in crate::a)` use nothing.
+        if !code[..at].ends_with("pub(") && !code[..at].ends_with("pub(in ") {
+            read_path(&code[at..], "", &mut paths);
         }
     }
+    let mut refuse = |is_there: bool, why| {
+        if is_there {
+            found.refused.push(why);
+        }
+    };
+    let mut takes_all = false;
+    for path in &paths {
+        let segments: Vec<&str> = path.split("::").collect();
+        let above = segments
+            .iter()
+            .take_while(|segment| **segment == "super")
+            .count();
+        let is_from_crate = segments[0] == "crate";
+        if !is_from_crate && above < depth {
+            continue;
+        }
+        let rest = &segments[if is_from_crate { 1 } else { above }..];
+        match rest.first() {
+            None | Some(&"self" | &"*") => takes_all = true,
+            // In a module inside the file, `super::` only leads to the file itself. This test does not follow
+            // such modules, so it leaves alone what is no top-level module.
+            Some(&first) if is_from_crate || modules.contains(first) => {
+                found.paths.insert(rest.join("::"));
+            }
+            Some(_) => {}
+        }
+    }
+    refuse(takes_all, WHOLE_CRATE);
+    refuse(has_path_attribute(&code), PATH);
+    let is_macro = |at: usize| code[at + "include".len()..].trim_start().starts_with('!');
+    refuse(words(&code, "include").any(is_macro), INCLUDE);
+    refuse(words(&code, "macro_use").next().is_some(), MACRO_USE);
     found
 }
 
-/// The text without line comments and without its test modules. A test module ends at the brace that is indented as far
-/// as its first line, because code can follow it.
+/// Where a word begins, but not where it is part of a longer name.
+fn words<'a>(code: &'a str, word: &'a str) -> impl Iterator<Item = usize> + 'a {
+    code.match_indices(word)
+        .map(|(at, _)| at)
+        .filter(move |&at| {
+            !code[..at].ends_with(is_of_name) && !code[at + word.len()..].starts_with(is_of_name)
+        })
+}
+
+/// Finds `#[path = …]`, also inside `#[cfg_attr(…)]`.
+fn has_path_attribute(code: &str) -> bool {
+    code.split('#').skip(1).any(|rest| {
+        let attribute = rest
+            .trim_start()
+            .strip_prefix('[')
+            .and_then(|rest| rest.split(']').next());
+        attribute.is_some_and(|text| {
+            words(text, "path").any(|at| text[at + "path".len()..].trim_start().starts_with('='))
+        })
+    })
+}
+
+/// The text without comments and strings, which keeps its lines. Of a string that starts like a path, the path stays.
 fn code(text: &str) -> String {
     let mut code = String::new();
-    let mut end_of_tests = None;
-    for line in text.lines() {
-        if let Some(end) = &end_of_tests {
-            if line == end {
-                end_of_tests = None;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let length = length_of_skipped(rest, code.ends_with(is_of_name));
+        if length == 0 {
+            code.push(c);
+            rest = &rest[c.len_utf8()..];
+            continue;
+        }
+        let (skipped, after) = rest.split_at(length);
+        code.push(' ');
+        if !skipped.starts_with('/') {
+            let inside = skipped
+                .trim_start_matches(['b', 'c', 'r', '#'])
+                .trim_start_matches('"');
+            if ["crate::", "super::", "self::"]
+                .iter()
+                .any(|start| inside.starts_with(start))
+            {
+                code.extend(inside.chars().take_while(|&c| is_of_name(c) || c == ':'));
+                code.push(' ');
             }
-            continue;
         }
-        let trimmed = line.trim_start();
-        if trimmed
-            .strip_prefix("pub ")
-            .unwrap_or(trimmed)
-            .starts_with("mod tests {")
-        {
-            end_of_tests = Some(format!("{}}}", &line[..line.len() - trimmed.len()]));
-            continue;
-        }
-        code.push_str(without_comment(line));
-        code.push('\n');
+        code.extend(skipped.chars().filter(|&c| c == '\n'));
+        rest = after;
     }
     code
 }
 
-/// The `//` of an address, as in `https://`, starts no comment.
-fn without_comment(line: &str) -> &str {
-    let comment = line
-        .match_indices("//")
-        .find(|(at, _)| !line[..*at].ends_with(':'));
-    comment.map_or(line, |(at, _)| &line[..at])
+/// How long the comment, string or character is that the text starts with. 0 if it starts with none.
+fn length_of_skipped(text: &str, is_inside_name: bool) -> usize {
+    let up_to = |from: usize, end: &str| {
+        text[from..]
+            .find(end)
+            .map_or(text.len(), |at| from + at + end.len())
+    };
+    if text.starts_with("//") {
+        return text.find('\n').unwrap_or(text.len());
+    }
+    if text.starts_with("/*") {
+        // One comment can hold another.
+        let (mut at, mut open) = (2, 1);
+        while open > 0 {
+            let end = up_to(at, "*/");
+            let inner = text[at..end].find("/*");
+            (at, open) = inner.map_or((end, open - 1), |inner| (at + inner + 2, open + 1));
+            if at == text.len() {
+                break;
+            }
+        }
+        return at;
+    }
+    if !is_inside_name {
+        let raw = text.strip_prefix(['b', 'c']).unwrap_or(text);
+        if let Some(raw) = raw.strip_prefix('r') {
+            let quote = raw.trim_start_matches('#');
+            if quote.starts_with('"') {
+                let hashes = &raw[..raw.len() - quote.len()];
+                return up_to(text.len() - quote.len() + 1, &format!("\"{hashes}"));
+            }
+        }
+    }
+    let mut chars = text.char_indices();
+    match chars.next() {
+        Some((_, '"')) => {
+            while let Some((at, c)) = chars.next() {
+                match c {
+                    '\\' => _ = chars.next(),
+                    '"' => return at + 1,
+                    _ => {}
+                }
+            }
+            text.len()
+        }
+        Some((_, '\'')) => match (chars.next(), chars.next()) {
+            (Some((_, '\\')), Some((at, c))) => up_to(at + c.len_utf8(), "'"),
+            (Some(_), Some((at, '\''))) => at + 1,
+            // A lifetime.
+            _ => 0,
+        },
+        _ => 0,
+    }
+}
+
+/// What comes before a module `tests` that is marked as a test, and what follows its name. The mark has to be on the
+/// line above. Any other one is read like all code.
+fn split_at_tests(code: &str, opening: char) -> Option<(&str, &str)> {
+    let mut before = "";
+    let mut start = 0;
+    for line in code.split_inclusive('\n') {
+        let trimmed = line.trim();
+        let after = trimmed
+            .strip_prefix("pub ")
+            .unwrap_or(trimmed)
+            .strip_prefix("mod tests");
+        let is_test = before == "#[cfg(test)]"
+            || before.starts_with("#[cfg(all(test,") && before.ends_with("))]");
+        if is_test && after.is_some_and(|after| after.trim_start().starts_with(opening)) {
+            let after = start + line.find(opening).unwrap();
+            return Some((&code[..start], &code[after..]));
+        }
+        before = trimmed;
+        start += line.len();
+    }
+    None
+}
+
+/// Leaves out the test modules that are written in the file, each up to its closing brace.
+fn without_tests(code: &str) -> String {
+    let mut kept = String::new();
+    let mut rest = code;
+    while let Some((before, module)) = split_at_tests(rest, '{') {
+        kept.push_str(before);
+        let mut open = 0;
+        let end = module.find(|c| {
+            open += i32::from(c == '{') - i32::from(c == '}');
+            open == 0
+        });
+        rest = end.map_or("", |end| &module[end + 1..]);
+    }
+    kept + rest
+}
+
+/// Whether a file has its module of tests in another file, and only as a test.
+fn declares_tests(code: &str) -> bool {
+    split_at_tests(code, ';').is_some() && code.matches("mod tests;").count() == 1
 }
 
 /// Reads one path, or all paths of a list in braces, and returns what follows.
@@ -518,27 +742,29 @@ fn read_path<'a>(text: &'a str, before: &str, found: &mut BTreeSet<String>) -> &
     let text = text.trim_start();
     if let Some(mut rest) = text.strip_prefix('{') {
         loop {
+            rest = rest.trim_start();
+            if let Some(after) = rest.strip_prefix('}') {
+                return after;
+            }
+            if let Some(after) = rest.strip_prefix(',') {
+                rest = after;
+                continue;
+            }
             rest = read_path(rest, before, found);
             // Skips `as other`, too.
             let Some(end) = rest.find([',', '}']) else {
                 return "";
             };
-            let is_last = rest[end..].starts_with('}');
-            rest = &rest[end + 1..];
-            if is_last {
-                return rest;
-            }
+            rest = &rest[end..];
         }
     }
     let end = text
         .find(|c| !is_of_name(c) && c != '*')
         .unwrap_or(text.len());
     let (name, rest) = text.split_at(end);
-    // After the last comma of a list, or before the `<` of `new::<T>`.
+    // Before the `<` of `new::<T>`.
     if name.is_empty() {
-        if !before.is_empty() {
-            found.insert(before.into());
-        }
+        found.insert(before.into());
         return rest;
     }
     let path = if before.is_empty() {
@@ -546,7 +772,7 @@ fn read_path<'a>(text: &'a str, before: &str, found: &mut BTreeSet<String>) -> &
     } else {
         format!("{before}::{name}")
     };
-    if let Some(rest) = rest.strip_prefix("::") {
+    if let Some(rest) = rest.trim_start().strip_prefix("::") {
         return read_path(rest, &path, found);
     }
     found.insert(path);
@@ -557,13 +783,25 @@ fn is_of_name(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
+/// What a file with this text at this place uses, in a crate with the modules `a` and `store`.
+fn read_file(file: &str, text: &str) -> Found {
+    read(&code(text), depth(Path::new(file)), &names(&["a", "store"]))
+}
+
+fn paths(text: &str) -> BTreeSet<String> {
+    let found = read_file("a.rs", text);
+    assert_eq!(found.refused, [""; 0], "{text}");
+    found.paths
+}
+
 fn names(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|&name| name.into()).collect()
 }
 
 #[test]
 fn reads_lists_in_braces() {
-    let text = "use crate::{a, b::c, d::{e, f::{self, G}},\n    h as other, i::*};\nuse crate::j;";
+    let text =
+        "use crate::{a, b::c, d::{e, f::{self, G}},\n    h as other, i::*,\n};\nuse crate::j;";
     let expected = [
         "a",
         "b::c",
@@ -593,40 +831,124 @@ fn reads_no_comments() {
 #[test]
 fn reads_only_paths_from_the_crate() {
     assert_eq!(
-        paths("use super::a;\nuse self::b;\nuse std::c;\nuse other_crate::d;"),
+        paths("use super::b;\nuse self::b;\nuse std::c;\nuse other_crate::d;"),
         names(&[])
     );
 }
 
 #[test]
-fn reads_no_test_modules() {
-    let text =
-        "use crate::a;\n#[cfg(test)]\nmod tests {\n    use crate::b;\n    fn f() {\n    }\n}\n";
-    assert_eq!(paths(text), names(&["a"]));
+fn reads_only_code() {
+    for text in [
+        "/* crate::b /* crate::c */ crate::d */",
+        "f(\"use crate::b \\\" crate::c\");",
+        "f(r#\"a \" crate::b\"#, br\"\\\");",
+        "f(\"crate\", 'x');",
+    ] {
+        let text = format!("{text} crate::e::f();");
+        assert_eq!(paths(&text), names(&["e::f"]), "{text}");
+    }
+    // Neither of these starts a string or a comment.
+    let text = "fn f<'a>(x: &'a str) { g('\"', b'\\'', \"//\", crate::b::c()) }";
+    assert_eq!(paths(text), names(&["b::c"]));
+    assert_eq!(paths("#[serde(with = \"crate::b::c\")]"), names(&["b::c"]));
+}
+
+#[test]
+fn follows_super_to_the_root() {
+    let read = |file, text| read_file(file, text).paths;
     assert_eq!(
-        paths("#[cfg(test)]\npub mod tests {\n    use crate::b;\n}\n"),
-        names(&[])
+        read("a.rs", "use super::store::Store;"),
+        names(&["store::Store"])
     );
+    assert_eq!(
+        read("a.rs", "use super::{a, store::{Store, now}};"),
+        names(&["a", "store::Store", "store::now"])
+    );
+    assert_eq!(
+        read("a/b.rs", "super::super::store::now();"),
+        names(&["store::now"])
+    );
+    assert_eq!(read("a/b/c.rs", "super::super::store::now();"), names(&[]));
+    assert_eq!(read("a/b.rs", "super::sibling::f();"), names(&[]));
+    assert_eq!(read("a/mod.rs", "use super::store;"), names(&["store"]));
+    assert_eq!(read("a.rs", "mod x {\n    use super::Item;\n}"), names(&[]));
+}
+
+#[test]
+fn refuses_what_it_cannot_read() {
+    let refused = |text| read_file("a.rs", text).refused;
+    for text in [
+        "use crate as other;",
+        "use crate::{self as other};",
+        "use crate::*;",
+        "extern crate self as other;",
+        "use super::*;",
+        "m!(crate::$module::f);",
+    ] {
+        assert_eq!(refused(text), [WHOLE_CRATE], "{text}");
+    }
+    assert_eq!(refused("#[path = \"b.rs\"]\nmod c;"), [PATH]);
+    assert_eq!(
+        refused("#[cfg_attr(unix, path = \"b.rs\")]\nmod c;"),
+        [PATH]
+    );
+    assert_eq!(refused("include!(\"b.rs\");"), [INCLUDE]);
+    assert_eq!(refused("#[macro_use]\nmod b;"), [MACRO_USE]);
+    let fine = "pub(crate) fn f() {}\npub(super) fn g() {}\npub(in crate::a) fn h() {}\nlet path = include_str!(\"x\");";
+    assert_eq!(refused(fine), [""; 0]);
+    assert_eq!(read_file("a/b.rs", "use super::*;").refused, [""; 0]);
+}
+
+#[test]
+fn skips_only_marked_test_modules() {
+    let module = "mod tests {\n    use crate::b;\n    fn f() {}\n}\nuse crate::c;";
+    for mark in [
+        "#[cfg(test)]\n",
+        "#[cfg(all(test, unix))]\n",
+        "#[cfg(test)]\npub ",
+    ] {
+        assert_eq!(paths(&format!("{mark}{module}")), names(&["c"]), "{mark}");
+    }
+    for mark in [
+        "",
+        "#[cfg(unix)]\n",
+        "#[cfg(not(test))]\n",
+        "#[cfg(any(test, unix))]\n",
+        "// #[cfg(test)]\n",
+    ] {
+        assert_eq!(
+            paths(&format!("{mark}{module}")),
+            names(&["b", "c"]),
+            "{mark}"
+        );
+    }
     let inner = "mod x {\n    #[cfg(test)]\n    mod tests {\n        use crate::b;\n    }\n}\nuse crate::c;";
     assert_eq!(paths(inner), names(&["c"]));
     assert_eq!(
-        paths("#[cfg(test)]\nmod tests;\nuse crate::a;"),
-        names(&["a"])
+        paths("#[cfg(test)]\nmod tests {}\nuse crate::c;"),
+        names(&["c"])
     );
 }
 
 #[test]
-fn finds_the_owner_of_a_file() {
-    let owner = |parts: &[&str]| owner(&parts.iter().collect::<PathBuf>());
-    assert_eq!(owner(&["pane.rs"]).as_deref(), Some("pane"));
-    assert_eq!(owner(&["sync", "merge.rs"]).as_deref(), Some("sync"));
-    assert_eq!(
-        owner(&["agent", "codex", "pane.rs"]).as_deref(),
-        Some("agent")
-    );
-    assert_eq!(owner(&["sync", "tests.rs"]), None);
-    assert_eq!(owner(&["sync", "tests", "merge.rs"]), None);
-    assert_eq!(owner(&["sync", "notes.md"]), None);
+fn knows_which_files_are_tests() {
+    assert!(declares_tests("use crate::b;\n#[cfg(test)]\nmod tests;\n"));
+    assert!(!declares_tests("mod tests;"));
+    assert!(!declares_tests("#[cfg(unix)]\nmod tests;"));
+    assert!(!declares_tests("#[cfg(test)]\nmod tests {}"));
+    let above = |file: &str| above_tests(Path::new(file)).map(|[file, _]| file);
+    assert_eq!(above("sync/tests.rs"), Some("sync.rs".into()));
+    assert_eq!(above("sync/tests/merge.rs"), Some("sync.rs".into()));
+    assert_eq!(above("tests.rs"), Some("main.rs".into()));
+    assert_eq!(above("sync/merge.rs"), None);
+}
+
+#[test]
+fn finds_the_place_of_a_file() {
+    let place = |file: &str| (owner(Path::new(file)), depth(Path::new(file)));
+    assert_eq!(place("pane.rs"), ("pane".into(), 1));
+    assert_eq!(place("sync/merge.rs"), ("sync".into(), 2));
+    assert_eq!(place("agent/codex/pane.rs"), ("agent".into(), 3));
 }
 
 #[test]
