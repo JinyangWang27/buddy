@@ -8,8 +8,8 @@
 // No console window on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actions;
 mod app;
-mod choice;
 mod commands;
 mod desk;
 mod jump;

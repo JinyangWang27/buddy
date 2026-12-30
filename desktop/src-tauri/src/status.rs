@@ -1,7 +1,8 @@
 //! Asks `buddy status` for the menu, and takes the answer. What it says and how often to ask, `status` of the core knows.
 //!
 //! No view asks by itself. `pointer` asks when the cursor comes onto the pet, `app` has it asked when the cursor comes
-//! onto the icon of the menu, and `supervisor` asks at each start of the stream and now and then.
+//! onto the icon of the menu, `actions` asks after another look was chosen, and `supervisor` at each start of the stream
+//! and now and then.
 
 use std::ffi::OsString;
 use std::path::Path;
