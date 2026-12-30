@@ -28,7 +28,6 @@ mod json;
 mod kitty;
 mod level;
 mod line;
-mod line_fields;
 mod look;
 mod nap;
 mod open;
