@@ -36,96 +36,209 @@ flowchart LR
     Open -->|focus| Terminal
 ```
 
-| Layer | Module | Responsibility |
+## The groups
+
+Every module is in a group, by what it is for, or is one of the four files beside the groups. A group is a file in `src/` with a folder beside it, such as `src/store.rs` and `src/store/`. To find the place for a change, look for what it is about:
+
+| Group | What it is for | May use | What belongs there, for example |
+| --- | --- | --- | --- |
+| [`base`](#base) | What any program needs: files, output, text, names, time and IDs, other processes | No other module | A way to replace a file that has nothing to do with what is in it |
+| [`events`](#events) | What happened in the sessions, in which order it counts, and the state that follows from it | `base` | How long a session counts as working without news |
+| [`terminal`](#terminal) | Which pane a session is in, and the jump to it | `base` | The jump to one more terminal |
+| [`companion`](#companion) | Who the Buddy is and how far it has come, from the logs alone | `base`, `events` | What earns XP, or one more species |
+| [`store`](#store) | The [data directory](#data-directory): its files, its locks and its settings | `base`, `events`, and of `terminal` only the type `Pane` | One more file in the data directory |
+| [`sync`](#sync) | The exchange of the logs with other devices | `base`, `events`, `store` | One more transport |
+| [`skills`](#skills) | The skill that comes with Buddy, the recipes, and their commands | `base`, `store` | One more format of test output |
+| [`appearance`](#appearance) | How the Buddy itself looks on this device: the look that was chosen, a pet of your own, the art of the species, and a nap | `base`, `events`, `companion`, `store` | How a species is drawn, or what a sprite sheet may hold |
+| [`agent`](#agent) | One adapter for each agent program, the hook, and `buddy connect` | `base`, `events`, `terminal`, `store`, `sync` | One more agent program |
+| [`view`](#view) | What a command shows of the sessions, and the way to one: the live view, the beach with all that is on it around the Buddy, the stream, and one line | All of the above | One more thing on the beach, one more key in `buddy watch`, or one more message in the stream |
+| [`main`, `hatch`, `status`, `level`](#beside-the-groups) | The start of the program, and the commands that read from several groups | Every group | One more line in `buddy status` |
+
+- **Groups use each other in one direction only**, that of the table. What a group may not use, it is given from outside, as a value or a function.
+- **No group uses `view`.** The files beside the groups may, and today only `main` does.
+- **Only `main` uses the files beside the groups**, except that `status` uses `hatch`.
+- **The file of a group is its front.** Keep private there what only the group needs.
+- **A command belongs to the group that it is about**, such as `buddy look` to `appearance`. Only one that reads from several groups stands beside them. What decides is what a command is about, and not how often it reads the logs: one that shows the sessions or takes the user to one is in `view`, as `buddy line` and `buddy open` are, and one about the Buddy that needs several groups is beside them, as `buddy level` is.
+
+[`tests/architecture.rs`](../tests/architecture.rs) reads the code and fails if a group uses one that it may not, if modules use each other in a circle, or if a module has no group. It knows no exceptions. A group that needs another one against the table needs a change of [decision 036](decisions/036-modules-by-what-they-are-for.md), which also says why it is so. The groups came with a [refactoring](refactoring.md), after a [review](architecture-review.md).
+
+## The modules
+
+Every module but those of tests stands here once, with its path below `src/`. The first row of each group is its front. A smaller part of a module is named in the row of that module. **The layer** says what kind of code it is. No test checks it. A front without code of its own has none.
+
+| Layer | What it means |
+| --- | --- |
+| domain | Rules, without files or other programs. The time comes from outside. |
+| application | What a command does, step by step |
+| infrastructure | Files, other programs and the system |
+| presentation | What the user or another program sees or calls |
+
+### `base`
+
+These modules hold no rule of Buddy and use no other module of the crate.
+
+| Module | Layer | What it does |
 | --- | --- | --- |
-| domain | `events` | Event types, the order in which every fold reads the logs, the fold of the state, what to open next and every time limit. Time and IDs come from outside. Its part `line_fields` reads the fields that an event can have from a line, and [holds nothing of the others](domain-model.md#large-lines). |
-| domain | `companion::progression` | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
-| domain | `companion::journal` | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
-| domain | `companion::identity` | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
-| domain | `companion::species` | The species there are, their order, and what each is called on the command line and in the logs. The comments of the enum are texts of the help. |
-| domain | `base::names` | What a name of a device or a Buddy may be, and what an ID looks like. It also makes the random IDs that callers pass into the domain. |
-| domain | `base::text` | Take out of a text what could control the terminal or change the direction of a line, and say how long ago something was. |
-| domain | `view::clock` | A time of day. Which one it is now comes from outside. |
-| domain | `appearance::mood` | What the pet does while the sessions are in a state, and which row of a sheet and which pace go with it. |
-| domain | `appearance::sheet` | The [format of a pet of your own](agent-integration.md#your-own-pet): what its ID may be, which files it has, and how its sprite sheet is cut into pictures. Files come from outside. |
-| domain | `appearance::pet` | The pictures of a pet, and which one to show for a mood and a time. |
-| domain | `appearance::alpha` | How opaque a pixel of a pet has to be to count. |
-| domain | `skills::test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `skills::test_failures::cargo` and `skills::test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
-| infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, and `panes` holds the pane record. |
-| infrastructure | `view::local_time` | The time of day and when the last days started, in [the time zone of this device](decisions/012-local-time.md). |
-| infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `agent::config_file`, `appearance::pets` and `skills::recipes`. |
-| infrastructure | `terminal::pane` | What a pane is, as it is recorded: recognize one from a set of variables, and check the shape of each field. |
-| infrastructure | `terminal::command` | Run a command of a terminal or of the system with a deadline, and read what it prints. |
-| infrastructure | `terminal::processes` | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `terminal::app` and `terminal::tab`. |
-| infrastructure | `terminal::own` | Find the pane that a hook runs in: by its variables, else with `terminal::ghostty`, `terminal::console` or `terminal::app`. |
-| infrastructure | `terminal::jump` | Have the terminal of a pane focus it, by what each terminal offers. For `view::watch`, it does so in the background, and a new jump ends the one before. |
-| infrastructure | `terminal::tmux` | The one command of tmux that Buddy runs, for the jump. |
-| infrastructure | `terminal::raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
-| infrastructure | `terminal::app` | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `terminal::tab` for the tab in Terminal and iTerm2. |
-| infrastructure | `terminal::tab` | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |
-| infrastructure | `agent` | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. |
-| infrastructure | `terminal::rex` | Every command of Rex that Buddy runs, and what its answers mean, for the jump. |
-| infrastructure | `terminal::cmux` | The same for cmux. |
-| infrastructure | `terminal::ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
-| infrastructure | `terminal::console` | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
-| infrastructure | `base::program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `terminal::rex`, `terminal::cmux`, `terminal::ghostty`, `terminal::tmux` and `skills::recipes`. |
-| infrastructure | `base::background` | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `view::watch`, `view::open`, `view::frames`, `skills::run` and `base::child`. |
-| infrastructure | `base::time` | The clock, in milliseconds since the Unix epoch, and how long a minute and a day are. |
-| infrastructure | `base::stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
-| infrastructure | `agent::config_file` | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
-| infrastructure | `agent::json` | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
-| infrastructure | `sync::transport` | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
-| infrastructure | `sync::git` | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
-| infrastructure | `sync::github` | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |
-| application | `sync` | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Its part `settle` holds [`restore` and `keep`](sync.md#before-something-is-replaced), and gets the question from outside, and `merge` puts a log together for `restore`. Its part `setup` [finds or makes the repository](sync.md#set-it-up-with-github). `lines` says what may leave and enter, `difference` how two logs differ, `checksum` tells that [between two syncs](sync.md#between-two-syncs), and `reason` puts into words why a log is not sent. `record` keeps how the syncs went, and `schedule` decides when one is due. Hooks and views ask for a sync there. |
-| application | `sync::witness` | The record of [logs that were rewritten](progression.md#another-device-as-a-witness), and what `buddy status` says about it. `sync` compares the logs and adds to it. |
-| application | `view::open` | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
-| application | `level` | The command `buddy level`, as text or as one JSON object. |
-| application | `view::line` | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
-| application | `agent::usage` | The command `buddy usage`: note the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) that its status line gets, and say them in one line. |
-| domain | `skills::recipe` | The definition of a [recipe](skills.md#recipes-in-the-terminal), what an approval holds and when it fits, how an argument is shown, and whether the reducer and the exit code agree. |
-| infrastructure | `skills::repository` | Which git repository a folder belongs to, and whether that lists it. Reads files and starts nothing. |
-| infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
-| application | `skills::recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
-| application | `skills::run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
-| application | `appearance::choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `view::watch`, `view::frames` and `status`, also while a view is open. `Choice::drawn` is the one place that says whether that is a pet of your own or which species. Also the words in which commands say what is drawn. |
-| application | `appearance::look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
-| application | `appearance::pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
-| application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |
-| application | `status` | The command `buddy status`, as text or as [one JSON object](domain-model.md#the-buddy). It takes from `hatch` what both say about a Buddy. |
-| application | `view::desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
-| application | `agent::connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
-| application | `agent::entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. The type `Layout` holds all rules that depend on how an agent lays out its hooks. No files and no terminal. |
-| application | `agent::record` | What is recorded when an agent reports something: whether it is news, and then that a plan waits, the event, the request for a sync, the name of the session and its pane, in this order. It also holds how long a hook waits for its turn. |
-| presentation | `main` | Parse commands with clap. |
-| presentation | `agent::hook` | The command `buddy hook`: read a payload, and hand what an adapter makes of it to `agent::record`. It says what went wrong on stderr only, and always succeeds. |
-| application | `view::session` | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view). In the other it starts a sync if one is due, looks at the logs, and folds them again if they changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
-| presentation | `view::watch` | Terminal loop, keys and the plain text fallback. Its part `guard` restores the terminal when the loop cannot, `gallery` shows the pet as an image, and `places` keeps bottles and boats where they are. |
-| presentation | `view::frames` | The pet and the state as a stream for the mod. Clock and process end stay here. Its part `message` holds the form of each message, and `figure` what moves and what the reader has of it. |
-| presentation | `appearance::art` | How each species is drawn: its pixels, its colors, and how it leans and breathes. |
-| presentation | `view::beach` | Draw the scene. Rendering is a pure function of area, time, art or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, art and pose. Each thing on the beach is a part of `view::beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy` and `writing`. |
-| presentation | `view::daylight` | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
-| presentation | `appearance::nap` | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
-| presentation | `appearance::sprite` | Scale the pictures of a pet of your own to the room it has on the beach, or make images of the same size of them. |
-| presentation | `view::images` | [Images over a view](decisions/030-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
-| infrastructure | `view::images::kitty` | The commands of the graphics protocol of kitty, and what its answers mean. |
-| presentation | `claude-mod/` | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
+| `base` | – | Only lists its parts, which all the crate may use. |
+| `base::names` | domain | What a name of a device or a Buddy may be, and what an ID looks like. It also makes the random IDs that callers pass into the domain. |
+| `base::text` | domain | Take out of a text what could control the terminal or change the direction of a line, and say how long ago something was. |
+| `base::files` | infrastructure | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `agent::config_file`, `appearance::pets` and `skills::recipes`. |
+| `base::program` | infrastructure | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `terminal::rex`, `terminal::cmux`, `terminal::ghostty`, `terminal::tmux` and `skills::recipes`. |
+| `base::background` | infrastructure | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `view::watch`, `view::open`, `view::frames`, `skills::run` and `base::child`. |
+| `base::time` | infrastructure | The clock, in milliseconds since the Unix epoch, and how long a minute and a day are. |
+| `base::stdio` | infrastructure | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
+| `base::child` | infrastructure | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
 
-The table shows the code as it is. Every module is in a group now, or is a command beside them. That was [planned](refactoring.md) after a [review](architecture-review.md) and by [decision 036](decisions/036-modules-by-what-they-are-for.md).
+### `events`
 
-The modules below `base` are what any program needs. They hold no rule of Buddy and use no other module of the crate.
+Everything here is deterministic.
 
-The modules below `skills` are the [skill that comes with Buddy and the recipes](skills.md), with their commands. They use only `base` and `store`.
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `events` | domain | Event types, the order in which every fold reads the logs, the fold of the state, what to open next and every time limit. Time and IDs come from outside. Its part `line_fields` reads the fields that an event can have from a line, and [holds nothing of the others](domain-model.md#large-lines). All that others use is in `src/events.rs`. |
 
-The modules below `terminal` use only `base` and each other. `pane`, `command` and `processes` use none of the terminals, and only `own`, `jump` and `raise` choose between them. `src/terminal.rs` lists what the rest of the crate may name.
+### `terminal`
 
-The modules below `companion` say who the Buddy is and how far it has come. They use only `base` and `events`, and nothing that draws. What they tell about the Buddy for its look is the type `Facts`: its species and its level. Nothing looks different with the level yet.
+`pane`, `command` and `processes` use none of the terminals, and only `own`, `jump` and `raise` choose between them.
 
-The modules below `appearance` say what is drawn on this device. Beside `base`, `events` and `companion`, they use the data directory, and no view.
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `terminal` | – | Lists its parts and passes on what the rest of the crate may name: `Pane`, `VARIABLES`, `own`, `focus`, `Jumper`, `raise` and `output`. Of the parts, only `console` is public, for a hidden command that `main` runs on Windows. |
+| `terminal::pane` | infrastructure | What a pane is, as it is recorded: recognize one from a set of variables, and check the shape of each field. |
+| `terminal::command` | infrastructure | Run a command of a terminal or of the system with a deadline, and read what it prints. |
+| `terminal::processes` | infrastructure | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `terminal::app` and `terminal::tab`. |
+| `terminal::own` | infrastructure | Find the pane that a hook runs in: by its variables, else with `terminal::ghostty`, `terminal::console` or `terminal::app`. |
+| `terminal::jump` | infrastructure | Have the terminal of a pane focus it, by what each terminal offers. For `view::watch`, it does so in the background, and a new jump ends the one before. |
+| `terminal::tmux` | infrastructure | The one command of tmux that Buddy runs, for the jump. |
+| `terminal::raise` | infrastructure | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
+| `terminal::app` | infrastructure | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `terminal::tab` for the tab in Terminal and iTerm2. |
+| `terminal::tab` | infrastructure | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |
+| `terminal::rex` | infrastructure | Every command of Rex that Buddy runs, and what its answers mean, for the jump. |
+| `terminal::cmux` | infrastructure | The same for cmux. |
+| `terminal::ghostty` | infrastructure | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
+| `terminal::console` | infrastructure | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
 
-The modules below `agent` are the adapters, one file for each agent program, and what works through them. Only the commands in `hook`, `connect` and `usage` can be named outside, and the enum `Agent`.
+### `companion`
 
-The modules below `view` are what shows the sessions and takes the user to one. They may use every other group, and only `main` uses them. `watch` and `frames` run until they are left. They share `session` and not a loop, because each has a pace, a way to end and things to do of its own. `line` and `open` read the logs once.
+Nothing here reads a file or draws.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `companion` | domain | Lists its parts, which are all public. Its own code is the type `Facts`, what the logs say about the Buddy that matters for its look: its species and its level. Nothing looks different with the level yet. |
+| `companion::progression` | domain | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
+| `companion::journal` | domain | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
+| `companion::identity` | domain | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
+| `companion::species` | domain | The species there are, their order, and what each is called on the command line and in the logs. The comments of the enum are texts of the help. |
+
+### `store`
+
+Of `terminal`, it needs only `Pane`, to keep the pane of each session.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `store` | infrastructure | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, and `panes` holds the pane record. Of these, it passes on `Reader`, `Gap`, `tell_gaps` and `KnownPane`. |
+
+### `sync`
+
+What leaves this device and what is taken in is decided in `sync`, once for every transport.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `sync` | application | The [exchange](sync.md#the-contract-of-a-transport) that every transport shares, the commands of `buddy sync`, and [when it runs by itself](sync.md#syncing-by-itself). Its part `settle` holds [`restore` and `keep`](sync.md#before-something-is-replaced), and gets the question from outside, and `merge` puts a log together for `restore`. Its part `setup` [finds or makes the repository](sync.md#set-it-up-with-github). `lines` says what may leave and enter, `difference` how two logs differ, `checksum` tells that [between two syncs](sync.md#between-two-syncs), and `reason` puts into words why a log is not sent. `record` keeps how the syncs went, and `schedule` decides when one is due. Hooks and views ask for a sync there. Of its parts, `witness` is public. Of the others, it passes on `HeldBack`, `Kind`, `held_back`, `BACKGROUND`, `Receiving`, `background`, `request`, `Consent`, `keep`, `restore` and `set_up`. |
+| `sync::transport` | infrastructure | The trait of a [transport](sync.md#the-contract-of-a-transport), why it may refuse a log, and the largest log. |
+| `sync::git` | infrastructure | The [git transport](sync.md#the-git-transport). Run `git` with deadlines in a repository of its own. |
+| `sync::github` | infrastructure | The user's account on GitHub, asked through `gh`: who is signed in, whether a repository is there, private and one of Buddy's, and make one. |
+| `sync::witness` | application | The record of [logs that were rewritten](progression.md#another-device-as-a-witness), and what `buddy status` says about it. `sync` compares the logs and adds to it. |
+
+### `skills`
+
+These modules are the [skill that comes with Buddy and the recipes](skills.md), with their commands.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `skills` | – | Only lists its parts. `recipe`, `recipes` and `run` are public. |
+| `skills::test_failures` | domain | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `skills::test_failures::cargo` and `skills::test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. Its part `answer` writes the report as text, within a size that arrives whole, and `parts` takes apart what a test said before it failed. For cargo, `errors`, `lines` and `panics` read what rustc, libtest and Rust write, and for pytest, `failures` and `coverage` what pytest and pytest-cov do. |
+| `skills::recipe` | domain | The definition of a [recipe](skills.md#recipes-in-the-terminal), what an approval holds and when it fits, how an argument is shown, and whether the reducer and the exit code agree. |
+| `skills::repository` | infrastructure | Which git repository a folder belongs to, and whether that lists it. Reads files and starts nothing. |
+| `skills::recipes` | application | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
+| `skills::run` | application | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
+
+### `appearance`
+
+Beside `base`, `events` and `companion`, these modules use the data directory, and no view.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `appearance` | – | Only lists its parts, which are all public. |
+| `appearance::mood` | domain | What the pet does while the sessions are in a state, and which row of a sheet and which pace go with it. |
+| `appearance::sheet` | domain | The [format of a pet of your own](agent-integration.md#your-own-pet): what its ID may be, which files it has, and how its sprite sheet is cut into pictures. Files come from outside. |
+| `appearance::pet` | domain | The pictures of a pet, and which one to show for a mood and a time. |
+| `appearance::alpha` | domain | How opaque a pixel of a pet has to be to count. |
+| `appearance::choice` | application | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `view::watch`, `view::frames` and `status`, also while a view is open. `Choice::drawn` is the one place that says whether that is a pet of your own or which species. Also the words in which commands say what is drawn. |
+| `appearance::look` | application | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
+| `appearance::pets` | application | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
+| `appearance::art` | presentation | How each species is drawn: its pixels, its colors, and how it leans and breathes. |
+| `appearance::nap` | presentation | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
+| `appearance::sprite` | presentation | Scale the pictures of a pet of your own to the room it has on the beach, or make images of the same size of them. |
+
+### `agent`
+
+The adapters are one file for each agent program, directly in `src/agent/`, where a test of the npm package reads them. The other modules work through them.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `agent` | infrastructure | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. The file itself holds the enum `Agent` and the types in which the adapters speak: `Adapter`, `Report`, `PaneOf` and `Settings`. Only `Agent` can be named outside, and the commands in `hook`, `connect` and `usage`. |
+| `agent::claude`, `agent::codex`, `agent::copilot`, `agent::qwen`, `agent::codebuddy`, `agent::workbuddy`, `agent::qwenwork` | infrastructure | The adapters: Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy and QwenWork. |
+| `agent::config_file` | infrastructure | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
+| `agent::json` | infrastructure | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
+| `agent::usage` | application | The command `buddy usage`: note the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) that its status line gets, and say them in one line. |
+| `agent::connect` | application | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
+| `agent::entries` | application | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. The type `Layout` holds all rules that depend on how an agent lays out its hooks. No files and no terminal. |
+| `agent::record` | application | What is recorded when an agent reports something: whether it is news, and then that a plan waits, the event, the request for a sync, the name of the session and its pane, in this order. It also holds how long a hook waits for its turn. |
+| `agent::hook` | presentation | The command `buddy hook`: read a payload, and hand what an adapter makes of it to `agent::record`. It says what went wrong on stderr only, and always succeeds. |
+| `agent::like_claude` | infrastructure | What the hooks of Claude Code pass on, for the adapters of the agents that took its events and fields over. |
+
+### `view`
+
+Only `main` uses this group. `watch` and `frames` run until they are left. They share `session` and not a loop, because each has a pace, a way to end and things to do of its own. `line` and `open` read the logs once.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `view` | – | Only lists its parts. The commands are public: `watch`, `frames`, `open`, `line` and `desktop`. |
+| `view::clock` | domain | A time of day. Which one it is now comes from outside. |
+| `view::local_time` | infrastructure | The time of day and when the last days started, in [the time zone of this device](decisions/012-local-time.md). |
+| `view::open` | application | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
+| `view::line` | application | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
+| `view::desktop` | application | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
+| `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view). In the other it starts a sync if one is due, looks at the logs, and folds them again if they changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
+| `view::watch` | presentation | Terminal loop, keys and the plain text fallback. Its part `guard` restores the terminal when the loop cannot, `gallery` shows the pet as an image, and `places` keeps bottles and boats where they are. |
+| `view::frames` | presentation | The pet and the state as a stream for the mod and the desktop pet. Clock and process end stay here. Its part `message` holds the form of each message, and `figure` what moves and what the reader has of it. |
+| `view::beach` | presentation | Draw the scene. Rendering is a pure function of area, time, art or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, art and pose. Each thing on the beach is a part of `view::beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy` and `writing`. |
+| `view::daylight` | presentation | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
+| `view::images` | presentation | [Images over a view](decisions/030-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
+| `view::images::kitty` | infrastructure | The commands of the graphics protocol of kitty, and what its answers mean. |
+
+### Beside the groups
+
+They may use every group.
+
+| Module | Layer | What it does |
+| --- | --- | --- |
+| `main` | presentation | Parse commands with clap. |
+| `hatch` | application | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |
+| `status` | application | The command `buddy status`, as text or as [one JSON object](domain-model.md#the-buddy). It takes from `hatch` what both say about a Buddy. |
+| `level` | application | The command `buddy level`, as text or as one JSON object. |
+
+### Outside the package
+
+| Part | Layer | What it does |
+| --- | --- | --- |
+| `claude-mod/` | presentation | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` when asked. No art, animation or session rules. |
+| `desktop/` | presentation | Rust, with a page in JavaScript. The pet on the desktop, a workspace of its own. It draws what `buddy frames` sends and runs commands of `buddy`. [Its page](../desktop/README.md#where-a-change-belongs) describes its core and the layers of its app. |
+
+They share no code with the CLI. [Recorded lines](../tests/contract/README.md) of the real binary hold the three together.
+
+### Traits
 
 Introduce a trait where substitution or testing needs one. There are three, `Transport` in `sync::transport`, `Change` in `hatch` and `Protocol` in `view::images`.
 
