@@ -13,6 +13,7 @@ set -euo pipefail
 fail() {
     echo "FAILED: $*" >&2
     screencapture -x "${BUDDY_PICTURES:-$work}/update-failed.png" || true
+    osascript -e 'tell application "System Events" to get value of static texts of window 1 of (first process whose name is "buddy-desktop")' >&2 || true
     # shellcheck disable=SC2009
     ps -wwaxo pid=,args= | grep -i buddy >&2 || true
     ls -lA "$HOME/Applications" >&2 || true
