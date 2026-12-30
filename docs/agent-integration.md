@@ -36,6 +36,15 @@ Sessions that are already open may need a restart, or `/hooks` opened once, befo
 - `cwd` follows the session. After Claude changes directory, the project label does too.
 - What subagents do counts as work of their parent session, with [some side effects](integration-reference.md#subagents).
 
+### Chats and Cowork tasks in Claude's desktop app
+
+**Buddy does not see them,** as far as was tried. This is not about Claude Code in the same app, where the mod [shows the pet](#the-desktop-app).
+
+- **Chats** ignore the hooks of plugins, by [Anthropic's page about them](https://claude.com/docs/plugins/platform-support).
+- **Cowork tasks** can run in Anthropic's cloud, and an ordinary new conversation in the app can be one. The one that [was tried](tried-live.md#hooks) was. The hooks of a plugin ran in that cloud too, and none on the computer, where Buddy is. A task that runs on the computer itself was not tried.
+
+Hooks that call an MCP tool did not reach the computer either. By [a report to Anthropic](https://github.com/anthropics/claude-code/issues/111902), such hooks never run in these tasks. Only a tool call that Claude made itself got through. Buddy does not use that way: it would cost a step in every turn, and Claude can forget it.
+
 ## Connect Codex
 
 ### Add the Codex hooks
@@ -81,7 +90,7 @@ With none or several in the folder, or with anything in doubt, no pane is record
 - Tool calls and permission requests of subagents carry the session ID of their parent and count as its own, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 - In the shared server, `SessionEnd` fires about 60 seconds after nobody has the session open and it is idle. So the session shows as ended about a minute after `/quit`, or later if a turn was still running.
 - By the source, a resumed session keeps its ID. A fork gets a new one and is another session.
-- The ChatGPT desktop app reviews and runs the same hooks, so its Codex sessions should appear too, without a pane or with [the wrong one](#the-pane-of-a-codex-session).
+- The ChatGPT desktop app reviews and runs the same hooks, so its Codex tasks appear too: [a finished one brought a bottle](tried-live.md#hooks). They have no pane or [the wrong one](#the-pane-of-a-codex-session).
 
 ## Connect Copilot CLI
 

@@ -15,6 +15,8 @@ What was seen working in real programs, and what was not, up to version 0.4.0 an
 | Copilot CLI, not tried | With a GitHub account and a real model, on macOS, and in Rex, cmux or Ghostty |
 | Claude Code 2.1.358 and Codex CLI 0.180.0 on Linux, in the same way | Their hooks were recorded for [the tests](../tests/payloads/README.md), with an approval in each. Not with Buddy's own entries. |
 | A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
+| Codex in the ChatGPT desktop app, reported on 2026-12-29 | Its user reported that after `buddy connect codex`, a finished task there brought a bottle to the desktop pet. The versions were not noted, and an approval was not mentioned. |
+| Claude's desktop app on macOS, on 2026-12-30, with a plugin made for the test and not with Buddy | In one new conversation, which ran as a Cowork task, `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop` ran on Linux in Anthropic's cloud, and none on the Mac. The app started the plugin's local MCP server on the Mac. A call that Claude made itself reached it, but those of `mcp_tool` hooks on `UserPromptSubmit` and `Stop` did not. Claude asked its question as plain text, so the turn just ended with `Stop`. Not tried: an approval, a question with choices, a chat, and a task that runs on the computer itself. |
 
 ## The jump
 
