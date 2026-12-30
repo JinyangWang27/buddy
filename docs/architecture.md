@@ -94,7 +94,7 @@ flowchart LR
 | application | `status` | The command `buddy status`, as text or as [one JSON object](domain-model.md#the-buddy). It takes from `hatch` what both say about a Buddy. |
 | application | `desktop` | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | application | `connect` | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
-| application | `entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. No files and no terminal. |
+| application | `agent::entries` | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. The type `Layout` holds all rules that depend on how an agent lays out its hooks. No files and no terminal. |
 | presentation | `main`, `hook` | Parse commands with clap, and record what an adapter in `agent` makes of a payload, with the pane of the session. |
 | presentation | `watch` | Terminal loop, keys and the plain text fallback. |
 | presentation | `frames` | The pet and the state as a stream for the mod. Clock and process end stay here. |

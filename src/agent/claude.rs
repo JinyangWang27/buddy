@@ -4,9 +4,9 @@ use std::env;
 
 use serde::Deserialize;
 
+use super::entries::{Change, Entry, Layout};
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
-use crate::entries::{Change, Entry, Layout};
 
 pub const ADAPTER: Adapter = Adapter {
     name: "claude",

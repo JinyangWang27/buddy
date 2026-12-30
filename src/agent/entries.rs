@@ -1,6 +1,7 @@
 //! Buddy's entries among the hooks of an agent host: which ones are its own, and how to add, update and
-//! remove them without touching anything else. Knows no files and no terminal.
+//! remove them without touching anything else. Reads no files and knows no terminal.
 
+use std::path::Path;
 use std::{mem, slice};
 
 use serde_json::{Map, Value, json};
@@ -17,6 +18,65 @@ pub enum Layout {
     Grouped,
     /// A list of hooks, each with its matcher: `[{"matcher": …, "bash": …}]`. Copilot understands groups in it too.
     Flat,
+}
+
+impl Layout {
+    /// Puts into settings that hold nothing yet what they need beside the hooks. `named` is the file that the user chose
+    /// instead of the agent's own.
+    pub fn begin(self, settings: &mut Object, named: Option<&Path>) {
+        if settings.is_empty() && self.is_file_of_hooks(named) {
+            settings.insert("version".into(), 1.into());
+        }
+    }
+
+    /// Whether it is, by its name, a file for nothing but hooks as Copilot has them, which says its version. Copilot
+    /// warns of a version in its `settings.json`, which can hold hooks too.
+    fn is_file_of_hooks(self, named: Option<&Path>) -> bool {
+        let name = named.and_then(Path::file_name);
+        let is_settings = name.is_some_and(|name| name.to_string_lossy().starts_with("settings."));
+        self == Self::Flat && !is_settings
+    }
+
+    /// Whether an empty `hooks` has to stay in these settings. Copilot reports a file of hooks without `hooks` as broken,
+    /// each time it starts. In its settings, with other keys than the version, nothing has to stay.
+    ///
+    /// Unlike `is_file_of_hooks`, this goes by the keys and not by the name. So the two can differ about a file.
+    fn needs_hooks(self, settings: &Object) -> bool {
+        self == Self::Flat
+            && settings
+                .keys()
+                .all(|key| key == "hooks" || key == "version")
+    }
+
+    /// Whether this item in the list of an event is a hook itself and no group.
+    fn is_hook(self, item: &Value) -> bool {
+        self == Self::Flat && item.is_object() && item.get("hooks").is_none()
+    }
+
+    /// The item for the list of an event that runs `command`.
+    fn item(self, entry: &Entry, command: &str) -> Value {
+        let mut item = Object::new();
+        if let Some(matcher) = entry.matcher {
+            item.insert("matcher".into(), matcher.into());
+        }
+        match self {
+            Self::Grouped => {
+                let mut hook = json!({"type": "command", "command": command});
+                if let Some(timeout) = entry.timeout {
+                    hook["timeout"] = timeout.into();
+                }
+                item.insert("hooks".into(), json!([hook]));
+            }
+            Self::Flat => {
+                item.insert("type".into(), "command".into());
+                item.insert("bash".into(), command.into());
+                if let Some(timeout) = entry.timeout {
+                    item.insert("timeoutSec".into(), timeout.into());
+                }
+            }
+        }
+        item.into()
+    }
 }
 
 /// One entry that a host needs to run `buddy hook`.
@@ -132,8 +192,7 @@ fn check(settings: &Object, layout: Layout, not_events: &[&str]) -> Result<(), S
             .as_array()
             .ok_or_else(|| format!("`hooks.{event}` is not a list"))?;
         for group in groups {
-            if layout == Layout::Flat && group.is_object() && group.get("hooks").is_none() {
-                // It is a hook itself.
+            if layout.is_hook(group) {
                 continue;
             }
             let list = group.get("hooks").and_then(Value::as_array);
@@ -251,26 +310,6 @@ pub fn connect(
         if found.iter().any(|event| event == entry.event) {
             continue;
         }
-        let mut item = Object::new();
-        if let Some(matcher) = entry.matcher {
-            item.insert("matcher".into(), matcher.into());
-        }
-        match layout {
-            Layout::Grouped => {
-                let mut hook = json!({"type": "command", "command": command});
-                if let Some(timeout) = entry.timeout {
-                    hook["timeout"] = timeout.into();
-                }
-                item.insert("hooks".into(), json!([hook]));
-            }
-            Layout::Flat => {
-                item.insert("type".into(), "command".into());
-                item.insert("bash".into(), command.into());
-                if let Some(timeout) = entry.timeout {
-                    item.insert("timeoutSec".into(), timeout.into());
-                }
-            }
-        }
         settings
             .entry("hooks")
             .or_insert_with(|| json!({}))
@@ -280,7 +319,7 @@ pub fn connect(
                 groups.as_array_mut()
             })
             .ok_or("`hooks` has an unknown shape")?
-            .push(item.into());
+            .push(layout.item(entry, command));
         changes.push(Change::Add {
             event: entry.event.into(),
             matcher: entry.matcher.map(String::from),
@@ -332,13 +371,7 @@ pub fn disconnect(
         groups.len() == before || !groups.is_empty()
     });
     let is_empty = hooks.is_empty();
-    // Copilot reports a file of hooks without `hooks` as broken, each time it starts. In its settings, with other keys
-    // than the version, nothing has to stay.
-    let is_file_of_hooks = layout == Layout::Flat
-        && settings
-            .keys()
-            .all(|key| key == "hooks" || key == "version");
-    if !changes.is_empty() && is_empty && !is_file_of_hooks {
+    if !changes.is_empty() && is_empty && !layout.needs_hooks(settings) {
         // Plain `remove` would move the last key here.
         settings.shift_remove("hooks");
     }

@@ -8,7 +8,6 @@ mod config_file;
 mod connect;
 mod daylight;
 mod desktop;
-mod entries;
 mod events;
 mod frames;
 mod hatch;

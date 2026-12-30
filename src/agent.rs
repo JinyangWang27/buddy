@@ -8,6 +8,7 @@ mod claude;
 mod codebuddy;
 mod codex;
 mod copilot;
+pub mod entries;
 mod like_claude;
 mod qwen;
 mod qwenwork;
@@ -17,9 +18,9 @@ use std::path::Path;
 
 use clap::ValueEnum;
 
-use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 use crate::store::KnownPane;
+use entries::{Change, Entry, Layout};
 
 // The comments are what `buddy connect --help` says.
 #[derive(Clone, Copy, ValueEnum)]

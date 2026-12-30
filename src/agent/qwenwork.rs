@@ -1,8 +1,8 @@
 //! QwenWork, the desktop app of Alibaba Cloud for office work. It is not Qwen Code, and has a settings file of its own.
 
+use super::entries::{Entry, Layout};
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry};
-use crate::entries::{Entry, Layout};
 use crate::events::Kind;
 
 pub const ADAPTER: Adapter = Adapter {
