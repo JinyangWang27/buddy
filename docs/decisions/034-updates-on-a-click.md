@@ -22,12 +22,12 @@ Until now, only a terminal updated the pet, and nothing said that there was some
 
 1. **Everything is fetched and checked before anything changes**, in a hidden folder beside the app.
 2. **The new app has to be a later version of this one, as macOS sees it.** Each signed app has a "designated requirement": the same identifier and the same team, also with a new certificate. `codesign` checks the new app against that of the one that runs. So no code names the owner, and there is no second key beside [the certificate](031-signing-the-desktop-pet-for-macos.md). If Apple has notarized the one that runs, the new one has to be notarized too.
-3. **Its version has to be the one that was asked for, and newer.** An old app has a good signature as well.
+3. **Its version has to be the one that was asked for, and newer.** An old app has a good signature as well. It also has to be for this macOS.
 4. **The signed app vouches for `buddy`**, which nobody signs. `sign.sh` writes the sums of the archives of `buddy` into the app before it signs it. So a `buddy` that somebody exchanged on GitHub is refused, also if its `.sha256` file was exchanged with it. The new `buddy` also has to run and to name its version.
 5. **Old and new app change places in one step of the system.** At no moment is there none. If `buddy` cannot be replaced then, the two change back.
-6. **The old app ends, and a small script starts the new one.** If that does not run some seconds later, the old one takes its place again and says so. `buddy` stays the new one then, which an older pet can use.
+6. **The old app ends, and its own program starts the new one**, from the folder where it is now. If the new one does not run, or not for three seconds, the two change places again and the old one comes back and says so. `buddy` stays the new one then, which an older pet can use. A script could do this with less code. But since macOS 13, only a program of the same team may change a notarized app, and a script has none.
 
-If any of it fails, the pet says why and gives the command of npx. But if the new app or `buddy` is not genuine, it gives no other way, and says that this should not happen.
+If any of it fails, the pet says why and gives the command of npx. It does not if the new version is not genuine, needs a later macOS or did not run: npx would bring the same one, and has no way back.
 
 **Not every app can do this.** One that was built on a Mac has a signature that no other app can fulfil. One that was opened where the browser put it runs from a copy that nobody may change. Both give the command.
 
@@ -47,6 +47,6 @@ It puts `npx buddy-pet@latest` into the clipboard, or opens the page of the rele
 ## Consequences
 
 - **What the updater of a release cannot do, no later release can mend for those who have it.** They need `npx buddy-pet@latest` once. So it leaves alone what it does not know: if an app holds no sums, only the app is updated, and the pet says afterwards that `buddy` is older.
-- **These have to stay as they are:** the address of the repository or one that GitHub leads on from there, the names of the archives and `Buddy.app` in them, its identifier, the team, the place and the format of the sums, and that the version in `Info.plist` is that of the tag. The package `buddy-pet-<version>.tgz` in the release tells that its files are there.
-- [`desktop/tests/update.sh`](../../desktop/tests/update.sh) tries the whole way on a Mac with each pull request that touches the pet: a click in the menu, a made-up release on that machine, and certificates made there. It cannot try Apple's certificate and notarization.
+- **These have to stay as they are:** the address of the repository or one that GitHub leads on from there, the names of the archives and `Buddy.app` in them, its identifier, the team, the place and the format of the sums, and that the version in `Info.plist` is that of the tag. A new app also has to start with `--updated` and then run for three seconds. Whoever quits it sooner gets the old one back. The package `buddy-pet-<version>.tgz` in the release tells that its files are there.
+- [`desktop/tests/update.sh`](../../desktop/tests/update.sh) tries the whole way on a Mac with each pull request that touches the pet: a click in the menu, a made-up release on that machine, and certificates made there, with an app that was opened by hand and one that was started at login. It cannot try Apple's certificate and notarization, nor what macOS allows only to notarized apps.
 - `sign.sh` needs the archives of `buddy` of the same run. Without them, or with another sum, no release gets any file.

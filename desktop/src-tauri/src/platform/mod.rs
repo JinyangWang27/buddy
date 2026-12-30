@@ -19,6 +19,7 @@
 //! - `ICON` is the size of the icon of the menu.
 //! - `open_page` opens an address in the browser, and `copy` puts a text into the clipboard.
 //! - `updater` gives the `Updater` that puts a new app into the place of this one, or `None` if it cannot be replaced.
+//!   `finish_update` does the last part of that, in a process of its own, and says whether this is one.
 //!
 //! Four files hold what several systems have in common: `plain`, where the pet always is an ordinary window, `keys`,
 //! where an app can take a key from all others, `points`, where each screen has points of its own, and `stays`, where the

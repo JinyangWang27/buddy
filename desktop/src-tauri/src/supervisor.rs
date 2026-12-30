@@ -99,6 +99,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         inner.env = env.clone();
         inner.buddy = found.as_ref().ok().cloned();
     }
+    update::greet(app);
     let buddy = match found {
         Ok(buddy) => buddy,
         Err(missing) => {
@@ -107,12 +108,10 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             let fault = Fault::Unstartable(missing.to_string());
             fail(app, shared, generation, fault);
             go_to_awaited(app);
-            update::greet(app);
             return false;
         }
     };
     go_to_awaited(app);
-    update::greet(app);
 
     // The menu names the Buddy and the data directory that the CLI reads with this environment.
     let number = next_question(shared);

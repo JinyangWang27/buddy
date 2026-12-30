@@ -8,7 +8,7 @@ use buddy_desktop_core::process;
 use tauri::{App, WebviewWindow};
 
 pub use notice::{ask_to_notify, notify};
-pub use updater::{Updater, updater};
+pub use updater::{Updater, finish_update, updater};
 
 /// 22 points on a Retina screen, the most that the library for the icon allows, with a point around the pet. The pixels
 /// of a species become points, so that they stay sharp on every screen.

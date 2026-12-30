@@ -5,11 +5,14 @@ use std::path::{Path, PathBuf};
 
 use buddy_desktop_core::update::release::Releases;
 use buddy_desktop_core::update::replace::{Wanted, prepare};
+use buddy_desktop_core::update::restart::Restart;
 use buddy_desktop_core::update::signature::Signature;
 use buddy_desktop_core::update::{Failure, Version};
 
 pub struct Updater {
     app: PathBuf,
+    /// The way to its program, from there on.
+    program: PathBuf,
     signature: Signature,
 }
 
@@ -25,6 +28,7 @@ pub fn updater() -> Option<Updater> {
     }
     Some(Updater {
         signature: Signature::of(app)?,
+        program: program.strip_prefix(app).ok()?.into(),
         app: app.into(),
     })
 }
@@ -46,7 +50,14 @@ impl Updater {
             target: &target,
         };
         let check = |new: &Path, version| self.signature.check(new, version);
-        prepare(releases, &wanted, check)?.put()?.restart()?;
-        Ok(())
+        prepare(releases, &wanted, check)?
+            .put()?
+            .restart(&self.program)
     }
+}
+
+/// Does the last part of an update, if this program was started for that and not as the pet.
+pub fn finish_update() -> bool {
+    let restart = Restart::of(env::args_os().skip(1));
+    restart.inspect(Restart::finish).is_some()
 }

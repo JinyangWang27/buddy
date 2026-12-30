@@ -229,8 +229,8 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 `Check for updates…` in the menu asks GitHub which release is the newest. **It does so only on that click**, and tells GitHub nothing about you or your sessions.
 
-- **On a Mac, `Update` does it all.** The pet fetches the new version, checks that it is signed by the same developer and notarized by Apple, takes its place and comes back after a moment. If `buddy` is in `~/.local/bin`, where npx puts it, it is updated too. If anything goes wrong, the pet says so, and the version you had stays.
-- **On Linux and Windows**, `Copy the command` puts `npx buddy-pet@latest` into the clipboard. Paste it into a terminal. That also works for an app that you built yourself, and for one that you opened right from your downloads, which macOS does not let change itself.
+- **On a Mac, `Update` does it all.** The pet fetches the new version, checks that it is signed by the same developer and notarized by Apple, takes its place and comes back after a moment. If `buddy` is in `~/.local/bin`, where npx puts it, it is updated too. If anything goes wrong, the pet says so, and the app you had stays or comes back.
+- **On Linux and Windows**, `Copy the command` puts `npx buddy-pet@latest` into the clipboard. Paste it into a terminal. For some minutes after a release, that can still bring the version before. It also works for an app that you built yourself, and for one that you opened right from your downloads, which macOS does not let change itself. npx puts the pet into `~/Applications`, so delete another copy elsewhere.
 - **A `buddy` from Homebrew or cargo** stays theirs. If it is older, the pet gives you the command that updates it.
 - **Right after a release**, its files can be missing for up to an hour. The pet then says so.
 - This needs `curl`, which macOS and Windows have.

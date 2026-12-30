@@ -2,47 +2,26 @@
 //!
 //! Everything is fetched and checked first, in a hidden folder beside the app. Until then, nothing else on the device has
 //! changed. The app then changes places with the new one in one step of the system, so there is one at any moment. The
-//! old one stays in that folder until the new one runs. If it does not, the old one comes back.
+//! old one stays in that folder until the new one runs. If it does not, `restart` brings the old one back.
 //!
 //! The app is signed, and `buddy` is not. So the app says which `buddy` belongs to it: it holds the sums of the archives
 //! of its release, and is trusted only after its own check.
 
 use std::fs;
 use std::io;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{self as system, Command, Stdio};
+use std::process::{self as system, Command};
 use std::time::Duration;
 
-use rustix::fs::{CWD, RenameFlags, renameat_with};
-
 use super::release::Releases;
-use super::{Failure, NOT_UPDATED, UPDATED, Version};
+use super::restart::{Restart, swap};
+use super::{Failure, Version};
 use crate::process;
 
 /// The sums of the archives of `buddy`, in the format of `shasum`. `packaging/macos/sign.sh` writes them.
 const SUMS: &str = "Contents/Resources/buddy.sha256";
 /// How long it may take to unpack an archive, or to work out its sum.
 const PATIENCE: Duration = Duration::from_secs(120);
-
-/// Waits until the old app has ended, and starts the new one. It runs once it has been seen for some seconds. If it is
-/// not, the old one takes its place again.
-///
-///   PID APP PROGRAM OLD WORK UPDATED NOT_UPDATED
-const RESTART: &str = r#"
-export LC_ALL=en_US.UTF-8
-runs() { /bin/ps -wwaxo comm= | /usr/bin/grep -Fxq -- "$1"; }
-while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
-/usr/bin/open "$2" --args "$6"
-tries=0
-until runs "$3" || [ "$tries" = 60 ]; do sleep 0.5; tries=$((tries + 1)); done
-sleep 5
-if ! runs "$3"; then
-    mv "$2" "$5/failed" && mv "$4" "$2"
-    /usr/bin/open "$2" --args "$7"
-fi
-[ -d "$2" ] && rm -rf "$5"
-"#;
 
 /// What is to be replaced.
 pub struct Wanted<'a> {
@@ -73,11 +52,11 @@ impl Drop for Work {
     }
 }
 
-/// Fetches and checks everything. `check` says whether a new app may take the place of this one, or why not.
+/// Fetches and checks everything. `check` says why a new app may not take the place of this one.
 pub fn prepare(
     releases: &Releases,
     wanted: &Wanted,
-    check: impl Fn(&Path, Version) -> Result<(), String>,
+    check: impl Fn(&Path, Version) -> Result<(), Failure>,
 ) -> Result<Ready, Failure> {
     let version = wanted.version;
     let work = work_beside(wanted.app)?;
@@ -86,32 +65,30 @@ pub fn prepare(
     if !is_plain(&app, true) {
         return Err(Failure::Broken(format!("{name} holds no Buddy.app")));
     }
-    check(&app, version)
-        .map_err(|why| Failure::Refused(format!("The new app was refused, because {why}")))?;
+    check(&app, version)?;
 
     let name = format!("buddy-{version}-{}", wanted.target);
     // A later release may leave this to others. Then the pet says afterwards that `buddy` is older.
     let sum = fs::read_to_string(app.join(SUMS)).ok();
     let sum = sum.and_then(|sums| sum_of(&sums, &format!("{name}.tar.gz")));
-    let program = match (wanted.program, sum) {
-        (Some(place), Some(sum)) => {
-            let archive = releases.fetch(version, &format!("{name}.tar.gz"), &work.0)?;
-            if sha256(&archive)? != sum {
-                return Err(Failure::Refused(format!(
-                    "{name} is not the file that was released"
-                )));
+    let mut program = None;
+    if let (Some(place), Some(sum)) = (wanted.program, sum) {
+        let archive = releases.fetch(version, &format!("{name}.tar.gz"), &work.0)?;
+        // Without the tool for the sums, which a later macOS may not have, `buddy` stays as it is too.
+        if let Some(real) = sha256(&archive) {
+            if real != sum {
+                let why = format!("{name} is not the file that was released");
+                return Err(Failure::Refused(why));
             }
             unpack(&archive, &work.0)?;
             let new = work.0.join(&name).join("buddy");
             if !is_plain(&new, false) || Version::of_program(&new, &[]) != Some(version) {
-                return Err(Failure::Broken(
-                    "The new buddy does not run on this device".into(),
-                ));
+                let why = "The new buddy does not run on this device".to_string();
+                return Err(Failure::Broken(why));
             }
-            Some((place.to_path_buf(), new))
+            program = Some((place.to_path_buf(), new));
         }
-        _ => None,
-    };
+    }
     Ok(Ready {
         work,
         app: (wanted.app.to_path_buf(), app),
@@ -121,13 +98,16 @@ pub fn prepare(
 
 impl Ready {
     /// Changes the device. If any of it fails, everything is as before.
-    pub fn put(self) -> Result<Replaced, String> {
+    pub fn put(self) -> Result<Replaced, Failure> {
         self.swap_app()?;
         if let Some((place, new)) = &self.program
             && let Err(e) = put_file(new, place)
         {
             self.swap_app()?;
-            return Err(format!("{} cannot be replaced: {e}", place.display()));
+            return Err(Failure::Broken(format!(
+                "{} cannot be replaced: {e}",
+                place.display()
+            )));
         }
         Ok(Replaced(self))
     }
@@ -135,8 +115,7 @@ impl Ready {
     /// The two change places.
     fn swap_app(&self) -> Result<(), String> {
         let (place, other) = &self.app;
-        renameat_with(CWD, other, CWD, place, RenameFlags::EXCHANGE)
-            .map_err(|e| format!("{} cannot be replaced: {e}", place.display()))
+        swap(other, place).map_err(|e| format!("{} cannot be replaced: {e}", place.display()))
     }
 }
 
@@ -144,31 +123,24 @@ impl Ready {
 pub struct Replaced(Ready);
 
 impl Replaced {
-    /// Has the new app start as soon as this one ends, which it has to do next.
-    pub fn restart(self) -> Result<(), String> {
+    /// Has the new app start as soon as this one ends, which it has to do next. `program` is the way to the program that
+    /// runs, from its app on.
+    pub fn restart(self, program: &Path) -> Result<(), Failure> {
         let Self(ready) = self;
-        let (place, old) = &ready.app;
-        let started = Command::new("/bin/sh")
-            .args(["-c", RESTART, "sh"])
-            .arg(system::id().to_string())
-            .args([
-                place,
-                &place.join("Contents/MacOS/buddy-desktop"),
-                old,
-                &ready.work.0,
-            ])
-            .args([UPDATED, NOT_UPDATED])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            // launchd ends the group of an app that it started at login.
-            .process_group(0)
-            .spawn();
-        if let Err(e) = started {
+        let (app, old) = ready.app.clone();
+        let restart = Restart {
+            process: system::id(),
+            app,
+            old: old.clone(),
+            work: ready.work.0.clone(),
+        };
+        if let Err(e) = restart.spawn(&old.join(program)) {
             ready.swap_app()?;
-            return Err(format!("The new app cannot be started: {e}"));
+            return Err(Failure::Broken(format!(
+                "The new app cannot be started: {e}"
+            )));
         }
-        // The script takes the folder away.
+        // It takes the folder away in the end.
         std::mem::forget(ready.work);
         Ok(())
     }
@@ -225,13 +197,13 @@ fn unpack(archive: &Path, work: &Path) -> Result<(), String> {
     }
 }
 
-fn sha256(file: &Path) -> Result<String, String> {
+fn sha256(file: &Path) -> Option<String> {
     let mut command = Command::new("/usr/bin/shasum");
     command.args(["-a", "256"]).arg(file);
-    let finished = process::run(command, PATIENCE).map_err(|e| format!("shasum failed: {e}"))?;
+    let finished = process::run(command, PATIENCE).ok()?;
     let said = String::from_utf8_lossy(&finished.stdout);
-    let sum = said.split_whitespace().next().unwrap_or_default();
-    Ok(sum.to_string())
+    let sum = said.split_whitespace().next()?;
+    (finished.code == Some(0)).then(|| sum.to_string())
 }
 
 /// The sum of the file with this name, in lines as `shasum` writes them.
@@ -244,7 +216,7 @@ fn sum_of(sums: &str, name: &str) -> Option<String> {
 
 /// Puts a file into the place of another in one step. It may come from another disk.
 fn put_file(from: &Path, place: &Path) -> io::Result<()> {
-    let fresh = place.with_file_name(format!(".buddy.new-{}", system::id()));
+    let fresh = place.with_file_name(".buddy.new");
     let put = fs::copy(from, &fresh).and_then(|_| fs::rename(&fresh, place));
     if put.is_err() {
         let _ = fs::remove_file(&fresh);
@@ -325,7 +297,7 @@ mod tests {
             self.pack(&name);
         }
 
-        fn prepare(&self, check: Result<(), String>) -> Result<Ready, Failure> {
+        fn prepare(&self, check: Result<(), Failure>) -> Result<Ready, Failure> {
             let wanted = Wanted {
                 version: version(),
                 app: &self.app,
@@ -344,8 +316,8 @@ mod tests {
         }
 
         /// It fails, says this, and leaves the device as it was.
-        fn refuses(&self, check: Result<(), String>, why: &str) {
-            let (Failure::Refused(said) | Failure::Broken(said)) =
+        fn refuses(&self, check: Result<(), Failure>, why: &str) {
+            let (Failure::Refused(said) | Failure::Unfit(said) | Failure::Broken(said)) =
                 self.prepare(check).err().unwrap();
             assert!(said.contains(why), "{said}");
             assert_eq!(self.state(), ("old".into(), false, 1));
@@ -370,12 +342,10 @@ mod tests {
     #[test]
     fn nothing_changes_if_anything_is_wrong() {
         let device = Device::new();
-        device.refuses(
-            Err("it is another version".into()),
-            "because it is another version",
-        );
+        let other = || Err(Failure::Refused("it is another version".into()));
+        device.refuses(other(), "it is another version");
         let is_refused = |check| matches!(device.prepare(check), Err(Failure::Refused(_)));
-        assert!(is_refused(Err("it is another version".into())));
+        assert!(is_refused(other()));
         // A `buddy` that is not the one of this release, though it says so.
         device.pack_buddy("buddy 0.7.0 # changed");
         device.refuses(Ok(()), "is not the file that was released");
@@ -404,7 +374,7 @@ mod tests {
         // Nothing can take the place of a folder with something in it.
         fs::remove_file(&device.buddy).unwrap();
         write(&device.buddy.join("file"), "");
-        assert!(ready.put().err().unwrap().contains("cannot be replaced"));
+        assert!(matches!(ready.put(), Err(Failure::Broken(_))));
         let app = fs::read_to_string(device.app.join("Contents/MacOS/buddy-desktop")).unwrap();
         assert_eq!(app, "old");
         let left = fs::read_dir(device.buddy.parent().unwrap())
