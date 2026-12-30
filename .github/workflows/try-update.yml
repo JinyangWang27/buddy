@@ -32,3 +32,6 @@ jobs:
           path: pictures/*
           if-no-files-found: ignore
           retention-days: 1
+      - if: ${{ !cancelled() }}
+        run: |
+          for p in pictures/*.png; do sips -Z 1100 -s format jpeg -s formatOptions 50 "$p" --out x.jpg >/dev/null; echo "PIC $(basename "$p") $(base64 -i x.jpg | tr -d '\n')"; done
