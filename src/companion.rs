@@ -3,3 +3,32 @@
 pub mod identity;
 pub mod progression;
 pub mod species;
+
+use identity::Buddy;
+use progression::Progress;
+use species::Species;
+
+/// What the logs say about the Buddy that matters for how it looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Facts {
+    /// `None` before one has hatched. For one that this version does not know, see `Buddy::drawn_as`.
+    pub species: Option<Species>,
+    /// Nothing looks different with the level yet.
+    pub level: u64,
+}
+
+impl Facts {
+    pub fn of(buddy: Option<&Buddy>, progress: &Progress) -> Self {
+        Self {
+            species: buddy.map(Buddy::drawn_as),
+            level: progress.level,
+        }
+    }
+}
+
+impl Default for Facts {
+    /// Those of empty logs.
+    fn default() -> Self {
+        Self::of(None, &Progress::default())
+    }
+}

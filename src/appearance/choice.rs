@@ -5,6 +5,7 @@ use std::io;
 use serde::{Deserialize, Serialize};
 
 use crate::base::text::clean;
+use crate::companion::Facts;
 use crate::companion::species::Species;
 use crate::store::Store;
 
@@ -64,13 +65,23 @@ impl DeviceLook {
     }
 }
 
-/// What to draw: the user's own pet, else a species.
+/// What is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Drawn<'a> {
+    /// The user's own pet with this ID.
+    Own(&'a str),
+    Species(Species),
+}
+
+/// What was chosen to be drawn. `drawn` says what follows from it.
 #[derive(Default)]
 pub struct Choice {
-    /// The user's own pet with its ID, or `None` for a species.
-    pub own: Option<(String, Pet)>,
+    /// The ID of the user's own pet, or `None` for a species. It stays when a view has taken `pet`.
+    own: Option<String>,
+    /// The pet with that ID, for a view to take.
+    pub pet: Option<Pet>,
     /// The species somebody asked for. Without one it is that of the hatched Buddy.
-    pub species: Option<Species>,
+    species: Option<Species>,
     /// One line that says why no pet of the user's own is drawn, although there is or was asked for one.
     pub why: Option<String>,
     /// Whether `why` is about something the user asked for, and not only about what lies in the data directory.
@@ -78,16 +89,34 @@ pub struct Choice {
 }
 
 impl Choice {
-    /// The species to draw where `own` is `None`.
-    pub fn species(&self, hatched: Option<Species>) -> Species {
-        self.species.or(hatched).unwrap_or_default()
+    /// The user's own pet, else the species somebody asked for, else that of the Buddy in the logs.
+    pub fn drawn(&self, facts: &Facts) -> Drawn<'_> {
+        match &self.own {
+            Some(id) => Drawn::Own(id),
+            None => Drawn::Species(self.species.or(facts.species).unwrap_or_default()),
+        }
+    }
+
+    /// How it is drawn, in words, if that is anything else than this species, which is one from the logs. `stand_in`
+    /// is drawn where the user's own pet cannot be.
+    pub fn instead_of(&self, species: &str, stand_in: Option<Species>) -> Option<String> {
+        match &self.own {
+            Some(id) => Some(own_text(id, stand_in)),
+            None => self.other_species(species).map(look_text),
+        }
+    }
+
+    /// The species that `buddy look` chose, if it is another one than this.
+    fn other_species(&self, species: &str) -> Option<Species> {
+        self.species.filter(|chosen| chosen.key() != species)
     }
 
     /// The pet with this ID. If it cannot be read, a species stands in for it, and never another pet.
     fn of_pet(store: Option<&Store>, id: &str) -> Self {
         match load(store, id) {
             Ok(pet) => Self {
-                own: Some((id.into(), pet)),
+                own: Some(id.into()),
+                pet: Some(pet),
                 ..Self::default()
             },
             Err(why) => Self::missed(why),
@@ -150,7 +179,8 @@ fn only_pet(store: Option<&Store>) -> Choice {
             }
             Ok(pet) => {
                 choice = Choice {
-                    own: Some((id, pet)),
+                    own: Some(id),
+                    pet: Some(pet),
                     ..Choice::default()
                 }
             }
@@ -218,23 +248,18 @@ pub(super) fn load(store: Option<&Store>, id: &str) -> Result<Pet, String> {
 /// seem to say what that is.
 pub fn title(name: &str, species: &str, choice: &Choice) -> String {
     let name = clean(name);
-    if choice.own.is_some() || other_species(choice, species).is_some() {
+    if choice.instead_of(species, None).is_some() {
         return name;
     }
     format!("{name} the {species}")
 }
 
-/// The species that `buddy look` chose, if it is another one than this.
-pub fn other_species(choice: &Choice, species: &str) -> Option<Species> {
-    choice.species.filter(|chosen| chosen.key() != species)
-}
-
-pub fn look_text(species: Species) -> String {
+fn look_text(species: Species) -> String {
     format!("as the {}, which `buddy look` chose", species.key())
 }
 
 /// `species` stands in for the pet, for example on a device that does not have it.
-pub fn own_text(id: &str, species: Option<Species>) -> String {
+fn own_text(id: &str, species: Option<Species>) -> String {
     let instead = species.map(|species| {
         let species = species.key();
         format!(", and as the {species} where that cannot be drawn")
@@ -268,6 +293,31 @@ mod tests {
             }
             assert_eq!(DeviceLook::parse(&store, Ok(Some(text))), Ok(Some(look)));
         }
+    }
+
+    #[test]
+    fn what_is_drawn_stays_the_same_when_a_view_has_taken_the_pet() {
+        let facts = Facts {
+            species: Some(Species::Ember),
+            level: 1,
+        };
+        let mut own = Choice {
+            own: Some("mine".into()),
+            pet: Some(Pet::still(1, 1, vec![0; 4])),
+            ..Choice::default()
+        };
+        for _ in 0..2 {
+            assert_eq!(own.drawn(&facts), Drawn::Own("mine"));
+            own.pet = None;
+        }
+        let mut choice = Choice::default();
+        assert_eq!(choice.drawn(&facts), Drawn::Species(Species::Ember));
+        assert_eq!(
+            choice.drawn(&Facts::default()),
+            Drawn::Species(Species::Sprout)
+        );
+        choice.species = Some(Species::Pebble);
+        assert_eq!(choice.drawn(&facts), Drawn::Species(Species::Pebble));
     }
 
     #[test]

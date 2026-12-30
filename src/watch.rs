@@ -20,7 +20,7 @@ use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 
 use crate::appearance::art;
-use crate::appearance::choice::{Choice, Wish, choose};
+use crate::appearance::choice::{Choice, Drawn, Wish, choose};
 use crate::appearance::mood::Mood;
 use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
@@ -28,6 +28,7 @@ use crate::base::stdio::{hung_up, print};
 use crate::base::time;
 use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene, Spot};
 use crate::clock::TimeOfDay;
+use crate::companion::Facts;
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::progression::{Progress, Rises};
 use crate::companion::species::Species;
@@ -100,8 +101,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             let area = terminal.get_frame().area();
             watch.moor(beach::boat_room(area));
             let scene = watch.scene(t);
-            let art = art::of(watch.choice.species(watch.hatched));
-            let has_own = watch.own.is_some();
+            let figure = watch.choice.drawn(&watch.facts);
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
                 Some(gallery) => gallery.prepare(terminal.backend_mut(), area, is_new)?,
@@ -112,16 +112,20 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
                 // It may have changed again since `prepare`. The next frame then starts over.
                 let is_image = is_image && frame.area() == area;
                 let area = frame.area();
-                let (mut body, mut id) = (Body::Species(art), 0);
-                if let Some(own) = &mut watch.own {
-                    let room = beach::room(area);
-                    let (picture_id, picture) = own.picture(scene.mood, start.elapsed(), room);
-                    id = picture_id;
-                    body = match is_image {
-                        true => Body::Image(picture),
-                        false => Body::Own(picture),
-                    };
-                }
+                let (body, id) = match (figure, &mut watch.own) {
+                    (Drawn::Species(species), _) => (Body::Species(art::of(species)), 0),
+                    (Drawn::Own(_), Some(own)) => {
+                        let room = beach::room(area);
+                        let (id, picture) = own.picture(scene.mood, start.elapsed(), room);
+                        let body = match is_image {
+                            true => Body::Image(picture),
+                            false => Body::Own(picture),
+                        };
+                        (body, id)
+                    }
+                    // Never: `look_at_pet` takes over the choice and its pet together.
+                    (Drawn::Own(_), None) => return,
+                };
                 spot = beach::render(area, frame.buffer_mut(), t, body, &scene).map(|s| (id, s));
             })?;
             let area = drawn.area;
@@ -129,10 +133,10 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
                 let shown = watch.own.as_ref().zip(spot);
                 gallery.show(terminal.backend_mut(), area, shown, &helpers)?;
             }
-            let pause = match (beach::is_quiet(area), has_own) {
+            let pause = match (beach::is_quiet(area), figure) {
                 (false, _) => PAUSES[0],
-                (true, false) => PAUSES[1],
-                (true, true) => PAUSES[2],
+                (true, Drawn::Species(_)) => PAUSES[1],
+                (true, Drawn::Own(_)) => PAUSES[2],
             };
             let images = gallery.as_mut().map(|gallery| &mut gallery.images);
             if let Some(key) = next_key(Duration::from_millis(pause), images)? {
@@ -437,13 +441,13 @@ struct Watch {
     last_read: Option<Instant>,
     receiving: Receiving,
     wish: Wish,
-    /// What to draw. The pet in it has moved to `own`.
+    /// What to draw. The pictures of the pet in it have moved to `own`.
     choice: Choice,
     own: Option<Sprite>,
     /// `own` is another one than in the frame before.
     is_own_new: bool,
-    /// The species of the Buddy in the logs. It can arrive or change with a sync.
-    hatched: Option<Species>,
+    /// What the logs say about the Buddy. It can arrive or change with a sync.
+    facts: Facts,
     state: State,
     progress: Progress,
     rises: Rises,
@@ -480,7 +484,7 @@ impl Watch {
             choice: Choice::default(),
             own: None,
             is_own_new: false,
-            hatched: None,
+            facts: Facts::default(),
             state: State::default(),
             progress: Progress::default(),
             rises: Rises::default(),
@@ -499,7 +503,7 @@ impl Watch {
     /// Takes over what `buddy look` says, if that changed.
     fn look_at_pet(&mut self) {
         if let Some(mut choice) = self.wish.look(self.store.as_ref()) {
-            self.own = choice.own.take().map(|(_, pet)| Sprite::new(pet));
+            self.own = choice.pet.take().map(Sprite::new);
             self.is_own_new = true;
             self.choice = choice;
         }
@@ -519,9 +523,9 @@ impl Watch {
         if let Some(reader) = &mut self.reader {
             let is_new = reader.poll();
             if is_new {
-                self.hatched = Buddy::find(reader.logs()).map(|buddy| buddy.drawn_as());
                 self.state = State::fold(reader.logs());
                 self.progress = Progress::fold(reader.logs());
+                self.facts = Facts::of(Buddy::find(reader.logs()).as_ref(), &self.progress);
             }
             // The tide takes the castle at midnight, without any news.
             if is_new || self.counted != self.clock.days {

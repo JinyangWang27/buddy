@@ -87,7 +87,7 @@ flowchart LR
 | infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
 | application | `skills::recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
 | application | `skills::run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
-| application | `appearance::choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open. Also the words in which commands say what is drawn. |
+| application | `appearance::choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open. `Choice::drawn` is the one place that says whether that is a pet of your own or which species. Also the words in which commands say what is drawn. |
 | application | `appearance::look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
 | application | `appearance::pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |
@@ -115,7 +115,7 @@ The modules below `skills` are the [skill that comes with Buddy and the recipes]
 
 The modules below `terminal` use only `base` and each other. `pane`, `command` and `processes` use none of the terminals, and only `own`, `jump` and `raise` choose between them. `src/terminal.rs` lists what the rest of the crate may name.
 
-The modules below `companion` say who the Buddy is and how far it has come. They use only `base` and `events`, and nothing that draws.
+The modules below `companion` say who the Buddy is and how far it has come. They use only `base` and `events`, and nothing that draws. What they tell about the Buddy for its look is the type `Facts`: its species and its level. Nothing looks different with the level yet.
 
 The modules below `appearance` say what is drawn on this device. Beside `base`, `events` and `companion`, they use the data directory, and no view.
 

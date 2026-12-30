@@ -6,12 +6,11 @@ use std::ops::Not;
 use clap::ValueEnum;
 use serde::Serialize;
 
-use crate::appearance::choice::{
-    Choice, DeviceLook, choose, look_text, other_species, own_text, title,
-};
+use crate::appearance::choice::{Choice, DeviceLook, Drawn, choose, title};
 use crate::appearance::sheet::is_id;
 use crate::base::stdio::say;
 use crate::base::time;
+use crate::companion::Facts;
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::companion::species::Species;
@@ -137,17 +136,16 @@ pub fn status(json: bool) -> io::Result<bool> {
         say(&(text + &witness::text(&rewritten, now)))?;
         return Ok(gaps.is_empty());
     }
+    let (drawn, own_id) = match choice.drawn(&Facts::of(buddy.as_ref(), &progress)) {
+        Drawn::Own(id) => (DeviceLook::Pet { id: id.into() }, Some(id)),
+        Drawn::Species(species) => (DeviceLook::Species { species }, None),
+    };
     let own_pet = OwnPet {
-        drawn: choice.own.as_ref().map(|(id, _)| id.as_str()),
+        drawn: own_id,
         why_not: choice.why.as_deref(),
     };
     let looks = Looks {
-        drawn: match &choice.own {
-            Some((id, _)) => DeviceLook::Pet { id: id.clone() },
-            None => DeviceLook::Species {
-                species: choice.species(buddy.as_ref().map(Buddy::drawn_as)),
-            },
-        },
+        drawn,
         species: Species::value_variants()
             .iter()
             .map(|species| species.key())
@@ -192,21 +190,17 @@ fn describe(
     now: u64,
 ) -> String {
     let level = format!("Level {}, {} XP", progress.level, progress.xp);
-    let other = other_species(choice, buddy.map_or("", |buddy| buddy.species));
-    let drawn = match (&choice.own, &choice.why) {
-        (Some((id, _)), _) => {
-            let species = buddy.map(Buddy::drawn_as);
-            format!("\nDrawn {}", own_text(id, species))
-        }
+    let species = buddy.map_or("", |buddy| buddy.species);
+    let instead = choice.instead_of(species, buddy.map(Buddy::drawn_as));
+    let drawn = match (&instead, &choice.why) {
+        (Some(instead), _) => format!("\nDrawn {instead}"),
         (None, Some(why)) => format!("\nDrawn as a species: {why}"),
-        (None, None) => {
-            other.map_or_else(String::new, |other| format!("\nDrawn {}", look_text(other)))
-        }
+        (None, None) => String::new(),
     };
     let unknown = buddy.filter(|buddy| Species::from_key(buddy.species).is_none());
     let unknown = unknown.map(|buddy| {
         // With another look, the line above says what is drawn.
-        let instead = match choice.own.is_some() || other.is_some() {
+        let instead = match instead.is_some() {
             true => String::new(),
             false => format!(" and draws a {} instead", buddy.drawn_as().key()),
         };

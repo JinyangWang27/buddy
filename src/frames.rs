@@ -17,7 +17,7 @@ use signal_hook::flag;
 
 use crate::agent::Agent;
 use crate::appearance::art;
-use crate::appearance::choice::{Choice, Wish};
+use crate::appearance::choice::{Choice, Drawn, Wish};
 use crate::appearance::mood::Mood;
 use crate::appearance::pet::{Pet, Play};
 use crate::base::background::{self, STOPPING};
@@ -25,6 +25,7 @@ use crate::base::names::is_id;
 use crate::base::stdio::hung_up;
 use crate::base::time;
 use crate::beach;
+use crate::companion::Facts;
 use crate::companion::identity::Buddy;
 use crate::companion::progression::{Progress, Rises};
 use crate::companion::species::Species;
@@ -166,16 +167,18 @@ impl Figure {
         still: None,
     };
 
-    /// The pet at rest, unless the reader has it. `species` is the one to draw without a pet of the user's own.
-    fn still(&mut self, species: Species) -> Option<Message> {
-        let (size, pixels) = match self {
-            Self::Species { still, .. } => {
+    /// The pet at rest, unless the reader has it.
+    fn still(&mut self, drawn: Drawn) -> Option<Message> {
+        let (size, pixels) = match (self, drawn) {
+            (Self::Species { still, .. }, Drawn::Species(species)) => {
                 if still.replace(species) == Some(species) {
                     return None;
                 }
                 (beach::PORTRAIT, rgba(&beach::still(art::of(species))))
             }
-            Self::Pet(player) => {
+            // Never: the figure and the choice change together.
+            (Self::Species { .. }, Drawn::Own(_)) => return None,
+            (Self::Pet(player), _) => {
                 let size = (player.pet.width, player.pet.height);
                 (size, player.still.take()?)
             }
@@ -256,7 +259,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let store = Store::from_env();
     let mut wish = Wish::new(pet, species);
     let (mut choice, mut figure) = (Choice::default(), Figure::NEW);
-    let (mut notice, mut hatched) = (String::new(), None);
+    let (mut notice, mut facts) = (String::new(), Facts::default());
     let start = Instant::now();
     let mut reader = store.as_ref().map(Store::reader);
     let mut receiving = Receiving::default();
@@ -278,7 +281,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
                 notice.clone_from(&text);
                 send(&Message::Notice { text })?;
             }
-            if let Some((_, pet)) = choice.own.take() {
+            if let Some(pet) = choice.pet.take() {
                 figure = Figure::Pet(Box::new(Player::new(pet)));
             } else if let Figure::Pet(_) = figure {
                 figure = Figure::NEW;
@@ -297,7 +300,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             progress = Progress::fold(reader.logs());
             let buddy = Buddy::find(reader.logs());
             name = buddy.as_ref().map(Buddy::shown_name);
-            hatched = buddy.map(|buddy| buddy.drawn_as());
+            facts = Facts::of(buddy.as_ref(), &progress);
             // Without an ID, this device has not written any event yet. The first hook creates it.
             if let Some(session) = from
                 && let Some(device) = store.as_ref().and_then(Store::known_device)
@@ -309,17 +312,20 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             mood = Mood::of(&state, now);
         }
         let elapsed = start.elapsed();
-        match &mut figure {
-            Figure::Species { pixels: last, .. } => {
+        let drawn = choice.drawn(&facts);
+        match (&mut figure, drawn) {
+            (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
-                let art = art::of(choice.species(hatched));
+                let art = art::of(species);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
                     send(&frame(&pixels))?;
                     *last = Some(pixels);
                 }
             }
-            Figure::Pet(player) => {
+            // Never, as in `Figure::still`.
+            (Figure::Species { .. }, Drawn::Own(_)) => {}
+            (Figure::Pet(player), _) => {
                 player.messages(mood, elapsed).iter().try_for_each(send)?;
             }
         }
@@ -343,7 +349,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         // Before the state too, so that an icon does not show another pet at first.
-        let still = figure.still(choice.species(hatched));
+        let still = figure.still(drawn);
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.
