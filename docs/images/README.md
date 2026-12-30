@@ -1,6 +1,6 @@
 # The pictures
 
-**These are pictures of made-up work, not recordings of a real session.** Two of them are [captures of Claude Code](#captured-in-claude-code), also with made-up events. All others are generated: `make.py` runs the real program against an event log that it invents, and writes down what the program draws. Nothing is drawn by hand but the letters.
+**These are pictures of made-up work, not recordings of a real session.** Two of them are [captures of Claude Code](#captured-in-claude-code), also with made-up events. [One](../make-a-pet.md) was drawn by an agent. All others are generated: `make.py` runs the real program against an event log that it invents, and writes down what the program draws. Nothing is drawn by hand but the letters.
 
 ```sh
 cargo build --release
@@ -17,6 +17,7 @@ It takes about half a minute and needs only Python and the program. It runs on m
 | `dragon-poses.png` | The dragon as it stands, looks, waves and naps |
 | `species.png` | The dragon, and the five species of the elements |
 | `band-picture.png` | The picture that the mod for Claude Code gets for the band above the prompt: 20 by 16 pixels, which fill 20 columns and 8 rows. It is only the pet. What Claude Code draws around it is not shown. |
+| `pet-by-an-agent.png` | Four frames of the sheet that an agent drew from [the prompt for a pet](../make-a-pet.md), one of each row that Buddy uses. `make.py` does not make it. |
 | `beach.png` | An older picture with the sprout. `make.py` does not make it. No page here uses it, but it must stay: the page of version 0.1.0 on crates.io shows it from here. |
 | `claude-code-band.gif`, `claude-code-band.png` | The band above the prompt [in a real Claude Code](#captured-in-claude-code). `make.py` cannot make them. |
 

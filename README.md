@@ -252,7 +252,7 @@ After that, it syncs by itself. The repository then holds what each session did 
 
 ### Your own pet
 
-Buddy can show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. From ChatGPT, download the sprite sheet on its Pets screen. Then one command checks it, copies it into Buddy's data directory and shows it in every view on this device:
+Buddy can show a pet that you already have, in the sprite sheet layout of ChatGPT and Codex pets. From ChatGPT, download the sprite sheet on its Pets screen. If you have none, **[your coding agent can draw one](docs/make-a-pet.md)** from a prompt that you copy. Then one command checks it, copies it into Buddy's data directory and shows it in every view on this device:
 
 ```sh
 buddy pet add ~/Downloads/spritesheet.png
@@ -290,6 +290,7 @@ Your Buddy earns [XP](docs/progression.md) when your agents finish work and when
 - [Recovery](docs/recovery.md): when something is wrong, updates and removal
 - [The pet on the desktop](desktop/README.md): install, menu, settings
 - [Buddy with your coding agents](docs/agent-integration.md): connect, jump, the pet inside Claude Code, your own pet
+- [Have an agent make your pet](docs/make-a-pet.md): a prompt to copy
 - [Sync](docs/sync.md), [progression](docs/progression.md) and [skills](docs/skills.md)
 - [Tried live](docs/tried-live.md) and the [changelog](CHANGELOG.md)
 - For contributors: [contributing](CONTRIBUTING.md), [agent instructions](AGENTS.md), [architecture](docs/architecture.md), [domain model](docs/domain-model.md), [integration reference](docs/integration-reference.md), [roadmap](docs/roadmap.md)

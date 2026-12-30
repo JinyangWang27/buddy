@@ -514,7 +514,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 
 #### Add a pet
 
-`buddy pet add FILE` copies a pet into `pets/<id>/` and then does the same as `buddy look --pet ID`. `FILE` is a sprite sheet, or a folder with a `pet.json` that names one, such as a pet from Codex. It stays as it is.
+`buddy pet add FILE` copies a pet into `pets/<id>/` and then does the same as `buddy look --pet ID`. `FILE` is a sprite sheet, or a folder with a `pet.json` that names one, such as a pet from Codex. It stays as it is. If you have none, [an agent can make one](make-a-pet.md).
 
 - **The sheet is checked first,** by the same rules as when it is drawn. If it is refused, the command says why, ends with 1 and changes nothing.
 - **The ID** is the name of the file or folder. Whatever an ID cannot have becomes a hyphen, so `Levey (1).png` becomes `Levey-1`. If nothing is left, it is `my-pet`. `--id ID` sets another one.

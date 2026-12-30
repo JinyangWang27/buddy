@@ -109,6 +109,8 @@ New in 0.2.0.
 
 `buddy pet add` worked on macOS on 2026-12-28, with a sheet that was drawn for the test: `buddy watch` then [showed that pet](#a-pet-of-your-own-in-buddy-watch). Not tried yet: a sheet from ChatGPT and a folder from Codex.
 
+**Pets that an agent drew** from [the prompt](make-a-pet.md), on 2026-12-30 on a Linux server: four agents of Claude Code, each new and without Buddy's code, got versions of it that differ in a few sentences, with an idea each. All four sheets passed `buddy pet add`. In the first two pets, the waiting row moved too little to notice, so the prompt now asks for more. One name was taken already, and that agent stopped and asked. After a yes, another one made a flag larger with the script that was there, and replaced the pet. One was also told to fill the rows for Codex. Two of the pets were looked at in `buddy watch` in kitty and as the desktop pet in Sway, without a graphics card: idle, at work, finished and waiting, each with the right row. Not tried: other agents and models, an agent without Pillow, macOS, and what a person makes of the prompt.
+
 [`buddy look`](agent-integration.md#one-look-for-every-view) was tried by tests alone, on Linux: they change the look while `buddy watch`, a strip and `buddy frames` run. Not tried yet in a real terminal program: a strip in Rex and in cmux that changes its pet, and the mod in Claude Code, which changes between a species and a picture there.
 
 ## A pet of your own in `buddy watch`
