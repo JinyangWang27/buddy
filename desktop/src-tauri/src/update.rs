@@ -61,7 +61,7 @@ fn look(app: &AppHandle) -> Result<Found, String> {
     let (pet, program) = (Version::own(), program(app));
     let updater = platform::updater();
     let home = env::home_dir();
-    let answer = update::answer(
+    let mut answer = update::answer(
         newest,
         pet,
         program.as_ref(),
@@ -69,9 +69,10 @@ fn look(app: &AppHandle) -> Result<Found, String> {
         updater.is_some(),
     );
     if matches!(answer, Answer::Ask { .. }) && !releases.is_complete(newest)? {
-        return Err(format!(
-            "Buddy {newest} is out, but its files are not there yet. Try again in an hour"
-        ));
+        let text = format!(
+            "Buddy {newest} is out, but its files are still being made. Try again in an hour"
+        );
+        answer = Answer::Tell(text);
     }
     Ok(Found {
         newest,

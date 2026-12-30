@@ -29,10 +29,16 @@ program=$app/Contents/MacOS/buddy-desktop
 own=$HOME/.local/bin/buddy
 new=99.0.0
 keychain=$work/test.keychain-db
+searched=()
+while IFS= read -r line; do
+    line=${line#*\"}
+    searched+=("${line%\"*}")
+done < <(security list-keychains -d user)
 finish() {
     pkill -f "$program" || true
     # shellcheck disable=SC2046
     kill $(jobs -p) 2> /dev/null || true
+    security list-keychains -d user -s ${searched[@]+"${searched[@]}"} || true
     security delete-keychain "$keychain" 2> /dev/null || true
     rm -rf "$work" "$app"
 }
@@ -50,6 +56,8 @@ certificate() {
 }
 security create-keychain -p secret "$keychain"
 security unlock-keychain -p secret "$keychain"
+# codesign finds a certificate only in a keychain that is searched.
+security list-keychains -d user -s "$keychain" ${searched[@]+"${searched[@]}"}
 owner=$(certificate owner)
 stranger=$(certificate stranger)
 
