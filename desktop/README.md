@@ -379,7 +379,7 @@ npx -p typescript tsc -p .
 node --test tests/motion.test.js
 ```
 
-`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows.
+`BUDDY_BIN` names a built `buddy`, which two tests run. Without it, they pass without running anything, but fail where `CI` is set. `cargo test -p buddy-desktop-core` also reads what the CLI's own tests wrote to [`tests/contract/`](../tests/contract/README.md), which needs no `buddy`. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows.
 
 On Windows, `BUDDY_BIN` ends in `.exe`, and three more tests try the pet, its key and the jump on the desktop. They move the mouse, cover the screen and open terminals for a minute, so they run only if `BUDDY_PET` names a pet that was built with `--release`. They need Windows Terminal, Git for Windows and Node. They have a data directory and settings of their own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
 
