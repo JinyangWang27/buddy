@@ -2,7 +2,8 @@
 //! submenus to choose from. All of it comes from the `Facts` alone, and is decided here. The app only puts it
 //! into the menu, whatever it is. So a further line is one more entry in `LINES`, a further action one in `ACTIONS`, and a
 //! further submenu one in `SUBMENUS`, with its own kind of `Choice` if it offers something new. The [sizes](crate::sizes)
-//! stand further below, among the settings, and come from those alone.
+//! stand further below, among the settings, and come from those alone. The items there that are always the same are the
+//! `Fixed` ones.
 
 use crate::hide::{self, Hiding};
 use crate::look::Look;
@@ -168,6 +169,71 @@ impl Choice {
             "remind" => what.parse().ok().map(Self::Remind),
             _ => None,
         }
+    }
+}
+
+/// An item that is always there, and what a click on it asks for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fixed {
+    /// `buddy desktop on` or `off`, the other way than now.
+    Switch,
+    /// Whether the app opens at login, the other way than now.
+    Autostart,
+    /// Whether the key for the next session is on, the other way than now.
+    Shortcut,
+    /// To read `BUDDY_HOME` from the user's shell.
+    ShellHome,
+    /// To edit the file of the settings.
+    Settings,
+    /// To look for updates.
+    Update,
+    /// To start `buddy frames` anew, with the settings read again.
+    Restart,
+    /// To end the app.
+    Quit,
+}
+
+impl Fixed {
+    const ALL: [Self; 8] = [
+        Self::Switch,
+        Self::Autostart,
+        Self::Shortcut,
+        Self::ShellHome,
+        Self::Settings,
+        Self::Update,
+        Self::Restart,
+        Self::Quit,
+    ];
+
+    /// The ID of the item in the menu. None has a colon, which every `Choice` has.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Switch => "switch",
+            Self::Autostart => "autostart",
+            Self::Shortcut => "shortcut",
+            Self::ShellHome => "shell-home",
+            Self::Settings => "settings",
+            Self::Update => "update",
+            Self::Restart => "restart",
+            Self::Quit => "quit",
+        }
+    }
+}
+
+/// What a click in the menu asks for, whatever the item is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Chosen {
+    Fixed(Fixed),
+    Choice(Choice),
+}
+
+impl Chosen {
+    /// By the ID of the item. `None` for one that only tells something.
+    pub fn of(id: &str) -> Option<Self> {
+        let fixed = Fixed::ALL.into_iter().find(|fixed| fixed.id() == id);
+        fixed
+            .map(Self::Fixed)
+            .or_else(|| Choice::of(id).map(Self::Choice))
     }
 }
 
@@ -621,5 +687,52 @@ mod tests {
         assert!(now.is_same_item(&entry(&choices[0], "web — waiting · 2m ago")));
         assert!(!now.is_same_item(&entry(&choices[1], "web — waiting · 1m ago")));
         assert!(!now.is_same_item(&Entry::Text("web — waiting · 1m ago".into())));
+    }
+    #[test]
+    fn each_id_asks_for_one_thing() {
+        // Written out, because the app does what these say.
+        for (id, fixed) in [
+            ("switch", Fixed::Switch),
+            ("autostart", Fixed::Autostart),
+            ("shortcut", Fixed::Shortcut),
+            ("shell-home", Fixed::ShellHome),
+            ("settings", Fixed::Settings),
+            ("update", Fixed::Update),
+            ("restart", Fixed::Restart),
+            ("quit", Fixed::Quit),
+        ] {
+            assert_eq!(fixed.id(), id);
+            assert_eq!(Chosen::of(id), Some(Chosen::Fixed(fixed)));
+            // With a colon it would be a choice, and there is none of that name.
+            assert_eq!(Chosen::of(&format!("{id}:")), None);
+        }
+        for (id, choice) in [
+            ("session:e1", Choice::Session("e1".into())),
+            // Whatever the ID of a session holds, it stays one.
+            ("session:quit", Choice::Session("quit".into())),
+            ("session:hide:30", Choice::Session("hide:30".into())),
+            ("open-finished:", Choice::OpenFinished),
+            ("pet:quit", Choice::Look(Look::Pet { id: "quit".into() })),
+            (
+                "species:dragon",
+                Choice::Look(Look::Species {
+                    species: "dragon".into(),
+                }),
+            ),
+            ("size:Small", Choice::Size(crate::size::Size::Small)),
+            ("size:Medium", Choice::Size(crate::size::Size::Medium)),
+            ("size:Large", Choice::Size(crate::size::Size::Large)),
+            ("resize:", Choice::Resize),
+            ("grow:", Choice::Grow),
+            ("hide:30", Choice::Hide(30)),
+            ("show:", Choice::Show),
+            ("remind:0", Choice::Remind(0)),
+        ] {
+            assert_eq!(choice.id(), id);
+            assert_eq!(Chosen::of(id), Some(Chosen::Choice(choice)));
+        }
+        for unknown in ["", "Quit", "quit ", "open-finished", "resize", "later:x"] {
+            assert_eq!(Chosen::of(unknown), None);
+        }
     }
 }
