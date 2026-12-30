@@ -160,7 +160,7 @@ Each shows the hooks it would add to the settings of that agent, and asks `[y/N]
 
 ### 4. Watch it
 
-**On the desktop**, on macOS and in Hyprland or a compositor like it, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
+**On the desktop**, on macOS and in Hyprland or a compositor like it, the pet waves when a session waits, and a click goes there. Point at it to read more, and click it with the right button for its menu. If a session has waited for five minutes, it [reminds you once](desktop/README.md#reminders). With npx, you have it already. After another way to install, `npx buddy-pet@latest` brings it beside your `buddy`, and so do a few [commands without Node.js](desktop/README.md#without-nodejs).
 
 **In a terminal**, run your agent in one window, tab or pane, and this in a second one beside it:
 
@@ -302,6 +302,8 @@ buddy pet add ~/Downloads/spritesheet.png
 ### Levels and days
 
 Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before. When a click on the pet on the desktop opens the bottle of a finished session, `+5 XP` rises from it.
+
+That pet also [grows with the level](desktop/README.md#the-size). A new one is small, level 5 brings the medium size and level 10 the large one, and from level 20 on, it can have any size in between. If you cannot see a small one well, you can unlock them all at once.
 
 ### Skills
 
