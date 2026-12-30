@@ -84,7 +84,6 @@ const TO_MOVE: &[&str] = &[
     "json",
     "kitty",
     "line",
-    "line_fields",
     "look",
     "nap",
     "open",
@@ -110,8 +109,6 @@ const TO_MOVE: &[&str] = &[
 
 /// What is used today against the rules above: the user, then what it uses.
 const EXCEPTIONS: &[(&str, &str)] = &[
-    // `events`: phase 2 ends it.
-    ("events", "line_fields"),
     // `store`: phase 3 ends `pane`, and phase 7 at the latest `clock` and `journal`.
     ("store", "clock"),
     ("store", "journal"),

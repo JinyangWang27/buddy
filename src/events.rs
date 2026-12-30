@@ -2,6 +2,8 @@
 //!
 //! Everything here is deterministic. Time and identifiers come from the caller.
 
+mod line_fields;
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -9,7 +11,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::base::text::{ago, clean};
 use crate::base::time::MINUTE;
-use crate::line_fields;
 
 pub const SCHEMA: u32 = 1;
 

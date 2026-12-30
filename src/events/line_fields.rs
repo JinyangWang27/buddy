@@ -29,7 +29,7 @@ const COMMON: [&str; 8] = [
 const OF_KIND: [&str; 5] = ["kind", "bottle", "buddy", "name", "species"];
 
 /// Reads one line. `T` sees only the fields above. The others must still be good JSON.
-pub fn read<T: DeserializeOwned>(line: &[u8]) -> serde_json::Result<T> {
+pub(super) fn read<T: DeserializeOwned>(line: &[u8]) -> serde_json::Result<T> {
     let mut source = serde_json::Deserializer::from_slice(line);
     let event = T::deserialize(Line(&mut source))?;
     source.end()?;
