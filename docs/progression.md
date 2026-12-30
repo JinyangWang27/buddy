@@ -1,6 +1,6 @@
 # Progression
 
-A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). [Mastery](#planned--mastery) is planned.
+A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). [Forms](evolution.md) and [mastery](#planned--mastery) are planned.
 
 XP is not stored anywhere. It is worked out from the [event logs](domain-model.md#events) each time. [Decision 010](decisions/010-xp-from-the-event-logs.md) gives the reasons.
 
@@ -99,6 +99,22 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 | 20 | Any size of it between small and large |
 
 All of it is only a look. Access to skills and system permissions remains independent of the level. The sizes belong to one device and can be [unlocked without the level](../desktop/README.md#the-size), for whoever cannot see a small pet well.
+
+#### Planned: a form
+
+Nothing of this is implemented. [Evolution](evolution.md) is the specification. Seven levels get a name, and all but the first a [form](evolution.md#the-forms), in addition to the table above:
+
+| Level | Milestone | What |
+| --- | --- | --- |
+| 5 | Growth | The medium size, as today |
+| 10 | Evolution | The evolved look of a species, and a glow around every pet |
+| 20 | Awakening | An aura |
+| 30 | First Ascension | The ascended look of a species, and a stronger aura |
+| 50 | Second Ascension | Particles |
+| 75 | Third Ascension | A stronger aura in two colors, and more particles |
+| 100 | Legendary Ascension | All of it in gold |
+
+A pet of your own gets the effects too. The XP, the levels and the rule set stay as they are.
 
 ## Where it shows
 
@@ -280,7 +296,7 @@ Nothing in this section is implemented. It comes last, because it needs [skills]
 
 For example, Levey learns a skill that needs a repository. Execution A succeeds, and both the CLI and a host hook observe it. After a restart, it still counts once. Execution B fails outside a repository and counts nothing. Two different executions that complete at the same moment both count.
 
-Future evolution may change appearance or behavior.
+The planned [evolution](evolution.md) changes only how a Buddy looks. No level changes what it does.
 
 **Open questions**
 
