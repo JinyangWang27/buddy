@@ -16,6 +16,15 @@ cargo test --all-features
 
 [CI](.github/workflows/ci.yml) runs these three on Linux, macOS and Windows for every pull request and every push to `main`, with the current stable Rust. The job for Windows may fail without failing the run, because [Windows is not supported yet](README.md#platforms).
 
+To see which lines the tests reach, install [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) with `cargo install cargo-llvm-cov --locked`. It runs the tests in a build of its own.
+
+```sh
+cargo llvm-cov --all-features         # a table in the terminal
+cargo llvm-cov report --html --open   # the same run, line by line in the browser
+```
+
+CI measures it on Linux, prints the table and sends the result to [Codecov](https://codecov.io/gh/JinyangWang27/buddy). A program that a test starts with an empty environment is not counted.
+
 CI has no live terminal program, no Rex, tmux or cmux, no Claude Code, no Codex and none of the other agents. The tests use stand-ins for them. On macOS, it also opens a window of Terminal, for `tests/front_app.sh`. If you try something in a real one, record it in [Tried live](docs/tried-live.md). A test that needs something only one system has carries a `cfg` for it. The checks for `claude-mod/` below are not in CI, so run them yourself.
 
 The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. The README names it too.
