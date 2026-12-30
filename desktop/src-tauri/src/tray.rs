@@ -22,7 +22,11 @@ use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::app::{self, Shared};
+use crate::choice::choose;
+use crate::page::tell;
+use crate::settings::change_settings;
+use crate::shared::{Shared, on_main};
+use crate::showing::turn;
 use crate::{platform, shortcut, supervisor, update};
 
 /// The one icon.
@@ -191,7 +195,7 @@ pub fn draw(app: &AppHandle, still: &Image) {
     let Some(icon) = icon::icon(still, platform::ICON) else {
         return;
     };
-    app::on_main(app, move |app| {
+    on_main(app, move |app| {
         if let Some(tray) = app.tray_by_id(TRAY) {
             let image = tauri::image::Image::new_owned(icon.pixels, icon.side, icon.side);
             let _ = tray.set_icon(Some(image));
@@ -206,7 +210,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
             let switch = shared.lock().switch;
             // The click has already changed the mark. It follows once the command has worked.
             show_switch(app, switch);
-            app::turn(app, !switch.is_on());
+            turn(app, !switch.is_on());
         }
         "autostart" => {
             let launch = app.autolaunch();
@@ -231,7 +235,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
             if let Some(choice) = Choice::of(id) {
                 // The click has already changed the mark. It follows what comes of the choice.
                 follow(app);
-                app::choose(app, choice);
+                choose(app, choice);
             }
         }
     }
@@ -265,7 +269,7 @@ fn read_shell_home(app: &AppHandle) {
         let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
         let answer = match shell::ask(&shell) {
             Found::Set(home) => {
-                app::change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
+                change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
                 app.state::<Arc<Shared>>().request_restart();
                 format!(
                     "Your shell sets BUDDY_HOME to {}. The pet reads it now.",
@@ -295,7 +299,7 @@ fn read_shell_home(app: &AppHandle) {
             ),
         };
         let answer = text::clean(&answer, text::LONGEST_LINE * 2);
-        app::on_main(&app, move |app| app::tell(app, &answer));
+        on_main(&app, move |app| tell(app, &answer));
     });
 }
 
@@ -451,5 +455,17 @@ pub fn show_switch(app: &AppHandle, switch: Switch) {
         let _ = menus.switch.set_checked(switch.is_on());
         let _ = menus.switch.set_enabled(switch.is_there());
         let _ = menus.switch.set_text(if switch.is_on() { ON } else { OFF });
+    }
+}
+
+/// Opens the menu at the pointer, unless it is open. Opening it returns once it is closed. A second one meanwhile
+/// would end the app: `muda` borrows the menu for as long as it is open.
+pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
+    let shared = app.state::<Arc<Shared>>();
+    if !shared.has_menu.swap(true, Ordering::AcqRel) {
+        open();
+        shared.has_menu.store(false, Ordering::Release);
+        // What came meanwhile.
+        follow(app);
     }
 }

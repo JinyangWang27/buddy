@@ -23,9 +23,11 @@ use buddy_desktop_core::status::{self, Status};
 use buddy_desktop_core::stream::{Backoff, Change, Fault, LONGEST_LINE, Read, read_line};
 use tauri::{AppHandle, Manager};
 
-use crate::app::{
-    Shared, end_hiding, follow_switch, go_to_awaited, on_main, publish, remind, settings_error,
-};
+use crate::page::publish;
+use crate::remind::{go_to_awaited, remind};
+use crate::settings::reach_level;
+use crate::shared::{Shared, on_main, settings_error};
+use crate::showing::{end_hiding, follow_switch};
 use crate::{shortcut, tray, update};
 
 /// How long `buddy status --json` may take.
@@ -200,7 +202,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         }
         if change.view || is_filled {
             // First, so that the page gets a new level and what it unlocked at once.
-            on_main(app, crate::app::reach_level);
+            on_main(app, reach_level);
             publish(app);
         }
         if is_over {
