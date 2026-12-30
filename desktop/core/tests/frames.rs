@@ -1,6 +1,6 @@
 //! Reads the stream of the real `buddy frames` and answers of the real `buddy open` and `buddy status`. Set
 //! `BUDDY_BIN` to a built `buddy`, as the workflow of the desktop pet does. Without it, these tests pass without
-//! running anything and say so.
+//! running anything and say so. In CI, where nobody reads that, they fail.
 
 use std::env;
 use std::fs;
@@ -19,6 +19,10 @@ use buddy_desktop_core::stream::{LONGEST_LINE, Read, Stream, read_line};
 fn buddy() -> Option<PathBuf> {
     let found = env::var_os("BUDDY_BIN").map(PathBuf::from);
     if found.is_none() {
+        assert!(
+            env::var_os("CI").is_none(),
+            "BUDDY_BIN is not set, so the real buddy would not be tried. In CI, set it to the path of a built buddy"
+        );
         eprintln!("BUDDY_BIN is not set, so the real buddy is not tried");
     }
     found

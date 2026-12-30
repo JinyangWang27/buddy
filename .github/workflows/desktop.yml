@@ -3,10 +3,10 @@ name: Desktop pet
 # Only for changes to the pet, its workflow, or the program whose stream and answers it reads.
 on:
   pull_request:
-    paths: ["desktop/**", "src/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "src/**", "tests/contract/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
   push:
     branches: [main]
-    paths: ["desktop/**", "src/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "src/**", "tests/contract/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
 
 permissions:
   contents: read
