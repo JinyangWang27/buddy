@@ -2,20 +2,15 @@ mod agent;
 mod appearance;
 mod base;
 mod companion;
-mod desktop;
 mod events;
-mod frames;
 mod hatch;
 mod level;
-mod line;
-mod open;
 mod skills;
 mod status;
 mod store;
 mod sync;
 mod terminal;
 mod view;
-mod watch;
 
 use std::io::{self, Write};
 use std::process;
@@ -31,6 +26,7 @@ use skills::{recipe, recipes, run};
 use store::Store;
 #[cfg(windows)]
 use terminal::console;
+use view::{desktop, frames, line, open, watch};
 
 /// A terminal pet that shows which of your coding agents is waiting for you.
 // Without the name, clap takes that of the package.

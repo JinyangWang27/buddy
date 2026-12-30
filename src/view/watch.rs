@@ -26,13 +26,14 @@ use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::events::State;
-use crate::open::{self, Place};
 use crate::store::{Store, tell_gaps};
-use crate::view::beach::{self, Body, LEVEL_STEPS, Level, Scene};
-use crate::view::clock::TimeOfDay;
-use crate::view::images;
-use crate::view::local_time;
-use crate::view::session::Session;
+
+use super::beach::{self, Body, LEVEL_STEPS, Level, Scene};
+use super::clock::TimeOfDay;
+use super::images;
+use super::local_time;
+use super::open::{self, Place};
+use super::session::Session;
 
 use gallery::{Gallery, next_key};
 use guard::{Helpers, guard, lock, take_images_away_in_a_panic};
