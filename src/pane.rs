@@ -602,6 +602,135 @@ mod tests {
         }
     }
 
+    /// These texts are in the `panes.json` of every user. A record that was written by one version has to be read by the
+    /// next, so they are written out here and not made from the names in the code.
+    #[test]
+    fn the_record_of_every_terminal_stays_as_it_is() {
+        let born = "Tue Dec 29 18:01:02 2026";
+        for (pane, record) in [
+            (
+                Pane::Rex {
+                    block: BLOCK.into(),
+                    server: Some("unix:///tmp/rex.sock".into()),
+                },
+                r#"{"terminal":"rex","block":"block:00000000-0000-7000-8000-000000000001","server":"unix:///tmp/rex.sock"}"#,
+            ),
+            (
+                Pane::Rex {
+                    block: BLOCK.into(),
+                    server: None,
+                },
+                r#"{"terminal":"rex","block":"block:00000000-0000-7000-8000-000000000001","server":null}"#,
+            ),
+            (
+                Pane::Tmux {
+                    pane: "%12".into(),
+                    socket: "/tmp/tmux/default".into(),
+                },
+                r#"{"terminal":"tmux","pane":"%12","socket":"/tmp/tmux/default"}"#,
+            ),
+            (
+                Pane::Cmux {
+                    surface: SURFACE.into(),
+                    socket: Some("/tmp/cmux.sock".into()),
+                },
+                r#"{"terminal":"cmux","surface":"00000000-0000-4000-8000-0000000000AB","socket":"/tmp/cmux.sock"}"#,
+            ),
+            (
+                Pane::Cmux {
+                    surface: SURFACE.into(),
+                    socket: None,
+                },
+                r#"{"terminal":"cmux","surface":"00000000-0000-4000-8000-0000000000AB","socket":null}"#,
+            ),
+            (
+                Pane::Ghostty {
+                    surface: "0x00000000000000ab".into(),
+                    shell: 420,
+                },
+                r#"{"terminal":"ghostty","surface":"0x00000000000000ab","shell":420}"#,
+            ),
+            (
+                Pane::Console {
+                    process: 4242,
+                    born: 134_113_860_000_000_001,
+                },
+                r#"{"terminal":"console","process":4242,"born":134113860000000001}"#,
+            ),
+            (
+                Pane::AppleTerminal {
+                    device: "/dev/ttys003".into(),
+                    process: 420,
+                    born: born.into(),
+                    app: 400,
+                },
+                r#"{"terminal":"apple_terminal","device":"/dev/ttys003","process":420,"born":"Tue Dec 29 18:01:02 2026","app":400}"#,
+            ),
+            (
+                Pane::Iterm2 {
+                    place: format!("w0t1p0:{SURFACE}"),
+                    process: 420,
+                    born: born.into(),
+                    app: 400,
+                },
+                r#"{"terminal":"iterm2","place":"w0t1p0:00000000-0000-4000-8000-0000000000AB","process":420,"born":"Tue Dec 29 18:01:02 2026","app":400}"#,
+            ),
+            (
+                Pane::App {
+                    id: "org.example.wave".into(),
+                    name: "Wave".into(),
+                },
+                r#"{"terminal":"app","id":"org.example.wave","name":"Wave"}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&pane).unwrap(), record);
+            assert_eq!(serde_json::from_str::<Pane>(record).unwrap(), pane);
+        }
+    }
+
+    /// The search for Codex takes only `VARIABLES` from the environment of another process, so one that is missing there
+    /// would only be missed by that search.
+    ///
+    /// This asks with every set of these variables, for every terminal in `TERMINALS`. It cannot see a variable that is
+    /// read only after another value than the ones here, nor one that is read past `from_vars`, as `tab::of` and
+    /// `ghostty::own` do for terminals in which that search finds no pane.
+    #[cfg(unix)]
+    #[test]
+    fn a_pane_is_read_from_the_listed_variables_and_no_others() {
+        use std::cell::RefCell;
+        use std::collections::BTreeSet;
+
+        let known = [
+            ("TMUX_PANE", "%12"),
+            ("TMUX", "/tmp/default,77,0"),
+            ("REX_BLOCK", BLOCK),
+            ("REX_SERVER", "unix:///tmp/rex.sock"),
+            ("CMUX_SURFACE_ID", SURFACE),
+            ("CMUX_SOCKET_PATH", "/tmp/cmux.sock"),
+        ];
+        let programs = TERMINALS.map(|terminal| Some(terminal.program));
+        let asked = RefCell::new(BTreeSet::new());
+        for program in [&programs[..], &[None, Some(""), Some("other")]].concat() {
+            for set in 0..1 << known.len() {
+                // Another variable may only be read once one that is not listed has a value.
+                for unlisted in [None, Some("1")] {
+                    Pane::from_vars(|name| {
+                        asked.borrow_mut().insert(name.to_string());
+                        let at = known.iter().position(|(known, _)| *known == name);
+                        let value = match at {
+                            _ if name == "TERM_PROGRAM" => program,
+                            Some(at) => (set & (1 << at) != 0).then_some(known[at].1),
+                            None => unlisted,
+                        };
+                        value.map(Into::into)
+                    });
+                }
+            }
+        }
+        let listed = VARIABLES.map(String::from);
+        assert_eq!(asked.into_inner(), BTreeSet::from(listed));
+    }
+
     #[test]
     fn malformed_values_are_refused() {
         let short = &BLOCK[..BLOCK.len() - 1];
