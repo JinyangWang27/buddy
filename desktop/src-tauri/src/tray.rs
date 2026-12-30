@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use buddy_desktop_core::icon;
-use buddy_desktop_core::menu::{Action, Choice, Entry, Submenu as Wanted};
+use buddy_desktop_core::menu::{Action, Chosen, Entry, Fixed, Submenu as Wanted};
 use buddy_desktop_core::shell::{self, Found};
 use buddy_desktop_core::shortcut::CAN_TAKE;
 use buddy_desktop_core::sizes;
@@ -120,23 +120,24 @@ fn lock<T>(items: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Puts the icon there with its menu. `on_enter` hears that the cursor came onto the icon.
 pub fn build(app: &AppHandle, on_enter: fn(&AppHandle)) -> tauri::Result<()> {
-    let action = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let check = |id: &str, text: &str, checked| {
-        CheckMenuItem::with_id(app, id, text, true, checked, None::<&str>)
+    let action =
+        |item: Fixed, text: &str| MenuItem::with_id(app, item.id(), text, true, None::<&str>);
+    let check = |item: Fixed, text: &str, checked| {
+        CheckMenuItem::with_id(app, item.id(), text, true, checked, None::<&str>)
     };
     // `show_sizes` fills it.
     let sizes = Group::new(app, "Size")?;
-    let switch = check("switch", ON, true)?;
+    let switch = check(Fixed::Switch, ON, true)?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
-    let autostart = check("autostart", "Open at login", is_enabled)?;
+    let autostart = check(Fixed::Autostart, "Open at login", is_enabled)?;
     // `shortcut::follow` gives it its text.
-    let shortcut = check("shortcut", "", false)?;
-    let shell_home = action("shell-home", "Read BUDDY_HOME from your shell")?;
-    let settings = action("settings", "Edit settings…")?;
+    let shortcut = check(Fixed::Shortcut, "", false)?;
+    let shell_home = action(Fixed::ShellHome, "Read BUDDY_HOME from your shell")?;
+    let settings = action(Fixed::Settings, "Edit settings…")?;
     // `show_update` changes its text.
-    let update = action("update", &Step::Idle.item().0)?;
-    let restart = action("restart", "Restart")?;
-    let quit = action("quit", "Quit Buddy")?;
+    let update = action(Fixed::Update, &Step::Idle.item().0)?;
+    let restart = action(Fixed::Restart, "Restart")?;
+    let quit = action(Fixed::Quit, "Quit Buddy")?;
     let separator = || PredefinedMenuItem::separator(app);
     let menu = Menu::with_items(
         app,
@@ -206,14 +207,17 @@ pub fn draw(app: &AppHandle, still: &Image) {
 
 fn on_menu(app: &AppHandle, event: MenuEvent) {
     let shared = app.state::<Arc<Shared>>();
-    match event.id.as_ref() {
-        "switch" => {
+    let Some(chosen) = Chosen::of(event.id.as_ref()) else {
+        return;
+    };
+    match chosen {
+        Chosen::Fixed(Fixed::Switch) => {
             let switch = shared.lock().showing.switch;
             // The click has already changed the mark. It follows once the command has worked.
             show_switch(app, switch);
             turn(app, !switch.is_on());
         }
-        "autostart" => {
+        Chosen::Fixed(Fixed::Autostart) => {
             let launch = app.autolaunch();
             let wanted = !launch.is_enabled().unwrap_or(false);
             let _ = if wanted {
@@ -226,18 +230,16 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
                 .autostart
                 .set_checked(launch.is_enabled().unwrap_or(false));
         }
-        "shortcut" => shortcut::toggle(app),
-        "shell-home" => read_shell_home(app),
-        "settings" => edit_settings(app, &shared.settings_file),
-        "update" => update::check(app),
-        "restart" => shared.request_restart(),
-        "quit" => app.exit(0),
-        id => {
-            if let Some(choice) = Choice::of(id) {
-                // The click has already changed the mark. It follows what comes of the choice.
-                follow(app);
-                choose(app, choice);
-            }
+        Chosen::Fixed(Fixed::Shortcut) => shortcut::toggle(app),
+        Chosen::Fixed(Fixed::ShellHome) => read_shell_home(app),
+        Chosen::Fixed(Fixed::Settings) => edit_settings(app, &shared.settings_file),
+        Chosen::Fixed(Fixed::Update) => update::check(app),
+        Chosen::Fixed(Fixed::Restart) => shared.request_restart(),
+        Chosen::Fixed(Fixed::Quit) => app.exit(0),
+        Chosen::Choice(choice) => {
+            // The click has already changed the mark. It follows what comes of the choice.
+            follow(app);
+            choose(app, choice);
         }
     }
 }
