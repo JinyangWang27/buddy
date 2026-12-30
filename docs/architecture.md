@@ -53,7 +53,9 @@ flowchart LR
 | infrastructure | `terminal::pane` | What a pane is, as it is recorded: recognize one from a set of variables, and check the shape of each field. |
 | infrastructure | `terminal::command` | Run a command of a terminal or of the system with a deadline, and read what it prints. |
 | infrastructure | `terminal::processes` | Only on macOS: the table of processes that `ps` prints, one process in it, and all those above one. Shared by `terminal::app` and `terminal::tab`. |
-| infrastructure | `pane` | Find the pane of this process, and run the terminal's commands to focus one. |
+| infrastructure | `terminal::own` | Find the pane that a hook runs in: by its variables, else with `terminal::ghostty`, `terminal::console` or `terminal::app`. |
+| infrastructure | `terminal::jump` | Have the terminal of a pane focus it, by what each terminal offers. For `watch`, it does so in the background, and a new jump ends the one before. |
+| infrastructure | `terminal::tmux` | The one command of tmux that Buddy runs, for the jump. |
 | infrastructure | `terminal::raise` | Bring the app of a pane to the front on macOS, for `buddy open --raise`: which app it is, whether it runs, and the system's `open`. |
 | infrastructure | `terminal::app` | Only on macOS: find the app that a session runs in, among the processes above the hook, for a terminal whose pane no variable names. It asks `terminal::tab` for the tab in Terminal and iTerm2. |
 | infrastructure | `terminal::tab` | Only on macOS: tell which tab of Terminal or session of iTerm2 a process runs in, and select it. |
@@ -62,7 +64,7 @@ flowchart LR
 | infrastructure | `terminal::cmux` | The same for cmux. |
 | infrastructure | `terminal::ghostty` | Only on Linux: tell which surface of Ghostty a process runs in, and bring it to the front with the help of the session bus and Hyprland. |
 | infrastructure | `terminal::console` | Only on Windows: tell which console window or window of Windows Terminal a process runs in, find its tab, and bring it to the front. |
-| infrastructure | `base::program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `terminal::rex`, `terminal::cmux`, `terminal::ghostty`, `skills::recipes` and `pane`, which looks for `tmux`. |
+| infrastructure | `base::program` | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `terminal::rex`, `terminal::cmux`, `terminal::ghostty`, `terminal::tmux` and `skills::recipes`. |
 | infrastructure | `base::background` | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `watch`, `open`, `frames`, `skills::run` and `base::child`. |
 | infrastructure | `base::time` | The clock, in milliseconds since the Unix epoch, and how long a minute and a day are. |
 | infrastructure | `base::stdio` | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
@@ -107,6 +109,8 @@ The table shows the code as it is. It is planned to [put these modules into grou
 The modules below `base` are what any program needs. They hold no rule of Buddy and use no other module of the crate.
 
 The modules below `skills` are the [skill that comes with Buddy and the recipes](skills.md), with their commands. They use only `base` and `store`.
+
+The modules below `terminal` use only `base` and each other. `pane`, `command` and `processes` use none of the terminals, and only `own`, `jump` and `raise` choose between them. `src/terminal.rs` lists what the rest of the crate may name.
 
 Introduce a trait where substitution or testing needs one. There are three, `Transport` in `sync::transport`, `Change` in `hatch` and `Protocol` in `images`.
 

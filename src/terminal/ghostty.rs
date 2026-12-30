@@ -54,7 +54,7 @@ struct System {
 }
 
 /// The surface this process runs in, if its terminal is Ghostty itself and the variables of this process say so.
-pub fn own() -> Option<Pane> {
+pub(super) fn own() -> Option<Pane> {
     let is_ghostty = env::var("TERM_PROGRAM").is_ok_and(|program| program == NAME);
     // cmux says that it is Ghostty too. What it knows is read before this is asked.
     if !is_ghostty || env::var_os("CMUX_SURFACE_ID").is_some() {
@@ -124,7 +124,7 @@ impl Process {
 }
 
 /// Brings the surface to the front. `None` if it is gone, or if Hyprland did not say which window shows it.
-pub fn focus(surface: &str, shell: i32, cancelled: &AtomicBool) -> Option<()> {
+pub(super) fn focus(surface: &str, shell: i32, cancelled: &AtomicBool) -> Option<()> {
     let runtime = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
     let system = System {
         proc: "/proc".into(),

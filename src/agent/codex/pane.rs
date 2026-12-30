@@ -191,7 +191,7 @@ mod system {
     pub use super::macos::{arguments, folders, variables};
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub use super::nowhere::{arguments, folders, variables};
-    use crate::terminal::command::output;
+    use crate::terminal::output;
 
     pub fn processes(deadline: Instant) -> Option<String> {
         let mut command = Command::new("ps");
@@ -254,8 +254,7 @@ mod macos {
     use std::time::Instant;
 
     use super::Variables;
-    use crate::terminal::command::output;
-    use crate::terminal::pane::VARIABLES;
+    use crate::terminal::{VARIABLES, output};
 
     /// Every candidate has to be in the answer. One that is missing could be in the same directory.
     pub fn folders(pids: &[i32], deadline: Instant) -> Option<Vec<(i32, PathBuf)>> {
@@ -412,7 +411,7 @@ mod linux {
     use std::time::Instant;
 
     use super::Variables;
-    use crate::terminal::pane::VARIABLES;
+    use crate::terminal::VARIABLES;
 
     const PROC: &str = "/proc";
 

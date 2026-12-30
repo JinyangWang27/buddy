@@ -15,7 +15,7 @@ use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::progression::earned_by_opening;
 use crate::store::{self, Reader, Store};
 use crate::sync;
-use crate::terminal::{Pane, raise};
+use crate::terminal::{self, Pane};
 
 /// Version of the answer. A reader refuses one it does not know.
 const VERSION: u32 = 1;
@@ -317,12 +317,12 @@ fn answer(
             pane: pane @ Pane::App { name, .. },
             ..
         } => {
-            let raised = raise.then(|| raise::raise(pane, &cancelled));
+            let raised = raise.then(|| terminal::raise(pane, &cancelled));
             (Jump::Unknown, None, raised, Some(name.clone()))
         }
         Place::Pane { pane, .. } => {
-            let bring = || raise::raise(pane, &cancelled);
-            let (jump, raised) = go(pane, raise, || pane.focus(&cancelled), bring);
+            let bring = || terminal::raise(pane, &cancelled);
+            let (jump, raised) = go(pane, raise, || terminal::focus(pane, &cancelled), bring);
             (jump, Some(pane.terminal()), raised, None)
         }
     };

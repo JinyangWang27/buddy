@@ -82,7 +82,6 @@ const TO_MOVE: &[&str] = &[
     "look",
     "nap",
     "open",
-    "pane",
     "pet",
     "pets",
     "progression",

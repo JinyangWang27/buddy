@@ -23,7 +23,7 @@ use super::tab;
 /// ID of the user when the first is taken. A socket with another name raises nothing, rather than another cmux.
 /// Without a recorded socket, the jump went to the default one, that of the release.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn app(pane: &Pane) -> Option<&str> {
+fn app(pane: &Pane) -> Option<&str> {
     match pane {
         Pane::Rex { .. } => Some("com.superlogical.rex"),
         Pane::Cmux { socket: None, .. } => Some("com.cmuxterm.app"),

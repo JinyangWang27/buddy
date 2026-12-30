@@ -27,7 +27,7 @@ const IN_HOME: &str = if cfg!(target_os = "macos") {
 
 /// Brings the block to the front. `None` means that it may not be there. The shape of both was checked when they were
 /// read from the record.
-pub fn focus(block: &str, server: Option<&str>, cancelled: &AtomicBool) -> Option<()> {
+pub(super) fn focus(block: &str, server: Option<&str>, cancelled: &AtomicBool) -> Option<()> {
     let rex = Rex {
         server,
         deadline: Instant::now() + PATIENCE,

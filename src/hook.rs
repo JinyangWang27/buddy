@@ -11,7 +11,7 @@ use crate::base::time;
 use crate::events::{Event, Kind, SCHEMA, work_is_news};
 use crate::store::{KnownPane, Store};
 use crate::sync;
-use crate::terminal::Pane;
+use crate::terminal;
 
 /// How long a hook waits for its turn to record the pane, each time, and for that to record the name of the session or
 /// that a plan waits. Except for the plan, the event is written by then. Hooks that run at once queue up, and each
@@ -103,13 +103,7 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     {
         tell(&e);
     }
-    let pane = Pane::from_env();
-    // Not in `from_env`, since it leaves the console of this process. Claude Code gives the last hook little time.
-    #[cfg(windows)]
-    let pane = pane.or_else(|| (!is_over).then(crate::terminal::console::own)?);
-    // Not in `from_env` either: it takes a look at the processes.
-    #[cfg(target_os = "macos")]
-    let pane = pane.or_else(|| (!is_over).then(crate::terminal::app::own)?);
+    let pane = terminal::own(is_over);
     // Some agents need a look at the processes to know the pane, which takes time. Until then no pane is on record,
     // only the ID of this search. What it finds counts only if no later hook has decided about the session.
     // An ended session needs no pane.

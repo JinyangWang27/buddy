@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::base::names::{has_id, is_id};
 
 /// Stands for a variable that is set to something that is not text.
-pub const NOT_TEXT: &str = "\0";
+pub(super) const NOT_TEXT: &str = "\0";
 /// Longest server address or socket path worth keeping.
 const LONGEST: usize = 1024;
 /// Every variable that decides about a pane. Nothing else is taken from the environment of another process.
@@ -223,7 +223,7 @@ impl Pane {
 }
 
 /// The number of a surface that Ghostty wrote as `0x` and 16 digits.
-pub fn ghostty_id(surface: &str) -> Option<u64> {
+pub(super) fn ghostty_id(surface: &str) -> Option<u64> {
     let digits = surface.strip_prefix("0x")?;
     let is_hex = digits.len() == 16 && digits.bytes().all(|b| b.is_ascii_hexdigit());
     let id = is_hex.then(|| u64::from_str_radix(digits, 16).ok())??;
@@ -261,6 +261,7 @@ fn is_start(text: &str) -> bool {
 mod tests {
     use std::sync::atomic::AtomicBool;
 
+    use super::super::jump::focus;
     use super::*;
 
     const BLOCK: &str = "block:00000000-0000-7000-8000-000000000001";
@@ -413,7 +414,7 @@ mod tests {
         let wave = read("dev.commandline.waveterm", "Wave");
         assert!(wave.is_valid());
         assert_eq!(wave.terminal(), "app");
-        assert_eq!(wave.focus(&AtomicBool::new(false)), None);
+        assert_eq!(focus(&wave, &AtomicBool::new(false)), None);
         assert!(read("org.example.My-App_2", "Terminal für alle").is_valid());
         let endless = "a".repeat(LONGEST + 1);
         for id in [

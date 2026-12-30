@@ -23,7 +23,6 @@ mod line;
 mod look;
 mod nap;
 mod open;
-mod pane;
 mod pet;
 mod pets;
 mod progression;

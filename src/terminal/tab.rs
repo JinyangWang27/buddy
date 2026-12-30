@@ -8,8 +8,8 @@ use std::process::Command;
 use super::pane::Pane;
 use super::processes::{process, processes, way_up};
 
-pub const TERMINAL: &str = "com.apple.Terminal";
-pub const ITERM2: &str = "com.googlecode.iterm2";
+pub(super) const TERMINAL: &str = "com.apple.Terminal";
+pub(super) const ITERM2: &str = "com.googlecode.iterm2";
 /// The first release of iTerm2 that knows the link below. An older one opens a new window for it, as do its first betas.
 const FIRST_ITERM2: (u32, u32) = (3, 5);
 /// Goes through the tabs of Terminal for the one with this device. It fails if there is none, or if the user has not
@@ -41,7 +41,7 @@ end run"#;
 
 /// The tab of this app that a hook runs in. `way` are the processes from the hook up to the app, which is the last one, and
 /// `table` has the lines of `processes`. `None` for any other app, or if anything does not have the expected shape.
-pub fn of(
+pub(super) fn of(
     id: &str,
     way: &[i32],
     table: &str,
@@ -86,7 +86,7 @@ fn has_links(version: &str) -> bool {
 
 /// Selects the tab and brings its app to the front. `run` returns what a command printed if it succeeded. `None` if the
 /// tab is gone, it no longer belongs to the app, or the app did not do it.
-pub fn focus(pane: &Pane, mut run: impl FnMut(Command) -> Option<Vec<u8>>) -> Option<()> {
+pub(super) fn focus(pane: &Pane, mut run: impl FnMut(Command) -> Option<Vec<u8>>) -> Option<()> {
     let (tab, start, owner, jump) = match pane {
         Pane::AppleTerminal {
             device,
