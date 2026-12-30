@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use std::{io, thread};
 
 use buddy_desktop_core::open::{self, Opener, Outcome};
@@ -14,9 +14,6 @@ use tauri::{AppHandle, Manager};
 use crate::desk;
 use crate::page::{publish, show_outcome, tell};
 use crate::shared::{Shared, on_main};
-
-/// Two clicks closer than this are one, so that a double click opens one bottle, as in the mod.
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// A click: opens the most urgent bottle and jumps to its pane. While the pet waits for another size, it only ends that.
 pub fn click(app: &AppHandle) {
@@ -59,7 +56,7 @@ fn go_on(
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
     let last = shared.lock().last_click.replace(now);
-    if last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK) {
+    if open::is_double_click(last, now) {
         return;
     }
     // A click while the last jump still runs is one too many.

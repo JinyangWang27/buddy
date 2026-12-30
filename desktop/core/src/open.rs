@@ -19,6 +19,8 @@ use crate::text;
 pub const PATIENCE: Duration = Duration::from_secs(15);
 /// How long the last answer counts for `--after`.
 pub const AGAIN: Duration = Duration::from_secs(60);
+/// Two clicks closer than this are one, so that a double click opens one bottle, as in the mod.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 /// The exit code of a wrong option. A `buddy` from before `--raise` answers with it.
 const USAGE: i32 = 2;
 
@@ -198,6 +200,12 @@ pub fn outcome(answer: &Answer) -> Outcome {
         xp: shown.xp,
         is_there: false,
     }
+}
+
+/// Whether a click at `now` belongs to the one before it. That one may have been the second of a double click itself, so
+/// of clicks in quick succession only the first counts.
+pub fn is_double_click(last: Option<Instant>, now: Instant) -> bool {
+    last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK)
 }
 
 /// Remembers the last answer for `--after`.
@@ -428,6 +436,20 @@ mod tests {
         assert!(parse(app.as_bytes()).unwrap().brought_the_terminal());
         let refused = r#"{"v":1,"type":"waiting","lines":[],"jump":"failed","raised":true,"terminal":"cmux"}"#;
         assert!(!parse(refused.as_bytes()).unwrap().brought_the_terminal());
+    }
+
+    #[test]
+    fn two_clicks_within_less_than_400_ms_are_one() {
+        let last = Instant::now();
+        let after = |ms| is_double_click(Some(last), last + Duration::from_millis(ms));
+        assert!(after(0));
+        assert!(after(399));
+        assert!(!after(400));
+        assert!(!after(5_000));
+        // The first click of all is none.
+        assert!(!is_double_click(None, last));
+        // Another thread may have noted a later one meanwhile.
+        assert!(is_double_click(Some(last + Duration::from_secs(5)), last));
     }
 
     #[test]
