@@ -13,7 +13,7 @@ pub const ADAPTER: Adapter = Adapter {
     is_recorded: true,
     pane: PaneOf::Hook,
     settings: Settings {
-        variable: "QWEN_HOME",
+        variable: Some("QWEN_HOME"),
         knows_tilde: true,
         folder: ".qwen",
         file: "settings.json",

@@ -17,7 +17,7 @@ pub const ADAPTER: Adapter = Adapter {
     // Its hooks often run in a server that several terminals share.
     pane: PaneOf::Search(pane::find),
     settings: Settings {
-        variable: "CODEX_HOME",
+        variable: Some("CODEX_HOME"),
         knows_tilde: false,
         folder: ".codex",
         // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.

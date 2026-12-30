@@ -863,6 +863,31 @@ fn a_turn_of_codebuddy_code_that_the_user_stopped_leaves_no_bottle() {
     }
 }
 
+/// By its page about hooks. Nobody has recorded it.
+#[test]
+fn qwenwork_waits_for_a_permission_and_not_for_a_result() {
+    for (event, about, expected) in [
+        ("Notification", "permission", vec!["needs_you"]),
+        ("Notification", "permission_prompt", vec!["needs_you"]),
+        ("Notification", "elicitation_dialog", vec!["needs_you"]),
+        ("Notification", "result", vec![]),
+        ("PermissionRequest", "", vec!["needs_you"]),
+        ("Stop", "", vec!["finished"]),
+    ] {
+        let home = tempdir().unwrap();
+        let payload = json!({"hook_event_name": event, "session_id": "s1", "cwd": "/a/web",
+            "notification_type": about});
+        let errors = hook(home.path(), &["qwenwork"], payload.to_string().as_bytes());
+        assert_eq!(errors, "");
+        let told = if logs(&home).is_empty() {
+            vec![]
+        } else {
+            kinds(&home)
+        };
+        assert_eq!(told, expected, "{event} {about}");
+    }
+}
+
 /// The server behind the desktop app of Qwen Code ends with a session of its own, which never began.
 #[test]
 fn the_end_of_a_session_of_qwen_counts_only_if_the_session_is_known() {

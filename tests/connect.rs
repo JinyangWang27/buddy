@@ -16,9 +16,12 @@ use tempfile::{TempDir, tempdir};
 use terminal::{spawn_asking, wait, wait_for, wait_for_question};
 
 const BUDDY: &str = env!("CARGO_BIN_EXE_buddy");
+/// A variable that means nothing to anyone.
+const NONE: &str = "BUDDY_TEST_NO_VARIABLE";
 /// What differs between the agent programs. The entries come from the docs.
 struct Host {
     name: &'static str,
+    /// `NONE` if its folder is always the one in the home.
     variable: &'static str,
     /// The config directory in the home.
     directory: &'static str,
@@ -126,8 +129,17 @@ const WORKBUDDY: Host = Host {
     ],
     ..CLAUDE
 };
+const QWENWORK: Host = Host {
+    name: "qwenwork",
+    variable: NONE,
+    directory: ".qwenwork",
+    heading: "\n#### QwenWork hooks by hand\n",
+    ..WORKBUDDY
+};
 /// Every one.
-const HOSTS: [&Host; 6] = [&CLAUDE, &CODEX, &COPILOT, &QWEN, &CODEBUDDY, &WORKBUDDY];
+const HOSTS: [&Host; 7] = [
+    &CLAUDE, &CODEX, &COPILOT, &QWEN, &CODEBUDDY, &WORKBUDDY, &QWENWORK,
+];
 
 impl Host {
     /// The command this binary writes. Only plain characters are left alone by the shell.
@@ -218,7 +230,12 @@ impl Setup {
 
     /// The folder of the settings file.
     fn config(&self) -> PathBuf {
-        self.root.path().join("config").join(self.host.folder)
+        let root = self.root.path();
+        let config = match self.host.variable {
+            NONE => root.join("home").join(self.host.directory),
+            _ => root.join("config"),
+        };
+        config.join(self.host.folder)
     }
 
     fn settings(&self) -> PathBuf {
@@ -346,7 +363,7 @@ fn without_a_config_directory_in_the_environment_it_is_the_one_in_the_home() {
                 .join(host.folder)
                 .join(host.file);
             assert_eq!(keys(&read(&file)["hooks"]), host.events);
-            assert!(!setup.config().exists());
+            assert!(!setup.root.path().join("config").exists());
         }
     });
 }
@@ -529,11 +546,9 @@ fn a_link_survives_and_the_file_it_leads_to_changes() {
         let target = shared.join("target.json");
         fs::write(&target, BUSY).unwrap();
         // One of them relative, as people make them.
-        let up = Path::new(if host.folder.is_empty() {
-            ".."
-        } else {
-            "../.."
-        });
+        let config = setup.config();
+        let depth = config.strip_prefix(setup.root.path()).unwrap();
+        let up: PathBuf = depth.iter().map(|_| "..").collect();
         symlink(up.join("shared/target.json"), setup.settings()).unwrap();
         symlink(&target, there.join(host.file)).unwrap();
 

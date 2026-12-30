@@ -10,6 +10,7 @@ mod codex;
 mod copilot;
 mod like_claude;
 mod qwen;
+mod qwenwork;
 mod workbuddy;
 
 use std::path::Path;
@@ -37,6 +38,9 @@ pub enum Agent {
     /// WorkBuddy
     #[value(name = "workbuddy")]
     WorkBuddy,
+    /// QwenWork
+    #[value(name = "qwenwork")]
+    QwenWork,
 }
 
 /// What Buddy has to know about an agent program.
@@ -90,8 +94,8 @@ pub enum PaneOf {
 /// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.
 #[derive(Clone)]
 pub struct Settings {
-    /// Names the folder of the file, if it is set.
-    pub variable: &'static str,
+    /// The variable that names the folder of the file, if it is set.
+    pub variable: Option<&'static str>,
     /// Whether the agent itself takes a `~` at the start of that variable for the home directory.
     pub knows_tilde: bool,
     /// The folder otherwise, in the home directory.
@@ -144,6 +148,7 @@ impl Agent {
             Self::Qwen => &qwen::ADAPTER,
             Self::CodeBuddy => &codebuddy::ADAPTER,
             Self::WorkBuddy => &workbuddy::ADAPTER,
+            Self::QwenWork => &qwenwork::ADAPTER,
         }
     }
 }
@@ -181,7 +186,17 @@ mod tests {
         assert!(Agent::from_name("").is_none());
         assert_eq!(
             Agent::names(),
-            "claude, codex, copilot, qwen, codebuddy or workbuddy"
+            "claude, codex, copilot, qwen, codebuddy, workbuddy or qwenwork"
         );
+    }
+
+    /// `buddy connect` warns of the others.
+    #[test]
+    fn only_an_agent_with_a_recording_counts_as_recorded() {
+        let recordings = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/payloads");
+        for agent in Agent::value_variants() {
+            let is_there = recordings.join(agent.name()).is_dir();
+            assert_eq!(agent.adapter().is_recorded, is_there, "{}", agent.name());
+        }
     }
 }

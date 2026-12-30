@@ -146,6 +146,12 @@ buddy connect codebuddy
 buddy connect workbuddy
 ```
 
+For the desktop app QwenWork:
+
+```sh
+buddy connect qwenwork
+```
+
 Each shows the hooks it would add to the settings of that agent, and asks `[y/N]` before it writes. Answer `y`: Enter alone changes nothing. A hook is a command that the agent runs when something happens. Your other settings stay, and the file as it was is kept as a backup. Read more about [what it changes](docs/agent-integration.md#set-it-up).
 
 **Then restart the agent**, because sessions that are open may not use the hooks yet. Codex also wants you to trust them: at its next start it asks "Hooks need review". If you missed that, type `/hooks` at the prompt inside Codex. Until you agree, Codex skips them, and [Buddy cannot do it for you](docs/agent-integration.md#add-the-codex-hooks).
@@ -202,6 +208,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | Qwen Code | [`buddy connect qwen`](docs/agent-integration.md#connect-qwen-code), for the program in a terminal and for Qwen Code Desktop. It was tried only on Linux and [without an account](docs/tried-live.md#hooks), and not in the window of the app. |
 | CodeBuddy Code | [`buddy connect codebuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). It was tried only on Linux and [without an account](docs/tried-live.md#hooks). |
 | WorkBuddy | [`buddy connect workbuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). Nobody has tried it yet. |
+| QwenWork | [`buddy connect qwenwork`](docs/agent-integration.md#connect-qwenwork). Nobody has tried it yet. |
 
 `buddy watch` runs in any terminal with 24-bit color, and the bottles tell of sessions in every terminal. The jump to a session works in these:
 

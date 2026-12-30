@@ -30,7 +30,7 @@ test('the agents are those of the program', () => {
     // The others are what several agents share.
     .filter(text => text.includes('ADAPTER: Adapter'))
     .map(text => {
-      const field = name => new RegExp(`^ +${name}: "(.*)"`, 'm').exec(text)[1]
+      const field = name => new RegExp(`^ +${name}: (?:Some\\()?"(.*?)"`, 'm').exec(text)?.[1]
       return {
         name: field('name'),
         title: field('title'),
@@ -47,7 +47,7 @@ test('the agents are those of the program', () => {
 test('an agent is found by the folder in its variable, also with a tilde that the agent itself replaces', onUnix, t => {
   const home = join(work, 'agents')
   mkdirSync(join(home, 'mine'), { recursive: true })
-  const names = ['HOME', ...AGENTS.map(agent => agent.variable)]
+  const names = ['HOME', 'undefined', ...AGENTS.map(agent => agent.variable).filter(Boolean)]
   const before = names.map(name => [name, process.env[name]])
   const set = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value))
   t.after(() => before.forEach(([name, value]) => set(name, value)))
@@ -62,6 +62,10 @@ test('an agent is found by the folder in its variable, also with a tilde that th
   assert.deepEqual(found('QWEN_HOME', '~/other'), [])
   // Claude Code takes it for a folder of that name.
   assert.deepEqual(found('CLAUDE_CONFIG_DIR', '~/mine'), [])
+  // QwenWork has no variable, and one of that name is not its own.
+  assert.deepEqual(found('undefined', join(home, 'mine')), [])
+  mkdirSync(join(home, '.qwenwork'))
+  assert.deepEqual(found('undefined', '/nowhere'), ['qwenwork'])
 })
 
 test('the libraries and the identifier are those of the pet', () => {

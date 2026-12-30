@@ -10,7 +10,7 @@
   },
   "homepage": "https://github.com/JinyangWang27/buddy#readme",
   "bugs": "https://github.com/JinyangWang27/buddy/issues",
-  "keywords": ["claude-code", "codex", "copilot", "qwen-code", "codebuddy", "workbuddy", "agents", "desktop-pet"],
+  "keywords": ["claude-code", "codex", "copilot", "qwen-code", "codebuddy", "workbuddy", "qwenwork", "agents", "desktop-pet"],
   "type": "module",
   "bin": { "buddy-pet": "src/main.js" },
   "files": ["src", "release.json"],

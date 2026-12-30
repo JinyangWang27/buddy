@@ -84,7 +84,8 @@ pub fn disconnect(request: &Request) -> io::Result<()> {
 
 /// The user's own settings file.
 fn path_of(settings: &Settings) -> io::Result<PathBuf> {
-    let set = env::var_os(settings.variable).filter(|folder| !folder.is_empty());
+    let set = settings.variable.and_then(env::var_os);
+    let set = set.filter(|folder| !folder.is_empty());
     set.map(PathBuf::from)
         .map(|folder| match folder.strip_prefix("~") {
             // The shell has not replaced it, as within quotes.

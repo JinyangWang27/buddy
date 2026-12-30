@@ -35,10 +35,10 @@ A desktop app such as WorkBuddy needs an account and a screen, so it cannot be r
 
 - Its maker or its users have written down where its hooks are and which events run, and the docs link that.
 - `is_recorded` is `false`. Then `buddy connect` says before it asks that nobody has tried it, and that the pet may not wave.
-- The parts of it that run without the app are tried, and the tests play a recording of those to its entries.
+- If parts of it run without the app, those are tried, and the tests play a recording of them to its entries.
 - [Tried live](../tried-live.md) lists it as not tried.
 
-The first one who has the app can record it with entries that write their input to a file. Then the recording joins the others, and `is_recorded` becomes `true`. No payload is written by hand to stand in for one.
+The first one who has the app can record it with entries that write their input to a file. Then the recording joins the others, and `is_recorded` becomes `true`. No payload in `tests/payloads/` is written by hand to stand in for one.
 
 ## An agent that takes a plugin instead of hooks
 

@@ -11,6 +11,7 @@ const AGENTS = [
   { name: 'qwen', title: 'Qwen Code', variable: 'QWEN_HOME', folder: '.qwen', knowsTilde: true, isOnWindows: false },
   { name: 'codebuddy', title: 'CodeBuddy Code', variable: 'CODEBUDDY_CONFIG_DIR', folder: '.codebuddy', knowsTilde: false, isOnWindows: false },
   { name: 'workbuddy', title: 'WorkBuddy', variable: 'WORKBUDDY_CONFIG_DIR', folder: '.workbuddy', knowsTilde: false, isOnWindows: false },
+  { name: 'qwenwork', title: 'QwenWork', variable: undefined, folder: '.qwenwork', knowsTilde: false, isOnWindows: false },
 ]
 
 export default AGENTS
@@ -24,7 +25,7 @@ export function agentsHere() {
 
 /** The folder of its settings, as `buddy connect` finds it. */
 function folderOf({ variable, folder, knowsTilde }) {
-  const set = process.env[variable]
+  const set = variable && process.env[variable]
   if (!set) return join(homedir(), folder)
   // The shell has not replaced it, as within quotes.
   return knowsTilde && /^~(\/|$)/.test(set) ? join(homedir(), set.slice(1)) : set

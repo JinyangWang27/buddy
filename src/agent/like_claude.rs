@@ -14,7 +14,7 @@ pub struct Payload {
     pub hook_event_name: String,
     session_id: String,
     cwd: Option<String>,
-    notification_type: Option<String>,
+    pub notification_type: Option<String>,
     /// Claude Code does not send it.
     pub timestamp: Option<IgnoredAny>,
 }
