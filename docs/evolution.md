@@ -1,6 +1,6 @@
 # Evolution
 
-**Nothing on this page is implemented.** It is the specification of a planned stage. The [roadmap](roadmap.md#the-slices-of-forms) has its slices, and [decision 035](decisions/035-forms-by-level.md) the reasons and who decided what.
+**Nothing on this page is implemented.** It is the specification of a planned stage. The [roadmap](roadmap.md#the-slices-of-forms) has its slices, and [decision 035](decisions/035-forms-by-level.md) the reasons and who decided what. This page describes behavior and contracts and names no part of the code, because the code is to be restructured before any of this is built.
 
 The [level](progression.md#level) that a Buddy has reached gives it a form. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form. You may show any form that was reached.
 
@@ -45,7 +45,7 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 - **The [sizes and the other species](progression.md#what-a-level-unlocks) stay at their levels.**
 - **The form follows from the level** and is never stored. Devices that hold the same logs agree. One that has not synced yet shows the form of its own logs.
 - **If the level falls, the form falls too,** for example with a lost log or a new rule set. So it does if the logs [cannot be read](domain-model.md#what-cannot-be-read) when a view opens, which says `some logs unread` then.
-- **No view shows a wrong form first.** `buddy watch` and `buddy frames` read the logs before they draw. They read a pet of your own before that today, which has to change places, because the level decides which [sheet](#a-sheet-for-a-form) is read.
+- **No view shows another form first.** The first picture of `buddy watch` and of `buddy frames` is of the right form, also for a pet with [sheets for its forms](#a-sheet-for-a-form).
 
 ### Choose a form
 
@@ -56,14 +56,14 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 | `buddy look --effects off` | No effects on this device. The forms still change. |
 | `buddy look --effects on` | Effects again, as without any choice |
 
-- **Only the command checks the level,** and no reader does, as for [another species](domain-model.md#another-species). A form above the level is refused with the level that it needs, and nothing changes. A chosen form stays if the level falls later.
+- **The level is checked when you choose,** and not when the form is shown, as for [another species](domain-model.md#another-species). A form above the level is refused with the level that it needs, and nothing changes. A chosen form stays if the level falls later.
 - **A chosen form stays when the level rises.** The moment tells of the milestone, and `buddy look --form level` shows it.
 - **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. If the form follows the level and the effects are on, there is nothing to keep, and the file is removed.
 - **They hold for whatever is drawn.** The [look](agent-integration.md#one-look-for-every-view) has its own file, `look.json`. So a new look and `buddy look --reset` change neither the form nor the effects, and the form and the effects never change the look.
 - **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. Then the form follows the level, and the effects are on. Either command replaces it.
-- **Every open view follows.** It reads the file as often as the logs, also if it was asked for a pet or a species of its own.
-- **A Buddy from before this feature** never looks at the file, and shows what it always did.
-- **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level. Tests use logs that are made up.
+- **Every open view follows.** It does so within about half a second, also if it was asked for a pet or a species of its own.
+- **A Buddy from before this feature** ignores the file, and shows what it always did.
+- **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level.
 
 `buddy status --json` gets a field `forms` for the menu of the desktop pet:
 
@@ -78,11 +78,11 @@ The menu of the desktop pet has a submenu `Form` with `Follow the level` and all
 
 ## The art of the species
 
-Each species has one `Look` for each art form: what sits on the head, the body, the nap and the colors, as letters in the source. There are no image files, no new dependency and nothing with a licence of its own.
+Each species has a look for each of the three art forms, awake, waving and napping. They come with Buddy, are its own designs, and hold nothing with a licence of its own.
 
-**The six looks of today become the evolved form, unchanged.** A test holds the first five of them to the pixel. An infant and an ascended look are new for each, 12 in all.
+**The six looks of version 0.6.0 become the evolved form, unchanged to the pixel.** An infant and an ascended look are new for each, 12 in all.
 
-| Species | Infant | Evolved, as today | Ascended |
+| Species | Infant | Evolved, as in 0.6.0 | Ascended |
 | --- | --- | --- | --- |
 | `sprout` | A seed with one curled leaf | A seedling with a leaf | A sapling spirit in blossom |
 | `ripple` | A dewdrop | A droplet with a curl | The crest of a wave |
@@ -91,22 +91,22 @@ Each species has one `Look` for each art form: what sits on the head, the body, 
 | `pebble` | One pebble | A stone balancing smaller stones | A small mountain of stones with moss |
 | `dragon` | A hatchling with buds of antlers and a stub of a tail | A little dragon | A long dragon with full antlers, whiskers and a pearl |
 
-These are directions, to be refined when they are drawn. All designs are Buddy's own.
+These are directions, to be refined when they are drawn.
 
-**After the update, a species below level 10 is drawn as an infant,** where it had today's look before. Nothing else about that Buddy changes.
+**After the update, a species below level 10 is drawn as an infant,** where it had the evolved look before. Nothing else about that Buddy changes.
 
-### The canvas
+### The size of the pictures
 
-It stays at 20 by 16 pixels for all forms. The beach, the band of 8 rows in the mod and the whole pixels of the desktop pet go by it. A look has 5 rows for the head and 11 for the body, of 16 columns each. The last four columns belong to the raised arm.
+All forms of a species have pictures of the same size as in version 0.6.0, 20 by 16 pixels. So the beach, the band of the mod and the sizes on the desktop stay as they are, and a Buddy grows inside its picture. These hold for every look:
 
-- **An infant is clearly smaller,** with a big head and only a bud on it. Today, what sits on the head always begins 11 rows above the feet, and the arm at column 13, three rows above them. On a smaller body, the bud would float and the arm would be loose. So a look has to say how high its body is and where its shoulder is. The "z"s of a nap start at a fixed place too, and may have to come lower.
-- **An ascended look uses the whole canvas.** The last four columns are free in the five rows of the head and in the three lowest rows. In between is the arm while the Buddy waves. It lies behind the body, so anything there would hide the wave. All the new room is on the right, because a look begins at the left edge.
-- **A look may have up to two more colors.** The keys for skin, eyes and cheeks keep their meaning, because the turned head and the nap go by them.
-- **Every look keeps the rules of today:** the row that breathing hides has no part of the face, the hand reaches farther right than the body, the face has room to turn by two pixels, and the nap lies lower than the same look stands, with closed eyes. Tests check every look for these, for its size and for its keys.
+- **An infant is clearly smaller** than the evolved look, with a big head and only a bud on it. What sits on its head rests on it, its raised arm is attached to it, and the "z"s of its nap rise from it.
+- **An ascended look fills the picture.** While it waves, its hand can be seen.
+- **The three can be told apart at a glance,** and still be recognized as one species.
+- **Each moves as a species does in version 0.6.0.** It breathes without losing a part of its face, turns its face toward the raised hand when it waves, and naps with closed eyes, lower than it stands. Nothing sticks out of the picture in any pose.
 
-### How they are drawn
+### How they are checked
 
-An agent draws them and looks at them, as in [the prompt for a pet](make-a-pet.md). A test that runs only when asked writes a contact sheet from the same looks: a PNG with every species, art form and pose, on a light and on a dark background, at the real size and enlarged. The `png` crate that Buddy has already can write it. A person looks at the sheet before the looks are merged.
+A person looks at a contact sheet before the looks are released. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged.
 
 ## A pet of your own
 
@@ -127,12 +127,12 @@ If you want it to change its shape too, give it more sheets. `pet.json` may name
 - **The sheet of the highest form at or below the drawn one is used,** else the sheet of `spritesheetPath`. With the file above, an awakened pet has the sheet `evolved.png`.
 - **Each has the same [layout](agent-integration.md#the-files-of-a-pet) and passes the same checks.** The folder is as [untrusted](decisions/006-your-own-pet.md#reading-it) as before: each file must be inside it, and nothing is converted. A key that Buddy does not know is skipped.
 - **A sheet that cannot be read leaves the one of `spritesheetPath`,** and `buddy status` says why.
-- **Of these sheets, only the one that is drawn is decoded.** Reading one takes about 25 MB of memory. A view reads the next one when the form changes, and sends its pictures as after [a change of the look](integration-reference.md#a-look-that-changes).
+- **More sheets cost a view no more memory.** It needs only the one that it draws. When the form changes, open views go over to the next one, and the stream goes on as after [a change of the look](integration-reference.md#a-look-that-changes).
 - **Sheets never sync,** like all of the pet.
 
-`buddy pet add SHEET --id NAME --form evolved` adds one to a pet that is there. Without such a pet, it fails and writes nothing. It writes the sheet as `evolved.png` or `evolved.webp` and then names it in `pet.json`. It asks before it replaces a sheet for that form, like [`buddy pet add`](agent-integration.md#add-a-pet) does today, and says from which level the sheet shows if that is not reached. Then it chooses the pet as the look, so that open views read it again.
+`buddy pet add SHEET --id NAME --form evolved` adds one to a pet that is there. Without such a pet, it fails and writes nothing. The folder of the pet then holds the sheet, unchanged, as `evolved.png` or `evolved.webp`, and `pet.json` names it. The command asks before it replaces a sheet for that form, like [`buddy pet add`](agent-integration.md#add-a-pet) for a pet, and says from which level the sheet shows if that is not reached. It also chooses the pet as the look, and open views show the new sheet if it is the one for their form.
 
-**`buddy pet add` without `--form` replaces only the sheet of `spritesheetPath`.** It keeps `forms` and `aura` in the `pet.json` that is there. Today it writes a `pet.json` with nothing but `spritesheetPath`, so a version from before this drops both. The sheets then stay in the folder unused. From a folder that is added, only the main sheet is taken, as today.
+**Replacing the main sheet of a pet keeps its `forms` and `aura`.** That is `buddy pet add` without `--form`. A version from before this feature drops both from `pet.json`, and the sheets then stay in the folder unused. From a folder that is added, only the main sheet is taken, as [today](agent-integration.md#add-a-pet).
 
 ChatGPT and Codex should skip the keys that they do not know. That has to be tried. Buddy never writes into their pets.
 
@@ -167,22 +167,22 @@ A form is one row of numbers:
 
 The numbers may be tuned once they are seen. None may fall from one form to the next.
 
-- **This table and the names of the forms are in the domain code of the CLI only.** Views get the numbers.
+- **The numbers and the names of the forms are defined once.** Other programs get them through the [stream](#in-the-stream) and `buddy status --json`, and keep no table of their own.
 - **The color** is that of the element of a species, and the green of its scales for the dragon, which belongs to no element. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
-- **An effect does not know what it surrounds.** It is a function of the silhouette, which is the pixels that are drawn, the time and the numbers. It never reads the colors of a sprite and never changes a pixel of it. So a new form or effect changes no sprite, and a new pet no effect.
-- **The time comes from outside,** and what looks random follows from the position. The same time gives the same picture.
+- **An effect does not depend on what it surrounds.** It is worked out from the silhouette of the pet, the time, and the numbers and colors of the form only. It never changes a pixel of the pet. So a species and any pet of your own with the same silhouette have the same effect, and a new form or a new pet needs no new kind of effect.
+- **The same silhouette, time and numbers give the same picture,** also for what looks random.
 
 ### In each view
 
 | View | How it draws them |
 | --- | --- |
 | `buddy watch` | In the half blocks of the beach, behind the pet, and in front of the boats and the scenery. Bottles and all that is written stay in front. If the pet is [an image](decisions/030-images-in-the-live-view.md#how-it-is-drawn), they show through its transparent parts, because the cells below do. |
-| The pet on the desktop | In its page, on a layer behind the pet. The window stays as it is, so the effects have the room of the [motions](../desktop/README.md#add-a-motion): 2 units on each side and 3.5 above, where 16 units are the height of the pet. What reaches beyond is cut off, also while the pet jumps. |
+| The pet on the desktop | Behind the pet, in the room around it in which it also jumps and leans. The window has the same size as without effects. What reaches beyond it is cut off, also while the pet jumps. |
 | Inside Claude Code | None at first. The mod shows the art of the form and names the form in text. A third way to draw effects, in 20 by 8 cells, is not worth it yet. |
 
 - **Nothing is drawn below the feet.**
-- **Clicks go through the effects.** On the desktop, only [the pixels of the pet](../desktop/README.md#what-it-does) and its texts take the mouse, and the app gets those from the stream.
-- **On the desktop, the "z"s of a nap have a rim too,** because they are part of the picture there.
+- **Clicks go through the effects.** On the desktop, only [the pixels of the pet](../desktop/README.md#what-it-does) and its texts take the mouse.
+- **On the desktop, the "z"s of a nap may have a rim too,** because the stream sends them as part of the picture.
 
 ### When they are quiet
 
@@ -224,7 +224,7 @@ When the level crosses a milestone while a view is open, the [moment of the leve
 
 - **The rules of the moment stay.** The first level that a view sees is where it starts. Several levels at once are one moment, with the newest milestone among them. A level that was lost and comes back is no news.
 - **A session that waits comes first.** Then there is no burst, also not later. The new form is drawn all the same.
-- **Where the name does not fit, it is `Level 30!`** as today. The longest one takes 33 columns, and in a pane of 40 the Buddy stands below it. So `buddy watch` names the milestone only where that ends right of the Buddy. The band of the mod drops the name before the level.
+- **Where the name does not fit beside the Buddy, it is `Level 30!`** as today. In `buddy watch`, the name may cover no part of the Buddy, which matters in narrow panes. In the band of the mod, the name goes before the level does.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked`.
 
 ## Where forms show in commands
