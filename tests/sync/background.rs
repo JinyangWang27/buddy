@@ -1,11 +1,13 @@
 //! Syncs that start by themselves, after hooks and while views run.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 #[cfg(unix)]
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 #[cfg(unix)]
 use std::process::Child;
+use std::process::Stdio;
 use std::sync::Arc;
 #[cfg(unix)]
 use std::sync::mpsc::Receiver;
@@ -16,8 +18,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 #[cfg(unix)]
-use super::world::{Device, Git, LIMIT, failure, spawn};
-use super::world::{World, files_but_panes, is_syncing, wait_until};
+use super::world::{Device, Git, LIMIT, failure};
+use super::world::{World, files_but_panes, is_syncing, spawn, wait_until};
 
 #[test]
 fn an_event_is_sent_by_itself_and_so_is_the_next_one() {
@@ -92,6 +94,52 @@ fn a_hook_waits_neither_for_git_nor_with_its_pipes() {
     git.let_go();
     wait_until("both events", || world.holds(&a, "api"));
     assert!(world.holds(&a, "web"));
+}
+
+/// The name and the pane each wait for a record that others may hold. The other devices get the event meanwhile.
+#[test]
+fn a_hook_asks_for_a_sync_before_it_waits_for_the_name_or_the_pane() {
+    for record in ["session-names.lock", "panes.lock"] {
+        let world = World::new();
+        let a = world.device("a");
+        a.hook("before");
+        // The process that would sync finds this taken and ends, so the request stays.
+        let sync = File::create(a.home.join("sync-background.lock")).unwrap();
+        sync.lock().unwrap();
+        a.set_up();
+        let request = a.home.join("sync.wanted");
+        let busy = File::create(a.home.join(record)).unwrap();
+        // The hook gives up after a while and says so. On a busy machine, that may come before this test lets go, so it
+        // may try again. A hook that asks only after the wait would give up every time.
+        let has_asked = (0..10).any(|n| {
+            let _ = fs::remove_file(&request);
+            busy.lock().unwrap();
+            let mut command = a.command(&["hook", "claude"]);
+            command
+                .env("TERM_PROGRAM", "rex")
+                .env("REX_BLOCK", "block:00000000-0000-7000-8000-000000000001")
+                .env("REX_SERVER", "unix:///tmp/rex/server.sock");
+            let mut hook = spawn(command.stdin(Stdio::piped()));
+            let payload = json!({
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": format!("s{n}"),
+                "session_title": format!("name {n}"),
+                "cwd": "/tmp/web",
+            });
+            let mut stdin = hook.stdin.take().unwrap();
+            stdin.write_all(payload.to_string().as_bytes()).unwrap();
+            drop(stdin);
+            wait_until("a request", || request.exists());
+            busy.unlock().unwrap();
+            let output = hook.wait_with_output().unwrap();
+            assert!(output.status.success() && output.stdout.is_empty());
+            let errors = String::from_utf8(output.stderr).unwrap();
+            let has_waited = errors.is_empty();
+            assert!(has_waited || errors.contains(record), "{errors}");
+            has_waited
+        });
+        assert!(has_asked, "{record}");
+    }
 }
 
 #[cfg(unix)]
