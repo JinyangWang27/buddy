@@ -7,7 +7,7 @@ use buddy_desktop_core::menu::Facts;
 use buddy_desktop_core::open::Outcome;
 use buddy_desktop_core::place::{Canvas, Sides};
 use buddy_desktop_core::stream::{Level, Phase, Shown, State};
-use buddy_desktop_core::{menu, resize};
+use buddy_desktop_core::{menu, size};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
@@ -109,7 +109,7 @@ fn view(inner: &Inner) -> View {
             Some(resizing) => resizing.height(),
             None => inner.settings.pet_height(),
         },
-        room: inner.resizing.map(|_| resize::MOST),
+        room: inner.resizing.map(|_| size::MOST),
     }
 }
 

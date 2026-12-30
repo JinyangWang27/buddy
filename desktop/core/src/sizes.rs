@@ -1,7 +1,8 @@
 //! The submenu of the sizes, which follows the settings alone.
 
 use crate::menu::{Choice, Entry, Submenu};
-use crate::settings::{Settings, Size};
+use crate::settings::Settings;
+use crate::size::Size;
 use crate::unlock::Reward;
 
 /// The sizes, with the level that a locked one takes, and how to do without it.

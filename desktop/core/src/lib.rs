@@ -21,6 +21,7 @@ pub mod resize;
 pub mod settings;
 pub mod shell;
 pub mod shortcut;
+pub mod size;
 pub mod sizes;
 pub mod status;
 pub mod stream;

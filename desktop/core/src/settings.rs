@@ -14,50 +14,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::remind::After;
-use crate::resize;
 use crate::shortcut::{self, Shortcut};
+use crate::size::{LEAST, MOST, Size};
 use crate::unlock::Reward;
-
-/// From the smallest to the largest.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Size {
-    Small,
-    #[default]
-    Medium,
-    Large,
-}
-
-impl Size {
-    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
-
-    /// What unlocks it. `None` for the one that every pet has.
-    pub fn reward(self) -> Option<Reward> {
-        match self {
-            Self::Small => None,
-            Self::Medium => Some(Reward::MediumSize),
-            Self::Large => Some(Reward::LargeSize),
-        }
-    }
-
-    /// As in the menu.
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Small => "Small",
-            Self::Medium => "Medium",
-            Self::Large => "Large",
-        }
-    }
-
-    /// The height the pet aims for, in CSS pixels.
-    pub const fn height(self) -> u32 {
-        match self {
-            Self::Small => 64,
-            Self::Medium => 96,
-            Self::Large => 128,
-        }
-    }
-}
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -140,7 +99,7 @@ impl Settings {
         self.height = self
             .height
             .filter(|_| self.can_resize())
-            .map(|height| height.clamp(resize::LEAST, resize::MOST));
+            .map(|height| height.clamp(LEAST, MOST));
         self.grows &= self.height.is_none();
         self
     }
@@ -332,12 +291,6 @@ mod tests {
         let settings = Settings::load(&file).unwrap();
         assert!(settings.shortcut().is_err());
         assert_eq!(settings.size, Size::Small);
-    }
-
-    #[test]
-    fn each_size_aims_for_a_height() {
-        let heights = [Size::Small, Size::Medium, Size::Large].map(Size::height);
-        assert_eq!(heights, [64, 96, 128]);
     }
 
     /// The size, whether it grows, and the sizes that can be chosen.
