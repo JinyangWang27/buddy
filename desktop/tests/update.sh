@@ -123,14 +123,14 @@ release() {
 
 cat > "$work/hand.swift" <<'END'
 import Cocoa
-// hand PID: a right click on the pet, which fills its window.
+// hand PID: a right click on the pet, which stands at the bottom right of its window, also with a bubble beside it.
 let id = Int32(CommandLine.arguments[1])!
 let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
 let own = all.filter { $0[kCGWindowOwnerPID as String] as? Int32 == id && $0[kCGWindowLayer as String] as? Int != 25 }
 guard let window = own.first,
     let frame = CGRect(dictionaryRepresentation: window[kCGWindowBounds as String] as! CFDictionary)
 else { print("no window"); exit(1) }
-let at = CGPoint(x: frame.midX, y: frame.maxY - 30)
+let at = CGPoint(x: frame.maxX - 56, y: frame.maxY - 30)
 print(frame, at)
 func post(_ type: CGEventType, _ button: CGMouseButton) {
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: button)!.post(tap: .cghidEventTap)
