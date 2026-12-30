@@ -165,7 +165,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Done |
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 1 | 2 | Done |
 | [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Done |
-| [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
+| [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Done |
 | [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Done |
 | [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Planned |
 
@@ -372,7 +372,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 **Steps**
 
-1. **A pin**, see below.
+1. **Pins**, see below.
 2. **Split the two files**, moves only: `watch` into `guard`, `gallery` and `places`, `frames` into `message` and `figure`.
 3. **`state_for`**, the one rule for the caller's finished bottle, for `open` and `frames`.
 4. **`view/session.rs`**, [as above](#what-the-two-running-views-share). `frames` uses it first, then `watch`.
@@ -389,7 +389,11 @@ A folder `tests/contract/` holds what the real binary writes:
 | How `watch` ends | `signals_restore_the_terminal`, `a_closed_terminal_ends_the_view` |
 | Journal, gaps, sync | `the_castle_is_gone_at_midnight_without_any_news`, `tests/gaps.rs`, `views_receive_by_themselves_and_an_opened_bottle_disappears_elsewhere` |
 
-**Pin to add first** That an open `watch` receives a sync without a key press. The test for that covers only `frames`.
+**Pins to add first**
+
+- An open `watch` receives a sync without a key press. The test for that covered only `frames`.
+- `watch` looks at the logs at once, and then only after a pause.
+- A running stream keeps what it knew when a gap comes, and says that something is missing.
 
 **Must stay**
 
