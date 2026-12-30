@@ -19,6 +19,7 @@ use buddy_desktop_core::resize::Resizing;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::spot_file;
 use buddy_desktop_core::start;
+use buddy_desktop_core::status::{Answered, LastAsked};
 use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::unlock::News;
@@ -108,9 +109,9 @@ pub struct Inner {
     pub shown_menu: Contents,
     /// What `buddy status` said last, and the number of that question.
     pub status: Asked,
-    pub answered: u64,
+    pub answered: Answered,
     /// When `buddy status` was last asked for the menu.
-    pub asked_at: Option<Instant>,
+    pub asked_at: LastAsked,
     /// A line about the setup, such as an empty data directory.
     pub hint: Option<String>,
     pub buddy: Option<PathBuf>,
@@ -173,8 +174,8 @@ impl Shared {
                 shown_name: None,
                 shown_menu: Contents::default(),
                 status: Asked::default(),
-                answered: 0,
-                asked_at: None,
+                answered: Answered::default(),
+                asked_at: LastAsked::default(),
                 hint: None,
                 buddy: None,
                 env: Vec::new(),

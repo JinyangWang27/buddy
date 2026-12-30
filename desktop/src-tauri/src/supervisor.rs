@@ -20,7 +20,7 @@ use buddy_desktop_core::menu::Asked;
 use buddy_desktop_core::process;
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
-use buddy_desktop_core::status::{self, Status};
+use buddy_desktop_core::status::{self, ANYWAY, SOON, Status};
 use buddy_desktop_core::stream::{Change, Fault, LONGEST_LINE, Read, read_line};
 use tauri::{AppHandle, Manager};
 
@@ -35,11 +35,6 @@ use crate::{shortcut, tray, update};
 const STATUS_PATIENCE: Duration = Duration::from_secs(10);
 /// How often `tick` looks.
 const TICK: Duration = Duration::from_millis(250);
-/// How soon the cursor may have `buddy status` asked again.
-const SOON: Duration = Duration::from_secs(2);
-/// How often it is asked anyway: nothing tells that the menu at the icon opens, in Linux not even the cursor, and the
-/// line about the limits of Claude Code tells its age.
-const ANYWAY: Duration = Duration::from_secs(60);
 
 pub fn start(app: AppHandle, shared: Arc<Shared>) {
     let ticker = (app.clone(), Arc::clone(&shared));
@@ -123,7 +118,9 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .as_ref()
         .and_then(|status| status.data_directory.clone())
         .filter(|directory| status::has_no_logs(directory));
-    shared.lock().hint = empty.as_deref().map(hint);
+    shared.lock().hint = empty
+        .as_deref()
+        .map(|directory| status::hint(directory, shell::CAN_ASK));
     show_status(app, number, Asked::from(status));
 
     // No `--pet` and no `--species`: the pet is the one every view draws by default.
@@ -238,10 +235,9 @@ fn show_status(app: &AppHandle, number: u64, status: Asked) {
     {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        if number < inner.answered {
+        if !inner.answered.take(number) {
             return;
         }
-        inner.answered = number;
         inner.status = status;
     }
     publish(app);
@@ -275,16 +271,7 @@ pub fn ask_status_soon(app: &AppHandle) {
 fn ask_status_after(app: &AppHandle, pause: Duration) {
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
-    let is_due = {
-        let mut inner = shared.lock();
-        let is_due = inner
-            .asked_at
-            .is_none_or(|last| now.duration_since(last) >= pause);
-        if is_due {
-            inner.asked_at = Some(now);
-        }
-        is_due
-    };
+    let is_due = shared.lock().asked_at.is_due(now, pause);
     if is_due {
         ask_status(app);
     }
@@ -315,19 +302,4 @@ fn tick(app: &AppHandle, shared: &Shared) {
         remind(app);
         ask_status_after(app, ANYWAY);
     }
-}
-
-/// A line beside the pet while the data directory holds no logs: no agent is connected, none has started since, or
-/// the hooks write to another one.
-fn hint(directory: &Path) -> String {
-    let advice = if shell::CAN_ASK {
-        "choose Read BUDDY_HOME from your shell in the menu"
-    } else {
-        "set buddy_home in the settings"
-    };
-    format!(
-        "No Buddy data in {} yet. Run buddy connect claude (or the name of your agent), then start it \
-         again. If your shell sets BUDDY_HOME, {advice}.",
-        directory.display()
-    )
 }
