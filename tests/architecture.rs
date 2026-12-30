@@ -61,7 +61,7 @@ const ROOT: &[&str] = &["main", "hatch", "status", "level"];
 const BETWEEN_ROOT: (&str, &str) = ("status", "hatch");
 
 /// The modules that still have to move into a group.
-const TO_MOVE: &[&str] = &["desktop", "frames", "line", "open", "watch"];
+const TO_MOVE: &[&str] = &[];
 
 /// What is used today against the rules above: the user, then what it uses.
 const EXCEPTIONS: &[(&str, &str)] = &[];

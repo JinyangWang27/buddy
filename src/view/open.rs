@@ -16,7 +16,8 @@ use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::store::{self, Reader, Store};
 use crate::sync;
 use crate::terminal::{self, Pane};
-use crate::view::session::state_for;
+
+use super::session::state_for;
 
 /// Version of the answer. A reader refuses one it does not know.
 const VERSION: u32 = 1;

@@ -24,8 +24,9 @@ use crate::base::time;
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
-use crate::view::beach;
-use crate::view::session::Session;
+
+use super::beach;
+use super::session::Session;
 
 use figure::{Figure, Player};
 use message::{Message, frame, level, news, send, sessions};
