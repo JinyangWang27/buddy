@@ -252,6 +252,58 @@ You can also put this into a file of that folder yourself. `buddy connect copilo
 
 As with Claude Code, use the full path if Copilot does not find `buddy`. To remove Buddy, delete the file or run `buddy disconnect copilot`.
 
+## Qwen Code hook
+
+Qwen Code took over the hooks of Claude Code, with their names, fields and settings. It runs `buddy hook qwen` in the same way, and [the same rules](#claude-code-hook) hold. Its sessions appear among the bottles as `qwen · project · device`.
+
+The events and fields were recorded from [the real program](../tests/payloads/README.md), version 0.34.0, in a terminal and as the server behind its desktop app, and compared with its [hooks page](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) in December 2026.
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `UserPromptSubmit` | `working` | |
+| `PostToolUse`, `PostToolUseFailure` | `working` | Under the same rule as for Claude Code |
+| `Notification` | `needs_you` | Only for `permission_prompt`. It comes at the moment Qwen Code asks, also with a question or a plan. |
+| `Stop` | `finished` | |
+| `SessionEnd` | `ended` | Only for a session on record that has not ended. The server behind the desktop app also ends a session of its own, which never began. |
+
+Everything else is ignored. The notification `idle_prompt` follows every turn at once. `PermissionRequest` is not used, because a hook of someone else can still answer it.
+
+[`buddy connect qwen`](agent-integration.md#connect-qwen-code) follows [the same rules for the file](#what-connect-changes). Among the events in `hooks`, Qwen Code also has the switches `enabled`, `disabled` and `notifications`. They stay as they are.
+
+#### Qwen hooks by hand
+
+You can also merge this into the file yourself. `buddy connect qwen` recognizes these entries later.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwen", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwen", "timeout": 5 }] }
+    ],
+    "PostToolUseFailure": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwen", "timeout": 5 }] }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [{ "type": "command", "command": "buddy hook qwen", "timeout": 5 }]
+      }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwen", "timeout": 5 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "buddy hook qwen", "timeout": 5 }] }
+    ]
+  }
+}
+```
+
+As with Claude Code, do not set `async`, and use the full path if Qwen Code does not find `buddy`. To remove Buddy, delete these entries or run `buddy disconnect qwen`.
+
 ## The jump
 
 [The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.

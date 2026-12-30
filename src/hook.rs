@@ -45,7 +45,7 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     let store = Store::open()?;
     let device = store.device()?;
     let now = store::now();
-    if report.is_tool_call {
+    if report.is_tool_call || report.may_be_unknown {
         // Without a recent state the work is news, but only all of the log can tell that nobody knows the session.
         let last = if report.may_be_unknown {
             store.last_state_ever(&device, agent.name, &session)
@@ -54,7 +54,7 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
         };
         let is_open = last.as_ref().is_some_and(|last| last.kind != Kind::Ended);
         let is_unknown = report.may_be_unknown && !is_open;
-        if is_unknown || !work_is_news(last.as_ref(), now) {
+        if is_unknown || report.is_tool_call && !work_is_news(last.as_ref(), now) {
             return Ok(());
         }
     }

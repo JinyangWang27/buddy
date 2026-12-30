@@ -24,7 +24,7 @@
 | `id` | Unique event ID |
 | `device`, `device_label` | Device ID, and the [name of the device](sync.md#labels) when it wrote the event. Older lines may hold the host name, so a view shows this device's own events under its current name. |
 | `at` | Milliseconds since the Unix epoch by the writer's clock |
-| `host`, `session` | `claude`, `codex` or `copilot`, and the host's session ID |
+| `host`, `session` | The agent by its name for `buddy connect`, such as `claude`, and the host's session ID |
 | `project` | Last part of the session's working directory |
 | `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed` or `transformed`. Readers skip kinds they do not know. |
 | `bottle` | Only for `opened`, the ID of the event whose bottle was opened |

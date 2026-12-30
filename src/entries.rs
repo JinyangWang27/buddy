@@ -119,12 +119,15 @@ fn words(command: &str) -> Option<Vec<String>> {
 }
 
 /// Refuses settings whose hooks are not laid out as Buddy knows them.
-fn check(settings: &Object, layout: Layout) -> Result<(), String> {
+fn check(settings: &Object, layout: Layout, not_events: &[&str]) -> Result<(), String> {
     let Some(hooks) = settings.get("hooks") else {
         return Ok(());
     };
     let hooks = hooks.as_object().ok_or("`hooks` is not an object")?;
     for (event, groups) in hooks {
+        if not_events.contains(&event.as_str()) {
+            continue;
+        }
         let groups = groups
             .as_array()
             .ok_or_else(|| format!("`hooks.{event}` is not a list"))?;
@@ -207,10 +210,11 @@ pub fn connect(
     settings: &mut Object,
     host: &str,
     layout: Layout,
+    not_events: &[&str],
     entries: &[Entry],
     command: &str,
 ) -> Result<Vec<Change>, String> {
-    check(settings, layout)?;
+    check(settings, layout, not_events)?;
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let hooks = settings.get_mut("hooks").and_then(Value::as_object_mut);
@@ -292,8 +296,9 @@ pub fn disconnect(
     settings: &mut Object,
     host: &str,
     layout: Layout,
+    not_events: &[&str],
 ) -> Result<Vec<Change>, String> {
-    check(settings, layout)?;
+    check(settings, layout, not_events)?;
     let mut changes = Vec::new();
     let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
         return Ok(changes);
@@ -416,13 +421,14 @@ mod tests {
         }});
         let before = settings.as_object().unwrap();
         let mut after = before.clone();
-        disconnect(&mut after, "codex", Layout::Grouped).unwrap();
+        disconnect(&mut after, "codex", Layout::Grouped, &[]).unwrap();
         assert_eq!(moved(before, &after, "codex"), ["Group", "Same"]);
         let mut after = before.clone();
         connect(
             &mut after,
             "codex",
             Layout::Grouped,
+            &[],
             &[],
             "/new/buddy hook codex",
         )

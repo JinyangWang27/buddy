@@ -104,7 +104,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
             // The first ID in each recording. Another one is that of a subagent.
             let id = line["session"].as_str().unwrap();
             assert!(id.ends_with("-000000000001"), "{event}: {id}");
-            let is_about_plan = parsed["tool_name"] == "exit_plan_mode";
+            // For the others, a plan is like any approval.
+            let is_about_plan = agent == "copilot" && parsed["tool_name"] == "exit_plan_mode";
             let about = if is_about_plan { " of the plan" } else { "" };
             told.push((
                 format!("{event}{about}"),
@@ -215,4 +216,31 @@ fn a_real_session_of_copilot_is_told_from_start_to_end() {
         ];
         assert_told("copilot", session, &expected);
     }
+}
+
+/// The same is told whether a tool, a question or a plan waits for the user, and also by the server that the desktop app
+/// shows in its window.
+#[test]
+fn a_real_session_of_qwen_code_is_told_from_start_to_end() {
+    for session in ["qwen", "qwen-question", "qwen-plan", "qwen-desktop"] {
+        println!("{session}");
+        let expected = [
+            ("UserPromptSubmit", "working"),
+            ("Notification", "needs_you"),
+            ("PostToolUse", "working"),
+            ("Stop", "finished"),
+            ("SessionEnd", "ended"),
+        ];
+        assert_told("qwen", session, &expected);
+    }
+    // Here it asks twice, for the subagent and in it.
+    let expected = [
+        ("UserPromptSubmit", "working"),
+        ("Notification", "needs_you"),
+        ("Notification", "needs_you"),
+        ("PostToolUse", "working"),
+        ("Stop", "finished"),
+        ("SessionEnd", "ended"),
+    ];
+    assert_told("qwen", "qwen-subagent", &expected);
 }
