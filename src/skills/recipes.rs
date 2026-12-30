@@ -9,11 +9,12 @@ use crate::base::files::read_plain_if_any;
 use crate::base::program::{can_run, on_path};
 use crate::base::stdio;
 use crate::base::text::clean;
-use crate::recipe::{
+use crate::store::Store;
+
+use super::recipe::{
     self, Approval, Approvals, Found, LONGEST, Recipe, Reducer, quoted, shortened,
 };
-use crate::repository::Repository;
-use crate::store::Store;
+use super::repository::Repository;
 
 /// Where the definitions are, from the root of the work tree.
 const FOLDER: [&str; 2] = [".buddy", "skills"];

@@ -8,9 +8,10 @@ use std::io::{self, IsTerminal, Read};
 use std::str::FromStr;
 
 use crate::base::stdio::say;
-use crate::recipe::{self, Reducer};
-use crate::recipes::{self, Refusal};
-use crate::test_failures;
+
+use super::recipe::{self, Reducer};
+use super::recipes::{self, Refusal};
+use super::test_failures;
 
 /// More than a large suite prints. The input is held in memory.
 const LARGEST_INPUT: u64 = 8 * 1024 * 1024;
