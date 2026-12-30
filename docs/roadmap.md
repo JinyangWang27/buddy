@@ -38,7 +38,7 @@ These came beside the stages below:
 | [The names of sessions](agent-integration.md#name-your-sessions) of Claude Code, to tell those in one folder apart | 0.6.0 | Other devices |
 | [Sizes of the pet on the desktop](../desktop/README.md#the-size) that levels 5 and 10 unlock, and any size in between from level 20 on. [Decision 033](decisions/033-sizes-by-level.md) explains it. | 0.6.0 | A Mac, a PC and Hyprland |
 | [Updates of the pet on the desktop](../desktop/README.md#updates) by a click in its menu. On a Mac, it replaces itself. [Decision 034](decisions/034-updates-on-a-click.md) explains it. | 0.6.0 | An update from one real release to the next |
-| [The pet for macOS, signed and notarized](decisions/031-signing-the-desktop-pet-for-macos.md) | 0.6.0 | The first release with it |
+| [The pet for macOS, signed and notarized](decisions/031-signing-the-desktop-pet-for-macos.md) | 0.6.0 | A person has to open one from a release, downloaded with a browser |
 | [The tab of the session in Terminal and iTerm2](agent-integration.md#terminal-and-iterm2), and [any other terminal on a Mac](agent-integration.md#other-terminals-on-a-mac) in front, with a click on the pet | 0.6.0 | Wave, VS Code and the others that nobody has tried |
 | [A key for the next session](../desktop/README.md#a-key-for-the-next-session) from any app | 0.6.0 | A person has to press it on a Mac and a PC |
 | [A prompt with which an agent draws a pet of your own](make-a-pet.md) | 0.6.0 | Other agents than Claude Code, and a person |
