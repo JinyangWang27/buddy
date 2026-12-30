@@ -2,6 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/buddy-cli.svg)](https://crates.io/crates/buddy-cli)
 [![CI](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JinyangWang27/buddy/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/JinyangWang27/buddy/graph/badge.svg?branch=main)](https://codecov.io/gh/JinyangWang27/buddy)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Buddy shows you which of your sessions of Claude Code, Codex and [other agents](#where-it-works) is waiting for you, and takes you there.** It happens to be a pet. It floats above your windows, stands on a beach in your terminal, and sits above the prompt of Claude Code. It runs on macOS and Linux, where the floating one needs Hyprland or a compositor like it, and on trial on Windows.
