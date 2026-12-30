@@ -2,7 +2,8 @@
 
 It answers in the formats of OpenAI (chat and responses) and Anthropic, on this machine only. It knows one trick: each
 `CALL tool {"json": "arguments"}` at the end of a line of the last prompt is a tool to call, one after the other. Then it
-says "Done."
+says "Done." The last one can be `CALL together {"tool": {"json": "arguments"}, ...}`, for several tools at once, but only
+in the chat format.
 """
 
 import json
@@ -46,8 +47,13 @@ def next_call(items):
 def chat(call):
     delta, reason = {"role": "assistant", "content": "Done."}, "stop"
     if call:
-        function = {"name": call[0], "arguments": call[1]}
-        calls = [{"index": 0, "id": "call_1", "type": "function", "function": function}]
+        name, arguments = call
+        together = json.loads(arguments).items() if name == "together" else [(name, json.loads(arguments))]
+        functions = [{"name": name, "arguments": json.dumps(arguments)} for name, arguments in together]
+        calls = [
+            {"index": i, "id": f"call_{i + 1}", "type": "function", "function": function}
+            for i, function in enumerate(functions)
+        ]
         delta, reason = {"role": "assistant", "tool_calls": calls}, "tool_calls"
     usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
     base = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": "stand-in"}

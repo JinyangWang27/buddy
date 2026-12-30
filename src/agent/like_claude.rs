@@ -24,6 +24,7 @@ impl Payload {
         self.kind().map(|kind| Report {
             kind,
             is_tool_call: self.hook_event_name.starts_with("PostToolUse"),
+            is_about_plan: false,
             may_be_unknown: false,
             session: self.session_id,
             folder: self.cwd,

@@ -29,7 +29,7 @@ These came beside the stages below, and are released or come with the next relea
 | --- | --- | --- |
 | [The pet on the desktop](../desktop/README.md): a small window above all others with the same pet, which goes to the session that waits when it is clicked. On macOS, on Linux in Hyprland, and on trial on Windows. [Decision 020](decisions/020-the-pet-on-the-desktop.md) explains it. | 0.3.0 | The jump from it in cmux and tmux, and [all else that nobody has tried](tried-live.md#the-pet-on-the-desktop) |
 | [Installing it all with `npx buddy-pet`](../npm/README.md), and [downloads for each release](decisions/025-downloads-of-the-desktop-pet.md) | 0.3.0 | A person has to try them on a Mac, a PC and a Linux desktop |
-| [GitHub Copilot CLI](agent-integration.md#connect-copilot-cli) as the third agent | 0.3.0 | An account and a real model |
+| [GitHub Copilot CLI](agent-integration.md#connect-copilot-cli) as the third agent | 0.3.0 | A subagent with a real model, and the GitHub Copilot app |
 | [One look for every view](agent-integration.md#one-look-for-every-view), and [another species](domain-model.md#another-species) from level 10 on | 0.3.0 | |
 | [Sync with one command](sync.md#set-it-up-with-github), [a pet of your own with one command](agent-integration.md#add-a-pet), and that pet [as an image in `buddy watch`](decisions/030-images-in-the-live-view.md) | 0.4.0 | The image in Rex and iTerm2 |
 | [All finished bottles opened at once](../desktop/README.md#open-all-finished-bottles), and [the XP that rises](progression.md#where-it-shows) from the pet on the desktop | 0.5.0 | Both on a Mac, and opening all from inside Claude Code |

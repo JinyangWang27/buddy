@@ -72,6 +72,7 @@ struct Payload {
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let payload: Payload = serde_json::from_slice(input)?;
     let is_tool_call = payload.hook_event_name.starts_with("PostToolUse");
+    let is_about_plan = payload.is_about_plan();
     let kind = payload.kind();
     let (session, is_of_subagent) = match payload.parent_agent_id {
         // It has the ID of the session, whoever needs the user.
@@ -88,12 +89,17 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         folder: payload.cwd,
         title: None,
         is_tool_call,
+        is_about_plan,
         // The parent can be a subagent too, and nothing says of whom.
         may_be_unknown: is_of_subagent,
     }))
 }
 
 impl Payload {
+    fn is_about_plan(&self) -> bool {
+        self.tool_name.as_deref() == Some(PLAN)
+    }
+
     fn kind(&self) -> Option<Kind> {
         match self.hook_event_name.as_str() {
             "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Kind::Working),
@@ -102,7 +108,7 @@ impl Payload {
                 "permission_prompt" | "elicitation_dialog" => Some(Kind::NeedsYou),
                 _ => None,
             },
-            "PreToolUse" if self.tool_name.as_deref() == Some(PLAN) => Some(Kind::NeedsYou),
+            "PreToolUse" if self.is_about_plan() => Some(Kind::NeedsYou),
             "Stop" => Some(Kind::Finished),
             "SessionEnd" => Some(Kind::Ended),
             _ => None,

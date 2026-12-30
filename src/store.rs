@@ -32,6 +32,8 @@ const TAIL: u64 = 64 * 1024;
 const PANES: usize = 200;
 /// Sessions whose name is remembered. The one without a prompt for the longest goes first.
 const NAMES: usize = 200;
+/// Plans that are remembered, far more than ever wait at once. The oldest goes first.
+const PLANS: usize = 200;
 /// Longest session ID a pane or a name is remembered for.
 const LONGEST_SESSION: usize = 256;
 /// Longest file a device name is read from. Room for 32 characters of four bytes and some space.
@@ -303,6 +305,34 @@ impl Store {
         names.extend(name);
         names.drain(..names.len().saturating_sub(NAMES));
         self.replace_private(&self.session_names_file(), &serde_json::to_vec(&names)?)
+    }
+
+    fn waiting_plans_file(&self) -> PathBuf {
+        self.home.join("waiting-plans.json")
+    }
+
+    /// The IDs of events, latest last. A file that is damaged or cannot be read counts as empty: then a plan waits like
+    /// any approval.
+    fn waiting_plans(&self) -> Vec<String> {
+        fs::read(self.waiting_plans_file())
+            .ok()
+            .and_then(|file| serde_json::from_slice(&file).ok())
+            .unwrap_or_default()
+    }
+
+    /// Remembers that the event with this ID says that a plan waits. It stays outside `events/`, because no event tells
+    /// which tool it is about. Nothing has to take it away: once the session goes on, the event is no longer its last.
+    pub fn record_waiting_plan(&self, id: &str, patience: Duration) -> io::Result<()> {
+        let busy = "waiting-plans.lock is busy";
+        let _lock = self.lock("waiting-plans.lock", busy, patience)?;
+        let mut plans = self.waiting_plans();
+        plans.push(id.into());
+        plans.drain(..plans.len().saturating_sub(PLANS));
+        self.replace_private(&self.waiting_plans_file(), &serde_json::to_vec(&plans)?)
+    }
+
+    pub fn is_waiting_plan(&self, id: &str) -> bool {
+        self.waiting_plans().iter().any(|plan| plan == id)
     }
 
     fn read_device(&self) -> io::Result<String> {

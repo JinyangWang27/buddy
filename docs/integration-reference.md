@@ -203,7 +203,7 @@ The events and fields were recorded from [the real program](../tests/payloads/RE
 | Hook event | Recorded as | Notes |
 | --- | --- | --- |
 | `UserPromptSubmit` | `working` | |
-| `PostToolUse`, `PostToolUseFailure` | `working` | Under the same rule as for Claude Code |
+| `PostToolUse`, `PostToolUseFailure` | `working` | Under the same rule as for Claude Code. While a plan waits, only that of `exit_plan_mode` counts. |
 | `Notification` | `needs_you` | Only for `permission_prompt` and `elicitation_dialog`. It comes at the moment Copilot asks, and not when it approves by itself. |
 | `PreToolUse` | `needs_you` | Only for the tool `exit_plan_mode`, with which Copilot shows a plan and waits. There is no notification for that. |
 | `Stop` | `finished` | |
@@ -216,6 +216,8 @@ Everything else is ignored. `PermissionRequest` is not used: it also fires for w
 **A subagent has a session ID of its own,** and its hooks fire like those of a session, also `Stop`. They name the parent in `parent_agent_id`. So Buddy counts only the tool calls of a subagent, as work of its parent, and only if that parent is a session on record that has not ended. A subagent that another subagent started names that one, which is no session, and its tool calls are left out. When a subagent asks for approval, the notification has the ID of the session, so the Buddy waves for the right one.
 
 **Several requests at once** come as one notification each, all at the same time. None says which tool call it is about, so Buddy cannot count them down: the first tool call that ends counts as going on, also one that needed no approval.
+
+**A plan waits until you have decided about it.** Copilot writes the plan to a file, or runs another tool, at the same time as it shows the plan. So a tool that ends, or that asks for an approval of its own, says nothing about the plan, and Buddy records neither. Its own `PostToolUse` comes when you accept it, leave plan mode or ask for changes. Buddy notes the ID of the event in [`waiting-plans.json`](architecture.md#data-directory), because no event says which tool it is about.
 
 Of the payload, Buddy uses `hook_event_name`, `session_id` or `sessionId`, `parent_agent_id`, `notification_type`, `tool_name` and the last part of `cwd`. It only compares `tool_name` and does not store it.
 
