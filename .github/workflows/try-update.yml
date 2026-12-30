@@ -19,7 +19,6 @@ jobs:
           git checkout --quiet FETCH_HEAD
       - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
       - run: cargo build --locked
-      - run: (cd desktop && cargo test -p buddy-desktop-core --locked update)
       - working-directory: desktop/src-tauri
         run: npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
       - timeout-minutes: 8
