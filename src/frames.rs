@@ -22,14 +22,10 @@ use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
 use crate::beach;
-use crate::companion::Facts;
-use crate::companion::identity::Buddy;
-use crate::companion::progression::{Progress, Rises};
+use crate::companion::progression::Rises;
 use crate::companion::species::Species;
-use crate::events::State;
 use crate::store::Store;
-use crate::sync::Receiving;
-use crate::view::session::state_for;
+use crate::view::session::Session;
 
 use figure::{Figure, Player};
 use message::{Message, frame, level, news, send, sessions};
@@ -59,22 +55,17 @@ pub fn run(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> i
 
 fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io::Result<()> {
     let parent = background::parent();
-    let store = Store::from_env();
-    let mut wish = Wish::new(pet, species);
+    let mut session = Session::new(Store::from_env(), Wish::new(pet, species), from);
     let (mut choice, mut figure) = (Choice::default(), Figure::NEW);
-    let (mut notice, mut facts) = (String::new(), Facts::default());
+    let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
-    let mut reader = store.as_ref().map(Store::reader);
-    let mut receiving = Receiving::default();
-    let mut state = State::default();
-    let (mut name, mut last_name) = (None, None);
-    let (mut progress, mut rises, mut last_xp) = (Progress::default(), Rises::default(), None);
+    let (mut rises, mut last_xp) = (Rises::default(), None);
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions) = (None, None);
     for tick in 0_u32.. {
         let now = time::now();
         if tick % POLL == 0
-            && let Some(new) = wish.look(store.as_ref())
+            && let Some(new) = session.new_choice()
         {
             choice = new;
             // Whoever asked for no pet gets no line about one. `buddy status` tells it.
@@ -90,26 +81,12 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
                 figure = Figure::NEW;
             }
         }
-        if tick % POLL == 0
-            && let Some(store) = &store
-        {
-            receiving.keep_up(store);
-        }
-        if tick % POLL == 0
-            && let Some((store, reader)) = store.as_ref().zip(reader.as_mut())
-            && reader.poll()
-        {
-            state = state_for(store, reader.logs(), from);
-            progress = Progress::fold(reader.logs());
-            let buddy = Buddy::find(reader.logs());
-            name = buddy.as_ref().map(Buddy::shown_name);
-            facts = Facts::of(buddy.as_ref(), &progress);
-        }
         if tick % POLL == 0 {
-            mood = Mood::of(&state, now);
+            session.catch_up();
+            mood = Mood::of(&session.state, now);
         }
         let elapsed = start.elapsed();
-        let drawn = choice.drawn(&facts);
+        let drawn = choice.drawn(&session.facts);
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
@@ -127,18 +104,20 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         // This, the level and the switch come before the first state, after which a reader draws.
-        if name != last_name {
-            send(&Message::Buddy { name: name.clone() })?;
-            last_name.clone_from(&name);
+        if session.name != last_name {
+            let name = session.name.clone();
+            send(&Message::Buddy { name })?;
+            last_name.clone_from(&session.name);
         }
+        let progress = &session.progress;
         if tick % POLL == 0 && last_xp != Some(progress.xp) {
-            send(&level(&progress, rises.see(progress.level)))?;
+            send(&level(progress, rises.see(progress.level)))?;
             last_xp = Some(progress.xp);
         }
         if tick % POLL == 0 {
             // A desktop pet that is off never shows, not even for a moment. What was said holds until something
             // else is known.
-            let known = store.as_ref().and_then(Store::known_desktop_choice);
+            let known = session.store().and_then(Store::known_desktop_choice);
             let on = known.or(last_desktop.flatten());
             if last_desktop != Some(on) {
                 send(&Message::Desktop { on })?;
@@ -150,15 +129,15 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.
-            let own = store.as_ref().and_then(Store::own_device);
-            let incomplete = reader.as_ref().is_some_and(|r| !r.gaps().is_empty());
+            let own = session.store().and_then(Store::own_device);
+            let incomplete = !session.gaps().is_empty();
             // Before the state, after which a reader draws.
-            let sessions = Some(sessions(&state, now, own.as_ref()));
+            let sessions = Some(sessions(&session.state, now, own.as_ref()));
             if sessions != last_sessions {
                 sessions.iter().try_for_each(send)?;
                 last_sessions = sessions;
             }
-            let news = Some(news(&state, now, own.as_ref(), incomplete));
+            let news = Some(news(&session.state, now, own.as_ref(), incomplete));
             if news != last_news {
                 news.iter().try_for_each(send)?;
                 last_news = news;
