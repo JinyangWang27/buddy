@@ -3,7 +3,7 @@
 
 use std::io;
 
-use crate::appearance::choice::{Choice, choose, look_text, other_species, own_text, title};
+use crate::appearance::choice::{Choice, choose, title};
 use crate::base::names::new_id;
 use crate::base::stdio::{self, say};
 use crate::base::text::{clean, days_ago};
@@ -85,12 +85,8 @@ fn after_hatch(
 
 /// One more sentence if this device draws anything else than this species. `asked` is the species the user chose.
 fn drawn(choice: &Choice, species: &str, asked: Option<Species>) -> String {
-    let instead = match (&choice.own, other_species(choice, species)) {
-        (Some((id, _)), _) => own_text(id, asked),
-        (None, Some(other)) => look_text(other),
-        (None, None) => return String::new(),
-    };
-    format!(" It is drawn {instead}.")
+    let instead = choice.instead_of(species, asked);
+    instead.map_or_else(String::new, |instead| format!(" It is drawn {instead}."))
 }
 
 /// The Buddy, if the last look at the logs can tell who it is. With a gap it cannot: the reader then keeps
