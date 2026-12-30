@@ -1,8 +1,62 @@
 # The refactoring milestone
 
-**Status** Under way. [The table of the phases](#the-phases) says what is built. How the code is today is in [Architecture](architecture.md).
+**Status** Done on 2026-12-31. How the code is now is in [Architecture](architecture.md). Below [what was done](#what-was-done), this page is the plan, with what was corrected on the way. Where the plan says "today", it means the code of 0.6.0, before the milestone.
 
-The milestone puts the modules of Buddy into groups by what they are for, and gives the groups one direction in which they may use each other. The [review](architecture-review.md) says what is wrong today, and [decision 036](decisions/036-modules-by-what-they-are-for.md) what was decided and what was not chosen. This page says what goes where, in which order, and how one sees that a part is done.
+The milestone put the modules of Buddy into groups by what they are for, and gave the groups one direction in which they may use each other. The [review](architecture-review.md) says what was wrong before, and [decision 036](decisions/036-modules-by-what-they-are-for.md) what was decided and what was not chosen. This page says what went where, in which order, and how one saw that a part was done.
+
+## What was done
+
+- **The modules are in ten groups:** `base`, `events`, `terminal`, `companion`, `store`, `sync`, `skills`, `appearance`, `agent` and `view`. Beside them are `main`, `hatch`, `status` and `level`. [Architecture](architecture.md#the-groups) says what each group is for and which others it may use.
+- **[`tests/architecture.rs`](../tests/architecture.rs) holds that**, without exceptions. The cycle of seven and the cycle of two are gone, and a new one fails the test.
+- **The core and the app of the desktop pet have no cycle either**, and [the files of the app are in layers](../desktop/README.md#where-a-change-belongs). No test checks that.
+- **[Recorded lines](../tests/contract/README.md) hold the CLI, the desktop pet and the mod together.** The tests of the CLI compare them with the real binary, and both others read them.
+
+**What was pinned before code moved,** and stays as a test:
+
+| Kind | For example |
+| --- | --- |
+| The bytes that others read | The stream, the answers of `buddy open`, `buddy status --json`, `panes.json` |
+| What is passed to other programs | The arguments of `ps`, and the commands for the jump to Ghostty, Terminal and iTerm2 |
+| Lists that must be complete | The variables that name a pane, and the agents in the tests of `connect` |
+| An order, or a limit | A hook asks for a sync before it waits, and its waits end before the timeout of its entry |
+| What is drawn | The art of the dragon, and that `status` and both views agree on the pet |
+| How a running view keeps up | It receives a sync by itself, and a stream keeps what it knew when a gap comes |
+
+### Faults that are still open
+
+The [review](architecture-review.md#faults-seen-on-the-way) found most of these, and the work on the phases the others. A move mends no fault, so each needs a `fix:` of its own, or a decision that it is meant so. They were compared with the code on 2026-12-31.
+
+**What differs between the programs**
+
+- **A pixel with an alpha of exactly 16** counts as drawn in the CLI and for the icon of the desktop pet, which take 16 and more. For the mouse, `hit.rs` of the desktop pet takes only more than 16.
+- **A double click** is two clicks within 400 ms on the desktop pet, and within 500 ms in the mod.
+- **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it.
+
+**The running views**
+
+- **The clock of the animation of `watch`** does not start over, as that of `frames` does after a day. It is among the [known debts](roadmap.md#known-debts).
+- **The level after a gap, not seen yet.** If the logs cannot be read when a view starts, it begins with level 1. Once they can be read, it may tell the real level as a new one.
+- **The end by the guard, not seen yet.** `watch` can wait 500 ms for the rest of what a terminal answers, and the guard ends it 400 ms after a signal. Then the messages on leaving would be missing.
+
+**Commands and files**
+
+- **Without a home directory and without `BUDDY_HOME`**, `line`, `level` and `status` fail, `open` answers that there is nothing, and `watch` without a terminal prints its line about the beach.
+- **`panes.json` and `waiting-plans.json` are read without a limit**, and `session-names.json` with one.
+- **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it.
+
+**The desktop pet**
+
+- **A file that it replaces loses its permissions.** `settings.json` and `position.json` get those of any new file, also if somebody had closed them to others.
+- **A change of the settings may get lost, not seen yet.** When the stream starts again, the app reads the file before it takes the lock. A change from the menu in between is in the file, but does not count until the file is read again.
+
+**The tests**
+
+- **Two tests of the log store can fail on a busy machine:** `no_event_is_lost_whenever_it_comes_while_the_log_is_replaced` and `many_events_at_once_survive_a_log_that_is_replaced_again_and_again`. Each did so once in CI, on 2026-12-30.
+- **`desktop/tests/update.sh` can fail on the runner for macOS.** On 2026-12-30, it did so three times while it waited for the download of the new version. Two of these runs were repeated and passed.
+- **Nothing holds two of the paces:** that `frames` looks at the logs every 250 ms, and that a view checks at most every 500 ms whether a sync is due. With both twice as long, every test passes.
+- **Of what a click in the desktop pet's menu calls, in `actions.rs`, only the update is tried**, on a Mac. A test of the core holds which action belongs to each fixed item, but a new one can be left out of its list. Then it can be clicked and does nothing.
+
+**One was fixed on the way.** A jump into Ghostty in Hyprland was reported as failed if its window got the focus in the same moment, although it had arrived.
 
 ## What it must not change
 
@@ -18,7 +72,7 @@ A fault that is found on the way is not mended in a move. The [review lists thos
 
 ## The target
 
-This is the planned tree of `src/`:
+This is the tree of `src/`:
 
 ```
 src/
@@ -150,15 +204,15 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | Phase | What | Pull requests | Needs | Status |
 | --- | --- | --- | --- | --- |
 | 0 | The review, decision 036 and this plan | 1 | | Done |
-| [1](#phase-1--the-safety-net) | The test of the boundaries and the contract fixtures | 3 | 0 | The test of the boundaries is built. The fixtures and the recording of the mod are under way. |
+| [1](#phase-1--the-safety-net) | The test of the boundaries and the contract fixtures | 3 | 0 | Done |
 | [2](#phase-2--the-base) | `base`, and the edges by accident | 1 | 1 | Done |
-| [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Done |
-| [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Done |
+| [3](#phase-3--the-terminals) | `terminal` | 1 | 2 | Done |
+| [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 2 | 2 | Done |
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 1 | 2 | Done |
-| [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Done |
-| [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Done |
-| [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Done |
-| [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Planned |
+| [6](#phase-6--the-agents) | `agent` | 1 | 3 | Done |
+| [7](#phase-7--the-views) | `view` | 1 | 3, 4, 6 | Done |
+| [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 4 | 1 | Done |
+| [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Done |
 
 ## Phase 1 — The safety net
 
@@ -180,14 +234,14 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 
 **Its limit** It sees paths and nothing else. A module that only calls methods on a value of another module's type names no path, and has no edge here. Only separate crates would make the compiler keep a boundary, and [those were not chosen](decisions/036-modules-by-what-they-are-for.md#what-was-not-chosen).
 
-**What it holds**
+**What it holds** The last three points were only for the way there, and went with [phase 9](#phase-9--the-end). Since then, no module may be outside a group, there is no exception, and every cycle fails.
 
 - The table [who may use whom](#who-may-use-whom), with `status` → `hatch`. For `store`, it allows the path to `Pane` and nothing else of `terminal`.
 - **The list of modules still to move:** every top-level module that is neither a group nor a command beside them.
 - **The named exceptions:** pairs such as `agent` → `pane`, each with the phase that ends it. `events`, `store`, `sync` and `agent` are groups by name from the start, and use modules that have not moved yet. So most exceptions are there from the first day.
 - **The cycles of today:** what is left of the [two that the review found](architecture-review.md#the-numbers), among all top-level modules.
 
-**When it fails**
+**When it failed** while modules were still to move:
 
 | Case | What the message says |
 | --- | --- |
@@ -201,7 +255,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | Modules use each other in a circle that is not among the cycles of today | The cycle |
 | A cycle of today is gone or has become smaller | Update the list. So no cycle comes back. |
 
-Apart from that, modules that are still to move may use each other as today. The part that reads paths gets tests of its own with short pieces of text: braces, a comment, a test module, a path in the middle of a line.
+Apart from that, modules that were still to move could use each other as before. The part that reads paths has tests of its own with short pieces of text: braces, a comment, a test module, a path in the middle of a line.
 
 ### The contract fixtures
 
@@ -325,7 +379,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 ## Phase 6 — The agents
 
-**Scope** What is particular to one agent, the hook, and `buddy connect`. [A draft for one more agent](#work-under-way-elsewhere) waits until it is done.
+**Scope** What is particular to one agent, the hook, and `buddy connect`. [A draft for one more agent](#work-under-way-elsewhere) waited until it was done.
 
 **Steps**
 
@@ -441,6 +495,6 @@ A folder `tests/contract/` holds what the real binary writes:
 
 ## Work under way elsewhere
 
-- **An adapter for one more agent is in an open draft.** It changes how settings are written, in the files that phase 6 moves. The owner decided on 2026-12-30 that it waits for the milestone. It is then rebased onto the groups, and what it adds for other formats of settings goes below `agent/`.
-- **New stages of the [roadmap](roadmap.md) wait for the milestone**, or build on groups that are done.
-- **Faults do not wait.** A `fix:` can come at any time. If it touches a file that is about to move, it goes first.
+- **An adapter for one more agent is in an open draft.** It changes how settings are written, in files that phase 6 moved, so the owner decided on 2026-12-30 that it waits for the milestone. It can go on now: it is rebased onto the groups, and what it adds for other formats of settings goes below `agent/`.
+- **New stages of the [roadmap](roadmap.md) no longer wait.** They build on the groups.
+- **The [faults that are still open](#faults-that-are-still-open)** can be mended at any time.

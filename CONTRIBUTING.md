@@ -14,7 +14,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
-One of the tests, `tests/architecture.rs`, reads `src/` and checks which module uses which, while the modules move into groups as [the plan of the refactoring](docs/refactoring.md) says. A new top-level module has to go into one of the groups. The lists in the test of what is not in order yet only get shorter: if it says that an entry is no longer needed, take it off, and do not add one.
+One of the tests, `tests/architecture.rs`, reads `src/` and checks which module uses which. Every module belongs to a group, and [the table of the groups](docs/architecture.md#the-groups) says where a change goes and which groups a group may use. The test fails if a group uses one that it may not, if modules use each other in a circle, or if a new top-level module is in no group, and its message says what to do. It has no exceptions, so move the code or hand it what it needs from outside.
 
 [CI](.github/workflows/ci.yml) runs these three on Linux, macOS and Windows for every pull request and every push to `main`, with the current stable Rust. The job for Windows may fail without failing the run, because [Windows is not supported yet](README.md#platforms).
 
