@@ -52,6 +52,7 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 **The tests**
 
 - **Two tests of the log store can fail on a busy machine:** `no_event_is_lost_whenever_it_comes_while_the_log_is_replaced` and `many_events_at_once_survive_a_log_that_is_replaced_again_and_again`. Each did so once in CI, on 2026-12-30.
+- **A test of the images in the live view can fail on a busy machine:** `another_size_and_another_pet_replace_the_images`. With the tests of the images eight times at once on a Mac, it did so in 12 of 48 runs.
 - **`desktop/tests/update.sh` can fail on the runner for macOS.** On 2026-12-30, it did so three times while it waited for the download of the new version. Two of these runs were repeated and passed.
 - **Nothing holds two of the paces:** that `frames` looks at the logs every 250 ms, and that a view checks at most every 500 ms whether a sync is due. With both twice as long, every test passes.
 - **Of what a click in the desktop pet's menu calls, in `actions.rs`, only the update is tried**, on a Mac. A test of the core holds which action belongs to each fixed item, but a new one can be left out of its list. Then it can be clicked and does nothing.
