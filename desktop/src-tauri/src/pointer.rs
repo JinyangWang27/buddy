@@ -70,7 +70,8 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let window = app.get_webview_window(PET)?;
     let shared = app.state::<Arc<Shared>>();
     // The page does not hear every release: not one outside the window, and none that ends a drag.
-    if platform::is_button_held(&window) == Some(false) {
+    let button = platform::is_button_held(&window);
+    if button == Some(false) {
         let drag = {
             let mut inner = shared.lock();
             inner.held = false;
@@ -110,11 +111,14 @@ fn look(app: &AppHandle) -> Option<Duration> {
         let through = hit::lets_through(inner.held, is_hit);
         let has_changed = inner.ignoring != Some(through);
         inner.ignoring = Some(through);
-        let has_moved = inner.hovering != is_hit;
-        inner.hovering = is_hit;
+        // The button itself is asked too, because the page tells of a press a moment later.
+        let is_held = inner.held || button == Some(true);
+        let is_over = hit::stays_over(is_held, inner.hovering, is_hit);
+        let has_moved = inner.hovering != is_over;
+        inner.hovering = is_over;
         (
             has_changed.then_some(through),
-            has_moved.then_some(is_hit),
+            has_moved.then_some(is_over),
             // Often while a drag may begin.
             if inner.held { hit::NEAR } else { wait },
         )

@@ -676,6 +676,30 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     assert_eq!(work::clicks(), clicks + 1);
     assert!(home.path().join("desktop/position.json").is_file());
 
+    // Held by its feet, the pet is left by the cursor before that has moved enough for a drag. If the bubble closed then,
+    // the pet would jump up by the height of it once the drag begins.
+    let (start, open) = (pet.point_at(), pet.rect().top);
+    let feet = pet.feet().unwrap();
+    move_to(feet);
+    press(feet);
+    move_to((feet.0, feet.1 + 3));
+    thread::sleep(Duration::from_millis(400));
+    picture("6-held");
+    let held = pet.rect().top;
+    for step in 1..=10 {
+        move_to((feet.0 + step * 10, feet.1 - step * 6));
+    }
+    thread::sleep(Duration::from_millis(200));
+    release((feet.0 + 100, feet.1 - 60));
+    move_to((40, 40));
+    until("the drag by the feet does not end", || pet.lets_through());
+    thread::sleep(Duration::from_millis(400));
+    let (now, end) = (pet.body(), (start.0 + 100, start.1 - 60));
+    assert!(
+        (now.0 - end.0).abs() <= 2 && (now.1 - end.1).abs() <= 2,
+        "{now:?} {end:?}, the top of the window: {open} {held}"
+    );
+
     // The switch.
     let turn = |word| {
         let mut command = Command::new(&buddy);
@@ -691,7 +715,7 @@ fn the_pet_lives_on_the_desktop_without_being_in_the_way() {
     until("the pet does not come back", || pet.is_visible());
     assert!(work::is_in_front());
     assert!(is_tool(pet.style()), "{:x}", pet.style());
-    picture("6-back");
+    picture("7-back");
 
     // Nothing of this has shown a console, not even for a moment.
     let shown = consoles.shown();

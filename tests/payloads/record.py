@@ -117,6 +117,7 @@ SESSIONS = {
     "copilot": (copilot, "bash", BASH, "Do you want to"),
     "copilot-question": (copilot, "ask_user", {"message": "Which color?", "requestedSchema": COLOR}, "enter accept"),
     "copilot-plan": (copilot, "exit_plan_mode", PLAN, "Accept plan"),
+    "copilot-plan-beside": (copilot, "together", {"glob": {"pattern": "*"}, "exit_plan_mode": PLAN}, "Accept plan"),
     "copilot-failure": (copilot, "view", {"path": "/nowhere"}, "Do you want to"),
     "copilot-subagent": (copilot, "task", HELPER, "Do you want to"),
     "qwen": (qwen, "run_shell_command", QWEN_BASH, "Allow execution of"),
@@ -265,6 +266,7 @@ def main():
         options += {
             "claude-name": ["--name", "login"],
             "copilot-plan": ["--plan"],
+            "copilot-plan-beside": ["--plan"],
             "qwen-plan": ["--approval-mode", "plan"],
         }.get(name, [])
         path = f"{Path(shutil.which('node') or '/usr/bin/node').parent}:/usr/local/bin:/usr/bin:/bin"

@@ -104,7 +104,13 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
             // The first ID in each recording. Another one is that of a subagent.
             let id = line["session"].as_str().unwrap();
             assert!(id.ends_with("-000000000001"), "{event}: {id}");
-            told.push((event.clone(), line["kind"].as_str().unwrap().into()));
+            // For the others, a plan is like any approval.
+            let is_about_plan = agent == "copilot" && parsed["tool_name"] == "exit_plan_mode";
+            let about = if is_about_plan { " of the plan" } else { "" };
+            told.push((
+                format!("{event}{about}"),
+                line["kind"].as_str().unwrap().into(),
+            ));
         }
     }
     // The prompt, the command, the reply and the path.
@@ -186,7 +192,17 @@ fn a_real_session_of_copilot_is_told_from_start_to_end() {
     for (session, asks, goes_on) in [
         ("copilot", "Notification", "PostToolUse"),
         ("copilot-question", "Notification", "PostToolUse"),
-        ("copilot-plan", "PreToolUse", "PostToolUse"),
+        (
+            "copilot-plan",
+            "PreToolUse of the plan",
+            "PostToolUse of the plan",
+        ),
+        // Another tool ends while the plan waits, and that tells nothing.
+        (
+            "copilot-plan-beside",
+            "PreToolUse of the plan",
+            "PostToolUse of the plan",
+        ),
         ("copilot-failure", "Notification", "PostToolUseFailure"),
         ("copilot-subagent", "Notification", "PostToolUse"),
     ] {

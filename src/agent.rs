@@ -69,6 +69,9 @@ pub struct Report {
     pub title: Option<String>,
     /// Whether it comes with every tool call, and so is often no news.
     pub is_tool_call: bool,
+    /// Whether it says that a plan waits for the user, or that the user has decided about it. Until then, no other tool
+    /// call ends the waiting. An agent whose plans are like any approval never says so.
+    pub is_about_plan: bool,
     /// Whether the session may be one that no user knows. Then the report counts only if the session is on record
     /// and has not ended.
     pub may_be_unknown: bool,

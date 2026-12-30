@@ -70,6 +70,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     Ok(payload.kind().map(|kind| Report {
         kind,
         is_tool_call: payload.hook_event_name == "PostToolUse",
+        is_about_plan: false,
         may_be_unknown: false,
         session: payload.session_id,
         folder: payload.cwd,
