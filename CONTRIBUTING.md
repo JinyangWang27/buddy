@@ -14,6 +14,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
+One of the tests, `tests/architecture.rs`, reads `src/` and checks which module uses which, while the modules move into groups as [the plan of the refactoring](docs/refactoring.md) says. A new top-level module has to go into one of the groups. The lists in the test of what is not in order yet only get shorter: if it says that an entry is no longer needed, take it off, and do not add one.
+
 [CI](.github/workflows/ci.yml) runs these three on Linux, macOS and Windows for every pull request and every push to `main`, with the current stable Rust. The job for Windows may fail without failing the run, because [Windows is not supported yet](README.md#platforms).
 
 To see which lines the tests reach, install [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) with `cargo install cargo-llvm-cov --locked`. It runs the tests in a build of its own.
