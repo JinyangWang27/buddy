@@ -7,7 +7,9 @@ use std::sync::Arc;
 use buddy_desktop_core::shortcut;
 use tauri::{AppHandle, Manager};
 
-use crate::app::{self, Shared};
+use crate::page::{is_visible, publish, tell};
+use crate::settings::change_settings;
+use crate::shared::Shared;
 use crate::{platform, tray};
 
 /// The argument that asks the app that is open for the next session.
@@ -30,14 +32,14 @@ pub fn follow(app: &AppHandle) {
     let said = settings.shortcut.as_deref().unwrap_or_default();
     shared.lock().shortcut_error = failure.map(|why| shortcut::complaint(key.ok_or(said), &why));
     tray::show_shortcut(app, &title, is_on);
-    app::publish(app);
+    publish(app);
 }
 
 /// Turns it on or off from the menu.
 pub fn toggle(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
     let wanted = !shared.lock().settings.shortcut_on;
-    app::change_settings(app, |settings| settings.shortcut_on = wanted);
+    change_settings(app, |settings| settings.shortcut_on = wanted);
     follow(app);
     let (error, has_line) = {
         let inner = shared.lock();
@@ -46,8 +48,8 @@ pub fn toggle(app: &AppHandle) {
     };
     // Otherwise the line beside the pet says it.
     if let Some(error) = error
-        && !(has_line && app::is_visible(app))
+        && !(has_line && is_visible(app))
     {
-        app::tell(app, &error);
+        tell(app, &error);
     }
 }

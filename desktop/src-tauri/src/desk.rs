@@ -14,8 +14,9 @@ use buddy_desktop_core::pixels::{self, Monitor as InPixels};
 use buddy_desktop_core::place::{self, Point, Screen, Sides, Spot, points};
 use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, WebviewWindow};
 
-use crate::app::{Inner, PET, Shared, publish};
+use crate::page::publish;
 use crate::platform::{self, SHARES_PIXELS};
+use crate::shared::{Inner, PET, Shared};
 
 /// Largest window, in points, whatever the page asks for.
 const LARGEST: f64 = 2000.0;
