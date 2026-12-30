@@ -130,7 +130,7 @@ If you want it to change its shape too, give it more sheets. `pet.json` may name
 - **More sheets cost a view no more memory.** It needs only the one that it draws. When the form changes, open views go over to the next one, and the stream goes on as after [a change of the look](integration-reference.md#a-look-that-changes).
 - **Sheets never sync,** like all of the pet.
 
-`buddy pet add SHEET --id NAME --form evolved` adds one to a pet that is there. Without such a pet, it fails and writes nothing. The folder of the pet then holds the sheet, unchanged, as `evolved.png` or `evolved.webp`, and `pet.json` names it. The command asks before it replaces a sheet for that form, like [`buddy pet add`](agent-integration.md#add-a-pet) for a pet, and says from which level the sheet shows if that is not reached. It also chooses the pet as the look, and open views show the new sheet if it is the one for their form.
+`buddy pet add SHEET --id NAME --form evolved` adds one to a pet that is there. Without such a pet, it fails and writes nothing. The folder of the pet then holds the sheet, unchanged, as `evolved.png` or `evolved.webp`, and `pet.json` names it. The command asks before it replaces any file that is there, also one that no form names, as [`buddy pet add`](agent-integration.md#add-a-pet) does for a pet. **It never replaces the file that `spritesheetPath` names.** If the main sheet of a pet made by hand is called `evolved.png`, the command fails, says why and changes nothing, until that file has another name. Once the sheet is there, the command says from which level it shows, if that is not reached. It also chooses the pet as the look, and open views show the new sheet if it is the one for their form.
 
 **Replacing the main sheet of a pet keeps its `forms` and `aura`.** That is `buddy pet add` without `--form`. A version from before this feature drops both from `pet.json`, and the sheets then stay in the folder unused. From a folder that is added, only the main sheet is taken, as [today](agent-integration.md#add-a-pet).
 
@@ -163,14 +163,26 @@ A form is one row of numbers:
 | `ascended` | 2 | 2 | 0 | One |
 | `ascended-2` | 2 | 2 | 1 | One |
 | `ascended-3` | 3 | 3 | 2 | Two |
-| `legendary` | 3 | 3 | 3 | Gold |
+| `legendary` | 3 | 3 | 3 | Two, gold |
 
 The numbers may be tuned once they are seen. None may fall from one form to the next.
 
 - **The numbers and the names of the forms are defined once.** Other programs get them through the [stream](#in-the-stream) and `buddy status --json`, and keep no table of their own.
-- **The color** is that of the element of a species, and the green of its scales for the dragon, which belongs to no element. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
-- **An effect does not depend on what it surrounds.** It is worked out from the silhouette of the pet, the time, and the numbers and colors of the form only. It never changes a pixel of the pet. So a species and any pet of your own with the same silhouette have the same effect, and a new form or a new pet needs no new kind of effect.
+- **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
+- **Where a form has two colors,** the second is a paler one of the same hue, also for the gold.
+- **An effect does not depend on what it surrounds.** It is worked out from the silhouette of the pet, the time, and the numbers and colors of the form only. It never changes a pixel of the pet. So a species and any pet of your own with the same silhouette have the same effect if they are given the same colors, and a new form or a new pet needs no new kind of effect.
 - **The same silhouette, time and numbers give the same picture,** also for what looks random.
+
+| Species | Color of its effects |
+| --- | --- |
+| `glint` | The white of polished metal |
+| `sprout` | Leaf green |
+| `ripple` | Water blue |
+| `ember` | Flame orange |
+| `pebble` | Warm ochre |
+| `dragon` | The jade green of its scales |
+
+The exact values are tuned once they are seen.
 
 ### In each view
 
@@ -188,7 +200,7 @@ The numbers may be tuned once they are seen. None may fall from one form to the 
 
 | When | What is left |
 | --- | --- |
-| A session waits | The glow |
+| A session waits | The glow, and no burst |
 | The pet naps | The glow |
 | `buddy watch` in a quiet pane, below 80 columns or 24 rows | Nothing |
 | The system is set to reduce motion, on the desktop | The glow, and in place of the burst a still flash with the text |
@@ -196,10 +208,10 @@ The numbers may be tuned once they are seen. None may fall from one form to the 
 
 ### In the stream
 
-The [stream](integration-reference.md#the-stream) stays at version 1 and gets one more type, `form`:
+The [stream](integration-reference.md#the-stream) stays at version 1 and gets one more type, `form`, which describes what is drawn:
 
 ```json
-{"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"colors":["#46b084","#f4e8be"],"rose":false}
+{"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"colors":["#46b084","#a2d7c1"]}
 ```
 
 | Field | Meaning |
@@ -207,12 +219,22 @@ The [stream](integration-reference.md#the-stream) stays at version 1 and gets on
 | `key`, `title` | Those of the form that is drawn |
 | `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off. |
 | `colors` | Always two. They are equal in a form with one color. |
-| `rose` | `true` if a [breakthrough](#the-breakthrough) has just come and the burst is to play. Never in the first message, while a session waits, or with the effects off. A later `false` does not end the burst. |
 
 - **It is sent only when it changes,** and before the first `state`. The reader draws what moves, so the effects cost nothing more in the stream.
-- **`level` gets a field `milestone`** with the name, only if `rose` is `true` there and a milestone was crossed. Growth has no form, so `form` alone could not tell its name.
+- **It tells of no breakthrough.** With a [chosen form](#choose-a-form), nothing about it changes at a milestone, and Growth has no form.
+
+The type [`level`](integration-reference.md#the-stream), which tells of a rise already, gets two more fields:
+
+| Field | Meaning |
+| --- | --- |
+| `milestone` | The name of the milestone, such as `First Ascension`. Only if `rose` is `true` and a milestone was crossed, otherwise left out. |
+| `burst` | `true` if the burst is to play. Only together with `milestone`, and otherwise left out: also while a session waits and with the effects off. |
+
+- **The first `level` of a stream has neither,** because it is never a rise.
+- **The next message, about more XP in the same level, leaves both out,** as it says `false` for `rose`. That ends neither the moment nor the burst.
+- **`buddy` decides whether the burst plays.** A reader plays it when it is told to, and needs no rule of its own for when. How it looks with reduced motion is [up to the reader](#when-they-are-quiet).
 - **`still` is sent again when the form changes the pet at rest,** so that the icon of the menu follows.
-- **Older readers skip the type and the field.** An older desktop pet or mod shows the new art, because frames are only pixels, and no effects. A newer one with an older `buddy` shows neither.
+- **Older readers skip the type and the fields.** An older desktop pet or mod shows the new art, because frames are only pixels, and no effects. A newer one with an older `buddy` shows neither.
 
 ### What they cost
 
@@ -220,10 +242,10 @@ It is measured before it ships, as for [images](decisions/030-images-in-the-live
 
 ## The breakthrough
 
-When the level crosses a milestone while a view is open, the [moment of the level](progression.md#where-it-shows) names it for ten seconds: `Level 30 · First Ascension`. The new form is drawn at once, and the burst plays around it. Growth has a burst too, and no new form.
+When the level crosses a milestone while a view is open, the [moment of the level](progression.md#where-it-shows) names it for ten seconds: `Level 30 · First Ascension`. The new form is drawn at once, and the burst plays around it. Growth has a burst too, and no new form. So has a milestone while another form is [chosen](#choose-a-form).
 
 - **The rules of the moment stay.** The first level that a view sees is where it starts. Several levels at once are one moment, with the newest milestone among them. A level that was lost and comes back is no news.
-- **A session that waits comes first.** Then there is no burst, also not later. The new form is drawn all the same.
+- **A session that waits comes first.** Then `buddy` asks for no burst, also not later. The new form is drawn all the same.
 - **Where the name does not fit beside the Buddy, it is `Level 30!`** as today. In `buddy watch`, the name may cover no part of the Buddy, which matters in narrow panes. In the band of the mod, the name goes before the level does.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked`.
 

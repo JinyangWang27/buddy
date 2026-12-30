@@ -29,7 +29,7 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - **The six looks of version 0.6.0 become the evolved form, unchanged.** An infant and an ascended look are drawn for each species. All have pictures of the same size.
 - **An effect is worked out from the silhouette, the time and the numbers of the form only.** So it is the same for a species and for any sheet. The numbers are defined once, and each view gets them and draws the effects in its own medium.
 - **A session that waits stays the loudest thing.** While one does, only a still glow is left.
-- **It is only a look.** No command, skill or permission depends on a form, and neither does the line [`all_sizes`](../../desktop/README.md#the-size). A script that farms XP reaches level 100 in about eleven weeks, and gains a golden Buddy. [Decision 016](016-honest-xp.md) detects such things and does not prevent them.
+- **It is only a look.** No command, skill or permission depends on a form, and neither does the line [`all_sizes`](../../desktop/README.md#the-size). A script that farms XP reaches level 100 in about eleven weeks, and gains a golden Buddy. The limits of rule set 2 cap what it earns, and nothing stops it, which [decision 016](016-honest-xp.md) accepts.
 
 ## What it changes for whoever has a Buddy
 
@@ -39,7 +39,7 @@ This differs from [decision 033](033-sizes-by-level.md), where an update takes n
 
 ## What was not chosen
 
-- **Larger pictures for the higher forms.** A species would take more room beside the bottles and above the prompt, and other sizes on the desktop. Programs that read the stream know its frames as 20 by 16 pixels.
+- **Larger pictures for the higher forms.** A species would take more room beside the bottles and above the prompt, and other sizes on the desktop.
 - **The looks of version 0.6.0 as the infant form,** for the reason above.
 - **An event in the logs for the chosen form.** It would follow to devices where the user wants another one, as with [the look](021-one-look-per-device.md#what-was-not-chosen).
 - **To keep the choice in `look.json`.** That file has to name a look, so a form without one would be a damaged file for every Buddy from before, `buddy look --reset` deletes it, and it does not hold for a view that was asked for a pet or a species of its own.
