@@ -17,14 +17,13 @@ use buddy_desktop_core::place::{Canvas, Sides, Spot};
 use buddy_desktop_core::remind::{Clicked, Reminders};
 use buddy_desktop_core::resize::Resizing;
 use buddy_desktop_core::settings::Settings;
+use buddy_desktop_core::spot_file;
 use buddy_desktop_core::start;
 use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::unlock::News;
 use buddy_desktop_core::update::{Step, Version};
 use tauri::{AppHandle, Manager};
-
-use crate::desk;
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -147,7 +146,7 @@ impl Shared {
                 layout: None,
                 has_begun: false,
                 screens: Screens::default(),
-                spot: desk::load_spot(&spot_file),
+                spot: spot_file::load(&spot_file),
                 sides: Sides::default(),
                 canvas: None,
                 held: false,

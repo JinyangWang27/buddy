@@ -333,8 +333,6 @@ dependencies = [
  "objc2-foundation",
  "objc2-user-notifications",
  "pkg-config",
- "serde",
- "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
