@@ -1,4 +1,5 @@
-//! Goes to a session, with `buddy open`: a click on the pet, the key and a choice in the menu.
+//! Goes to a session, with `buddy open`: a click on the pet or on a notification, the key and a choice in
+//! the menu.
 
 use std::ffi::OsString;
 use std::path::Path;

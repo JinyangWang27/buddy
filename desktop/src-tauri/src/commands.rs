@@ -10,7 +10,6 @@ use crate::jump::click;
 use crate::page::publish;
 use crate::settings::end_pull;
 use crate::shared::{PET, Shared};
-use crate::tray::with_menu;
 use crate::{desk, platform, tray};
 
 /// The page has (re)loaded: it gets the whole state again, the pictures first.
@@ -101,7 +100,7 @@ pub fn open(app: AppHandle) {
 /// The menu at the pointer, the same as that of the menu bar.
 #[tauri::command]
 pub fn menu(app: AppHandle, window: WebviewWindow, menus: tauri::State<'_, tray::Menus>) {
-    with_menu(&app, || {
+    tray::with_menu(&app, || {
         platform::with_menu(&window, || {
             let _ = window.popup_menu(&menus.menu);
         });

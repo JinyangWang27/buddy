@@ -30,8 +30,7 @@ use crate::jump::click;
 use crate::page::{hover, publish};
 use crate::settings::{end_pull, pull};
 use crate::shared::{PET, Shared};
-use crate::tray;
-use crate::tray::with_menu;
+use crate::tray::{self, with_menu};
 
 /// How far a press may move before it is a drag, as in `main.js`.
 const DRAG: f64 = 4.0;

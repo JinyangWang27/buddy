@@ -1,4 +1,4 @@
-//! What the threads share, behind one lock.
+//! What the threads share, behind one lock, and what they all need to use it.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ pub const AT_LOGIN: &str = "--at-login";
 /// waits for the main thread, which may itself wait for the lock, and then the app hangs for good. So the lock is
 /// taken to read or change the state, and given back before anything is shown.
 pub struct Shared {
-    pub inner: Mutex<Inner>,
+    inner: Mutex<Inner>,
     /// Asks the supervisor to start `buddy frames` anew, with the settings read again.
     pub restart: AtomicBool,
     /// Counts the questions to `buddy status`, so that an older answer never takes the place of a newer one.
