@@ -248,6 +248,55 @@ mod tests {
         assert!(store.pane("claude", "s2").is_some());
     }
 
+    /// Every version reads what another one wrote, so the text is written out here.
+    #[test]
+    fn the_record_stays_as_it_is() {
+        const RECORD: &str = concat!(
+            r#"[{"host":"claude","session":"s1","terminal":"rex","#,
+            r#""block":"block:00000000-0000-7000-8000-000000000001","server":null},"#,
+            r#"{"host":"claude","session":"s2","terminal":"console","process":4242,"born":134113860000000001},"#,
+            r#"{"host":"codex","session":"s3","terminal":"apple_terminal","device":"/dev/ttys003","#,
+            r#""process":420,"born":"Tue Dec 29 18:01:02 2026","app":400,"inferred":true},"#,
+            r#"{"host":"codex","session":"s4","search":"00000000-0000-4000-8000-000000000001"}]"#,
+        );
+        let rex = Pane::Rex {
+            block: "block:00000000-0000-7000-8000-000000000001".into(),
+            server: None,
+        };
+        let console = Pane::Console {
+            process: 4242,
+            born: 134_113_860_000_000_001,
+        };
+        let tab = Pane::AppleTerminal {
+            device: "/dev/ttys003".into(),
+            process: 420,
+            born: "Tue Dec 29 18:01:02 2026".into(),
+            app: 400,
+        };
+        let (_dir, written) = store();
+        assert!(Hook::new(&written, "claude", "s1").record(Some(rex.clone())));
+        assert!(Hook::new(&written, "claude", "s2").record(Some(console.clone())));
+        let found = Some(KnownPane::inferred(tab.clone()));
+        assert!(Hook::searching(&written, "s3").end(found).unwrap());
+        let last = Hook::new(&written, "codex", "s4");
+        let search = "00000000-0000-4000-8000-000000000001";
+        let has_begun = written.begin_search(&last.written(), search, PATIENCE);
+        assert!(has_begun.unwrap());
+        assert_eq!(fs::read_to_string(written.panes()).unwrap(), RECORD);
+
+        // A store that did not write it reads the same from it.
+        let (_dir, store) = store();
+        fs::create_dir_all(&store.home).unwrap();
+        fs::write(store.panes(), RECORD).unwrap();
+        let known = |host, session| store.pane(host, session);
+        assert_eq!(known("claude", "s1"), Some(KnownPane::certain(rex)));
+        assert_eq!(known("claude", "s2"), Some(KnownPane::certain(console)));
+        assert_eq!(known("codex", "s3"), Some(KnownPane::inferred(tab)));
+        let places = store.places().unwrap();
+        assert_eq!(places.len(), 4);
+        assert!(matches!(&places[3].seat, Seat::Searched { search: known } if known == search));
+    }
+
     /// A hook that has written its event and may take its time with the pane.
     struct Hook<'a> {
         store: &'a Store,
