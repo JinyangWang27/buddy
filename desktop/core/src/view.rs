@@ -189,6 +189,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+    use crate::place::{Across, Upright};
     use crate::stream::{Bottle, Fault, Image};
 
     fn image() -> Image {
@@ -335,6 +336,32 @@ mod tests {
         };
         assert_eq!(size(None), (96, None));
         assert_eq!(size(Some(Resizing::new(70))), (70, Some(128)));
+    }
+
+    #[test]
+    fn the_texts_go_to_the_sides_that_are_known_whatever_else_there_is() {
+        let mut stream = Stream::new(1, Instant::now());
+        let sides = Sides {
+            across: Across::Right,
+            bubble: Upright::Below,
+            line: Upright::Above,
+        };
+        let shown = |stream: &Stream, is_dragged| {
+            view(&Facts {
+                sides,
+                is_dragged,
+                ..facts(stream)
+            })
+            .sides
+        };
+        assert_eq!(shown(&stream, false), sides);
+        assert_eq!(shown(&stream, true), sides);
+        stream.end(Fault::Ended(None));
+        assert_eq!(shown(&stream, false), sides);
+        assert_eq!(
+            serde_json::to_string(&shown(&stream, false)).unwrap(),
+            r#"{"across":"right","bubble":"below","line":"above"}"#
+        );
     }
 
     /// `ui/types.d.ts` mirrors this text by hand.
