@@ -24,6 +24,7 @@ pub mod shell;
 pub mod shortcut;
 pub mod size;
 pub mod sizes;
+pub mod start;
 pub mod status;
 pub mod stream;
 pub mod switch;

@@ -7,9 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use buddy_desktop_core::update::release::Releases;
-use buddy_desktop_core::update::{
-    self, Answer, COPY, Failure, NOT_UPDATED, NPX, Offer, Program, Step, UPDATED, Version,
-};
+use buddy_desktop_core::update::{self, Answer, COPY, Failure, NPX, Offer, Program, Step, Version};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
@@ -163,16 +161,6 @@ fn replace(app: &AppHandle, updater: Updater, newest: Version, program: Option<P
 fn note(app: &AppHandle, text: &str) {
     set(app, Step::Idle);
     app.dialog().message(text).title("Buddy").show(|_| {});
-}
-
-/// What came of an update, by the arguments of this start. `None` if it is none by an update.
-pub fn came_of(args: &[String]) -> Option<bool> {
-    let has = |wanted: &str| args.iter().any(|arg| arg == wanted);
-    if has(UPDATED) {
-        Some(true)
-    } else {
-        has(NOT_UPDATED).then_some(false)
-    }
 }
 
 /// Says what came of an update, once the supervisor has looked for `buddy`.
