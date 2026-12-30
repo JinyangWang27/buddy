@@ -182,7 +182,7 @@ pub fn greet(app: &AppHandle) {
         Some(false) => on_main(app, |app| {
             note(
                 app,
-                "The new Buddy did not start, so the one from before is back. Better wait for the next release.",
+                "The new Buddy did not start, so this is the one from before. Better wait for the next release.",
             );
         }),
         Some(true) => {

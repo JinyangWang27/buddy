@@ -79,7 +79,10 @@ impl Restart {
 
     fn start(&self, apps: &mut impl Apps) {
         if !apps.start(&self.app, UPDATED) {
-            if swap(&self.old, &self.app).is_err() {
+            // The new one may be gone by now, such as into the Trash.
+            let is_back =
+                swap(&self.old, &self.app).is_ok() || fs::rename(&self.old, &self.app).is_ok();
+            if !is_back {
                 // It cannot come back to its place, but it can run from where it is.
                 apps.start(&self.old, NOT_UPDATED);
                 return;
@@ -113,9 +116,10 @@ impl Apps for Mac {
             let _ = process::run(open, Duration::from_secs(30));
             for _ in 0..looks {
                 thread::sleep(PAUSE);
-                if runs(app) {
+                if runs(app) == Some(true) {
                     thread::sleep(PROOF);
-                    return runs(app);
+                    // If nothing tells, it stays: taking away an app that runs would be worse.
+                    return runs(app) != Some(false);
                 }
             }
         }
@@ -124,25 +128,28 @@ impl Apps for Mac {
 }
 
 /// Whether a program of this app runs for this user. It is known by its folder itself, because the same path can be
-/// written in several ways.
-fn runs(app: &Path) -> bool {
+/// written in several ways. `None` if nothing tells.
+fn runs(app: &Path) -> Option<bool> {
     let identity = |path: &Path| path.metadata().ok().map(|meta| (meta.dev(), meta.ino()));
     let Some(folder) = identity(&app.join("Contents/MacOS")) else {
-        return false;
+        return Some(false);
     };
     let mut list = Command::new("/bin/ps");
     list.env("LC_ALL", "en_US.UTF-8")
         .args(["-wwxo", "pid=,comm="]);
-    let Ok(listed) = process::run(list, Duration::from_secs(10)) else {
-        return false;
-    };
+    let listed = process::run(list, Duration::from_secs(10)).ok()?;
     let listed = String::from_utf8_lossy(&listed.stdout);
+    if listed.is_empty() {
+        return None;
+    }
     let own = system::id().to_string();
-    listed.lines().any(|line| {
+    Some(listed.lines().any(|line| {
         let (id, program) = line.trim_start().split_once(' ').unwrap_or_default();
         let parent = Path::new(program.trim_start()).parent();
+        // Looks at no other folder, because one on a drive that is gone may never answer.
+        let parent = parent.filter(|parent| parent.ends_with("Contents/MacOS"));
         id != own && parent.and_then(identity) == Some(folder)
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -196,6 +203,15 @@ mod tests {
         let mut apps = Noted::default();
         restart.start(&mut apps);
         assert_eq!(apps.0[1..], [(restart.app.clone(), NOT_UPDATED.into())]);
+        assert_eq!(state(&restart.app), "old");
+        assert!(!restart.work.exists());
+    }
+
+    #[test]
+    fn the_old_app_comes_back_also_if_the_new_one_is_gone() {
+        let (_dir, restart) = after_an_update("broken");
+        fs::remove_dir_all(&restart.app).unwrap();
+        restart.start(&mut Noted::default());
         assert_eq!(state(&restart.app), "old");
         assert!(!restart.work.exists());
     }

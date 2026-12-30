@@ -4,7 +4,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use buddy_desktop_core::update::release::Releases;
-use buddy_desktop_core::update::replace::{Wanted, prepare};
+use buddy_desktop_core::update::replace::{WORK, Wanted, prepare};
 use buddy_desktop_core::update::restart::Restart;
 use buddy_desktop_core::update::signature::Signature;
 use buddy_desktop_core::update::{Failure, Version};
@@ -22,7 +22,10 @@ pub fn updater() -> Option<Updater> {
     // In `Buddy.app/Contents/MacOS`.
     let app = program.ancestors().nth(3)?;
     // An app that was opened right where a browser put it runs from a copy that nobody can change.
-    let is_copy = app.iter().any(|part| part == "AppTranslocation");
+    // An old app that could not come back to its place runs from the folder of the update.
+    let is_copy = app
+        .iter()
+        .any(|part| part == "AppTranslocation" || part.to_string_lossy().starts_with(WORK));
     if is_copy || app.extension()? != "app" {
         return None;
     }

@@ -24,17 +24,17 @@ pub struct Signature {
 }
 
 impl Signature {
-    /// That of an app that is there. `None` if no other app could fulfil it.
+    /// That of an app that is there. `None` if no other app could fulfil it, or if macOS does not tell.
     pub fn of(app: &Path) -> Option<Self> {
         let mut command = Command::new("/usr/bin/codesign");
         command.args(["--display", "-r-"]).arg(app);
-        let finished = process::run(command, PATIENCE).ok()?;
+        let finished = ask(command).ok()?;
         if finished.code != Some(0) {
             return None;
         }
         Some(Self {
             requirement: requirement(&String::from_utf8_lossy(&finished.stdout))?,
-            is_notarized: is_notarized(app),
+            is_notarized: is_notarized(app).ok()?,
         })
     }
 
@@ -55,7 +55,7 @@ impl Signature {
                 "The signature of the new app is not that of this one: {why}"
             )));
         }
-        if self.is_notarized && !is_notarized(new) {
+        if self.is_notarized && !is_notarized(new)? {
             return Err(Failure::Refused(
                 "Apple has not notarized the new app".into(),
             ));
@@ -76,10 +76,14 @@ impl Signature {
     }
 }
 
+/// Runs a tool of macOS. One that did not come to an end says nothing about an app.
 fn ask(command: Command) -> Result<Finished, Failure> {
     let name = command.get_program().display().to_string();
-    process::run(command, PATIENCE)
-        .map_err(|e| Failure::Broken(format!("{name} did not work: {e}")))
+    match process::run(command, PATIENCE) {
+        Ok(finished) if finished.code.is_some() => Ok(finished),
+        Ok(_) => Err(Failure::Broken(format!("{name} was ended"))),
+        Err(e) => Err(Failure::Broken(format!("{name} did not work: {e}"))),
+    }
 }
 
 /// A value of the `Info.plist` of an app. Empty if there is none.
@@ -113,19 +117,18 @@ fn requirement(said: &str) -> Option<String> {
     (!requirement.starts_with("cdhash")).then(|| requirement.trim().to_string())
 }
 
-fn is_notarized(app: &Path) -> bool {
+fn is_notarized(app: &Path) -> Result<bool, Failure> {
     let mut command = Command::new("/usr/sbin/spctl");
     command
         .args(["--assess", "--type", "execute", "--verbose=2"])
         .arg(app);
-    process::run(command, PATIENCE).is_ok_and(|finished| {
-        let said = String::from_utf8_lossy(&finished.stderr);
-        // It names the source also where Gatekeeper is turned off.
-        finished.code == Some(0)
-            && said
-                .lines()
-                .any(|line| line == "source=Notarized Developer ID")
-    })
+    let finished = ask(command)?;
+    let said = String::from_utf8_lossy(&finished.stderr);
+    // It names the source also where Gatekeeper is turned off.
+    let is_named = said
+        .lines()
+        .any(|line| line == "source=Notarized Developer ID");
+    Ok(finished.code == Some(0) && is_named)
 }
 
 #[cfg(test)]

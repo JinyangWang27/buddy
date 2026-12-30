@@ -103,13 +103,20 @@ impl Ready {
         if let Some((place, new)) = &self.program
             && let Err(e) = put_file(new, place)
         {
-            self.swap_app()?;
-            return Err(Failure::Broken(format!(
-                "{} cannot be replaced: {e}",
-                place.display()
-            )));
+            let why = format!("{} cannot be replaced: {e}", place.display());
+            return Err(self.back(why));
         }
         Ok(Replaced(self))
+    }
+
+    /// Puts the old app back, because something has failed after the exchange.
+    fn back(self, why: String) -> Failure {
+        if let Err(e) = self.swap_app() {
+            // The old app is in that folder now, so it stays.
+            std::mem::forget(self.work);
+            return Failure::Broken(format!("{why}. {e}"));
+        }
+        Failure::Broken(why)
     }
 
     /// The two change places.
@@ -135,10 +142,7 @@ impl Replaced {
             work: ready.work.0.clone(),
         };
         if let Err(e) = restart.spawn(&old.join(program)) {
-            ready.swap_app()?;
-            return Err(Failure::Broken(format!(
-                "The new app cannot be started: {e}"
-            )));
+            return Err(ready.back(format!("The new app cannot be started: {e}")));
         }
         // It takes the folder away in the end.
         std::mem::forget(ready.work);
@@ -163,7 +167,7 @@ fn work_beside(app: &Path) -> Result<Work, String> {
 }
 
 /// The beginning of its name.
-const WORK: &str = ".Buddy.app.update-";
+pub const WORK: &str = ".Buddy.app.update-";
 
 /// Whether it is there itself, and no link to elsewhere.
 fn is_plain(path: &Path, is_folder: bool) -> bool {

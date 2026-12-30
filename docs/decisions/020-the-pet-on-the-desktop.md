@@ -6,7 +6,7 @@ The pet is seen in Claude Code and in the terminal. Whoever looks at a browser o
 
 ## A view, like `buddy watch`
 
-**It runs while it is open and starts nothing that outlives it.** No hook starts it, it opens no port and runs no service, and it does not sync. It asks the network for one thing, [whether there is a newer version](034-updates-on-a-click.md), and only on a click. If it crashes, `buddy frames` ends with it. So Buddy still has no daemon, as in [decision 008](008-who-runs-sync.md#alternatives).
+**It runs while it is open and starts nothing that outlives it**, except for [the end of an update](034-updates-on-a-click.md). No hook starts it, it opens no port and runs no service, and it does not sync. It asks the network for one thing, [whether there is a newer version](034-updates-on-a-click.md), and only on a click. If it crashes, `buddy frames` ends with it. So Buddy still has no daemon, as in [decision 008](008-who-runs-sync.md#alternatives).
 
 **It reads `buddy frames` as a child process, as the mod does, and runs `buddy open` for a click.** Animation, the state of the sessions and which pet is drawn stay in the CLI, so the desktop always shows what the mod shows. It does not link Buddy's Rust code: the CLI has no library target, and the loop in `frames` is what the pet needs as a whole. A second process costs about 3 MB for a species. Calling Buddy inside the app may be weighed again later.
 
