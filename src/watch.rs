@@ -19,6 +19,7 @@ use ratatui::crossterm::terminal::{
 use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 
+use crate::art;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::time;
@@ -98,7 +99,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             let area = terminal.get_frame().area();
             watch.moor(beach::boat_room(area));
             let scene = watch.scene(t);
-            let look = watch.choice.species(watch.hatched).look();
+            let art = art::of(watch.choice.species(watch.hatched));
             let has_own = watch.own.is_some();
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
@@ -110,7 +111,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
                 // It may have changed again since `prepare`. The next frame then starts over.
                 let is_image = is_image && frame.area() == area;
                 let area = frame.area();
-                let (mut body, mut id) = (Body::Species(look), 0);
+                let (mut body, mut id) = (Body::Species(art), 0);
                 if let Some(own) = &mut watch.own {
                     let room = beach::room(area);
                     let (picture_id, picture) = own.picture(scene.mood, start.elapsed(), room);

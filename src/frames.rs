@@ -16,6 +16,7 @@ use serde::Serialize;
 use signal_hook::flag;
 
 use crate::agent::Agent;
+use crate::art;
 use crate::base::background::{self, STOPPING};
 use crate::base::names::is_id;
 use crate::base::stdio::hung_up;
@@ -171,7 +172,7 @@ impl Figure {
                 if still.replace(species) == Some(species) {
                     return None;
                 }
-                (beach::PORTRAIT, rgba(&beach::still(species.look())))
+                (beach::PORTRAIT, rgba(&beach::still(art::of(species))))
             }
             Self::Pet(player) => {
                 let size = (player.pet.width, player.pet.height);
@@ -310,8 +311,8 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         match &mut figure {
             Figure::Species { pixels: last, .. } => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
-                let look = choice.species(hatched).look();
-                let pixels = beach::portrait(t, look, mood);
+                let art = art::of(choice.species(hatched));
+                let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
                     send(&frame(&pixels))?;
                     *last = Some(pixels);

@@ -131,6 +131,7 @@ pub(super) fn write_more(area: Rect, buf: &mut Buffer, more: usize, view: View) 
 
 #[cfg(test)]
 mod tests {
+    use crate::art;
     use crate::clock::TimeOfDay;
     use crate::daylight::Light;
     use crate::pet::Mood;
@@ -221,7 +222,7 @@ mod tests {
                     scene.level = with_level(step % 2 == 0).level;
                     let draw = |scene: &Scene| {
                         let mut buf = Buffer::empty(area);
-                        let body = own.map_or(Body::Species(Species::Sprout.look()), Body::Own);
+                        let body = own.map_or(Body::Species(art::of(Species::Sprout)), Body::Own);
                         render(area, &mut buf, t, body, scene);
                         buf
                     };
@@ -236,7 +237,7 @@ mod tests {
                         h: ph,
                         t,
                         quiet,
-                        body: own.map_or(Body::Species(Species::Sprout.look()), Body::Own),
+                        body: own.map_or(Body::Species(art::of(Species::Sprout)), Body::Own),
                         mood: Mood::Waiting,
                         nap: None,
                         ink: DARK,
