@@ -1,4 +1,4 @@
-//! Runs the real binary the way Claude Code, Codex and Copilot CLI run hooks.
+//! Runs the real binary the way Claude Code, Codex, Copilot CLI and Qwen Code run hooks.
 
 #[cfg(unix)]
 mod executable;
@@ -839,6 +839,25 @@ fn a_subagent_of_copilot_ends_the_waiting_however_much_others_did_meanwhile() {
     let event: Value = serde_json::from_str(&added()).unwrap();
     assert_eq!(event["session"], "session");
     assert_eq!(event["kind"], "working");
+}
+
+/// The server behind the desktop app of Qwen Code ends with a session of its own, which never began.
+#[test]
+fn the_end_of_a_session_of_qwen_counts_only_if_the_session_is_known() {
+    let home = tempdir().unwrap();
+    let send = |event: &str, session: &str| {
+        let payload = json!({"hook_event_name": event, "session_id": session, "cwd": "/a/web"});
+        let errors = hook(home.path(), &["qwen"], payload.to_string().as_bytes());
+        assert_eq!(errors, "", "{event}");
+    };
+    send("SessionEnd", "server");
+    assert_eq!(logs(&home), "");
+    send("UserPromptSubmit", "session");
+    send("PostToolUse", "session");
+    send("Stop", "session");
+    send("SessionEnd", "server");
+    send("SessionEnd", "session");
+    assert_eq!(kinds(&home), ["working", "finished", "ended"]);
 }
 
 /// Copilot runs the hooks in `.claude/settings.json` of a project too, and gives them the names of Claude Code. A

@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.4.0 and a little after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.4.0 and a little after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex, Copilot CLI, Qwen Code, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
@@ -13,6 +13,9 @@ What was seen working in real programs, and what was not, up to version 0.4.0 an
 | Codex CLI 0.180.0 | After the hooks were trusted, `working`, `finished` and, a minute after `/quit`, `ended` were recorded. The other events have not been seen. |
 | GitHub Copilot CLI 1.0.129, on 2026-12-27 on a Linux server, without an account | Works with the entries that `buddy connect copilot` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Seen: a prompt, an approval, a question, a plan, a failed tool, a subagent that asked for approval, in the foreground and in the background, the end of a turn, `/exit`, `/clear`, and a terminal that was closed. After a refusal and after an interrupted turn, no hook ran. After `buddy disconnect copilot`, nothing was recorded any more. |
 | Copilot CLI, not tried | With a GitHub account and a real model, on macOS, and in Rex, cmux or Ghostty |
+| Qwen Code 0.34.0, on 2026-12-29 on a Linux server, without an account | Works with the entries that `buddy connect qwen` wrote. The program was the real one, but [a script answered in place of a model](../tests/payloads/README.md). Seen: a prompt, an approval, a question, a plan, a subagent that asked for approval, the end of a turn and `/quit`. After a refusal, no hook but `idle_prompt` ran, which Buddy leaves out. |
+| The server behind Qwen Code Desktop, `qwen serve` of the same version, in the same way | A script made the calls of the window. The same was recorded, and the end of the session when the server stopped. One that was closed before that told no end. |
+| Qwen Code, not tried | The window of the desktop app, an account and a real model, macOS, and a click on the pet that goes to it |
 | Claude Code 2.1.358 and Codex CLI 0.180.0 on Linux, in the same way | Their hooks were recorded for [the tests](../tests/payloads/README.md), with an approval in each. Not with Buddy's own entries. |
 | A Codex session in the shared server | Got the right pane in Rex, marked as inferred |
 

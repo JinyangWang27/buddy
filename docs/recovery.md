@@ -9,7 +9,7 @@ What to do when something is wrong, and how to update or remove Buddy. Buddy has
 | `buddy --version` | The version of the program that your shell finds. Builds from different commits can have the same one. |
 | `buddy status` | Your Buddy, its level and which pet is drawn. Without a Buddy, it says if [this device's log has lost events](#a-log-cannot-be-read). It says `incomplete`, names the file and ends with exit code 1 if [an event log cannot be read](#a-log-cannot-be-read). |
 | `buddy watch \| cat` | One line per unopened bottle, without the live view |
-| `buddy connect claude`, `buddy connect codex`, `buddy connect copilot` | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
+| `buddy connect claude`, and the same for [each other agent](../README.md#where-it-works) that you use | Whether all hook entries are there. It shows what it would change and asks first, so the answer no changes nothing. |
 | `buddy sync status` | Whether sync is set up, when it last worked and why it failed |
 | `buddy desktop status` | Whether the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) may show, but not whether its app is open |
 | `buddy skills` | Which recipes this repository has, and which of them were learned here |
@@ -28,7 +28,7 @@ Everything Buddy knows is in its data directory:
 
 Go through this in order:
 
-1. **Are the hooks there?** Run `buddy connect claude`, `buddy connect codex` or `buddy connect copilot`. It should say "Buddy is already connected". Every Claude Code config directory needs its own entries, see [`CLAUDE_CONFIG_DIR`](agent-integration.md#set-it-up).
+1. **Are the hooks there?** Run `buddy connect claude`, or the same with `codex`, `copilot` or `qwen`. It should say "Buddy is already connected". Every Claude Code config directory needs its own entries, see [`CLAUDE_CONFIG_DIR`](agent-integration.md#set-it-up).
 2. **Does Codex trust them?** Open `/hooks` in Codex. Buddy [cannot see this](agent-integration.md#add-the-codex-hooks), and Codex skips hooks without a word until you trust them.
 3. **Was the session open before?** Restart it.
 4. **Did you wait long enough?** When Claude Code asks for permission, it tells Buddy only after about six seconds without typing.
@@ -47,7 +47,7 @@ Go through this in order:
    buddy watch | cat)
    ```
 
-**The Buddy waves although nothing waits.** After an interrupted turn, Claude Code and Copilot CLI tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex) and [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli).
+**The Buddy waves although nothing waits.** After an interrupted turn, Claude Code, Copilot CLI and Qwen Code tell no hook about it. The next prompt or the end of the session clears it, else it stops after 12 hours. Read about the limits of [Claude Code](agent-integration.md#known-limits-of-claude-code), [Codex](agent-integration.md#known-limits-of-codex), [Copilot CLI](agent-integration.md#known-limits-of-copilot-cli) and [Qwen Code](agent-integration.md#known-limits-of-qwen-code).
 
 **A bottle opens, but the pane does not come.** The [guide](agent-integration.md#jump-to-the-pane) says what each terminal needs. In Rex, that is Remote Control. In cmux, it is Automation mode if you jump from outside cmux. In Terminal, it is [a permission of macOS](agent-integration.md#terminal-and-iterm2). In a terminal that Buddy cannot jump in, the desktop pet brings [only its app](agent-integration.md#other-terminals-on-a-mac) to the front, and only on a Mac. After an update of Buddy, that works from the next event of the session on.
 
@@ -227,7 +227,7 @@ These lines appear for a few seconds as a toast, or as the answer to `/pet-open`
 Your shell or the hooks may start another `buddy` than you think.
 
 1. `which -a buddy` lists every one on your `PATH`. The first counts. `cargo install --list` tells where the one from cargo came from.
-2. `buddy connect claude`, `buddy connect codex` and `buddy connect copilot` show if the hooks run one at another path, and offer to change that. Codex then wants its hooks trusted again.
+2. `buddy connect claude` and the same for each other agent show if the hooks run one at another path, and offer to change that. Codex then wants its hooks trusted again.
 3. Programs that already run stay old. Close `buddy watch` and open it again, and restart Claude Code sessions with the mod.
 
 ## Update
@@ -257,7 +257,7 @@ Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the
 If you installed Buddy with cargo and with Homebrew, or in any two ways, both stay, and an update renews only one.
 
 - **In your shell**, the one that comes first in the `PATH` runs. `which -a buddy` lists them in that order. That is `~/.local/bin/buddy` for npx, `~/.cargo/bin/buddy` for cargo, usually `/opt/homebrew/bin/buddy` for Homebrew on a Mac with Apple silicon, and `/usr/local/bin/buddy` by hand.
-- **The hooks** run the one that you used for `buddy connect`, with its full path, whatever comes first in the `PATH`. `buddy connect claude`, `buddy connect codex` and `buddy connect copilot` with the other one show the change and ask.
+- **The hooks** run the one that you used for `buddy connect`, with its full path, whatever comes first in the `PATH`. `buddy connect` with the other one, for each agent, shows the change and asks.
 - **The mod** takes the first one on the `PATH` of Claude Code, unless `/config` names another.
 - **Your Buddy is the same**, because all of them use the same [data directory](#see-what-buddy-knows).
 
@@ -293,6 +293,7 @@ Close `buddy watch` and agent sessions first, because every event writes the dir
    buddy disconnect claude
    buddy disconnect codex
    buddy disconnect copilot
+   buddy disconnect qwen
    ```
 
    If you put `buddy line` or `buddy usage` into the status line of Claude Code, take it out of `statusLine` in its `settings.json` yourself. Without the program, `buddy usage --tee | ` leaves the command behind it without input.
@@ -319,7 +320,7 @@ Close `buddy watch` and agent sessions first, because every event writes the dir
 
    With npx, it is `npx buddy-pet@latest remove`, which also does the first step. With Homebrew, it is `brew uninstall buddy`, and then `brew untap JinyangWang27/buddy`. If you installed it by hand, it is `sudo rm /usr/local/bin/buddy`.
 
-Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude`, `hook codex` or `hook copilot`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
+Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook claude`, `hook codex`, `hook copilot` or `hook qwen`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
 
 What stays: the backups `settings.json.buddy-backup`, `hooks.json.buddy-backup` and `buddy.json.buddy-backup` beside the settings, Copilot's `hooks/buddy.json` without any hooks, and in Codex's `config.toml` the record that you trusted the entries.
 

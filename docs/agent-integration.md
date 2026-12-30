@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code, Codex and GitHub Copilot CLI, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex, GitHub Copilot CLI and Qwen Code, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -106,11 +106,36 @@ Restart the sessions that are open. The reference has [what each event means](in
 - After an approval, the Buddy waves until the tool has finished. If a subagent asked that another subagent had started, it waves until the first of the two goes on.
 - The tool calls of a subagent count as work of its session. If one works on in the background after the turn, the finished bottle goes away, and comes back when it is done.
 
+## Connect Qwen Code
+
+```sh
+buddy connect qwen
+```
+
+This is for [Qwen Code](https://github.com/QwenLM/qwen-code), the program `qwen` in a terminal, and for Qwen Code Desktop. The app runs the same program behind its window, with the same file of settings, so one command connects both. It works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same care for the file. `buddy disconnect qwen` removes the entries. What differs:
+
+- The file is `settings.json` in `QWEN_HOME`, or in `~/.qwen` if that is not set. An app that you open from the Dock or a menu does not see a `QWEN_HOME` from the profile of your shell. If you have one, connect the app with `buddy connect qwen --file ~/.qwen/settings.json` too. Qwen Code can also take the variable from an `.env` file, which Buddy does not read.
+- Qwen Code runs the hooks of this file without asking you to trust them. It asks for those of a project, where `--file` can put them.
+- It does not work on Windows yet.
+- It was tried with version 0.34.0. By its page about hooks, an older Qwen Code takes the timeout of five seconds for milliseconds and may stop the hooks, so update it first.
+
+Restart the sessions that are open, and quit and open the desktop app. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app to the front](#other-terminals-on-a-mac) for its sessions, and you look for the session yourself. The reference has [what each event means](integration-reference.md#qwen-code-hook) and [the entries to paste by hand](integration-reference.md#qwen-hooks-by-hand). [Tried live](tried-live.md#hooks) says what was seen working.
+
+### Known limits of Qwen Code
+
+- **If you refuse a request or interrupt a turn,** the turn ends without `Stop`. The Buddy waves until your next prompt or the end of the session.
+- A turn that ends with an API error fires `StopFailure`, which is not mapped. The session looks busy until it goes stale.
+- After an approval, the Buddy waves until the tool has finished.
+- **A session that is closed in the desktop app says nothing about it,** whether you close it or the app does that some minutes after you left it. If it was waiting, the Buddy waves until that [expires](domain-model.md#state), also after you quit the app. Only sessions that are open when you quit end with it.
+- In a terminal, the session that you leave with `/resume` does not end either, and neither does one of `qwen -p`.
+- What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
+- With `"disableAllHooks": true` in its settings, or if you switched Buddy's hooks off in `/hooks`, nothing arrives, and `buddy connect qwen` does not see that.
+
 ## What is stored
 
 This is the full list. Everything is in the [data directory](architecture.md#data-directory). On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
-**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (`claude`, `codex` or `copilot`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
+**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
 **Only on this device**
 

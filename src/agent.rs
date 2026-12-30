@@ -7,6 +7,8 @@
 mod claude;
 mod codex;
 mod copilot;
+mod like_claude;
+mod qwen;
 
 use std::path::Path;
 
@@ -25,6 +27,8 @@ pub enum Agent {
     Codex,
     /// GitHub Copilot CLI
     Copilot,
+    /// Qwen Code
+    Qwen,
 }
 
 /// What Buddy has to know about an agent program.
@@ -74,10 +78,14 @@ pub enum PaneOf {
 pub struct Settings {
     /// Names the folder of the file, if it is set.
     pub variable: &'static str,
+    /// Whether the agent itself takes a `~` at the start of that variable for the home directory.
+    pub knows_tilde: bool,
     /// The folder otherwise, in the home directory.
     pub folder: &'static str,
     pub file: &'static str,
     pub layout: Layout,
+    /// What else can stand among the lists of the events. Buddy leaves it alone.
+    pub not_events: &'static [&'static str],
     pub entries: &'static [Entry],
     /// Why Buddy cannot connect it on Windows, if so.
     pub not_on_windows: Option<&'static str>,
@@ -101,7 +109,7 @@ impl Agent {
             .find(|agent| agent.name() == name)
     }
 
-    /// Every name, for a sentence: `claude, codex or copilot`.
+    /// Every name, for a sentence: `claude, codex, copilot or qwen`.
     pub fn names() -> String {
         let names: Vec<_> = Self::value_variants().iter().map(|a| a.name()).collect();
         match names.as_slice() {
@@ -119,6 +127,7 @@ impl Agent {
             Self::Claude => &claude::ADAPTER,
             Self::Codex => &codex::ADAPTER,
             Self::Copilot => &copilot::ADAPTER,
+            Self::Qwen => &qwen::ADAPTER,
         }
     }
 }
@@ -154,6 +163,6 @@ mod tests {
             assert_eq!(found.name(), agent.name());
         }
         assert!(Agent::from_name("").is_none());
-        assert_eq!(Agent::names(), "claude, codex or copilot");
+        assert_eq!(Agent::names(), "claude, codex, copilot or qwen");
     }
 }
