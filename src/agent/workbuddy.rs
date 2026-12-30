@@ -1,7 +1,7 @@
 //! WorkBuddy, the desktop app of Tencent. It runs the program of CodeBuddy Code with a folder of its own.
 
+use super::entries::Layout;
 use super::{Adapter, PaneOf, Settings, codebuddy, entry};
-use crate::entries::Layout;
 
 pub const ADAPTER: Adapter = Adapter {
     name: "workbuddy",

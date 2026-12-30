@@ -68,7 +68,6 @@ const TO_MOVE: &[&str] = &[
     "connect",
     "daylight",
     "desktop",
-    "entries",
     "frames",
     "hook",
     "images",
@@ -86,8 +85,6 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     // `store`: phase 7 at the latest ends them.
     ("store", "clock"),
     ("store", "journal"),
-    // `agent`: phase 6 ends it.
-    ("agent", "entries"),
 ];
 
 /// The modules that use each other in a circle today, without `main`.

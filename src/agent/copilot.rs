@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
+use super::entries::{Entry, Layout};
 use super::{Adapter, PaneOf, Report, Settings, entry};
-use crate::entries::{Entry, Layout};
 use crate::events::Kind;
 
 /// The tool with which Copilot shows a plan. It returns once the user has decided about the plan.

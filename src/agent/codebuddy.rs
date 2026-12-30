@@ -2,9 +2,9 @@
 
 use serde::Deserialize;
 
+use super::entries::{Entry, Layout};
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry};
-use crate::entries::{Entry, Layout};
 use crate::events::Kind;
 
 pub const ADAPTER: Adapter = Adapter {
