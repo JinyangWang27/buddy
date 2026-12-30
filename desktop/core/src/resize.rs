@@ -3,11 +3,7 @@
 //!
 //! While that lasts, the window keeps room for the largest pet, so that nothing but the pet changes.
 
-use crate::settings::Size;
-
-/// The smallest and the largest height, in points.
-pub const LEAST: u32 = Size::Small.height();
-pub const MOST: u32 = Size::Large.height();
+use crate::size::{LEAST, MOST};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Resizing {

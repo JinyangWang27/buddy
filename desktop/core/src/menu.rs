@@ -118,7 +118,7 @@ pub enum Choice {
     /// Every finished bottle.
     OpenFinished,
     Look(Look),
-    Size(crate::settings::Size),
+    Size(crate::size::Size),
     /// Any size, with the mouse.
     Resize,
     /// Whether the pet takes each size as it is unlocked, the other way than now.
@@ -157,7 +157,7 @@ impl Choice {
             "open-finished" => Some(Self::OpenFinished),
             "pet" => Some(Self::Look(Look::Pet { id: what })),
             "species" => Some(Self::Look(Look::Species { species: what })),
-            "size" => crate::settings::Size::ALL
+            "size" => crate::size::Size::ALL
                 .into_iter()
                 .find(|size| size.title() == what)
                 .map(Self::Size),
@@ -599,7 +599,7 @@ mod tests {
             Choice::Look(Look::Species {
                 species: "dragon".into(),
             }),
-            Choice::Size(crate::settings::Size::Medium),
+            Choice::Size(crate::size::Size::Medium),
             Choice::Resize,
             Choice::Grow,
             Choice::Hide(30),
