@@ -1,4 +1,4 @@
-//! Which pet is drawn, decided once for every view, what it does, and how a command says it.
+//! Which pet is drawn, decided once for every view, and how a command says it.
 
 use std::io;
 
@@ -6,10 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::base::text::clean;
 use crate::companion::species::Species;
-use crate::events::State;
 use crate::store::Store;
 
-use super::pet::{self, Mood, Pet};
+use super::pet::Pet;
+use super::sheet;
 
 /// What Buddy looks like on this device in every view that was not asked for anything else. `buddy look` sets it.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -29,7 +29,7 @@ pub enum DeviceLook {
 impl DeviceLook {
     /// What to keep in the file. With the time, each choice changes it, also the same one again. So an open view
     /// reads a pet anew that was repaired or repainted.
-    pub fn file(&self, now: u64) -> io::Result<Vec<u8>> {
+    pub(super) fn file(&self, now: u64) -> io::Result<Vec<u8>> {
         #[derive(Serialize)]
         struct Chosen<'a> {
             #[serde(flatten)]
@@ -57,7 +57,7 @@ impl DeviceLook {
             Err(e) => return Err(not_used(&e.to_string())),
         };
         // An ID is printed, so nothing but an ID gets in.
-        let is_sound = |look: &Self| !matches!(look, Self::Pet { id } if !pet::is_id(id));
+        let is_sound = |look: &Self| !matches!(look, Self::Pet { id } if !sheet::is_id(id));
         let look = serde_json::from_slice(&text).ok().filter(is_sound);
         look.map(Some)
             .ok_or_else(|| not_used("it is damaged, or a newer version of Buddy wrote it"))
@@ -203,26 +203,15 @@ impl Wish {
 }
 
 /// A pet from the data directory, or one line that says why the species appears instead.
-pub fn load(store: Option<&Store>, id: &str) -> Result<Pet, String> {
-    if !pet::is_id(id) {
+pub(super) fn load(store: Option<&Store>, id: &str) -> Result<Pet, String> {
+    if !sheet::is_id(id) {
         return Err("pet not shown: an ID has only letters, digits, - and _, at most 64".into());
     }
     let read = |name: &str, longest| match store {
         Some(store) => store.pet_file(id, name, longest),
         None => Err("is missing".into()),
     };
-    pet::load(read).map_err(|why| format!("pet {id} not shown: {why}"))
-}
-
-/// What the pet does while the sessions are in this state.
-pub fn mood(state: &State, now: u64) -> Mood {
-    let has_finished = state.bottles(now).iter().any(|bottle| !bottle.needs_you());
-    Mood::new(
-        state.needs_you(now),
-        state.is_napping(now),
-        has_finished,
-        state.working(now) > 0,
-    )
+    sheet::load(read).map_err(|why| format!("pet {id} not shown: {why}"))
 }
 
 /// The name, with the species only if that is what the views draw. Beside a pet of the user's own, it would

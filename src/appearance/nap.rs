@@ -1,6 +1,11 @@
 //! The "z"s that rise from a Buddy that naps, drawn in pixels like everything else.
 
-use super::pet::VISIBLE;
+use super::alpha::VISIBLE;
+
+/// The "z"s over a napping pet. Between light and dark, because nobody knows what is behind them.
+pub const NAP_COLOR: [u8; 3] = [146, 130, 214];
+/// The height of a picture in pixels of the "z"s.
+pub(super) const NAP_SCALE: usize = 28;
 
 /// How long each step of their way up lasts, in milliseconds.
 pub const STEP: u64 = 1500;

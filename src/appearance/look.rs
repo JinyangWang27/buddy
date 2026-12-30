@@ -69,7 +69,7 @@ pub fn run(request: &Request) -> io::Result<()> {
 }
 
 /// Sets the look of this device and says so.
-pub fn choose(store: &Store, look: &DeviceLook) -> io::Result<()> {
+pub(super) fn choose(store: &Store, look: &DeviceLook) -> io::Result<()> {
     // A choice that cannot be drawn is most likely a typo. The one before stays.
     if let DeviceLook::Pet { id } = look {
         load(Some(store), id).map_err(|why| {

@@ -3,8 +3,8 @@
 use ratatui::layout::Rect;
 
 use crate::appearance::art::Art;
+use crate::appearance::mood::Mood;
 use crate::appearance::nap;
-use crate::appearance::pet::{Mood, NAP_COLOR};
 use crate::appearance::sprite::Picture;
 use crate::daylight::Rgb;
 
@@ -67,7 +67,7 @@ pub fn portrait(t: f32, art: &'static Art, mood: Mood) -> Vec<Option<[u8; 3]>> {
         let (x, up) = (i % width, height - 1 - i / width);
         let (x, up) = (x as f32, up as f32);
         if mood == Mood::Napping && letters.is_drawn(x as i32, -up as i32, nap_step(t)) {
-            return Some(NAP_COLOR);
+            return Some(nap::NAP_COLOR);
         }
         figure(x, up, t, art, mood).map(|c| c.map(|v| v as u8))
     };
@@ -439,7 +439,7 @@ mod tests {
                     let (x, y) = (16 + i % width, 44 + 1 - height + i / width);
                     let cell = &beach[(x as u16, y as u16 / 2)];
                     let drawn = if y % 2 == 0 { cell.fg } else { cell.bg };
-                    if *pixel == Some(NAP_COLOR) {
+                    if *pixel == Some(nap::NAP_COLOR) {
                         assert_eq!(drawn, color(DARK), "{species:?} at {t}");
                     } else if let Some([r, g, b]) = *pixel {
                         assert_eq!(drawn, Color::Rgb(r, g, b), "{species:?} at {t}");
@@ -469,7 +469,7 @@ mod tests {
         for &species in Species::value_variants() {
             let art = art::of(species);
             let highest = |mood| {
-                let is_pet = |p: &Option<[u8; 3]>| p.is_some_and(|c| c != NAP_COLOR);
+                let is_pet = |p: &Option<[u8; 3]>| p.is_some_and(|c| c != nap::NAP_COLOR);
                 portrait(0.0, art, mood).iter().position(is_pet).unwrap() / PORTRAIT.0
             };
             assert!(highest(Mood::Napping) > highest(Mood::Idle), "{species:?}");

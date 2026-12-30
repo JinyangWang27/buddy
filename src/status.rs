@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::appearance::choice::{
     Choice, DeviceLook, choose, look_text, other_species, own_text, title,
 };
-use crate::appearance::pet::is_id;
+use crate::appearance::sheet::is_id;
 use crate::base::stdio::say;
 use crate::base::time;
 use crate::companion::identity::Buddy;

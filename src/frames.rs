@@ -17,8 +17,9 @@ use signal_hook::flag;
 
 use crate::agent::Agent;
 use crate::appearance::art;
-use crate::appearance::choice::{self, Choice, Wish};
-use crate::appearance::pet::{Mood, Pet, Play};
+use crate::appearance::choice::{Choice, Wish};
+use crate::appearance::mood::Mood;
+use crate::appearance::pet::{Pet, Play};
 use crate::base::background::{self, STOPPING};
 use crate::base::names::is_id;
 use crate::base::stdio::hung_up;
@@ -305,7 +306,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         if tick % POLL == 0 {
-            mood = choice::mood(&state, now);
+            mood = Mood::of(&state, now);
         }
         let elapsed = start.elapsed();
         match &mut figure {

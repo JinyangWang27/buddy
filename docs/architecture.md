@@ -46,7 +46,10 @@ flowchart LR
 | domain | `base::names` | What a name of a device or a Buddy may be, and what an ID looks like. It also makes the random IDs that callers pass into the domain. |
 | domain | `base::text` | Take out of a text what could control the terminal or change the direction of a line, and say how long ago something was. |
 | domain | `clock` | A time of day. Which one it is now comes from outside. |
-| domain | `appearance::pet` | Cut a sprite sheet into pictures and choose one from the state and the time. Files come from outside. |
+| domain | `appearance::mood` | What the pet does while the sessions are in a state, and which row of a sheet and which pace go with it. |
+| domain | `appearance::sheet` | The [format of a pet of your own](agent-integration.md#your-own-pet): what its ID may be, which files it has, and how its sprite sheet is cut into pictures. Files come from outside. |
+| domain | `appearance::pet` | The pictures of a pet, and which one to show for a mood and a time. |
+| domain | `appearance::alpha` | How opaque a pixel of a pet has to be to count. |
 | domain | `skills::test_failures` | The [skill `test-failures`](skills.md#first-skill--test-failures): turn the output of `cargo test` or `pytest` into a report, as text or as one JSON object. A pure function of that output, with all of its limits. `skills::test_failures::cargo` and `skills::test_failures::pytest` each read one format, and their `gates` prove on their own that a run passed. |
 | infrastructure | `store` | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `local_time` tells the time of day and when days start. |
 | infrastructure | `base::files` | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `config_file`, `appearance::pets` and `skills::recipes`. |
@@ -84,7 +87,7 @@ flowchart LR
 | infrastructure | `base::child` | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
 | application | `skills::recipes` | The commands `buddy skills`, `buddy learn` and `buddy forget`, and all that has to be checked before a recipe runs. |
 | application | `skills::run` | The command `buddy run`: read the input up to its limit, or start a recipe that was approved, and hand the output to a skill. |
-| application | `appearance::choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open, and what a pet of your own does in a state. Also the words in which commands say what is drawn. |
+| application | `appearance::choice` | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `watch`, `frames` and `status`, also while a view is open. Also the words in which commands say what is drawn. |
 | application | `appearance::look` | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
 | application | `appearance::pets` | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | application | `hatch` | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |

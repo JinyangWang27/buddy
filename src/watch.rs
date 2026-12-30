@@ -20,7 +20,8 @@ use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 
 use crate::appearance::art;
-use crate::appearance::choice::{self, Choice, Wish, choose};
+use crate::appearance::choice::{Choice, Wish, choose};
+use crate::appearance::mood::Mood;
 use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
@@ -548,7 +549,7 @@ impl Watch {
         let now = time::now();
         Scene {
             time: self.clock.time,
-            mood: choice::mood(&self.state, now),
+            mood: Mood::of(&self.state, now),
             bottles: self.berths.bottles(&self.state.bottles(now)),
             message: match &self.message {
                 Some((lines, until)) if t < *until => lines.clone(),
@@ -777,7 +778,6 @@ fn hash((device, host, session): &Session) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::appearance::pet::Mood;
     use crate::base::names::new_id;
     use crate::events::{Kind, SCHEMA};
     use crate::journal::Shell;

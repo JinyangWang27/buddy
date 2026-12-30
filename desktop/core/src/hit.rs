@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::stream::Image;
 
-/// Alpha above which a pixel of the pet takes the mouse. `pet::VISIBLE` in the CLI.
+/// Alpha above which a pixel of the pet takes the mouse. `appearance::alpha::VISIBLE` in the CLI.
 pub const VISIBLE: u8 = 16;
 /// The largest picture on the screen that `region` looks at, in pixels, whatever the page says.
 const LARGEST: f64 = 4096.0;
