@@ -12,7 +12,9 @@ use tempfile::tempdir;
 
 use super::desk::{block_sheet, code, color};
 use crate::sheet::install;
-use crate::terminal::{LIMIT, read_in_background, read_to_end, spawn_sized, wait, wait_for};
+use crate::terminal::{
+    LIMIT, read_in_background, read_to_end, spawn_sized, wait, wait_for, wait_for_any,
+};
 
 const QUESTION: &[u8] = b"\x1b_Gi=1651860480,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
 const YES: &[u8] = b"\x1b_Gi=1651860480;OK\x1b\\";
@@ -147,7 +149,9 @@ fn another_size_and_another_pet_replace_the_images() {
     rustix::termios::tcsetwinsize(&tty, size).unwrap();
     assert!(wait_for(&output, FORGOTTEN));
     // In blocks at first, and as an image once the size has stayed the same.
-    assert!(wait_for(&output, &code(color(0, 0, 200), true)));
+    // Whichever of its two frames the pet shows then: on a busy machine, that moment can be a single one.
+    let blocks = [0, 1].map(|column| code(color(0, column, 200), true));
+    assert!(wait_for_any(&output, &blocks));
     assert!(wait_for(&output, SENT));
 
     install(home, "other", "sheet.png", &block_sheet(90));
