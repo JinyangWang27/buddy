@@ -7,11 +7,10 @@ use std::sync::Arc;
 use buddy_desktop_core::shortcut;
 use tauri::{AppHandle, Manager};
 
-use crate::page::{is_visible, tell};
-use crate::present::publish;
+use crate::platform;
+use crate::present::{is_visible, show_shortcut, tell};
 use crate::settings::change_settings;
 use crate::state::Shared;
-use crate::{platform, tray};
 
 /// Takes or gives back the key as the settings say, on the main thread. If that fails, the menu and a line beside the
 /// pet say so for as long as it is turned on.
@@ -29,8 +28,7 @@ pub fn follow(app: &AppHandle) {
     let title = shortcut::title(key, failure.is_none());
     let said = settings.shortcut.as_deref().unwrap_or_default();
     shared.lock().shortcut.error = failure.map(|why| shortcut::complaint(key.ok_or(said), &why));
-    tray::show_shortcut(app, &title, is_on);
-    publish(app);
+    show_shortcut(app, &title, is_on);
 }
 
 /// Turns it on or off from the menu.

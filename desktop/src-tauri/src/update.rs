@@ -11,12 +11,10 @@ use buddy_desktop_core::update::{self, Answer, COPY, Failure, NPX, Offer, Progra
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
-use crate::page::tell;
 use crate::platform::{self, Updater};
-use crate::present::publish;
+use crate::present::{show_update, tell};
 use crate::state::Shared;
 use crate::threads::on_main;
-use crate::tray;
 
 /// Names another address with releases, for a test. A new app from there needs the same signature.
 const RELEASES: &str = "BUDDY_DESKTOP_RELEASES";
@@ -207,6 +205,5 @@ fn finish(app: &AppHandle, text: &str) {
 /// On the main thread, like all that changes it.
 fn set(app: &AppHandle, step: Step) {
     app.state::<Arc<Shared>>().lock().update.step = step;
-    tray::show_update(app, step);
-    publish(app);
+    show_update(app, step);
 }
