@@ -2,11 +2,11 @@
 
 use ratatui::layout::Rect;
 
-use crate::art::Art;
+use crate::appearance::art::Art;
+use crate::appearance::nap;
+use crate::appearance::pet::{Mood, NAP_COLOR};
+use crate::appearance::sprite::Picture;
 use crate::daylight::Rgb;
-use crate::nap;
-use crate::pet::{Mood, NAP_COLOR};
-use crate::sprite::Picture;
 
 use super::writing::{LEVEL_COLUMNS, LEVEL_ROOM};
 use super::{Body, View, drawn, is_quiet, key_at, pixels, stance};
@@ -284,7 +284,7 @@ mod tests {
     use clap::ValueEnum;
     use ratatui::style::Color;
 
-    use crate::art;
+    use crate::appearance::art;
     use crate::companion::species::Species;
 
     use super::super::tests::{

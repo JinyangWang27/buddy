@@ -9,10 +9,11 @@ use clap::{Args, Subcommand};
 
 use crate::base::files::{read_file, read_inside};
 use crate::base::stdio::{confirm, say};
-use crate::choice::DeviceLook;
-use crate::look;
-use crate::pet;
 use crate::store::Store;
+
+use super::choice::DeviceLook;
+use super::look;
+use super::pet;
 
 #[derive(Subcommand)]
 pub enum Action {

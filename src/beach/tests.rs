@@ -1,6 +1,6 @@
 use clap::ValueEnum;
 
-use crate::art;
+use crate::appearance::art;
 use crate::companion::species::Species;
 use crate::daylight::contrast;
 

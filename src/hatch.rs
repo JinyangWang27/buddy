@@ -3,11 +3,11 @@
 
 use std::io;
 
+use crate::appearance::choice::{Choice, choose, look_text, other_species, own_text, title};
 use crate::base::names::new_id;
 use crate::base::stdio::{self, say};
 use crate::base::text::{clean, days_ago};
 use crate::base::time;
-use crate::choice::{Choice, choose, look_text, other_species, own_text, title};
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::companion::species::Species;

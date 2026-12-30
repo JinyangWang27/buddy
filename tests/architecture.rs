@@ -62,9 +62,7 @@ const BETWEEN_ROOT: (&str, &str) = ("status", "hatch");
 
 /// The modules that still have to move into a group.
 const TO_MOVE: &[&str] = &[
-    "art",
     "beach",
-    "choice",
     "clock",
     "config_file",
     "connect",
@@ -78,12 +76,7 @@ const TO_MOVE: &[&str] = &[
     "json",
     "kitty",
     "line",
-    "look",
-    "nap",
     "open",
-    "pet",
-    "pets",
-    "sprite",
     "usage",
     "watch",
 ];
@@ -98,7 +91,7 @@ const EXCEPTIONS: &[(&str, &str)] = &[
 ];
 
 /// The modules that use each other in a circle today, without `main`.
-const KNOWN_CYCLES: &[&[&str]] = &[&["nap", "pet"]];
+const KNOWN_CYCLES: &[&[&str]] = &[];
 
 /// For every module, the modules it uses.
 type Graph = BTreeMap<String, BTreeSet<String>>;

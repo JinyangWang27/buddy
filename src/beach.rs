@@ -11,13 +11,13 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 
-use crate::art::Art;
+use crate::appearance::art::Art;
+use crate::appearance::nap;
+use crate::appearance::pet::{Mood, VISIBLE};
+use crate::appearance::sprite::{Frame, Picture};
 use crate::clock::TimeOfDay;
 use crate::daylight::{Light, Rgb, mix};
 use crate::journal::Journal;
-use crate::nap;
-use crate::pet::{Mood, VISIBLE};
-use crate::sprite::{Frame, Picture};
 
 use boats::{boat, sail, sea_room, write_more};
 use bottles::{Placed, bottle, place, surge};

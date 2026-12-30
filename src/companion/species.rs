@@ -1,4 +1,5 @@
-//! Which species there are, and what each is called on the command line and in the logs. How they look is in `art`.
+//! Which species there are, and what each is called on the command line and in the logs. How they look is in
+//! `appearance::art`.
 
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};

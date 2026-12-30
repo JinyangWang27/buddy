@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::base::text::clean;
 use crate::companion::species::Species;
 use crate::events::State;
-use crate::pet::{self, Mood, Pet};
 use crate::store::Store;
+
+use super::pet::{self, Mood, Pet};
 
 /// What Buddy looks like on this device in every view that was not asked for anything else. `buddy look` sets it.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]

@@ -1,8 +1,7 @@
 mod agent;
-mod art;
+mod appearance;
 mod base;
 mod beach;
-mod choice;
 mod clock;
 mod companion;
 mod config_file;
@@ -20,13 +19,8 @@ mod json;
 mod kitty;
 mod level;
 mod line;
-mod look;
-mod nap;
 mod open;
-mod pet;
-mod pets;
 mod skills;
-mod sprite;
 mod status;
 mod store;
 mod sync;
@@ -39,6 +33,7 @@ use std::process;
 
 use clap::{Args, Parser, Subcommand};
 
+use appearance::{look, pets};
 use base::{names, stdio};
 use companion::identity;
 use companion::species::Species;

@@ -8,8 +8,8 @@ use std::fmt::Write;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 
+use crate::appearance::sprite::Picture;
 use crate::images::{Part, Protocol};
-use crate::sprite::Picture;
 
 /// The number of the question, and of the first image. Other programs may have shown images in the same terminal
 /// before, mostly with small numbers.

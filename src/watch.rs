@@ -19,12 +19,13 @@ use ratatui::crossterm::terminal::{
 use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 
-use crate::art;
+use crate::appearance::art;
+use crate::appearance::choice::{self, Choice, Wish, choose};
+use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::time;
 use crate::beach::{self, Boats, Body, Bottle, LEVEL_STEPS, Level, Scene, Spot};
-use crate::choice::{self, Choice, Wish, choose};
 use crate::clock::TimeOfDay;
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::progression::{Progress, Rises};
@@ -34,7 +35,6 @@ use crate::images::{self, Exhibit, Heard, Images};
 use crate::journal::{Days, Journal};
 use crate::kitty::Kitty;
 use crate::open::{self, Place};
-use crate::sprite::Sprite;
 use crate::store::{self, Gap, Reader, Store, tell_gaps};
 use crate::sync::Receiving;
 use crate::terminal::Jumper;
@@ -777,10 +777,10 @@ fn hash((device, host, session): &Session) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::appearance::pet::Mood;
     use crate::base::names::new_id;
     use crate::events::{Kind, SCHEMA};
     use crate::journal::Shell;
-    use crate::pet::Mood;
     use tempfile::tempdir;
 
     fn record(watch: &Watch, session: usize, kind: Kind) {

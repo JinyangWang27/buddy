@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::pet::{Mood, Pet, Play};
+use super::pet::{Mood, Pet, Play};
 
 /// Whole factors enlarge an image as long as neither side gets longer than this. Terminals blur what they enlarge,
 /// and pixel art would suffer. A sheet of full size stays as it is.
