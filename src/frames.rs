@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 use signal_hook::flag;
 
-use crate::agent::Agent;
 use crate::appearance::art;
 use crate::appearance::choice::{Choice, Drawn, Wish};
 use crate::appearance::mood::Mood;
@@ -30,6 +29,7 @@ use crate::companion::species::Species;
 use crate::events::State;
 use crate::store::Store;
 use crate::sync::Receiving;
+use crate::view::session::state_for;
 
 use figure::{Figure, Player};
 use message::{Message, frame, level, news, send, sessions};
@@ -96,20 +96,14 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             receiving.keep_up(store);
         }
         if tick % POLL == 0
-            && let Some(reader) = &mut reader
+            && let Some((store, reader)) = store.as_ref().zip(reader.as_mut())
             && reader.poll()
         {
-            state = State::fold(reader.logs());
+            state = state_for(store, reader.logs(), from);
             progress = Progress::fold(reader.logs());
             let buddy = Buddy::find(reader.logs());
             name = buddy.as_ref().map(Buddy::shown_name);
             facts = Facts::of(buddy.as_ref(), &progress);
-            // Without an ID, this device has not written any event yet. The first hook creates it.
-            if let Some(session) = from
-                && let Some(device) = store.as_ref().and_then(Store::known_device)
-            {
-                state.hide_finished(&device, Agent::WITH_MOD.name(), session);
-            }
         }
         if tick % POLL == 0 {
             mood = Mood::of(&state, now);

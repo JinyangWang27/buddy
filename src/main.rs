@@ -20,6 +20,7 @@ mod status;
 mod store;
 mod sync;
 mod terminal;
+mod view;
 mod watch;
 
 use std::io::{self, Write};

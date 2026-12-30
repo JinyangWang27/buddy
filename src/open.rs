@@ -16,6 +16,7 @@ use crate::events::{Event, Kind, Next, SCHEMA, State};
 use crate::store::{self, Reader, Store};
 use crate::sync;
 use crate::terminal::{self, Pane};
+use crate::view::session::state_for;
 
 /// Version of the answer. A reader refuses one it does not know.
 const VERSION: u32 = 1;
@@ -231,13 +232,7 @@ fn look(from: Option<&str>) -> Option<(Store, Reader, State)> {
     let mut reader = store.reader();
     reader.poll();
     store::tell_gaps("open", reader.gaps());
-    let mut state = State::fold(reader.logs());
-    // Its user has just read that reply. It would often be the latest news, and lead nowhere.
-    if let Some(session) = from
-        && let Some(device) = store.known_device()
-    {
-        state.hide_finished(&device, Agent::WITH_MOD.name(), session);
-    }
+    let state = state_for(&store, reader.logs(), from);
     Some((store, reader, state))
 }
 
