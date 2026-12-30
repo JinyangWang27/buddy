@@ -1,14 +1,15 @@
 //! The menu, in the menu bar and at the pointer on a right click. What follows the state comes first, and `menu` of the
 //! core crate decides what that is. The rest are the settings of this view. Another pet is chosen with `buddy look`, so
 //! that every view on this device changes and all show the same one.
+//!
+//! The menu only shows. What a click does is in `actions`.
 
-use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use buddy_desktop_core::icon;
-use buddy_desktop_core::menu::{Action, Chosen, Entry, Fixed, Submenu as Wanted};
-use buddy_desktop_core::shell::{self, Found};
+use buddy_desktop_core::menu::{Action, Entry, Fixed, Submenu as Wanted};
+use buddy_desktop_core::shell;
 use buddy_desktop_core::shortcut::CAN_TAKE;
 use buddy_desktop_core::sizes;
 use buddy_desktop_core::stream::Image;
@@ -21,13 +22,9 @@ use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::choice::choose;
-use crate::page::tell;
-use crate::settings::change_settings;
-use crate::showing::turn;
+use crate::platform;
 use crate::state::Shared;
 use crate::threads::on_main;
-use crate::{platform, shortcut, update};
 
 /// The one icon.
 const TRAY: &str = "buddy";
@@ -118,8 +115,13 @@ fn lock<T>(items: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Puts the icon there with its menu. `on_enter` hears that the cursor came onto the icon.
-pub fn build(app: &AppHandle, on_enter: fn(&AppHandle)) -> tauri::Result<()> {
+/// Puts the icon there with its menu. `on_choice` hears of each click on an item, also in the menu at the pointer, and
+/// `on_enter` that the cursor came onto the icon.
+pub fn build(
+    app: &AppHandle,
+    on_choice: fn(&AppHandle, MenuEvent),
+    on_enter: fn(&AppHandle),
+) -> tauri::Result<()> {
     let action =
         |item: Fixed, text: &str| MenuItem::with_id(app, item.id(), text, true, None::<&str>);
     let check = |item: Fixed, text: &str, checked| {
@@ -166,7 +168,7 @@ pub fn build(app: &AppHandle, on_enter: fn(&AppHandle)) -> tauri::Result<()> {
         .tooltip("Buddy")
         .menu(&menu)
         .show_menu_on_left_click(true)
-        .on_menu_event(on_menu)
+        .on_menu_event(on_choice)
         .on_tray_icon_event(move |tray, event| {
             // Before a click. On Linux, no icon tells of it.
             if let TrayIconEvent::Enter { .. } = event {
@@ -205,45 +207,6 @@ pub fn draw(app: &AppHandle, still: &Image) {
     });
 }
 
-fn on_menu(app: &AppHandle, event: MenuEvent) {
-    let shared = app.state::<Arc<Shared>>();
-    let Some(chosen) = Chosen::of(event.id.as_ref()) else {
-        return;
-    };
-    match chosen {
-        Chosen::Fixed(Fixed::Switch) => {
-            let switch = shared.lock().showing.switch;
-            // The click has already changed the mark. It follows once the command has worked.
-            show_switch(app, switch);
-            turn(app, !switch.is_on());
-        }
-        Chosen::Fixed(Fixed::Autostart) => {
-            let launch = app.autolaunch();
-            let wanted = !launch.is_enabled().unwrap_or(false);
-            let _ = if wanted {
-                launch.enable()
-            } else {
-                launch.disable()
-            };
-            let menus = app.state::<Menus>();
-            let _ = menus
-                .autostart
-                .set_checked(launch.is_enabled().unwrap_or(false));
-        }
-        Chosen::Fixed(Fixed::Shortcut) => shortcut::toggle(app),
-        Chosen::Fixed(Fixed::ShellHome) => read_shell_home(app),
-        Chosen::Fixed(Fixed::Settings) => edit_settings(app, &shared.settings_file),
-        Chosen::Fixed(Fixed::Update) => update::check(app),
-        Chosen::Fixed(Fixed::Restart) => shared.request_restart(),
-        Chosen::Fixed(Fixed::Quit) => app.exit(0),
-        Chosen::Choice(choice) => {
-            // The click has already changed the mark. It follows what comes of the choice.
-            follow(app);
-            choose(app, choice);
-        }
-    }
-}
-
 /// Shows the sizes by the settings, which may have been edited in the file.
 pub fn show_sizes(app: &AppHandle) {
     let wanted = sizes::submenu(&app.state::<Arc<Shared>>().lock().settings.now);
@@ -257,48 +220,17 @@ pub fn show_shortcut(app: &AppHandle, title: &str, is_on: bool) {
     let _ = menus.shortcut.set_checked(is_on);
 }
 
+/// Shows whether the app opens at login.
+pub fn show_autostart(app: &AppHandle, is_on: bool) {
+    let _ = app.state::<Menus>().autostart.set_checked(is_on);
+}
+
 /// Shows how far a look for updates is.
 pub fn show_update(app: &AppHandle, step: Step) {
     let menus = app.state::<Menus>();
     let (text, is_enabled) = step.item();
     let _ = menus.update.set_text(text);
     let _ = menus.update.set_enabled(is_enabled);
-}
-
-/// Runs the user's shell once, only on this click, and takes its `BUDDY_HOME` into the settings.
-fn read_shell_home(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
-        let found = shell::ask(&shell);
-        let shared = app.state::<Arc<Shared>>();
-        if let Found::Set(home) = &found {
-            change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
-            shared.request_restart();
-        }
-        let setting = shared.lock().settings.now.buddy_home.clone();
-        let answer = found.answer(&shell, setting.as_deref());
-        on_main(&app, move |app| tell(app, &answer));
-    });
-}
-
-/// Opens the settings file in the text editor, written with the defaults first if there is none. Restart applies
-/// what was changed.
-fn edit_settings(app: &AppHandle, file: &Path) {
-    if !file.exists() {
-        let settings = app.state::<Arc<Shared>>().lock().settings.now.clone();
-        let _ = settings.save(file);
-    }
-    #[cfg(target_os = "macos")]
-    let opener = (
-        "/usr/bin/open",
-        vec!["-t".into(), file.as_os_str().to_owned()],
-    );
-    #[cfg(windows)]
-    let opener = ("notepad.exe", vec![file.as_os_str().to_owned()]);
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let opener = ("xdg-open", vec![file.as_os_str().to_owned()]);
-    let _ = std::process::Command::new(opener.0).args(opener.1).spawn();
 }
 
 /// Has the menu show what follows the state as it is now.
