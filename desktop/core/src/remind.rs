@@ -4,6 +4,8 @@
 //! A session counts as looked after once its bottle was opened, on whatever device. Each device reminds of its own
 //! sessions, so that one that several devices know is told once, without a word between them.
 
+use std::time::{Duration, Instant};
+
 use serde::{Deserialize, Serialize};
 
 use crate::stream::{Bottle, State};
@@ -74,6 +76,28 @@ impl Reminders {
             .collect();
         self.told.extend(due.iter().map(|(id, _)| (*id).clone()));
         notice(&due).filter(|_| !is_new)
+    }
+}
+
+/// The last click on a notification. macOS may tell of it twice: it hands over the click, and it also opens the app, or
+/// another copy of it, as if the user had done that.
+#[derive(Debug, Default)]
+pub struct Clicked(Option<Instant>);
+
+impl Clicked {
+    /// A start or a click may come first. So whoever hears of a start waits this long before it counts.
+    pub const LAG: Duration = Duration::from_secs(1);
+    /// How long after the click a start still belongs to it.
+    const LASTS: Duration = Duration::from_secs(5);
+
+    pub fn note(&mut self, now: Instant) {
+        self.0 = Some(now);
+    }
+
+    /// Whether the app was opened for the click, and not by the user to see the pet.
+    pub fn explains_start(&self, now: Instant) -> bool {
+        self.0
+            .is_some_and(|at| now.saturating_duration_since(at) < Self::LASTS)
     }
 }
 
@@ -258,6 +282,16 @@ mod tests {
         assert_eq!(reminders.due(&both, After::default(), late, true), None);
         let notice = look(&mut reminders, &bottles[1..], late + MINUTE).unwrap();
         assert_eq!(notice.body, format!("web {}", START + 1));
+    }
+
+    #[test]
+    fn a_start_right_after_a_click_belongs_to_it() {
+        let now = Instant::now();
+        let mut clicked = Clicked::default();
+        assert!(!clicked.explains_start(now));
+        clicked.note(now);
+        assert!(clicked.explains_start(now + Clicked::LAG));
+        assert!(!clicked.explains_start(now + Clicked::LASTS));
     }
 
     #[test]

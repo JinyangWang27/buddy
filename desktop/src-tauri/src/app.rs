@@ -16,7 +16,7 @@ use buddy_desktop_core::look::Look;
 use buddy_desktop_core::menu::{self, Asked, Choice, Contents, Facts};
 use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
-use buddy_desktop_core::remind::{After, Reminders};
+use buddy_desktop_core::remind::{After, Clicked, Reminders};
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::stream::{Level, Phase, Shown, State, Stream};
 use buddy_desktop_core::switch::{self, Switch};
@@ -84,6 +84,8 @@ pub struct Inner {
     /// Hidden for a while from the menu.
     pub hiding: Option<Hiding>,
     pub reminders: Reminders,
+    /// The last click on a notification. Only macOS needs it.
+    clicked: Clicked,
     /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
     pub switch: Switch,
     /// The user opened the app, and is told if the pet is off once a stream says so.
@@ -135,6 +137,7 @@ impl Shared {
                 ignoring: None,
                 hiding: None,
                 reminders: Reminders::default(),
+                clicked: Clicked::default(),
                 switch: Switch::default(),
                 asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
                 is_asking: false,
@@ -463,6 +466,14 @@ pub fn go_to(app: &AppHandle, id: String) {
     });
 }
 
+/// A click on a notification of macOS, which may open the app a second time for it.
+#[cfg(target_os = "macos")]
+pub fn clicked_notice(app: &AppHandle, id: String) {
+    let shared = app.state::<Arc<Shared>>();
+    shared.lock().clicked.note(Instant::now());
+    go_to(app, id);
+}
+
 /// Goes where a click wanted to before the supervisor had looked for the program. Without one, the pet says so.
 pub fn go_to_awaited(app: &AppHandle) {
     let awaited = app.state::<Arc<Shared>>().lock().awaited.take();
@@ -605,13 +616,33 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
         let is_known = inner.switch.is_known();
-        let asks = is_known && std::mem::take(&mut inner.asks_if_off) && !inner.switch.is_on();
+        let asks = is_known
+            && std::mem::take(&mut inner.asks_if_off)
+            && !inner.switch.is_on()
+            && !inner.clicked.explains_start(Instant::now());
         (inner.switch, asks)
     };
     tray::show_switch(app, switch);
     if asks {
         ask_to_turn_on(app);
     }
+}
+
+/// The app was opened while it runs, by the user or, on macOS, for a click on a notification. That one goes to a
+/// session, and leaves a pet that is hidden or off as it is.
+fn opened_again(app: &AppHandle) {
+    let app = app.clone();
+    // Never on the thread that tells this: tao may still hold its own lock.
+    thread::spawn(move || {
+        if cfg!(target_os = "macos") {
+            thread::sleep(Clicked::LAG);
+        }
+        let shared = app.state::<Arc<Shared>>();
+        let is_for_click = shared.lock().clicked.explains_start(Instant::now());
+        if !is_for_click {
+            on_main(&app, opened);
+        }
+    });
 }
 
 /// The user wants to see the pet, or opened the app while it runs: shows it, or says why it does not show.
@@ -752,7 +783,7 @@ pub fn run() {
         // A second start shows the pet that runs instead of a second one.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if !args.iter().any(|arg| arg == AT_LOGIN) {
-                on_main(app, opened);
+                opened_again(app);
             }
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -806,11 +837,7 @@ pub fn run() {
     app.run(|app, event| match event {
         // The user opened the app while it runs. macOS then starts no second one.
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => {
-            // Not at once, since tao may still hold its own lock while it tells this.
-            let app = app.clone();
-            thread::spawn(move || on_main(&app, opened));
-        }
+        RunEvent::Reopen { .. } => opened_again(app),
         // `buddy frames` ends by itself when its parent is gone, but not on every system.
         RunEvent::Exit => app.state::<Arc<Shared>>().stop_child(),
         _ => {}

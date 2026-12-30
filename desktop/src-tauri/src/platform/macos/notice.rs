@@ -14,7 +14,7 @@ use objc2_user_notifications::{
 };
 use tauri::AppHandle;
 
-use crate::app::{go_to, on_main, tell};
+use crate::app::{clicked_notice, on_main, tell};
 
 const REFUSED: &str = "macOS does not let Buddy show notifications. Allow them in System Settings, under Notifications, or choose Never.";
 
@@ -50,7 +50,7 @@ define_class!(
             answer: &DynBlock<dyn Fn()>,
         ) {
             let bottle = response.notification().request().identifier().to_string();
-            on_main(self.ivars(), move |app| go_to(app, bottle));
+            on_main(self.ivars(), move |app| clicked_notice(app, bottle));
             answer.call(());
         }
     }
