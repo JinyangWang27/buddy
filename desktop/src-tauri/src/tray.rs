@@ -372,11 +372,26 @@ pub fn show_switch(app: &AppHandle, switch: Switch) {
 /// Opens the menu at the pointer, unless it is open. Opening it returns once it is closed. A second one meanwhile
 /// would end the app: `muda` borrows the menu for as long as it is open.
 pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
-    let shared = app.state::<Arc<Shared>>();
-    if !shared.has_menu.swap(true, Ordering::AcqRel) {
+    if begin_menu(app).is_some() {
         open();
-        shared.has_menu.store(false, Ordering::Release);
-        // What came meanwhile.
-        follow(app);
+        end_menu(app);
     }
+}
+
+/// The first half of `with_menu`, for who opens the menu in a way of its own: the menu, or `None` if it is open.
+pub fn begin_menu(app: &AppHandle) -> Option<Menu<Wry>> {
+    let is_open = app
+        .state::<Arc<Shared>>()
+        .has_menu
+        .swap(true, Ordering::AcqRel);
+    (!is_open).then(|| app.state::<Menus>().menu.clone())
+}
+
+/// The second half, once the menu has closed.
+pub fn end_menu(app: &AppHandle) {
+    app.state::<Arc<Shared>>()
+        .has_menu
+        .store(false, Ordering::Release);
+    // What came meanwhile.
+    follow(app);
 }

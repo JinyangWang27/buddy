@@ -8,15 +8,35 @@ use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::start::{self, AT_LOGIN, Second};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
-use crate::jump::press_key;
-use crate::page::publish;
+use crate::jump::{click, press_key};
+use crate::page::{publish, tell};
+use crate::platform::Calls;
 use crate::showing::opened_again;
 use crate::state::Shared;
 use crate::threads::on_main;
-use crate::{actions, commands, desk, platform, pointer, status, supervisor, tray};
+use crate::{
+    actions, commands, desk, platform, pointer, remind, settings, status, supervisor, tray,
+};
 
 /// Names another folder for `settings.json` and `position.json`.
 const FOLDER: &str = "BUDDY_DESKTOP_HOME";
+
+/// What `platform` calls in the rest of the app.
+const CALLS: Calls = Calls {
+    press_key,
+    go_to: remind::go_to,
+    tell,
+    click,
+    hover: pointer::hover,
+    pull: settings::pull,
+    end_pull: settings::end_pull,
+    publish,
+    settle: desk::settle,
+    read_screens: desk::read_screens,
+    aim: desk::aim,
+    begin_menu: tray::begin_menu,
+    end_menu: tray::end_menu,
+};
 
 /// Where `settings.json` and `position.json` are.
 fn folder(app: &AppHandle) -> PathBuf {
@@ -81,7 +101,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let hears_mouse = platform::prepare(app).unwrap_or_else(|why| {
+            let hears_mouse = platform::set_up(app, CALLS).unwrap_or_else(|why| {
                 // Not read any further than that: an argument after it that is no UTF-8 would end the app without a word.
                 platform::refuse(&why, env::args().any(|arg| arg == AT_LOGIN));
                 process::exit(1);
