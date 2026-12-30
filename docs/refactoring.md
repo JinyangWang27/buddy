@@ -132,7 +132,7 @@ The commands that read the logs once, `line`, `level`, `status` and `open`, keep
 
 | Layer | Files | What it does |
 | --- | --- | --- |
-| State | `state.rs` | The shared state, its fields grouped by feature. It uses no other module of the app. |
+| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
 | Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
 | Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
 | Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |
@@ -166,7 +166,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 1 | 2 | Done |
 | [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
 | [7](#phase-7--the-views) | `view` | 4–5 | 3, 4, 6 | Planned |
-| [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Steps 1 and 2 are built |
+| [8](#phase-8--the-desktop-pet) | The desktop pet: the core, then the app | 5–6 | 1 | Steps 1 to 4 are built |
 | [9](#phase-9--the-end) | The end: the docs, and the test without exceptions | 1 | All | Planned |
 
 ## Phase 1 — The safety net
@@ -410,7 +410,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 1. **Core:** `size.rs`, and the split of `stream.rs`.
 2. **Core:** the rules that need no window come out of the app, each with unit tests. These are what the page shows (`view.rs`), where the window goes and whether it is wanted (`aim.rs`), the arguments of a start (`start.rs`), the file of the spot, the double click, how often the status is asked, and the texts of the hints. The spot and the settings then share one way to replace a file.
-3. **App:** `state.rs`, which uses no other module, and `status.rs` out of `supervisor.rs`. The page and the menu ask for the status themselves today, when the pointer comes or the menu opens. That goes to the coordination, so that no view calls a feature.
+3. **App:** `state.rs`, which uses no other module, and `status.rs` out of `supervisor.rs`. The page and the menu at the icon asked for the status themselves, when the cursor came onto the pet or onto the icon. Now the coordination does, at the same moments, so that no view calls a feature.
 4. **App:** the menu at the icon only shows, and `actions.rs` carries out what is chosen, together with what `choice.rs` does.
 5. **App:** `platform/` gets its callbacks as a struct of plain functions.
 6. **App:** `present.rs`. It comes last, because it touches every feature.
