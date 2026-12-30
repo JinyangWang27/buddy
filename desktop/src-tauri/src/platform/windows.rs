@@ -1,16 +1,22 @@
+use std::env;
+use std::path::Path;
+use std::process::Command;
+use std::ptr;
+
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::icon::Size;
 use buddy_desktop_core::pixels;
 use buddy_desktop_core::place::Point;
+use buddy_desktop_core::process;
 use buddy_desktop_core::remind::Notice;
 use tauri::{App, AppHandle, Manager, WebviewWindow};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
-use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetForegroundWindow, GetSystemMetrics, SM_SWAPBUTTON, STYLESTRUCT, SWP_NOACTIVATE,
-    SWP_NOZORDER, SetForegroundWindow, SetWindowPos, WM_STYLECHANGING, WS_EX_APPWINDOW,
-    WS_EX_TOOLWINDOW,
+    GWL_EXSTYLE, GetForegroundWindow, GetSystemMetrics, SM_SWAPBUTTON, STYLESTRUCT, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, WM_STYLECHANGING,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 use crate::app::PET;
@@ -89,7 +95,7 @@ pub fn fit(window: &WebviewWindow, stand: Point, layout: &Layout, screens: &Scre
         // SAFETY: the handle is that of a window of this app, on the thread that made it.
         SetWindowPos(
             handle,
-            std::ptr::null_mut(),
+            ptr::null_mut(),
             x,
             y,
             width,
@@ -123,6 +129,29 @@ pub fn ask_to_notify(_app: &AppHandle, _tells: bool) {}
 
 /// Windows shows no notification of an app that is not registered there, and the pet comes without an installer.
 pub fn notify(_app: &AppHandle, _notice: &Notice) {}
+
+pub fn open_page(address: &str) {
+    let address: Vec<u16> = address.encode_utf16().chain([0]).collect();
+    let none = ptr::null();
+    // SAFETY: the address ends with a zero, and what is null stands for the defaults.
+    unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            none,
+            address.as_ptr(),
+            none,
+            none,
+            SW_SHOWNORMAL,
+        )
+    };
+}
+
+/// The command reads letters by the language of the system, so this is for plain ones.
+pub fn copy(text: &str) -> bool {
+    let system = env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let clip = Path::new(&system).join(r"System32\clip.exe");
+    process::feed(Command::new(clip), text)
+}
 
 fn handle(window: &WebviewWindow) -> Option<HWND> {
     window.hwnd().ok().map(|handle| handle.0)

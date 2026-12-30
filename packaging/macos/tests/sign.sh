@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tries packaging/macos/sign.sh without Apple's certificate and without its service.
 #
-#   bash packaging/macos/tests/sign.sh DIR/buddy-desktop-VERSION-universal-apple-darwin.tar.gz
+#   bash packaging/macos/tests/sign.sh DIR/buddy-desktop-VERSION-universal-apple-darwin.tar.gz PROGRAMS
 #
 # The keychain, codesign and the time stamp are real, with certificates made here. Apple's service, its ticket and
 # Gatekeeper are stand-ins. No Mac trusts those certificates, so here `security` also names those that are not valid.
@@ -15,6 +15,7 @@ fail() {
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 given=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 name=$(basename "$1" .tar.gz)
+programs=$(cd "$2" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -67,7 +68,7 @@ sign() {
     env PATH="$work/programs:$PATH" STAND_IN="$work" RUNNER_TEMP="$work/temporary" APPLE_CERTIFICATE="$good" \
         APPLE_CERTIFICATE_PASSWORD=secret APPLE_API_ISSUER=ISSUER APPLE_API_KEY=KEY \
         APPLE_API_KEY_P8=$'first line\nsecond line' "$@" \
-        bash "$root/packaging/macos/sign.sh" "dist/$name.tar.gz" > said 2>&1 || status=$?
+        bash "$root/packaging/macos/sign.sh" "dist/$name.tar.gz" "$programs" > said 2>&1 || status=$?
     # What it refuses here is no fault of this run.
     sed 's/^::error::/It says: /' said
     security list-keychains -d user | diff before - || fail "the keychains are not as before"
@@ -88,14 +89,17 @@ sign
 [ "$status" = 0 ] || fail "it did not sign"
 (cd dist && shasum -a 256 -c "$name.tar.gz.sha256")
 if cmp -s "$given" "dist/$name.tar.gz"; then fail "the archive is the old one"; fi
-# Without the ticket. The one that was given has one too if this job runs again on `main`, after the real signing.
+# Without the ticket and the sums. The one that was given has them too if this job runs again on `main`, after the real
+# signing.
 files() {
-    tar -tvzf "$1" | awk '{ print $1, $NF }' | grep -v '/Contents/CodeResources$' | sort
+    tar -tvzf "$1" | awk '{ print $1, $NF }' | grep -v -e '/Contents/CodeResources$' -e '/buddy.sha256$' | sort
 }
 diff <(files "$given") <(files "dist/$name.tar.gz") ||
-    fail "the archive holds other files than before, besides the ticket"
+    fail "the archive holds other files than before, besides the ticket and the sums"
 tar -xzf "dist/$name.tar.gz"
 PATH="$work/programs:$PATH" STAND_IN=$work bash "$root/packaging/macos/check.sh" "$name/Buddy.app"
+(cd "$programs" && shasum -a 256 -c "$work/$name/Buddy.app/Contents/Resources/buddy.sha256")
+[ "$(grep -c . "$name/Buddy.app/Contents/Resources/buddy.sha256")" = 2 ] || fail "the app does not name each buddy"
 echo "== It signs"
 
 echo Invalid > status
@@ -109,4 +113,16 @@ sign APPLE_CERTIFICATE_PASSWORD=other
 refuses "a wrong password" "does not open with"
 sign APPLE_CERTIFICATE="$wrong"
 refuses "a certificate of another kind" "one valid certificate of the kind Developer ID Application"
+[ ! -e calls ] || fail "it asked Apple about an app that is not signed"
+# The archives of another build beside the sums of this one.
+mkdir wrong
+cp "$programs"/buddy-*-apple-darwin.tar.gz* wrong/
+for archive in wrong/*.tar.gz; do echo more >> "$archive"; done
+programs=$work/wrong
+sign
+refuses "a buddy that is not the one of its sum" "with its sum"
+programs=$work/empty
+mkdir empty
+sign
+refuses "a release without buddy" "with its sum"
 [ ! -e calls ] || fail "it asked Apple about an app that is not signed"

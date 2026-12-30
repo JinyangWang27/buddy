@@ -14,6 +14,7 @@ use buddy_desktop_core::sizes;
 use buddy_desktop_core::stream::Image;
 use buddy_desktop_core::switch::Switch;
 use buddy_desktop_core::text;
+use buddy_desktop_core::update::Step;
 use tauri::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
@@ -22,7 +23,7 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::app::{self, Shared};
-use crate::{platform, shortcut, supervisor};
+use crate::{platform, shortcut, supervisor, update};
 
 /// The one icon.
 const TRAY: &str = "buddy";
@@ -39,6 +40,7 @@ pub struct Menus {
     sizes: Mutex<Group>,
     autostart: CheckMenuItem<Wry>,
     shortcut: CheckMenuItem<Wry>,
+    update: MenuItem<Wry>,
 }
 
 /// What follows the state.
@@ -126,6 +128,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let shortcut = check("shortcut", "", false)?;
     let shell_home = action("shell-home", "Read BUDDY_HOME from your shell")?;
     let settings = action("settings", "Edit settings…")?;
+    // `show_update` changes its text.
+    let update = action("update", &Step::Idle.item().0)?;
     let restart = action("restart", "Restart")?;
     let quit = action("quit", "Quit Buddy")?;
     let separator = || PredefinedMenuItem::separator(app);
@@ -140,6 +144,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &separator()?,
             &shell_home,
             &settings,
+            &update,
             &restart,
             &separator()?,
             &quit,
@@ -174,6 +179,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         sizes: Mutex::new(sizes),
         autostart,
         shortcut,
+        update,
     });
     show_sizes(app);
     Ok(())
@@ -218,6 +224,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "shortcut" => shortcut::toggle(app),
         "shell-home" => read_shell_home(app),
         "settings" => edit_settings(app, &shared.settings_file),
+        "update" => update::check(app),
         "restart" => shared.request_restart(),
         "quit" => app.exit(0),
         id => {
@@ -241,6 +248,14 @@ pub fn show_shortcut(app: &AppHandle, title: &str, is_on: bool) {
     let menus = app.state::<Menus>();
     let _ = menus.shortcut.set_text(title);
     let _ = menus.shortcut.set_checked(is_on);
+}
+
+/// Shows how far a look for updates is.
+pub fn show_update(app: &AppHandle, step: Step) {
+    let menus = app.state::<Menus>();
+    let (text, is_enabled) = step.item();
+    let _ = menus.update.set_text(text);
+    let _ = menus.update.set_enabled(is_enabled);
 }
 
 /// Runs the user's shell once, only on this click, and takes its `BUDDY_HOME` into the settings.
