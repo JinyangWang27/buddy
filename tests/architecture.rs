@@ -1,5 +1,5 @@
-//! Keeps the modules under `src/` from growing together while they move into groups, as
-//! `docs/refactoring.md` plans it. It reads the files as text:
+//! Keeps the modules under `src/` in their groups, and lets a group use only the groups that it may.
+//! `docs/architecture.md` says what each group is for. This test reads the files as text:
 //!
 //! - It reads every path from `crate::`, and from `super::` if that leads to the root of the crate. Paths in strings
 //!   count, too, because attributes such as `#[serde(with = "crate::…")]` have them there.
@@ -10,21 +10,16 @@
 //!   not count as its user. Neither does one that takes an item from a module that passes it on, or that uses a macro
 //!   of `src/main.rs`. The bare paths in `src/main.rs` are not read, because `main` may use everything.
 //!
-//! The lists below say how things are today, and they only get shorter:
-//!
-//! - A module has moved into a group: take it off `TO_MOVE`.
-//! - A group no longer uses what it should not: take the pair off `EXCEPTIONS`.
-//! - A cycle is gone or has fewer members: change `KNOWN_CYCLES`.
-//!
-//! The test fails until that is done, so nothing that was won gets lost again. `GROUPS`, `ONLY` and `ROOT` are
-//! the plan itself. They change only together with `docs/refactoring.md`.
+//! `GROUPS`, `ONLY`, `ROOT` and `BETWEEN_ROOT` are all there is to it, without exceptions. They hold what was decided
+//! in `docs/decisions/036-modules-by-what-they-are-for.md`, and change only together with that and with the table in
+//! `docs/architecture.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-/// The groups, each with the groups it may use. Not all of them exist yet.
+/// The groups, each with the groups it may use.
 const GROUPS: &[(&str, &[&str])] = &[
     ("base", &[]),
     ("events", &["base"]),
@@ -59,15 +54,6 @@ const ROOT: &[&str] = &["main", "hatch", "status", "level"];
 
 /// The one use of a root file by another one.
 const BETWEEN_ROOT: (&str, &str) = ("status", "hatch");
-
-/// The modules that still have to move into a group.
-const TO_MOVE: &[&str] = &[];
-
-/// What is used today against the rules above: the user, then what it uses.
-const EXCEPTIONS: &[(&str, &str)] = &[];
-
-/// The modules that use each other in a circle today, without `main`.
-const KNOWN_CYCLES: &[&[&str]] = &[];
 
 /// For every module, the modules it uses.
 type Graph = BTreeMap<String, BTreeSet<String>>;
@@ -116,7 +102,7 @@ fn every_file_can_be_read() {
 fn every_module_has_its_place() {
     let sources = sources();
     let modules: BTreeSet<&str> = sources.iter().map(|source| source.owner.as_str()).collect();
-    report(misplaced(&modules, TO_MOVE));
+    report(misplaced(&modules, ROOT));
 }
 
 #[test]
@@ -125,20 +111,12 @@ fn modules_use_only_what_they_may() {
     let graph = graph(&sources);
     let mut problems = Vec::new();
     for (user, used) in pairs(&graph) {
-        if !may_use(user, used) && !EXCEPTIONS.contains(&(user, used)) {
+        if !may_use(user, used) {
             problems.push(format!(
                 "`{user}` may not use `{used}`, as it does in {}. {} Test code counts only inside a module under \
                  `#[cfg(test)]`.",
                 files_with(&sources, user, used),
                 advice(user, used)
-            ));
-        }
-    }
-    for &(user, used) in EXCEPTIONS {
-        let is_used = graph.get(user).is_some_and(|all| all.contains(used));
-        if !is_used || may_use(user, used) {
-            problems.push(format!(
-                "`{user}` needs no exception for `{used}` any more. Take it off `EXCEPTIONS`."
             ));
         }
     }
@@ -178,40 +156,15 @@ fn the_groups_do_not_use_each_other_in_a_circle() {
 }
 
 #[test]
-fn no_new_cycle_and_no_old_one_forgotten() {
+fn the_modules_do_not_use_each_other_in_a_circle() {
     let mut graph = graph(&sources());
     graph.remove("main");
-    let found = cycles(&graph);
-    let known: Vec<Vec<String>> = KNOWN_CYCLES
-        .iter()
-        .map(|cycle| cycle.iter().map(|&module| module.into()).collect())
-        .collect();
-    let mut problems = Vec::new();
-    for cycle in found.iter().filter(|cycle| !known.contains(cycle)) {
-        let is_smaller = known
-            .iter()
-            .any(|old| cycle.iter().all(|module| old.contains(module)));
-        problems.push(if is_smaller {
-            format!("Only {cycle:?} are left of a known cycle. Write that into `KNOWN_CYCLES`.")
-        } else {
-            format!(
-                "{cycle:?} use each other in a circle, which is new. Move what they share into a module that uses \
-                 none of them."
-            )
-        });
-    }
-    for old in &known {
-        // One that got smaller or bigger was told above.
-        if !found
-            .iter()
-            .any(|cycle| cycle.iter().any(|module| old.contains(module)))
-        {
-            problems.push(format!(
-                "The cycle {old:?} is gone. Take it off `KNOWN_CYCLES`."
-            ));
-        }
-    }
-    report(problems);
+    let problems = cycles(&graph).into_iter().map(|cycle| {
+        format!(
+            "{cycle:?} use each other in a circle. Move what they share into a module that uses none of them."
+        )
+    });
+    report(problems.collect());
 }
 
 /// Fails with all problems at once, one on each line.
@@ -227,42 +180,34 @@ fn is_root(module: &str) -> bool {
     ROOT.contains(&module)
 }
 
-/// What is wrong with the lists of modules, given those that exist.
-fn misplaced(modules: &BTreeSet<&str>, to_move: &[&str]) -> Vec<String> {
+/// The modules that are not in exactly one of the lists, `GROUPS` and `root`.
+fn misplaced(modules: &BTreeSet<&str>, root: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
     for &module in modules {
-        let places = [is_group(module), is_root(module), to_move.contains(&module)];
-        match places.iter().filter(|&&is_there| is_there).count() {
-            0 => {
+        match (is_group(module), root.contains(&module)) {
+            (false, false) => {
                 let groups: Vec<_> = GROUPS.iter().map(|(group, _)| *group).collect();
                 problems.push(format!(
-                    "`{module}` is a new top-level module. Put it into one of the groups: {}.",
+                    "`{module}` is a new top-level module. Put it into one of the groups: {}. `docs/architecture.md` \
+                     says what each is for.",
                     groups.join(", ")
                 ));
             }
-            1 => {}
-            _ => problems.push(format!(
-                "`{module}` is in more than one of `GROUPS`, `ROOT` and `TO_MOVE`. Leave it in one."
+            (true, true) => problems.push(format!(
+                "`{module}` is in both `GROUPS` and `ROOT`. Leave it in one."
             )),
+            _ => {}
         }
-    }
-    for module in to_move.iter().filter(|&module| !modules.contains(module)) {
-        problems.push(format!(
-            "`{module}` is no longer a top-level module. Take it off `TO_MOVE`."
-        ));
-    }
-    if !to_move.is_sorted() {
-        problems.push("`TO_MOVE` is out of order. Sort it.".into());
     }
     problems
 }
 
-/// Whether the rules allow it, leaving `EXCEPTIONS` aside.
+/// Whether the rules allow it.
 fn may_use(user: &str, used: &str) -> bool {
     if is_root(used) {
         return user == "main" || (user, used) == BETWEEN_ROOT;
     }
-    // A module that still has to move may use everything but the root files.
+    // The root files may use every group. A module in none of the lists fails in `every_module_has_its_place`.
     GROUPS
         .iter()
         .find(|(group, _)| *group == user)
@@ -978,17 +923,19 @@ fn keeps_the_root_files_for_main() {
 
 #[test]
 fn asks_for_a_place_for_every_module() {
-    let modules = BTreeSet::from(["main", "nap", "store"]);
-    assert_eq!(misplaced(&modules, &["nap"]), [""; 0]);
-    let problems = misplaced(&modules, &["store", "gone"]).join("\n");
-    for expected in [
-        "`nap` is a new",
-        "`store` is in more",
-        "`gone` is no longer",
-        "Sort it",
-    ] {
-        assert!(problems.contains(expected), "{expected}: {problems}");
-    }
+    assert_eq!(
+        misplaced(&BTreeSet::from(["main", "hatch", "store"]), ROOT),
+        [""; 0]
+    );
+    let problems = misplaced(&BTreeSet::from(["main", "nap", "store"]), ROOT);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].starts_with("`nap` is a new"), "{problems:?}");
+    let problems = misplaced(&BTreeSet::from(["main", "store"]), &["main", "store"]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].starts_with("`store` is in both"),
+        "{problems:?}"
+    );
 }
 
 #[test]
