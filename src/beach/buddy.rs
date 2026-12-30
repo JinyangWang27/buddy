@@ -285,7 +285,7 @@ mod tests {
     use ratatui::style::Color;
 
     use crate::art;
-    use crate::species::Species;
+    use crate::companion::species::Species;
 
     use super::super::tests::{
         block, bottles, drawn_area, find, frame_of, frame_with, napping_scene, own_frame, row,

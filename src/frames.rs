@@ -23,11 +23,11 @@ use crate::base::stdio::hung_up;
 use crate::base::time;
 use crate::beach;
 use crate::choice::{self, Choice, Wish};
+use crate::companion::identity::Buddy;
+use crate::companion::progression::{Progress, Rises};
+use crate::companion::species::Species;
 use crate::events::{Event, OwnDevice, State};
-use crate::identity::Buddy;
 use crate::pet::{Mood, Pet, Play};
-use crate::progression::{Progress, Rises};
-use crate::species::Species;
 use crate::store::Store;
 use crate::sync::Receiving;
 

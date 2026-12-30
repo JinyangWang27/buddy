@@ -125,7 +125,7 @@ pub(super) fn glass(key: u8, urgent: bool) -> Option<Rgb> {
 mod tests {
     use ratatui::layout::Rect;
 
-    use crate::species::Species;
+    use crate::companion::species::Species;
 
     use super::super::is_quiet;
     use super::super::tests::{bottles, corks, find, frame_with};

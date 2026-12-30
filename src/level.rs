@@ -5,7 +5,7 @@ use std::io;
 use serde::Serialize;
 
 use crate::base::stdio::say;
-use crate::progression::{NotCounted, Progress, RULES, SHORTEST_TURN_SECONDS};
+use crate::companion::progression::{NotCounted, Progress, RULES, SHORTEST_TURN_SECONDS};
 use crate::store::{Gap, Store, tell_gaps};
 
 /// The answer with `--json`.

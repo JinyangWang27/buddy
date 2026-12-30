@@ -179,7 +179,7 @@ mod tests {
             event.session = "s".into();
         }
         let logs = Logs::from([("a".into(), events)]);
-        assert_eq!(crate::progression::Progress::fold(&logs).xp, 0);
+        assert_eq!(crate::companion::progression::Progress::fold(&logs).xp, 0);
         let journal = Journal::fold(&logs, &Days::utc(NOW));
         assert_eq!(journal, Journal::of([0, 0, 0, 0, 0, 0, 0, 131]));
     }
