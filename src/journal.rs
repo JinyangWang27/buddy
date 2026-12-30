@@ -2,6 +2,7 @@
 //!
 //! Nothing here is stored. Where a day starts comes from the caller, because it depends on the time zone.
 
+use crate::base::time::DAY;
 use crate::events::{Logs, finishes};
 
 /// Days that are remembered, without today.
@@ -26,7 +27,6 @@ impl Days {
 
     /// The days of UTC, for a device whose time zone cannot be found.
     pub fn utc(now: u64) -> Self {
-        const DAY: u64 = 24 * 60 * 60_000;
         let tomorrow = now / DAY + 1;
         Self(std::array::from_fn(|i| {
             tomorrow.saturating_sub((PAST + 1 - i) as u64) * DAY

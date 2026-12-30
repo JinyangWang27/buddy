@@ -19,6 +19,7 @@ use crate::agent::Agent;
 use crate::base::background::{self, STOPPING};
 use crate::base::names::is_id;
 use crate::base::stdio::hung_up;
+use crate::base::time;
 use crate::beach;
 use crate::choice::{self, Choice, Wish};
 use crate::events::{Event, OwnDevice, State};
@@ -26,7 +27,7 @@ use crate::identity::Buddy;
 use crate::pet::{Mood, Pet, Play};
 use crate::progression::{Progress, Rises};
 use crate::species::Species;
-use crate::store::{self, Store};
+use crate::store::Store;
 use crate::sync::Receiving;
 
 /// Version of the messages. A reader refuses one it does not know.
@@ -263,7 +264,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions) = (None, None);
     for tick in 0_u32.. {
-        let now = store::now();
+        let now = time::now();
         if tick % POLL == 0
             && let Some(new) = wish.look(store.as_ref())
         {

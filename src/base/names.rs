@@ -1,9 +1,13 @@
-//! What a name and an ID may look like, wherever they come from.
+//! What a name and an ID may look like, wherever they come from, and new IDs.
 
 use uuid::Uuid;
 
 /// Longest name of a device or a Buddy in characters.
 const LONGEST_NAME: usize = 32;
+
+pub fn new_id() -> String {
+    Uuid::new_v4().to_string()
+}
 
 /// Whether a text has the shape of the IDs Buddy makes.
 pub fn is_id(text: &str) -> bool {

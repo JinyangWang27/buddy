@@ -6,9 +6,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::agent::{Agent, PaneOf, Report};
+use crate::base::names::new_id;
+use crate::base::time;
 use crate::events::{Event, Kind, SCHEMA, work_is_news};
 use crate::pane::Pane;
-use crate::store::{self, KnownPane, Store};
+use crate::store::{KnownPane, Store};
 use crate::sync;
 
 /// How long a hook waits for its turn to record the pane, each time, and for that to record the name of the session or
@@ -44,7 +46,7 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
     let folder = report.folder.as_deref().map(Path::new);
     let store = Store::open()?;
     let device = store.device()?;
-    let now = store::now();
+    let now = time::now();
     if report.is_tool_call || report.may_be_unknown {
         // Without a recent state the work is news, but only all of the log can tell that nobody knows the session.
         let last = if report.may_be_unknown {
@@ -71,7 +73,7 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let is_over = kind == Kind::Ended;
-    let id = store::new_id();
+    let id = new_id();
     // Before the event, so that the hook of another tool, which can run right now, never finds the event alone.
     if report.is_about_plan
         && kind == Kind::NeedsYou
@@ -119,7 +121,7 @@ fn record(agent: Option<&str>) -> Result<(), Box<dyn Error>> {
             store.record_pane(&written, None, PATIENCE)?;
         }
         PaneOf::Search(find) => {
-            let search = store::new_id();
+            let search = new_id();
             // Else a later hook of the session sees to the pane.
             if store.begin_search(&written, &search, PATIENCE)? {
                 let found = find(pane.map(KnownPane::certain), folder);

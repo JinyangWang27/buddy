@@ -3,8 +3,9 @@
 use std::io;
 
 use crate::base::stdio::say;
+use crate::base::time;
 use crate::events::State;
-use crate::store::{self, Store};
+use crate::store::Store;
 
 /// Reads the logs once and writes nothing but the line. A shell prompt captures only stdout, so what is
 /// missing is said there and not on stderr. If nothing at all can be read, it fails without a line, because
@@ -18,7 +19,7 @@ pub fn run() -> io::Result<()> {
         return Err(io::Error::other(gap.to_string()));
     }
     let state = State::fold(reader.logs());
-    say(&line(&state, store::now(), !gaps.is_empty()))
+    say(&line(&state, time::now(), !gaps.is_empty()))
 }
 
 /// Holds nothing from a log but counts, so nothing in a log can reach the terminal.

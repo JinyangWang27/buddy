@@ -7,3 +7,4 @@ pub mod files;
 pub mod names;
 pub mod program;
 pub mod stdio;
+pub mod time;

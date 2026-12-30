@@ -7,6 +7,7 @@ use std::mem;
 
 use serde::Serialize;
 
+use crate::base::time::DAY;
 use crate::events::{Kind, Logs, ends_turn, in_order};
 
 // Rule set 2. All numbers of the rules are here. A change gives everyone another total, so it needs
@@ -23,7 +24,6 @@ pub const SHORTEST_TURN_SECONDS: u64 = 5;
 const TURNS_PER_SESSION: u64 = 100;
 const TURNS_PER_DEVICE: u64 = 300;
 const ANSWERS_PER_DEVICE: u64 = 100;
-const DAY: u64 = 24 * 60 * 60_000;
 
 /// What earns XP.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

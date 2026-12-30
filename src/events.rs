@@ -7,12 +7,11 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::base::time::{DAY, MINUTE};
 use crate::line_fields;
 
 pub const SCHEMA: u32 = 1;
 
-const MINUTE: u64 = 60_000;
-pub const DAY: u64 = 24 * 60 * MINUTE;
 /// A session that keeps working records it again after this long.
 pub const HEARTBEAT: u64 = MINUTE;
 /// Without an event for this long, a working session no longer counts as working.
