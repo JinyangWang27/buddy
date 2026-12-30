@@ -27,7 +27,7 @@ pub fn run_buddy(
         let (buddy, env) = {
             let shared = app.state::<Arc<Shared>>();
             let inner = shared.lock();
-            (inner.buddy.clone(), inner.env.clone())
+            (inner.program.buddy.clone(), inner.program.env.clone())
         };
         let result = match buddy {
             Some(buddy) => run(&buddy, &env),

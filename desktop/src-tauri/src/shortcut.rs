@@ -16,7 +16,7 @@ use crate::{platform, tray};
 /// pet say so for as long as it is turned on.
 pub fn follow(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
-    let settings = shared.lock().settings.clone();
+    let settings = shared.lock().settings.now.clone();
     let is_on = settings.shortcut_on;
     let wanted = settings.shortcut();
     let key = wanted.as_ref().ok();
@@ -27,7 +27,7 @@ pub fn follow(app: &AppHandle) {
     };
     let title = shortcut::title(key, failure.is_none());
     let said = settings.shortcut.as_deref().unwrap_or_default();
-    shared.lock().shortcut_error = failure.map(|why| shortcut::complaint(key.ok_or(said), &why));
+    shared.lock().shortcut.error = failure.map(|why| shortcut::complaint(key.ok_or(said), &why));
     tray::show_shortcut(app, &title, is_on);
     publish(app);
 }
@@ -35,13 +35,13 @@ pub fn follow(app: &AppHandle) {
 /// Turns it on or off from the menu.
 pub fn toggle(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
-    let wanted = !shared.lock().settings.shortcut_on;
+    let wanted = !shared.lock().settings.now.shortcut_on;
     change_settings(app, |settings| settings.shortcut_on = wanted);
     follow(app);
     let (error, has_line) = {
         let inner = shared.lock();
-        let has_line = inner.stream.is_live() && inner.settings_error.is_none();
-        (inner.shortcut_error.clone(), has_line)
+        let has_line = inner.stream.is_live() && inner.settings.error.is_none();
+        (inner.shortcut.error.clone(), has_line)
     };
     // Otherwise the line beside the pet says it.
     if let Some(error) = error

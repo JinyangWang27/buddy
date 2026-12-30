@@ -27,7 +27,7 @@ const NOT_NOW: &str = "Not now";
 
 /// The user chose it. While one click is answered, another one does nothing.
 pub fn check(app: &AppHandle) {
-    let is_free = app.state::<Arc<Shared>>().lock().update.item().1;
+    let is_free = app.state::<Arc<Shared>>().lock().update.step.item().1;
     if !is_free {
         return;
     }
@@ -73,7 +73,7 @@ fn program(app: &AppHandle) -> Option<Program> {
     let (file, env) = {
         let shared = app.state::<Arc<Shared>>();
         let inner = shared.lock();
-        (inner.buddy.clone()?, inner.env.clone())
+        (inner.program.buddy.clone()?, inner.program.env.clone())
     };
     let version = Version::of_program(&file, &env)?;
     Some(Program { file, version })
@@ -166,7 +166,7 @@ fn note(app: &AppHandle, text: &str) {
 
 /// Says what came of an update, once the supervisor has looked for `buddy`.
 pub fn greet(app: &AppHandle) {
-    let is_updated = app.state::<Arc<Shared>>().lock().is_updated.take();
+    let is_updated = app.state::<Arc<Shared>>().lock().update.is_updated.take();
     match is_updated {
         None => {}
         Some(false) => on_main(app, |app| {
@@ -195,7 +195,7 @@ pub fn greet(app: &AppHandle) {
 }
 
 fn step(app: &AppHandle) -> Step {
-    app.state::<Arc<Shared>>().lock().update
+    app.state::<Arc<Shared>>().lock().update.step
 }
 
 fn finish(app: &AppHandle, text: &str) {
@@ -205,7 +205,7 @@ fn finish(app: &AppHandle, text: &str) {
 
 /// On the main thread, like all that changes it.
 fn set(app: &AppHandle, step: Step) {
-    app.state::<Arc<Shared>>().lock().update = step;
+    app.state::<Arc<Shared>>().lock().update.step = step;
     tray::show_update(app, step);
     publish(app);
 }

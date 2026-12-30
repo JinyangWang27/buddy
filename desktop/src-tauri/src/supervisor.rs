@@ -72,13 +72,13 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         let mut inner = shared.lock();
         match loaded {
             Ok(settings) => {
-                inner.settings = settings;
-                inner.settings_error = None;
+                inner.settings.now = settings;
+                inner.settings.error = None;
             }
             // What counted so far still does.
-            Err(e) => inner.settings_error = Some(settings_error(&e)),
+            Err(e) => inner.settings.error = Some(settings_error(&e)),
         }
-        inner.settings.clone()
+        inner.settings.now.clone()
     };
     on_main(app, |app| {
         tray::show_sizes(app);
@@ -95,14 +95,14 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     );
     {
         let mut inner = shared.lock();
-        inner.env = env.clone();
-        inner.buddy = found.as_ref().ok().cloned();
+        inner.program.env = env.clone();
+        inner.program.buddy = found.as_ref().ok().cloned();
     }
     update::greet(app);
     let buddy = match found {
         Ok(buddy) => buddy,
         Err(missing) => {
-            shared.lock().hint = None;
+            shared.lock().status.hint = None;
             show_status(app, next_question(shared), Asked::NoAnswer);
             let fault = Fault::Unstartable(missing.to_string());
             fail(app, shared, generation, fault);
@@ -119,7 +119,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .as_ref()
         .and_then(|status| status.data_directory.clone())
         .filter(|directory| status::has_no_logs(directory));
-    shared.lock().hint = empty
+    shared.lock().status.hint = empty
         .as_deref()
         .map(|directory| status::hint(directory, shell::CAN_ASK));
     show_status(app, number, Asked::from(status));
@@ -149,13 +149,13 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     {
         let mut inner = shared.lock();
         inner.stream = inner.stream.next(generation, Instant::now());
-        inner.unsent.clear();
+        inner.page.unsent.clear();
         // A restart asked for since the settings were read, as during `buddy status`, found no child to end. The
         // flag is set before the child is looked for, so one of the two sees the other.
         if shared.restart.load(Ordering::SeqCst) {
             let _ = child.kill();
         }
-        inner.child = Some(child);
+        inner.program.child = Some(child);
     }
     publish(app);
 
@@ -169,17 +169,17 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             .take_if(|directory| !status::has_no_logs(directory))
             .is_some();
         if is_filled {
-            shared.lock().hint = None;
+            shared.lock().status.hint = None;
         }
         let (change, is_turned_on, is_over) = {
             let mut inner = shared.lock();
             match read {
                 Ok(Read::Line) => {
                     let change = inner.stream.take(&line);
-                    inner.unsent.extend(change.picture);
+                    inner.page.unsent.extend(change.picture);
                     became_live |= inner.stream.is_live();
                     // With the line itself, so that no view shows a pet that is off.
-                    let is_turned_on = change.switch.map(|news| inner.switch.hear(news));
+                    let is_turned_on = change.switch.map(|news| inner.showing.switch.hear(news));
                     (change, is_turned_on, inner.stream.is_stale())
                 }
                 Ok(Read::TooLong) => {
@@ -210,7 +210,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     }
 
     // Ended, given up or broken: the process goes, and what it showed is out of date.
-    let child = shared.lock().child.take();
+    let child = shared.lock().program.child.take();
     let code = child.and_then(|mut child| {
         let _ = child.kill();
         child.wait().ok().and_then(|status| status.code())
@@ -236,10 +236,10 @@ fn show_status(app: &AppHandle, number: u64, status: Asked) {
     {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        if !inner.answered.take(number) {
+        if !inner.status.answered.take(number) {
             return;
         }
-        inner.status = status;
+        inner.status.last = status;
     }
     publish(app);
 }
@@ -253,7 +253,7 @@ pub fn ask_status(app: &AppHandle) {
         let number = next_question(&shared);
         let (buddy, env) = {
             let inner = shared.lock();
-            (inner.buddy.clone(), inner.env.clone())
+            (inner.program.buddy.clone(), inner.program.env.clone())
         };
         // Without a program, the supervisor has said so.
         if let Some(buddy) = buddy {
@@ -272,7 +272,7 @@ pub fn ask_status_soon(app: &AppHandle) {
 fn ask_status_after(app: &AppHandle, pause: Duration) {
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
-    let is_due = shared.lock().asked_at.is_due(now, pause);
+    let is_due = shared.lock().status.asked_at.is_due(now, pause);
     if is_due {
         ask_status(app);
     }
@@ -284,7 +284,7 @@ fn fail(app: &AppHandle, shared: &Shared, generation: u64, fault: Fault) {
         let mut inner = shared.lock();
         inner.stream = inner.stream.next(generation, Instant::now());
         inner.stream.end(fault);
-        inner.unsent.clear();
+        inner.page.unsent.clear();
     }
     publish(app);
 }

@@ -207,7 +207,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     let shared = app.state::<Arc<Shared>>();
     match event.id.as_ref() {
         "switch" => {
-            let switch = shared.lock().switch;
+            let switch = shared.lock().showing.switch;
             // The click has already changed the mark. It follows once the command has worked.
             show_switch(app, switch);
             turn(app, !switch.is_on());
@@ -243,7 +243,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
 
 /// Shows the sizes by the settings, which may have been edited in the file.
 pub fn show_sizes(app: &AppHandle) {
-    let wanted = sizes::submenu(&app.state::<Arc<Shared>>().lock().settings);
+    let wanted = sizes::submenu(&app.state::<Arc<Shared>>().lock().settings.now);
     lock(&app.state::<Menus>().sizes).follow(app, &wanted);
 }
 
@@ -273,7 +273,7 @@ fn read_shell_home(app: &AppHandle) {
             change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
             shared.request_restart();
         }
-        let setting = shared.lock().settings.buddy_home.clone();
+        let setting = shared.lock().settings.now.buddy_home.clone();
         let answer = found.answer(&shell, setting.as_deref());
         on_main(&app, move |app| tell(app, &answer));
     });
@@ -283,7 +283,7 @@ fn read_shell_home(app: &AppHandle) {
 /// what was changed.
 fn edit_settings(app: &AppHandle, file: &Path) {
     if !file.exists() {
-        let settings = app.state::<Arc<Shared>>().lock().settings.clone();
+        let settings = app.state::<Arc<Shared>>().lock().settings.now.clone();
         let _ = settings.save(file);
     }
     #[cfg(target_os = "macos")]
@@ -302,7 +302,7 @@ fn edit_settings(app: &AppHandle, file: &Path) {
 pub fn follow(app: &AppHandle) {
     show_sizes(app);
     let menus = app.state::<Menus>();
-    let contents = app.state::<Arc<Shared>>().lock().shown_menu.clone();
+    let contents = app.state::<Arc<Shared>>().lock().page.shown_menu.clone();
     let mut follows = lock(&menus.follows);
     let Follows {
         lines,

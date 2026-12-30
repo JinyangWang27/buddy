@@ -18,8 +18,8 @@ pub fn go_to(app: &AppHandle, id: String) {
     {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        if inner.buddy.is_none() && matches!(inner.stream.phase, Phase::Starting(_)) {
-            inner.awaited = Some(id);
+        if inner.program.buddy.is_none() && matches!(inner.stream.phase, Phase::Starting(_)) {
+            inner.remind.awaited = Some(id);
             return;
         }
     }
@@ -30,7 +30,7 @@ pub fn go_to(app: &AppHandle, id: String) {
 
 /// Goes where a click wanted to before the supervisor had looked for the program. Without one, the pet says so.
 pub fn go_to_awaited(app: &AppHandle) {
-    let awaited = app.state::<Arc<Shared>>().lock().awaited.take();
+    let awaited = app.state::<Arc<Shared>>().lock().remind.awaited.take();
     if let Some(id) = awaited {
         on_main(app, move |app| go_to(app, id));
     }
@@ -48,9 +48,9 @@ pub fn remind(app: &AppHandle) {
         let Some(state) = inner.stream.live_state() else {
             return;
         };
-        let is_quiet = remind::is_quiet(inner.hiding.is_some(), inner.switch);
-        let after = inner.settings.remind_after;
-        inner.reminders.due(state, after, now, is_quiet)
+        let is_quiet = remind::is_quiet(inner.showing.hiding.is_some(), inner.showing.switch);
+        let after = inner.settings.now.remind_after;
+        inner.remind.reminders.due(state, after, now, is_quiet)
     };
     if let Some(notice) = notice {
         on_main(app, move |app| platform::notify(app, &notice));

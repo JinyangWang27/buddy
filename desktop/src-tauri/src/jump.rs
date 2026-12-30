@@ -24,7 +24,7 @@ pub fn click(app: &AppHandle) {
         let was_resizing = inner.stop_resizing();
         if was_resizing {
             // The second click of a double one opens nothing either.
-            inner.last_click = Some(Instant::now());
+            inner.jump.last_click = Some(Instant::now());
         }
         was_resizing
     };
@@ -56,7 +56,7 @@ fn go_on(
 ) {
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
-    let last = shared.lock().last_click.replace(now);
+    let last = shared.lock().jump.last_click.replace(now);
     if open::is_double_click(last, now) {
         return;
     }
@@ -86,7 +86,7 @@ fn jump(
     let shared = app.state::<Arc<Shared>>();
     let (mut opener, buddy, env) = {
         let mut inner = shared.lock();
-        let Some(buddy) = inner.buddy.clone() else {
+        let Some(buddy) = inner.program.buddy.clone() else {
             let reason = match &inner.stream.phase {
                 Phase::Stale(fault) => fault.to_string(),
                 _ => "Starting…".into(),
@@ -96,16 +96,16 @@ fn jump(
             return true;
         };
         // Taken while it runs.
-        let Some(opener) = inner.opener.take() else {
+        let Some(opener) = inner.jump.opener.take() else {
             return false;
         };
-        (opener, buddy, inner.env.clone())
+        (opener, buddy, inner.program.env.clone())
     };
     let (app, shared) = (app.clone(), Arc::clone(&shared));
     thread::spawn(move || {
         let outcome = open(&mut opener, &buddy, &env)
             .unwrap_or_else(|e| Outcome::note(&format!("That failed: {e}")));
-        shared.lock().opener = Some(opener);
+        shared.lock().jump.opener = Some(opener);
         on_main(&app, move |app| show_outcome(app, outcome));
     });
     true

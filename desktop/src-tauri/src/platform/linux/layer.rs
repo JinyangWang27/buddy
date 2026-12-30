@@ -119,13 +119,13 @@ pub fn settle(app: &AppHandle) -> bool {
     let Some(window) = app.get_webview_window(PET) else {
         return true;
     };
-    let spot = app.state::<Arc<Shared>>().lock().spot.clone();
+    let spot = app.state::<Arc<Shared>>().lock().desk.spot.clone();
     let aim = desk::aim(app, desk::read_screens(&window, spot.as_ref()));
     let (canvas, has_new_canvas) = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
         let canvas = Canvas::new(desk::pet_size(&inner));
-        (canvas, inner.canvas.replace(canvas) != Some(canvas))
+        (canvas, inner.desk.canvas.replace(canvas) != Some(canvas))
     };
     let is_wanted = aim.is_wanted && aim.stand.is_some();
     if !is_wanted {
@@ -339,7 +339,7 @@ impl Stage {
         } else {
             let shared = self.app.state::<Arc<Shared>>();
             let inner = shared.lock();
-            let layout = inner.layout.as_ref();
+            let layout = inner.page.layout.as_ref();
             layout.map_or_else(Vec::new, |layout| hit::region(layout, inner.stream.image()))
         };
         if self.state.borrow().region != region {
@@ -366,7 +366,7 @@ impl Stage {
         }
         let has_changed = {
             let shared = self.app.state::<Arc<Shared>>();
-            std::mem::replace(&mut shared.lock().hovering, is_over) != is_over
+            std::mem::replace(&mut shared.lock().pointer.hovering, is_over) != is_over
         };
         if has_changed {
             hover(&self.app, is_over);
@@ -378,8 +378,8 @@ impl Stage {
         self.state.borrow_mut().press = None;
         let shared = self.app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        inner.dragging = None;
-        if let Some(resizing) = &mut inner.resizing {
+        inner.pointer.dragging = None;
+        if let Some(resizing) = &mut inner.desk.resizing {
             resizing.let_go();
         }
     }
@@ -412,12 +412,15 @@ impl Stage {
         let shared = self.app.state::<Arc<Shared>>();
         let (page_at, screens, begins) = {
             let mut inner = shared.lock();
-            let is_held = inner.dragging.is_some()
-                || inner.resizing.is_some_and(|resizing| resizing.is_pulled());
+            let is_held = inner.pointer.dragging.is_some()
+                || inner
+                    .desk
+                    .resizing
+                    .is_some_and(|resizing| resizing.is_pulled());
             if !is_held && (at.0 - press.0).hypot(at.1 - press.1) <= DRAG {
                 return;
             }
-            if let Some(resizing) = &mut inner.resizing {
+            if let Some(resizing) = &mut inner.desk.resizing {
                 if !is_held {
                     resizing.grab(press.1, 1.0);
                 }
@@ -425,9 +428,12 @@ impl Stage {
                 return pull(&self.app, at.1);
             }
             let begins = !is_held;
-            let drag = *inner.dragging.get_or_insert(Drag::new(glove_at, press));
+            let drag = *inner
+                .pointer
+                .dragging
+                .get_or_insert(Drag::new(glove_at, press));
             let cursor = (glove_at.0 + at.0, glove_at.1 + at.1);
-            (drag.window(cursor), inner.screens.all.clone(), begins)
+            (drag.window(cursor), inner.desk.screens.all.clone(), begins)
         };
         if begins {
             publish(&self.app);
@@ -447,6 +453,7 @@ impl Stage {
             let shared = self.app.state::<Arc<Shared>>();
             shared
                 .lock()
+                .desk
                 .resizing
                 .is_some_and(|resizing| resizing.is_pulled())
         };
@@ -454,7 +461,13 @@ impl Stage {
             return end_pull(&self.app);
         }
         let glove_at = self.state.borrow().glove_at;
-        let drag = self.app.state::<Arc<Shared>>().lock().dragging.take();
+        let drag = self
+            .app
+            .state::<Arc<Shared>>()
+            .lock()
+            .pointer
+            .dragging
+            .take();
         if let Some(drag) = drag {
             let cursor = (glove_at.0 + at.0, glove_at.1 + at.1);
             let page_at = drag.window(cursor);
