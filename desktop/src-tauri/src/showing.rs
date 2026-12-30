@@ -38,12 +38,9 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
     let (switch, asks) = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        let is_known = inner.switch.is_known();
-        let asks = is_known
-            && std::mem::take(&mut inner.asks_if_off)
-            && !inner.switch.is_on()
-            && !inner.clicked.explains_start(Instant::now());
-        (inner.switch, asks)
+        let switch = inner.switch;
+        let is_for_click = inner.clicked.explains_start(Instant::now());
+        (switch, inner.asks_if_off.heard(switch, is_for_click))
     };
     tray::show_switch(app, switch);
     if asks {
@@ -70,17 +67,16 @@ pub fn opened_again(app: &AppHandle) {
 
 /// The user wants to see the pet, or opened the app while it runs: shows it, or says why it does not show.
 pub fn opened(app: &AppHandle) {
-    let is_on = {
+    let asks = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        // Nothing has said so yet. If the pet turns out to be off, the question comes then.
-        inner.asks_if_off |= !inner.switch.is_known();
-        inner.switch.is_on()
+        let switch = inner.switch;
+        inner.asks_if_off.opened(switch)
     };
-    if is_on {
-        hide(app, None);
-    } else {
+    if asks {
         ask_to_turn_on(app);
+    } else {
+        hide(app, None);
     }
 }
 

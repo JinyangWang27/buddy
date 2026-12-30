@@ -60,6 +60,32 @@ impl Switch {
     }
 }
 
+/// Whether to ask a user who opens the app while the pet is off to turn it on. Nobody else is asked.
+#[derive(Debug, Default)]
+pub struct Question {
+    /// The user opened the app, and nothing has said yet whether the pet is off.
+    is_due: bool,
+}
+
+impl Question {
+    pub fn at_start(is_by_user: bool) -> Self {
+        Self { is_due: is_by_user }
+    }
+
+    /// The user opened the app while it runs. Whether to ask now. If nothing has said so yet and the pet turns out to be
+    /// off, the question comes then.
+    pub fn opened(&mut self, switch: Switch) -> bool {
+        self.is_due |= !switch.is_known();
+        !switch.is_on()
+    }
+
+    /// Something was heard of the switch, or changed it. Whether to ask now, which is at most once for each time the app
+    /// was opened. An app that the system opened for a click on a notification was not opened to see the pet.
+    pub fn heard(&mut self, switch: Switch, is_for_click: bool) -> bool {
+        switch.is_known() && std::mem::take(&mut self.is_due) && !switch.is_on() && !is_for_click
+    }
+}
+
 /// Runs `buddy desktop on` or `off`. It holds if this gives no error. The error says why for the user.
 pub fn turn(on: bool, buddy: &Path, env: &[(OsString, OsString)]) -> Result<(), String> {
     let word = if on { "on" } else { "off" };
@@ -100,6 +126,55 @@ mod tests {
         assert!(switch.is_on() && !switch.is_there());
         switch.hear(News::Set(false));
         assert!(!switch.is_on() && switch.is_there());
+    }
+
+    fn switch(news: News) -> Switch {
+        let mut switch = Switch::default();
+        switch.hear(news);
+        switch
+    }
+
+    #[test]
+    fn whoever_opens_the_app_is_asked_once_when_the_pet_turns_out_to_be_off() {
+        let (on, off) = (switch(News::Set(true)), switch(News::Set(false)));
+        let mut question = Question::at_start(true);
+        // A stream that cannot know does not use it up.
+        assert!(!question.heard(switch(News::Unknown), false));
+        assert!(question.heard(off, false));
+        assert!(!question.heard(off, false));
+        // Nor is anybody asked later, once it was heard that the pet is on.
+        let mut question = Question::at_start(true);
+        assert!(!question.heard(on, false));
+        assert!(!question.heard(off, false));
+        // An older buddy has no switch, so the pet is on.
+        let mut question = Question::at_start(true);
+        assert!(!question.heard(switch(News::Missing), false));
+        assert!(!question.heard(off, false));
+    }
+
+    #[test]
+    fn a_start_at_login_or_for_a_click_asks_nothing() {
+        let off = switch(News::Set(false));
+        assert!(!Question::at_start(false).heard(off, false));
+        let mut question = Question::at_start(true);
+        assert!(!question.heard(off, true));
+        // The click has used it up.
+        assert!(!question.heard(off, false));
+    }
+
+    #[test]
+    fn opening_the_app_again_asks_at_once_if_the_pet_is_known_to_be_off() {
+        let (on, off) = (switch(News::Set(true)), switch(News::Set(false)));
+        let mut question = Question::at_start(false);
+        assert!(!question.opened(on));
+        assert!(!question.heard(off, false));
+        assert!(question.opened(off));
+        // It was asked right then, so the next word about the switch brings no second one.
+        assert!(!question.heard(off, false));
+        assert!(question.opened(off));
+        // Not known yet: later.
+        assert!(!question.opened(Switch::default()));
+        assert!(question.heard(off, false));
     }
 
     #[cfg(unix)]

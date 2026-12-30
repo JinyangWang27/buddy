@@ -21,7 +21,7 @@ use buddy_desktop_core::spot_file;
 use buddy_desktop_core::start;
 use buddy_desktop_core::status::{Answered, LastAsked};
 use buddy_desktop_core::stream::Stream;
-use buddy_desktop_core::switch::Switch;
+use buddy_desktop_core::switch::{Question, Switch};
 use buddy_desktop_core::unlock::News;
 use buddy_desktop_core::update::{Step, Version};
 use tauri::{AppHandle, Manager};
@@ -90,7 +90,7 @@ pub struct Inner {
     /// `buddy desktop on` and `off`. The pet shows only if it is not hidden either.
     pub switch: Switch,
     /// The user opened the app, and is told if the pet is off once a stream says so.
-    pub asks_if_off: bool,
+    pub asks_if_off: Question,
     /// The question about it is open.
     pub is_asking: bool,
     /// A window with a note is open.
@@ -160,7 +160,7 @@ impl Shared {
                 reminders: Reminders::default(),
                 clicked: Clicked::default(),
                 switch: Switch::default(),
-                asks_if_off: start::is_by_user(&args),
+                asks_if_off: Question::at_start(start::is_by_user(&args)),
                 is_asking: false,
                 is_telling: false,
                 update: match is_updated {
