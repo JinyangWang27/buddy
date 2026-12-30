@@ -44,6 +44,13 @@ Type-check it as well. Claude Code writes the types into `claude-mod/.claude-plu
 
 The tests replay output of the real binary. When the stream or the answer of `buddy open` changes, build it and run `python3 claude-mod/tests/record.py > claude-mod/tests/recorded.ts`.
 
+The desktop pet is guarded by files too. [`tests/contract/`](tests/contract/README.md) holds what the real binary says in the stream, in the answers of `buddy open` and in `buddy status --json`, and `cargo test` fails if it says anything else. If you meant the change, write the files anew, look at the difference, and run the tests of the pet's core, which read them.
+
+```sh
+BUDDY_WRITE_CONTRACT=1 cargo test --test contract
+(cd desktop && cargo test -p buddy-desktop-core --locked)
+```
+
 Never add a pet you do not own to the repository, or anything made from it. Tests draw their own sprite sheets.
 
 Use isolated fixtures for integration tests. Include a reproducible example for terminal changes. An [adapter for an agent](docs/decisions/022-one-file-per-agent.md) comes with a [recording of the real program](tests/payloads/README.md), which needs no account. Call out migrations, permission changes and any checks you could not run in the PR.
