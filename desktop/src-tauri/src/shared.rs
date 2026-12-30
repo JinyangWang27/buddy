@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use std::{env, thread};
 
+use buddy_desktop_core::aim::{Drag, Screens};
 use buddy_desktop_core::hide::Hiding;
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::menu::{Asked, Contents};
@@ -24,7 +25,6 @@ use buddy_desktop_core::update::{Step, Version};
 use tauri::{AppHandle, Manager};
 
 use crate::desk;
-use crate::desk::{Drag, Screens};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";

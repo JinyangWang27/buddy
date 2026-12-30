@@ -17,6 +17,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use buddy_desktop_core::aim::Drag;
 use buddy_desktop_core::hit;
 use buddy_desktop_core::place::{self, Canvas, Point, Screen};
 use gtk::cairo::{RectangleInt, Region};
@@ -25,7 +26,7 @@ use gtk::{gdk, glib};
 use tauri::{AppHandle, LogicalPosition, Manager, WindowEvent};
 
 use super::shell;
-use crate::desk::{self, Drag};
+use crate::desk;
 use crate::jump::click;
 use crate::page::{hover, publish};
 use crate::settings::{end_pull, pull};

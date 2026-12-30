@@ -1,10 +1,9 @@
 //! For a system on which each screen has points of its own: the window is moved and sized in those.
 
+use buddy_desktop_core::aim::Screens;
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::place::{self, Point};
 use tauri::{LogicalPosition, LogicalSize, WebviewWindow};
-
-use crate::desk::Screens;
 
 pub const SHARES_PIXELS: bool = false;
 
