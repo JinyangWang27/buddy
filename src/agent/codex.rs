@@ -13,6 +13,7 @@ pub const ADAPTER: Adapter = Adapter {
     title: "Codex",
     read,
     tells_when_it_waits: true,
+    is_recorded: true,
     // Its hooks often run in a server that several terminals share.
     pane: PaneOf::Search(pane::find),
     settings: Settings {

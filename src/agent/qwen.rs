@@ -10,6 +10,7 @@ pub const ADAPTER: Adapter = Adapter {
     title: "Qwen Code",
     read,
     tells_when_it_waits: true,
+    is_recorded: true,
     pane: PaneOf::Hook,
     settings: Settings {
         variable: "QWEN_HOME",

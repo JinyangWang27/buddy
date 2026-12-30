@@ -83,6 +83,13 @@ def qwen(root, url, command):
     return {"OPENAI_API_KEY": "none", "OPENAI_BASE_URL": f"{url}/v1", "OPENAI_MODEL": "stand-in"}, []
 
 
+def codebuddy(root, url, command):
+    settings = root / ".codebuddy"
+    settings.mkdir()
+    (settings / "settings.json").write_text(json.dumps(grouped(CLAUDE, command)))
+    return {"CODEBUDDY_API_KEY": "none", "CODEBUDDY_BASE_URL": f"{url}/v1", "CODEBUDDY_MODEL": "stand-in"}, []
+
+
 BASH = {"command": "touch new", "description": "Make a file"}
 ESCALATED = {"cmd": "touch new", "sandbox_permissions": "require_escalated", "justification": "To try it"}
 COLOR = {"type": "object", "properties": {"color": {"type": "string", "enum": ["red", "blue"]}}}
@@ -117,6 +124,8 @@ SESSIONS = {
     "qwen-question": (qwen, "ask_user_question", {"questions": [QUESTION]}, "Enter: Select"),
     "qwen-plan": (qwen, "exit_plan_mode", {"plan": "Do it"}, "Would you like to proceed"),
     "qwen-subagent": (qwen, "agent", QWEN_HELPER, "Do you want to proceed", "Approval requested by"),
+    "codebuddy": (codebuddy, "Bash", BASH, "Do you want to proceed"),
+    "codebuddy-question": (codebuddy, "AskUserQuestion", {"questions": [QUESTION]}, "Enter to select", "Ready to submit"),
     "qwen-desktop": (qwen, "run_shell_command", QWEN_BASH),
 }
 
@@ -198,6 +207,8 @@ def clean(text, root):
     """Takes out what belongs to this run. The same ID stays the same."""
     # Claude Code names a folder after the path, with a dash for all but letters and digits.
     text = text.replace(str(root), "/home/you").replace(re.sub("[^A-Za-z0-9]", "-", str(root)), "-home-you")
+    # CodeBuddy Code has no dash in front, and keeps an underscore.
+    text = text.replace(str(root)[1:].replace("/", "-"), "home-you")
     # Copilot puts instructions of its own around a prompt for a plan. They are not Buddy's to pass on.
     text = re.sub(r"\[\[PLAN\]\].*?CALL", "[[PLAN]] CALL", text)
     ids = {}
@@ -206,6 +217,7 @@ def clean(text, root):
     midnight = lambda m: f"2026-01-01T00{m[1]}00{m[1]}00" + ".000" * bool(m[2])
     text = re.sub(r"20\d\d-\d\d-\d\dT\d\d([:-])\d\d[:-]\d\d(\.\d+)?", midnight, text)
     text = re.sub(r"/20\d\d/\d\d/\d\d/", "/2026/01/01/", text)
+    text = re.sub(r'("generation_id":")[0-9a-f]{32}', r"\g<1>1", text)
     # The same goes for what Qwen Code tells its model after a command. It also puts the time into an ID.
     text = re.sub(r'\\n\\nIf this command created.*?(?=")', "", text)
     text = re.sub(r"toolu_\d{13}_\w+", "toolu_1", text)
@@ -223,7 +235,10 @@ def run(terminal, agent, tool, arguments, questions):
         terminal.tmux("send-keys", "-t", "agent", "2")
         time.sleep(0.5)
         terminal.tmux("send-keys", "-t", "agent", "Enter")
-    terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval", "Type your message")
+    if agent is codebuddy:
+        terminal.wait_for("Trust folder only")
+        terminal.tmux("send-keys", "-t", "agent", "Enter")
+    terminal.wait_for("manual mode on", "Ask Codex", "Manual Approval", "Type your message", "for agents")
     terminal.type(f"CALL {tool} {json.dumps(arguments)}")
     for question in questions:
         terminal.wait_for(question)
@@ -231,7 +246,7 @@ def run(terminal, agent, tool, arguments, questions):
         time.sleep(8 if agent is claude else 2)
         terminal.tmux("send-keys", "-t", "agent", "Enter")
     terminal.wait_for("Done.")
-    terminal.type("/exit" if agent in (claude, copilot) else "/quit")
+    terminal.type("/exit" if agent in (claude, copilot, codebuddy) else "/quit")
     time.sleep(3)
 
 

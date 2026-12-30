@@ -178,6 +178,13 @@ fn cautions(agent: &Adapter, changes: &[Change], moved: &[String]) -> Vec<String
             agent.title
         ));
     }
+    if !agent.is_recorded && !agent::only_removes(changes) {
+        cautions.push(format!(
+            "Nobody has tried Buddy with {} yet. Its sessions may not show up, or your Buddy may not wave when one \
+             waits. Please say how it went at https://github.com/JinyangWang27/buddy/issues.",
+            agent.title
+        ));
+    }
     cautions
 }
 
@@ -252,7 +259,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn whoever_connects_an_agent_that_does_not_say_when_it_waits_is_told() {
+    fn whoever_connects_an_agent_that_does_not_say_when_it_waits_or_was_never_tried_is_told() {
         let command = String::new();
         let added = [Change::Add {
             event: "Stop".into(),
@@ -272,5 +279,10 @@ mod tests {
         let told = cautions(&silent, &added, &[]);
         assert!(told[0].starts_with("Claude Code does not say when it waits"));
         assert!(cautions(&silent, &removed, &[]).is_empty());
+
+        let untried = Agent::WorkBuddy.adapter();
+        let told = cautions(untried, &added, &[]);
+        assert!(told[0].starts_with("Nobody has tried Buddy with WorkBuddy yet"));
+        assert!(cautions(untried, &removed, &[]).is_empty());
     }
 }

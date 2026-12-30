@@ -304,6 +304,92 @@ You can also merge this into the file yourself. `buddy connect qwen` recognizes 
 
 As with Claude Code, do not set `async`, and use the full path if Qwen Code does not find `buddy`. To remove Buddy, delete these entries or run `buddy disconnect qwen`.
 
+## CodeBuddy Code and WorkBuddy hook
+
+CodeBuddy Code took over the hooks of Claude Code too, and WorkBuddy runs the same program. They run `buddy hook codebuddy` and `buddy hook workbuddy`, and [the same rules](#claude-code-hook) hold. Their sessions appear among the bottles as `codebuddy · project · device` and `workbuddy · project · device`.
+
+The events and fields of CodeBuddy Code were recorded from [the real program](../tests/payloads/README.md), version 2.192.0, and compared with its [hooks page](https://www.workbuddy.ai/docs/cli/hooks) in December 2026. For WorkBuddy, nothing was recorded.
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `UserPromptSubmit` | `working` | |
+| `PostToolUse`, `PostToolUseFailure` | `working` | Under the same rule as for Claude Code |
+| `Notification` | `needs_you` | Only for `permission_prompt`. It comes at the moment the program asks, also with a question or a plan. |
+| `PermissionRequest` | `needs_you` | Only for WorkBuddy. If an app shows the request itself, the program sends no notification. If it sends both, that is one wait. |
+| `Stop` | `finished`, or `ended` if `stop_reason` is `cancelled` or `interrupted` | The user stopped the turn. The session neither works nor waits, and there is nothing to read. |
+| `SessionEnd` | `ended` | Also for the old session after `/clear` |
+
+Everything else is ignored. `PermissionRequest` did not run for what the settings allow or refuse by themselves, but it did in the mode `auto`, where nobody may be asked. For CodeBuddy Code it is not used, because it does not come for a question or a plan. The notification `auth_success` has no session.
+
+By the program, `CODEBUDDY_CONFIG_DIR` alone says which folder it reads the hooks from. That WorkBuddy sets it to its own folder is an assumption.
+
+#### CodeBuddy hooks by hand
+
+You can also merge this into the file yourself. `buddy connect codebuddy` recognizes these entries later.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codebuddy", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codebuddy", "timeout": 5 }] }
+    ],
+    "PostToolUseFailure": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codebuddy", "timeout": 5 }] }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [{ "type": "command", "command": "buddy hook codebuddy", "timeout": 5 }]
+      }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codebuddy", "timeout": 5 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "buddy hook codebuddy", "timeout": 5 }] }
+    ]
+  }
+}
+```
+
+#### WorkBuddy hooks by hand
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "buddy hook workbuddy", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "buddy hook workbuddy", "timeout": 5 }] }
+    ],
+    "PostToolUseFailure": [
+      { "hooks": [{ "type": "command", "command": "buddy hook workbuddy", "timeout": 5 }] }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [{ "type": "command", "command": "buddy hook workbuddy", "timeout": 5 }]
+      }
+    ],
+    "PermissionRequest": [
+      { "hooks": [{ "type": "command", "command": "buddy hook workbuddy", "timeout": 5 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "buddy hook workbuddy", "timeout": 5 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "buddy hook workbuddy", "timeout": 5 }] }
+    ]
+  }
+}
+```
+
+As with Claude Code, do not set `async`, and use the full path if `buddy` is not found, which an app may well need. To remove Buddy, delete these entries or run `buddy disconnect` with the same name.
+
 ## The jump
 
 [The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.

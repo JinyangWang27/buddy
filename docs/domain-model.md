@@ -141,7 +141,7 @@ Whether a line is damaged does not depend on what follows it. So adding an event
 | `working` | Works | Removed |
 | `needs_you` | Waits for the user, and the Buddy waves | Replaced by a needs-you bottle |
 | `finished` | Rests | Replaced by a finished bottle |
-| `ended` | Over, or its turn was interrupted in Codex | A needs-you bottle is removed, a finished one stays |
+| `ended` | Over, or its turn was interrupted in an agent that tells it, such as Codex | A needs-you bottle is removed, a finished one stays |
 | `opened` | Unchanged, so the Buddy keeps waving | Removed on every device |
 
 **Which bottle comes first** One rule in `src/events.rs` orders every list of bottles and every choice of one. Bottles of sessions that need you come first, the longest wait before the others. Then come the finished ones, the latest first, because you want what has just finished and old ones are stale. If two events have the same time, the lower event ID goes first. The order in which logs are read plays no part.

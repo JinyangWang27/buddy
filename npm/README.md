@@ -1,6 +1,6 @@
 # buddy-pet
 
-Installs [Buddy](https://github.com/JinyangWang27/buddy) with its pet on the desktop. **Buddy shows you which of your Claude Code, Codex, Copilot CLI and Qwen Code sessions is waiting for you, and takes you there.** The pet floats above all your windows, waves when a session needs you, and goes to that session when you click it.
+Installs [Buddy](https://github.com/JinyangWang27/buddy) with its pet on the desktop. **Buddy shows you which of your sessions of Claude Code, Codex and other agents is waiting for you, and takes you there.** The pet floats above all your windows, waves when a session needs you, and goes to that session when you click it.
 
 ```sh
 npx buddy-pet@latest

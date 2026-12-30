@@ -4,7 +4,7 @@ version = "0.5.0"
 edition = "2024"
 # The oldest that was tried, on macOS. Windows needs 1.101, for one call in `src/background.rs`.
 rust-version = "1.97"
-description = "A terminal pet that shows which of your Claude Code, Codex, Copilot CLI and Qwen Code sessions is waiting for you"
+description = "A terminal pet that shows which of your sessions of Claude Code, Codex and other agents is waiting for you"
 license = "MIT"
 repository = "https://github.com/JinyangWang27/buddy"
 readme = "README.md"

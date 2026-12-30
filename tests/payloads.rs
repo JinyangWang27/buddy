@@ -244,3 +244,34 @@ fn a_real_session_of_qwen_code_is_told_from_start_to_end() {
     ];
     assert_told("qwen", "qwen-subagent", &expected);
 }
+
+/// Its first notification tells of the sign-in and has no session.
+#[test]
+fn a_real_session_of_codebuddy_code_is_told_from_start_to_end() {
+    for session in ["codebuddy", "codebuddy-question"] {
+        println!("{session}");
+        let expected = [
+            ("UserPromptSubmit", "working"),
+            ("Notification", "needs_you"),
+            ("PostToolUse", "working"),
+            ("Stop", "finished"),
+            ("SessionEnd", "ended"),
+        ];
+        assert_told("codebuddy", session, &expected);
+    }
+}
+
+/// WorkBuddy runs the same program, but was never recorded itself. With its entries, a request is told twice if the
+/// program shows it.
+#[test]
+fn the_program_in_workbuddy_is_told_from_start_to_end() {
+    let expected = [
+        ("UserPromptSubmit", "working"),
+        ("PermissionRequest", "needs_you"),
+        ("Notification", "needs_you"),
+        ("PostToolUse", "working"),
+        ("Stop", "finished"),
+        ("SessionEnd", "ended"),
+    ];
+    assert_told("workbuddy", "codebuddy", &expected);
+}
