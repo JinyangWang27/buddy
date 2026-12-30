@@ -331,15 +331,17 @@ mod tests {
         number
     }
 
-    /// The numbers are from the version before the dragon. Whoever has hatched one of these knows how it looks.
+    /// The numbers of the first five are from the version before the dragon. Whoever has hatched one of these knows how
+    /// it looks.
     #[test]
-    fn the_first_five_species_look_as_they_always_did() {
+    fn every_species_looks_as_it_always_did() {
         for (species, number) in [
             (Species::Glint, 0xa4a3_43d2_fe83_0d6b),
             (Species::Sprout, 0x7249_0d7b_0707_ae03),
             (Species::Ripple, 0x03cb_caeb_0968_b5d9),
             (Species::Ember, 0xa2e4_aa2f_cfee_8f4d),
             (Species::Pebble, 0x8a98_9d79_a4f3_2757),
+            (Species::Dragon, 0x5f45_f826_386b_2d67),
         ] {
             assert_eq!(looks(species), number, "{species:?}");
         }
