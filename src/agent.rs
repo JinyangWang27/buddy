@@ -50,6 +50,8 @@ pub struct Report {
     pub kind: Kind,
     /// The working directory of the session.
     pub folder: Option<String>,
+    /// What the user calls the session, empty if it has no name. `None` if the payload does not tell.
+    pub title: Option<String>,
     /// Whether it comes with every tool call, and so is often no news.
     pub is_tool_call: bool,
     /// Whether the session may be one that no user knows. Then the report counts only if the session is on record

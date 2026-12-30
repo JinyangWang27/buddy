@@ -37,6 +37,16 @@ A jump started from the desktop is not one from a terminal. That jump is what th
 - **The icon of the menu is the pet at rest.** It changes with the pet and with nothing else, so that it stays an icon and costs nothing. The stream sends that picture as `still`, because only the CLI knows when another pet is drawn: the app sees poses, and cannot tell one from another pet. It shows the whole pet, since nobody can say where the head of a pet of the user's own is.
 - **Whether it shows is a switch of the CLI too**, `buddy desktop on` and `off`, which the stream reports. The app follows it and changes it only when asked.
 
+## A key for the next session
+
+[A key](../../desktop/README.md#a-key-for-the-next-session) does from any app what a click on the pet does, for those who do not want to reach for the mouse. It runs the same `buddy open --raise`, so there is one rule for which session comes next.
+
+- **Only the user turns it on.** An app that takes a key takes it from all others, and an update must not do that unasked. So it is one click in the menu.
+- **The default has three keys to hold**: `⌃⇧⌘B` on a Mac and `Ctrl+Alt+Shift+B` on Windows. On a Mac, Control and Option together belong to VoiceOver, and [with Command and B it looks for bold text](https://support.apple.com/guide/voiceover/cpvokys08/mac). On Windows, [the system keeps its own key for itself](https://learn.microsoft.com/en-us/windows/win32/uxguide/inter-keyboard), and VS Code has `Ctrl+Shift+B` and [`Ctrl+Alt+B`](https://code.visualstudio.com/docs/configure/custom-layout). The guide of Windows also advises against `Ctrl+Alt`, which writes characters on some keyboards, and against keys for all apps. That is one more reason to leave it off.
+- **A key that the user types with is refused**, such as a letter with only Shift or Alt, and so are media keys, which need a permission on macOS.
+- **It asks the system for the key alone**, and hears of no other. That needs no permission. A key that another app keeps to itself is refused, and the pet says so for as long as the key is on. On a Mac, an app can also share a key, and then the pet gets it. Tauri's plugin was not chosen, because its version of the library underneath, `global-hotkey`, takes the key on macOS without noticing that.
+- **On Wayland, the compositor has the keys.** `buddy-desktop --next` tells the app that is open to go on, so that any program that can bind a key can do it. The portal for global shortcuts was not chosen for now: Hyprland's users bind keys in their configuration anyway.
+
 ## On Wayland
 
 An ordinary window cannot be the pet there. In Hyprland, rules for windows can make one float and stay, but clicks on its transparent parts are lost, and a click on the pet takes the focus. So the window becomes a surface of the protocol `wlr-layer-shell`, on the layer above everything. Hyprland, Sway and KDE Plasma have the protocol, GNOME does not. Without it, the app says so and ends, rather than show a pet that cannot be moved.

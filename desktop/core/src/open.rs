@@ -73,6 +73,19 @@ pub fn parse(answer: &[u8]) -> Option<Answer> {
     serde_json::from_slice(answer).ok()
 }
 
+impl Answer {
+    /// Whether the user looks at the terminal now, and either at the right place or in an app where Buddy never knows it.
+    /// After a jump that failed, the terminal may be in front too, but at another place, and the user has to hear why.
+    pub fn brought_the_terminal(&self) -> bool {
+        match self {
+            Self::Opened(shown) | Self::Waiting(shown) => {
+                shown.jump == "done" || (shown.jump == "unknown" && shown.raised)
+            }
+            Self::Nothing { .. } | Self::OpenedFinished { .. } => false,
+        }
+    }
+}
+
 /// What the bubble shows after a click.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Outcome {
@@ -82,6 +95,9 @@ pub struct Outcome {
     pub note: Option<String>,
     /// The XP that rises from the pet, if any.
     pub xp: u64,
+    /// The user looks at the terminal by now. While the pet is hidden, no window then comes in front of it with the note.
+    #[serde(skip)]
+    pub is_there: bool,
 }
 
 impl Outcome {
@@ -180,6 +196,7 @@ pub fn outcome(answer: &Answer) -> Outcome {
             .collect(),
         note,
         xp: shown.xp,
+        is_there: false,
     }
 }
 
@@ -397,6 +414,19 @@ mod tests {
             calm.note.as_deref(),
             Some("Nobody waits for you · 3 working")
         );
+    }
+
+    #[test]
+    fn the_terminal_came_after_a_jump_or_when_only_its_app_is_in_front() {
+        assert!(answer("done", Some("tmux")).brought_the_terminal());
+        assert!(!answer("failed", Some("rex")).brought_the_terminal());
+        assert!(!answer("elsewhere", None).brought_the_terminal());
+        assert!(!Answer::Nothing { working: 1 }.brought_the_terminal());
+        let app =
+            r#"{"v":1,"type":"waiting","lines":[],"jump":"unknown","raised":true,"app":"Wave"}"#;
+        assert!(parse(app.as_bytes()).unwrap().brought_the_terminal());
+        let refused = r#"{"v":1,"type":"waiting","lines":[],"jump":"failed","raised":true,"terminal":"cmux"}"#;
+        assert!(!parse(refused.as_bytes()).unwrap().brought_the_terminal());
     }
 
     #[test]

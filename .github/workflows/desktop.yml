@@ -67,6 +67,20 @@ jobs:
           codesign --verify --verbose ../target/debug/bundle/macos/Buddy.app
           # The text of the question whether Buddy may select a tab in Terminal.
           plutil -extract NSAppleEventsUsageDescription raw ../target/debug/bundle/macos/Buddy.app/Contents/Info.plist
+      - name: Press the key for the next session
+        if: matrix.os == 'macos-latest'
+        timeout-minutes: 5
+        env:
+          BUDDY_PICTURES: ${{ github.workspace }}/pictures
+        run: mkdir pictures && bash desktop/tests/key.sh desktop/target/debug/bundle/macos/Buddy.app/Contents/MacOS/buddy-desktop target/debug/buddy
+      - name: Keep the pictures of the screen
+        if: ${{ !cancelled() && matrix.os == 'macos-latest' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures-macos
+          path: pictures/*
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Build the app
         if: matrix.os == 'ubuntu-latest'
         working-directory: desktop

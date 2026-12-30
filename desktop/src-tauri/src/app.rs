@@ -24,7 +24,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::desk::{Drag, Screens};
-use crate::{desk, platform, pointer, supervisor, tray};
+use crate::{desk, platform, pointer, shortcut, supervisor, tray};
 
 /// The label of the one window, as in `tauri.conf.json`.
 pub const PET: &str = "pet";
@@ -59,6 +59,8 @@ pub struct Inner {
     pub settings: Settings,
     /// Why the settings file cannot be read. Until that is mended, changes last only as long as the app runs.
     pub settings_error: Option<String>,
+    /// Why the key for the next session does not work, while it is turned on.
+    pub shortcut_error: Option<String>,
     pub stream: Stream,
     /// Pictures of the stream that the page does not have yet.
     pub unsent: Vec<u64>,
@@ -88,6 +90,8 @@ pub struct Inner {
     asks_if_off: bool,
     /// The question about it is open.
     is_asking: bool,
+    /// A window with a note is open.
+    is_telling: bool,
     pub opener: Option<Opener>,
     pub last_click: Option<Instant>,
     /// The name that the window has.
@@ -117,6 +121,7 @@ impl Shared {
             inner: Mutex::new(Inner {
                 settings,
                 settings_error,
+                shortcut_error: None,
                 stream: Stream::new(0, Instant::now()),
                 unsent: Vec::new(),
                 layout: None,
@@ -133,6 +138,7 @@ impl Shared {
                 switch: Switch::default(),
                 asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
                 is_asking: false,
+                is_telling: false,
                 opener: Some(Opener::default()),
                 last_click: None,
                 shown_name: None,
@@ -261,6 +267,7 @@ fn view(inner: &Inner) -> View {
         line: inner
             .settings_error
             .as_ref()
+            .or(inner.shortcut_error.as_ref())
             .or(stream.notice.as_ref())
             .or(inner.hint.as_ref())
             .cloned(),
@@ -411,6 +418,28 @@ fn open(app: AppHandle) {
 
 /// A click: opens the most urgent bottle and jumps to its pane.
 pub fn click(app: &AppHandle) {
+    go_on(app, |opener, buddy, env| {
+        opener.open(buddy, env).map(|answer| open::outcome(&answer))
+    });
+}
+
+/// The key for the next session: the same as a click. But it is also pressed while the pet is hidden, and a window would
+/// then take the keyboard from the terminal that has just come.
+pub fn press_key(app: &AppHandle) {
+    go_on(app, |opener, buddy, env| {
+        opener.open(buddy, env).map(|answer| Outcome {
+            is_there: answer.brought_the_terminal(),
+            ..open::outcome(&answer)
+        })
+    });
+}
+
+fn go_on(
+    app: &AppHandle,
+    open: impl FnOnce(&mut Opener, &Path, &[(OsString, OsString)]) -> io::Result<Outcome>
+    + Send
+    + 'static,
+) {
     let shared = app.state::<Arc<Shared>>();
     let now = Instant::now();
     let last = shared.lock().last_click.replace(now);
@@ -418,9 +447,7 @@ pub fn click(app: &AppHandle) {
         return;
     }
     // A click while the last jump still runs is one too many.
-    let _ = jump(app, |opener, buddy, env| {
-        opener.open(buddy, env).map(|answer| open::outcome(&answer))
-    });
+    let _ = jump(app, open);
 }
 
 /// Does what the user chose in the menu.
@@ -484,19 +511,30 @@ fn jump(
 }
 
 /// Shows it in the bubble for a while. While the pet is not there, as after a choice in the menu at the icon, a window
-/// says it, but only what the user would not see by itself.
+/// says it, but only what the user would not see by itself, and one at a time: a key is quickly pressed again.
 fn show_outcome(app: &AppHandle, outcome: Outcome) {
-    let is_visible = app
-        .get_webview_window(PET)
-        .is_some_and(|window| window.is_visible().unwrap_or(false));
-    if is_visible {
+    if is_visible(app) {
         let _ = app.emit_to(PET, "opened", outcome);
-    } else if let Some(note) = outcome.note {
+    } else if let Some(note) = outcome.note
+        && !outcome.is_there
+    {
         let mut lines = outcome.lines.into_iter().take(1).collect::<Vec<_>>();
         lines.push(note);
         let text = lines.join("\n");
-        app.dialog().message(text).title("Buddy").show(|_| {});
+        let shared = app.state::<Arc<Shared>>();
+        if std::mem::replace(&mut shared.lock().is_telling, true) {
+            return;
+        }
+        let handle = app.clone();
+        app.dialog().message(text).title("Buddy").show(move |_| {
+            handle.state::<Arc<Shared>>().lock().is_telling = false;
+        });
     }
+}
+
+pub fn is_visible(app: &AppHandle) -> bool {
+    app.get_webview_window(PET)
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
 }
 
 /// Tells the user something as the answer to what they did.
@@ -689,7 +727,9 @@ pub fn run() {
     let app = tauri::Builder::default()
         // A second start shows the pet that runs instead of a second one.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if !args.iter().any(|arg| arg == AT_LOGIN) {
+            if args.iter().any(|arg| arg == shortcut::NEXT) {
+                on_main(app, press_key);
+            } else if !args.iter().any(|arg| arg == AT_LOGIN) {
                 on_main(app, opened);
             }
         }))

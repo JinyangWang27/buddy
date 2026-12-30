@@ -16,6 +16,19 @@ pub fn is_canonical_id(text: &str) -> bool {
     is_id(text) && !text.contains(|c: char| c.is_ascii_uppercase())
 }
 
+/// What the user calls a session, short enough for a line of text. `None` if nothing is left of it. An agent may take
+/// any title, so a long one is cut and not refused.
+pub fn short_name(text: &str) -> Option<String> {
+    let text = text.trim();
+    let mut name: String = text.chars().take(LONGEST_NAME).collect();
+    if text.chars().count() > LONGEST_NAME {
+        name.pop();
+        name.truncate(name.trim_end().len());
+        name.push('…');
+    }
+    (!name.is_empty()).then_some(name)
+}
+
 /// The name of a device or a Buddy without the space around it, or what is wrong with it.
 pub fn parse_name(text: &str) -> Result<String, &'static str> {
     let name = text.trim();
@@ -26,4 +39,25 @@ pub fn parse_name(text: &str) -> Result<String, &'static str> {
         return Err("control characters are not allowed");
     }
     Ok(name.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_of_a_session_is_cut_and_an_empty_one_is_none() {
+        for (text, name) in [
+            ("login", Some("login".into())),
+            (" two words\n", Some("two words".into())),
+            ("", None),
+            (" \t ", None),
+            (&"海".repeat(32), Some("海".repeat(32))),
+            (&"海".repeat(33), Some("海".repeat(31) + "…")),
+            // No space before the mark.
+            (&("x".repeat(30) + " yz"), Some("x".repeat(30) + "…")),
+        ] {
+            assert_eq!(short_name(text), name, "{text:?}");
+        }
+    }
 }
