@@ -293,7 +293,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 13. `Hide` for 30 minutes, once with the Mac asleep in between: the pet must be back when the time is up.
 14. A session in Wave, iTerm2 or Terminal, with another app in front: a click brings the terminal back and the bubble names it. Also with its window minimized, on another Space and in full screen, and with several windows.
 15. How much the pet takes with every session idle, and while it moves.
-16. A [reminder](#reminders), with the app built as above and not with `cargo run`. macOS asks at the first start. Choose `Remind me`, `After 2 minutes`, let an agent ask for a permission and do nothing: after two minutes, one notification comes, and no second one. A click on it goes to the session. Also once with a click on the pet right before, so that Buddy is the active app, and with another app in full screen. And with the pet hidden and with it off: a click must neither show it nor ask to turn it on. After "Don't Allow", choosing a time makes the pet say so.
+16. A [reminder](#reminders), with the app built as above and not with `cargo run`. macOS asks at the first start. Choose `Remind me`, `After 2 minutes`, let an agent ask for a permission and do nothing: after two minutes, one notification comes, and no second one. A click on it goes to the session. Also once with a click on the pet right before, so that Buddy is the active app, and with another app in full screen. And with the pet hidden and with it off: a click must neither show it nor ask to turn it on. After `Quit Buddy`, a click on one that is still there starts the app and goes to the session. After "Don't Allow", choosing a time makes the pet say so.
 
 ## To try on Linux
 

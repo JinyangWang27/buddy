@@ -23,7 +23,9 @@ use buddy_desktop_core::status::{self, Status};
 use buddy_desktop_core::stream::{Backoff, Change, Fault, LONGEST_LINE, Read, read_line};
 use tauri::{AppHandle, Manager};
 
-use crate::app::{Shared, end_hiding, follow_switch, on_main, publish, remind, settings_error};
+use crate::app::{
+    Shared, end_hiding, follow_switch, go_to_awaited, on_main, publish, remind, settings_error,
+};
 use crate::tray;
 
 /// How long `buddy status --json` may take.
@@ -101,9 +103,11 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             show_status(app, next_question(shared), Asked::NoAnswer);
             let fault = Fault::Unstartable(missing.to_string());
             fail(app, shared, generation, fault);
+            go_to_awaited(app);
             return false;
         }
     };
+    go_to_awaited(app);
 
     // The menu names the Buddy and the data directory that the CLI reads with this environment.
     let number = next_question(shared);

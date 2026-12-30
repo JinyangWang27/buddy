@@ -91,6 +91,8 @@ pub struct Inner {
     /// The question about it is open.
     is_asking: bool,
     pub opener: Option<Opener>,
+    /// The bottle to open once the program is found, after a click on a notification that started the app.
+    awaited: Option<String>,
     pub last_click: Option<Instant>,
     /// The name that the window has.
     pub shown_name: Option<String>,
@@ -137,6 +139,7 @@ impl Shared {
                 asks_if_off: !env::args().any(|arg| arg == AT_LOGIN),
                 is_asking: false,
                 opener: Some(Opener::default()),
+                awaited: None,
                 last_click: None,
                 shown_name: None,
                 shown_menu: Contents::default(),
@@ -444,11 +447,28 @@ pub fn choose(app: &AppHandle, choice: Choice) {
     }
 }
 
-/// Goes to the session with this event, as after a click on a notification.
+/// Goes to the session with this event, as after a click on a notification. While the app starts, that waits until the
+/// supervisor has looked for the program.
 pub fn go_to(app: &AppHandle, id: String) {
+    {
+        let shared = app.state::<Arc<Shared>>();
+        let mut inner = shared.lock();
+        if inner.buddy.is_none() && matches!(inner.stream.phase, Phase::Starting(_)) {
+            inner.awaited = Some(id);
+            return;
+        }
+    }
     jump_by_choice(app, move |opener, buddy, env| {
         opener.open_this(&id, buddy, env)
     });
+}
+
+/// Goes where a click wanted to before the supervisor had looked for the program. Without one, the pet says so.
+pub fn go_to_awaited(app: &AppHandle) {
+    let awaited = app.state::<Arc<Shared>>().lock().awaited.take();
+    if let Some(id) = awaited {
+        on_main(app, move |app| go_to(app, id));
+    }
 }
 
 /// Like `jump`, and says so if the last one still runs. A choice in the menu is never one click too many.
