@@ -9,16 +9,16 @@ const DEEPEST: usize = 64;
 const LAUNCHD: i32 = 1;
 
 /// A process in the list of `ps`.
-pub struct Process<'a> {
-    pub id: i32,
+pub(super) struct Process<'a> {
+    pub(super) id: i32,
     /// Such as `ttys001`, or `??` without one.
-    pub device: &'a str,
-    pub born: String,
+    pub(super) device: &'a str,
+    pub(super) born: String,
 }
 
 /// Lists processes with their parent, their terminal and when they were started. Always in the same language and time
 /// zone, because the start is compared with that of another day.
-pub fn processes() -> Command {
+pub(super) fn processes() -> Command {
     let mut ps = Command::new("ps");
     ps.env("LC_ALL", "C").env("TZ", "UTC0");
     for column in ["pid=", "ppid=", "tty=", "lstart="] {
@@ -28,7 +28,7 @@ pub fn processes() -> Command {
 }
 
 /// The one with this ID, from the lines of `processes`.
-pub fn process(table: &str, wanted: i32) -> Option<Process<'_>> {
+pub(super) fn process(table: &str, wanted: i32) -> Option<Process<'_>> {
     table.lines().find_map(|line| {
         let mut fields = line.split_whitespace();
         let id = fields.next()?.parse().ok()?;
@@ -39,7 +39,7 @@ pub fn process(table: &str, wanted: i32) -> Option<Process<'_>> {
 }
 
 /// This process and all above it, the nearest first, from lines that begin with a process ID and that of its parent.
-pub fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
+pub(super) fn way_up(table: &str, mut pid: i32) -> Vec<i32> {
     let parent_of = |wanted: i32| {
         table.lines().find_map(|line| {
             let mut fields = line.split_whitespace().map(str::parse);

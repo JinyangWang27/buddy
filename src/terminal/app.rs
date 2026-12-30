@@ -29,7 +29,7 @@ const PATIENCE: Duration = Duration::from_secs(1);
 /// The app this process runs in. `None` if no parent is an app, as over SSH or in a multiplexer whose server has left
 /// the terminal it was started from.
 #[cfg(target_os = "macos")]
-pub fn own() -> Option<Pane> {
+pub(super) fn own() -> Option<Pane> {
     let parent = rustix::process::getppid()?.as_raw_nonzero().get();
     let deadline = Instant::now() + PATIENCE;
     let run = |command| output(command, deadline);

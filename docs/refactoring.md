@@ -161,7 +161,7 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 | 0 | The review, decision 036 and this plan | 1 | | Done |
 | [1](#phase-1--the-safety-net) | The test of the boundaries and the contract fixtures | 3 | 0 | The test of the boundaries is built. The fixtures and the recording of the mod are under way. |
 | [2](#phase-2--the-base) | `base`, and the edges by accident | 1 | 1 | Done |
-| [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Planned |
+| [3](#phase-3--the-terminals) | `terminal` | 3–4 | 2 | Done |
 | [4](#phase-4--who-the-buddy-is-and-how-it-looks) | `companion` and `appearance` | 4 | 2 | Planned |
 | [5](#phase-5--sync-and-skills) | `sync` and `skills` | 1 | 2 | Done |
 | [6](#phase-6--the-agents) | `agent` | 3–4 | 3 | Planned |
@@ -263,8 +263,8 @@ A folder `tests/contract/` holds what the real binary writes:
 **Steps**
 
 1. **Pins**, see below. Nothing moves.
-2. **Three modules that depend on no terminal:** `pane` (the type, the variables and the check of its shape, with the checks that are in `tab` today), `command` (`run` and its deadline) and `processes` (the table of `ps` and the walk upwards). This ends the tie of `app` and `tab`. Each terminal then needs `pane` only for what step 3 takes out of it.
-3. **`tmux`, `jump` and `own`** get files of their own. `jump` is the dispatch that `Pane::focus` is today, and `own` finds the pane of the hook, with what `hook` does itself today. `rex` and `cmux` take fields, as `ghostty` and `console` do. This ends the cycle of seven: nothing that a terminal uses calls a terminal any more.
+2. **Three modules that depend on no terminal:** `pane` (the type, the variables and the check of its shape, with the checks that are in `tab` today), `command` (`run` and its deadline) and `processes` (the table of `ps` and the walk upwards). This ends the tie of `app` and `tab`, and also the cycle of seven, because no terminal needs the module any more that calls them all.
+3. **`tmux`, `jump` and `own`** get files of their own. `jump` is the dispatch that `Pane::focus` is today, and `own` finds the pane of the hook, with what `hook` does itself today. `rex` and `cmux` take fields, as `ghostty` and `console` do. `jump` and `own` call the terminals, and nothing that a terminal uses does. They come after step 4, since a part of `terminal` may not use a module that has not moved yet.
 4. **All of it goes below `terminal/`.** Two traps: `src/console.rs` names one of its tests by its path in a string, and a mistake there fails only on Windows, where CI may fail without failing the run. And the integration reference links `src/tab.rs`.
 
 **Pinned by** the unit tests in `pane`, `tab`, `app` and `raise`, `tests/hook.rs`, `tests/codex_pane.rs`, `tests/codex_proc.rs`, `tests/ghostty.rs`, `tests/watch/enter.rs`, `tests/watch/open.rs` and `tests/front_app.sh`.

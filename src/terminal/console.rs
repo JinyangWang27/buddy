@@ -83,7 +83,7 @@ const ROOM: usize = LONGEST + u32::BITS as usize + 1;
 /// above the agent. An agent usually starts its hooks without a console or with a hidden one.
 ///
 /// Leaves the console of this process for good, so only a hook may call it.
-pub fn own() -> Option<Pane> {
+pub(super) fn own() -> Option<Pane> {
     let parents = parents()?;
     let mut last = process::id();
     let mut born = born(last)?;
@@ -275,14 +275,14 @@ fn class(window: HWND) -> String {
 
 /// Brings the tab or the window to the front. `None` if Buddy cannot tell which tab it is, or if Windows did not let
 /// the window come. The window may be in front although the tab is not known.
-pub fn focus(process: u32, born: u64, cancelled: &AtomicBool) -> Option<()> {
+pub(super) fn focus(process: u32, born: u64, cancelled: &AtomicBool) -> Option<()> {
     let (window, is_shown) = ask(process, born, true, cancelled)?;
     let is_in_front = bring_to_front(window, cancelled);
     (is_shown && is_in_front).then_some(())
 }
 
 /// Brings only the window to the front, whichever tab it shows. Whether that worked.
-pub fn raise(process: u32, born: u64, cancelled: &AtomicBool) -> bool {
+pub(super) fn raise(process: u32, born: u64, cancelled: &AtomicBool) -> bool {
     ask(process, born, false, cancelled)
         .is_some_and(|(window, _)| bring_to_front(window, cancelled))
 }

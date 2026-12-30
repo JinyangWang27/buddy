@@ -8,10 +8,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 /// How long a terminal's commands may take together before they are given up.
-pub const PATIENCE: Duration = Duration::from_secs(5);
+pub(super) const PATIENCE: Duration = Duration::from_secs(5);
 
 /// Returns what a successful command printed. Nothing it prints reaches this terminal.
-pub fn run(mut command: Command, deadline: Instant, cancelled: &AtomicBool) -> Option<Vec<u8>> {
+pub(super) fn run(
+    mut command: Command,
+    deadline: Instant,
+    cancelled: &AtomicBool,
+) -> Option<Vec<u8>> {
     // Also not after the deadline: a command that is started may act before it can be stopped.
     if cancelled.load(Ordering::Relaxed) || Instant::now() >= deadline {
         return None;

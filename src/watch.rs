@@ -32,12 +32,12 @@ use crate::images::{self, Exhibit, Heard, Images};
 use crate::journal::{Days, Journal};
 use crate::kitty::Kitty;
 use crate::open::{self, Place};
-use crate::pane::Jumper;
 use crate::progression::{Progress, Rises};
 use crate::species::Species;
 use crate::sprite::Sprite;
 use crate::store::{self, Gap, Reader, Store, tell_gaps};
 use crate::sync::Receiving;
+use crate::terminal::Jumper;
 
 /// Milliseconds between two pictures of the full beach, of a quiet pane, and of a quiet pane with a pet of
 /// the user's own, whose frames are 250 ms apart. Looking just as rarely would now and then miss one.

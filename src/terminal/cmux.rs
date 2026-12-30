@@ -17,7 +17,7 @@ const BUNDLED: &str = "/Applications/cmux.app/Contents/Resources/bin/cmux";
 /// Brings the surface, which is a tab in a pane, to the front, with its workspace and window. The socket is that of the
 /// app that shows it. `None` means that it may not be there. The shape of both was checked when they were read from the
 /// record.
-pub fn focus(surface: &str, socket: Option<&str>, cancelled: &AtomicBool) -> Option<()> {
+pub(super) fn focus(surface: &str, socket: Option<&str>, cancelled: &AtomicBool) -> Option<()> {
     let deadline = Instant::now() + PATIENCE;
     let mut command = Command::new(find("cmux", Some(BUNDLED.into())));
     if let Some(socket) = socket {
