@@ -33,6 +33,7 @@ These came beside the stages below, and are released or come with the next relea
 | [One look for every view](agent-integration.md#one-look-for-every-view), and [another species](domain-model.md#another-species) from level 10 on | 0.3.0 | |
 | [Sync with one command](sync.md#set-it-up-with-github), [a pet of your own with one command](agent-integration.md#add-a-pet), and that pet [as an image in `buddy watch`](decisions/030-images-in-the-live-view.md) | 0.4.0 | The image in Rex and iTerm2 |
 | [All finished bottles opened at once](../desktop/README.md#open-all-finished-bottles), and [the XP that rises](progression.md#where-it-shows) from the pet on the desktop | 0.5.0 | Both on a Mac, and opening all from inside Claude Code |
+| [A reminder](../desktop/README.md#reminders) from the pet on the desktop, once a session has waited for some minutes. [Decision 032](decisions/032-reminding-of-a-session-that-waits.md) explains it. | Next release | Windows, and a click with a hidden pet on a Mac |
 | [The names of sessions](agent-integration.md#name-your-sessions) of Claude Code, to tell those in one folder apart | Next release | Other devices, Codex and Copilot CLI |
 
 ## After v0.1
@@ -60,7 +61,7 @@ Later still, each after its own design review:
 Nothing in this section is decided or ordered. Each is an idea, with what would have to be checked first.
 
 - **How long sessions have waited.** Each bottle already says how long its session has waited, as in `waiting for you · 12m ago`. What is missing is a figure for the day, in the journal or in `buddy status`. First check how far off it would be: after an approval, a session [counts as waiting until its tool has finished](agent-integration.md#known-limits-of-codex).
-- **Tell me when I am away.** A desktop notification after a session has waited for some minutes and nobody opened its bottle, also on another device through sync. Claude Code has notifications of its own, so the gain is one place for all agents and devices. First find a rule for who sends it, and only once: Buddy has no background service, only its views and hooks, and no log says whether anybody looked at a view.
+- **Tell me when I am away, for sessions elsewhere.** The desktop pet [reminds of the sessions of its own device](../desktop/README.md#reminders). One on a device without the pet, such as a server, is told by nobody, although others know of it through sync. First find a rule for which device then does it, and only once: no log says where the user is.
 - **More agents.** Other coding agents, each only if it offers hooks or events that Buddy can read. None but Claude Code, Codex, [GitHub Copilot CLI](agent-integration.md#connect-copilot-cli) and [Qwen Code](agent-integration.md#connect-qwen-code) is supported, and none is promised. [Decision 022](decisions/022-one-file-per-agent.md) says what a new one needs. Check each against its own documentation, and record the real program.
 - **Answer without leaving.** Allow or refuse a waiting request from the pet. This is the riskiest one, because Buddy would then decide about permissions. It needs a design review of its own, and nothing that arrives through sync may ever answer a request.
 

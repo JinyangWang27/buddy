@@ -12,6 +12,9 @@
 //! - `SHARES_PIXELS` tells whether the screens share one grid of physical pixels. Otherwise each has points of its own.
 //! - `page_unit` is the size of a CSS pixel in the units of the window, for a page with this `devicePixelRatio`.
 //! - `with_menu` shows the menu at the pointer.
+//! - `ask_to_notify` has the system ask the user whether the app may show notifications, if it wants to be asked and has
+//!   not been answered yet. If it may not, the pet says so if `tells`. `notify` shows one. A click on it goes to
+//!   its session.
 //! - `take_key` takes a key from all apps for the pet, gives back the one it had, and returns why it could not.
 //! - `ICON` is the size of the icon of the menu.
 //!

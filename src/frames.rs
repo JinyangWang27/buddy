@@ -19,7 +19,7 @@ use crate::agent::Agent;
 use crate::background::{self, STOPPING};
 use crate::beach;
 use crate::choice::{self, Choice, Wish};
-use crate::events::{OwnDevice, State};
+use crate::events::{Event, OwnDevice, State};
 use crate::identity::Buddy;
 use crate::names::is_id;
 use crate::pet::{Mood, Pet, Play};
@@ -124,6 +124,11 @@ enum Message {
 #[derive(PartialEq, Serialize)]
 struct Bottle {
     urgent: bool,
+    /// As that of a `Visit`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    /// Its session runs on this device.
+    here: bool,
     /// Milliseconds since the Unix epoch.
     at: u64,
     /// The text from complete to shortest.
@@ -390,6 +395,8 @@ fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> M
     let bottles = state.bottles(now);
     let bottles = bottles.iter().take(MOST_BOTTLES).map(|bottle| Bottle {
         urgent: bottle.needs_you(),
+        id: shown_id(bottle),
+        here: own.is_some_and(|own| own.id == bottle.device),
         at: bottle.at,
         lines: bottle.lines(now, own),
     });
@@ -403,10 +410,14 @@ fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> M
     }
 }
 
+fn shown_id(event: &Event) -> Option<String> {
+    Some(event.id.clone()).filter(|id| is_id(id))
+}
+
 fn sessions(state: &State, now: u64, own: Option<&OwnDevice>) -> Message {
     let events = state.to_visit(now);
     let sessions = events.iter().take(MOST_SESSIONS).map(|event| Visit {
-        id: Some(event.id.clone()).filter(|id| is_id(id)),
+        id: shown_id(event),
         line: event.lines(now, own).swap_remove(0),
     });
     Message::Sessions {
