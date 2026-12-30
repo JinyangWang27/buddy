@@ -1,0 +1,12 @@
+{"v":1,"type":"opened","id":"00000000-0000-4000-8000-000000000001","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"jump":"done","terminal":"tmux","raised":false}
+{"v":1,"type":"waiting","id":"00000000-0000-4000-8000-000000000001","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"jump":"done","terminal":"tmux"}
+{"v":1,"type":"opened","id":"00000000-0000-4000-8000-000000000002","lines":["claude · web · laptop — finished · 1h ago","web · laptop — finished · 1h ago","web — finished · 1h ago","web — finished"],"jump":"done","terminal":"tmux","inferred":true,"xp":5}
+{"v":1,"type":"opened","id":"00000000-0000-4000-8000-000000000003","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"jump":"failed","terminal":"tmux"}
+{"v":1,"type":"opened","id":"00000000-0000-4000-8000-000000000004","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"jump":"unknown","raised":false,"app":"Example"}
+{"v":1,"type":"opened","id":"00000000-0000-4000-8000-000000000005","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"jump":"elsewhere"}
+{"v":1,"type":"opened","id":"00000000-0000-4000-8000-000000000006","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"jump":"here"}
+{"v":1,"type":"opened","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"jump":"unknown"}
+{"v":1,"type":"opened_finished","opened":2,"waiting":6,"xp":10}
+{"v":1,"type":"opened_finished","opened":0,"waiting":6}
+{"v":1,"type":"nothing","working":1}
+{"v":1,"type":"nothing","working":0}

@@ -8,3 +8,5 @@
 /tests/pytest_output/*.json -text -whitespace
 /tests/pytest_output/*.err -text -whitespace
 /tests/payloads/*/*.json -text
+# Compared byte for byte.
+/tests/contract/*.jsonl -text
