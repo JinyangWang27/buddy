@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::Command;
 use std::ptr;
 
+use buddy_desktop_core::aim::Screens;
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::icon::Size;
 use buddy_desktop_core::pixels;
@@ -19,7 +20,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
-use crate::desk::Screens;
 use crate::shared::PET;
 
 /// Every position is in the same physical pixels, whatever the scale of a screen is.
