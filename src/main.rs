@@ -39,6 +39,7 @@ mod rex;
 mod skills;
 mod species;
 mod sprite;
+mod status;
 mod store;
 mod sync;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -414,7 +415,7 @@ fn main() {
         Command::Species { species, yes } => finish("species", hatch::species(species, yes)),
         Command::Look(request) => finish("look", look::run(&request)),
         Command::Pet { action } => finish("pet", pets::run(&action)),
-        Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
+        Command::Status { json } => finish("status", status::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),
         Command::Usage { tee: true } => finish("usage", usage::tee()),

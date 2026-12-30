@@ -1,9 +1,10 @@
-//! Which pet is drawn, decided once for every view, and what it does.
+//! Which pet is drawn, decided once for every view, what it does, and how a command says it.
 
 use std::io;
 
 use serde::{Deserialize, Serialize};
 
+use crate::base::text::clean;
 use crate::events::State;
 use crate::pet::{self, Mood, Pet};
 use crate::species::Species;
@@ -221,6 +222,34 @@ pub fn mood(state: &State, now: u64) -> Mood {
         has_finished,
         state.working(now) > 0,
     )
+}
+
+/// The name, with the species only if that is what the views draw. Beside a pet of the user's own, it would
+/// seem to say what that is.
+pub fn title(name: &str, species: &str, choice: &Choice) -> String {
+    let name = clean(name);
+    if choice.own.is_some() || other_species(choice, species).is_some() {
+        return name;
+    }
+    format!("{name} the {species}")
+}
+
+/// The species that `buddy look` chose, if it is another one than this.
+pub fn other_species(choice: &Choice, species: &str) -> Option<Species> {
+    choice.species.filter(|chosen| chosen.key() != species)
+}
+
+pub fn look_text(species: Species) -> String {
+    format!("as the {}, which `buddy look` chose", species.key())
+}
+
+/// `species` stands in for the pet, for example on a device that does not have it.
+pub fn own_text(id: &str, species: Option<Species>) -> String {
+    let instead = species.map(|species| {
+        let species = species.key();
+        format!(", and as the {species} where that cannot be drawn")
+    });
+    format!("as your own pet {id}{}", instead.unwrap_or_default())
 }
 
 #[cfg(test)]
