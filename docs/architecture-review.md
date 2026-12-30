@@ -46,7 +46,7 @@ The rules are mostly in the right place, and most exist once. What is wrong is w
 - **Which pet is drawn** is decided in one function, `choice::decide`. `Receiving` decides once for both views when to sync.
 - **`open::open` and `open_finished`** are shared by `buddy watch` and `buddy open`.
 - **`Pane` is one enum on every system**, so each can read any record. The command runner `run` keeps its deadline. The ways in which `ghostty`, `console` and `tab` find a window are sound.
-- **An agent is an enum and a struct**, as [decision 022](decisions/022-one-file-per-agent.md) says. `config_file`, `json` and `entries` know no terminal, and the last two no files.
+- **An agent is an enum and a struct**, as [decision 022](decisions/022-one-file-per-agent.md) says. `config_file` and `json` know no agent, and `entries` changes parsed settings without touching a file.
 - **`store` holds bytes** for files that a feature owns, and does not judge them. A sprite sheet has one parser. `beach` is a pure renderer.
 - **The core of the desktop pet** holds rules with tests and needs no window. Its views are sent in one place that puts several changes together. What differs between systems is behind one list of functions.
 - **The CLI alone owns [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet).**

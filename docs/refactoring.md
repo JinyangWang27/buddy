@@ -179,28 +179,33 @@ The CLI, the desktop pet and the mod share no code. A folder of [recorded lines]
 
 **What it reads**
 
-1. The top-level modules, from the `mod` lines of `src/main.rs`.
-2. For each file, the top-level module that it belongs to: the first part of its path below `src/`.
-3. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`. A `super::` that leads out of the top-level module counts too. Comments and test modules do not: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs`.
+1. For each file, the top-level module that it belongs to: the first part of its path below `src/`.
+2. In each file, every path that starts with `crate::`, also inside braces as in `use crate::{events, store::Store}`. Comments and test modules do not count: neither `#[cfg(test)] mod tests { … }` nor a file `tests.rs`.
+
+`main` may use everything, so its paths are not read.
 
 **What it holds**
 
 - The table [who may use whom](#who-may-use-whom), with `status` → `hatch`. For `store`, it allows the path to `Pane` and nothing else of `terminal`.
 - **The list of modules still to move:** every top-level module that is neither a group nor a command beside them.
 - **The named exceptions:** pairs such as `agent` → `pane`, each with the phase that ends it. `events`, `store`, `sync` and `agent` are groups by name from the start, and use modules that have not moved yet. So most exceptions are there from the first day.
+- **The cycles of today:** the [two that the review found](architecture-review.md#the-numbers), among all top-level modules.
 
 **When it fails**
 
 | Case | What the message says |
 | --- | --- |
-| A group uses another one that the table does not allow | The file, the two groups, and a link to decision 036 |
-| A group uses a module that is still to move, without a named exception | The file and the pair |
-| A module on the list is gone from `src/main.rs` | Take it off the list. So the list gets shorter with every move. |
+| A group uses another one that the table does not allow | The two groups |
+| A group uses a module that is still to move, without a named exception | The pair |
+| Anything but `main` uses a command beside the groups, except `status` → `hatch` | The pair |
+| A module on the list is gone from `src/` | Take it off the list. So the list gets shorter with every move. |
 | A top-level module is no group, no command beside them, and not on the list | It has to go into a group |
 | An exception is not needed any more | Take it out |
 | The table itself has a cycle | The cycle |
+| Modules use each other in a circle that is not among the cycles of today | The cycle |
+| A cycle of today is gone or has become smaller | Update the list. So no cycle comes back. |
 
-Modules that are still to move may use each other as today. The part that reads paths gets tests of its own with short pieces of text: braces, a comment, a test module, a path in the middle of a line.
+Apart from that, modules that are still to move may use each other as today. The part that reads paths gets tests of its own with short pieces of text: braces, a comment, a test module, a path in the middle of a line.
 
 ### The contract fixtures
 
@@ -227,7 +232,7 @@ A folder `tests/contract/` holds what the real binary writes:
 
 **Not in scope** Running the tests of the mod in CI, which needs Claude Code. The type of the page in `desktop/ui/types.d.ts`.
 
-**Done when** both tests run on every pull request, a made-up field in the stream makes them fail, and [Contributing](../CONTRIBUTING.md) and `AGENTS.md` say how to use them. This phase also mends two of the [known faults](architecture-review.md#confirmed-in-the-code), since they are in the checks themselves: the stale recording, and the tests that pass without running.
+**Done when** both tests run on every pull request, a made-up field in the stream makes them fail, and [Contributing](../CONTRIBUTING.md) says how to use them. This phase also mends two of the [known faults](architecture-review.md#confirmed-in-the-code), since they are in the checks themselves: the stale recording, and the tests that pass without running.
 
 ## Phase 2 — The base
 

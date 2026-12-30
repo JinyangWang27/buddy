@@ -24,7 +24,6 @@ The program grew by one file for each thing it learned, and all of them lie side
 5. **No new trait and no framework.** The three traits stay: `Transport`, `Change` and `Protocol`. Terminals stay an enum with matches, and agents an enum and a struct, as in [decision 022](022-one-file-per-agent.md). The desktop pet gets plain functions and a rule about who owns what.
 6. **The three programs are held together by recorded lines.** The tests of the CLI write and compare them, and the tests of the desktop pet and of the mod read them.
 7. **A refactoring changes nothing that a user or a program can observe.** A fault that is found on the way gets a `fix:` of its own, with a test. Where a test for the behavior is missing, it is added before the code moves.
-8. **This record has the number 036.** 035 belongs to a proposal that is still open.
 
 ### The groups
 
