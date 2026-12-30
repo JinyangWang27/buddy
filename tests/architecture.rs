@@ -1,15 +1,14 @@
 //! Keeps the modules under `src/` from growing together while they move into groups, as
 //! `docs/refactoring.md` plans it. It reads the files as text:
 //!
-//! - It reads every path from `crate::`, and from `super::` if that leads to a top-level module. Paths in attributes
-//!   such as `#[serde(with = "crate::…")]` count, too.
-//! - It leaves out comments, other strings, and test modules right under `#[cfg(test)]` or `#[cfg(all(test, …))]`.
-//! - It refuses what would hide a path from it: another name for the whole crate, `use super::*` that may reach it,
+//! - It reads every path from `crate::`, and from `super::` if that leads to the root of the crate. Paths in strings
+//!   count, too, because attributes such as `#[serde(with = "crate::…")]` have them there.
+//! - It leaves out comments, and modules marked with `#[cfg(test)]` or `#[cfg(all(test, …))]`.
+//! - It refuses what would hide a path from it: another name for the whole crate, `use super::*` that reaches it,
 //!   `#[path]`, `include!`, `#[macro_use]`, and a file of tests that is not marked as one.
 //! - It sees only paths. A module that calls a method on a value of another module's type, and never names a path, does
-//!   not count as its user. Neither does one that takes an item from a module that passes it on. The bare paths in
-//!   `src/main.rs` are not read, because `main` may use everything, and `super::Item` for an item of `main.rs` is not
-//!   told from one of the file itself.
+//!   not count as its user. Neither does one that takes an item from a module that passes it on, or that uses a macro
+//!   of `src/main.rs`. The bare paths in `src/main.rs` are not read, because `main` may use everything.
 //!
 //! The lists below say how things are today, and they only get shorter:
 //!
@@ -22,6 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 /// The groups, each with the groups it may use. Not all of them exist yet.
@@ -160,7 +160,7 @@ struct Source {
 /// What a file uses, and what in it this test cannot read.
 #[derive(Default)]
 struct Found {
-    /// What follows `crate::`, such as `store::Store`.
+    /// What follows `crate::`, such as `store::Store`. An item of `main.rs` has `main::` before it.
     paths: BTreeSet<String>,
     /// What is wrong, and what to do about it. The name of the file goes before it.
     refused: Vec<&'static str>,
@@ -174,8 +174,8 @@ const INCLUDE: &str =
     "has an `include!`. Make a module of that file, so that this test can tell whose it is.";
 const MACRO_USE: &str =
     "has a `#[macro_use]`. Name the macro by its path, so that this test can read it.";
-const UNMARKED: &str = "is named like a file of tests, but the file above it has no `mod tests;` right under a \
-     `#[cfg(test)]`. Add that, or give the module another name.";
+const UNMARKED: &str = "is named like a file of tests, but its module is not declared under a `#[cfg(test)]`. Add \
+     that, or give the module another name.";
 
 #[test]
 fn every_file_can_be_read() {
@@ -203,7 +203,8 @@ fn modules_use_only_what_they_may() {
     for (user, used) in pairs(&graph) {
         if !may_use(user, used) && !EXCEPTIONS.contains(&(user, used)) {
             problems.push(format!(
-                "`{user}` may not use `{used}`, as it does in {}. {}",
+                "`{user}` may not use `{used}`, as it does in {}. {} Test code counts only inside a module under \
+                 `#[cfg(test)]`.",
                 files_with(&sources, user, used),
                 advice(user, used)
             ));
@@ -346,6 +347,10 @@ fn may_use(user: &str, used: &str) -> bool {
 
 /// What to do about a use that is not allowed.
 fn advice(user: &str, used: &str) -> String {
+    if used == "main" {
+        return "This takes an item of `main.rs`. Name the module it comes from with `crate::`."
+            .into();
+    }
     if is_root(used) {
         return format!("Only `main` uses a root file. Move what `{user}` needs into a group.");
     }
@@ -434,22 +439,19 @@ fn sources() -> Vec<Source> {
             }
         }
     }
-    let is_marked = |file: &Path| {
-        let above = above_tests(file)?;
-        Some(
-            above
-                .iter()
-                .any(|file| texts.get(file).is_some_and(|code| declares_tests(code))),
-        )
-    };
-    let files: Vec<_> = texts
+    let tests: BTreeSet<PathBuf> = texts
         .iter()
-        .filter(|(file, _)| is_marked(file) != Some(true))
+        .flat_map(|(file, code)| {
+            test_files(code)
+                .into_iter()
+                .map(|name| module(file).join(name))
+        })
         .collect();
-    let modules: BTreeSet<String> = files.iter().map(|(file, _)| owner(file)).collect();
+    texts.retain(|file, _| !module(file).ancestors().any(|above| tests.contains(above)));
+    let modules: BTreeSet<String> = texts.keys().map(|file| owner(file)).collect();
     let read_one = |(file, code): (&PathBuf, &String)| {
         let Found { paths, mut refused } = read(code, depth(file), &modules);
-        if is_marked(file) == Some(false) {
+        if module(file).iter().any(|name| name == "tests") {
             refused.push(UNMARKED);
         }
         Source {
@@ -459,7 +461,7 @@ fn sources() -> Vec<Source> {
             refused,
         }
     };
-    files.into_iter().map(read_one).collect()
+    texts.iter().map(read_one).collect()
 }
 
 /// The top-level module of a file, by its path inside `src/`.
@@ -472,27 +474,20 @@ fn owner(inside: &Path) -> String {
     first.unwrap().to_str().unwrap().into()
 }
 
-/// How many `super::` lead from a file to the root of the crate.
-fn depth(inside: &Path) -> usize {
-    inside.iter().count() - usize::from(inside.ends_with("mod.rs"))
+/// The names of the modules that lead to a file, as a path. Empty for `main.rs`.
+fn module(inside: &Path) -> PathBuf {
+    if inside == Path::new("main.rs") {
+        return PathBuf::new();
+    }
+    if inside.ends_with("mod.rs") {
+        return inside.parent().unwrap().into();
+    }
+    inside.with_extension("")
 }
 
-/// Where the module of tests that a file belongs to by its name has to be declared: one of these files. `None` if it is
-/// not named like tests.
-fn above_tests(inside: &Path) -> Option<[PathBuf; 2]> {
-    let above: PathBuf = inside
-        .iter()
-        .take_while(|part| *part != "tests" && *part != "tests.rs")
-        .collect();
-    if above == inside {
-        return None;
-    }
-    let file = if above.as_os_str().is_empty() {
-        "main.rs".into()
-    } else {
-        above.with_extension("rs")
-    };
-    Some([file, above.join("mod.rs")])
+/// How many `super::` lead from a file to the root of the crate.
+fn depth(inside: &Path) -> usize {
+    module(inside).iter().count()
 }
 
 fn graph(sources: &[Source]) -> Graph {
@@ -506,18 +501,10 @@ fn graph(sources: &[Source]) -> Graph {
             .iter()
             .map(|path| first(path))
             .filter(|used| *used != source.owner);
-        // What is no module is an item of `main.rs`.
-        let used: Vec<String> = used
-            .map(|used| {
-                if graph.contains_key(used) {
-                    used
-                } else {
-                    "main"
-                }
-                .into()
-            })
-            .collect();
-        graph.get_mut(&source.owner).unwrap().extend(used);
+        graph
+            .get_mut(&source.owner)
+            .unwrap()
+            .extend(used.map(String::from));
     }
     graph
 }
@@ -542,12 +529,38 @@ fn files_with(sources: &[Source], user: &str, used: &str) -> String {
 /// Reads code that `code` has prepared, of a file that lies `depth` modules below the root of the crate.
 fn read(code: &str, depth: usize, modules: &BTreeSet<String>) -> Found {
     let code = without_tests(code);
+    let inline: Vec<_> = inner_modules(&code)
+        .into_iter()
+        .filter_map(|module| module.body)
+        .collect();
     let mut found = Found::default();
-    let mut paths = BTreeSet::new();
+    let mut takes_all = false;
     for at in words(&code, "crate").chain(words(&code, "super")) {
         // `pub(crate)`, `pub(super)` and `pub(in crate::a)` use nothing.
-        if !code[..at].ends_with("pub(") && !code[..at].ends_with("pub(in ") {
-            read_path(&code[at..], "", &mut paths);
+        let before = code[..at].trim_end();
+        let is_closed = code[at + "crate".len()..].trim_start().starts_with(')');
+        if before.ends_with("pub(in") || before.ends_with("pub(") && is_closed {
+            continue;
+        }
+        let depth = depth + inline.iter().filter(|body| body.contains(&at)).count();
+        let mut paths = BTreeSet::new();
+        read_path(&code[at..], "", &mut paths);
+        for path in &paths {
+            let segments: Vec<&str> = path.split("::").collect();
+            let above = segments
+                .iter()
+                .take_while(|segment| **segment == "super")
+                .count();
+            let is_from_crate = segments[0] == "crate";
+            if !is_from_crate && above < depth {
+                continue;
+            }
+            let rest = &segments[if is_from_crate { 1 } else { above }..];
+            match rest.first() {
+                None | Some(&"self" | &"*") => takes_all = true,
+                Some(&first) if modules.contains(first) => _ = found.paths.insert(rest.join("::")),
+                Some(_) => _ = found.paths.insert(format!("main::{}", rest.join("::"))),
+            }
         }
     }
     let mut refuse = |is_there: bool, why| {
@@ -555,28 +568,6 @@ fn read(code: &str, depth: usize, modules: &BTreeSet<String>) -> Found {
             found.refused.push(why);
         }
     };
-    let mut takes_all = false;
-    for path in &paths {
-        let segments: Vec<&str> = path.split("::").collect();
-        let above = segments
-            .iter()
-            .take_while(|segment| **segment == "super")
-            .count();
-        let is_from_crate = segments[0] == "crate";
-        if !is_from_crate && above < depth {
-            continue;
-        }
-        let rest = &segments[if is_from_crate { 1 } else { above }..];
-        match rest.first() {
-            None | Some(&"self" | &"*") => takes_all = true,
-            // In a module inside the file, `super::` only leads to the file itself. This test does not follow
-            // such modules, so it leaves alone what is no top-level module.
-            Some(&first) if is_from_crate || modules.contains(first) => {
-                found.paths.insert(rest.join("::"));
-            }
-            Some(_) => {}
-        }
-    }
     refuse(takes_all, WHOLE_CRATE);
     refuse(has_path_attribute(&code), PATH);
     let is_macro = |at: usize| code[at + "include".len()..].trim_start().starts_with('!');
@@ -607,7 +598,8 @@ fn has_path_attribute(code: &str) -> bool {
     })
 }
 
-/// The text without comments and strings, which keeps its lines. Of a string that starts like a path, the path stays.
+/// The text without comments and strings. Of a string, the paths from `crate::` and `super::` stay. The `r#` before a
+/// name goes, too.
 fn code(text: &str) -> String {
     let mut code = String::new();
     let mut rest = text;
@@ -621,24 +613,20 @@ fn code(text: &str) -> String {
         let (skipped, after) = rest.split_at(length);
         code.push(' ');
         if !skipped.starts_with('/') {
-            let inside = skipped
-                .trim_start_matches(['b', 'c', 'r', '#'])
-                .trim_start_matches('"');
-            if ["crate::", "super::", "self::"]
-                .iter()
-                .any(|start| inside.starts_with(start))
-            {
-                code.extend(inside.chars().take_while(|&c| is_of_name(c) || c == ':'));
-                code.push(' ');
+            for at in words(skipped, "crate").chain(words(skipped, "super")) {
+                let path = &skipped[at..];
+                if path["crate".len()..].starts_with("::") {
+                    code.extend(path.chars().take_while(|&c| is_of_name(c) || c == ':'));
+                    code.push(' ');
+                }
             }
         }
-        code.extend(skipped.chars().filter(|&c| c == '\n'));
         rest = after;
     }
     code
 }
 
-/// How long the comment, string or character is that the text starts with. 0 if it starts with none.
+/// How long the comment, string, character or `r#` is that the text starts with. 0 if it starts with none.
 fn length_of_skipped(text: &str, is_inside_name: bool) -> usize {
     let up_to = |from: usize, end: &str| {
         text[from..]
@@ -669,6 +657,9 @@ fn length_of_skipped(text: &str, is_inside_name: bool) -> usize {
                 let hashes = &raw[..raw.len() - quote.len()];
                 return up_to(text.len() - quote.len() + 1, &format!("\"{hashes}"));
             }
+            if text.starts_with("r#") {
+                return 2;
+            }
         }
     }
     let mut chars = text.char_indices();
@@ -693,48 +684,101 @@ fn length_of_skipped(text: &str, is_inside_name: bool) -> usize {
     }
 }
 
-/// What comes before a module `tests` that is marked as a test, and what follows its name. The mark has to be on the
-/// line above. Any other one is read like all code.
-fn split_at_tests(code: &str, opening: char) -> Option<(&str, &str)> {
-    let mut before = "";
-    let mut start = 0;
-    for line in code.split_inclusive('\n') {
-        let trimmed = line.trim();
-        let after = trimmed
-            .strip_prefix("pub ")
-            .unwrap_or(trimmed)
-            .strip_prefix("mod tests");
-        let is_test = before == "#[cfg(test)]"
-            || before.starts_with("#[cfg(all(test,") && before.ends_with("))]");
-        if is_test && after.is_some_and(|after| after.trim_start().starts_with(opening)) {
-            let after = start + line.find(opening).unwrap();
-            return Some((&code[..start], &code[after..]));
-        }
-        before = trimmed;
-        start += line.len();
-    }
-    None
+/// A `mod` in a file.
+struct Inner<'a> {
+    name: &'a str,
+    is_test: bool,
+    /// Where the code between its braces is. `None` if it is in a file of its own.
+    body: Option<Range<usize>>,
 }
 
-/// Leaves out the test modules that are written in the file, each up to its closing brace.
-fn without_tests(code: &str) -> String {
-    let mut kept = String::new();
-    let mut rest = code;
-    while let Some((before, module)) = split_at_tests(rest, '{') {
-        kept.push_str(before);
+/// Every module that a file declares, also inside another one.
+fn inner_modules(code: &str) -> Vec<Inner<'_>> {
+    let read_one = |at: usize| {
+        let rest = code[at + "mod".len()..].trim_start();
+        let (name, rest) = rest.split_at(rest.find(|c| !is_of_name(c))?);
+        let rest = rest.trim_start();
+        let body = if rest.starts_with('{') {
+            let mut open = 0;
+            let end = rest.find(|c| {
+                open += i32::from(c == '{') - i32::from(c == '}');
+                open == 0
+            });
+            let start = code.len() - rest.len();
+            Some(start + 1..end.map_or(code.len(), |end| start + end))
+        } else if rest.starts_with(';') {
+            None
+        } else {
+            return None;
+        };
+        Some(Inner {
+            name,
+            is_test: is_marked(&code[..at]),
+            body,
+        })
+    };
+    words(code, "mod").filter_map(read_one).collect()
+}
+
+/// Whether one of the attributes at the end of this text says that what follows is only there for tests.
+fn is_marked(before: &str) -> bool {
+    let mut before = before.trim_end();
+    // `pub`, `pub(crate)` and the like.
+    if let Some((rest, limit)) = before.rsplit_once("pub")
+        && (limit.is_empty()
+            || limit.trim_start().starts_with('(') && limit.find(')') == Some(limit.len() - 1))
+    {
+        before = rest.trim_end();
+    }
+    while before.ends_with(']') {
         let mut open = 0;
-        let end = module.find(|c| {
-            open += i32::from(c == '{') - i32::from(c == '}');
+        let start = before.rfind(|c| {
+            open += i32::from(c == ']') - i32::from(c == '[');
             open == 0
         });
-        rest = end.map_or("", |end| &module[end + 1..]);
+        let (rest, attribute) = before.split_at(start.unwrap_or(0));
+        let Some(rest) = rest.trim_end().strip_suffix('#') else {
+            return false;
+        };
+        let attribute: String = attribute.split_whitespace().collect();
+        if attribute == "[cfg(test)]" || attribute.starts_with("[cfg(all(test,") {
+            return true;
+        }
+        before = rest.trim_end();
     }
-    kept + rest
+    false
 }
 
-/// Whether a file has its module of tests in another file, and only as a test.
-fn declares_tests(code: &str) -> bool {
-    split_at_tests(code, ';').is_some() && code.matches("mod tests;").count() == 1
+/// Leaves out what is between the braces of test modules.
+fn without_tests(code: &str) -> String {
+    let mut kept = String::new();
+    let mut from = 0;
+    for body in inner_modules(code)
+        .into_iter()
+        .filter(|module| module.is_test)
+        .filter_map(|module| module.body)
+    {
+        // One inside another is gone already.
+        if body.start >= from {
+            kept.push_str(&code[from..body.start]);
+            from = body.end;
+        }
+    }
+    kept + &code[from..]
+}
+
+/// The modules that have a file of their own and are only there for tests.
+fn test_files(code: &str) -> Vec<&str> {
+    let (tests, others): (Vec<_>, Vec<_>) = inner_modules(code)
+        .into_iter()
+        .filter(|module| module.body.is_none())
+        .partition(|module| module.is_test);
+    let is_only_test = |name: &&str| others.iter().all(|other| other.name != *name);
+    tests
+        .iter()
+        .map(|module| module.name)
+        .filter(is_only_test)
+        .collect()
 }
 
 /// Reads one path, or all paths of a list in braces, and returns what follows.
@@ -783,9 +827,13 @@ fn is_of_name(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// What a file with this text at this place uses, in a crate with the modules `a` and `store`.
+/// What a file with this text at this place uses, in a crate with the modules `a` to `j`, `store`, `base` and
+/// `terminal`.
 fn read_file(file: &str, text: &str) -> Found {
-    read(&code(text), depth(Path::new(file)), &names(&["a", "store"]))
+    let modules = names(&[
+        "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "store", "base", "terminal",
+    ]);
+    read(&code(text), depth(Path::new(file)), &modules)
 }
 
 fn paths(text: &str) -> BTreeSet<String> {
@@ -820,6 +868,8 @@ fn reads_paths_inside_code() {
     let text =
         "fn f(x: &crate::a::A) {\n    crate::b::c(crate::d::new::<u8>(x));\n}\npub(crate) mod e;";
     assert_eq!(paths(text), names(&["a::A", "b::c", "d::new"]));
+    let text = "struct Z(pub(crate::a::A));\nis_pub(crate::b::c());\n<crate::d::D as E>::f(crate::r#store::S);";
+    assert_eq!(paths(text), names(&["a::A", "b::c", "d::D", "store::S"]));
 }
 
 #[test]
@@ -831,7 +881,7 @@ fn reads_no_comments() {
 #[test]
 fn reads_only_paths_from_the_crate() {
     assert_eq!(
-        paths("use super::b;\nuse self::b;\nuse std::c;\nuse other_crate::d;"),
+        paths("use self::b;\nuse std::c;\nuse other_crate::d;"),
         names(&[])
     );
 }
@@ -840,8 +890,8 @@ fn reads_only_paths_from_the_crate() {
 fn reads_only_code() {
     for text in [
         "/* crate::b /* crate::c */ crate::d */",
-        "f(\"use crate::b \\\" crate::c\");",
-        "f(r#\"a \" crate::b\"#, br\"\\\");",
+        "f(\"use b \\\" // c\");",
+        "f(r#\"a \" /* b\"#, br\"\\\");",
         "f(\"crate\", 'x');",
     ] {
         let text = format!("{text} crate::e::f();");
@@ -850,7 +900,8 @@ fn reads_only_code() {
     // Neither of these starts a string or a comment.
     let text = "fn f<'a>(x: &'a str) { g('\"', b'\\'', \"//\", crate::b::c()) }";
     assert_eq!(paths(text), names(&["b::c"]));
-    assert_eq!(paths("#[serde(with = \"crate::b::c\")]"), names(&["b::c"]));
+    let text = "#[serde(with = \"crate::b::c\", bound = \"Option<crate::d::D>: Sized\")]";
+    assert_eq!(paths(text), names(&["b::c", "d::D"]));
 }
 
 #[test]
@@ -871,7 +922,27 @@ fn follows_super_to_the_root() {
     assert_eq!(read("a/b/c.rs", "super::super::store::now();"), names(&[]));
     assert_eq!(read("a/b.rs", "super::sibling::f();"), names(&[]));
     assert_eq!(read("a/mod.rs", "use super::store;"), names(&["store"]));
-    assert_eq!(read("a.rs", "mod x {\n    use super::Item;\n}"), names(&[]));
+    assert_eq!(
+        read("a.rs", "use super::r#store::Store;"),
+        names(&["store::Store"])
+    );
+    // What is no module is an item of `main.rs`.
+    assert_eq!(
+        read("a.rs", "use super::{Store, x::f};"),
+        names(&["main::Store", "main::x::f"])
+    );
+    assert_eq!(read("a.rs", "use crate::Store;"), names(&["main::Store"]));
+    // Inside a module of the file, one more leads to the root.
+    let inside = |code| read_file("a.rs", &format!("mod x {{ {code} }}")).paths;
+    assert_eq!(inside("use super::{Item, store};"), names(&[]));
+    assert_eq!(
+        inside("use super::super::{Item, store};"),
+        names(&["main::Item", "store"])
+    );
+    assert_eq!(
+        read("a.rs", "mod x { mod y {} }\nuse super::store;"),
+        names(&["store"])
+    );
 }
 
 #[test]
@@ -883,6 +954,7 @@ fn refuses_what_it_cannot_read() {
         "use crate::*;",
         "extern crate self as other;",
         "use super::*;",
+        "mod x { use super::super::*; }",
         "m!(crate::$module::f);",
     ] {
         assert_eq!(refused(text), [WHOLE_CRATE], "{text}");
@@ -894,8 +966,10 @@ fn refuses_what_it_cannot_read() {
     );
     assert_eq!(refused("include!(\"b.rs\");"), [INCLUDE]);
     assert_eq!(refused("#[macro_use]\nmod b;"), [MACRO_USE]);
-    let fine = "pub(crate) fn f() {}\npub(super) fn g() {}\npub(in crate::a) fn h() {}\nlet path = include_str!(\"x\");";
+    let fine = "pub(crate) fn f() {}\npub(super) fn g() {}\npub(in crate::a) fn h() {}\n\
+                let path = include_str!(\"x\");";
     assert_eq!(refused(fine), [""; 0]);
+    assert_eq!(refused("mod x { use super::*; }"), [""; 0]);
     assert_eq!(read_file("a/b.rs", "use super::*;").refused, [""; 0]);
 }
 
@@ -906,6 +980,9 @@ fn skips_only_marked_test_modules() {
         "#[cfg(test)]\n",
         "#[cfg(all(test, unix))]\n",
         "#[cfg(test)]\npub ",
+        "#[cfg(test)]\npub(crate) ",
+        "#[cfg(test)]\n#[allow(dead_code)]\n// Why.\n",
+        "#[rustfmt::skip]\n#[cfg(test)]\n",
     ] {
         assert_eq!(paths(&format!("{mark}{module}")), names(&["c"]), "{mark}");
     }
@@ -915,6 +992,7 @@ fn skips_only_marked_test_modules() {
         "#[cfg(not(test))]\n",
         "#[cfg(any(test, unix))]\n",
         "// #[cfg(test)]\n",
+        "#[cfg(test)]\nuse x;\n",
     ] {
         assert_eq!(
             paths(&format!("{mark}{module}")),
@@ -922,7 +1000,7 @@ fn skips_only_marked_test_modules() {
             "{mark}"
         );
     }
-    let inner = "mod x {\n    #[cfg(test)]\n    mod tests {\n        use crate::b;\n    }\n}\nuse crate::c;";
+    let inner = "mod x {\n    #[cfg(test)]\n    mod fixtures {\n        use crate::b;\n    }\n}\nuse crate::c;";
     assert_eq!(paths(inner), names(&["c"]));
     assert_eq!(
         paths("#[cfg(test)]\nmod tests {}\nuse crate::c;"),
@@ -932,15 +1010,18 @@ fn skips_only_marked_test_modules() {
 
 #[test]
 fn knows_which_files_are_tests() {
-    assert!(declares_tests("use crate::b;\n#[cfg(test)]\nmod tests;\n"));
-    assert!(!declares_tests("mod tests;"));
-    assert!(!declares_tests("#[cfg(unix)]\nmod tests;"));
-    assert!(!declares_tests("#[cfg(test)]\nmod tests {}"));
-    let above = |file: &str| above_tests(Path::new(file)).map(|[file, _]| file);
-    assert_eq!(above("sync/tests.rs"), Some("sync.rs".into()));
-    assert_eq!(above("sync/tests/merge.rs"), Some("sync.rs".into()));
-    assert_eq!(above("tests.rs"), Some("main.rs".into()));
-    assert_eq!(above("sync/merge.rs"), None);
+    assert_eq!(
+        test_files("mod a;\n#[cfg(test)]\nmod tests;\n#[cfg(test)]\npub mod b;"),
+        ["tests", "b"]
+    );
+    for text in [
+        "mod tests;",
+        "#[cfg(unix)]\nmod tests;",
+        "#[cfg(test)]\nmod tests {}",
+        "#[cfg(test)]\nmod a;\nmod a;",
+    ] {
+        assert_eq!(test_files(text), [""; 0], "{text}");
+    }
 }
 
 #[test]
@@ -949,6 +1030,8 @@ fn finds_the_place_of_a_file() {
     assert_eq!(place("pane.rs"), ("pane".into(), 1));
     assert_eq!(place("sync/merge.rs"), ("sync".into(), 2));
     assert_eq!(place("agent/codex/pane.rs"), ("agent".into(), 3));
+    assert_eq!(place("sync/mod.rs"), ("sync".into(), 1));
+    assert_eq!(place("main.rs"), ("main".into(), 0));
 }
 
 #[test]
