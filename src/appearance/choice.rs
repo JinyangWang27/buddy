@@ -6,11 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::base::text::clean;
 use crate::companion::Facts;
+use crate::companion::form::Form;
 use crate::companion::species::Species;
 use crate::store::Store;
 
 use super::pet::Pet;
-use super::sheet;
+use super::sheet::{self, Manifest, ReadFile};
 
 /// What Buddy looks like on this device in every view that was not asked for anything else. `buddy look` sets it.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -82,9 +83,10 @@ pub struct Choice {
     pub pet: Option<Pet>,
     /// The species somebody asked for. Without one it is that of the hatched Buddy.
     species: Option<Species>,
-    /// One line that says why no pet of the user's own is drawn, although there is or was asked for one.
+    /// One line that says why no pet of the user's own is drawn, although there is or was asked for one, or why the one
+    /// that is drawn has its main sheet and not that of its form.
     pub why: Option<String>,
-    /// Whether `why` is about something the user asked for, and not only about what lies in the data directory.
+    /// Whether `why` is about a pet or a look that the user asked for and that is not drawn.
     pub is_asked: bool,
 }
 
@@ -112,14 +114,16 @@ impl Choice {
     }
 
     /// The pet with this ID. If it cannot be read, a species stands in for it, and never another pet.
-    fn of_pet(store: Option<&Store>, id: &str) -> Self {
-        match load(store, id) {
-            Ok(pet) => Self {
-                own: Some(id.into()),
-                pet: Some(pet),
-                ..Self::default()
-            },
-            Err(why) => Self::missed(why),
+    fn of_pet(store: Option<&Store>, id: &str, form: &Form) -> Self {
+        load(store, id, form).map_or_else(Self::missed, |loaded| Self::loaded(id, loaded))
+    }
+
+    fn loaded(id: &str, (pet, why): (Pet, Option<String>)) -> Self {
+        Self {
+            own: Some(id.into()),
+            pet: Some(pet),
+            why,
+            ..Self::default()
         }
     }
 
@@ -135,10 +139,15 @@ impl Choice {
 
 /// `pet` and `species` are what the user asked this view for. A pet by its ID comes first, then a species. Without
 /// either, the look of this device decides. Without one too, the only readable pet in the data directory is drawn,
-/// and with none or several a species.
-pub fn choose(store: Option<&Store>, pet: Option<&str>, species: Option<Species>) -> Choice {
+/// and with none or several a species. A pet comes with the sheet for `form`, the one that is drawn.
+pub fn choose(
+    store: Option<&Store>,
+    pet: Option<&str>,
+    species: Option<Species>,
+    form: &Form,
+) -> Choice {
     let look = store.map_or(Ok(None), DeviceLook::of);
-    decide(store, pet, species, look)
+    decide(store, pet, species, look, form)
 }
 
 fn decide(
@@ -146,17 +155,18 @@ fn decide(
     pet: Option<&str>,
     species: Option<Species>,
     look: Result<Option<DeviceLook>, String>,
+    form: &Form,
 ) -> Choice {
     let of_device = match &look {
         Ok(Some(DeviceLook::Species { species })) => Some(*species),
         _ => None,
     };
     let choice = match (pet, species, look) {
-        (Some(id), ..) => Choice::of_pet(store, id),
+        (Some(id), ..) => Choice::of_pet(store, id, form),
         (None, Some(_), _) => Choice::default(),
-        (None, None, Ok(Some(DeviceLook::Pet { id }))) => Choice::of_pet(store, &id),
+        (None, None, Ok(Some(DeviceLook::Pet { id }))) => Choice::of_pet(store, &id, form),
         (None, None, Ok(Some(_))) => Choice::default(),
-        (None, None, Ok(None)) => only_pet(store),
+        (None, None, Ok(None)) => only_pet(store, form),
         (None, None, Err(why)) => Choice::missed(why),
     };
     Choice {
@@ -166,10 +176,10 @@ fn decide(
 }
 
 /// The only pet in the data directory that can be read.
-fn only_pet(store: Option<&Store>) -> Choice {
+fn only_pet(store: Option<&Store>, form: &Form) -> Choice {
     let mut choice = Choice::default();
     for id in store.map(Store::pets).unwrap_or_default() {
-        match load(store, &id) {
+        match load(store, &id, form) {
             Ok(_) if choice.own.is_some() => {
                 let why = "no pet of your own shown: there are several, choose one with `buddy look --pet`";
                 return Choice {
@@ -177,13 +187,7 @@ fn only_pet(store: Option<&Store>) -> Choice {
                     ..Choice::default()
                 };
             }
-            Ok(pet) => {
-                choice = Choice {
-                    own: Some(id),
-                    pet: Some(pet),
-                    ..Choice::default()
-                }
-            }
+            Ok(loaded) => choice = Choice::loaded(&id, loaded),
             Err(why) if choice.own.is_none() => choice.why = choice.why.or(Some(why)),
             Err(_) => {}
         }
@@ -191,16 +195,20 @@ fn only_pet(store: Option<&Store>) -> Choice {
     choice
 }
 
-/// What one view was asked for. It tells the view what to draw, also when the look of this device changes.
+/// What one view was asked for. It tells the view what to draw, also when the look of this device or the form changes.
 #[derive(Default)]
 pub struct Wish {
     pet: Option<String>,
     species: Option<Species>,
     /// What the last choice found in the file with the look of this device. `None` before the first one, and an
     /// error if the file could not be read.
-    seen: Option<Result<Option<Vec<u8>>, ()>>,
+    seen: Option<Result<Option<Vec<u8>>, String>>,
     /// Nothing the look says can change what is drawn.
     is_settled: bool,
+    /// The form of the last choice.
+    form: Option<&'static Form>,
+    /// The ID of the user's own pet that is drawn, and the file with the sheet that its form asks for.
+    own: Option<(String, String)>,
 }
 
 impl Wish {
@@ -212,36 +220,82 @@ impl Wish {
         }
     }
 
-    /// What to draw from now on, or `None` if that is what it was. The first time there is always something. It
-    /// reads one small file, and the pet only if that changed.
-    pub fn look(&mut self, store: Option<&Store>) -> Option<Choice> {
-        if self.is_settled {
-            return None;
+    /// What to draw from now on in this form, or `None` if that is what it was. The first time there is always
+    /// something. It reads one small file, and another one if the form changed. It reads a sheet only if the look
+    /// changed or the form has another one.
+    pub fn look(&mut self, store: Option<&Store>, form: &'static Form) -> Option<Choice> {
+        let is_new_look = !self.is_settled && self.sees_new_look(store);
+        if !is_new_look {
+            if self.form == Some(form) {
+                return None;
+            }
+            if let Some((id, sheet)) = &self.own {
+                // Without its `pet.json`, it stays as it is, and the next look tries again.
+                if sheet_for(store, id, form)? == *sheet {
+                    self.form = Some(form);
+                    return None;
+                }
+            }
         }
+        self.form = Some(form);
+        let look = match self.seen.clone() {
+            Some(Err(why)) => Err(io::Error::other(why)),
+            seen => Ok(seen.and_then(Result::ok).flatten()),
+        };
+        let look = store.map_or(Ok(None), |store| DeviceLook::parse(store, look));
+        // A new form is no reason for another pet, also if one has been added meanwhile.
+        let shown = self.own.take().filter(|_| !is_new_look);
+        let pet = shown.map(|(id, _)| id).or_else(|| self.pet.clone());
+        let choice = decide(store, pet.as_deref(), self.species, look, form);
+        self.is_settled = self.species.is_some() || self.pet.is_some() && choice.own.is_some();
+        let sheet = |id: &String| Some((id.clone(), sheet_for(store, id, form)?));
+        self.own = choice.own.as_ref().and_then(sheet);
+        Some(choice)
+    }
+
+    /// Remembers what the look of this device says now, if that is news.
+    fn sees_new_look(&mut self, store: Option<&Store>) -> bool {
         let file = store.map_or(Ok(None), Store::look);
         match (&file, &self.seen) {
-            (Ok(file), Some(Ok(seen))) if file == seen => return None,
+            (Ok(file), Some(Ok(seen))) if file == seen => false,
             // It may be back soon, for example on a disk that is away.
-            (Err(_), Some(_)) => return None,
-            _ => self.seen = Some(file.as_ref().map(Clone::clone).map_err(drop)),
+            (Err(_), Some(_)) => false,
+            _ => {
+                self.seen = Some(file.map_err(|e| e.to_string()));
+                true
+            }
         }
-        let look = store.map_or(Ok(None), |store| DeviceLook::parse(store, file));
-        let choice = decide(store, self.pet.as_deref(), self.species, look);
-        self.is_settled = self.species.is_some() || self.pet.is_some() && choice.own.is_some();
-        Some(choice)
     }
 }
 
-/// A pet from the data directory, or one line that says why the species appears instead.
-pub(super) fn load(store: Option<&Store>, id: &str) -> Result<Pet, String> {
+/// The file with the sheet that a pet has for this form. `None` if its `pet.json` cannot be read.
+fn sheet_for(store: Option<&Store>, id: &str, form: &Form) -> Option<String> {
+    let manifest = Manifest::read(reader(store, id)).ok()?;
+    Some(manifest.sheet(form).0)
+}
+
+/// Reads the files of a pet.
+fn reader(store: Option<&Store>, id: &str) -> impl ReadFile {
+    move |name: &str, longest: u64| match store {
+        Some(store) => store.pet_file(id, name, longest),
+        None => Err("is missing".into()),
+    }
+}
+
+/// A pet from the data directory as it is drawn in this form, or one line that says why the species appears instead.
+/// With the pet comes a line if it has its main sheet because that of the form cannot be drawn.
+pub(super) fn load(
+    store: Option<&Store>,
+    id: &str,
+    form: &Form,
+) -> Result<(Pet, Option<String>), String> {
     if !sheet::is_id(id) {
         return Err("pet not shown: an ID has only letters, digits, - and _, at most 64".into());
     }
-    let read = |name: &str, longest| match store {
-        Some(store) => store.pet_file(id, name, longest),
-        None => Err("is missing".into()),
-    };
-    sheet::load(read).map_err(|why| format!("pet {id} not shown: {why}"))
+    match sheet::load(reader(store, id), form) {
+        Ok((pet, why)) => Ok((pet, why.map(|why| format!("sheet of pet {id} {why}")))),
+        Err(why) => Err(format!("pet {id} not shown: {why}")),
+    }
 }
 
 /// The name, with the species only if that is what the views draw. Beside a pet of the user's own, it would
@@ -275,6 +329,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+    use crate::companion::form::FORMS;
 
     #[test]
     fn a_look_reads_back_and_a_species_has_the_name_it_has_in_the_logs() {
@@ -330,32 +385,41 @@ mod tests {
         let mut explicit = Wish::new(None, Some(Species::Ember));
         // A named pet that cannot be read leaves the species to the look.
         let mut lost = Wish::new(Some("lost"), None);
-        assert_eq!(wish.look(store).unwrap().species, None);
-        assert_eq!(explicit.look(store).unwrap().species, Some(Species::Ember));
-        assert!(lost.look(store).unwrap().is_asked);
-        assert!(wish.look(store).is_none());
+        assert_eq!(wish.look(store, &FORMS[0]).unwrap().species, None);
+        assert_eq!(
+            explicit.look(store, &FORMS[0]).unwrap().species,
+            Some(Species::Ember)
+        );
+        assert!(lost.look(store, &FORMS[0]).unwrap().is_asked);
+        assert!(wish.look(store, &FORMS[0]).is_none());
 
         set(r#"{"kind":"species","species":"dragon"}"#);
-        assert_eq!(wish.look(store).unwrap().species, Some(Species::Dragon));
-        let choice = lost.look(store).unwrap();
+        assert_eq!(
+            wish.look(store, &FORMS[0]).unwrap().species,
+            Some(Species::Dragon)
+        );
+        let choice = lost.look(store, &FORMS[0]).unwrap();
         assert_eq!(choice.species, Some(Species::Dragon));
         assert!(choice.why.unwrap().starts_with("pet lost not shown"));
-        assert!(wish.look(store).is_none() && lost.look(store).is_none());
+        assert!(wish.look(store, &FORMS[0]).is_none() && lost.look(store, &FORMS[0]).is_none());
 
         // It cannot be read for a while, and is then as it was.
         let (file, away) = (dir.path().join("home/look.json"), dir.path().join("away"));
         fs::rename(&file, &away).unwrap();
         fs::create_dir(&file).unwrap();
-        assert!(wish.look(store).is_none());
+        assert!(wish.look(store, &FORMS[0]).is_none());
         // A view that opens meanwhile says so, and follows once it is back.
         let mut late = Wish::new(None, None);
-        let choice = late.look(store).unwrap();
+        let choice = late.look(store, &FORMS[0]).unwrap();
         let why = "look.json not used: it is a link or no file";
         assert_eq!(choice.why.unwrap(), why);
         fs::remove_dir(&file).unwrap();
         fs::rename(&away, &file).unwrap();
-        assert!(wish.look(store).is_none());
-        assert_eq!(late.look(store).unwrap().species, Some(Species::Dragon));
+        assert!(wish.look(store, &FORMS[0]).is_none());
+        assert_eq!(
+            late.look(store, &FORMS[0]).unwrap().species,
+            Some(Species::Dragon)
+        );
 
         for unknown in [
             "",
@@ -365,7 +429,7 @@ mod tests {
             r#"{"kind":"pet","id":"../mine"}"#,
         ] {
             set(unknown);
-            let choice = wish.look(store).unwrap();
+            let choice = wish.look(store, &FORMS[0]).unwrap();
             assert!(choice.is_asked && choice.species.is_none(), "{unknown}");
             let why = choice.why.unwrap();
             assert!(
@@ -374,8 +438,8 @@ mod tests {
             );
         }
         here.forget_look().unwrap();
-        let choice = wish.look(store).unwrap();
+        let choice = wish.look(store, &FORMS[0]).unwrap();
         assert!(choice.why.is_none() && !choice.is_asked);
-        assert!(explicit.look(store).is_none());
+        assert!(explicit.look(store, &FORMS[0]).is_none());
     }
 }

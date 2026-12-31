@@ -592,12 +592,13 @@ impl Store {
     /// Puts files into the folder of a pet, one after the other. Each replaces one of the same name as a whole.
     /// Whatever else is there stays, and so do the permissions of folders that are there. After a failure, nothing is
     /// left that was not there before, or it would look like a pet.
-    pub fn put_pet(&self, id: &str, files: &[(&str, Vec<u8>)]) -> io::Result<()> {
+    pub fn put_pet(&self, id: &str, files: &[(impl AsRef<str>, Vec<u8>)]) -> io::Result<()> {
         self.prepare_home()?;
         let folder = self.pet_folder(id);
         create_private_dir(&folder)?;
         let mut added = Vec::new();
         let written = files.iter().try_for_each(|(name, content)| {
+            let name = name.as_ref();
             let draft = folder.join(format!("{name}.{}", Uuid::new_v4()));
             let file = folder.join(name);
             let is_new = fs::symlink_metadata(&file).is_err();

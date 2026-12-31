@@ -13,8 +13,8 @@ use crate::events::{Logs, Notes, SessionNote, State};
 use crate::store::{Gap, Reader, Store};
 use crate::sync::Receiving;
 
-/// What a running view knows. When it looks is up to the view, and so is what it does between the two steps: first
-/// `new_choice`, then `catch_up`.
+/// What a running view knows. When it looks is up to the view, and so is what it does between the steps: first
+/// `look_at_form` and `catch_up`, which say which form is drawn, and then `new_choice`.
 pub struct Session {
     /// `None` without a place for the data directory. Then there is nothing to know.
     store: Option<Store>,
@@ -62,9 +62,11 @@ impl Session {
         }
     }
 
-    /// What to draw from now on, if `buddy look` changed that. The first time there is always something.
+    /// What to draw from now on, if `buddy look` changed that or the form has another sheet. The first time there is
+    /// always something.
     pub fn new_choice(&mut self) -> Option<Choice> {
-        self.wish.look(self.store.as_ref())
+        let form = self.drawn_form();
+        self.wish.look(self.store.as_ref(), form)
     }
 
     /// Takes over which form `buddy look` chose and whether it wants effects, also for a view that was asked for a pet

@@ -4,6 +4,7 @@
 pub mod alpha;
 pub mod art;
 pub mod choice;
+pub mod fields;
 pub mod form;
 pub mod hue;
 pub mod look;

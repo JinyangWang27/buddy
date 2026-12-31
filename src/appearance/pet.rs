@@ -17,6 +17,8 @@ pub struct Pet {
     pub pictures: Vec<Vec<u8>>,
     /// The pictures of each mood in the order of `Mood::ALL`, as positions in `pictures`.
     pub(super) moods: [Vec<usize>; 5],
+    /// The color that its `pet.json` names for the effects.
+    pub(super) aura: Option<Color>,
 }
 
 impl Pet {
@@ -28,6 +30,7 @@ impl Pet {
             height,
             pictures: vec![picture],
             moods: std::array::from_fn(|_| vec![0]),
+            aura: None,
         }
     }
 
@@ -73,9 +76,9 @@ impl Pet {
         &self.pictures[self.moods[Mood::Idle as usize][0]]
     }
 
-    /// The color of the effects around it.
+    /// The color of the effects around it: the one that was named, else its own.
     pub fn color(&self) -> Color {
-        color_of(self.at_rest())
+        self.aura.unwrap_or_else(|| color_of(self.at_rest()))
     }
 
     /// The picture to show after a mood has lasted for some time, as its position in `pictures`.

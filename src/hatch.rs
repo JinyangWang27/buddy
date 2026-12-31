@@ -6,6 +6,7 @@ mod evolve;
 use std::io;
 
 use crate::appearance::choice::{Choice, choose, title};
+use crate::appearance::form::drawn_with;
 use crate::base::names::new_id;
 use crate::base::stdio::{self, say};
 use crate::base::text::{clean, days_ago};
@@ -78,10 +79,10 @@ fn after_hatch(
         );
     };
     if buddy.hatched.id != id {
-        let here = already_here(store, &buddy);
+        let here = already_here(store, reader.logs(), &buddy);
         return format!("{here} The new hatch counts for nothing.");
     }
-    let choice = choose(Some(store), None, None);
+    let choice = choice(store, reader.logs());
     let species = asked.unwrap_or_default().key();
     let title = title(name, &species, &choice);
     format!("{title} has hatched.{}", drawn(&choice, &species, asked))
@@ -308,9 +309,9 @@ fn change<C: Change>(
 ) -> io::Result<()> {
     let store = Store::open()?;
     let same = || say(&format!("{} Nothing was changed.", change.already()));
-    let choice = choose(Some(&store), None, None);
     let mut reader = store.reader();
     read_to_decide(&store, &mut reader)?;
+    let choice = choice(&store, reader.logs());
     let Some(buddy) = due(change, &store, reader.logs())? else {
         return same();
     };
@@ -387,13 +388,18 @@ fn read_to_decide(store: &Store, reader: &mut Reader) -> io::Result<()> {
 fn present(store: &Store) -> io::Result<Option<String>> {
     let mut reader = store.reader();
     read_to_decide(store, &mut reader)?;
-    Ok(Buddy::find(reader.logs()).map(|buddy| already_here(store, &buddy)))
+    Ok(Buddy::find(reader.logs()).map(|buddy| already_here(store, reader.logs(), &buddy)))
 }
 
-fn already_here(store: &Store, buddy: &Buddy) -> String {
+/// What this device draws, for the words about it.
+fn choice(store: &Store, logs: &Logs) -> Choice {
+    choose(Some(store), None, None, drawn_with(store, logs))
+}
+
+fn already_here(store: &Store, logs: &Logs, buddy: &Buddy) -> String {
     format!(
         "{} is already here, {}.",
-        title(buddy.name, buddy.species, &choose(Some(store), None, None)),
+        title(buddy.name, buddy.species, &choice(store, logs)),
         hatched(buddy.hatched, store.own_device().as_ref(), time::now())
     )
 }
@@ -448,7 +454,7 @@ mod tests {
             name: "New".into(),
         };
         let (born, named) = (line("1", 1, hatch), line("2", 2, rename));
-        let choice = choose(Some(&store), None, None);
+        let choice = choice(&store, &Logs::default());
         let renamed = |reader: &Reader| after_change(reader, BUDDY, &Name("New"), "Done.", &choice);
         let transformed =
             |reader: &Reader| after_change(reader, BUDDY, &Species::Dragon, "Done.", &choice);

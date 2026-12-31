@@ -151,6 +151,7 @@ impl From<HeldBack> for Difference {
 struct OwnPet<'a> {
     /// Its ID, or `None` if they draw a species.
     drawn: Option<&'a str>,
+    /// Why it is not drawn, or not with the sheet for its form.
     why_not: Option<&'a str>,
 }
 
@@ -176,8 +177,9 @@ pub fn status(json: bool) -> io::Result<bool> {
     let progress = Progress::fold(reader.logs());
     let facts = Facts::of(buddy.as_ref(), &progress);
     let own = store.own_device();
-    let choice = choose(Some(&store), None, None);
     let shown = Shown::of(&store);
+    let form = shown.clone().unwrap_or_default().drawn(&facts.evolution);
+    let choice = choose(Some(&store), None, None, form);
     let held_back = sync::held_back(&store);
     let rewritten = witness::findings(&store);
     if !json {
@@ -273,7 +275,8 @@ fn describe(
     let species = buddy.map_or("", |buddy| buddy.species);
     let instead = choice.instead_of(species, buddy.map(Buddy::drawn_as));
     let drawn = match (&instead, &choice.why) {
-        (Some(instead), _) => format!("\nDrawn {instead}"),
+        (Some(instead), None) => format!("\nDrawn {instead}"),
+        (Some(instead), Some(why)) => format!("\nDrawn {instead}\n{why}"),
         (None, Some(why)) => format!("\nDrawn as a species: {why}"),
         (None, None) => String::new(),
     };
