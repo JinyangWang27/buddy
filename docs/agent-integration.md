@@ -219,7 +219,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - After `buddy sync keep`, what the repository held of this device's log before it
 - Empty files that serve as locks and switches
 
-**Planned, not stored today** [Skills](skills.md#learning) of your own would add to both lists. The IDs of learned skills, your own included, would go to your sync repository. Nothing about the recipes of a repository does.
+**Planned, not stored today** [Skills](skills.md#learning) of your own would add to both lists. The IDs of learned skills, your own included, would go to your sync repository. Nothing about the recipes of a repository does. [Notes](notes.md#files) would add to the second list only: the folder you choose for them, the first line of each note taken in a session, and the whole notes if you choose no folder.
 
 **Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 
