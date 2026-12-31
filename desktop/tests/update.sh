@@ -134,7 +134,14 @@ import Cocoa
 //   hand PID choose TITLE    a click on the item of the menu or the button of the question with this title
 let id = Int32(CommandLine.arguments[1])!
 
-func fail(_ why: String) -> Never { print("the hand:", why); exit(1) }
+func fail(_ why: String) -> Never {
+    print("the hand:", why)
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    for w in all { print(w[kCGWindowOwnerName as String] ?? "?", w[kCGWindowOwnerPID as String] ?? 0, w[kCGWindowLayer as String] ?? 0, w[kCGWindowName as String] ?? "") }
+    func tree(_ e: AXUIElement, _ d: Int) { if d > 6 { return }; print(String(repeating: " ", count: d), value(e, kAXRoleAttribute) ?? "" as AnyObject, value(e, kAXTitleAttribute) ?? "" as AnyObject); for c in value(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] { tree(c, d + 1) } }
+    if let q = question() { tree(q, 0) }
+    exit(1)
+}
 func wait<T>(_ why: String, _ look: () -> T?) -> T {
     let deadline = Date() + 30
     while Date() < deadline {
@@ -170,6 +177,12 @@ func middle(_ element: AXUIElement) -> CGPoint? {
     return CGPoint(x: at.x + room.width / 2, y: at.y + room.height / 2)
 }
 let app = AXUIElementCreateApplication(id)
+// The question of an app without a window of its own for it, as the pet, is shown by this program of the system.
+func question() -> AXUIElement? {
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    let shown = all.first { $0[kCGWindowOwnerName as String] as? String == "UserNotificationCenter" }
+    return (shown?[kCGWindowOwnerPID as String] as? Int32).map(AXUIElementCreateApplication)
+}
 // An open menu at the pointer is no child of the app. So this asks what is at each place in it.
 func item(_ title: String) -> CGPoint? {
     guard let menu = menu() else { return nil }
@@ -204,7 +217,7 @@ case "menu":
     print("the menu is at", wait("no menu opens after a right click on the pet", menu))
 case "choose":
     let title = CommandLine.arguments[3]
-    let at = wait("nothing to click says \(title)") { item(title) ?? button(title, in: app) }
+    let at = wait("nothing to click says \(title)") { item(title) ?? question().flatMap { button(title, in: $0) } }
     print(title, "is at", at)
     post(.mouseMoved, .left, at)
     post(.leftMouseDown, .left, at)
