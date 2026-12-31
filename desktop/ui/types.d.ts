@@ -159,6 +159,9 @@ export interface Pose {
 
 export interface Outcome {
   lines: string[];
+  /** What the user noted for this session, the oldest first. */
+  notes: string[];
+  /** About the jump, or what to do. */
   note: string | null;
   /** What the opening earned, or 0. */
   xp: number;

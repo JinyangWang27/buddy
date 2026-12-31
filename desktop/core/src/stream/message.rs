@@ -88,7 +88,8 @@ pub struct Bottle {
     pub at: u64,
     /// From complete to shortest, each at most `text::LONGEST_LINE` characters.
     pub lines: Vec<String>,
-    /// The notes that show with it, the oldest first. The pet does not show them yet, so the page gets none.
+    /// The notes that show with it, the oldest first. The pet shows those in the answer of a click, so the page gets none
+    /// of these.
     #[serde(skip)]
     pub notes: Vec<String>,
 }
@@ -561,7 +562,7 @@ pub(super) mod tests {
         };
         assert_eq!(state.bottles[0].id.as_deref(), Some("e1"));
         assert!(state.bottles[0].here);
-        // Notes are left out if there are none, and by an older CLI. The page does not get them yet.
+        // Notes are left out if there are none, and by an older CLI. The page does not get them.
         assert!(state.notes.is_empty() && state.bottles[0].notes.is_empty());
         let page = serde_json::to_string(&state).unwrap();
         let noted = own
