@@ -19,7 +19,8 @@ const DARK = 0.35;
 const BEND = 0.7;
 
 /** Where the star is beside a pet of this height, in CSS pixels, and of how many pixels it is. Each is a square of
- * whole physical pixels at any scale. So the scale decides how many there are, and the star looks about as large on each. */
+ * whole physical pixels at any scale. So the scale decides how many there are, and the star looks about as large on
+ * each. */
 export function placed(/** @type {number} */ height, /** @type {number} */ ratio) {
   const { width, pixel, left } = height < MEDIUM ? SMALL : LARGE;
   const square = Math.max(1, Math.floor(pixel * ratio));
