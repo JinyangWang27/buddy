@@ -649,6 +649,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
+| | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
 
 The first `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
 

@@ -143,7 +143,8 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | A session starts to wait | The pet waves and shows the number of sessions that wait, in red. It jumps once if none waited before. While none waits, a gray number counts those that have finished. |
 | It has waited for five minutes | [One notification](#reminders), if nobody has opened its bottle |
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
-| The level reaches 5, 10 or 20 | It says which [size](#the-size) is unlocked. At 5 and 10, one that grows with its level takes it at once. |
+| The level rises | It says so for ten seconds, with the name of a [milestone](../docs/progression.md#a-form) that this crosses, as in `Level 30 · First Ascension`. |
+| The level reaches 5, 10 or 20 | It also says which [size](#the-size) is unlocked, as in `Level 5 · Growth · medium size unlocked`. At 5 and 10, one that grows with its level takes it at once. |
 | Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. |

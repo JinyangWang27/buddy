@@ -1,6 +1,6 @@
 # Progression
 
-A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). [Forms](evolution.md) and [mastery](#planned--mastery) are planned.
+A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). The level also has the name of a [form](#a-form). That it changes how the Buddy looks is planned, and so is [mastery](#planned--mastery).
 
 XP is not stored anywhere. It is worked out from the [event logs](domain-model.md#events) each time. [Decision 010](decisions/010-xp-from-the-event-logs.md) gives the reasons.
 
@@ -100,11 +100,13 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 
 All of it is only a look. Access to skills and system permissions remains independent of the level. The sizes belong to one device and can be [unlocked without the level](../desktop/README.md#the-size), for whoever cannot see a small pet well.
 
-#### Planned: a form
+#### A form
 
-Nothing of this is implemented. [Evolution](evolution.md) is the specification. Seven levels get a name, and all but the first a [form](evolution.md#the-forms), in addition to the table above:
+Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone. That came after 0.6.0 and is in no release yet.
 
-| Level | Milestone | What |
+**What a form looks like is planned.** [Evolution](evolution.md) is the specification. In addition to the table above, there will be:
+
+| Level | Milestone | What is planned |
 | --- | --- | --- |
 | 5 | Growth | The medium size, as today |
 | 10 | Evolution | The evolved look of a species, and a glow around every pet |
@@ -129,10 +131,10 @@ A pet of your own gets the effects too. The XP, the levels and the rule set stay
 
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 
-**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one.
+**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. If that crosses a [milestone](#a-form), it names it, as in `Level 30 · First Ascension`, or says `Level 30!` where the name does not fit. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one: `Level 5 · Growth · medium size unlocked`.
 
 - The first level a view sees is where it starts. Opening a view never celebrates.
-- Several levels at once, as after a sync, are one moment with the newest level.
+- Several levels at once, as after a sync, are one moment with the newest level, and the newest milestone among them.
 - A level that was lost, for example with a deleted log, and comes back is no news.
 - A level that fell with an update of the rules is no news either. A view has to be started again to use the new program, and then starts from the new level.
 - A session that needs you comes first. The Buddy waves and the bottles arrive as always, also during the moment.
@@ -143,13 +145,14 @@ The bar has eight steps. A step is filled once it is complete, so a full bar nev
 `buddy level` prints:
 
 ```text
-Level 6
+Level 6 · Hatchling
 1570 XP, 530 more for level 7
+2930 more for Evolution at level 10
 155 turns finished, 1 request answered, 1 bottle opened
 Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day, 9 bottles opened
 ```
 
-The last line names only what there is, and it is missing if everything counted.
+The first line has the title of the [form](evolution.md#the-forms), and the third one the next milestone. From level 100 on, there is none, and its line is missing. The last line names only what there is, and it is missing if everything counted.
 
 `buddy level --json` writes one JSON object to stdout:
 
@@ -160,6 +163,8 @@ The last line names only what there is, and it is missing if everything counted.
 | `xp` | Total XP |
 | `level_xp` | The total at which this level started |
 | `next_level_xp` | The total at which the next level starts |
+| `form` | The key of the [form](evolution.md#the-forms) of this level |
+| `next_milestone` | The next milestone: its `name`, its `level` and `xp`, the total at which that starts. `null` from level 100 on. |
 | `finished` | Turns finished that counted |
 | `answered` | Requests answered that counted |
 | `opened` | Bottles opened that counted |
