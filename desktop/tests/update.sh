@@ -4,7 +4,7 @@
 #   bash desktop/tests/update.sh BUDDY_APP BUDDY
 #
 # The apps are signed with a certificate that is made here, so what Apple's own service says about them is the one thing
-# that this cannot try. The mouse and the keys are those of the system. A good release has to replace the app and
+# that this cannot try. The mouse is that of the system. A good release has to replace the app and
 # `~/.local/bin/buddy` and start again. One that somebody else signed, that is an older app under a new name or that needs
 # a later macOS has to change nothing. And if the new app does not run, the old one has to come back. The old app is
 # started as users start it, by hand and at login. This replaces the pet of whoever runs it,
@@ -128,23 +128,89 @@ release() {
 
 cat > "$work/hand.swift" <<'END'
 import Cocoa
-// hand PID: a right click on the pet, which stands at the bottom right of its window, also with a bubble beside it.
+// What a user does with the mouse, and sees before the next step. Each ends once that is there, or says what is not.
+//
+//   hand PID menu            a right click on the pet, which opens its menu
+//   hand PID choose TITLE    a click on the item of the menu or the button of the question with this title
 let id = Int32(CommandLine.arguments[1])!
-let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-let own = all.filter { $0[kCGWindowOwnerPID as String] as? Int32 == id && $0[kCGWindowLayer as String] as? Int != 25 }
-guard let window = own.first,
-    let frame = CGRect(dictionaryRepresentation: window[kCGWindowBounds as String] as! CFDictionary)
-else { print("no window"); exit(1) }
-let at = CGPoint(x: frame.maxX - 56, y: frame.maxY - 30)
-print(frame, at)
-func post(_ type: CGEventType, _ button: CGMouseButton) {
-    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: button)!.post(tap: .cghidEventTap)
-    usleep(400_000)
+
+func fail(_ why: String) -> Never { print("the hand:", why); exit(1) }
+func wait<T>(_ why: String, _ look: () -> T?) -> T {
+    let deadline = Date() + 30
+    while Date() < deadline {
+        if let found = look() { return found }
+        usleep(50_000)
+    }
+    fail(why)
 }
-post(.mouseMoved, .left)
-usleep(800_000)
-post(.rightMouseDown, .right)
-post(.rightMouseUp, .right)
+// Those of the pet on the screen, from front to back, with their layers.
+func windows() -> [(layer: Int, frame: CGRect)] {
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    return all.filter { $0[kCGWindowOwnerPID as String] as? Int32 == id }.map {
+        let frame = CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary)!
+        return ($0[kCGWindowLayer as String] as! Int, frame)
+    }
+}
+func menu() -> CGRect? { windows().first { $0.layer == CGWindowLevelForKey(.popUpMenuWindow) }?.frame }
+// The button is held for a moment only. If the right one is held for about half a second, macOS closes the menu as soon as
+// it is released, because it takes that for one long press to an item.
+func post(_ type: CGEventType, _ button: CGMouseButton, _ at: CGPoint) {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: button)!.post(tap: .cghidEventTap)
+    usleep(50_000)
+}
+func value(_ element: AXUIElement, _ name: String) -> AnyObject? {
+    var value: AnyObject?
+    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+}
+func middle(_ element: AXUIElement) -> CGPoint? {
+    guard let place = value(element, kAXPositionAttribute), let size = value(element, kAXSizeAttribute) else { return nil }
+    var (at, room) = (CGPoint.zero, CGSize.zero)
+    AXValueGetValue(place as! AXValue, .cgPoint, &at)
+    AXValueGetValue(size as! AXValue, .cgSize, &room)
+    return CGPoint(x: at.x + room.width / 2, y: at.y + room.height / 2)
+}
+let app = AXUIElementCreateApplication(id)
+// An open menu at the pointer is no child of the app. So this asks what is at each place in it.
+func item(_ title: String) -> CGPoint? {
+    guard let menu = menu() else { return nil }
+    for y in stride(from: menu.minY + 4, to: menu.maxY, by: 8) {
+        var found: AXUIElement?
+        AXUIElementCopyElementAtPosition(app, Float(menu.midX), Float(y), &found)
+        if let found, value(found, kAXTitleAttribute) as? String == title { return middle(found) }
+    }
+    return nil
+}
+func button(_ title: String, in element: AXUIElement) -> CGPoint? {
+    if value(element, kAXRoleAttribute) as? String == kAXButtonRole, value(element, kAXTitleAttribute) as? String == title {
+        return middle(element)
+    }
+    let children = value(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    return children.lazy.compactMap { button(title, in: $0) }.first
+}
+
+switch CommandLine.arguments[2] {
+case "menu":
+    // The pet stands at the bottom right of its window, also with a bubble beside it. Its icon has another window.
+    let window = wait("the pet has no window") {
+        windows().first { $0.layer != CGWindowLevelForKey(.statusWindow) && $0.layer != 25 }?.frame
+    }
+    let at = CGPoint(x: window.maxX - 56, y: window.maxY - 30)
+    print("the pet is at", window, "and the click at", at)
+    post(.mouseMoved, .left, at)
+    // The window takes the mouse once the app has seen it there, which it looks for four times a second.
+    usleep(1_200_000)
+    post(.rightMouseDown, .right, at)
+    post(.rightMouseUp, .right, at)
+    print("the menu is at", wait("no menu opens after a right click on the pet", menu))
+case "choose":
+    let title = CommandLine.arguments[3]
+    let at = wait("nothing to click says \(title)") { item(title) ?? button(title, in: app) }
+    print(title, "is at", at)
+    post(.mouseMoved, .left, at)
+    post(.leftMouseDown, .left, at)
+    post(.leftMouseUp, .left, at)
+default: fail("what?")
+}
 END
 swiftc -o "$work/hand" "$work/hand.swift"
 
@@ -194,13 +260,10 @@ update() {
         sleep 0.2
     done
     sleep 3
-    "$work/hand" "$old" || fail "the pet has no window"
-    sleep 1
+    "$work/hand" "$old" menu || fail "the menu does not open"
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-menu.png"
-    osascript -e 'tell application "System Events" to keystroke "Check"' -e 'tell application "System Events" to key code 36'
-    sleep 4
-    [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-question.png"
-    osascript -e 'tell application "System Events" to key code 36'
+    "$work/hand" "$old" choose "Check for updates…" || fail "the menu does not look for updates"
+    "$work/hand" "$old" choose Update || fail "the pet does not ask whether to update"
 }
 version_of() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist"; }
 # With this argument, which only a start by the update has.
