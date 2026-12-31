@@ -2,16 +2,7 @@
 
 A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c and 5 to 8 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
-
-| | Implemented | Planned |
-| --- | --- | --- |
-| The form of a Buddy | The one it has [evolved](#ready-and-evolved) to, in every view and command, or in the views [one that was chosen](#choose-a-form) for the device | — |
-| Starting an evolution | [`buddy evolve`](#evolve), the item in the menu of [the desktop pet](#on-the-desktop), and `/pet-evolve` in Claude Code | — |
-| At the level of a milestone | `buddy watch`, the desktop pet and the mod say what is ready and show [the mark](#how-a-user-learns-of-it) | — |
-| The moment of an evolution | `buddy watch`, the desktop pet and the mod name it, and the desktop pet plays the burst, also [once more](#play-it-again) | — |
-
-Also implemented are the names of the forms and milestones, [the art of the species](#the-art-of-the-species) in every view, [the effects](#the-effects) in `buddy watch` and on the desktop, [`buddy look --form` and `--effects`](#choose-a-form) with the submenu `Form` and the check mark `Effects`, and [sheets for the forms](#a-sheet-for-a-form) of a pet of your own. All else is planned, and each part below says so.
+**All of this page is implemented, but for [sheets of higher resolution](#sheets-of-higher-resolution) for the species,** the ninth and last of the [slices](roadmap.md#the-slices-of-forms). The others came after 0.6.0 and are in no release yet.
 
 [Decision 035](decisions/035-forms-by-level.md) has the reasons for the forms, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) those for evolving by hand, with who decided what. This page describes behavior and contracts and names no part of the code.
 

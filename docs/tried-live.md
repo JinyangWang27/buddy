@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.5.0 and in what 0.6.0 adds to it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.6.0 and in what came after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 

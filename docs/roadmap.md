@@ -71,7 +71,7 @@ Later still, each after its own design review:
 
 ### The slices of Forms
 
-The first three, 4a to 4c and 5 to 8 are implemented, and in no release yet. Of 5, [the contact sheet](evolution.md#how-they-are-checked) still has to be looked at. The ninth is planned.
+The first three, 4a to 4c and 5 to 8 are implemented, and in no release yet. The ninth is planned.
 
 **The order changed on 2026-12-31,** when the owner decided that [the user starts an evolution](decisions/038-an-evolution-is-started-by-the-user.md). Evolving by hand is the new slice 4, in three parts, and the mod, which was the last slice, is one of them. Then come the art of the species (5, before 4), playing an evolution again (6, new), choosing a form (7, before 5) and the sheets for your own pet (8, before 6). Slice 9 was added on the same day, after [the owner had agreed to it](decisions/035-forms-by-level.md#who-decided).
 
@@ -177,4 +177,4 @@ What was agreed before is that the stage waits if the first skill saves nothing.
 
 There are [things to try for honest XP](progression.md#to-be-tried) and [for skills](skills.md#to-be-tried). Mastery comes last and still needs [a design of its own](progression.md#planned--mastery).
 
-Playtest species artwork, later also that of the [infant and ascended forms](evolution.md#the-art-of-the-species), the wave, the XP curve and the stages of the sandcastle. Define supported versions of operating systems and hosts from integration tests. [CI](../CONTRIBUTING.md) runs them on Ubuntu and macOS, and part of them on Windows, which is [not supported yet](architecture.md#windows). Settle the [open questions about sync](sync.md#open-questions), first how long "needs you" takes between real devices.
+Playtest the [artwork of the species](evolution.md#the-art-of-the-species) in all three forms, the wave, the XP curve and the stages of the sandcastle. Define supported versions of operating systems and hosts from integration tests. [CI](../CONTRIBUTING.md) runs them on Ubuntu and macOS, and part of them on Windows, which is [not supported yet](architecture.md#windows). Settle the [open questions about sync](sync.md#open-questions), first how long "needs you" takes between real devices.
