@@ -13,7 +13,7 @@ import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
 import { createRise } from "./rise.js";
 import { signalsOf } from "./signals.js";
-import { SIDE, SPOT, star } from "./star.js";
+import { placed, star } from "./star.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri.core.invoke;
@@ -253,18 +253,18 @@ function showStar() {
   const form = view?.ready && source ? view.form : null;
   mark.hidden = !form;
   const ratio = window.devicePixelRatio || 1;
-  const text = JSON.stringify([form?.colors, form?.rim, ratio]);
+  const text = JSON.stringify([form?.colors, form?.rim, size, ratio]);
   if (!form || text === lastStar) {
     return;
   }
   lastStar = text;
-  mark.width = mark.height = SIDE;
+  const { side, width, left, top } = placed(size, ratio);
+  mark.width = mark.height = side;
   const context = /** @type {CanvasRenderingContext2D} */ (mark.getContext("2d"));
-  context.putImageData(new ImageData(star(form), SIDE, SIDE), 0, 0);
-  // Whole physical pixels, as for the pet.
-  mark.style.width = mark.style.height = `${(SIDE * Math.max(1, Math.round(ratio))) / ratio}px`;
-  mark.style.left = `${Math.round(SPOT.left * ratio) / ratio}px`;
-  mark.style.top = `${Math.round(SPOT.top * ratio) / ratio}px`;
+  context.putImageData(new ImageData(star(form, side), side, side), 0, 0);
+  mark.style.width = mark.style.height = `${width}px`;
+  mark.style.left = `${left}px`;
+  mark.style.top = `${top}px`;
 }
 
 /** Whole pixels of a species, and any part of one for another pet. */
@@ -392,14 +392,14 @@ function render() {
   root.classList.toggle("resizing", view.room !== null);
   // An evolution and a new level are told after a drag, when there is room for the text. The stream sends the level
   // last, so of two at once it is the newer one.
-  if (!view.dragging) {
-    const evolution = risen.evolve(view.evolved, Date.now());
-    if (evolution !== null) {
-      if (view.evolved?.burst) {
-        burst.begin(performance.now());
-      }
-      setTimeout(render, evolution + 50);
+  const evolution = risen.evolve(view.evolved, view.dragging, Date.now());
+  if (evolution !== null) {
+    if (view.evolved?.burst) {
+      burst.begin(performance.now());
     }
+    setTimeout(render, evolution + 50);
+  }
+  if (!view.dragging) {
     const level = view.level && risen.take(view.level, Date.now());
     if (level !== null) {
       rises += 1;

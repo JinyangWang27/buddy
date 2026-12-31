@@ -9,11 +9,13 @@
 const RISE_FOR = 10000;
 
 /** Knows the levels and the evolutions that a page has seen. What the first view has is where it starts, and is no
- * news. What begins to be told is so for the milliseconds that `take` and `evolve` return, and else they return null. */
+ * news. `take` and `evolve` return for how many milliseconds something is told that begins now, else null. */
 export function createRise() {
   let last = 0;
   /** The number of the last evolution. @type {number | null} */
   let seen = null;
+  /** The number of the one that a drag holds back. @type {number | null} */
+  let owed = null;
   let until = 0;
   let isEvolution = false;
   return {
@@ -28,12 +30,24 @@ export function createRise() {
       until = now + RISE_FOR;
       return RISE_FOR;
     },
-    /** Takes the last evolution of now, if there is one. */
-    evolve(/** @type {View["evolved"]} */ evolved, /** @type {number} */ now) {
+    /** Takes the last evolution of now, if there is one. One that comes during a drag is told at the drop. If its form
+     * does not show then, it never is. */
+    evolve(
+      /** @type {View["evolved"]} */ evolved,
+      /** @type {boolean} */ isDragged,
+      /** @type {number} */ now,
+    ) {
       const number = Math.max(evolved?.number ?? 0, seen ?? 0);
-      const isNew = seen !== null && number > seen;
+      if (seen !== null && number > seen) {
+        owed = number;
+      }
       seen = number;
-      if (!isNew) {
+      if (isDragged) {
+        return null;
+      }
+      const isTold = owed !== null && evolved?.number === owed;
+      owed = null;
+      if (!isTold) {
         return null;
       }
       isEvolution = true;

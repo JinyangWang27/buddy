@@ -146,30 +146,51 @@ test("an evolution is told while its form shows, and the newer of it and a level
   });
   const rise = createRise();
   // What the first view has is no news.
-  assert.equal(rise.evolve(evolved(1), 0), null);
+  assert.equal(rise.evolve(evolved(1), false, 0), null);
   rise.take({ level: 29, rose: false }, 0);
   assert.equal(rise.take({ level: 30, rose: true }, 1000), 10000);
   assert.equal(rise.text(view(1), 1000), "Level 30 · First Ascension ready");
   // It takes the place of the level, and the next one that of the last.
-  assert.equal(rise.evolve(evolved(2), 5000), 10000);
+  assert.equal(rise.evolve(evolved(2), false, 5000), 10000);
   assert.equal(rise.text(view(2), 5000), "Evolution 2");
-  assert.equal(rise.evolve(evolved(3), 9000), 10000);
-  assert.equal(rise.evolve(evolved(3), 9500), null);
+  assert.equal(rise.evolve(evolved(3), false, 9000), 10000);
+  assert.equal(rise.evolve(evolved(3), false, 9500), null);
   assert.equal(rise.text(view(3), 18999), "Evolution 3");
   // The form falls, and is back in time. That is no new evolution.
-  assert.equal(rise.evolve(null, 12000), null);
+  assert.equal(rise.evolve(null, false, 12000), null);
   assert.equal(rise.text(view(null), 12000), null);
-  assert.equal(rise.evolve(evolved(3), 13000), null);
+  assert.equal(rise.evolve(evolved(3), false, 13000), null);
   assert.equal(rise.text(view(3), 13000), "Evolution 3");
   assert.equal(rise.text(view(3), 19000), null);
   // A level that comes later is the newer one.
-  rise.evolve(evolved(4), 20000);
+  rise.evolve(evolved(4), false, 20000);
   rise.take({ level: 31, rose: true }, 21000);
   assert.equal(rise.text({ ...view(4), news: null }, 21000), "Level 30");
   // The first evolution of a page that has seen none.
   const other = createRise();
-  assert.equal(other.evolve(null, 0), null);
-  assert.equal(other.evolve(evolved(1), 10), 10000);
+  assert.equal(other.evolve(null, false, 0), null);
+  assert.equal(other.evolve(evolved(1), false, 10), 10000);
+});
+
+test("an evolution that a drag holds back is told at the drop, and only if its form shows then", () => {
+  const evolved = (/** @type {number} */ number) => ({ number, milestone: `Evolution ${number}`, burst: true });
+  const rise = createRise();
+  rise.evolve(null, false, 0);
+  assert.equal(rise.evolve(evolved(1), true, 10), null);
+  assert.equal(rise.evolve(evolved(1), false, 20), 10000);
+  assert.equal(rise.evolve(evolved(1), false, 30), null);
+  // Two during one drag are one moment. The form may come and go meanwhile.
+  assert.equal(rise.evolve(evolved(2), true, 40), null);
+  assert.equal(rise.evolve(evolved(3), true, 50), null);
+  assert.equal(rise.evolve(null, true, 60), null);
+  assert.equal(rise.evolve(evolved(3), true, 70), null);
+  assert.equal(rise.evolve(evolved(3), false, 80), 10000);
+  assert.equal(rise.evolve(evolved(3), false, 90), null);
+  // It is gone at the drop, and back much later.
+  assert.equal(rise.evolve(evolved(4), true, 100), null);
+  assert.equal(rise.evolve(null, true, 110), null);
+  assert.equal(rise.evolve(null, false, 120), null);
+  assert.equal(rise.evolve(evolved(4), false, 3600000), null);
 });
 
 test("it stretches with a beat, but not in its nap, under the cursor or while it jumps", () => {

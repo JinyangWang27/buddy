@@ -297,6 +297,16 @@ test("an evolution is named for ten seconds, with and without its burst", async 
   page.send(next);
   assert.ok(page.pass(1000) > 20);
   assert.equal(told(), "Second Ascension");
+  page.pass(10000);
+  // Its form is gone when the pet is dropped. Once it is back, nothing is made up for.
+  const late = { form: STILL, evolved: evolved(3) };
+  page.send({ ...late, dragging: true });
+  page.send({ form: STILL, dragging: true });
+  page.send({ form: STILL });
+  page.pass(1000);
+  page.send(late);
+  assert.equal(page.pass(3000), 0);
+  assert.equal(told(), null);
 });
 
 test("the star is drawn once for its colors, and neither the window nor the mouse knows of it", async (t) => {
@@ -330,6 +340,10 @@ test("the star is drawn once for its colors, and neither the window nor the mous
   ];
   page.send({ form: { ...STILL, colors }, ready: true });
   assert.equal(page.effects(), 2);
+  // A smaller pet has a smaller one.
+  page.send({ form: { ...STILL, colors }, ready: true, size: 64 });
+  assert.equal(page.effects(), 3);
+  assert.ok(parseFloat(page.star.style.width) < parseFloat(placed.width));
 });
 
 test("a click on the pet opens a bottle, also while an evolution is ready", async (t) => {
