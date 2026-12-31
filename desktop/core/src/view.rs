@@ -398,9 +398,11 @@ mod tests {
                 here: true,
                 at: 1_000,
                 lines: vec!["web — waiting".into()],
+                notes: vec!["not yet".into()],
             }],
             incomplete: true,
             napping: false,
+            notes: vec![],
         });
         let form = concat!(
             r#"{"v":1,"type":"form","key":"ascended","title":"Ascended","glow":2,"aura":1,"particles":0,"#,

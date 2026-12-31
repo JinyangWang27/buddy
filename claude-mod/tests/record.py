@@ -28,6 +28,8 @@ def recording() -> str:
     for name, output in {
         "CALM": lines("mod/calm.jsonl"),
         "WAITING": lines("mod/waiting.jsonl"),
+        # Notes of the session itself, which has finished, and of one that waits.
+        "NOTES": lines("mod/notes.jsonl"),
         # A Buddy with a name and a species of its own.
         "HATCHED": lines("mod/hatched.jsonl"),
         # A pet of the user's own: two pictures, each shown twice.

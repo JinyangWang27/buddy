@@ -88,6 +88,9 @@ pub struct Bottle {
     pub at: u64,
     /// From complete to shortest, each at most `text::LONGEST_LINE` characters.
     pub lines: Vec<String>,
+    /// The notes that show with it, the oldest first. The pet does not show them yet, so the page gets none.
+    #[serde(skip)]
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -100,6 +103,9 @@ pub struct State {
     pub incomplete: bool,
     /// `false` also with a CLI that does not tell it yet.
     pub napping: bool,
+    /// The notes of the session that shows the stream. The pet belongs to none, so it gets none.
+    #[serde(skip)]
+    pub notes: Vec<String>,
 }
 
 impl State {
@@ -307,6 +313,16 @@ impl Fields<'_> {
             Some(value) => value.as_bool().ok_or(Fault::Malformed(kind)),
         }
     }
+
+    /// Lines of text. `None` if it is left out.
+    fn texts(&self, name: &str, kind: &'static str) -> Result<Option<Vec<String>>, Fault> {
+        let Some(value) = self.0.get(name) else {
+            return Ok(None);
+        };
+        let read = |line: &Value| Some(text::clean(line.as_str()?, text::LONGEST_LINE));
+        let texts: Option<_> = (value.as_array()).and_then(|list| list.iter().map(read).collect());
+        texts.map(Some).ok_or(Fault::Malformed(kind))
+    }
 }
 
 fn image(fields: &Fields, kind: &'static str) -> Result<Image, Fault> {
@@ -349,25 +365,13 @@ fn state(fields: &Fields) -> Result<State, Fault> {
         .iter()
         .map(|bottle| {
             let bottle = Fields(bottle.as_object().ok_or_else(bad)?);
-            let lines = bottle
-                .0
-                .get("lines")
-                .and_then(Value::as_array)
-                .ok_or_else(bad)?;
-            let lines = lines
-                .iter()
-                .map(|line| {
-                    line.as_str()
-                        .map(|line| text::clean(line, text::LONGEST_LINE))
-                })
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(bad)?;
             Ok(Bottle {
                 urgent: bottle.flag("urgent", "state")?,
                 id: bottle.0.get("id").and_then(Value::as_str).map(Into::into),
                 here: bottle.optional_flag("here", "state")?,
                 at: bottle.number("at", "state")?,
-                lines,
+                lines: bottle.texts("lines", "state")?.ok_or_else(bad)?,
+                notes: bottle.texts("notes", "state")?.unwrap_or_default(),
             })
         })
         .collect::<Result<Vec<_>, Fault>>()?;
@@ -383,6 +387,7 @@ fn state(fields: &Fields) -> Result<State, Fault> {
         bottles,
         incomplete: fields.optional_flag("incomplete", "state")?,
         napping: fields.optional_flag("napping", "state")?,
+        notes: fields.texts("notes", "state")?.unwrap_or_default(),
     })
 }
 
@@ -503,6 +508,18 @@ pub(super) mod tests {
         };
         assert_eq!(state.bottles[0].id.as_deref(), Some("e1"));
         assert!(state.bottles[0].here);
+        // Notes are left out if there are none, and by an older CLI. The page does not get them yet.
+        assert!(state.notes.is_empty() && state.bottles[0].notes.is_empty());
+        let page = serde_json::to_string(&state).unwrap();
+        let noted = own
+            .replace("\"at\"", "\"notes\":[\"a\\u001b\"],\"at\"")
+            .replace("\"waiting\"", "\"notes\":[\"b\",\"c\"],\"waiting\"");
+        let Message::State(state) = parse(noted.as_bytes()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(state.bottles[0].notes, ["a"]);
+        assert_eq!(state.notes, ["b", "c"]);
+        assert_eq!(serde_json::to_string(&state).unwrap(), page);
         let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
         assert!(matches!(
             parse(level.as_bytes()),
@@ -657,6 +674,11 @@ pub(super) mod tests {
             (still(193, 1), "still"),
             (STATE.replace(r#""waiting":1"#, r#""waiting":"1""#), "state"),
             (STATE.replace(r#""lines":["#, r#""lines":[1,"#), "state"),
+            (STATE.replace(r#""at""#, r#""notes":"a","at""#), "state"),
+            (
+                STATE.replace(r#""waiting":1"#, r#""waiting":1,"notes":[1]"#),
+                "state",
+            ),
             (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
             (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),

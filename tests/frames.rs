@@ -138,13 +138,25 @@ fn now() -> u64 {
 
 /// Adds an event to the log of a device.
 fn record(home: &Path, device: &str, session: &str, kind: &str, at: u64) {
+    let id = format!("{device}-{session}-{kind}");
+    record_as(
+        home,
+        device,
+        session,
+        &json!({"id": id, "kind": kind, "at": at}),
+    );
+}
+
+/// The same with an ID of its own and what else the kind needs.
+fn record_as(home: &Path, device: &str, session: &str, what: &Value) {
     let events = home.join("events");
     fs::create_dir_all(&events).unwrap();
-    let event = json!({
-        "v": 1, "id": format!("{device}-{session}-{kind}"), "device": device,
-        "device_label": format!("{device}-label"), "at": at, "host": "claude",
-        "session": session, "project": "web", "kind": kind,
+    let mut event = json!({
+        "v": 1, "device": device, "device_label": format!("{device}-label"), "host": "claude",
+        "session": session, "project": "web",
     });
+    let what = what.as_object().unwrap().clone();
+    event.as_object_mut().unwrap().extend(what);
     let mut log = OpenOptions::new()
         .create(true)
         .append(true)
@@ -1586,6 +1598,166 @@ fn a_session_does_not_see_its_own_finished_bottle() {
 
     let refused = frames(home, &["--from=s1"]).output().unwrap();
     assert_eq!(refused.status.code(), Some(2));
+}
+
+/// Keeps these notes, each with its session and time.
+fn keep_notes(home: &Path, notes: &[(&str, u64, &str)]) {
+    let note = |(session, at, text): &(&str, u64, &str)| json!({"host": "claude", "session": session, "at": at, "text": text});
+    let notes: Vec<_> = notes.iter().map(note).collect();
+    // As a whole, so that a stream never sees half of it.
+    let draft = home.join("draft");
+    fs::write(&draft, json!(notes).to_string()).unwrap();
+    fs::rename(draft, home.join("session-notes.json")).unwrap();
+}
+
+/// The files of a data directory and what they hold.
+fn files(home: &Path) -> Vec<(String, Vec<u8>)> {
+    let entries = [home.to_path_buf(), home.join("events")].map(|dir| fs::read_dir(dir).unwrap());
+    let paths = entries.into_iter().flatten().map(|e| e.unwrap().path());
+    let mut files: Vec<_> = paths
+        .filter(|path| path.is_file())
+        .map(|path| (path.display().to_string(), fs::read(&path).unwrap()))
+        .collect();
+    files.sort();
+    files
+}
+
+const NOTED: &str = "00000000-0000-4000-8000-0000000000aa";
+const DESK: &str = "00000000-0000-4000-8000-0000000000dd";
+
+#[test]
+fn a_running_stream_brings_the_notes_of_a_bottle_until_they_are_done() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let at = now();
+    record(home, DESK, NOTED, "finished", at);
+    record(home, DESK, "plain", "finished", at - 1);
+    // A copy of the session on another device, whose notes are not known here.
+    record(home, "other", NOTED, "finished", at - 2);
+    let stream = Stream::start(home, &[]);
+    let notes = |state: &Value| {
+        assert!(state.get("notes").is_none(), "{state}");
+        let bottles = state["bottles"].as_array().unwrap().iter();
+        bottles.map(|b| b.get("notes").cloned()).collect::<Vec<_>>()
+    };
+    assert_eq!(notes(&stream.state()), [None, None, None]);
+
+    // The logs stay as they are, and the stream tells of the notes all the same.
+    let taken = [
+        (NOTED, at - 9, "check the\u{1b} lock"),
+        (NOTED, at - 8, "ask"),
+        (NOTED, at + 1, "too late for this one"),
+    ];
+    keep_notes(home, &taken);
+    let before = files(home);
+    let shown = Some(json!(["check the? lock", "ask"]));
+    assert_eq!(notes(&stream.state()), [shown, None, None]);
+    assert_eq!(files(home), before);
+
+    let mut done = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    done.args(["note", "--done", "--session", NOTED])
+        .env("BUDDY_HOME", home)
+        .env("HOME", home)
+        .stdin(Stdio::null());
+    assert!(done.output().unwrap().status.success());
+    assert_eq!(notes(&stream.state()), [None, None, None]);
+}
+
+/// Something else than Buddy may have written the file, and the desktop pet refuses a line that is too long.
+#[test]
+fn of_too_many_notes_only_the_last_two_hundred_count() {
+    /// `LONGEST_LINE` of the desktop pet.
+    const LONGEST_LINE: usize = 512 * 1024;
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let at = now();
+    let sessions: Vec<_> = (0..200).map(|n| format!("s{n}")).collect();
+    for session in &sessions {
+        record(home, DESK, session, "finished", at);
+    }
+    let long = "🦀".repeat(120);
+    let five = |session| std::iter::repeat_n((session, at - 1, long.as_str()), 5);
+    let notes: Vec<_> = sessions.iter().flat_map(|s| five(s.as_str())).collect();
+    keep_notes(home, &notes);
+    let state = Stream::start(home, &[]).state();
+    let bottles = state["bottles"].as_array().unwrap();
+    assert_eq!(bottles.len(), 200);
+    // Those of the last forty sessions.
+    let counts = bottles.iter().filter_map(|b| b["notes"].as_array());
+    assert_eq!(counts.map(Vec::len).collect::<Vec<_>>(), [5; 40]);
+    let length = state.to_string().len();
+    assert!(length < LONGEST_LINE / 2, "{length}");
+}
+
+/// Its bottle is left out, so the state itself has them.
+#[test]
+fn a_session_sees_its_own_notes_after_its_turn_and_until_it_goes_on() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let from = format!("--from={NOTED}");
+    let at = now() - 60_000;
+    let own = |id: &str, kind: &str, at: u64| {
+        record_as(
+            home,
+            DESK,
+            NOTED,
+            &json!({"id": id, "kind": kind, "at": at}),
+        );
+    };
+    let notes = |state: &Value| (state.get("notes").cloned(), state["bottles"].clone());
+    let none = (None, json!([]));
+    let shown = (Some(json!(["ask"])), json!([]));
+
+    keep_notes(home, &[(NOTED, at, "ask"), ("s", at, "of another session")]);
+    own("1", "working", at);
+    let inside = Stream::start(home, &["--species=ember", &from]);
+    assert_eq!(notes(&inside.state()), none, "it works");
+    own("2", "finished", at + 1);
+    assert_eq!(notes(&inside.state()), shown, "its turn has ended");
+
+    // Opened on another device. Nothing of the state changes, so only a stream that starts now says it again.
+    let opened = |id: &str, bottle: &str| {
+        let what = json!({"id": id, "kind": "opened", "bottle": bottle, "at": now()});
+        record_as(home, "other", NOTED, &what);
+    };
+    opened("3", "2");
+    let start = || notes(&Stream::start(home, &["--species=ember", &from]).state());
+    assert_eq!(start(), shown, "its bottle was opened");
+    // A stream for nobody in particular has no such field.
+    let outside = Stream::start(home, &["--species=ember"]).state();
+    assert_eq!(notes(&outside), none);
+
+    own("4", "working", at + 2);
+    assert_eq!(notes(&inside.state()), none, "it goes on");
+    own("5", "finished", at + 3);
+    assert_eq!(start(), none, "the note has ended");
+
+    // One that nobody opened stays, and goes with a request as with any bottle.
+    keep_notes(home, &[(NOTED, at + 4, "again")]);
+    own("6", "working", at + 5);
+    own("7", "needs_you", at + 6);
+    let state = inside.wait_for("a request", |m| m["waiting"] == 1);
+    assert_eq!(state.get("notes"), None);
+    assert_eq!(state["bottles"][0]["notes"], json!(["again"]));
+}
+
+#[test]
+fn a_session_sees_its_own_notes_also_after_its_bottle_has_expired() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let at = now() - 13 * 60 * 60_000;
+    keep_notes(home, &[(NOTED, at - 1, "ask")]);
+    record(home, DESK, NOTED, "finished", at);
+    let from = format!("--from={NOTED}");
+    let state = Stream::start(home, &[&from]).state();
+    assert_eq!(
+        (&state["notes"], &state["bottles"]),
+        (&json!(["ask"]), &json!([]))
+    );
 }
 
 #[test]

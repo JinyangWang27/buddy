@@ -7,6 +7,8 @@ export type Bottle = {
   at: number
   /** The text from complete to shortest. */
   lines: string[]
+  /** The notes of its session, the oldest first. Left out if there is none, and by versions from before them. */
+  notes?: string[]
 }
 
 /** What the sessions are doing, as `buddy frames` sends it. Bottles come most urgent first. */
@@ -16,6 +18,8 @@ export type News = {
   bottles: Bottle[]
   /** Part of the event logs cannot be read, so the rest may be too little. */
   isIncomplete: boolean
+  /** The notes of the session itself, once its turn has ended and until it goes on. `bottles` leaves out its own. */
+  notes: string[]
 }
 
 /** How far the Buddy has come, as `buddy frames` sends it. */
@@ -89,13 +93,14 @@ export class Lines {
         if (message.name !== null && typeof message.name !== 'string') throw new Error('Buddy without a name')
         return { type: 'buddy', name: message.name === null ? null : plainName(message.name) }
       case 'state': {
-        const { waiting, working, bottles } = message
+        const { waiting, working, bottles, notes = [] } = message
         // Only sent if it is so, and not by versions from before it.
         const isIncomplete = message.incomplete === true
-        if (!isCount(waiting) || !isCount(working) || !Array.isArray(bottles) || !bottles.every(isBottle)) {
+        const areBottles = Array.isArray(bottles) && bottles.every(isBottle)
+        if (!isCount(waiting) || !isCount(working) || !areBottles || !isText(notes)) {
           throw new Error('state of the wrong shape')
         }
-        return { type: 'state', news: { waiting, working, bottles, isIncomplete } }
+        return { type: 'state', news: { waiting, working, bottles, isIncomplete, notes } }
       }
       case 'level': {
         const { level, xp, level_xp: start, next_level_xp: next, rose, milestone = null } = message
@@ -133,9 +138,11 @@ function picture(message: Record<string, unknown>, isPainted: boolean): Picture 
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
+const isText = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(line => typeof line === 'string')
+
 function isBottle(value: unknown): value is Bottle {
   if (typeof value !== 'object' || value === null) return false
-  const { urgent, at, lines } = value as Record<string, unknown>
-  const isText = Array.isArray(lines) && lines.every(line => typeof line === 'string')
-  return typeof urgent === 'boolean' && typeof at === 'number' && isText
+  const { urgent, at, lines, notes = [] } = value as Record<string, unknown>
+  return typeof urgent === 'boolean' && typeof at === 'number' && isText(lines) && isText(notes)
 }
