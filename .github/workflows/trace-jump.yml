@@ -52,8 +52,8 @@ jobs:
       max-parallel: 8
       matrix:
         program: [new]
-        load: [0, 4]
-        n: [1]
+        load: [0, 2]
+        n: [1, 2]
     steps:
       - name: Check out
         shell: bash
@@ -70,11 +70,13 @@ jobs:
           BUDDY_BIN: ${{ github.workspace }}\build\${{ matrix.program }}\buddy.exe
           BUDDY_PET: ${{ github.workspace }}\build\${{ matrix.program }}\buddy-desktop.exe
           LOAD: ${{ matrix.load }}
+          BUDDY_ONLY_FIND: 1
         run: |
           for i in $(seq "$LOAD"); do node -e 'const e=Date.now()+6e5;while(Date.now()<e);' & done
           export BUDDY_TRACE="$(cygpath -w "$RUNNER_TEMP")\\trace-0"
           ./build/windows-test.exe a_jump --nocapture 2>&1 | grep 'panicked\|test result\|^[0-9.]*m*s ' | cut -c1-60 || true
           export BUDDY_TRACE="$(cygpath -w "$RUNNER_TEMP")\\trace-1"
           ./build/windows-test.exe stress --nocapture 2>&1 | grep 'COUNT\|panicked\|test result' || true
-          for t in 0 1; do echo "== trace $t"; cat "$RUNNER_TEMP/trace-$t"; done
+          grep -a -B3 -A3 'SLOW\|again' "$RUNNER_TEMP/trace-1" | head -300 || true
+          grep -a 'was' "$RUNNER_TEMP/trace-1" | head -2 || true
           kill $(jobs -p) 2> /dev/null || true

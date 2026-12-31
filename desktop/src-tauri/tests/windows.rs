@@ -1103,6 +1103,51 @@ fn stress() {
         let name = ["quiet", "busy", "far"].into_iter().find(|name| answer.contains(&format!("· {name}"))).unwrap();
         ids.insert(name, last.clone().unwrap());
     }
+    // The hidden command alone, which needs no window in front, one at a time and two at once.
+    let panes = fs::read_to_string(sessions.home().join("panes.json")).unwrap();
+    let field = |text: &str, name: &str| -> String {
+        let rest = text.split_once(&format!("\"{name}\":")).unwrap().1;
+        rest.trim_start().chars().take_while(char::is_ascii_digit).collect()
+    };
+    let pane = |name: &str| {
+        let at = panes.find(&format!("\"session\":\"{name}\"")).or(panes.find(&format!("\"{name}\""))).unwrap();
+        let from = panes[..at].rfind('{').unwrap();
+        let one = &panes[from..];
+        (field(one, "process"), field(one, "born"))
+    };
+    let (quiet, busy, far) = (pane("quiet"), pane("busy"), pane("far"));
+    let find = |(process, born): &(String, String)| {
+        let start = Instant::now();
+        let answer = sessions.run(&["find-console", process, born, "--tab"]);
+        (start.elapsed(), answer.contains("true"))
+    };
+    for variant in ["", "turn", "short", "", "turn", "short"] {
+        unsafe { env::set_var("BUDDY_VARIANT", variant) };
+        trace(&format!("variant {variant:?}"));
+        for (what, one, two) in [("alone", &far, None), ("same", &far, Some(&far)), ("tabs", &quiet, Some(&busy)), ("quiet", &quiet, Some(&quiet))] {
+            let end = Instant::now() + Duration::from_secs(20);
+            let (mut all, mut slow, mut failed, mut longest) = (0, 0, 0, Duration::ZERO);
+            while Instant::now() < end {
+                let answers = thread::scope(|scope| {
+                    let first = scope.spawn(|| find(one));
+                    let second = two.map(|two| scope.spawn(|| find(two)));
+                    let mut answers = vec![first.join().unwrap()];
+                    answers.extend(second.map(|second| second.join().unwrap()));
+                    answers
+                });
+                for (took, found) in answers {
+                    all += 1;
+                    slow += usize::from(took > Duration::from_millis(2500));
+                    failed += usize::from(!found);
+                    longest = longest.max(took);
+                }
+            }
+            eprintln!("COUNT find {variant:?} {what}: {slow} slow and {failed} failed of {all}, longest {longest:.1?}");
+        }
+    }
+    if env::var_os("BUDDY_ONLY_FIND").is_some() {
+        return;
+    }
     let end = Instant::now() + Duration::from_secs(60);
     let mut counts = std::collections::BTreeMap::<String, (u32, u32, Duration)>::new();
     let mut note = |what: &str, took: Duration, answer: &str| {

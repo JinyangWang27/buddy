@@ -450,17 +450,45 @@ struct Tabs {
 
 impl Tabs {
     fn of(window: HWND) -> Option<Self> {
+        let variant = env::var("BUDDY_VARIANT").unwrap_or_default();
+        let from = Instant::now();
+        let _turn = (variant == "turn").then(|| Turn::at(window.0 as isize, CHANGING));
+        let waited = from.elapsed();
         // SAFETY: this process uses these objects on this thread only, and makes no window.
-        unsafe {
+        let (automation, element) = unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
-            let automation: IUIAutomation =
-                CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+            if variant == "short" {
+                let automation: windows::Win32::UI::Accessibility::IUIAutomation2 = CoCreateInstance(
+                    &windows::Win32::UI::Accessibility::CUIAutomation8, None, CLSCTX_INPROC_SERVER).ok()?;
+                trace(&format!("was {:?} {:?}", automation.ConnectionTimeout(), automation.TransactionTimeout()));
+                automation.SetConnectionTimeout(300).ok()?;
+                let mut tries = 0;
+                let element = loop {
+                    tries += 1;
+                    match automation.ElementFromHandle(window) {
+                        Err(why) if tries < 9 => trace(&format!("again {why:?}")),
+                        other => break other,
+                    }
+                };
+                (windows::core::Interface::cast::<IUIAutomation>(&automation).ok()?, element)
+            } else {
+                let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+                let element = automation.ElementFromHandle(window);
+                (automation, element)
+            }
+        };
+        let took = from.elapsed() - waited;
+        if took > Duration::from_millis(400) {
+            trace(&format!("SLOW element {took:?} {:?}", element.as_ref().err()));
+        }
+        // SAFETY: as above.
+        unsafe {
             let names = automation.CreateCacheRequest().ok()?;
             names.AddProperty(UIA_NamePropertyId).ok()?;
             let kind = VARIANT::from(UIA_TabItemControlTypeId.0);
             Some(Self {
                 window,
-                element: automation.ElementFromHandle(window).ok()?,
+                element: element.ok()?,
                 is_tab: automation
                     .CreatePropertyCondition(UIA_ControlTypePropertyId, &kind)
                     .ok()?,
