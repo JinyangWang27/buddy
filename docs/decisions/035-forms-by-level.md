@@ -1,10 +1,12 @@
 # 035 — A Buddy takes another form with its level
 
-**Status** Accepted. The names of the forms and the milestones and the effects in `buddy watch` and on the desktop, there with the burst, are implemented, the rest is planned. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
+**Status** Accepted. The names of the forms and the milestones and the effects in `buddy watch` and on the desktop, there with the burst, are implemented, the rest is planned. Revised by [decision 038](038-an-evolution-is-started-by-the-user.md), which is not implemented. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
 
 After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as it did on its first day. From now on, the level gives it a form. A species is drawn in three art forms, every pet gets effects that grow with the form, and the user may show any form that was reached.
 
 [Evolution](../evolution.md) is the specification.
+
+> **Revised on 2026-12-31 by [decision 038](038-an-evolution-is-started-by-the-user.md).** The user starts an evolution, once for each Buddy, and an event in the logs records it. That replaces "Nothing is stored and there is no new event", and that the form follows from the level alone. With it go the burst that plays by itself, the one at Growth, and that only a species below level 10 becomes an infant. This page stays as it was decided, and what is built so far follows it.
 
 ## Who decided
 

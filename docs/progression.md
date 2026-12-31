@@ -1,6 +1,6 @@
 # Progression
 
-A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). The level also has the name of a [form](#a-form). It decides which effects are around the Buddy in `buddy watch`. That it changes the Buddy itself is planned, and so is [mastery](#planned--mastery).
+A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). The level also has the name of a [form](#a-form). Today, that decides which effects are around the Buddy in `buddy watch` and on the desktop. That [the user starts each evolution](evolution.md#ready-and-evolved) is planned, and so are new looks of the species and [mastery](#planned--mastery).
 
 XP is not stored anywhere. It is worked out from the [event logs](domain-model.md#events) each time. [Decision 010](decisions/010-xp-from-the-event-logs.md) gives the reasons.
 
@@ -104,12 +104,15 @@ All of it is only a look. Access to skills and system permissions remains indepe
 
 Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone. That came after 0.6.0 and is in no release yet.
 
-**Of what a form looks like, only the effects are there:** the glow, the aura and the particles, in `buddy watch` and on the desktop, and on the desktop a burst at each milestone. The looks of the species are planned. [Evolution](evolution.md) is the specification:
+**Of what a form looks like, only the effects are there:** the glow, the aura and the particles, in `buddy watch` and on the desktop, and on the desktop a burst at each milestone. The looks of the species are planned. [Evolution](evolution.md) is the specification.
 
-| Level | Milestone | Implemented, on the desktop with a burst at each | Planned |
+**It is planned that a level no longer changes the form by itself.** It will only make an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve` or in the menu of the desktop pet. Then the burst plays, and no longer at the level. Growth brings no form and has no burst then. The first table above stays: the sizes unlock by level alone.
+
+
+| Level | Milestone | Implemented, on the desktop with a burst at each | Planned, once the user has evolved the Buddy |
 | --- | --- | --- | --- |
 | 5 | Growth | Its name. The [medium size](#what-a-level-unlocks) is there already. | — |
-| 10 | Evolution | A glow around every pet | An infant look of a species below this level. The look of today is the evolved one. |
+| 10 | Evolution | A glow around every pet | The look of today is the evolved one. Until this evolution, a species is an infant. |
 | 20 | Awakening | An aura | — |
 | 30 | First Ascension | A stronger glow and aura | The ascended look of a species |
 | 50 | Second Ascension | Particles | — |
@@ -131,7 +134,7 @@ A pet of your own gets the effects too. The XP, the levels and the rule set stay
 
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 
-**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. If that crosses a [milestone](#a-form), it names it, as in `Level 30 · First Ascension`, or says `Level 30!` where the name does not fit. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one: `Level 5 · Growth · medium size unlocked`.
+**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. If that crosses a [milestone](#a-form), it names it, as in `Level 30 · First Ascension`, or says `Level 30!` where the name does not fit. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one: `Level 5 · Growth · medium size unlocked`. It is planned that it also says what is [ready](evolution.md#how-a-user-learns-of-it), as in `Level 30 · First Ascension ready`, and that a still mark stays beside the level until the user evolves the Buddy.
 
 - The first level a view sees is where it starts. Opening a view never celebrates.
 - Several levels at once, as after a sync, are one moment with the newest level, and the newest milestone among them.
@@ -152,7 +155,7 @@ Level 6 · Hatchling
 Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day, 9 bottles opened
 ```
 
-The first line has the title of the [form](evolution.md#the-forms), and the third one the next milestone. From level 100 on, there is none, and its line is missing. The last line names only what there is, and it is missing if everything counted.
+The first line has the title of the [form](evolution.md#the-forms), and the third one the next milestone. From level 100 on, there is none, and its line is missing. A line about evolutions that are ready [is planned](evolution.md#where-forms-show-in-commands). The last line names only what there is, and it is missing if everything counted.
 
 `buddy level --json` writes one JSON object to stdout:
 
@@ -163,7 +166,7 @@ The first line has the title of the [form](evolution.md#the-forms), and the thir
 | `xp` | Total XP |
 | `level_xp` | The total at which this level started |
 | `next_level_xp` | The total at which the next level starts |
-| `form` | The key of the [form](evolution.md#the-forms) of this level |
+| `form` | The key of the [form](evolution.md#the-forms) of this level. [Planned](evolution.md#where-forms-show-in-commands): of the one that the Buddy has evolved to, with a list `ready` beside it. |
 | `next_milestone` | The next milestone: its `name`, its `level` and `xp`, the total at which that starts. `null` from level 100 on. |
 | `finished` | Turns finished that counted |
 | `answered` | Requests answered that counted |

@@ -26,7 +26,7 @@
 | `at` | Milliseconds since the Unix epoch by the writer's clock |
 | `host`, `session` | The agent by its name for `buddy connect`, such as `claude`, and the host's session ID |
 | `project` | Last part of the session's working directory |
-| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed` or `transformed`. Readers skip kinds they do not know. |
+| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed` or `transformed`. Readers skip kinds they do not know. [`evolved`](#the-event-of-an-evolution) is planned. |
 | `bottle` | Only for `opened`, the ID of the event whose bottle was opened |
 | `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed` and `transformed`, the ID of the Buddy that changes. `transformed` has no `name`. The name has 1 to 32 characters without control characters. |
 | `species` | Only for `hatched` and `transformed`: `glint`, `sprout`, `ripple`, `ember`, `pebble` or `dragon`. A newer version may write another one, of 1 to 32 lowercase letters. A reader ignores a hatch, a rename or a change of species that breaks these rules. |
@@ -65,7 +65,7 @@ It has one of six species. Five stand for the five elements: glint for metal, sp
 | `level`, `xp` | Those of [`buddy level`](progression.md#the-command) |
 | `look` | Only if [`buddy look`](agent-integration.md#one-look-for-every-view) chose one that can be read. `kind` is `pet` with the `id` of the folder, `species` with a `species`, or `hatched`. |
 | `looks` | What `buddy look` can choose from, for a menu: `species` with their names and `pets` with the IDs of the folders in `pets/`, whether or not each can be drawn. `drawn` is what views draw if they are asked for nothing else, also if nothing was chosen, as `kind` `pet` with an `id` or `species` with a `species`. |
-| `forms` | The [forms](evolution.md#the-forms) of a Buddy, for a menu: `all` in the order of the levels, each with `key`, `title`, `level` and `reached`, `drawn`, the key of the one that the level gives, and `effects`, which is `false` after [`buddy look --effects off`](evolution.md#choose-a-form), else `true`. `why_not` says in one line why `form.json` does not count, and is `null` if it does or is not there. |
+| `forms` | The [forms](evolution.md#the-forms) of a Buddy, for a menu: `all` in the order of the levels, each with `key`, `title`, `level` and `reached`, `drawn`, the key of the one that the level gives, and `effects`, which is `false` after [`buddy look --effects off`](evolution.md#choose-a-form), else `true`. `drawn` [will be](evolution.md#ready-and-evolved) the form that the Buddy has evolved to. `why_not` says in one line why `form.json` does not count, and is `null` if it does or is not there. |
 | `usage` | Only if something is known about the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code): the line that `buddy usage` prints |
 | `own_pet` | Only if there is something to say about [your own pet](agent-integration.md#your-own-pet): it is drawn, or it cannot be, or `pets/` holds several and none is chosen. So it is absent if `pets/` holds none, and if `buddy look` chose a species. `drawn` is the ID of the one that views draw if they are asked for nothing else, or `null` for a species. `why_not` then says why, else it is `null`. |
 | `lost_events` | Only if this device's log [lacks events](sync.md#a-log-that-lost-something) that the sync repository holds or [differs from the copy there](sync.md#a-copy-that-is-not-what-this-device-sent) in any other way, or may do so, as far as the last sync recorded, and then `true`. So it does not always mean a loss: it is also there if only repeated lines differ, or if only the next sync can tell. It is absent once the log holds again what the repository was last seen to hold, also before the next sync. Read `held_back.kind` to tell these apart. The exit code does not change. |
@@ -196,6 +196,23 @@ A past day with 1 to 99 finished turns leaves a scallop, and one with 100 or mor
 | Mastery | Buddy ID, source and skill ID | A successful execution contributes at most once. |
 | Execution | Unique execution ID | Only internal accounting retries reuse the ID. A new invocation gets a new ID. |
 | Workspace | Device-local reference | Resolve the workspace per request, never from the last active session. |
+| Form | Buddy ID and the key of the form | The highest one with an [`evolved`](#the-event-of-an-evolution) event of this Buddy whose level is reached, else `hatchling`. Only the user starts an evolution. Never stored apart from the logs, and never a permission. Today, it follows from the level alone. |
+
+### The event of an evolution
+
+**Planned.** `buddy evolve` will write an event of the kind `evolved`. [Evolution](evolution.md#once-for-each-buddy) says what follows from it, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) why.
+
+| Field | For `evolved` |
+| --- | --- |
+| `v`, `id`, `device`, `device_label`, `at` | As in [every event](#events). The time decides nothing about the form. |
+| `host`, `session`, `project` | Empty, as for a rename, because it belongs to no session |
+| `buddy` | The ID of the Buddy that evolves |
+| `form` | A new field: the key of the [form](evolution.md#the-forms), such as `ascended-2`. It has 1 to 32 lowercase letters, digits and hyphens. |
+
+- **It has no `name`, `species` or `bottle`,** leaves no bottle and earns no [XP](progression.md#what-earns-xp).
+- **It counts if** its `buddy` is the one of the Buddy that counts, its `form` is one that this version knows, and the level of that form is reached. Otherwise it counts for nothing, and is no [gap](#what-cannot-be-read). It counts from the moment on when all three hold, for example after an update.
+- **There twice, it counts once,** also under two event IDs and in two logs.
+- **The schema version stays 1.** Older versions skip the kind, and their sync takes the line in and sends it on unchanged, as with [the kinds before it](decisions/011-identity-from-the-event-logs.md#versions-that-do-not-know-it). That is to be tried with a build of the version before.
 
 ## Boundaries
 
