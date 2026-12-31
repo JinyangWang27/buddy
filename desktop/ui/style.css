@@ -114,6 +114,12 @@ body {
   position: absolute;
 }
 
+/* `star.js` says where. */
+#star {
+  position: absolute;
+  image-rendering: pixelated;
+}
+
 #pet.stale canvas {
   filter: grayscale(1);
   opacity: 0.55;

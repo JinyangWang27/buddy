@@ -17,7 +17,7 @@ const FORM = { glow: 1, aura: 0, particles: 0, rim: COLOR, halo: COLOR, colors: 
 const STILL = { ...FORM, glow: 0 };
 const MOVES = { ...FORM, aura: 1 };
 const STATE = { waiting: 0, finished: 0, working: 1, bottles: [], incomplete: false, napping: false };
-const LEVEL = { level: 9, xp: 1, level_xp: 0, next_level_xp: 2, rose: false, burst: false };
+const LEVEL = { level: 9, xp: 1, level_xp: 0, next_level_xp: 2, rose: false };
 const VIEW = {
   generation: 1,
   phase: "live",
@@ -27,6 +27,8 @@ const VIEW = {
   level: LEVEL,
   news: null,
   form: null,
+  ready: false,
+  evolved: null,
   state: STATE,
   line: null,
   sides: { across: "middle", bubble: "above", line: "below" },
@@ -38,8 +40,8 @@ const VIEW = {
 
 let pages = 0;
 
-/** Loads the page anew. `send` gives it a view, `pass` lets time go by, and `effects` counts the pictures with effects
- * so far. */
+/** Loads the page anew. `send` gives it a view, `pass` lets time go by, and `effects` counts the pictures so
+ * far that are around the pet: those with effects, and the star. */
 async function open(t, { reduced = false } = {}) {
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_000_000 });
   t.after(() => mock.timers.reset());
@@ -47,6 +49,8 @@ async function open(t, { reduced = false } = {}) {
   const layouts = [];
   const listeners = {};
   const events = {};
+  const mouse = {};
+  const calls = [];
   const node = () => {
     const style = {};
     const self = {
@@ -56,7 +60,7 @@ async function open(t, { reduced = false } = {}) {
       width: 0,
       height: 0,
       classList: { add() {}, remove() {}, toggle() {} },
-      addEventListener() {},
+      addEventListener: (name, handler) => (self[name] = handler),
       append() {},
       replaceChildren() {},
       querySelector: () => null,
@@ -98,9 +102,9 @@ async function open(t, { reduced = false } = {}) {
   };
   const window = {
     devicePixelRatio: 2,
-    addEventListener() {},
+    addEventListener: (name, handler) => (mouse[name] = handler),
     __TAURI__: {
-      core: { invoke: async (name, args) => void (name === "layout" && layouts.push(args)) },
+      core: { invoke: async (name, args) => void (calls.push(name), name === "layout" && layouts.push(args)) },
       event: { listen: async (name, handler) => ((listeners[name] = handler), () => {}) },
     },
   };
@@ -123,6 +127,12 @@ async function open(t, { reduced = false } = {}) {
     layouts,
     canvas: elements.canvas,
     pet: elements.pet,
+    root: elements.root,
+    star: elements.star,
+    badge: elements.badge,
+    rise: elements.rise,
+    mouse,
+    calls,
     document,
     events,
     reduce: (matches) => {
@@ -142,7 +152,8 @@ async function open(t, { reduced = false } = {}) {
   };
 }
 
-const rise = (level, burst) => ({ ...LEVEL, level, rose: true, burst });
+const rise = (level) => ({ ...LEVEL, level, rose: true });
+const evolved = (number, burst = true, milestone = `Evolution ${number}`) => ({ number, milestone, burst });
 
 test("the window, the canvas and what takes the mouse are the same with and without effects", async (t) => {
   const page = await open(t);
@@ -200,49 +211,134 @@ test("a change of the setting for less motion counts at once", async (t) => {
   assert.ok(page.pass(1000) > 2);
 });
 
-test("an answer that crosses a milestone brings a burst that plays", async (t) => {
+test("each evolution plays its burst once, also while a session waits, in a nap and after a new stream", async (t) => {
   const page = await open(t);
-  const quiet = [{ ...STATE, waiting: 1 }, { ...STATE, napping: true }];
-  for (const [i, state] of quiet.entries()) {
-    const before = { form: STILL, level: rise(9 + i, false) };
-    page.send({ ...before, state });
-    // As the stream sends them: the state, and then the level.
-    page.send(before);
-    page.send({ form: STILL, level: rise(10 + i, true) });
-    assert.ok(page.pass(500) > 10, `${i}`);
-    page.pass(3000);
+  // One that was there before the page is none to play.
+  page.send({ form: STILL, evolved: evolved(1) });
+  assert.equal(page.pass(3000), 0);
+  const states = [STATE, { ...STATE, waiting: 1 }, { ...STATE, napping: true }];
+  for (const [i, state] of states.entries()) {
+    page.send({ form: STILL, evolved: evolved(1 + i), state });
+    const after = { form: STILL, evolved: evolved(2 + i), state };
+    page.send(after);
+    assert.ok(page.pass(1400) > 30, `${i}`);
+    // The same one comes with each view.
+    page.pass(200);
+    page.send(after);
+    assert.equal(page.pass(3000), 0, `${i}`);
   }
+  page.send({ generation: 2, form: STILL });
+  page.send({ generation: 2, form: STILL, evolved: evolved(5) });
+  assert.ok(page.pass(1400) > 30);
 });
 
-test("a burst plays once at a milestone, and neither at the start nor at another level", async (t) => {
-  const page = await open(t);
-  page.send({ form: STILL, level: rise(5, true) });
-  assert.equal(page.pass(3000), 0);
-  page.send({ form: STILL, level: rise(6, false) });
-  assert.equal(page.pass(3000), 0);
-  page.send({ form: STILL, level: rise(10, true) });
-  assert.ok(page.pass(2000) > 20);
-  // The same level comes with each view.
-  page.send({ form: STILL, level: rise(10, true) });
-  assert.equal(page.pass(3000), 0);
-});
-
-test("the next level does not end a burst, and a session that waits does for good", async (t) => {
+test("another evolution starts a new burst in the place of the one that plays", async (t) => {
   const page = await open(t);
   page.send({ form: STILL });
-  page.send({ form: STILL, level: rise(10, true) });
-  page.pass(300);
-  page.send({ form: STILL, level: { ...LEVEL, level: 10 } });
-  assert.ok(page.pass(300) > 5);
-  page.send({ form: STILL, level: rise(11, false) });
-  assert.ok(page.pass(300) > 5);
-
-  page.send({ form: STILL, level: rise(20, true) });
-  assert.ok(page.pass(300) > 5);
-  page.send({ form: STILL, level: rise(20, true), state: { ...STATE, waiting: 1 } });
-  assert.equal(page.pass(200), 0);
-  page.send({ form: STILL, level: rise(20, true) });
+  page.send({ form: STILL, evolved: evolved(1) });
+  page.pass(1000);
+  page.send({ form: STILL, evolved: evolved(2) });
+  page.pass(1000);
+  // The first one would be over by now.
+  assert.ok(page.pass(400) > 8);
+  page.pass(200);
   assert.equal(page.pass(3000), 0);
+});
+
+test("a level that crosses a milestone shows its text and the star, and plays no burst", async (t) => {
+  const page = await open(t);
+  page.send({ form: STILL });
+  page.send({ form: STILL, level: rise(10), news: "Evolution ready", ready: true });
+  // The star is the only picture, and it is drawn once.
+  assert.equal(page.effects(), 1);
+  assert.equal(page.pass(3000), 0);
+  assert.equal(page.star.hidden, false);
+  assert.equal(page.rise.textContent, "Level 10 · Evolution ready");
+});
+
+test("a new level, a session that starts to wait and the effects turned off do not end a burst", async (t) => {
+  const page = await open(t);
+  page.send({ form: FORM });
+  const all = { form: FORM, evolved: evolved(1) };
+  page.send(all);
+  page.pass(300);
+  page.send({ ...all, level: rise(11) });
+  assert.ok(page.pass(300) > 5);
+  page.send({ ...all, level: rise(11), state: { ...STATE, waiting: 2 } });
+  // The number shows at once.
+  assert.deepEqual([page.badge.hidden, page.badge.textContent], [false, "2"]);
+  assert.ok(page.pass(300) > 5);
+  page.send({ ...all, form: STILL });
+  assert.ok(page.pass(300) > 5);
+  // The end of the stream does, for good.
+  page.send({ ...all, phase: "stale" });
+  assert.equal(page.pass(100), 0);
+  page.send(all);
+  assert.equal(page.pass(1000), 0);
+});
+
+test("an evolution is named for ten seconds, with and without its burst", async (t) => {
+  const page = await open(t);
+  const told = () => (page.rise.hidden ? null : page.rise.textContent);
+  page.send({ form: STILL });
+  assert.equal(told(), null);
+  page.send({ form: STILL, evolved: evolved(1, false, "First Ascension") });
+  // The effects are off.
+  assert.equal(page.effects(), 0);
+  assert.equal(page.pass(9900), 0);
+  assert.equal(told(), "First Ascension");
+  page.pass(200);
+  assert.equal(told(), null);
+  // It comes after a drag, with its burst.
+  const next = { form: STILL, evolved: evolved(2, true, "Second Ascension") };
+  page.send({ ...next, dragging: true });
+  assert.equal(page.pass(3000), 0);
+  assert.equal(told(), null);
+  page.send(next);
+  assert.ok(page.pass(1000) > 20);
+  assert.equal(told(), "Second Ascension");
+});
+
+test("the star is drawn once for its colors, and neither the window nor the mouse knows of it", async (t) => {
+  const page = await open(t);
+  page.send({ form: STILL });
+  assert.equal(page.star.hidden, true);
+  assert.equal(page.layouts.length, 1);
+  // Without a glow, as with the effects off.
+  page.send({ form: STILL, ready: true });
+  assert.equal(page.star.hidden, false);
+  assert.equal(page.effects(), 1);
+  const placed = { ...page.star.style };
+  for (let i = 0; i < 20; i++) {
+    page.send({ form: STILL, ready: true, state: { ...STATE, napping: i % 2 === 0 } });
+    page.pass(500);
+  }
+  assert.equal(page.effects(), 1);
+  assert.deepEqual(page.star.style, placed);
+  assert.equal(page.layouts.length, 1);
+  // It stays beside a gray pet, and goes with the last evolution and with the pet.
+  page.send({ form: STILL, ready: true, phase: "stale" });
+  assert.equal(page.star.hidden, false);
+  page.send({ form: STILL, ready: true, image: null });
+  assert.equal(page.star.hidden, true);
+  page.send({ form: STILL });
+  assert.equal(page.star.hidden, true);
+  // Another pet has other colors.
+  const colors = [
+    [58, 134, 246],
+    [58, 134, 246],
+  ];
+  page.send({ form: { ...STILL, colors }, ready: true });
+  assert.equal(page.effects(), 2);
+});
+
+test("a click on the pet opens a bottle, also while an evolution is ready", async (t) => {
+  const page = await open(t);
+  page.send({ form: STILL, ready: true });
+  const at = { button: 0, detail: 1, screenX: 5, screenY: 5, clientX: 5, clientY: 5 };
+  page.root.mousedown(at);
+  page.mouse.mouseup(at);
+  assert.deepEqual(page.calls.filter((name) => !["ready", "layout", "hold"].includes(name)), ["open"]);
 });
 
 test("with less motion nothing around the pet moves", async (t) => {
@@ -252,7 +348,7 @@ test("with less motion nothing around the pet moves", async (t) => {
   assert.equal(page.pass(5000), 0);
   // One picture for the flash, and one when it is over.
   const before = page.effects();
-  page.send({ form: MOVES, level: rise(20, true) });
+  page.send({ form: MOVES, evolved: evolved(1) });
   assert.equal(page.effects() - before, 1);
   assert.equal(page.pass(1400), 0);
   assert.equal(page.pass(200), 1);
