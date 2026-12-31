@@ -7,7 +7,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
 use crate::base::names::is_id;
-use crate::companion::form::{Color, Effects, Form};
+use crate::companion::evolution::{Evolution, Step};
+use crate::companion::form::{Color, Effects};
 use crate::companion::progression::{Progress, Rise};
 use crate::events::{Event, OwnDevice, State};
 use crate::view::beach;
@@ -99,6 +100,15 @@ pub(super) enum Message {
         halo: String,
         /// Those of the aura and the particles.
         colors: [String; 2],
+        /// The evolutions that are ready, the next one first.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        ready: Vec<Step>,
+        /// The name of the evolution that the user has just done on this device. Left out otherwise.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        milestone: Option<&'static str>,
+        /// The burst is to play. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        burst: bool,
     },
     /// How far the Buddy has come. The names of the numbers are those of `buddy level --json`.
     Level {
@@ -113,9 +123,9 @@ pub(super) enum Message {
         /// The name of the newest milestone that this rise crossed. Left out otherwise.
         #[serde(skip_serializing_if = "Option::is_none")]
         milestone: Option<&'static str>,
-        /// The burst is to play. Left out otherwise.
+        /// The evolution of that milestone is ready. Left out otherwise.
         #[serde(skip_serializing_if = "Not::not")]
-        burst: bool,
+        can_evolve: bool,
     },
 }
 
@@ -203,7 +213,15 @@ pub(super) fn sessions(state: &State, now: u64, own: Option<&OwnDevice>) -> Mess
     }
 }
 
-pub(super) fn form(form: &Form, effects: &Effects) -> Message {
+/// The moment in which the user evolved the Buddy.
+#[derive(Clone, Copy)]
+pub(super) struct Moment {
+    pub(super) milestone: &'static str,
+    pub(super) bursts: bool,
+}
+
+pub(super) fn form(evolution: &Evolution, effects: &Effects, moment: Option<Moment>) -> Message {
+    let form = evolution.form();
     let hex = |[r, g, b]: Color| format!("#{r:02x}{g:02x}{b:02x}");
     Message::Form {
         key: form.key,
@@ -214,18 +232,21 @@ pub(super) fn form(form: &Form, effects: &Effects) -> Message {
         rim: hex(effects.rim),
         halo: hex(effects.halo),
         colors: effects.colors.map(hex),
+        ready: evolution.ready(),
+        milestone: moment.map(|moment| moment.milestone),
+        burst: moment.is_some_and(|moment| moment.bursts),
     }
 }
 
-/// `bursts` tells whether a milestone may have its burst now.
-pub(super) fn level(progress: &Progress, rise: Option<&Rise>, bursts: bool) -> Message {
+pub(super) fn level(progress: &Progress, rise: Option<&Rise>, evolution: &Evolution) -> Message {
+    let milestone = rise.and_then(|rise| rise.milestone);
     Message::Level {
         level: progress.level,
         xp: progress.xp,
         level_xp: progress.level_xp,
         next_level_xp: progress.next_level_xp,
         rose: rise.is_some(),
-        milestone: rise.and_then(|rise| rise.milestone),
-        burst: bursts && rise.is_some_and(|rise| rise.milestone.is_some()),
+        milestone: milestone.map(|milestone| milestone.name),
+        can_evolve: milestone.is_some_and(|milestone| evolution.can_evolve(milestone)),
     }
 }

@@ -73,6 +73,11 @@ pub enum Kind {
         buddy: String,
         species: String,
     },
+    /// The user evolved the Buddy with this ID to the form with this key. Otherwise like `Hatched`.
+    Evolved {
+        buddy: String,
+        form: String,
+    },
 }
 
 impl Kind {
@@ -840,6 +845,16 @@ mod tests {
                 Kind::Transformed {
                     buddy: "b".into(),
                     species: "dragon".into(),
+                },
+            ),
+            event(
+                "a",
+                "",
+                "5",
+                NOW,
+                Kind::Evolved {
+                    buddy: "b".into(),
+                    form: "ascended-2".into(),
                 },
             ),
         ] {

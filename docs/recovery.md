@@ -179,7 +179,7 @@ A command that finds another one at work waits for up to five seconds. Then it c
 
 | It says | What runs |
 | --- | --- |
-| ``another `buddy hatch`, `buddy rename` or `buddy species` is running`` | One of them, in another terminal |
+| ``another `buddy hatch`, `buddy rename`, `buddy species` or `buddy evolve` is running`` | One of them, in another terminal |
 | ``another `buddy sync` is running`` | A sync, which may have started by itself |
 | ``events are being added to this device's log all the time`` | Agents, so often that `buddy sync restore` never got its turn |
 | `` `buddy sync restore` is replacing this device's log `` | That command |

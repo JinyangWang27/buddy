@@ -1,5 +1,7 @@
-//! The commands `buddy hatch`, `buddy rename` and `buddy species`: bring the Buddy into the logs, and give it another
-//! name or species.
+//! The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy evolve`: bring the Buddy into the logs, give it
+//! another name or species, and take it to its next form.
+
+mod evolve;
 
 use std::io;
 
@@ -14,6 +16,8 @@ use crate::companion::species::Species;
 use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA};
 use crate::store::{self, Reader, Store};
 use crate::sync::{self, HeldBack};
+
+pub use evolve::evolve;
 
 /// What to say instead of asking for a hatch if a Buddy may be among the events that only the sync repository
 /// holds.

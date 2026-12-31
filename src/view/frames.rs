@@ -21,7 +21,6 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
-use crate::companion::form::Form;
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
@@ -30,7 +29,7 @@ use super::beach;
 use super::session::Session;
 
 use figure::{Figure, Player};
-use message::{Message, form, frame, level, news, send, sessions};
+use message::{Message, Moment, form, frame, level, news, send, sessions};
 
 const TICK: Duration = Duration::from_millis(125);
 /// Ticks between two looks at the event logs.
@@ -62,16 +61,14 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
     let (mut rises, mut last_xp) = (Rises::default(), None);
-    let mut tell_level = |session: &Session, mood| -> io::Result<()> {
+    let mut tell_level = |session: &Session| -> io::Result<()> {
         let progress = &session.progress;
         if last_xp == Some(progress.xp) {
             return Ok(());
         }
         last_xp = Some(progress.xp);
         let rise = rises.see(progress.level);
-        // A milestone that comes while only the glow is left has none, also not later.
-        let bursts = session.effects.is_on && !matches!(mood, Mood::Waiting | Mood::Napping);
-        send(&level(progress, rise.as_ref(), bursts))
+        send(&level(progress, rise.as_ref(), &session.facts.evolution))
     };
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
@@ -124,22 +121,26 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             last_name.clone_from(&session.name);
         }
         if tick % POLL == 0 {
-            // Before the level, so that a burst has the colors of the new form.
-            let current = Form::at(session.facts.level);
-            let effects = current.effects(figure.color(drawn));
-            let effects = match session.effects.is_on {
-                true => effects,
-                false => effects.off(),
-            };
-            let form = Some(form(current, &effects));
-            if form != last_form {
-                form.iter().try_for_each(send)?;
-                last_form = form;
+            // Before the level of the same moment.
+            let (evolution, is_on) = (&session.facts.evolution, session.effects.is_on);
+            let effects = evolution.form().effects(figure.color(drawn));
+            let effects = if is_on { effects } else { effects.off() };
+            // Without the moment, because nothing takes that back.
+            let current = Some(form(evolution, &effects, None));
+            if let Some(step) = session.evolved {
+                let moment = Moment {
+                    milestone: step.milestone,
+                    bursts: is_on,
+                };
+                send(&form(evolution, &effects, Some(moment)))?;
+            } else if current != last_form {
+                current.iter().try_for_each(send)?;
             }
+            last_form = current;
         }
         let is_start = last_news.is_none();
         if is_start {
-            tell_level(&session, mood)?;
+            tell_level(&session)?;
         }
         if tick % POLL == 0 {
             // A desktop pet that is off never shows, not even for a moment. What was said holds until something
@@ -169,10 +170,9 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
                 news.iter().try_for_each(send)?;
                 last_news = news;
             }
-            // From then on after it. What brings a level, such as an answer, can also end a wait or a nap, and a reader
-            // that still knew of that would show no burst.
+            // From then on after it.
             if !is_start {
-                tell_level(&session, mood)?;
+                tell_level(&session)?;
             }
         }
         // Always sleep and only then look, so nothing about stdout can make this loop spin.

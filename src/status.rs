@@ -13,6 +13,7 @@ use crate::appearance::sheet::is_id;
 use crate::base::stdio::say;
 use crate::base::time;
 use crate::companion::Facts;
+use crate::companion::evolution::{Evolution, Step, ready_line};
 use crate::companion::form::{FORMS, Form};
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
@@ -75,6 +76,8 @@ struct Looks {
 struct Forms {
     /// In the order of the levels.
     all: Vec<FormEntry>,
+    /// The evolutions that are ready, the next one first.
+    ready: Vec<Step>,
     /// The key of the one that the views draw.
     drawn: &'static str,
     /// Whether there are effects around it.
@@ -90,19 +93,23 @@ struct FormEntry {
     /// The first level that has it.
     level: u64,
     reached: bool,
+    /// Whether the Buddy has evolved to it or to a higher one, also while its level is not there.
+    evolved: bool,
 }
 
 impl Forms {
-    fn of(level: u64, switch: Result<Switch, String>) -> Self {
+    fn of(evolution: &Evolution, switch: Result<Switch, String>) -> Self {
         let entry = |form: &Form| FormEntry {
             key: form.key,
             title: form.title,
             level: form.level,
-            reached: form.level <= level,
+            reached: evolution.has_reached(form),
+            evolved: evolution.has_evolved_to(form),
         };
         Self {
             all: FORMS.iter().map(entry).collect(),
-            drawn: Form::at(level).key,
+            ready: evolution.ready(),
+            drawn: evolution.form().key,
             effects: switch.as_ref().copied().unwrap_or_default().is_on,
             why_not: switch.err(),
         }
@@ -157,6 +164,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     let gaps = reader.gaps();
     let buddy = Buddy::find(reader.logs());
     let progress = Progress::fold(reader.logs());
+    let facts = Facts::of(buddy.as_ref(), &progress);
     let own = store.own_device();
     let choice = choose(Some(&store), None, None);
     let effects = Switch::of(&store);
@@ -170,6 +178,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         let text = describe(
             buddy.as_ref(),
             &progress,
+            &facts.evolution,
             &choice,
             own.as_ref(),
             gaps.is_empty(),
@@ -180,7 +189,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         say(&(text + &form.unwrap_or_default() + &witness::text(&rewritten, now)))?;
         return Ok(gaps.is_empty());
     }
-    let (drawn, own_id) = match choice.drawn(&Facts::of(buddy.as_ref(), &progress)) {
+    let (drawn, own_id) = match choice.drawn(&facts) {
         Drawn::Own(id) => (DeviceLook::Pet { id: id.into() }, Some(id)),
         Drawn::Species(species) => (DeviceLook::Species { species }, None),
     };
@@ -210,7 +219,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
         looks,
-        forms: Forms::of(progress.level, effects),
+        forms: Forms::of(&facts.evolution, effects),
         usage: usage::known(&store, time::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),
@@ -228,13 +237,20 @@ pub fn status(json: bool) -> io::Result<bool> {
 fn describe(
     buddy: Option<&Buddy>,
     progress: &Progress,
+    evolution: &Evolution,
     choice: &Choice,
     own: Option<&OwnDevice>,
     is_complete: bool,
     held_back: Option<HeldBack>,
     now: u64,
 ) -> String {
-    let level = format!("Level {}, {} XP", progress.level, progress.xp);
+    let ready = ready_line(&evolution.ready()).map(|line| format!("\n{line}"));
+    let level = format!(
+        "Level {}, {} XP{}",
+        progress.level,
+        progress.xp,
+        ready.unwrap_or_default()
+    );
     let species = buddy.map_or("", |buddy| buddy.species);
     let instead = choice.instead_of(species, buddy.map(Buddy::drawn_as));
     let drawn = match (&instead, &choice.why) {

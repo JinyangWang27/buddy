@@ -28,10 +28,22 @@ pub struct Level {
     pub number: u64,
     /// How many of `LEVEL_STEPS` are done.
     pub steps: u64,
-    /// It was reached a moment ago.
-    pub is_new: bool,
-    /// The milestone that it crossed, while it is new.
-    pub milestone: Option<&'static str>,
+    /// An evolution is ready.
+    pub is_ready: bool,
+    /// What happened a moment ago, in the place of the level.
+    pub news: Option<News>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum News {
+    /// The level was reached, and may have crossed a milestone.
+    Level {
+        milestone: Option<&'static str>,
+        /// The evolution of that milestone is ready.
+        can_evolve: bool,
+    },
+    /// The user did the evolution with this name.
+    Evolution(&'static str),
 }
 
 /// Writes the level into the right end of the sky, below the row of the message. Neither the Buddy nor a
@@ -40,25 +52,48 @@ pub(super) fn write_level(area: Rect, buf: &mut Buffer, level: &Level, view: Vie
     if !has_sky(area) {
         return;
     }
-    if level.is_new {
+    let number = level.number;
+    let mark = if level.is_ready { " ✦" } else { "" };
+    // The shortest one of a new level always fits, and without the name of an evolution the level stays.
+    let texts = match level.news {
+        None => Vec::new(),
+        Some(News::Level {
+            milestone,
+            can_evolve,
+        }) => {
+            let ready = if can_evolve { " ready" } else { "" };
+            let named = milestone.map(|name| format!(" Level {number} · {name}{ready} "));
+            let short = format!(" Level {number}!{mark} ");
+            named.into_iter().chain([short]).collect()
+        }
+        Some(News::Evolution(name)) => vec![format!(" {name}{mark} "), format!(" {name} ")],
+    };
+    let room = f32::from(area.width) - 1.0 - right_end(view);
+    let mut texts = texts.iter();
+    if let Some(text) = texts.find(|text| Span::raw(*text).width() as f32 <= room) {
         let style = Style::new()
             .fg(color(PALE))
             .bg(color([176.0, 38.0, 120.0]))
             .bold();
-        let named = level
-            .milestone
-            .map(|name| format!(" Level {} · {name} ", level.number));
-        let room = f32::from(area.width) - 1.0 - right_end(view);
-        let text = named
-            .filter(|text| Span::raw(text).width() as f32 <= room)
-            .unwrap_or_else(|| format!(" Level {}! ", level.number));
-        write_right(area, buf, 1, &text, style);
+        write_right(area, buf, 1, text, style);
         return;
     }
     let steps: String = (0..LEVEL_STEPS)
         .map(|step| if step < level.steps { '▰' } else { '▱' })
         .collect();
-    write_in_sky(area, buf, 1, &format!("Lv {} {steps}", level.number), view);
+    // With three digits, there is no column left between the mark and the bar.
+    let gap = if level.is_ready && number > 99 {
+        ""
+    } else {
+        " "
+    };
+    write_in_sky(
+        area,
+        buf,
+        1,
+        &format!("Lv {number}{mark}{gap}{steps}"),
+        view,
+    );
 }
 
 /// Whether there is room for text in the right end of the sky.

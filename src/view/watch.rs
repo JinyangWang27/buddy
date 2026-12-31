@@ -22,7 +22,8 @@ use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::text::cut;
 use crate::base::time;
-use crate::companion::form::{self, Effects, Form};
+use crate::companion::evolution::Step;
+use crate::companion::form::{self, Effects};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
@@ -30,7 +31,7 @@ use crate::companion::species::Species;
 use crate::events::{Event, State, with_bottle};
 use crate::store::{Store, tell_gaps};
 
-use super::beach::{self, Body, LEVEL_STEPS, Level, Scene};
+use super::beach::{self, Body, LEVEL_STEPS, Level, News, Scene};
 use super::clock::TimeOfDay;
 use super::images;
 use super::local_time;
@@ -50,7 +51,7 @@ const POLL: Duration = Duration::from_millis(250);
 const READING: f32 = 8.0;
 /// Fewer characters of a note than this say too little.
 const LEAST_OF_NOTE: usize = 20;
-/// Seconds a new level is announced.
+/// Seconds a new level or an evolution is announced.
 const MOMENT: f32 = 10.0;
 
 /// `species` and `pet` are what the user asked for, see `choose`. `only_blocks` keeps the view from using images.
@@ -224,6 +225,13 @@ fn report() -> String {
     lines
 }
 
+/// What is told in the place of the level for a moment.
+#[derive(Clone, Copy)]
+enum Told {
+    Rise(Rise),
+    Evolution(Step),
+}
+
 struct Watch {
     session: Session,
     last_read: Option<Instant>,
@@ -233,8 +241,8 @@ struct Watch {
     /// `own` is another one than in the frame before.
     is_own_new: bool,
     rises: Rises,
-    /// The level that was reached last and when that stops being news.
-    risen: Option<(Rise, f32)>,
+    /// The level or the evolution that came last, and when that stops being news.
+    told: Option<(Told, f32)>,
     berths: Berths,
     moorings: Moorings,
     /// The text on screen and when it goes away.
@@ -264,7 +272,7 @@ impl Watch {
             own: None,
             is_own_new: false,
             rises: Rises::default(),
-            risen: None,
+            told: None,
             berths: Berths::default(),
             moorings: Moorings::default(),
             message: None,
@@ -302,8 +310,11 @@ impl Watch {
             self.journal = Journal::fold(logs, &self.clock.days);
             self.counted = self.clock.days;
         }
-        if let Some(rise) = self.rises.see(self.session.progress.level) {
-            self.risen = Some((rise, t + MOMENT));
+        // Both at once end with the level, as in the stream.
+        let evolved = self.session.evolved.map(Told::Evolution);
+        let rise = self.rises.see(self.session.progress.level);
+        if let Some(told) = rise.map(Told::Rise).or(evolved) {
+            self.told = Some((told, t + MOMENT));
         }
         self.berths
             .update(&self.session.state.bottles(time::now()), arrival);
@@ -320,9 +331,6 @@ impl Watch {
         let Session {
             state, progress, ..
         } = &self.session;
-        let rise = self
-            .risen
-            .filter(|(rise, until)| rise.level == progress.level && t < *until);
         Scene {
             time: self.clock.time,
             mood: Mood::of(state, now),
@@ -334,8 +342,8 @@ impl Watch {
             level: Some(Level {
                 number: progress.level,
                 steps: progress.steps(LEVEL_STEPS),
-                is_new: rise.is_some(),
-                milestone: rise.and_then(|(rise, _)| rise.milestone),
+                is_ready: !self.session.facts.evolution.ready().is_empty(),
+                news: self.news(t),
             }),
             is_incomplete: !self.session.gaps().is_empty(),
             boats: self.moorings.boats(),
@@ -344,7 +352,23 @@ impl Watch {
         }
     }
 
-    /// What the form of the level draws around whoever stands there.
+    /// What happened a moment ago, for as long as it is still so.
+    fn news(&self, t: f32) -> Option<News> {
+        let evolution = &self.session.facts.evolution;
+        match self.told.filter(|(_, until)| t < *until)?.0 {
+            Told::Rise(rise) => {
+                (rise.level == self.session.progress.level).then_some(News::Level {
+                    milestone: rise.milestone.map(|milestone| milestone.name),
+                    can_evolve: rise.milestone.is_some_and(|m| evolution.can_evolve(m)),
+                })
+            }
+            Told::Evolution(step) => {
+                (step.key == evolution.form().key).then_some(News::Evolution(step.milestone))
+            }
+        }
+    }
+
+    /// What the form of the Buddy draws around whoever stands there.
     fn effects(&self) -> Effects {
         if !self.session.effects.is_on {
             return Effects::default();
@@ -356,7 +380,7 @@ impl Watch {
             // Never, as in `run`.
             (Drawn::Own(_), None) => return Effects::default(),
         };
-        Form::at(facts.level).effects(color)
+        facts.evolution.form().effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {
