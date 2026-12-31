@@ -237,10 +237,10 @@ From level 10 on, some levels make [an evolution](../docs/evolution.md#ready-and
 
 ## The effects
 
-Once you have [evolved](../docs/evolution.md#evolve) the Buddy, which its level allows from 10 on, the pet has a glow around it, and after later evolutions wisps and motes that rise. They grow with its [form](../docs/evolution.md#the-forms), and the stream says how strong they are and in which colors. They look as in `buddy watch`, for your own pet too, and are drawn behind it in the room in which it also jumps.
+Once you have [evolved](../docs/evolution.md#evolve) the Buddy, which its level allows from 10 on, the pet has a glow around it, and after later evolutions wisps and motes that rise. They grow with its [form](../docs/evolution.md#the-forms), and the stream says how strong they are and in which colors. They look as in `buddy watch`, for your own pet too, but for a color that is [nearly white](../docs/evolution.md#the-effects), and are drawn behind it in the room in which it also jumps.
 
 - **`Effects` in the menu** turns them off and on. It runs [`buddy look --effects`](../docs/agent-integration.md#one-look-for-every-view), so `buddy watch` follows, and the app keeps no setting of its own. After you did that in a terminal, the mark follows within a minute, or when the cursor comes onto the pet.
-- **Beyond the pale rim, there is a faint shade of the color of the form,** so that the glow shows on a light background too. `buddy watch` has none, and Legendary needs none.
+- **Beyond the pale rim, there is a faint shade of the color of the form,** so that the glow shows on a light background too. For `glint`, whose color is nearly white, it is a light gray. `buddy watch` has none, and Legendary needs none.
 - **While a session waits, or the pet naps,** only the glow is left, and [the burst](#evolve-the-buddy) if you evolve the Buddy just then.
 - **With an older `buddy`,** there are none, and the item is gray.
 
@@ -347,7 +347,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 
 ## To try on a Mac
 
-What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 with Rex, a drag, the menu, and `buddy desktop off` and `on`, all before the pet got its motions and the rest of its menu. Since then, a click [to cmux, Terminal and iTerm2](../docs/tried-live.md#the-jump) and a reminder. What the steps below do not call seen is still to be tried.
+What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop): the jump of step 1 with Rex, a drag, the menu, and `buddy desktop off` and `on`, all before the pet got its motions and the rest of its menu. Since then, a click [to cmux, Terminal and iTerm2](../docs/tried-live.md#the-jump), a reminder and [an evolution](../docs/tried-live.md#the-pet-on-the-desktop). Much of the rest was seen [on Linux](../docs/tried-live.md#in-sway-with-a-mouse), but not on a Mac. What the steps below do not call seen is still to be tried.
 
 1. In Chrome, with Rex behind it and Remote Control on: a session that starts to wait makes the pet wave within about half a second. A click brings Rex to the front with the right session, and the bottle is gone in `buddy watch` and in the mod.
 2. The same in cmux, where a click works with Automation mode on by the word of its user, with several sessions and windows, and in tmux inside Rex.
@@ -459,7 +459,7 @@ Add one variant to `Reward` in `core/src/unlock.rs`, also to its list `ALL`, wit
 
 ### Change an effect
 
-`ui/effects.js` draws them from a silhouette, the time, and the numbers and colors in `form`, and decides when there is something to draw. It has no list of forms or colors, and none may come there: a new form is a change of the CLI alone. The page only takes the silhouette from what it has drawn and puts the result behind it. `buddy watch` has the formulas of the glow, the aura and the particles in `src/view/beach/effects.rs`. No test compares the two. The burst, the shade beyond a pale rim and the star, which is in `ui/star.js`, are only here, and so is every effect to come, by [decision 035](../docs/decisions/035-forms-by-level.md#who-decided).
+`ui/effects.js` draws them from a silhouette, the time, and the numbers and colors in `form`, and decides when there is something to draw. It has no list of forms or colors, and none may come there: a new form is a change of the CLI alone. A color that is too close to white for a light desktop gets darker by a rule in `shown`, whichever pet it belongs to. The page only takes the silhouette from what it has drawn and puts the result behind it. `buddy watch` has the formulas of the glow, the aura and the particles in `src/view/beach/effects.rs`. No test compares the two. The burst, the shade beyond a pale rim and the star, which is in `ui/star.js`, are only here, and so is every effect to come, by [decision 035](../docs/decisions/035-forms-by-level.md#who-decided).
 
 ### Add a motion
 

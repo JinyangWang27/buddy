@@ -588,5 +588,5 @@ If a form was chosen for this device, `buddy status` names it: ``Drawn in the fo
 - What the effects cost on the desktop on a Mac, in time of the processor, with the pet at rest. [On Linux without a graphics card](tried-live.md#in-sway-with-a-mouse), it was measured.
 - The effects of the desktop pet on a light desktop of a Mac, at the small size, and with less motion. In Sway, [all of that was seen](tried-live.md#in-sway-with-a-mouse).
 - Whether the star on the desktop is noticed
-- `Play again` in the running app. So far, only tests have played it, with a stand-in for the browser.
+- `Play again` on a Mac, and whether a second is long enough for the look before. In Sway, [it was seen once](tried-live.md#in-sway-with-a-mouse).
 - The item, the submenu `Form` and the burst of the desktop pet on Windows. On macOS and in Sway, [they were seen](tried-live.md#the-pet-on-the-desktop).

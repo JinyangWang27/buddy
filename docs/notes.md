@@ -291,6 +291,8 @@ The command itself was then tried in the same way, with the built program and a 
 
 **So in this trial, the model got the text of a note only from an answer that was given during a turn and held it.** The answer holds the text whenever the note may not have been written, also if it is in the file after all. That is the price for not losing it. A field for the text in the side pane is not needed.
 
+**A disk that is really full** was tried on 2026-12-31 on Linux, with a file system of 8 KiB in memory. With some room left, a part of the note was in the file, and the command said so and gave the whole text back. With no room, nothing was noted, with the reason of the system and the text. Both ended with exit code 1.
+
 ## Files
 
 All are in the data directory. None ever leaves the device.
@@ -350,5 +352,5 @@ No editor, search, links, tags or folders. No list of notes in Buddy, and no com
 
 - `/pet-note` during a turn, typed by a person and with a real model
 - Whether `/pet-note` runs during a turn in the desktop app and VS Code, and what a request holds after it there. In a terminal, [both were tried](#what-was-tried).
-- The note in the bubble of the running desktop pet, which nobody has seen yet: step 21 of [what to try on a Mac](../desktop/README.md#to-try-on-a-mac)
+- The note in the bubble of the desktop pet on a Mac: step 21 of [what to try there](../desktop/README.md#to-try-on-a-mac). In Sway, [it was seen](tried-live.md#in-sway-with-a-mouse).
 - The file in files.md, and in Obsidian, while Buddy adds to it

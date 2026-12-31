@@ -50,7 +50,7 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 
 **One was fixed on the way.** A jump into Ghostty in Hyprland was reported as failed if its window got the focus in the same moment, although it had arrived.
 
-**Two more issues are open that this list does not hold.** Nobody has started the desktop pet on a real desktop since its parts moved, and [#141](https://github.com/JinyangWang27/buddy/issues/141) says what to try by hand. And the fix for Ghostty counts one more case as arrived that nobody has seen, [#142](https://github.com/JinyangWang27/buddy/issues/142).
+**One more issue is open that this list does not hold.** [#141](https://github.com/JinyangWang27/buddy/issues/141) says what to try of the desktop pet by hand since its parts moved. On Linux, [most of it was seen in Sway](tried-live.md#in-sway-with-a-mouse).
 
 ## What it must not change
 
