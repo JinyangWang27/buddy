@@ -2,6 +2,9 @@
 
 use std::time::Duration;
 
+use crate::companion::form::Color;
+
+use super::hue::color_of;
 use super::mood::Mood;
 use super::nap::{self, NAP_COLOR, NAP_SCALE};
 
@@ -68,6 +71,11 @@ impl Pet {
     /// The pet at rest, for a picture that never moves.
     pub fn at_rest(&self) -> &[u8] {
         &self.pictures[self.moods[Mood::Idle as usize][0]]
+    }
+
+    /// The color of the effects around it.
+    pub fn color(&self) -> Color {
+        color_of(self.at_rest())
     }
 
     /// The picture to show after a mood has lasted for some time, as its position in `pictures`.

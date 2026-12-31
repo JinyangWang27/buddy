@@ -139,6 +139,7 @@ mod tests {
 
     use super::super::bottles::place;
     use super::super::buddy::buddy;
+    use super::super::effects::Layer;
     use super::super::scenery::waterline;
     use super::super::tests::{
         at_sea, block, bottles, columns, find, frame, frame_with, row, with_level,
@@ -247,6 +248,7 @@ mod tests {
                         boats: &[],
                         boat_scale: 1.0,
                         surge: 0.0,
+                        around: &Layer::default(),
                     };
                     for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
                         let (new, old) = (&with[(x, y)], &bare[(x, y)]);

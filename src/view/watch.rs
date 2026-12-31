@@ -21,6 +21,7 @@ use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::time;
+use crate::companion::form::{self, Effects, Form};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
@@ -286,6 +287,7 @@ impl Watch {
         let arrival = self.last_read.map(|_| t);
         self.last_read = Some(Instant::now());
         self.look_at_pet();
+        self.session.look_at_effects();
         let is_new = self.session.catch_up();
         // The tide takes the castle at midnight, without any news.
         if let Some(logs) = self.session.logs()
@@ -332,7 +334,23 @@ impl Watch {
             is_incomplete: !self.session.gaps().is_empty(),
             boats: self.moorings.boats(),
             journal: self.journal,
+            effects: self.effects(),
         }
+    }
+
+    /// What the form of the level draws around whoever stands there.
+    fn effects(&self) -> Effects {
+        if !self.session.effects.is_on {
+            return Effects::default();
+        }
+        let facts = &self.session.facts;
+        let color = match (self.choice.drawn(facts), &self.own) {
+            (Drawn::Species(species), _) => form::color(species),
+            (Drawn::Own(_), Some(own)) => own.color,
+            // Never, as in `run`.
+            (Drawn::Own(_), None) => return Effects::default(),
+        };
+        Form::at(facts.level).effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {
@@ -460,6 +478,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::appearance::sheet::tests::one_frame;
     use crate::base::names::new_id;
     use crate::companion::journal::Shell;
     use crate::events::{Event, Kind, SCHEMA};
@@ -709,5 +728,56 @@ mod tests {
         // For a view that opens now, all of it is where it starts.
         let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
         assert_eq!(rise(&mut later, 0..0, 0.0), (6, false, None));
+    }
+
+    #[test]
+    fn the_effects_are_those_of_the_level_and_the_pet_until_they_are_turned_off() {
+        // An open view shows a change after one look at the files and one picture.
+        const { assert!(POLL.as_millis() as u64 + PAUSES[0] < 500) };
+        let dir = tempdir().unwrap();
+        let store = || Store::at(dir.path().join("home"));
+        // Level 10 starts at 4500 XP. Each of these turns brings 10, and a device has a limit for each day.
+        let first = watch_of(Some(store()));
+        for session in 0..460 {
+            let ago = (2 + session as u64 / 230) * 24 * 60 * 60_000;
+            let at = time::now() - ago;
+            record_at(&first, session, Kind::Working, at - 20_000);
+            record_at(&first, session, Kind::Finished, at);
+        }
+        let blue = [[40, 90, 220, 255]; 192 * 208];
+        let sheet = one_frame(&blue);
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, 8 * 192, 9 * 208);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&sheet).unwrap();
+        writer.finish().unwrap();
+        let manifest = br#"{"spritesheetPath":"sheet.png"}"#.to_vec();
+        let files = [("sheet.png", file), ("pet.json", manifest)];
+        store().put_pet("mine", &files).unwrap();
+        let own = [56, 109, 246];
+        for (wish, color) in [
+            (
+                Wish::new(None, Some(Species::Sprout)),
+                form::color(Species::Sprout),
+            ),
+            (
+                Wish::new(None, Some(Species::Ember)),
+                form::color(Species::Ember),
+            ),
+            (Wish::new(Some("mine"), None), own),
+            // The only pet is the look without a choice.
+            (Wish::default(), own),
+        ] {
+            let mut watch = Watch::new(Session::new(Some(store()), wish, None));
+            // Before the first look, nothing is known of the level.
+            assert_eq!(watch.scene(0.0).effects.glow, 0);
+            let evolved = Form::at(10).effects(color);
+            assert_eq!(look(&mut watch, 0.0).effects, evolved);
+            store().set_form(br#"{"effects":false}"#).unwrap();
+            assert_eq!(look(&mut watch, 1.0).effects, Effects::default());
+            store().forget_form().unwrap();
+            assert_eq!(look(&mut watch, 2.0).effects, evolved);
+        }
     }
 }

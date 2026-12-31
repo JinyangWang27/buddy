@@ -16,15 +16,15 @@ use crate::terminal::{
     LIMIT, read_in_background, read_to_end, spawn_sized, wait, wait_for, wait_for_any,
 };
 
-const QUESTION: &[u8] = b"\x1b_Gi=1651860480,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
-const YES: &[u8] = b"\x1b_Gi=1651860480;OK\x1b\\";
+pub const QUESTION: &[u8] = b"\x1b_Gi=1651860480,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
+pub const YES: &[u8] = b"\x1b_Gi=1651860480;OK\x1b\\";
 /// What sends the first picture, what ends the command that places one, and what takes the first one away.
-const SENT: &[u8] = b"\x1b_Ga=t,i=1651860480,f=100,q=1,m=";
+pub const SENT: &[u8] = b"\x1b_Ga=t,i=1651860480,f=100,q=1,m=";
 const PLACED: &[u8] = b"C=1,q=1\x1b\\";
 const FORGOTTEN: &[u8] = b"\x1b_Ga=d,d=I,i=1651860480,q=2\x1b\\";
 
 /// `buddy watch` in a terminal that belongs to nobody and is not inside tmux, with these variables on top.
-fn watch_for_images(
+pub fn watch_for_images(
     home: &Path,
     args: &[&str],
     vars: &[(&str, &str)],

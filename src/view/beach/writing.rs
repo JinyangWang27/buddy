@@ -146,6 +146,7 @@ mod tests {
     use super::super::boats::{boat, boat_room, sail, sea_room};
     use super::super::bottles::{bottle, place};
     use super::super::buddy::{buddy, nap_place, room};
+    use super::super::effects::Layer;
     use super::super::tests::{
         at_minute, at_sea, block, bottles, frame, frame_with, minutes, rgb, row, shrunk, with_level,
     };
@@ -265,6 +266,7 @@ mod tests {
                         boats: &[],
                         boat_scale: 1.0,
                         surge: 0.0,
+                        around: &Layer::default(),
                     };
                     for (x, y) in (1..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
                         if buf[(x, y)] == bare[(x, y)] {
@@ -375,6 +377,7 @@ mod tests {
                     boats: &sail(&scene.boats.slots, pw, ph, t, quiet),
                     boat_scale: sea_room(pw, ph).scale,
                     surge: 0.0,
+                    around: &Layer::default(),
                 };
                 for (number, name) in [
                     (5, "Growth"),

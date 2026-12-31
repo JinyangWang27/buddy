@@ -124,8 +124,8 @@ Nothing here reads a file or draws.
 
 | Module | Layer | What it does |
 | --- | --- | --- |
-| `companion` | domain | Lists its parts, which are all public. Its own code is the type `Facts`, what the logs say about the Buddy that matters for its look: its species and its level. Nothing looks different with the level yet. |
-| `companion::form` | domain | The [forms and the milestones](evolution.md#the-forms), with their names and levels: which form a level has, which milestone comes next, and which was crossed. |
+| `companion` | domain | Lists its parts, which are all public. Its own code is the type `Facts`, what the logs say about the Buddy that matters for its look: its species and its level. |
+| `companion::form` | domain | The [forms and the milestones](evolution.md#the-forms), with their names and levels: which form a level has, which milestone comes next, and which was crossed. Also [how strong the effects of each form are, and in which colors](evolution.md#the-effects). |
 | `companion::progression` | domain | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose and which milestone it crossed. Every number of the rule set is here. |
 | `companion::journal` | domain | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
 | `companion::identity` | domain | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
@@ -175,8 +175,10 @@ Beside `base`, `events` and `companion`, these modules use the data directory, a
 | `appearance::sheet` | domain | The [format of a pet of your own](agent-integration.md#your-own-pet): what its ID may be, which files it has, and how its sprite sheet is cut into pictures. Files come from outside. |
 | `appearance::pet` | domain | The pictures of a pet, and which one to show for a mood and a time. |
 | `appearance::alpha` | domain | How opaque a pixel of a pet has to be to count. |
+| `appearance::hue` | domain | The [color of the effects](evolution.md#the-color-of-its-effects) around a pet of your own, from its picture at rest. |
 | `appearance::choice` | application | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `view::watch`, `view::frames` and `status`, also while a view is open. `Choice::drawn` is the one place that says whether that is a pet of your own or which species. Also the words in which commands say what is drawn. |
-| `appearance::look` | application | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view). |
+| `appearance::effects` | application | Whether this device draws [effects](evolution.md#the-effects), as `form.json` says, also while a view is open. |
+| `appearance::look` | application | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view) and turns the effects off and on. |
 | `appearance::pets` | application | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | `appearance::art` | presentation | How each species is drawn: its pixels, its colors, and how it leans and breathes. |
 | `appearance::nap` | presentation | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
@@ -211,10 +213,10 @@ Only `main` uses this group. `watch` and `frames` run until they are left. They 
 | `view::open` | application | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | `view::line` | application | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
 | `view::desktop` | application | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
-| `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view). In the other it starts a sync if one is due, looks at the logs, and folds them again if they changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
+| `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view), and in one of its own whether there are effects, which only `view::watch` asks for. In the last it starts a sync if one is due, looks at the logs, and folds them again if they changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
 | `view::watch` | presentation | Terminal loop, keys and the plain text fallback. Its part `guard` restores the terminal when the loop cannot, `gallery` shows the pet as an image, and `places` keeps bottles and boats where they are. |
 | `view::frames` | presentation | The pet and the state as a stream for the mod and the desktop pet. Clock and process end stay here. Its part `message` holds the form of each message, and `figure` what moves and what the reader has of it. |
-| `view::beach` | presentation | Draw the scene. Rendering is a pure function of area, time, art or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, art and pose. Each thing on the beach is a part of `view::beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy` and `writing`. |
+| `view::beach` | presentation | Draw the scene. Rendering is a pure function of area, time, art or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, art and pose. Each thing on the beach is a part of `view::beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy`, `effects` and `writing`. `effects` knows only a silhouette, the time, and the numbers and colors of the form. |
 | `view::daylight` | presentation | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
 | `view::images` | presentation | [Images over a view](decisions/030-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
 | `view::images::kitty` | infrastructure | The commands of the graphics protocol of kitty, and what its answers mean. |
@@ -256,6 +258,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `device-name` | The name set with `buddy device-name`. If it is missing or invalid, the name is `device-` and the first four characters of the device ID. | Only the name, as the [label](sync.md#labels) of events |
 | `desktop-off` | Empty, there while the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) is off | Never |
 | `events/<device-id>.jsonl` | One [event](domain-model.md#events) per line. This device appends only to its own. The others are [copies that arrived](sync.md#the-contract-of-a-transport), replaced as a whole. | A copy of its own, if sync is set up |
+| `form.json` | That [`buddy look --effects off`](evolution.md#choose-a-form) turned the effects off. While they are on, it is there only if it holds another field, such as one from a later version. | Never |
 | `hatch.lock` | Empty, held while a Buddy hatches, is renamed or changes its species | Never |
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |

@@ -341,6 +341,7 @@ fn the_status_says_what_the_file_holds() {
     lines.push(status(home));
 
     fs::write(home.join("look.json"), look("torn")).unwrap();
+    fs::write(home.join("form.json"), "no object").unwrap();
     lines.push(status(home));
     check("status.jsonl", &lines);
 }

@@ -15,7 +15,7 @@ use species::Species;
 pub struct Facts {
     /// `None` before one has hatched. For one that this version does not know, see `Buddy::drawn_as`.
     pub species: Option<Species>,
-    /// Nothing looks different with the level yet.
+    /// It decides the form, and with that the effects around the pet.
     pub level: u64,
 }
 
