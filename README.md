@@ -259,7 +259,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 
 `buddy learn` shows you a command and asks you, in a terminal. After you agree, `buddy run` starts that command with all your rights, and not in a sandbox.
 
-In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
+In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet-note TEXT` adds a note to the same file as `buddy note`, also while Claude works, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
 
 ### On several devices
 
