@@ -1,9 +1,10 @@
 //! The pet as an image, in a terminal that can show one.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Child, Command};
+use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -238,5 +239,54 @@ fn signals_take_the_images_away() {
         let rest = read_to_end(&output, tty);
         let is_forgotten = rest.windows(FORGOTTEN.len()).any(|part| part == FORGOTTEN);
         assert!(is_forgotten, "{signal:?} {keys:?}");
+    }
+}
+
+/// Reads until this was written, and keeps all of it.
+fn read_until(output: &Receiver<u8>, seen: &mut Vec<u8>, wanted: &[u8]) {
+    let deadline = Instant::now() + LIMIT;
+    while !seen.ends_with(wanted) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        seen.push(output.recv_timeout(left).unwrap());
+    }
+}
+
+/// What the view says of it once it has been left.
+const UNREAD: &str = "buddy watch: part of the event logs cannot be read";
+
+fn unreadable_log(home: &Path) {
+    fs::create_dir_all(home.join("events")).unwrap();
+    fs::write(home.join("events/other.jsonl"), "garbage\n").unwrap();
+}
+
+#[test]
+fn the_last_messages_are_told_whatever_keeps_the_view_from_leaving() {
+    for (keys, pause) in [
+        ("", 0),
+        // Half an answer of the terminal, for whose rest the loop waits longer than the guard lets it.
+        ("\x1b_G", 20),
+        // The start of a key, for whose rest the input library waits forever.
+        ("\x1b[", 300),
+    ] {
+        let home = tempdir().unwrap();
+        let home = home.path();
+        unreadable_log(home);
+        let args = ["--pet", "nobody"];
+        let (mut child, tty, mut master) = watch_for_images(home, &args, &[], (80, 24));
+        let output = read_in_background(master.try_clone().unwrap());
+        let mut seen = Vec::new();
+        read_until(&output, &mut seen, QUESTION);
+        // The cursor is hidden after the first frame.
+        read_until(&output, &mut seen, b"\x1b[?25l");
+        master.write_all(keys.as_bytes()).unwrap();
+        thread::sleep(Duration::from_millis(pause));
+        kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+        assert!(wait(&mut child).success(), "{keys:?}");
+        seen.extend(read_to_end(&output, tty));
+        let end = String::from_utf8_lossy(&seen).into_owned();
+        let (_, end) = end.rsplit_once("\x1b[?1049l").expect("not restored");
+        for told in [UNREAD, "buddy watch: pet nobody not shown"] {
+            assert_eq!(end.matches(told).count(), 1, "{keys:?}: {told} in {end:?}");
+        }
     }
 }

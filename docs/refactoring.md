@@ -32,10 +32,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 - **A double click** is two clicks within 400 ms on the desktop pet, and within 500 ms in the mod. [#125](https://github.com/JinyangWang27/buddy/issues/125)
 - **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it. [#126](https://github.com/JinyangWang27/buddy/issues/126)
 
-**The running views**
-
-- **The end by the guard, not seen yet.** `watch` can wait 500 ms for the rest of what a terminal answers, and the guard ends it 400 ms after a signal. Then the messages on leaving would be missing. [#129](https://github.com/JinyangWang27/buddy/issues/129)
-
 **Commands and files**
 
 - **Without a home directory and without `BUDDY_HOME`**, `line`, `level` and `status` fail, `open` answers that there is nothing, and `watch` without a terminal prints its line about the beach. [#130](https://github.com/JinyangWang27/buddy/issues/130)

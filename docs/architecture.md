@@ -397,7 +397,7 @@ The sandcastle is the work of today, and the shells are the seven days before, w
 
 Enter opens the most urgent bottle, appends an opened event and [goes to the session's pane](agent-integration.md#jump-to-the-pane) if this device knows it. The jump runs on its own thread and never holds up the view. The text stays until the next key or for 8 seconds, shortened to fit the pane. With no bottles left, Enter shows a session that still waits again and goes to its pane, without another event. If none waits, it says so and how many sessions are working. `A` opens every finished bottle at once and goes nowhere. Without a terminal, `buddy watch` prints one line per unopened bottle and opens nothing.
 
-SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its terminal closes, `buddy watch` exits with success. A second thread checks for both every 50 ms and ends the process if the loop is blocked.
+SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its terminal closes, `buddy watch` exits with success. A second thread, the guard, checks for both every 50 ms and ends the process if the loop is blocked. What belongs to the end of the view is in one place, `leave` in `view::watch::guard`: it takes the images away, restores the terminal, says what the user should know and stops a jump. The loop calls it, or the guard if the loop has not left 400 ms after a signal, and it runs only once. So the loop may wait longer than that for something else, and nothing is missing at the end. It begins with what needs no output, so that a jump and the raw mode end in a frozen terminal too.
 
 ## Opening once
 

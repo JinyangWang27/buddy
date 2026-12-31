@@ -4,7 +4,7 @@ mod gallery;
 mod guard;
 mod places;
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal};
 use std::mem;
 use std::process;
 use std::sync::atomic::Ordering;
@@ -41,7 +41,7 @@ use super::open::{self, Place};
 use super::session::Session;
 
 use gallery::{Gallery, next_key};
-use guard::{Helpers, guard, lock, take_images_away_in_a_panic};
+use guard::{Helpers, explain, guard, lock, take_images_away_in_a_panic};
 use places::{Berths, Moorings};
 
 /// Milliseconds between two pictures of the full beach, of a quiet pane, and of a quiet pane with a pet of
@@ -146,23 +146,11 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
     };
     if hung_up(&io::stdin()) {
         // The guard has not noticed yet. Restoring would fail and panic, as stderr is gone too.
-        lock(&helpers).stop();
+        lock(&helpers).jumper.stop();
         process::exit(0);
     }
-    // First, because some terminals have images of their own for the full-screen view.
-    lock(&helpers).take_images_away();
-    ratatui::restore();
-    // On the view itself it would leave a mess.
-    explain(watch.choice.why.take());
-    tell_gaps("watch", watch.session.gaps());
+    drop(lock(&helpers).leave());
     result
-}
-
-fn explain(why: Option<String>) {
-    if let Some(why) = why {
-        // Nothing helps if stderr is closed.
-        let _ = writeln!(io::stderr(), "buddy watch: {why}");
-    }
 }
 
 /// What a key asks for that does not leave.
@@ -257,13 +245,13 @@ struct Watch {
     counted: Days,
     /// The event whose text was shown last.
     shown: Option<String>,
-    /// Shared with the guard, which has to stop them when the loop cannot.
+    /// Shared with the guard, which has to leave when the loop cannot.
     helpers: Arc<Mutex<Helpers>>,
 }
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        lock(&self.helpers).stop();
+        lock(&self.helpers).jumper.stop();
     }
 }
 
@@ -298,6 +286,7 @@ impl Watch {
         if let Some(mut choice) = self.session.new_choice() {
             self.own = choice.pet.take().map(Sprite::new);
             self.is_own_new = true;
+            lock(&self.helpers).why = choice.why.take();
             self.choice = choice;
         }
     }
@@ -310,6 +299,7 @@ impl Watch {
         self.session.look_at_form();
         let is_new = self.session.catch_up();
         self.look_at_pet();
+        lock(&self.helpers).gaps = self.session.gaps().to_vec();
         // The tide takes the castle at midnight, without any news.
         if let Some(logs) = self.session.logs()
             && (is_new || self.counted != self.clock.days)
