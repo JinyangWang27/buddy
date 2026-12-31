@@ -72,7 +72,7 @@ $ buddy note --done --session 00000000-0000-4000-8000-000000000001
 2 notes of web · login are done. They stay in your file.
 ```
 
-It takes all notes of that session out of [`session-notes.json`](#files), under the same lock, so they show no more. It does not touch the Markdown file and does not read stdin.
+It takes all notes of that session out of [`session-notes.json`](#files), under the same lock, so they show no more. It does not touch the Markdown file and does not read stdin. If none is kept for that session, it writes nothing and takes no lock.
 
 | Case | Answer | Exit code |
 | --- | --- | --- |
@@ -173,7 +173,7 @@ With `--session`, `buddy note` also keeps the note in `session-notes.json`: the 
 
 - A finished bottle of its session that is later than the note has been opened, and the session has worked again after that bottle.
 - It is seven days old.
-- Five later notes for the session, or 200 later ones in all, have pushed it out.
+- Five later notes for the session, or 200 later ones in all, have pushed it out. Only notes that are still kept count.
 - You end it with [`buddy note --done`](#end-the-notes-of-a-session), or, planned, with `/pet-note-done`.
 
 Nothing else ends it, and the Markdown file keeps it in every case. These numbers are proposals.
@@ -216,12 +216,12 @@ What the table says about the band, the pane of the mod and `/pet-note-done` is 
 
 `buddy open` and `buddy watch` show notes. The other places are planned, with the last two [slices](#slices).
 
-What is shown is the first line, with a `?` for [what controls the terminal or the direction of the text](domain-model.md#events).
+What is shown is the first line, with a `?` for [what controls the terminal or the direction of the text](domain-model.md#events). A tab counts as such too.
 
 | Place | How |
 | --- | --- |
 | [`buddy open`](integration-reference.md#open-from-a-program) | The field `notes`, see below |
-| `buddy watch` | Behind the text of an opened bottle: `login — finished · check the lock file too`. With several notes, the oldest and ` · +2 more`. The text of the bottle is shortened first, then the note. If fewer than 20 characters of the note fit, it shows none. Bottles on the beach look the same with and without a note. |
+| `buddy watch` | Behind the text of an opened bottle: `login — finished · check the lock file too`. With several notes, the oldest and ` · +2 more`. The text of the bottle is shortened first, then the note. If fewer than 20 characters of the note and the `…` behind them fit, it shows none. Bottles on the beach look the same with and without a note. |
 | `buddy watch` in a pipe | At the end of the line of the bottle, as ` · note: check the lock file too`, so there is still one line for each bottle. With several notes, it ends in ` · +2 more` too. |
 | The band and the pane of the mod | A line of its own below the bottle, as `  note: check the lock file too`. Bottles come first: notes get only the rows that are left, and in the pane they come before the level. The line does not say how to end a note. |
 | The one line of the band, also in the desktop app and VS Code | `· 1 note` behind the counts, only for notes of the session itself |
@@ -345,7 +345,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 - **A note can come again after you have read it.** If you go back to a session without opening its bottle, or never leave it, the note shows after every turn, because the session itself [cannot open its own finished bottle](agent-integration.md#open-a-bottle). `/pet-note-done` ends it. This was chosen over losing a note without a word.
 - **A note can still end unseen** if its finished bottle was opened where the note did not show, and the session then goes on before you are there. The bottle can be opened on another device, by an older desktop pet or mod, or with all the others at once. The session can go on by a prompt that nobody typed, or by a subagent in the background that [works on after the turn](integration-reference.md#subagents). The note is in the file.
 - If nobody has opened the bottle, such a subagent ends nothing: the bottle goes, and the note comes with the next one.
-- If the clock of the device is set back, a note can wait longer or miss a bottle, because its time is compared with that of the events.
+- If the clock of the device is set back, a note can wait longer or miss a bottle, and one that is taken right after can end at once, because its time is compared with that of the events.
 - An agent can run `buddy note` like any other command, and Buddy cannot tell. Such a note looks like one of yours.
 - Only sessions of Claude Code have notes that come back. For other agents, notes are plain ones.
 

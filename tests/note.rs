@@ -744,25 +744,37 @@ fn all_notes_of_a_session_are_ended_and_stay_in_the_file() {
     assert_eq!(setup.kept(), [other]);
 }
 
+/// The test stands in for the other command: it holds the lock, and replaces the file while the command waits. Without
+/// the lock, or with what it read before it had that, the command would undo this or be undone.
 #[test]
-fn ending_notes_leaves_those_that_are_taken_meanwhile() {
-    let setup = named();
-    for _ in 0..5 {
-        setup.notes(&["--session", SESSION, "a"], COMES_BACK);
-        let note = ["note", "--session", OTHER_SESSION, "b"];
-        let done = ["note", "--done", "--session", SESSION];
-        let children = [&note[..], &done].map(|args| {
-            let mut command = setup.command(args);
-            command.stdout(Stdio::null()).stderr(Stdio::piped());
-            command.spawn().unwrap()
-        });
-        for child in children {
-            let (code, _, errors) = texts(child.wait_with_output().unwrap());
-            assert_eq!((code, errors.as_str()), (0, ""));
-        }
+fn what_is_kept_while_a_command_waits_for_the_lock_stays() {
+    let done = ["note", "--done", "--session", SESSION];
+    let note = ["note", "--session", SESSION, "new"];
+    for (args, left) in [
+        (&done[..], &["other"][..]),
+        (&note, &["old", "other", "new"]),
+    ] {
+        let setup = named();
+        setup.notes(&["--session", SESSION, "old"], COMES_BACK);
+        let file = setup.path("home/session-notes.json");
+        let mut notes: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let other =
+            json!({"host": "claude", "session": OTHER_SESSION, "at": now(), "text": "other"});
+        notes.as_array_mut().unwrap().push(other);
+        let lock = fs::File::open(setup.path("home/session-notes.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut command = setup.command(args);
+        command.stdout(Stdio::null()).stderr(Stdio::piped());
+        let child = command.spawn().unwrap();
+        // Enough to read the file and to come to the lock, and less than a command waits for it.
+        thread::sleep(Duration::from_millis(300));
+        fs::write(&file, notes.to_string()).unwrap();
+        drop(lock);
+        let (code, _, errors) = texts(child.wait_with_output().unwrap());
+        assert_eq!((code, errors.as_str()), (0, ""), "{args:?}");
+        let kept: Vec<String> = setup.kept().into_iter().map(|(_, text)| text).collect();
+        assert_eq!(kept, left, "{args:?}");
     }
-    let other = (OTHER_SESSION.to_owned(), "b".to_owned());
-    assert_eq!(setup.kept(), vec![other; 5]);
 }
 
 #[test]

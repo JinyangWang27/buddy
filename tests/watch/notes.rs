@@ -91,6 +91,25 @@ fn a_file_of_notes_that_cannot_be_used_costs_only_the_notes() {
 }
 
 #[test]
+fn a_text_that_buddy_never_wrote_is_cut() {
+    let desk = Desk::new(OWN, "[]");
+    keep(&desk, &[(&"x".repeat(40_000), 200)]);
+    let cut = "x".repeat(119) + "…";
+    let line = format!("claude · buddy · laptop — waiting for you · 2m ago · note: {cut}\n");
+    assert_eq!(report(&desk.path("home")), line);
+    assert_eq!(desk.answer(&[])["notes"], json!([cut]));
+    // The view shows as much of it as fits, for the session that still waits.
+    let (mut child, _tty, mut keys) = watch_sized(&desk.path("home"), &[], (80, 10));
+    let output = read_in_background(keys.try_clone().unwrap());
+    assert!(wait_for(&output, b"\x1b[?1049h"));
+    keys.write_all(b"\r").unwrap();
+    let text = format!(" buddy — waiting for you · {}… ", "x".repeat(51));
+    assert!(wait_for(&output, text.as_bytes()));
+    keys.write_all(b"q").unwrap();
+    assert!(wait(&mut child).success());
+}
+
+#[test]
 fn a_note_ends_once_its_bottle_was_opened_and_the_session_went_on() {
     let desk = Desk::new(OWN, "[]");
     keep(&desk, &[(TEXT, 500)]);

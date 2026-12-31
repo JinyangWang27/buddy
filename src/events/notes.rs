@@ -84,7 +84,8 @@ pub fn lasting<'a>(
     notes
 }
 
-/// The texts of the notes that show with a bottle, the oldest first. Only one of this device has any.
+/// The texts of the notes that show with a bottle, the oldest first. Only one of this device has any. Each is cut again,
+/// because something else than Buddy may have written the file.
 pub fn with_bottle(
     notes: &[SessionNote],
     logs: &Logs,
@@ -98,7 +99,7 @@ pub fn with_bottle(
     lasting(notes, logs, device, (&bottle.host, &bottle.session), now)
         .into_iter()
         .filter(|note| note.at < bottle.at)
-        .map(|note| clean(&note.text))
+        .map(|note| clean(&cut(&note.text, LONGEST_TEXT)))
         .collect()
 }
 
@@ -379,6 +380,47 @@ mod tests {
                 1
             );
         }
+    }
+
+    /// How many notes taken at `at` show with a bottle left at `NOW`.
+    fn shown_at_now(at: u64) -> usize {
+        let bottle = event(OWN, "s", "1", NOW, Kind::Finished);
+        let logs = Logs::from([(OWN.into(), vec![bottle.clone()])]);
+        let notes = [SessionNote::new("claude", "s", at, "a")];
+        with_bottle(&notes, &logs, OWN, &bottle, NOW).len()
+    }
+
+    #[test]
+    fn a_note_as_old_as_the_bottle_waits_for_the_next_one() {
+        assert_eq!([shown_at_now(NOW - 1), shown_at_now(NOW)], [1, 0]);
+    }
+
+    /// How many notes taken at `at` last after bottles were left at these times and opened, and the session went on.
+    fn lasting_after(bottles: &[u64], at: u64) -> usize {
+        let mut events = Vec::new();
+        for (number, &left) in bottles.iter().enumerate() {
+            let bottle = number.to_string();
+            events.push(event(OWN, "s", &bottle, left, Kind::Finished));
+            let id = format!("opened {number}");
+            events.push(event(OWN, "s", &id, left, Kind::Opened { bottle }));
+        }
+        events.push(event(OWN, "s", "on", NOW, Kind::Working));
+        let logs = Logs::from([(OWN.into(), events)]);
+        let notes = [SessionNote::new("claude", "s", at, "a")];
+        lasting(&notes, &logs, OWN, ("claude", "s"), NOW).len()
+    }
+
+    #[test]
+    fn a_note_as_old_as_the_answered_bottle_lasts() {
+        let counts = [NOW - 1, NOW].map(|at| lasting_after(&[NOW], at));
+        assert_eq!(counts, [0, 1]);
+    }
+
+    #[test]
+    fn the_latest_answered_bottle_counts_when_the_clock_goes_back() {
+        let bottles = [NOW + 10, NOW + 5];
+        let counts = [NOW + 7, NOW + 10].map(|at| lasting_after(&bottles, at));
+        assert_eq!(counts, [0, 1]);
     }
 
     #[test]
