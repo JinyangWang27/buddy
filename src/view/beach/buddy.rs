@@ -2,7 +2,7 @@
 
 use ratatui::layout::Rect;
 
-use crate::appearance::alpha::VISIBLE;
+use crate::appearance::alpha::is_visible_part;
 use crate::appearance::art::Art;
 use crate::appearance::mood::Mood;
 use crate::appearance::nap;
@@ -213,11 +213,10 @@ pub(super) fn silhouette(view: View) -> Silhouette {
     let (left, width, height) = own_room(view.w, view.h, view.quiet);
     // A species fits into the room for a pet of the user's own, and both stand on the same row.
     let top = feet(view.h) + 1.0 - height;
-    let counts = |alpha: f32| (alpha * 255.0).round() >= f32::from(VISIBLE);
     let is_filled = |x: f32, y: f32| match view.body {
         Body::Species(art) => species(x, y, art, view).is_some(),
         Body::Own(picture) | Body::Image(picture) => {
-            own(x, y, picture, view).is_some_and(|(_, alpha)| counts(alpha))
+            own(x, y, picture, view).is_some_and(|(_, alpha)| is_visible_part(alpha))
         }
     };
     let rows = (0..height as usize).map(|y| top + y as f32);

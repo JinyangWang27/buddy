@@ -188,6 +188,13 @@ fn ends(child: &mut Child, what: &str) {
     assert!(status.success(), "{what}: {status}");
 }
 
+/// A limit that the readers of the stream have.
+fn shared(name: &str) -> usize {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contract/shared.json");
+    let shared: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    shared[name].as_u64().unwrap() as usize
+}
+
 #[test]
 fn every_species_starts_with_a_frame_on_an_empty_background() {
     let home = tempdir().unwrap();
@@ -429,7 +436,7 @@ fn a_state_carries_the_two_hundred_most_urgent_bottles() {
     }
     let state = Stream::start(home.path(), &[]).state();
     let bottles = state["bottles"].as_array().unwrap();
-    assert_eq!(bottles.len(), 200);
+    assert_eq!(bottles.len(), shared("most_bottles"));
     assert_eq!(
         bottles
             .iter()
@@ -1933,10 +1940,7 @@ fn a_running_stream_brings_the_notes_of_a_bottle_until_they_are_done() {
 /// Something else than Buddy may have written the file, and a reader refuses a line that is too long.
 #[test]
 fn of_too_many_notes_only_the_last_two_hundred_count() {
-    // What its readers take.
-    let shared = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contract/shared.json");
-    let shared: Value = serde_json::from_slice(&fs::read(shared).unwrap()).unwrap();
-    let longest = shared["longest_line"].as_u64().unwrap() as usize;
+    let longest = shared("longest_line");
     let home = tempdir().unwrap();
     let home = home.path();
     fs::write(home.join("device-id"), DESK).unwrap();
@@ -1951,7 +1955,7 @@ fn of_too_many_notes_only_the_last_two_hundred_count() {
     keep_notes(home, &notes);
     let state = Stream::start(home, &[]).state();
     let bottles = state["bottles"].as_array().unwrap();
-    assert_eq!(bottles.len(), 200);
+    assert_eq!(bottles.len(), shared("most_bottles"));
     // Those of the last forty sessions.
     let counts = bottles.iter().filter_map(|b| b["notes"].as_array());
     assert_eq!(counts.map(Vec::len).collect::<Vec<_>>(), [5; 40]);

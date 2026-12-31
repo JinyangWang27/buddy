@@ -13,7 +13,7 @@ use serde_json::value::to_raw_value;
 
 use crate::companion::form::{Color, FORMS, Form};
 
-use super::alpha::VISIBLE;
+use super::alpha::is_visible;
 use super::fields::Fields;
 use super::mood::Mood;
 use super::pet::Pet;
@@ -333,7 +333,7 @@ fn filled(sheet: &[u8], row: usize) -> usize {
 /// Where a frame has something to show.
 fn visible(sheet: &[u8], row: usize, column: usize) -> impl Iterator<Item = (usize, usize)> {
     let places = (0..FRAME.1).flat_map(|y| (0..FRAME.0).map(move |x| (x, y)));
-    places.filter(move |&(x, y)| sheet[offset(row, column, x, y) + 3] >= VISIBLE)
+    places.filter(move |&(x, y)| is_visible(sheet[offset(row, column, x, y) + 3]))
 }
 
 /// Where a pixel of a frame starts in the sheet.
@@ -343,8 +343,19 @@ fn offset(row: usize, column: usize, x: usize, y: usize) -> usize {
 
 #[cfg(test)]
 pub mod tests {
+    use super::super::alpha::TOO_FAINT;
     use super::super::pet::tests::shown;
     use super::*;
+
+    /// Those of the stream refuse a picture that is larger.
+    #[test]
+    fn a_picture_is_as_large_as_its_readers_take() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/contract/shared.json");
+        let shared: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let largest = serde_json::json!({"width": FRAME.0, "height": FRAME.1});
+        assert_eq!(shared["largest_picture"], largest);
+    }
 
     /// A sheet with this many frames in each row. Each is a square of its own color, 100 pixels wide,
     /// 40 from the left and 60 from the top, and one pixel lower in odd columns.
@@ -398,7 +409,7 @@ pub mod tests {
             sheet[offset(0, 4, x, 0) + 3] = 255;
         }
         for x in 0..FRAME.0 {
-            sheet[offset(0, 4, x, 9) + 3] = VISIBLE - 1;
+            sheet[offset(0, 4, x, 9) + 3] = TOO_FAINT;
         }
         let pet = cut(&sheet).unwrap();
         assert_eq!(pet.pictures.len(), 4);

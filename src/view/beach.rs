@@ -12,7 +12,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 
-use crate::appearance::alpha::VISIBLE;
+use crate::appearance::alpha::is_visible_part;
 use crate::appearance::art::Art;
 use crate::appearance::mood::Mood;
 use crate::appearance::nap;
@@ -215,8 +215,7 @@ fn spot(area: Rect, buf: &mut Buffer, picture: &Picture, view: View) -> Option<S
     };
     let is_covered = |x: f32, y: f32| {
         let is_letter = || {
-            let pet = own(x, y, picture, view)
-                .is_some_and(|(_, alpha)| alpha * 255.0 >= f32::from(VISIBLE));
+            let pet = own(x, y, picture, view).is_some_and(|(_, alpha)| is_visible_part(alpha));
             pet && letter(x, y, view)
         };
         bottle(x, y, view).is_some() || is_letter()
@@ -261,8 +260,7 @@ fn pixel(x: f32, y: f32, view: View) -> Rgb {
                 return c;
             }
             // Where a pixel counts as one of the pet, no effect shows through it.
-            let is_pet = (alpha * 255.0).round() >= f32::from(VISIBLE);
-            let behind = match is_pet {
+            let behind = match is_visible_part(alpha) {
                 true => behind(),
                 false => view.around.over(x, y, behind()),
             };
