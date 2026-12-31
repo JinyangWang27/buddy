@@ -81,7 +81,7 @@ The first three, 4a and 4b are implemented, and in no release yet. The others ar
 - Of slice 2: the effects in `buddy watch` are those of that form.
 - Of slice 3: `burst` moves from `level` to `form` and comes only when the user evolves the Buddy, then also while a session waits or in a nap. Growth has none. Slice 4b has the desktop pet play it.
 
-**No release should be made before 4c is in too.** Otherwise whoever sees Buddy only in Claude Code would get evolutions of which the mod says nothing. The open release pull request would ship what is there as it is. It also holds other finished work, such as [notes](#the-slices-of-notes), which waits with it. Whether to wait is the owner's call, and [issue 155](https://github.com/JinyangWang27/buddy/issues/155) holds the release until then. **The art of slice 5 must not be released before these three either:** whoever sees Buddy only in Claude Code would have an infant, no mark and no way to evolve it.
+**No release should be made before 4c is in too.** Otherwise whoever sees Buddy only in Claude Code would get evolutions of which the mod says nothing. The open release pull request would ship what is there as it is. It also holds other finished work, such as [notes](#the-slices-of-notes), which waits with it. Whether to wait is the owner's call, and [issue 155](https://github.com/JinyangWang27/buddy/issues/155) holds the release until then. **The art of slice 5 must not be released before 4c either:** whoever sees Buddy only in Claude Code would have an infant, no mark and no way to evolve it.
 
 **The first slices were written before the [restructuring of the code](refactoring.md), which is done.** For this reason, they are given by what can be observed, and name no part of the code.
 

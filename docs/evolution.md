@@ -153,7 +153,7 @@ The mark is there with the effects off too, in a nap and while a session waits, 
 
 **Implemented.**
 
-- **The star** stands at the top left corner of the picture of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. It is 11 points wide at every size of the pet, in the main color of the form with an edge in its pale tint, and around that a line in a dark shade of the main color. The tint shows on a dark background and the shade on a light one, also for `glint`, whose main color is nearly white. It does not move or blink, also while the pet jumps or is given another size, and clicks go through it. It covers neither the number nor a text. While the pet is gray, the star is too.
+- **The star** stands at the top left corner of the picture of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. It has four points and is about 13 points wide beside a small pet and about 26 beside one of medium size or larger, by whole pixels at every scale of the display. It is in the main color of the form with an edge in its pale tint, and around that a line in a dark shade of the main color. The tint shows on a dark background and the shade on a light one, also for `glint`, whose main color is nearly white. It does not move or blink, also while the pet jumps or is given another size, and clicks go through it. It covers neither the number nor a text. While the pet is gray, the star is too.
 - **`Begin <milestone>`** is the first item of the menu, such as `Begin Evolution` or `Begin First Ascension`, and is there only while an evolution is ready. It names the next one, by the `milestone` in [`ready`](#in-the-stream), so the app needs no list of names, and passes the `key` from there to `buddy evolve`. While the menu is open at the pointer, the item keeps its name and its key, and does not go. If the command fails, the pet says why, as in `buddy evolve did not work: Evolution is not the next evolution: Levey is now Evolved`.
 - **A click while a burst still plays** does the next step. The new burst takes the place of the old one.
 - **While the pet is hidden, the item is gray,** because nobody would see the moment. That holds for `Hide` and for `buddy desktop off`. It is also gray while the pet is, because no stream would tell of the evolution then. `buddy evolve` works all the same.
@@ -376,7 +376,7 @@ A setting for less motion is not known to a terminal, so only the desktop follow
 
 **A session that waits and a nap do not keep the burst from playing,** because the user has asked for it. The stream asks for it then too. A session that starts to wait does not cut it short either. The pet waves and shows the number at once, as always. The wisps and motes stay quiet as in the table.
 
-**A burst that is cut short does not go on later.** That happens when the pet turns gray. `--effects off` does not cut it short: the stream does not tell why the strengths are 0, so it plays to its end. **An evolution or a level that comes while the pet is dragged** has its burst and its text once the pet is dropped.
+**A burst that is cut short does not go on later.** That happens when the pet turns gray. `--effects off` does not cut it short: the stream does not tell why the strengths are 0, so it plays to its end. **While the pet is dragged, an evolution waits** with its burst and its name until the pet is dropped, and is forgotten if its form does not show then. If a new level came during the same drag, its text shows in place of the name while the burst still plays.
 
 ### In the stream
 
@@ -392,7 +392,7 @@ The [stream](integration-reference.md#the-stream) stays at version 1. All of it 
 | `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off, and the colors stay. |
 | `rim`, `halo` | The color of the glow in the first step around the pet, and beyond it. They differ only as Legendary. |
 | `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
-| `ready` | The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution, such as `{"key":"ascended","title":"Ascended","milestone":"First Ascension"}`. The first is the next one, for the menu item. Left out if there is none. |
+| `ready` | The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution, such as `{"key":"ascended","title":"Ascended","milestone":"First Ascension"}`. The first is the next one, for the menu item. Left out if there is none. A `key` has 1 to 32 characters. A reader takes the entries before the first one that it cannot read, and goes on without any if the field is `null` or no list. |
 | `milestone` | The name of the evolution, such as `First Ascension`, for the text of [the moment](#the-breakthrough). Only in the message that an evolution on this device brings, otherwise left out. |
 | `burst` | `true` if the burst is to play, once and from now on. Only together with `milestone`, and left out with the effects off. |
 
