@@ -1644,10 +1644,10 @@ describe('a note', () => {
   const NOTED = 'Noted in Buddy.md for web · login.'
   type Answer = { exitCode: number; stdout?: string; stderr?: string } | Error
 
-  /** A live pet, and a `buddy note` that gives these answers. */
-  async function desk($: Engine, on: On, answers: Answer[]) {
+  /** A pet, live unless the stream sends other lines, and a `buddy note` that gives these answers. */
+  async function desk($: Engine, on: On, answers: Answer[], lines = CALM) {
     const world = engine(on)
-    const runs: { argv: readonly string[]; stdin?: string }[] = []
+    const runs: { argv: readonly string[]; stdin?: string; timeoutMs?: number }[] = []
     const now = { session: SESSION }
     on('session.id', () => ({ value: now.session }))
     on('session.load', () => {
@@ -1655,13 +1655,13 @@ describe('a note', () => {
       return { skip: 'not in a test' }
     })
     on('process.run', (_, e) => {
-      runs.push({ argv: e.argv, stdin: e.init?.stdin })
+      runs.push({ argv: e.argv, stdin: e.init?.stdin, timeoutMs: e.init?.timeoutMs })
       const answer = answers.shift() ?? new Error('no answer left')
       if (answer instanceof Error) throw answer
       return { value: { stdout: '', stderr: '', ...answer, isStdoutTruncated: false, isStderrTruncated: false } }
     })
     await $.session.start(START)
-    world.latest().write(...CALM)
+    world.latest().write(...lines)
     await world.clock.settle()
     const note = (args: string) =>
       $.command.run({
@@ -1680,7 +1680,8 @@ describe('a note', () => {
       // The answer leaves out the text, because the model reads it if it comes during a turn.
       expect(await note(text)).toMatchObject({ text: NOTED, isTextDisplayOnly: true })
     }
-    expect(runs).toEqual(texts.map(stdin => ({ argv: ['buddy', 'note', `--session=${SESSION}`], stdin })))
+    const argv = ['buddy', 'note', `--session=${SESSION}`]
+    expect(runs).toEqual(texts.map(stdin => ({ argv, stdin, timeoutMs: 10_000 })))
   })
 
   test('belongs to the new session after /clear', SLOW, async ($, on) => {
@@ -1734,6 +1735,19 @@ describe('a note', () => {
     expect(text).toBe(
       'Nothing was noted: buddy not found, install it or set its path in /config. The text was:\n-x is broken',
     )
+  })
+
+  test('while the stream starts or has stopped is given back, and nothing runs', SLOW, async ($, on) => {
+    const { clock, latest, runs, note } = await desk($, on, [], [])
+    expect((await note('- one')).text).toBe('Nothing was noted: waking up. The text was:\n- one')
+    latest().write(...CALM)
+    await clock.settle()
+    latest().exit(1)
+    await clock.settle()
+    expect((await note('- two')).text).toBe(
+      'Nothing was noted: `buddy frames` stopped, trying again (is buddy up to date?). The text was:\n- two',
+    )
+    expect(runs).toEqual([])
   })
 
   test('that was taken with a warning is told with it', SLOW, async ($, on) => {
