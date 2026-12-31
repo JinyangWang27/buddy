@@ -137,13 +137,14 @@ guard let window = own.first,
 else { print("no window"); exit(1) }
 let at = CGPoint(x: frame.maxX - 56, y: frame.maxY - 30)
 print(frame, at)
-func post(_ type: CGEventType, _ button: CGMouseButton) {
+let hold = UInt32(CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "400")! * 1000
+func post(_ type: CGEventType, _ button: CGMouseButton, _ pause: UInt32 = 400_000) {
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: button)!.post(tap: .cghidEventTap)
-    usleep(400_000)
+    usleep(pause)
 }
 post(.mouseMoved, .left)
 usleep(800_000)
-post(.rightMouseDown, .right)
+post(.rightMouseDown, .right, hold)
 post(.rightMouseUp, .right)
 END
 swiftc -o "$work/hand" "$work/hand.swift"
@@ -203,9 +204,7 @@ update() {
     now "types"
     osascript -e 'tell application "System Events" to keystroke "Check"' -e 'tell application "System Events" to key code 36'
     now "typed"
-    sleep 1
-    screencapture -x "$BUDDY_PICTURES/update-$1-typed.png"
-    sleep 3
+    sleep 4
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-question.png"
     osascript -e 'tell application "System Events" to key code 36'
 }
@@ -223,6 +222,31 @@ wait_for() {
 }
 is_tidy() { [ -z "$(find "$(dirname "$app")" "$(dirname "$own")" -maxdepth 1 -name '.[Bb]uddy*')" ]; }
 
+if [ "$ROUNDS" = 0 ]; then
+    # How long may the right button be held so that the menu stays?
+    : > "$work/pet.log"
+    ditto "$built" "$app"
+    mkdir -p "$(dirname "$own")"
+    cp "$buddy" "$own"
+    echo '{"session_id":"s1","cwd":"/work/web","hook_event_name":"Stop"}' | "$buddy" hook claude
+    by_hand
+    sleep 12
+    old=$(pgrep -f "^$program")
+    for _ in 1 2 3; do
+        for hold in 50 200 300 400 450 500 550 600 700 900 1200; do
+            before=$(grep -c 'menu opens' "$work/pet.log" || true)
+            shut=$(grep -c 'menu closed' "$work/pet.log" || true)
+            "$work/hand" "$old" $hold > /dev/null
+            sleep 1
+            echo "HOLD $hold ms: opened $(( $(grep -c 'menu opens' "$work/pet.log" || true) - before )), closed by itself $(( $(grep -c 'menu closed' "$work/pet.log" || true) - shut ))"
+            [ $hold != 1200 ] || screencapture -x "$BUDDY_PICTURES/hold.png"
+            osascript -e 'tell application "System Events" to key code 53'
+            sleep 1
+        done
+    done
+    cat "$work/pet.log"
+    exit
+fi
 release "$stranger" "$new"
 for round in $(seq "$ROUNDS"); do
     echo "== round $round"
@@ -249,5 +273,4 @@ for round in $(seq "$ROUNDS"); do
         echo "== FINE in round $round"
     fi
     pkill -f "$program" || true
-    sleep 1
 done
