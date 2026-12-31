@@ -70,8 +70,8 @@ It takes all notes of that session out of [`session-notes.json`](#files), under 
 | One note | `1 note of web · login is done. It stays in your file.` | 0 |
 | No note, or only some that [have ended](#a-note-that-comes-back) already | `web · login has no notes.` | 0 |
 | Neither the folder nor the name of the session is known | The same with `this session`, as in `This session has no notes.` | 0 |
-| `session-notes.json` holds something that cannot be read | It counts as empty, so there are no notes | 0 |
-| `session-notes.json` is too long or no plain file | The reason on stderr. The file stays as it is, and none of its notes shows anyway. | 1 |
+| `session-notes.json` can be opened, but what it holds cannot be understood | It counts as empty, so there are no notes | 0 |
+| `session-notes.json` is too long, no plain file, or cannot be opened, as without permission | The reason on stderr. The file stays as it is, and none of its notes shows anyway. | 1 |
 | The lock is not free within a second, or the file cannot be replaced | The reason on stderr. The notes stay. | 1 |
 | A text, or no `--session` | The usage on stderr | 2 |
 
