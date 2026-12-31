@@ -1,4 +1,4 @@
-//! What the clock of this device says in its time zone: the time of day, and when its days start.
+//! What the clock of this device says in its time zone: the time of day, the date, and when its days start.
 
 use std::env;
 
@@ -7,7 +7,7 @@ use jiff::{Timestamp, ZonedDateTime};
 
 use crate::companion::journal::{Days, PAST};
 
-use super::clock::TimeOfDay;
+use super::clock::{Moment, TimeOfDay};
 
 /// The time of day on the clock of this device, or `None` where its time zone cannot be found.
 pub fn time_of_day(now: u64) -> Option<TimeOfDay> {
@@ -23,6 +23,23 @@ pub fn time_of_day(now: u64) -> Option<TimeOfDay> {
 /// Today and the days before on the calendar of this device, or `None` where its time zone cannot be found.
 pub fn days(now: u64) -> Option<Days> {
     days_in(TimeZone::try_system().ok()?, now)
+}
+
+/// The date and the time on the clock of this device, or those of UTC where its time zone cannot be found.
+pub fn moment(now: u64) -> Moment {
+    moment_in(TimeZone::try_system().unwrap_or(TimeZone::UTC), now)
+}
+
+fn moment_in(zone: TimeZone, now: u64) -> Moment {
+    // Only a clock that is thousands of years off is beyond what can be told.
+    let now = local(zone, now).unwrap_or_default();
+    let to_index = |number: i8| usize::try_from(number).unwrap_or_default();
+    Moment {
+        day: now.day().unsigned_abs(),
+        month: to_index(now.month() - 1),
+        weekday: to_index(now.weekday().to_monday_zero_offset()),
+        time: time_on(&now),
+    }
 }
 
 fn days_in(zone: TimeZone, now: u64) -> Option<Days> {
@@ -43,9 +60,12 @@ fn local(zone: TimeZone, now: u64) -> Option<ZonedDateTime> {
 }
 
 fn time_in(zone: TimeZone, now: u64) -> Option<TimeOfDay> {
-    let now = local(zone, now)?;
-    let minutes = i32::from(now.hour()) * 60 + i32::from(now.minute());
-    Some(TimeOfDay::from_minutes(minutes.try_into().ok()?))
+    Some(time_on(&local(zone, now)?))
+}
+
+fn time_on(now: &ZonedDateTime) -> TimeOfDay {
+    let (hour, minute) = (now.hour().unsigned_abs(), now.minute().unsigned_abs());
+    TimeOfDay::from_minutes(u16::from(hour) * 60 + u16::from(minute))
 }
 
 #[cfg(test)]
@@ -71,6 +91,30 @@ mod tests {
             assert_eq!(time_in(zone, now), TimeOfDay::parse(time), "{time}");
         }
         assert_eq!(time_in(TimeZone::UTC, u64::MAX), None);
+    }
+
+    #[test]
+    fn a_moment_has_the_date_of_the_zone() {
+        // 2027-01-15 08:00 in UTC, a Friday, and the last minute of a year, a Thursday.
+        for (zone, now, (day, month, weekday), time) in [
+            ("UTC0", NOW, (15, 0, 4), "08:00"),
+            ("XXX8:01", NOW, (14, 0, 3), "23:59"),
+            ("UTC0", 1_798_761_540_000, (31, 11, 3), "23:59"),
+            ("XXX-1", 1_798_761_540_000, (1, 0, 4), "00:59"),
+        ] {
+            let expected = Moment {
+                day,
+                month,
+                weekday,
+                time: TimeOfDay::parse(time).unwrap(),
+            };
+            let zone = TimeZone::posix(zone).unwrap();
+            assert_eq!(moment_in(zone, now), expected, "{time}");
+        }
+        assert_eq!(
+            moment_in(TimeZone::UTC, u64::MAX).time,
+            TimeOfDay::from_minutes(0)
+        );
     }
 
     #[test]

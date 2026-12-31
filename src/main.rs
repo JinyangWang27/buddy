@@ -12,6 +12,7 @@ mod sync;
 mod terminal;
 mod view;
 
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process;
 
@@ -26,7 +27,7 @@ use skills::{recipe, recipes, run};
 use store::Store;
 #[cfg(windows)]
 use terminal::console;
-use view::{desktop, frames, line, open, watch};
+use view::{desktop, frames, line, note, open, watch};
 
 /// A terminal pet that shows which of your coding agents is waiting for you.
 // Without the name, clap takes that of the package.
@@ -148,6 +149,21 @@ enum Command {
         #[arg(long)]
         tee: bool,
     },
+    /// Add a note to a Markdown file on this device, by default `Buddy.md`. `buddy notes` says where it is. Without a
+    /// text, or with `-` alone, it is read from a pipe.
+    Note {
+        /// The Claude Code session that the note is for. The entry names its folder, and its name if it has one.
+        #[arg(long, value_name = "ID", value_parser = id)]
+        session: Option<String>,
+        /// After the first word, everything is text, so options come before it. If the first word begins with `-`
+        /// and is longer than that, `--` has to stand in front, also for a quoted list item: `buddy note -- "- buy
+        /// milk"`.
+        // Checked later, because text that is not UTF-8 is no usage error.
+        #[arg(value_name = "TEXT", trailing_var_arg = true)]
+        text: Vec<OsString>,
+    },
+    /// Print where `buddy note` adds notes on this device, or choose another place. Earlier notes stay where they are.
+    Notes(note::Request),
     /// Run a skill on what comes in through a pipe, or a recipe that was learned here. Exits with 1 if the answer is
     /// bad news, such as a failed test, with 2 if there is no answer that can be trusted, and with 3 or more if the
     /// recipe did not run to its end.
@@ -391,6 +407,8 @@ fn main() {
         Command::Line => finish("line", line::run()),
         Command::Usage { tee: true } => finish("usage", usage::tee()),
         Command::Usage { tee: false } => finish("usage", usage::show()),
+        Command::Note { session, text } => finish("note", note::take(&text, session.as_deref())),
+        Command::Notes(request) => finish("notes", note::settle(request)),
         Command::Run { skill, json } => run(&skill, json),
         Command::Skills => finish("skills", recipes::list()),
         Command::Learn { name } => finish("learn", recipes::learn(&name)),

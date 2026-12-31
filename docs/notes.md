@@ -1,6 +1,6 @@
 # Notes
 
-**Nothing on this page is implemented.** It is the specification of a planned stage. The [roadmap](roadmap.md#the-slices-of-notes) has its slices in short, and [decision 037](decisions/037-notes-that-come-back.md) the reasons and who decided what.
+**The first of the [slices](#slices) is implemented:** `buddy note`, also with `--session`, and `buddy notes`. So a note gets into the file. All else on this page is planned: `/pet-note`, `buddy note --done`, and that a note comes back. The [roadmap](roadmap.md#the-slices-of-notes) has its slices in short, and [decision 037](decisions/037-notes-that-come-back.md) the reasons and who decided what.
 
 A thought comes while an agent works. Buddy takes it, and shows it again when the session it belongs to needs you. There are two steps:
 
@@ -14,15 +14,15 @@ The file is yours. Open it with any editor. Buddy only ever adds to it.
 | Command | Effect |
 | --- | --- |
 | `buddy note TEXT…` | Adds one note. Several words are joined with a space, so quotes are needed only for what the shell would change. |
-| `buddy note --session ID TEXT…` | The same, for the Claude Code session with this ID. The mod uses it. |
-| `buddy note` with a pipe | Takes the text from stdin |
-| `buddy note --done --session ID` | [Ends all notes](#end-the-notes-of-a-session) of that session now. The Markdown file stays as it is. |
+| `buddy note --session ID TEXT…` | The same, for the Claude Code session with this ID. The mod will use it. |
+| `buddy note` or `buddy note -` with a pipe | Takes the text from stdin |
+| `buddy note --done --session ID` | Planned: [ends all notes](#end-the-notes-of-a-session) of that session now. The Markdown file stays as it is. |
 | `buddy notes` | Prints where notes go. Changes nothing. |
 | `buddy notes --folder PATH` | Notes go into this folder on this device |
 | `buddy notes --file NAME` | Notes go into the file with this name in that folder |
 | `buddy notes --reset` | Forgets both choices |
-| `/pet-note TEXT` | In Claude Code with the mod: the same as `buddy note`, for the session it is typed in |
-| `/pet-note-done` | In Claude Code with the mod: ends all notes of the session it is typed in |
+| `/pet-note TEXT` | Planned: in Claude Code with the mod: the same as `buddy note`, for the session it is typed in |
+| `/pet-note-done` | Planned: in Claude Code with the mod: ends all notes of the session it is typed in |
 
 `buddy note` has no subcommands, because `buddy note folder` is a note that says "folder". So the settings have a command of their own.
 
@@ -43,20 +43,31 @@ If neither the folder nor the name of that session is known, as before its first
 
 | Case | stderr | Exit code |
 | --- | --- | --- |
-| No text and stdin is a terminal, or the text is empty or only space | `buddy note: there is nothing to note` | 1 |
+| No text or only `-`, and stdin is a terminal, or the text is empty or only space | `buddy note: there is nothing to note` | 1 |
 | Longer than 8192 bytes | `buddy note: the note has 9001 bytes, and at most 8192 fit. Nothing was noted` | 1 |
 | Not UTF-8 | `buddy note: the note is not valid UTF-8. Nothing was noted` | 1 |
 | [The file cannot be written](#if-the-file-cannot-be-written) | The reason, and the text | 1 |
-| The file was written, but the note could not be kept for its session | `buddy note: it does not come back with its session: ` and the reason | 0 |
+| Planned: the file was written, but the note could not be kept for its session | `buddy note: it does not come back with its session: ` and the reason | 0 |
 | An unknown option, or `--session` with something that is no UUID | The usage | 2 |
 
 - **If only the session could not be kept,** the note is in the file as always. So stdout says `Noted in Buddy.md.` and nothing about the session, stderr has the reason, and the exit code is 0.
-- **Stdin is read only if there is no text in the arguments and stdin is no terminal.** At a terminal, the command would seem to hang. With text in the arguments, stdin is left alone. No more than the limit and one byte are read.
+- **Stdin is read only if there is no text in the arguments, or `-` alone, and stdin is no terminal.** At a terminal, the command would seem to hang. With text in the arguments, stdin is left alone. No more than the limit and one byte are read. So the error for a longer text says `at least 8193 bytes` there. The limit is for the text as it was given, with the space around it.
 - **A note that is too long is refused and not cut.** A cut would lose text without a word.
-- **A text that begins with `-`** needs `--` in front, as in `buddy note -- -x is broken`. Without it, a misspelled option would become a note. After the first word, everything is text, also `--help`. So options come before the text.
+- **If the first word begins with `-` and is longer than that, it needs `--` in front.** Without it, a misspelled option would become a note. After the first word, everything is text, also `--help`. So options come before the text.
+
+  | Command | What it does |
+  | --- | --- |
+  | `buddy note -x is broken` | Notes nothing: the usage on stderr, and exit code 2 |
+  | `buddy note -- -x is broken` | Notes `-x is broken` |
+  | `buddy note "- buy milk"` | Notes nothing, also with exit code 2, because the quotes make it one word. Write `buddy note -- "- buy milk"`, or leave out the quotes. |
+  | `buddy note - buy milk` | Notes `- buy milk` |
+  | `buddy note -` | Takes the text from stdin, as without any text. So does `buddy note -- -`. |
+
 - **The text stays in the history of your shell,** as every command does. With a pipe or `/pet-note`, it does not.
 
 ### End the notes of a session
+
+Planned, with [the third slice](#slices).
 
 ```console
 $ buddy note --done --session 00000000-0000-4000-8000-000000000001
@@ -88,6 +99,7 @@ Notes go to "/home/you/vault/Chat.md" from now on. Earlier notes stay where they
 
 - **If nothing is chosen,** notes go to `notes/Buddy.md` in the [data directory](architecture.md#data-directory). So the first note works at once, and creates both.
 - **A folder has to be there** when it is chosen. If not, the command says so, ends with 1 and changes nothing. Buddy never creates a folder that you choose, because a disk or a cloud folder may only be away. It is kept as a full path.
+- **What else cannot be chosen** is refused in the same way, as in `buddy notes: the folder "/home/you/vault" is not there. Notes go where they went`. In place of `is not there`, it says `is no folder` for a file, `leads into the data directory`, `has a path that is not valid UTF-8`, or `cannot be used: ` and the reason of the system, such as a folder above it that is closed to you.
 - **A folder inside the data directory is refused.** What is there belongs to Buddy, and `events/` may leave the device. Links are resolved first. The check is [made again with each note](#how-it-is-written). Only the default folder `notes` is there, and `--reset` goes back to it.
 - **The name of the file** has at most 64 characters, ends in `.md`, does not begin with a dot, and holds no slash, backslash or control character.
 - **The choice holds for this device** and does not sync, like [`buddy look`](agent-integration.md#one-look-for-every-view). It is in `notes.json`. If that is damaged, `buddy note` writes nothing and says so. It does not take the default instead, because you would look for the note in the other folder. Either option or `--reset` replaces it.
@@ -107,7 +119,7 @@ An entry is one item of a list, with the local time in 24 hours:
   - in the view
 ```
 
-- **A heading with the day** stands before the first note of a day, in English everywhere. To know whether it is there, Buddy reads the last 64 KiB of the file and compares the last such heading. Two notes at the same moment can both write it, which does no harm.
+- **A heading with the day** stands before the first note of a day, in English everywhere. To know whether it is there, Buddy reads the last 64 KiB of the file and compares the last such heading. Only one shaped like a day counts, so your own `#### Ideas` does not. Two notes at the same moment can both write it, which does no harm.
 - **Further lines** of a text are indented by two spaces. So they belong to the item, and a line such as `#### x` or `- [ ] x` in a text begins no new entry. Empty lines stay empty.
 - **`from`** and a last line name the session: its folder and [the name you gave it](agent-integration.md#name-your-sessions), if there is one. A note without a session, or of one about which nothing is known, has no such line.
 - **Markdown in a text stays as it is.** Line breaks of Windows become plain ones, and space around the whole text goes. A `?` stands for each other control character but a tab, so that `cat` shows the file safely.
@@ -117,9 +129,9 @@ An entry is one item of a list, with the local time in 24 hours:
 
 - **Buddy only appends, in one write, and never replaces the file,** because an editor may have it open. If the file does not end with a line break, the entry begins with one. Two notes at once do not mix.
 - **An editor with an old copy can overwrite a note.** If it had read the file before the note and saves its own text after it, the note is gone from the file. Buddy cannot see that. Many editors notice that a file has changed, and ask or load it again.
-- **If the disk is full,** a part of the entry can be in the file. The command fails then.
+- **If the disk is full,** a part of the entry can be in the file. The command fails then, and its error says `That part is in the file` instead of `Nothing was noted`, before the text.
 - **A file that Buddy creates is for you only.** One that is there keeps its permissions. It may be a link, because it is yours. What is no plain file in the end, such as a pipe, is refused.
-- **Before each note, Buddy resolves the links of the folder and of the file,** and refuses what then lies in the data directory, except in its default folder. A folder that has become a link to `events/` would otherwise get the note into what syncs. The command [fails and gives the text back](#if-the-file-cannot-be-written).
+- **Before each note, Buddy resolves the links of the folder and of the file,** and refuses what then lies in the data directory, except in its default folder. A folder that has become a link to `events/` would otherwise get the note into what syncs. The check goes by the path, so [it does not notice everything](#limits). The command [fails and gives the text back](#if-the-file-cannot-be-written).
 
 ### If the file cannot be written
 
@@ -131,7 +143,7 @@ buddy note: cannot write "/home/you/vault/Chat.md": the folder is not there. Not
 check the lock file too
 ```
 
-It ends with 1, and nothing is kept for the session either. Buddy does not write to the default folder instead: notes would then lie in two places, and you would look in one. `/pet-note` shows the reason and the text too.
+It ends with 1, and nothing is kept for the session either. Buddy does not write to the default folder instead: notes would then lie in two places, and you would look in one. `/pet-note` shows the reason and the text too. The text comes back as it would have been [written](#the-file): without the space around it, with plain line breaks, and with a `?` for each other control character but a tab.
 
 ### With files.md
 
@@ -154,6 +166,8 @@ The default name is `Buddy.md` and not `Chat.md`. In a folder with other notes, 
 Without the option, as from a plain terminal, the note is a plain one: it goes into the file and shows nowhere else.
 
 ## A note that comes back
+
+Planned, with [the third slice](#slices).
 
 With `--session`, `buddy note` also keeps the note in `session-notes.json`: the agent, the ID of the session, the time, and the first line, cut to 120 characters with `…` at the end. The whole text is only in the Markdown file.
 
@@ -201,6 +215,8 @@ Every reader works this out from the logs and `session-notes.json`, and changes 
 | `session-notes.json` holds something else, is too long or is no plain file | [See the files](#files) | The text is in the Markdown file |
 
 ## Where it shows
+
+Planned, with the last three [slices](#slices).
 
 What is shown is the first line, with a `?` for [what controls the terminal or the direction of the text](domain-model.md#events).
 
@@ -251,6 +267,8 @@ The tests of the desktop pet compare each recorded line with all that its core u
 
 ## In the mod
 
+Planned, with [the second slice](#slices) and the fourth.
+
 **A command of a mod gets its arguments.** By the API types that Claude Code 2.1.358 writes, `command.run` has `args`, "everything after the name, as typed". The tests of the mod pass it already, always empty, and none of its commands reads it. It has not been tried with a text.
 
 - `/pet-note TEXT` runs `buddy note --session=ID` with the program of the stream, and passes the text on stdin. So a `-` at its start needs no care, and the text does not show in the list of processes.
@@ -269,7 +287,7 @@ The tests of the desktop pet compare each recorded line with all that its core u
 
 ## Files
 
-Both are in the data directory. Neither ever leaves the device.
+All are in the data directory. None ever leaves the device. The two of `session-notes` are planned.
 
 | File | Content | Limits |
 | --- | --- | --- |
@@ -301,7 +319,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 
 | Slice | Deliverable | Acceptance criteria, each held by a test |
 | --- | --- | --- |
-| 1. A note in a file | `buddy note`, with `--session` and the line `from`, and `buddy notes` | Each case of [the command](#take-a-note) gives its exact text and exit code. A text with several lines, `#### x`, `- [ ] x`, a control character or `-` at its start gives the entry described here, and the pure function gives the same for the same time. The heading comes once a day, also after a file that does not end with a line break. What was in the file stays, byte for byte, and the file is never another one. Two notes at once are both there and whole. With a folder that is missing, a file that is not writable, a pipe in its place or a damaged `notes.json`, nothing is written and stderr has the text. The same holds for a folder or file that has become a link to `events/`. A folder that is not there, or leads into the data directory, is not chosen. With `--session`, the entry and the answer name the folder and the name of the session. One without any event is noted too, without the line `from`. The logs stay as they were, and no sync is requested. |
+| 1. A note in a file (implemented) | `buddy note`, with `--session` and the line `from`, and `buddy notes` | Each case of [the command](#take-a-note) gives its exact text and exit code. A text with several lines, `#### x`, `- [ ] x`, a control character or `-` at its start gives the entry described here, and the pure function gives the same for the same time. The heading comes once a day, also after a file that does not end with a line break. What was in the file stays, byte for byte, and the file is never another one. Two notes at once are both there and whole. With a folder that is missing, a file that is not writable, a pipe in its place or a damaged `notes.json`, nothing is written and stderr has the text. The same holds for a folder or file that has become a link to `events/`. A folder that is not there, or leads into the data directory, is not chosen. With `--session`, the entry and the answer name the folder and the name of the session. One without any event is noted too, without the line `from`. The logs stay as they were, and no sync is requested. |
 | 2. `/pet-note` | The command in the mod | **First** it is tried what a request to the model holds after `/pet-note`, and that is written [here](#in-the-mod). The test of the mod sees `--session` with the ID, also the new one after `/clear`, and the text on stdin, also with quotes, line breaks and `-` at its start. The command is registered as `immediate`. A program that is missing, fails or is older gives an answer with the text. A person has typed it while a turn ran. |
 | 3. It comes back in the terminal | `session-notes.json`, `buddy note --done`, `notes` in `buddy open`, `buddy watch`, and the reading of an answer with `notes` in the core of the desktop pet | Each row of [the cases](#cases) is a test with made-up logs, and gives the same in any read order. What a row says about the band is tested with the next slice. The limits hold at their edges. A note shows with two requests of one turn and with its end. After the next prompt, it comes with the next bottle if the finished one was not opened, and with none if it was, here or in the log of another device whose clock is wrong. If the note cannot be kept for its session, stdout, stderr and the exit code are those of [the command](#take-a-note). A `session-notes.json` that is too long or a link stays as it is. Each case of [`--done`](#end-the-notes-of-a-session) gives its exact text and exit code. It leaves the notes of other sessions and the Markdown file as they were, also while another note is taken. `buddy open` and `buddy watch` leave `session-notes.json` as it was, byte for byte. `buddy watch` shows a note in 80 and in 40 columns. In a pipe, there is one line for each bottle. An answer without notes has the bytes it had before. |
 | 4. In the stream and the mod | `notes` in the stream, the lines in the band and the pane, `· 1 note`, the text of `/pet-open`, `/pet-note-done`, and the reading of both fields in the core of the desktop pet | The recorded lines hold both fields, and the tests of the desktop pet read them all. A stream without notes has the bytes it had before. The band shows the note of its own session after the turn, also once the bottle was opened elsewhere, and not while the session works. `/pet-note` shows the reason if a note does not come back. After `/pet-note-done`, the note is gone from the band. With an argument, it runs nothing. No bottle loses its line to a note. The mod and the desktop pet from before this slice read the new lines as they did the old ones. |
@@ -310,6 +328,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 ## Limits
 
 - [An editor with an old copy](#how-it-is-written) can overwrite a note. So can [the bot of files.md](#with-filesmd), if a note comes between its reading and its writing.
+- **[Where a note goes](#how-it-is-written) is checked by the path,** so a notes file that is a hard link to a log, or a folder that is swapped in the moment of the write, is not noticed. Both need somebody who can already write in your folders, and who could write to the logs as well.
 - **A note can come again after you have read it.** If you go back to a session without opening its bottle, or never leave it, the note shows after every turn, because the session itself [cannot open its own finished bottle](agent-integration.md#open-a-bottle). `/pet-note-done` ends it. This was chosen over losing a note without a word.
 - **A note can still end unseen** if its finished bottle was opened where the note did not show, and the session then goes on before you are there. The bottle can be opened on another device, by an older desktop pet or mod, or with all the others at once. The session can go on by a prompt that nobody typed, or by a subagent in the background that [works on after the turn](integration-reference.md#subagents). The note is in the file.
 - If nobody has opened the bottle, such a subagent ends nothing: the bottle goes, and the note comes with the next one.
