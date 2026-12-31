@@ -604,7 +604,25 @@ mod tests {
         stream.take(picture(0, 192, 208).as_bytes());
         stream.take(br#"{"v":1,"type":"show","picture":0}"#);
         assert_eq!(stream.inset(), Inset::default());
-        stream.take(still(192, 208).as_bytes());
+        // It is small in its picture, so the measure of a species would move them.
+        let pixels: Vec<u8> = (0..192 * 208)
+            .flat_map(|i| {
+                [
+                    1,
+                    2,
+                    3,
+                    if i % 192 / 64 == 1 && i / 192 >= 104 {
+                        255
+                    } else {
+                        0
+                    },
+                ]
+            })
+            .collect();
+        let pixels = STANDARD.encode(pixels);
+        let small =
+            format!(r#"{{"v":1,"type":"still","width":192,"height":208,"pixels":"{pixels}"}}"#);
+        assert!(stream.take(small.as_bytes()).still.is_some());
         assert_eq!(stream.inset(), Inset::default());
         // Its own shape says nothing about a species that comes after it.
         stream.take(frame().as_bytes());
