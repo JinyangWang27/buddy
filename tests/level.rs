@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
@@ -115,13 +115,15 @@ fn without_logs_it_is_level_one_and_nothing_is_written() {
     for home in [home.path(), &missing] {
         assert_eq!(
             level(home, &[]),
-            "Level 1\n0 XP, 100 more for level 2\n\
+            "Level 1 · Hatchling\n0 XP, 100 more for level 2\n1000 more for Growth at level 5\n\
              0 turns finished, 0 requests answered, 0 bottles opened\n"
         );
         let answer = level(home, &["--json"]);
         assert_eq!(
             answer,
             "{\"rules\":2,\"level\":1,\"xp\":0,\"level_xp\":0,\"next_level_xp\":100,\
+             \"form\":\"hatchling\",\
+             \"next_milestone\":{\"name\":\"Growth\",\"level\":5,\"xp\":1000},\
              \"finished\":0,\"answered\":0,\"opened\":0,\
              \"not_counted\":{\"turns_without_start\":0,\"turns_too_short\":0,\
              \"turns_over_session_limit\":0,\"turns_over_device_limit\":0,\
@@ -233,11 +235,13 @@ fn it_tells_a_person_and_a_program_the_same() {
     let home = home(&[("a", log)]);
     assert_eq!(
         level(home.path(), &[]),
-        "Level 6\n1570 XP, 530 more for level 7\n\
+        "Level 6 · Hatchling\n1570 XP, 530 more for level 7\n2930 more for Evolution at level 10\n\
          155 turns finished, 1 request answered, 1 bottle opened\n"
     );
     let expected = json!({
         "rules": 2, "level": 6, "xp": 1570, "level_xp": 1500, "next_level_xp": 2100,
+        "form": "hatchling",
+        "next_milestone": {"name": "Evolution", "level": 10, "xp": 4500},
         "finished": 155, "answered": 1, "opened": 1,
         "not_counted": {
             "turns_without_start": 0, "turns_too_short": 0, "turns_over_session_limit": 0,
@@ -251,7 +255,7 @@ fn it_tells_a_person_and_a_program_the_same() {
 fn what_was_not_counted_is_told_with_its_reason() {
     let last_line = |log: String| {
         let text = level(home(&[("a", log)]).path(), &[]);
-        assert_eq!(text.lines().count(), 4, "{text}");
+        assert_eq!(text.lines().count(), 5, "{text}");
         text.lines().last().unwrap().to_owned()
     };
     // The example of the specification.
@@ -425,6 +429,146 @@ fn it_leaves_the_data_directory_alone_even_with_sync_set_up() {
     assert_eq!(names(home.path()), ["events", "sync.json"]);
     assert_eq!(names(&events), ["a.jsonl"]);
     assert_eq!(fs::read_to_string(events.join("a.jsonl")).unwrap(), log);
+}
+
+/// Two logs that together hold this many XP, a multiple of 25, or 5 less if `is_below`. On each day, which one device
+/// has for itself, up to 100 requests end their turns, for 25 XP each.
+fn logs_with(xp: u64, is_below: bool, devices: [&str; 2]) -> TempDir {
+    assert_eq!(xp % 25, 0);
+    let mut logs = [String::new(), String::new()];
+    let last = xp / 25 - 1;
+    for n in 0..=last {
+        let day = n / 100;
+        let device = (day % 2) as usize;
+        let at = MIDNIGHT + day * DAY + n % 100 * 60 * SECOND;
+        let mut add = |id: String, kind: &str, at| {
+            logs[device] += &line_at(devices[device], "s", &id, kind, at);
+        };
+        add(format!("{n}-asks"), "needs_you", at);
+        if is_below && n == last {
+            // Only an answer and its bottle.
+            add(format!("{n}-goes-on"), "working", at + 20 * SECOND);
+            add(format!("{n}-opened"), &format!("opened:{n}-asks"), at);
+        } else {
+            add(format!("{n}-ends"), "finished", at + 20 * SECOND);
+        }
+    }
+    let [one, other] = logs;
+    home(&[(devices[0], one), (devices[1], other)])
+}
+
+fn status(home: &TempDir) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
+        .args(["status", "--json"])
+        .env("BUDDY_HOME", home.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", output.status);
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// The milestones of `docs/evolution.md`: the level, its total, the name, and the key and the title of the form from there on.
+const MILESTONES: [(u64, u64, &str, &str, &str); 7] = [
+    (5, 1000, "Growth", "hatchling", "Hatchling"),
+    (10, 4500, "Evolution", "evolved", "Evolved"),
+    (20, 19000, "Awakening", "awakened", "Awakened"),
+    (30, 43500, "First Ascension", "ascended", "Ascended"),
+    (50, 122_500, "Second Ascension", "ascended-2", "Ascended II"),
+    (75, 277_500, "Third Ascension", "ascended-3", "Ascended III"),
+    (
+        100,
+        495_000,
+        "Legendary Ascension",
+        "legendary",
+        "Legendary",
+    ),
+];
+
+#[test]
+fn just_below_and_at_each_milestone_the_form_and_the_next_one_are_those_of_the_table() {
+    let mut before = ("hatchling", "Hatchling");
+    for (i, (starts, total, name, key, title)) in MILESTONES.into_iter().enumerate() {
+        let next = MILESTONES.get(i + 1).copied();
+        let next = next.map(|(level, xp, name, ..)| (name, level, xp));
+        for (is_below, level, xp, (key, title), next) in [
+            (
+                true,
+                starts - 1,
+                total - 5,
+                before,
+                Some((name, starts, total)),
+            ),
+            (false, starts, total, (key, title), next),
+        ] {
+            // Files are read by name, so swapping the names swaps the order.
+            for devices in [["a", "b"], ["b", "a"]] {
+                let home = logs_with(total, is_below, devices);
+                let answer = answer(&home);
+                assert_eq!(
+                    (&answer["level"], &answer["xp"]),
+                    (&json!(level), &json!(xp))
+                );
+                assert_eq!(answer["form"], key, "{level}");
+                let expected =
+                    next.map(|(name, level, xp)| json!({"name": name, "level": level, "xp": xp}));
+                assert_eq!(
+                    answer.get("next_milestone"),
+                    Some(&json!(expected)),
+                    "{level}"
+                );
+
+                let text = self::level(home.path(), &[]);
+                let mut lines = text.lines();
+                assert_eq!(lines.next().unwrap(), format!("Level {level} · {title}"));
+                assert!(lines.next().unwrap().starts_with(&format!("{xp} XP, ")));
+                if let Some((name, at, total)) = next {
+                    let expected = format!("{} more for {name} at level {at}", total - xp);
+                    assert_eq!(lines.next().unwrap(), expected);
+                }
+                assert!(lines.next().unwrap().contains(" finished, "), "{text}");
+
+                let forms = &status(&home)["forms"];
+                assert_eq!(forms["drawn"], key, "{level}");
+                let form = |(at, key, title): (u64, &str, &str)| json!({"key": key, "title": title, "level": at, "reached": at <= level});
+                // Growth has no form.
+                let others = MILESTONES[1..].iter();
+                let others = others.map(|(at, _, _, key, title)| (*at, *key, *title));
+                let all = [(1, "hatchling", "Hatchling")].into_iter().chain(others);
+                assert_eq!(forms["all"], all.map(form).collect::<Value>(), "{level}");
+                assert_eq!(forms.as_object().unwrap().len(), 2);
+            }
+        }
+        before = (key, title);
+    }
+}
+
+/// Every file below this folder with what is in it.
+fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.push((path.clone(), Vec::new()));
+            found.extend(files(&path));
+        } else {
+            let content = fs::read(&path).unwrap();
+            found.push((path, content));
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn naming_the_form_writes_nothing() {
+    let home = logs_with(4500, false, ["a", "b"]);
+    let before = files(home.path());
+    assert!(before.len() > 2);
+    assert!(level(home.path(), &[]).starts_with("Level 10 · Evolved\n"));
+    level(home.path(), &["--json"]);
+    status(&home);
+    assert_eq!(files(home.path()), before);
 }
 
 #[test]
