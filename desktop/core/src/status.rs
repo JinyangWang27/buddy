@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::form::Forms;
 use crate::look::{Look, Looks};
 use crate::text;
 
@@ -29,6 +30,8 @@ pub struct Status {
     pub looks: Option<Looks>,
     /// Whether there are effects around the pet. `None` from a CLI that has no switch for them yet.
     pub effects: Option<bool>,
+    /// The forms there are and which one was chosen. `None` from a CLI that lets nobody choose yet.
+    pub forms: Option<Forms>,
     /// The line about the limits of Claude Code. `None` if the CLI knows nothing about them.
     pub usage: Option<String>,
     /// `None` from a CLI that does not report it yet.
@@ -86,7 +89,8 @@ pub fn parse(answer: &[u8]) -> Option<Status> {
         looks: answer
             .looks
             .and_then(|looks| serde_json::from_value(looks).ok()),
-        effects: answer.forms.and_then(|forms| forms["effects"].as_bool()),
+        effects: (answer.forms.as_ref()).and_then(|forms| forms["effects"].as_bool()),
+        forms: answer.forms.as_ref().and_then(Forms::read),
         usage: answer
             .usage
             .as_ref()

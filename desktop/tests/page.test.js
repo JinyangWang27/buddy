@@ -242,6 +242,17 @@ test("each evolution plays its burst once, also while a session waits, in a nap 
   assert.ok(page.pass(1400) > 30);
 });
 
+test("the burst plays around a chosen form that has no effects of its own", async (t) => {
+  const page = await open(t);
+  page.send({ form: STILL });
+  page.send({ form: STILL, evolved: evolved(1, true, "First Ascension") });
+  assert.ok(page.pass(1400) > 30);
+  assert.equal(page.rise.textContent, "First Ascension");
+  // Then the pet is as it was.
+  page.pass(200);
+  assert.equal(page.pass(3000), 0);
+});
+
 test("another evolution starts a new burst in the place of the one that plays", async (t) => {
   const page = await open(t);
   page.send({ form: FORM });
@@ -328,9 +339,10 @@ test("an evolution during a drag has no burst at the drop if the effects were tu
   page.send({ form: FORM });
   const next = { form: FORM, evolved: evolved(1, true, "First Ascension") };
   page.send({ ...next, dragging: true });
-  page.send({ ...next, form: STILL, dragging: true });
+  const off = { form: STILL, evolved: evolved(1, false, "First Ascension") };
+  page.send({ ...off, dragging: true });
   const before = page.effects();
-  page.send({ ...next, form: STILL });
+  page.send(off);
   assert.equal(page.pass(3000), 0);
   assert.equal(page.effects(), before);
   assert.deepEqual([page.rise.hidden, page.rise.textContent], [false, "First Ascension"]);

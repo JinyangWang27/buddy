@@ -56,6 +56,8 @@ const HATCH_PATIENCE: Duration = Duration::from_secs(5);
 const LARGEST_RECIPES: u64 = 16 * 1024 * 1024;
 /// The same for `buddy learn` and `buddy forget`.
 const RECIPES_PATIENCE: Duration = Duration::from_secs(5);
+/// The same for `buddy look`, which only replaces a file of a few bytes.
+const FORM_PATIENCE: Duration = Duration::from_secs(1);
 
 /// Whether the file of a switch is there. Only that counts, as for hooks and views, so nothing is read from it.
 fn is_there(switch: &Path) -> io::Result<bool> {
@@ -520,6 +522,14 @@ impl Store {
 
     pub fn forget_form(&self) -> io::Result<()> {
         take_away(&self.form_file())
+    }
+
+    /// Held from reading what `form.json` says until it is replaced, so that of two choices at once both are kept.
+    /// Views only read, and need no lock.
+    pub fn lock_form(&self) -> io::Result<File> {
+        self.prepare_home()?;
+        let busy = "another `buddy look` is running";
+        self.lock("form.lock", busy, FORM_PATIENCE)
     }
 
     fn usage_file(&self) -> PathBuf {

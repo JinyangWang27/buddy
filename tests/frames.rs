@@ -993,6 +993,52 @@ fn an_evolution_on_this_device_has_its_moment_also_in_a_nap_and_while_a_session_
 }
 
 #[test]
+fn a_chosen_form_is_drawn_in_every_stream_and_an_evolution_has_its_moment_around_it() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    evolve(home);
+    install(
+        home,
+        "mine",
+        "sheet.png",
+        &png(&draw_sheet(&[1; 9]), sheet_size(9)),
+    );
+    look(home, "--species=dragon");
+    // The last two were asked for a look of their own.
+    let streams =
+        [&[][..], &["--species=sprout"], &["--pet=mine"]].map(|args| Stream::start(home, args));
+    let all = ["awakened", "ascended"];
+    let see = |expected: (String, Vec<String>, Option<String>, bool)| {
+        for stream in &streams {
+            assert_eq!(stream.form(), expected);
+        }
+    };
+    see(told("evolved", &all, None, false));
+    look(home, "--form=hatchling");
+    let asked = Instant::now();
+    see(told("hatchling", &all, None, false));
+    // It should be about half a second, and the rest is for a busy machine.
+    assert!(asked.elapsed() < Duration::from_secs(2));
+    // For a new stream, it is the first one.
+    let first = Stream::start(home, &[]).wait_for("a form", |m| m["type"] == "form");
+    assert_eq!(
+        (&first["title"], &first["glow"]),
+        (&json!("Hatchling"), &json!(0))
+    );
+
+    // The form that is drawn stays, and what is ready follows the one that the Buddy has.
+    evolve(home);
+    see(told("hatchling", &all[1..], Some("Awakening"), true));
+    look(home, "--form=awakened");
+    see(told("awakened", &all[1..], None, false));
+    // It stays below its level too.
+    earn(home, LEVEL_10);
+    see(told("awakened", &[], None, false));
+    look(home, "--form=latest");
+    see(told("evolved", &[], None, false));
+}
+
+#[test]
 fn several_evolutions_between_two_looks_are_one_moment_with_the_last() {
     let home = with_buddy(LEVEL_30);
     let home = home.path();

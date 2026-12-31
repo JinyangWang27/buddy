@@ -63,7 +63,7 @@ mod tests {
                     Some(true) => format!("✓ {text}"),
                     _ => text.clone(),
                 },
-                Entry::Text(text) => format!("gray: {text}"),
+                Entry::Text(text) | Entry::Held(text) => format!("gray: {text}"),
                 Entry::Separator => "-".into(),
             };
             submenu(settings).entries.iter().map(shown).collect()

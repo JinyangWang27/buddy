@@ -1,4 +1,4 @@
-//! The effects around the pet, and how an open view follows `buddy look --effects`.
+//! The effects around the pet, and how an open view follows `buddy look --effects` and `--form`.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -119,6 +119,11 @@ fn an_open_view_loses_its_effects_and_gets_them_back() {
         assert_ne!(bare, glow, "{args:?}");
         look(home, &["--effects=on"]);
         assert_eq!(next("got no effects again", FOLLOWS), glow, "{args:?}");
+        // The first form has none either.
+        look(home, &["--form=hatchling"]);
+        assert_eq!(next("kept its form", FOLLOWS), bare, "{args:?}");
+        look(home, &["--form=latest"]);
+        assert_eq!(next("did not get its form back", FOLLOWS), glow, "{args:?}");
         master.write_all(b"q").unwrap();
         assert!(wait(&mut child).success());
     }

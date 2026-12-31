@@ -2,16 +2,16 @@
 
 A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c and 5 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
+**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c, 5 and 7 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
 
 | | Implemented | Planned |
 | --- | --- | --- |
-| The form of a Buddy | The one it has [evolved](#ready-and-evolved) to, in every view and command | — |
+| The form of a Buddy | The one it has [evolved](#ready-and-evolved) to, in every view and command, or in the views [one that was chosen](#choose-a-form) for the device | — |
 | Starting an evolution | [`buddy evolve`](#evolve), the item in the menu of [the desktop pet](#on-the-desktop), and `/pet-evolve` in Claude Code | — |
 | At the level of a milestone | `buddy watch`, the desktop pet and the mod say what is ready and show [the mark](#how-a-user-learns-of-it) | — |
 | The moment of an evolution | `buddy watch`, the desktop pet and the mod name it, and the desktop pet plays the burst | [`Play again`](#play-it-again) |
 
-Also implemented are the names of the forms and milestones, [the art of the species](#the-art-of-the-species) in every view, [the effects](#the-effects) in `buddy watch` and on the desktop, and [`buddy look --effects`](#choose-a-form) with the check mark `Effects`. All else is planned, and each part below says so. There is no choice of a form yet.
+Also implemented are the names of the forms and milestones, [the art of the species](#the-art-of-the-species) in every view, [the effects](#the-effects) in `buddy watch` and on the desktop, and [`buddy look --form` and `--effects`](#choose-a-form) with the submenu `Form` and the check mark `Effects`. All else is planned, and each part below says so.
 
 [Decision 035](decisions/035-forms-by-level.md) has the reasons for the forms, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) those for evolving by hand, with who decided what. This page describes behavior and contracts and names no part of the code.
 
@@ -57,13 +57,13 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 - **A key never changes,** because other programs read it.
 - **Growth has no form.** At level 5, the pet on the desktop grows to its medium size, as it does today.
 - **The [sizes and the other species](progression.md#what-a-level-unlocks) stay at their levels.**
-- **No view shows another form first.** The first picture of `buddy watch` and of `buddy frames` is of the right form.
-- **The form is the one that the user has [evolved the Buddy to](#ready-and-evolved),** as far as its level allows.
+- **No view shows another form first.** The first picture of `buddy watch` and of `buddy frames` is of the right form, also of a chosen one.
+- **The form is the one that the user has [evolved the Buddy to](#ready-and-evolved),** as far as its level allows. A view draws that one, unless [another one was chosen](#choose-a-form) for the device.
 - **The milestone also names the evolution,** where a command or a view says what is ready, and in the [menu of the desktop pet](#on-the-desktop).
 - **Growth brings nothing to evolve,** and the sizes and the other species need no evolution.
-- **Events hold the keys.** No form may be called `latest`, which will have [a meaning of its own](#choose-a-form).
+- **Events and `form.json` hold the keys.** No form may be called `latest`, which has [a meaning of its own](#choose-a-form).
 
-**Planned:** files hold the keys too, and the first picture is of the right form also for a pet with [sheets for its forms](#a-sheet-for-a-form).
+**Planned:** the files of a pet hold the keys too, and the first picture is of the right form also for a pet with [sheets for its forms](#a-sheet-for-a-form).
 
 ## Ready and evolved
 
@@ -85,14 +85,14 @@ First Ascension: Levey is now Ascended
 Ready: Second Ascension, with buddy evolve
 ```
 
-The second line is there only if another one is ready. If there are several, it is [that of `buddy level`](#where-forms-show-in-commands). `buddy evolve --json` writes one JSON object to stdout:
+The second line is there only if another one is ready. If there are several, it is [that of `buddy level`](#where-forms-show-in-commands). If this device shows another form than the Buddy has, because [one was chosen](#choose-a-form), a last line says so: ``This device shows the form Hatchling. See the new one with `buddy look --form latest` ``. `buddy evolve --json` writes one JSON object to stdout:
 
 | Field | Meaning |
 | --- | --- |
 | `v` | Version of the answer, currently 1 |
 | `evolved` | The step that was done: the `key` and `title` of its form, and the `milestone` that names it |
 | `form` | The form that the Buddy has now, with `key` and `title`. It is that of `evolved`, unless something else, such as an older hatch, has arrived in the logs meanwhile. |
-| `drawn` | Planned. Only if this device shows another form, because [one was chosen](#choose-a-form): its `key` and `title` |
+| `drawn` | Only if this device shows another form than `form`, because [one was chosen](#choose-a-form): its `key` and `title` |
 | `ready` | The forms that are still ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. Empty if there is none. |
 
 - **With nothing ready, it fails** and names the lowest form that the Buddy has neither reached nor evolved to: `nothing to evolve: Evolution is ready at level 10`. With the evolutions up to level 30 done, that is `nothing to evolve: Second Ascension is ready at level 50`, also if the level has fallen since. If there is no such form, it is `nothing to evolve: Levey has had every evolution`.
@@ -101,7 +101,7 @@ The second line is there only if another one is ready. If there are several, it 
 - **If the log cannot be written, it fails** and nothing has changed, as with `buddy rename`.
 - **Each failure** ends with exit code 1, writes no event and has one line on stderr. With `--json`, stdout stays empty.
 - **It does not ask first.** Whoever calls it wants the form, and it takes nothing away.
-- **It fails like [`buddy rename`](domain-model.md#the-buddy)** if there is no Buddy or part of the logs cannot be read. Afterwards it reads the logs again, and says so if the Buddy has another form than the one it evolved to, for example because an older hatch has arrived: `First Ascension is recorded, but Momo is now Hatchling`. If a log cannot be read any more by then, the command succeeds and says that the event [is recorded but may not count](domain-model.md#interrupted-writes). In `--json`, `form` and `ready` are `null` then. The line on stderr that names what cannot be read is there with and without `--json`.
+- **It fails like [`buddy rename`](domain-model.md#the-buddy)** if there is no Buddy or part of the logs cannot be read. Afterwards it reads the logs again, and says so if the Buddy has another form than the one it evolved to, for example because an older hatch has arrived: `First Ascension is recorded, but Momo is now Hatchling`. If a log cannot be read any more by then, the command succeeds and says that the event [is recorded but may not count](domain-model.md#interrupted-writes). In `--json`, `form` and `ready` are `null` then, and `drawn` is left out. The line on stderr that names what cannot be read is there with and without `--json`.
 - **`/pet-evolve` takes no key,** and answers with what `buddy evolve` says, also with the reason if it fails. Typed twice, it does two steps. With something behind it, it does nothing and says how it is used: `Type /pet-evolve alone. It does the next evolution that is ready.`
 - **It earns no XP** and makes no bottle. Like any event, it ends a [nap](domain-model.md#napping).
 
@@ -170,43 +170,61 @@ The looks and colors of the earlier forms come from `buddy`, and the app keeps n
 
 ## Choose a form
 
-**`--effects` is implemented, and `--form` is planned.**
+**Implemented.** What is drawn of a form is its effects, its title and, for a species, [its look](#the-art-of-the-species).
 
 | Command | Effect |
 | --- | --- |
-| `buddy look --form KEY` | Planned. Shows this form on this device, if the Buddy has evolved to it |
-| `buddy look --form latest` | Planned. Shows the form that the Buddy has, as without any choice |
+| `buddy look --form KEY` | Shows this form on this device, if the Buddy has evolved to it and its level is there |
+| `buddy look --form latest` | Shows the form that the Buddy has, as without any choice |
 | `buddy look --effects off` | No effects on this device. The forms still change. |
 | `buddy look --effects on` | Effects again, as without any choice |
 
-- **It is checked when you choose,** and not when the form is shown, as for [another species](domain-model.md#another-species). A form that is not reached is refused with the level that it needs, and one that is ready with `buddy evolve`. Nothing changes then. A chosen form stays if the level falls later.
-- **A chosen form stays when the Buddy evolves.** The moment plays around the chosen form, and `buddy evolve` adds that this device shows another form and that `buddy look --form latest` shows the new one.
-- **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. It is one JSON object, such as `{"effects":false}`. A field that is missing means no choice, so `--effects on` takes `effects` out. A field that Buddy does not know, for example from a later version, stays in its place with its value as it is written. If the file would get longer than 1024 bytes with `effects`, the command fails and changes nothing. The file is removed once no field is left. A chosen form will be the field `form` beside it, with the key.
+- **It is checked when you choose,** and not when the form is shown, as for [another species](domain-model.md#another-species). A form that is not reached is refused with the level that it needs, and one that is ready with `buddy evolve`. So is a key that no form has, with the list of the keys. Each has exit code 1 and one line on stderr, and nothing changes then:
+
+```text
+buddy look: Ascended II needs level 50. The form on this device stays as it was
+```
+
+- **Without a Buddy,** only `hatchling` can be chosen.
+- **If part of the logs cannot be read,** what is known decides. A refusal then names what is missing.
+- **A chosen form stays if the level falls later.** It is also shown if the Buddy has not evolved to it, for example because a log is gone or somebody wrote the file by hand. `buddy level` goes on naming the form that the Buddy has.
+- **A chosen form stays when the Buddy evolves,** also if it was the newest one until then. A species keeps the look of the chosen form, and the moment plays around it, also around `hatchling`, which has no effects of its own. `buddy evolve` [adds](#evolve) that this device shows another form.
+- **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. It is one JSON object, such as `{"form":"evolved","effects":false}`. A field that is missing means no choice, so `--effects on` takes `effects` out and `--form latest` takes `form` out. A field that Buddy does not know, for example from a later version, stays in its place with its value as it is written. If the file would get longer than 1024 bytes, the command fails and changes nothing. The file is removed once no field is left.
 - **They hold for whatever is drawn.** The [look](agent-integration.md#one-look-for-every-view) has its own file, `look.json`. So a new look and `buddy look --reset` change neither the form nor the effects, and the form and the effects never change the look.
-- **Each is a command of its own.** `--effects` goes with no other option of `buddy look`. Without an option, `buddy look` also says that the effects are off, if they are.
-- **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. The same goes for a link, for anything else that is no file, and for one of more than 1024 bytes. Then no form is chosen, and the effects are on, also in an open view. Either command replaces it, unless it is a folder. If the system cannot read the file, or the data directory is away, both commands fail and change nothing, and an open view keeps what it has.
+- **Each is a command of its own.** `--form` and `--effects` go with no other option of `buddy look`, and not with each other. Without an option, `buddy look` also says which form was chosen, if one was, and that the effects are off, if they are.
+- **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. The same goes for a `form` that is no text, for a link, for anything else that is no file, and for one of more than 1024 bytes. Then no form is chosen, and the effects are on, also in an open view. Either command makes it count again, unless it is a folder: a field that makes no sense goes, and the others stay. If the system cannot read the file, or the data directory is away, both commands fail and change nothing, and an open view keeps what it has.
+- **A `form` that this version does not know,** for example from a later one, counts as no choice of a form. The effects keep their value, and `buddy status` says that the chosen form is not known to this version. `--effects` leaves the field as it is, and `--form` replaces it or takes it out.
+- **Of two commands at once, both choices are kept.** One waits for the other, for a second at most, and then fails and changes nothing. Views never wait.
 - **Every open view follows.** It does so within about half a second, also if it was asked for a pet or a species of its own.
 - **A Buddy from before this feature** ignores the file, and shows what it always did.
 - **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level.
 
-`buddy status --json` has a field `forms` for the menu of the desktop pet. All but what is called planned is there:
+`buddy status --json` has a field `forms` for the menu of the desktop pet:
 
 | Field | Meaning |
 | --- | --- |
 | `all` | Every form in the order of the levels, each with `key`, `title`, `level`, `reached`, which is `true` if the level is there, and `evolved`, which is `true` if the Buddy has [evolved to it](#ready-and-evolved), also while its level is not there, and always for `hatchling`. Planned beside them: `milestone`, the name of its evolution, or `null` for `hatchling`, which comes with [`Play again`](#play-it-again). |
 | `ready` | The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. The first is the next one. Empty if there is none. |
-| `chosen` | Planned. The key of the chosen form, or `null` without a choice |
-| `drawn` | The key of the form that views draw: the one that the Buddy has. Planned: or the chosen one. |
+| `chosen` | The key of the chosen form, or `null` without a choice, and for one that this version does not know |
+| `is_chosen_unknown` | `true` if `form.json` names a form that this version does not know, else `false` |
+| `drawn` | The key of the form that views draw: the chosen one, else the one that the Buddy has |
 | `effects` | `false` after `buddy look --effects off`, else `true` |
 | `why_not` | One line that says why `form.json` does not count, or `null` if it does or is not there |
 
-`Effects` in the menu of the desktop pet is implemented and runs `buddy look`. **Planned:** a submenu `Form` with `Latest` and all forms, which runs it too. Those that the Buddy has not evolved to are gray. One that is not reached has its level beside it, like the [sizes](../desktop/README.md#the-size), and one that is ready says so. So every view on the device changes with a choice.
+The menu of the desktop pet runs `buddy look` too, so every view on the device changes with a choice. It has the check mark `Effects`, and a submenu `Form` with `Latest` and all forms:
+
+- **A mark** stands at the chosen form, or at `Latest` without a choice.
+- **What cannot be chosen is gray.** A form that is not reached has its level beside it, like the [sizes](../desktop/README.md#the-size), as in `Ascended (from level 30)`, and one that is ready says so: `Awakened (ready)`. A chosen form whose level is gone is gray too, and keeps its mark.
+- **If the command fails,** for example because the menu was out of date, the pet says why.
+- **With a `buddy` that has no `chosen` yet,** the submenu is gray.
 
 ## The art of the species
 
 **Implemented.** Each species has a look for each of the three art forms, awake, waving and napping, in `buddy watch`, inside Claude Code and on the desktop. They come with Buddy, are its own designs, and hold nothing with a licence of its own.
 
-**The look follows [the form that the Buddy has](#ready-and-evolved), and not the level.** A Buddy of level 30 that has never evolved is an infant. After its first evolution and after its second it has the evolved look, and after its third the ascended one. If the level falls, the look falls with the form, and it comes back with the level.
+**The look follows the form that is drawn:** [the chosen one](#choose-a-form) on this device, else [the one that the Buddy has](#ready-and-evolved). The level alone changes no look. Without a choice, a Buddy of level 30 that has never evolved is an infant. After its first evolution and after its second it has the evolved look, and after its third the ascended one. If the level falls, the look falls with the form, and it comes back with the level.
+
+After `buddy look --form hatchling`, a Buddy that has ascended is drawn as an infant on this device, and `--form latest` brings its ascended look back.
 
 **The six looks of version 0.6.0 are the evolved form, unchanged to the pixel.** An infant and an ascended look are new for each, 12 in all.
 
@@ -300,7 +318,7 @@ ChatGPT and Codex should skip the keys that they do not know. That has to be tri
 
 ## The effects
 
-There are three, each with a strength from 0 to 3, and one moment. The three are implemented in `buddy watch` and on the desktop, for the form that the Buddy has. The burst is implemented on the desktop, and is only for that. **Visual effects go to the desktop pet from now on,** as [the owner decided](decisions/035-forms-by-level.md#who-decided). What `buddy watch` draws is final, and the mod draws none.
+There are three, each with a strength from 0 to 3, and one moment. The three are implemented in `buddy watch` and on the desktop, for the form that is drawn. The burst is implemented on the desktop, and is only for that. **Visual effects go to the desktop pet from now on,** as [the owner decided](decisions/035-forms-by-level.md#who-decided). What `buddy watch` draws is final, and the mod draws none.
 
 | Effect | What it is |
 | --- | --- |
@@ -354,7 +372,7 @@ Both views that draw them are implemented.
 | --- | --- |
 | `buddy watch` | The glow, the aura and the particles, and no burst. In the half blocks of the beach, behind the pet, and in front of the boats and the scenery. Bottles and all that is written stay in front. If the pet is [an image](decisions/030-images-in-the-live-view.md#how-it-is-drawn), they show through its transparent parts, because the cells below do. |
 | The pet on the desktop | Behind the pet, in the room around it in which it also jumps and leans. The window has the same size as without effects. What reaches beyond it is left out, also while the pet jumps, and fades just before. Beside a species, its wisps and motes are whole pixels of it, and beside a pet of your own they are smooth. |
-| Inside Claude Code | None. The pane has the title of the form in text. The mod also shows [the look](#the-art-of-the-species) of the form. |
+| Inside Claude Code | None. The pane has the title of the form that is drawn in text, so of the chosen one if there is a choice. The mod also shows [the look](#the-art-of-the-species) of that form. |
 
 - **Nothing is drawn below the feet.**
 - **The "z"s of a nap have no rim in `buddy watch`,** and stay in front of the effects.
@@ -378,11 +396,11 @@ A setting for less motion is not known to a terminal, so only the desktop follow
 
 **A session that waits and a nap do not keep the burst from playing,** because the user has asked for it. The stream asks for it then too. A session that starts to wait does not cut it short either. The pet waves and shows the number at once, as always. The wisps and motes stay quiet as in the table.
 
-**A burst that is cut short does not go on later.** That happens when the pet turns gray. `--effects off` does not cut it short: the stream does not tell why the strengths are 0, so it plays to its end. **While the pet is dragged, an evolution waits** with its burst and its name until the pet is dropped, and is forgotten if its form does not show then. If the effects are off by then, only the name shows. If a new level came during the same drag, its text shows in place of the name while the burst still plays.
+**A burst that is cut short does not go on later.** That happens when the pet turns gray. `--effects off` does not cut it short. **While the pet is dragged, an evolution waits** with its burst and its name until the pet is dropped, and is forgotten if its form does not show then. If the effects were turned off by then, only the name shows. Around a chosen `hatchling`, the stream looks the same with the effects on and off, so there the burst plays all the same. If a new level came during the same drag, its text shows in place of the name while the burst still plays.
 
 ### In the stream
 
-The [stream](integration-reference.md#the-stream) stays at version 1. All of it is implemented but for what follows a chosen form. **The type `form`** describes what is drawn:
+The [stream](integration-reference.md#the-stream) stays at version 1. All of it is implemented. **The type `form`** describes what is drawn:
 
 ```json
 {"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"rim":"#daf0e7","halo":"#daf0e7","colors":["#46b084","#a2d7c1"]}
@@ -390,11 +408,11 @@ The [stream](integration-reference.md#the-stream) stays at version 1. All of it 
 
 | Field | Meaning |
 | --- | --- |
-| `key`, `title` | Those of the form that is drawn: the one that the Buddy has. Planned: or [the chosen one](#choose-a-form). |
+| `key`, `title` | Those of the form that is drawn: [the chosen one](#choose-a-form), else the one that the Buddy has |
 | `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off, and the colors stay. |
 | `rim`, `halo` | The color of the glow in the first step around the pet, and beyond it. They differ only as Legendary. |
 | `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
-| `ready` | The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution, such as `{"key":"ascended","title":"Ascended","milestone":"First Ascension"}`. The first is the next one, for the menu item. Left out if there is none. A `key` has 1 to 32 characters. A reader takes the entries before the first one that it cannot read, such as one whose `milestone` is empty or nothing but spaces and control characters, and goes on without any if the field is `null` or no list. |
+| `ready` | The forms that are ready, whichever is drawn, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution, such as `{"key":"ascended","title":"Ascended","milestone":"First Ascension"}`. The first is the next one, for the menu item. Left out if there is none. A `key` has 1 to 32 characters. A reader takes the entries before the first one that it cannot read, such as one whose `milestone` is empty or nothing but spaces and control characters, and goes on without any if the field is `null` or no list. |
 | `milestone` | The name of the evolution, such as `First Ascension`, for the text of [the moment](#the-breakthrough). Only in the message that an evolution on this device brings, otherwise left out. |
 | `burst` | `true` if the burst is to play, once and from now on. Only together with `milestone`, and left out with the effects off. |
 
@@ -409,7 +427,7 @@ The [stream](integration-reference.md#the-stream) stays at version 1. All of it 
 - **If another Buddy counts from now on,** because an earlier hatch has arrived, its first `form` is like the first one of a stream. It has neither, and only its own forms are compared from then on.
 - **Several evolutions between two looks at the logs** are one message with the last, and one burst.
 - **A stream that starts anew right after a click** has not seen the evolution happen, so its moment is lost. [`Play again`](#play-it-again) will be the way to see it.
-- **With a chosen form** (planned), the message is sent all the same, although the form that is drawn stays.
+- **With a chosen form,** the message is sent all the same, although the form that is drawn stays.
 - **Nothing takes them back.** No message follows only because they are over, and the next `form` without them ends neither the text nor the burst.
 
 **The type [`level`](integration-reference.md#the-stream)** tells of a rise:
@@ -425,7 +443,7 @@ The [stream](integration-reference.md#the-stream) stays at version 1. All of it 
 - **After the start, a `state` comes before the `level` of the same moment.** A `form` comes before both. So with an evolution and a new level between two looks at the logs, the level is the newer text.
 - **`buddy` decides whether the burst plays.** A reader plays it when it is told to, and needs no rule of its own for when. How it looks with reduced motion is [up to the reader](#when-they-are-quiet).
 - **Older readers skip the types and fields that they do not know,** and show no effects, or no mark. A newer reader with an older `buddy` names no milestone and draws neither. With a build of slices 1 to 3, it plays no burst.
-- **A new look of a species comes right before its `form`,** as an ordinary frame. So a `burst` plays around the new look, and never around the old one. `still` follows it, and only if the form changes the pet at rest, so that the icon of the menu follows. `awakened` looks like `evolved`, so its evolution brings neither.
+- **A new look of a species comes right before its `form`,** as an ordinary frame. So a `burst` plays around the new look, and never around the old one. `still` follows it, and only if the form changes the pet at rest, so that the icon of the menu follows. `awakened` looks like `evolved`, so its evolution brings neither. The same goes for a form that is [chosen](#choose-a-form). While another form is chosen, an evolution brings neither, and its `burst` plays around the look of the chosen form.
 - **An older desktop pet or mod shows the new looks too,** because frames are only pixels, and their size stays.
 
 ### What they cost
@@ -491,7 +509,8 @@ When that happens while a view is open, the [moment of the level](progression.md
 - **With the effects off,** the form changes and the name shows, without the burst. With reduced motion, there is [the still flash](#when-they-are-quiet).
 - **Another evolution starts a new burst** and takes the place of the name. So the name is that of the form that shows.
 - **The newer text wins** between an evolution and a level. If both come between two looks at the logs, it is that of the level.
-- **If the form falls or changes** within the ten seconds, for example with a log that is gone, the name goes. If the form is back in time, so is the name.
+- **If the form falls or changes** within the ten seconds, for example with a log that is gone, the name goes. If the form is back in time, so is the name. `buddy watch` goes by the form that the Buddy has, and the desktop pet and the mod by the one that is drawn, the only one that the stream tells. So there the name also goes if the user chooses another form meanwhile. That includes `buddy look --form latest`, which `buddy evolve` names if this device shows another form: whoever runs it within the ten seconds sees the new form, and the name ends.
+- **Around [a chosen form](#choose-a-form),** the form that is drawn stays, and the name and the burst are the same.
 - **Only the device where the user evolved the Buddy has the moment.** Others get the form with the next sync, without a burst and a name. A view that opens later shows the form and has no moment.
 
 ## Where forms show in commands
@@ -515,7 +534,7 @@ Ready: First Ascension, with buddy evolve
 
 If several are ready, it names the next one and how many there are besides: `Ready: Evolution and 2 more, with buddy evolve`. `buddy status` has the same line below that of the level. `buddy level --json` has `ready`, a list of all that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. It is empty if there is none. It is a list and not only the next one, so that a program can say how many there are. It is the same as `ready` in the [`forms`](#choose-a-form) of `buddy status --json`.
 
-Once a form can be chosen, `buddy status` names it.
+If a form was chosen for this device, `buddy status` names it: ``Drawn in the form Evolved, which `buddy look` chose``.
 
 ## Limits
 
@@ -535,4 +554,4 @@ Once a form can be chosen, `buddy status` names it.
 - Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest
 - Whether the star on the desktop is noticed, and can be told from a light and a dark desktop at the small size. So far, only pictures that a script drew on white and dark gray were looked at.
-- The item in the menu of the desktop pet, and the burst in the running app
+- The item and the submenu `Form` in the menu of the desktop pet, and the burst in the running app

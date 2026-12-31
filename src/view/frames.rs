@@ -92,18 +92,18 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         if tick % POLL == 0 {
-            session.look_at_effects();
+            session.look_at_form();
             let are_logs_new = session.catch_up();
             session.look_at_notes(are_logs_new);
             mood = Mood::of(&session.state, now);
         }
         let elapsed = start.elapsed();
         let drawn = choice.drawn(&session.facts);
-        let look = session.facts.evolution.form().art;
+        let drawn_form = session.drawn_form();
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
-                let art = art::of(species, look);
+                let art = art::of(species, drawn_form.art);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
                     send(&frame(&pixels))?;
@@ -124,17 +124,17 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         if tick % POLL == 0 {
             // Before the level of the same moment, and after the frame, so that a burst plays around the new look.
-            let (evolution, is_on) = (&session.facts.evolution, session.effects.is_on);
-            let effects = evolution.form().effects(figure.color(drawn));
+            let (evolution, is_on) = (&session.facts.evolution, session.shown.has_effects);
+            let effects = drawn_form.effects(figure.color(drawn));
             let effects = if is_on { effects } else { effects.off() };
             // Without the moment, because nothing takes that back.
-            let current = Some(form(evolution, &effects, None));
+            let current = Some(form(drawn_form, evolution, &effects, None));
             if let Some(step) = session.evolved {
                 let moment = Moment {
                     milestone: step.milestone,
                     bursts: is_on,
                 };
-                send(&form(evolution, &effects, Some(moment)))?;
+                send(&form(drawn_form, evolution, &effects, Some(moment)))?;
             } else if current != last_form {
                 current.iter().try_for_each(send)?;
             }
@@ -155,7 +155,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         // Before the state too, so that an icon does not show another pet at first.
-        let still = figure.still(drawn, look);
+        let still = figure.still(drawn, drawn_form.art);
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.

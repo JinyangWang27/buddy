@@ -1,6 +1,6 @@
 # 038 — An evolution is started by the user
 
-**Status** Accepted. The event, `buddy evolve`, the stream, `buddy watch`, the desktop pet, the mod and the new art are implemented. Playing an evolution again and the choice of a form are planned. Revises [decision 035](035-forms-by-level.md): the form no longer follows from the level alone, and an evolution is an event in the logs.
+**Status** Accepted. The event, `buddy evolve`, the stream, `buddy watch`, the desktop pet, the mod, the new art and the choice of a form are implemented. Playing an evolution again is planned. Revises [decision 035](035-forms-by-level.md): the form no longer follows from the level alone, and an evolution is an event in the logs.
 
 By decision 035, a Buddy takes its next form as soon as its level is there, and the desktop pet plays a burst by itself. That moment comes while an agent works and the user looks elsewhere. It is over after a second and a half, and it comes a few times in a year. From now on, the level only makes an evolution ready, and the user starts it.
 

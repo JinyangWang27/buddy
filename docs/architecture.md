@@ -180,8 +180,8 @@ Beside `base`, `events` and `companion`, these modules use the data directory, a
 | `appearance::alpha` | domain | How opaque a pixel of a pet has to be to count. |
 | `appearance::hue` | domain | The [color of the effects](evolution.md#the-color-of-its-effects) around a pet of your own, from its picture at rest. |
 | `appearance::choice` | application | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `view::watch`, `view::frames` and `status`, also while a view is open. `Choice::drawn` is the one place that says whether that is a pet of your own or which species. Also the words in which commands say what is drawn. |
-| `appearance::effects` | application | Whether this device draws [effects](evolution.md#the-effects), as `form.json` says, also while a view is open. |
-| `appearance::look` | application | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view) and turns the effects off and on. |
+| `appearance::form` | application | [Which form](evolution.md#choose-a-form) this device draws, and whether with [effects](evolution.md#the-effects), as `form.json` says, also while a view is open. `Shown::drawn` is the one place that says which form that is. |
+| `appearance::look` | application | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view), chooses a form and turns the effects off and on. |
 | `appearance::pets` | application | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | `appearance::art` | presentation | How each species is drawn in each art form: its pixels, its colors, and how it leans, breathes and waves. The evolved looks are in the module itself, and the infant and ascended ones in its two parts. |
 | `appearance::nap` | presentation | The "z"s of a nap, their pace and their place at the head of a pet, for the beach and for pictures. |
@@ -262,7 +262,8 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `device-name` | The name set with `buddy device-name`. If it is missing or invalid, the name is `device-` and the first four characters of the device ID. | Only the name, as the [label](sync.md#labels) of events |
 | `desktop-off` | Empty, there while the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) is off | Never |
 | `events/<device-id>.jsonl` | One [event](domain-model.md#events) per line. This device appends only to its own. The others are [copies that arrived](sync.md#the-contract-of-a-transport), replaced as a whole. | A copy of its own, if sync is set up |
-| `form.json` | That [`buddy look --effects off`](evolution.md#choose-a-form) turned the effects off. While they are on, it is there only if it holds another field, such as one from a later version. | Never |
+| `form.json` | Which form [`buddy look --form`](evolution.md#choose-a-form) chose, and that `--effects off` turned the effects off. Missing if neither did, unless it holds another field, such as one from a later version. | Never |
+| `form.lock` | Empty, held while `buddy look` replaces `form.json` | Never |
 | `hatch.lock` | Empty, held while a Buddy hatches, is renamed, changes its species or evolves | Never |
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |

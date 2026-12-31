@@ -428,6 +428,10 @@ fn the_status_says_what_the_file_holds() {
     let work = many_turns("work", 2000) + &evolved("work", "evolved", LONG_AGO);
     fs::write(home.join("events/work.jsonl"), work).unwrap();
     lines.push(status(home));
+
+    // This device shows an earlier form.
+    fs::write(home.join("form.json"), "{\"form\":\"hatchling\"}").unwrap();
+    lines.push(status(home));
     check("status.jsonl", &lines);
 }
 

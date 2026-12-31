@@ -635,7 +635,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `width`, `height` | At most 192 by 208. All pictures of a pet have the same size. After a [change of the look](#a-look-that-changes), those of another pet can have another one. |
 | | `pixels` | As in a frame, with any alpha |
 | `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
-| `still` | `width`, `height`, `pixels` | The pet at rest, whatever it does now, for an icon. It is like a frame, or like a picture for a pet of your own. Sent again when [another pet is drawn](#a-look-that-changes), your own is chosen again, or the form gives a species [another look](evolution.md#the-art-of-the-species). Only a desktop pet needs it. |
+| `still` | `width`, `height`, `pixels` | The pet at rest, whatever it does now, for an icon. It is like a frame, or like a picture for a pet of your own. Sent again when [another pet is drawn](#a-look-that-changes), your own is chosen again, or another form gives a species [another look](evolution.md#the-art-of-the-species). Only a desktop pet needs it. |
 | `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. It holds until the next one, and an empty text takes it back. |
 | `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
 | `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. |
@@ -653,12 +653,12 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 | | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
 | | `can_evolve` | `true` if the [evolution](evolution.md#ready-and-evolved) of that milestone is ready. Only together with `milestone`, otherwise left out: for Growth, for a form that the Buddy has evolved to already, and without a Buddy. |
-| `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn, which is the one that the Buddy has [evolved to](evolution.md#ready-and-evolved) |
+| `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn: the one that [`buddy look --form`](evolution.md#choose-a-form) chose, else the one that the Buddy has [evolved to](evolution.md#ready-and-evolved) |
 | | `glow`, `aura`, `particles` | How strong each [effect](evolution.md#the-effects) around the pet is, from 0 to 3. All are 0 while they are [off](agent-integration.md#one-look-for-every-view). The reader draws what moves, and [when it is quiet](evolution.md#when-they-are-quiet) only the glow. |
 | | `rim`, `halo` | The color of the glow right beside the pet, and beyond, as `#` and six hexadecimal digits |
 | | `colors` | Those of the aura and the particles, always two |
 | | `ready` | The evolutions that are ready, the next one first, each with the `key` and `title` of its form and its `milestone`. Left out if there is none. A `key` has [1 to 32 characters](domain-model.md#the-event-of-an-evolution). A reader takes the entries before the first one that it cannot read, such as one with a longer key or a `milestone` of nothing but spaces and control characters, and reads `null` or anything that is no list as none. It must not take a key for an option when it passes it on, so the desktop pet runs `buddy evolve -- KEY`. |
-| | `milestone` | The name of the evolution, such as `First Ascension`, if the user evolved the Buddy on this device since the stream began and this message brings that form. [Otherwise left out](evolution.md#in-the-stream): in the first `form`, after a sync, and for a form that comes back with its level. |
+| | `milestone` | The name of the evolution, such as `First Ascension`, if the user evolved the Buddy on this device since the stream began and this message tells of that. With a chosen form, `key` and `title` stay those of that one. [Otherwise left out](evolution.md#in-the-stream): in the first `form`, after a sync, and for a form that comes back with its level. |
 | | `burst` | `true` if the [burst](evolution.md#the-breakthrough) is to play, once and from now on. Only together with `milestone`, and left out with the effects off. It comes also while a session waits and while the Buddy naps. The next `form` without it does not end a burst. |
 
 The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. After that, a `state` comes before a `level` of the same moment. A `form` comes before a `level` of the same moment. The number fields of `level` have the names that `buddy level --json` uses.
@@ -673,7 +673,7 @@ Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and 
 
 A look that cannot be drawn at the start is told like a pet that `--pet` names: the first line is a `notice`.
 
-`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes but the colors in `form`.
+`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes but the colors in `form`. `buddy look --form` and `--effects` change `form` in every stream, also in one with `--species` or `--pet`.
 
 - For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back, or is chosen again, is sent again.
 - For a species, a `frame` follows.

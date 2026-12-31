@@ -16,15 +16,19 @@ const FOLLOW: &str = "Open views follow, except those with a pet or species of t
 const NONE: &str = "No look is chosen on this device. Buddy looks like your own pet if there is exactly one, else \
                     like its own species.";
 
-fn run(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_buddy"))
+fn command(home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    command
         .args(args)
         .env("BUDDY_HOME", home)
         // Nothing of the person who runs the tests is found.
         .env("HOME", home)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap()
+        .stdin(Stdio::null());
+    command
+}
+
+fn run(home: &Path, args: &[&str]) -> Output {
+    command(home, args).output().unwrap()
 }
 
 fn ok(home: &Path, args: &[&str]) -> String {
@@ -318,7 +322,9 @@ fn the_effects_are_a_choice_of_their_own_that_no_look_changes() {
     assert_eq!(fs::read(&look).unwrap(), chosen);
     // No draft is left either.
     let names = fs::read_dir(home).unwrap().map(|e| e.unwrap().file_name());
-    assert_eq!(names.collect::<Vec<_>>(), ["look.json"]);
+    let mut names: Vec<_> = names.collect();
+    names.sort();
+    assert_eq!(names, ["form.lock", "look.json"]);
     for args in [
         &["look", "--effects"][..],
         &["look", "--effects=dim"],
@@ -328,6 +334,40 @@ fn the_effects_are_a_choice_of_their_own_that_no_look_changes() {
         assert_eq!(fails(home, args).0, Some(2), "{args:?}");
     }
     assert!(!form.exists());
+}
+
+#[test]
+fn two_choices_at_once_are_both_kept() {
+    for _ in 0..25 {
+        let home = tempdir().unwrap();
+        let calls = ["--form=hatchling", "--effects=off"].map(|choice| {
+            let mut command = command(home.path(), &["look", choice]);
+            command.stdout(Stdio::null()).stderr(Stdio::piped());
+            command.spawn().unwrap()
+        });
+        for call in calls {
+            let output = call.wait_with_output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+        let text = fs::read(home.path().join("form.json")).unwrap();
+        let kept: Value = serde_json::from_slice(&text).unwrap();
+        assert_eq!(kept, json!({"form": "hatchling", "effects": false}));
+    }
+}
+
+#[test]
+fn a_view_does_not_wait_for_a_choice_but_another_choice_does() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    ok(home, &["look", "--effects=off"]);
+    let lock = fs::File::open(home.join("form.lock")).unwrap();
+    lock.lock().unwrap();
+    assert_eq!(status(home)["forms"]["effects"], false);
+    let why = "buddy look: cannot replace form.json: another `buddy look` is running\n";
+    let (code, errors) = fails(home, &["look", "--form=hatchling"]);
+    assert_eq!((code, errors.as_str()), (Some(1), why));
+    drop(lock);
+    ok(home, &["look", "--form=hatchling"]);
 }
 
 #[test]
@@ -354,7 +394,7 @@ fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
         assert!(!ok(home, &["status"]).contains("form.json"));
         assert_eq!(status(home)["forms"]["why_not"], json!(null));
     }
-    // What a later version adds stays.
+    // A chosen form stays.
     fs::write(&form, r#"{"form":"evolved","effects":false}"#).unwrap();
     ok(home, &["look", "--effects=on"]);
     assert_eq!(fs::read_to_string(&form).unwrap(), r#"{"form":"evolved"}"#);
