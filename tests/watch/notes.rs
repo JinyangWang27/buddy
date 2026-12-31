@@ -203,9 +203,8 @@ fn a_pipe_gets_one_line_for_each_bottle() {
     let before = files(&desk);
     let expected = format!("{ask} · note: {TEXT}\n{done}\n");
     assert_eq!(report(&desk.path("home")), expected);
+    assert_eq!(files(&desk), before);
     keep(&desk, &[("a\nb", 300), (TEXT, 200)]);
     let expected = format!("{ask} · note: a?b · +1 more\n{done}\n");
     assert_eq!(report(&desk.path("home")), expected);
-    keep(&desk, &[(TEXT, 200)]);
-    assert_eq!(files(&desk)[1..], before[1..]);
 }
