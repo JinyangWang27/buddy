@@ -402,6 +402,15 @@ pub mod tests {
         Species::value_variants().iter().flat_map(looks)
     }
 
+    /// Version 0.6.0 had one shadow for all, and no portrait shows it.
+    #[test]
+    fn every_evolved_look_has_the_shadow_of_version_0_6_0() {
+        for &species in Species::value_variants() {
+            let shadow = of(species, ArtForm::Evolved).shadow;
+            assert_eq!(shadow, (1.0, 17.0), "{species:?}");
+        }
+    }
+
     #[test]
     fn every_picture_is_complete() {
         for (name, art) in all() {

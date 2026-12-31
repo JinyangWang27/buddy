@@ -13,8 +13,9 @@ use super::effects::Silhouette;
 use super::writing::{LEVEL_COLUMNS, LEVEL_ROOM};
 use super::{Body, View, drawn, is_quiet, key_at, pixels, stance};
 
-/// Size of the Buddy alone, in pixels. The raised arm takes the last four columns, and only
-/// what sits on the head may lean into them above it.
+/// Size of the Buddy alone, in pixels. An evolved look leaves the last four columns to its raised arm, and only what
+/// sits on the head may lean into them above it. The arm of an infant begins farther left, and an ascended look may have
+/// more in these columns, such as a tail.
 pub const PORTRAIT: (usize, usize) = (20, 16);
 
 /// Room for a pet of the user's own per step in size, in pixels: four columns more on the left than the
@@ -415,6 +416,26 @@ mod tests {
         }
     }
 
+    /// The numbers in docs/evolution.md.
+    #[test]
+    fn an_infant_is_large_enough_to_be_seen_and_its_arm_stands_out() {
+        for &species in Species::value_variants() {
+            let art = art::of(species, ArtForm::Infant);
+            for t in moments() {
+                let [idle, waving, napping] = [Mood::Idle, Mood::Waiting, Mood::Napping]
+                    .map(|mood| filled(&portrait(t, art, mood)));
+                let sizes = [idle.len(), waving.len(), napping.len()];
+                let is_large = sizes[0] >= 55 && sizes[1] >= 55 && sizes[2] >= 40;
+                assert!(is_large, "{species:?} at {t}: {sizes:?}");
+                let is_beside = |pet: &[(i32, i32)]| pet.iter().any(|p| p.0 >= 14 && p.1 >= 6);
+                assert!(
+                    !is_beside(&idle) && is_beside(&waving),
+                    "{species:?} at {t}"
+                );
+            }
+        }
+    }
+
     /// The evolved looks are as they always were, and some of them lose hold of a leaf or a flame in a gust.
     #[test]
     fn every_part_of_an_infant_and_of_an_ascended_look_holds_on_to_it() {
@@ -629,8 +650,11 @@ mod tests {
     #[test]
     fn a_breath_in_a_nap_lifts_the_chest_and_not_what_sits_on_the_head() {
         for (name, art) in art::tests::all() {
-            let sizes = moments().map(|t| filled(&portrait(t, art, Mood::Napping)).len());
-            let (low, high) = (sizes.clone().min().unwrap(), sizes.max().unwrap());
+            let size = |t| filled(&portrait(t, art, Mood::Napping)).len();
+            let (low, high) = (
+                moments().map(size).min().unwrap(),
+                moments().map(size).max().unwrap(),
+            );
             // One more row, which is wider than any tip.
             assert!(high - low >= 6, "{name}: {low} {high}");
         }

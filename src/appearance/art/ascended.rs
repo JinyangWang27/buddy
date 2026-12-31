@@ -1,4 +1,4 @@
-//! The looks from level 30: they fill the picture, with more parts and more shades.
+//! The looks of `ascended` and of every form after it: they fill the picture, with more parts and more shades.
 
 use super::Art;
 

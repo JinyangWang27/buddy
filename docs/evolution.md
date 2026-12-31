@@ -228,6 +228,8 @@ The pet of `awakened` has the evolved look, and those of all forms after `ascend
 All forms of a species have pictures of the same size as in version 0.6.0, 20 by 16 pixels. So the beach, the band of the mod and the sizes on the desktop stay as they are, and a Buddy grows inside its picture. These hold for every look:
 
 - **An infant is clearly smaller** than the evolved look, with a big head and only a bud on it. What sits on its head rests on it, its raised arm is attached to it, and the "z"s of its nap rise from it.
+- **An infant is still large enough to be seen.** Of the 320 pixels, it fills at least 55 while it is awake and at least 40 in a nap, and at most seven tenths of what the evolved look does. In an icon of 32 by 32 pixels, it covers more than a quarter.
+- **The raised arm of an infant stands out.** It reaches the 15th column or farther, in the seventh row or below. Nothing else of the infant is drawn there while it is awake.
 - **An ascended look fills the picture.** While it waves, its hand can be seen.
 - **The three can be told apart at a glance,** and still be recognized as one species.
 - **Each moves as a species does in version 0.6.0.** It breathes without losing a part of its face, turns its face toward the raised hand when it waves, and naps with closed eyes, lower than it stands. Nothing sticks out of the picture in any pose.

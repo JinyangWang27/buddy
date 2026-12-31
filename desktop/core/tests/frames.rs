@@ -98,7 +98,7 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
         .0
         .iter()
         .filter(|p| p[3] == 255);
-    // An infant is a small one, and grows by a whole factor.
+    // An infant fills more than a quarter, see docs/evolution.md.
     assert!(opaque.count() > 32 * 32 / 4);
     let image = stream.image().unwrap();
     assert_eq!((image.width, image.height), (20, 16));

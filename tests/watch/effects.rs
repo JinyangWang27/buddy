@@ -129,6 +129,7 @@ fn an_open_view_draws_a_species_as_the_form_that_it_has_and_goes_on_with_a_new_o
     let home = tempdir().unwrap();
     let home = home.path();
     look(home, &["--effects=off"]);
+    // The species is that of the Buddy itself.
     // In the second column at the feet of the sprout, an infant leaves the sand free, the evolved look has its skin,
     // and the ascended one two shades of its leaves.
     const SKIN: [&str; 2] = ["38;2;142;208;128", "48;2;142;208;128"];
@@ -141,7 +142,7 @@ fn an_open_view_draws_a_species_as_the_form_that_it_has_and_goes_on_with_a_new_o
     // Each view opens with the first look, and goes on to the second one after this.
     let follow =
         |what: &str, first: Option<[&str; 2]>, step: &dyn Fn(), second: Option<[&str; 2]>| {
-            let (mut child, _tty, mut master) = watch_sized(home, &["--species=sprout"], (80, 24));
+            let (mut child, _tty, mut master) = watch_sized(home, &[], (80, 24));
             let output = read_in_background(master.try_clone().unwrap());
             let mut cell = Cell::new(&output, (18, 22));
             let drawn = cell.next(Instant::now() + LIMIT);

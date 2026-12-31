@@ -1,4 +1,4 @@
-//! The looks up to level 9: smaller, with a big head and a bud of what the evolved look has.
+//! The looks until the first evolution: smaller, with a big head and a bud of what the evolved look has.
 
 use super::{Arm, Art};
 

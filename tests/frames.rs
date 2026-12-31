@@ -29,7 +29,8 @@ use sheet::{install, png, sheet_size};
 /// When to give up. Nothing should come near it, but a machine that is busy enough can take seconds to start a program.
 const LIMIT: Duration = Duration::from_secs(30);
 const SPECIES: [&str; 6] = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
-/// The first row and column of the raised arm of an infant. Nothing else of it is drawn there, but a nap is.
+/// The first row and column of the raised arm of an infant. While it is awake, nothing else of it is drawn there, see
+/// docs/evolution.md.
 const ARM: (usize, usize) = (6, 14);
 
 /// A pipe only closes once no process holds a copy of its end, so none may inherit it, not even one
@@ -203,7 +204,8 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
         let empty = pixels.iter().filter(|p| **p == [0; 4]).count();
         let solid = pixels.iter().filter(|p| p[3] == 255).count();
         assert_eq!(empty + solid, pixels.len(), "{species}");
-        assert!(empty > 100 && solid > 60, "{species}: {empty} {solid}");
+        // Awake, an infant fills at least 55, see docs/evolution.md.
+        assert!(empty > 100 && solid >= 55, "{species}: {empty} {solid}");
         assert_eq!(picture[0][0], [0; 4], "{species}");
         assert!(is_calm(&first), "{species}");
         assert!(seen.insert(pixels), "{species} looks like another");
@@ -249,11 +251,17 @@ fn a_species_has_the_look_of_the_form_that_the_buddy_has() {
     ];
     let home = tempdir().unwrap();
     for species in SPECIES {
-        let args = ["--species", species];
+        // The Buddy of these logs is a sprout, so that one needs no choice.
+        let choice = ["--species", species];
+        let args = if species == "sprout" {
+            &[][..]
+        } else {
+            &choice
+        };
         let mut looks: [Option<Value>; 3] = Default::default();
         for (level, form, look) in FORMS {
             earn_level(home.path(), level, form);
-            let stream = Stream::start(home.path(), &args);
+            let stream = Stream::start(home.path(), args);
             let first = stream.next();
             let still = stream.wait_for("the pet at rest", |m| m["type"] == "still");
             let place = format!("{species} at {level}, {form}");
