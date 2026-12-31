@@ -125,7 +125,8 @@ Nothing here reads a file or draws.
 | Module | Layer | What it does |
 | --- | --- | --- |
 | `companion` | domain | Lists its parts, which are all public. Its own code is the type `Facts`, what the logs say about the Buddy that matters for its look: its species and its level. Nothing looks different with the level yet. |
-| `companion::progression` | domain | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose. Every number of the rule set is here. |
+| `companion::form` | domain | The [forms and the milestones](evolution.md#the-forms), with their names and levels: which form a level has, which milestone comes next, and which was crossed. |
+| `companion::progression` | domain | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose and which milestone it crossed. Every number of the rule set is here. |
 | `companion::journal` | domain | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
 | `companion::identity` | domain | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
 | `companion::species` | domain | The species there are, their order, and what each is called on the command line and in the logs. The comments of the enum are texts of the help. |

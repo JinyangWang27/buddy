@@ -108,8 +108,8 @@ fn hatched() -> String {
     format!("{event}\n")
 }
 
-/// Ten turns that were long enough to earn something, which is enough for level 2.
-fn turns(device: &str) -> String {
+/// Turns that were long enough to earn something. Ten are enough for level 2.
+fn turns(device: &str, count: u64) -> String {
     let turn = |i: u64| {
         let at = LONG_AGO + i * 60_000;
         event(device, &format!("begin-{i}"), "turns", "working", at)
@@ -121,7 +121,7 @@ fn turns(device: &str) -> String {
                 at + 20_000,
             )
     };
-    (0..10).map(turn).collect()
+    (0..count).map(turn).collect()
 }
 
 /// The sheet of a pet with a single frame of 8 by 8 pixels, the smallest that counts. Its first pixel is translucent.
@@ -262,7 +262,7 @@ fn the_stream_says_what_the_file_holds() {
     put(&log("elsewhere"), &hatched());
     stream.read_to("state");
     // This device has something finished, works on, and has earned a level.
-    let own = turns(OWN)
+    let own = turns(OWN, 10)
         + &event(OWN, &id(1), "s1", "finished", at)
         + &event(OWN, &id(2), "s2", "working", began);
     put(&log(OWN), &own);
@@ -272,6 +272,10 @@ fn the_stream_says_what_the_file_holds() {
         + &event(OTHER, "strange", "s4", "finished", at);
     put(&log(OTHER), &other);
     stream.read_to("state");
+    // Work on a third one arrives, which crosses a milestone. Its first ten turns have the IDs of those above, so they
+    // count once.
+    put(&log("work"), &turns("work", 100));
+    stream.read_to("level");
     // The Buddy is gone, and it looks like one that never hatched.
     fs::remove_file(log("elsewhere")).unwrap();
     stream.read_to("still");
@@ -325,7 +329,7 @@ fn the_status_says_what_the_file_holds() {
     fs::create_dir(home.join("events")).unwrap();
     fs::write(
         home.join("events/elsewhere.jsonl"),
-        hatched() + &turns("elsewhere"),
+        hatched() + &turns("elsewhere", 10),
     )
     .unwrap();
     install(home, "mine", "sheet.png", &small_sheet());

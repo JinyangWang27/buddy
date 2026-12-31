@@ -8,6 +8,7 @@ use ratatui::text::Span;
 use crate::appearance::nap;
 use crate::view::daylight::{Rgb, contrast};
 
+use super::buddy::right_end;
 use super::scenery::open_sky;
 use super::{DARK, PALE, STRIP, View, backdrop, color};
 
@@ -29,10 +30,12 @@ pub struct Level {
     pub steps: u64,
     /// It was reached a moment ago.
     pub is_new: bool,
+    /// The milestone that it crossed, while it is new.
+    pub milestone: Option<&'static str>,
 }
 
 /// Writes the level into the right end of the sky, below the row of the message. Neither the Buddy nor a
-/// bottle ever gets there.
+/// bottle ever gets there. A milestone is longer, so it is named only where that is right of the Buddy.
 pub(super) fn write_level(area: Rect, buf: &mut Buffer, level: &Level, view: View) {
     if !has_sky(area) {
         return;
@@ -42,7 +45,13 @@ pub(super) fn write_level(area: Rect, buf: &mut Buffer, level: &Level, view: Vie
             .fg(color(PALE))
             .bg(color([176.0, 38.0, 120.0]))
             .bold();
-        let text = format!(" Level {}! ", level.number);
+        let named = level
+            .milestone
+            .map(|name| format!(" Level {} · {name} ", level.number));
+        let room = f32::from(area.width) - 1.0 - right_end(view);
+        let text = named
+            .filter(|text| Span::raw(text).width() as f32 <= room)
+            .unwrap_or_else(|| format!(" Level {}! ", level.number));
         write_right(area, buf, 1, &text, style);
         return;
     }
@@ -134,12 +143,13 @@ mod tests {
     use crate::view::clock::TimeOfDay;
     use crate::view::daylight::Light;
 
+    use super::super::boats::{boat, boat_room, sail, sea_room};
     use super::super::bottles::{bottle, place};
-    use super::super::buddy::buddy;
+    use super::super::buddy::{buddy, nap_place, room};
     use super::super::tests::{
-        at_minute, bottles, frame, frame_with, minutes, rgb, row, with_level,
+        at_minute, at_sea, block, bottles, frame, frame_with, minutes, rgb, row, shrunk, with_level,
     };
-    use super::super::{Body, Scene, is_quiet};
+    use super::super::{Body, Scene, drawn, is_quiet, pixels, render};
     use super::*;
 
     #[test]
@@ -230,6 +240,7 @@ mod tests {
                         number,
                         steps: 0,
                         is_new: step % 2 == 0,
+                        milestone: None,
                     });
                     let buf = frame_with(species, w, h, t, &scene);
                     assert_eq!(row(&buf, 0), format!(" {message} "));
@@ -268,6 +279,125 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn risen_to(number: u64, milestone: &'static str) -> Option<Level> {
+        Some(Level {
+            number,
+            steps: 0,
+            is_new: true,
+            milestone: Some(milestone),
+        })
+    }
+
+    #[test]
+    fn a_milestone_is_named_where_the_name_fits_beside_the_buddy() {
+        for (number, name, w, h, wanted) in [
+            // At 40 columns, even the shortest one would reach the Buddy.
+            (5, "Growth", 40, 10, " Level 5! "),
+            (30, "First Ascension", 40, 10, " Level 30! "),
+            (30, "First Ascension", 40, 24, " Level 30! "),
+            (100, "Legendary Ascension", 40, 60, " Level 100! "),
+            (5, "Growth", 50, 10, " Level 5 · Growth "),
+            (30, "First Ascension", 50, 10, " Level 30! "),
+            (
+                30,
+                "First Ascension",
+                60,
+                10,
+                " Level 30 · First Ascension ",
+            ),
+            (100, "Legendary Ascension", 60, 10, " Level 100! "),
+            // The narrowest and the lowest full beach.
+            (
+                100,
+                "Legendary Ascension",
+                80,
+                24,
+                " Level 100 · Legendary Ascension ",
+            ),
+            (
+                100,
+                "Legendary Ascension",
+                80,
+                200,
+                " Level 100 · Legendary Ascension ",
+            ),
+        ] {
+            let mut scene = with_level(true);
+            scene.level = risen_to(number, name);
+            let buf = frame_with(Species::Sprout, w, h, 0.0, &scene);
+            let row = row(&buf, h - drawn(buf.area).height + 1);
+            assert!(row.ends_with(&format!("▀{wanted}▀")), "{w}x{h}: {row}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_milestone_covers_nothing_that_is_there() {
+        let mut named = 0;
+        for (w, h) in (40..=100).flat_map(|w| [(w, 10), (w, 23), (w, 24), (w, 60)]) {
+            let area = Rect::new(0, 0, w, h);
+            let (full, dragon) = (
+                block(w, h, [9, 9, 9, 255]),
+                shrunk(&nap::tests::dragon(), (192, 208), room(area)),
+            );
+            let species = Body::Species(art::of(Species::Dragon));
+            for (step, (body, mood)) in [species, Body::Own(&full), Body::Own(&dragon)]
+                .into_iter()
+                .flat_map(|body| [(body, Mood::Waiting), (body, Mood::Napping)])
+                .enumerate()
+            {
+                let t = 1.0 + step as f32 * 1.7;
+                let mut scene = bottles(9, Some(1.0));
+                scene.mood = mood;
+                scene.boats = at_sea((0..boat_room(area)).collect(), 0).boats;
+                let draw = |scene: &Scene| {
+                    let mut buf = Buffer::empty(area);
+                    render(area, &mut buf, t, body, scene);
+                    buf
+                };
+                let bare = draw(&scene);
+                let (quiet, strip) = (is_quiet(area), drawn(area));
+                let (pw, ph) = pixels(strip);
+                let nap = (mood == Mood::Napping).then(|| nap_place(body, pw, ph, quiet));
+                let view = View {
+                    w: pw,
+                    h: ph,
+                    t,
+                    quiet,
+                    body,
+                    mood,
+                    nap: nap.flatten(),
+                    ink: DARK,
+                    light: &Light::at(TimeOfDay::NOON),
+                    bottles: &place(&scene.bottles, pw, ph, t, quiet),
+                    finds: &[],
+                    boats: &sail(&scene.boats.slots, pw, ph, t, quiet),
+                    boat_scale: sea_room(pw, ph).scale,
+                    surge: 0.0,
+                };
+                for (number, name) in [
+                    (5, "Growth"),
+                    (30, "First Ascension"),
+                    (100, "Legendary Ascension"),
+                ] {
+                    scene.level = risen_to(number, name);
+                    let buf = draw(&scene);
+                    named += usize::from(row(&buf, strip.y + 1).contains(name));
+                    for cell in area.positions().filter(|cell| buf[*cell] != bare[*cell]) {
+                        let (x, y) = (f32::from(cell.x), f32::from(cell.y - strip.y) * 2.0);
+                        for y in [y, y + 1.0] {
+                            let is_there = buddy(x, y, view).is_some()
+                                || bottle(x, y, view).is_some()
+                                || boat(x, y, view).is_some();
+                            assert!(!is_there, "{name} in {w}x{h} at {t}: {x} {y}");
+                        }
+                    }
+                }
+            }
+        }
+        // Else nothing was tried.
+        assert!(named > 1000, "{named}");
     }
 
     #[test]

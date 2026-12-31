@@ -555,7 +555,7 @@ The band shows the [level](progression.md) and a bar of the way to the next one,
 - In the band, it stands to the right of the button, or below the one line there is without bottles. The band never gets higher for it, and no bottle loses its line. If the row is too short, the bar goes first, then the level. The one-line form shows it before the button if there is room, a collapsed band does not.
 - In the pane, it takes the rows below the bottles and the button. If they need all of them, it is left out.
 - On the desktop app, VS Code and mobile apps, the pane has a progress bar in place of the characters.
-- When the level rises, `Level 7!` stands in its place for ten seconds, in the color for success. Bottles and the waving pet stay as they are. See [the moment](progression.md#where-it-shows).
+- When the level rises, `Level 7!` stands in its place for ten seconds, in the color for success. At a [milestone](progression.md#a-form), it is `Level 30 · First Ascension`, and without room for the name `Level 30!`. Bottles and the waving pet stay as they are. See [the moment](progression.md#where-it-shows).
 - `/pet-band` hides it with the band. `/pet-picture` leaves it in the line of text.
 
 ### Your own pet

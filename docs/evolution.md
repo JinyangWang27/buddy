@@ -1,6 +1,12 @@
 # Evolution
 
-**Nothing on this page is implemented.** It is the specification of a planned stage. The [roadmap](roadmap.md#the-slices-of-forms) has its slices, and [decision 035](decisions/035-forms-by-level.md) the reasons and who decided what. This page describes behavior and contracts and names no part of the code, because the code is to be restructured before any of this is built.
+**Only the names are implemented, and no release has them yet.** It is the first of the [slices](roadmap.md#the-slices-of-forms) of this stage:
+
+- [`buddy level`](#where-forms-show-in-commands) names the form of the level and the next milestone.
+- `buddy status --json` has [`forms`](#choose-a-form) with `all` and `drawn`.
+- [The moment of the level](#the-breakthrough) names the milestone, and so does the field [`milestone`](#in-the-stream) in the stream.
+
+**All else on this page is planned.** No Buddy looks different with its form yet: there is no new art, no effect, no burst and no choice of a form. [Decision 035](decisions/035-forms-by-level.md) has the reasons and who decided what. This page describes behavior and contracts and names no part of the code.
 
 The [level](progression.md#level) that a Buddy has reached gives it a form. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form. You may show any form that was reached.
 
@@ -65,14 +71,14 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 - **A Buddy from before this feature** ignores the file, and shows what it always did.
 - **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level.
 
-`buddy status --json` gets a field `forms` for the menu of the desktop pet:
+`buddy status --json` has a field `forms` for the menu of the desktop pet. `all` and `drawn` are there. `chosen` and `effects` are planned, and until then `drawn` is the form of the level:
 
 | Field | Meaning |
 | --- | --- |
 | `all` | Every form in the order of the levels, each with `key`, `title`, `level` and `reached`, which is `true` or `false` |
-| `chosen` | The key of the chosen form, or `null` if it follows the level |
+| `chosen` | Planned. The key of the chosen form, or `null` if it follows the level |
 | `drawn` | The key of the form that views draw |
-| `effects` | `false` after `buddy look --effects off`, else `true` |
+| `effects` | Planned. `false` after `buddy look --effects off`, else `true` |
 
 The menu of the desktop pet has a submenu `Form` with `Follow the level` and all forms, those that were not reached in gray and with their level, like the [sizes](../desktop/README.md#the-size). A check mark `Effects` turns them off and on. Both run `buddy look`, so every view on the device changes with them.
 
@@ -208,7 +214,7 @@ The exact values are tuned once they are seen.
 
 ### In the stream
 
-The [stream](integration-reference.md#the-stream) stays at version 1 and gets one more type, `form`, which describes what is drawn:
+**Planned: a type `form`.** The [stream](integration-reference.md#the-stream) stays at version 1 and gets one more type, which describes what is drawn:
 
 ```json
 {"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"colors":["#46b084","#a2d7c1"]}
@@ -223,18 +229,25 @@ The [stream](integration-reference.md#the-stream) stays at version 1 and gets on
 - **It is sent only when it changes,** and before the first `state`. The reader draws what moves, so the effects cost nothing more in the stream.
 - **It tells of no breakthrough.** With a [chosen form](#choose-a-form), nothing about it changes at a milestone, and Growth has no form.
 
-The type [`level`](integration-reference.md#the-stream), which tells of a rise already, gets two more fields:
+**Implemented: the field `milestone`** in the type [`level`](integration-reference.md#the-stream), which tells of a rise. **Planned: the field `burst`** beside it.
 
 | Field | Meaning |
 | --- | --- |
-| `milestone` | The name of the milestone, such as `First Ascension`. Only if `rose` is `true` and a milestone was crossed, otherwise left out. |
-| `burst` | `true` if the burst is to play. Only together with `milestone`, and otherwise left out: also while a session waits and with the effects off. |
+| `milestone` | Implemented. The name of the milestone, such as `First Ascension`. Only if `rose` is `true` and a milestone was crossed, otherwise left out. |
+| `burst` | Planned. `true` if the burst is to play. Only together with `milestone`, and otherwise left out: also while a session waits and with the effects off. |
 
-- **The first `level` of a stream has neither,** because it is never a rise.
-- **The next message, about more XP in the same level, leaves both out,** as it says `false` for `rose`. That ends neither the moment nor the burst.
+What is implemented:
+
+- **The first `level` of a stream has no `milestone`,** because it is never a rise.
+- **The next message, about more XP in the same level, leaves it out,** as it says `false` for `rose`. That does not end the moment.
+- **Older readers skip the field.** A newer reader with an older `buddy` names no milestone.
+
+What is planned:
+
+- **`burst` is left out where `milestone` is.** The next message does not end the burst either.
 - **`buddy` decides whether the burst plays.** A reader plays it when it is told to, and needs no rule of its own for when. How it looks with reduced motion is [up to the reader](#when-they-are-quiet).
 - **`still` is sent again when the form changes the pet at rest,** so that the icon of the menu follows.
-- **Older readers skip the type and the fields.** An older desktop pet or mod shows the new art, because frames are only pixels, and no effects. A newer one with an older `buddy` shows neither.
+- **Older readers skip `form` and `burst` too.** An older desktop pet or mod shows the new art, because frames are only pixels, and no effects. A newer one with an older `buddy` shows neither.
 
 ### What they cost
 
@@ -242,12 +255,17 @@ It is measured before it ships, as for [images](decisions/030-images-in-the-live
 
 ## The breakthrough
 
-When the level crosses a milestone while a view is open, the [moment of the level](progression.md#where-it-shows) names it for ten seconds: `Level 30 · First Ascension`. The new form is drawn at once, and the burst plays around it. Growth has a burst too, and no new form. So has a milestone while another form is [chosen](#choose-a-form).
+When the level crosses a milestone while a view is open, the [moment of the level](progression.md#where-it-shows) names it for ten seconds: `Level 30 · First Ascension`. That is implemented:
 
 - **The rules of the moment stay.** The first level that a view sees is where it starts. Several levels at once are one moment, with the newest milestone among them. A level that was lost and comes back is no news.
-- **A session that waits comes first.** Then `buddy` asks for no burst, also not later. The new form is drawn all the same.
-- **Where the name does not fit beside the Buddy, it is `Level 30!`** as today. In `buddy watch`, the name may cover no part of the Buddy, which matters in narrow panes. In the band of the mod, the name goes before the level does.
+- **Another level within the ten seconds has a moment of its own** in the place of the first one. If it crosses no milestone, no name is left.
+- **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no name shows at 40 columns, `Level 5 · Growth` needs about 43, `Level 30 · First Ascension` about 58, and the full beach has room for all. In the band of the mod, the name goes before the level does.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked`.
+
+What is drawn then is planned:
+
+- **The new form is drawn at once,** and the burst plays around it. Growth will have a burst too, and no new form. So will a milestone while another form is [chosen](#choose-a-form).
+- **A session that waits comes first.** Then `buddy` will ask for no burst, also not later. The new form will be drawn all the same.
 
 ## Where forms show in commands
 
@@ -259,9 +277,9 @@ Level 12 · Evolved
 12100 more for Awakening at level 20
 ```
 
-The other lines stay. At level 100 and above, there is no next milestone, and its line is missing. `buddy level --json` gets `form`, the key, and `next_milestone` with its `name`, its `level` and `xp`, the total at which it starts, or `null`. Both go by the level, also if another form was chosen for this device.
+The other lines stay. At level 100 and above, there is no next milestone, and its line is missing. `buddy level --json` has `form`, the key, and `next_milestone` with its `name`, its `level` and `xp`, the total at which it starts, or `null`. Both go by the level. Once another form can be chosen for a device, they still will.
 
-`buddy status` names the form if one was chosen, and `buddy status --json` has [`forms`](#choose-a-form).
+`buddy status --json` has [`forms`](#choose-a-form). Once a form can be chosen, `buddy status` names it.
 
 ## Limits
 

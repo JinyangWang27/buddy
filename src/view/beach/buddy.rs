@@ -143,6 +143,17 @@ pub(super) fn nap_place(body: Body, w: f32, h: f32, quiet: bool) -> Option<nap::
     }
 }
 
+/// The first column that no part of whoever stands there ever takes in the row of the level. On the full beach, all of
+/// it is lower.
+pub(super) fn right_end(view: View) -> f32 {
+    if !view.quiet {
+        return 0.0;
+    }
+    let (left, width, _) = own_room(view.w, view.h, view.quiet);
+    let letters = view.nap.map_or(0.0, |nap| nap.right() as f32);
+    letters.max(left + width)
+}
+
 /// The "z"s of a species whose left edge and lowest row are given.
 fn species_nap(left: i32, feet: i32, scale: i32) -> nap::Place {
     nap::Place {

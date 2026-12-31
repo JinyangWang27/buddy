@@ -12,6 +12,7 @@ use crate::appearance::sheet::is_id;
 use crate::base::stdio::say;
 use crate::base::time;
 use crate::companion::Facts;
+use crate::companion::form::{FORMS, Form};
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::companion::species::Species;
@@ -36,6 +37,8 @@ struct Answer<'a> {
     look: Option<DeviceLook>,
     /// What `buddy look` can choose from, for a menu.
     looks: Looks,
+    /// The forms there are, for a menu too.
+    forms: Forms,
     /// A line about the limits of Claude Code, from [`usage`]. Left out if nothing is known.
     #[serde(skip_serializing_if = "Option::is_none")]
     usage: Option<String>,
@@ -65,6 +68,38 @@ struct Looks {
     species: Vec<String>,
     /// The IDs of the user's own pets. Whether each can be drawn shows when it is chosen.
     pets: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct Forms {
+    /// In the order of the levels.
+    all: Vec<FormEntry>,
+    /// The key of the one that the views draw.
+    drawn: &'static str,
+}
+
+#[derive(Serialize)]
+struct FormEntry {
+    key: &'static str,
+    title: &'static str,
+    /// The first level that has it.
+    level: u64,
+    reached: bool,
+}
+
+impl Forms {
+    fn of(level: u64) -> Self {
+        let entry = |form: &Form| FormEntry {
+            key: form.key,
+            title: form.title,
+            level: form.level,
+            reached: form.level <= level,
+        };
+        Self {
+            all: FORMS.iter().map(entry).collect(),
+            drawn: Form::at(level).key,
+        }
+    }
 }
 
 /// How this device's log and the copy in the sync repository disagree.
@@ -166,6 +201,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
         looks,
+        forms: Forms::of(progress.level),
         usage: usage::known(&store, time::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),

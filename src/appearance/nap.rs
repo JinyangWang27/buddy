@@ -107,6 +107,15 @@ impl Place {
             })
     }
 
+    /// The first column to the right of all letters.
+    pub fn right(self) -> i32 {
+        let letters = LETTERS.iter().take(self.letters);
+        letters
+            .map(|letter| self.cover(letter)[2])
+            .max()
+            .unwrap_or(self.x)
+    }
+
     /// What a letter ever covers: left, top, and the ends to the right and below.
     fn cover(self, letter: &Letter) -> [i32; 4] {
         let (wide, high) = letter.reach();

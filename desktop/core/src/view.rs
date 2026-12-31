@@ -19,7 +19,7 @@ pub struct View {
     pub image: Option<ImageView>,
     pub name: Option<String>,
     pub level: Option<Level>,
-    /// What this level unlocked, if it rose to it.
+    /// The milestone of this level and what it unlocked, if it rose to it.
     pub news: Option<String>,
     pub state: Option<State>,
     /// A line of text beside the pet.
@@ -77,7 +77,7 @@ impl PictureView {
 /// All that a view goes by.
 pub struct Facts<'a> {
     pub stream: &'a Stream,
-    /// What the level unlocked when it last rose.
+    /// What there was to tell when the level last rose.
     pub news: Option<&'a News>,
     pub texts: Texts<'a>,
     pub sides: Sides,
@@ -221,6 +221,7 @@ mod tests {
             level_xp: 500,
             next_level_xp: 600,
             rose: true,
+            milestone: None,
         }
     }
 

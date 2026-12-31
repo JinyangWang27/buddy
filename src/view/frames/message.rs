@@ -7,7 +7,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
 use crate::base::names::is_id;
-use crate::companion::progression::Progress;
+use crate::companion::progression::{Progress, Rise};
 use crate::events::{Event, OwnDevice, State};
 use crate::view::beach;
 
@@ -84,7 +84,7 @@ pub(super) enum Message {
         /// How many there are besides.
         rest: usize,
     },
-    /// How far the Buddy has come. The names are those of `buddy level --json`.
+    /// How far the Buddy has come. The names of the numbers are those of `buddy level --json`.
     Level {
         level: u64,
         xp: u64,
@@ -94,6 +94,9 @@ pub(super) enum Message {
         next_level_xp: u64,
         /// This message brings a higher level than any before it. Never the first one of a stream.
         rose: bool,
+        /// The name of the newest milestone that this rise crossed. Left out otherwise.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        milestone: Option<&'static str>,
     },
 }
 
@@ -181,12 +184,13 @@ pub(super) fn sessions(state: &State, now: u64, own: Option<&OwnDevice>) -> Mess
     }
 }
 
-pub(super) fn level(progress: &Progress, rose: bool) -> Message {
+pub(super) fn level(progress: &Progress, rise: Option<&Rise>) -> Message {
     Message::Level {
         level: progress.level,
         xp: progress.xp,
         level_xp: progress.level_xp,
         next_level_xp: progress.next_level_xp,
-        rose,
+        rose: rise.is_some(),
+        milestone: rise.and_then(|rise| rise.milestone),
     }
 }

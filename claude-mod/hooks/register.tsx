@@ -240,7 +240,7 @@ export const register: Register = (on, options) => {
       const { Box, Text, Progress } = ui
       const line = summary(now)
       const level = now.link === 'live' ? now.level : null
-      const isNew = isRisen(stage, level)
+      const risen = risenTo(stage, level)
       const sizeOf = (picture: Picture) => desktopPaneSize(picture, e.props.bodyColumns)
       const still = e.surface === 'desktop' && hasStill(stage) ? desktopPicture($, stage, sizeOf) : null
       return (
@@ -249,11 +249,11 @@ export const register: Register = (on, options) => {
           <Text {...look(line, 'wrap')}>{line.text}</Text>
           {level && (
             <Progress
-              label={`Level ${level.level}${isNew ? '!' : ''}`}
+              label={risen ? levelText(level, risen, e.props.bodyColumns) : `Level ${level.level}`}
               value={level.xp - level.start}
               max={level.next - level.start}
               valueText={xpText(level)}
-              {...(isNew && { color: NEWS })}
+              {...(risen && { color: NEWS })}
             />
           )}
           {canOpen(now) && button($, stage, ui)}
@@ -307,8 +307,8 @@ function button($: EngineInterface, stage: Stage, { Button }: Elements[RenderSur
 /** Stands out from everything else the mod writes. */
 const NEWS = 'success'
 
-/** Whether this level was reached a moment ago. */
-const isRisen = ({ risen }: Stage, level: Level | null) => risen !== null && risen.level === level?.level
+/** The news of this level, if it was reached a moment ago. */
+const risenTo = ({ risen }: Stage, level: Level | null) => (risen?.level === level?.level ? risen : null)
 
 const levelLook = (isNew: boolean) =>
   ({ wrap: 'truncate-end', ...(isNew ? { color: NEWS, bold: true } : { dimColor: true }) }) as const
@@ -316,12 +316,12 @@ const levelLook = (isNew: boolean) =>
 /** The level in one short piece, or nothing if it does not fit or is not known. */
 function levelPiece({ Box, Text }: Elements[RenderSurface], stage: Stage, columns: number) {
   const level = stage.pet.link === 'live' ? stage.pet.level : null
-  const isNew = isRisen(stage, level)
-  const text = level && shortLevelText(level, isNew, columns)
+  const risen = risenTo(stage, level)
+  const text = level && shortLevelText(level, risen, columns)
   if (!text) return null
   return (
     <Box flexShrink={0}>
-      <Text {...levelLook(isNew)}>{text}</Text>
+      <Text {...levelLook(risen !== null)}>{text}</Text>
     </Box>
   )
 }
@@ -330,12 +330,12 @@ function levelPiece({ Box, Text }: Elements[RenderSurface], stage: Stage, column
 function levelRows({ Box, Text }: Terminal, stage: Stage, columns: number, rows: number) {
   const level = stage.pet.link === 'live' ? stage.pet.level : null
   if (level === null || rows < 1) return null
-  const isNew = isRisen(stage, level)
-  const [text, xp] = [levelText(level, isNew), xpText(level)]
+  const risen = risenTo(stage, level)
+  const [text, xp] = [levelText(level, risen, columns), xpText(level)]
   const isOneRow = widthOf(text) + GAP + widthOf(xp) <= columns
   return (
     <Box flexDirection={isOneRow ? 'row' : 'column'} gap={isOneRow ? GAP : 0}>
-      <Text {...levelLook(isNew)}>{text}</Text>
+      <Text {...levelLook(risen !== null)}>{text}</Text>
       {(isOneRow || rows > 1) && <Text {...levelLook(false)}>{xp}</Text>}
     </Box>
   )

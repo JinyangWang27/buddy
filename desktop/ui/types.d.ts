@@ -51,7 +51,7 @@ export interface View {
   image: Image | null;
   name: string | null;
   level: Level | null;
-  /** What this level unlocked, if it rose to it. */
+  /** The milestone of this level and what it unlocked, if it rose to it. */
   news: string | null;
   state: State | null;
   line: string | null;

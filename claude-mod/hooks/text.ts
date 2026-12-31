@@ -1,4 +1,4 @@
-import type { Pet } from './follow'
+import type { Pet, Risen } from './follow'
 import type { Level } from './stream'
 
 export type Line = { text: string; isWaiting: boolean }
@@ -91,16 +91,21 @@ function bottleLines(pet: Pet & { link: 'live' }, columns: number, rows: number)
 /** Steps of the bar beside the level, as in `buddy watch`. */
 const STEPS = 8
 
-/** The level and a bar of the way to the next one, or the news that it was reached. */
-export function levelText({ level, xp, start, next }: Level, isNew: boolean): string {
-  if (isNew) return `Level ${level}!`
+/**
+ * The level and a bar of the way to the next one, or the news that it was reached, with the milestone if that fits in
+ * as many columns.
+ */
+export function levelText({ level, xp, start, next }: Level, risen: Risen | null, columns: number): string {
+  const named = risen?.milestone && `Level ${level} · ${risen.milestone}`
+  if (named && widthOf(named) <= columns) return named
+  if (risen) return `Level ${level}!`
   const steps = Math.floor(((xp - start) * STEPS) / (next - start))
   return `Lv ${level} ${'▰'.repeat(steps)}${'▱'.repeat(STEPS - steps)}`
 }
 
-/** The same in as many columns, without the bar if there are fewer, or `null`. */
-export function shortLevelText(level: Level, isNew: boolean, columns: number): string | null {
-  const texts = [levelText(level, isNew), `Lv ${level.level}`]
+/** The same, without the bar if there are too few columns for it, or `null`. */
+export function shortLevelText(level: Level, risen: Risen | null, columns: number): string | null {
+  const texts = [levelText(level, risen, columns), `Lv ${level.level}`]
   return texts.find(text => widthOf(text) <= columns) ?? null
 }
 

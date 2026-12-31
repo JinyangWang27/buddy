@@ -1,4 +1,4 @@
-// The motions of the pet and their player, without a page.
+// The motions of the pet and their player, and the news of a level, without a page.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { REST, ROOM, UNITS, along, aside, createPlayer } from "../ui/motion.js";
 import { MOTIONS } from "../ui/motions.js";
+import { createRise } from "../ui/rise.js";
 import { signalsOf } from "../ui/signals.js";
 
 /** The height of the pet at the setting `large`, in CSS pixels. */
@@ -111,6 +112,27 @@ test("it jumps for a new finished session and a new level, not for what it finds
   player.follow({ ...CALM, finished: null }, 0);
   player.follow({ ...CALM, finished: 6 }, 10);
   assert.equal(player.pose(100), null);
+});
+
+test("a new level is told with its news for ten seconds, and never at the start or once it comes back", () => {
+  const level = (/** @type {number} */ number, rose = true) => ({ level: number, rose });
+  const news = "First Ascension";
+  const rise = createRise();
+  assert.equal(rise.take(level(29, false), 0), null);
+  assert.equal(rise.text(level(29, false), null, 0), null);
+  assert.equal(rise.take(level(30), 1000), 10000);
+  assert.equal(rise.text(level(30), news, 1000), "Level 30 · First Ascension");
+  // More XP in the same level neither ends it nor makes it longer.
+  assert.equal(rise.take(level(30, false), 5000), null);
+  assert.equal(rise.text(level(30, false), news, 10999), "Level 30 · First Ascension");
+  assert.equal(rise.text(level(30, false), news, 11000), null);
+  // Lost, and back in a stream that starts anew.
+  rise.take(level(28, false), 20000);
+  assert.equal(rise.take(level(30), 21000), null);
+  // Without a milestone.
+  assert.equal(rise.take(level(31), 30000), 10000);
+  assert.equal(rise.text(level(31), null, 30000), "Level 31");
+  assert.equal(createRise().take(level(30), 0), null);
 });
 
 test("it stretches with a beat, but not in its nap, under the cursor or while it jumps", () => {

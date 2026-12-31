@@ -78,7 +78,7 @@ pub struct Kept {
     pub now: Settings,
     /// Why the settings file cannot be read. Until that is mended, changes last only as long as the app runs.
     pub error: Option<String>,
-    /// What the level unlocked when it last rose.
+    /// What there was to tell when the level last rose.
     pub news: Option<News>,
 }
 
