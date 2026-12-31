@@ -2,6 +2,7 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::time::Duration;
 
 use png::{ColorType, Encoder};
 use tempfile::tempdir;
@@ -91,7 +92,7 @@ fn a_pet_with_sheets_for_its_forms_takes_a_view_no_more_memory_than_one_without(
             let choice = format!(r#"{{"form":"{}"}}"#, form.key);
             store().set_form(choice.as_bytes()).unwrap();
             watch.last_read = None;
-            watch.look_out(0.0);
+            watch.look_out(Duration::ZERO);
             let color = watch.own.as_ref().unwrap().color;
             (HELD.get() - before, color)
         })

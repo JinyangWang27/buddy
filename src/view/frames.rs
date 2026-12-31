@@ -25,6 +25,7 @@ use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
 
+use super::animation;
 use super::beach;
 use super::session::Session;
 
@@ -34,8 +35,6 @@ use message::{Message, Moment, form, frame, level, news, send, sessions};
 const TICK: Duration = Duration::from_millis(125);
 /// Ticks between two looks at the event logs.
 const POLL: u32 = 2;
-/// The animation starts over after this many seconds, before `f32` gets too coarse for it.
-const LOOP: f64 = 86_400.0;
 
 /// `species` and `pet` are what the user asked for, see `choose`. `from` is the Claude Code session that shows
 /// the stream. Its own finished bottle is left out.
@@ -102,7 +101,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         let drawn = choice.drawn(&session.facts);
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
-                let t = (elapsed.as_secs_f64() % LOOP) as f32;
+                let t = animation::seconds(elapsed);
                 let art = art::of(species);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {

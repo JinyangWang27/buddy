@@ -212,6 +212,7 @@ Only `main` uses this group. `watch` and `frames` run until they are left. They 
 | Module | Layer | What it does |
 | --- | --- | --- |
 | `view` | – | Only lists its parts. The commands are public: `watch`, `frames`, `open`, `line`, `note` and `desktop`. |
+| `view::animation` | domain | The time that moves what `view::watch` and `view::frames` draw. It starts over after a day, so that it stays fine enough. What lasts for a moment is measured by the view itself, in a time that never starts over. |
 | `view::clock` | domain | A time of day, and one with its date. Which one it is now comes from outside. |
 | `view::local_time` | infrastructure | The time of day, the date and when the last days started, in [the time zone of this device](decisions/012-local-time.md). |
 | `view::open` | application | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
@@ -339,7 +340,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 
 `buddy watch` looks for new events every 250 ms. It reads each file from where it stopped, and from the start if the file shrank or was replaced. It folds all events again only when something changed, for the sessions, the [level](progression.md) and the [journal](domain-model.md#the-journal). It counts the journal again when a new day starts, too.
 
-A new bottle arrives with the next high water, or with a wave of its own if that is more than 4.5 seconds away. Bottles from before the view opened already lie on the sand. At most five are drawn, fewer in narrow panes, and those that [come first](domain-model.md#state) are chosen. A bottle keeps its place in the picture while the others come and go, unless there are more than fit. So the picture does not show the order. In a quiet pane only the Buddy, the lone wave and arriving bottles move.
+A new bottle arrives with the next high water, or with a wave of its own if that is more than 4.5 seconds away. Bottles from before the view opened already lie on the sand. At most five are drawn, fewer in narrow panes, and those that [come first](domain-model.md#state) are chosen. A bottle keeps its place in the picture while the others come and go, unless there are more than fit. So the picture does not show the order. The animation starts over once a day, as in the stream, and the bottles that are there then lie on the sand. In a quiet pane only the Buddy, the lone wave and arriving bottles move.
 
 ### A pet of your own
 

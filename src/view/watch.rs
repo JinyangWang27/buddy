@@ -32,6 +32,7 @@ use crate::companion::species::Species;
 use crate::events::{Event, Notes, State};
 use crate::store::{Store, tell_gaps};
 
+use super::animation;
 use super::beach::{self, Body, LEVEL_STEPS, Level, News, Scene};
 use super::clock::TimeOfDay;
 use super::images;
@@ -48,12 +49,12 @@ use places::{Berths, Moorings};
 const PAUSES: [u64; 3] = [100, 250, 125];
 /// How often to look for new events.
 const POLL: Duration = Duration::from_millis(250);
-/// Seconds an opened bottle's text stays when no key is pressed.
-const READING: f32 = 8.0;
+/// How long an opened bottle's text stays when no key is pressed.
+const READING: Duration = Duration::from_secs(8);
 /// Fewer characters of a note than this say too little.
 const LEAST_OF_NOTE: usize = 20;
-/// Seconds a new level or an evolution is announced.
-const MOMENT: f32 = 10.0;
+/// How long a new level or an evolution is announced.
+const MOMENT: Duration = Duration::from_secs(10);
 
 /// `species` and `pet` are what the user asked for, see `choose`. `only_blocks` keeps the view from using images.
 pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io::Result<()> {
@@ -71,7 +72,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
     thread::Builder::new().spawn(move || guard(&asked, &guarded))?;
     // Reading a pet can take a moment, so the terminal stays as it is until then.
     watch.look_at_clock();
-    watch.look_out(0.0);
+    watch.look_out(Duration::ZERO);
     let has_images = !only_blocks && images::may_ask();
     let mut view = |terminal: &mut ratatui::DefaultTerminal| -> io::Result<()> {
         let mut gallery = match has_images {
@@ -79,15 +80,15 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             false => None,
         };
         while !stop.load(Ordering::Relaxed) {
-            let t = start.elapsed().as_secs_f32();
+            let elapsed = start.elapsed();
             watch.look_at_clock();
-            watch.look_out(t);
+            watch.look_out(elapsed);
             // `draw` would do this only after the boats have their places, so the number of those
             // without a boat could be that of the size before.
             terminal.autoresize()?;
             let area = terminal.get_frame().area();
             watch.moor(beach::boat_room(area));
-            let scene = watch.scene(t);
+            let (t, scene) = watch.picture(elapsed);
             let figure = watch.choice.drawn(&watch.session.facts);
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
@@ -103,7 +104,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
                     (Drawn::Species(species), _) => (Body::Species(art::of(species)), 0),
                     (Drawn::Own(_), Some(own)) => {
                         let room = beach::room(area);
-                        let (id, picture) = own.picture(scene.mood, start.elapsed(), room);
+                        let (id, picture) = own.picture(scene.mood, elapsed, room);
                         let body = match is_image {
                             true => Body::Image(picture),
                             false => Body::Own(picture),
@@ -130,8 +131,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
                 if is_quit(key) {
                     break;
                 }
-                let t = start.elapsed().as_secs_f32();
-                watch.press(Press::of(key), t);
+                watch.press(Press::of(key), start.elapsed());
             }
         }
         gallery.map_or(Ok(()), Gallery::close)
@@ -247,11 +247,11 @@ struct Watch {
     is_own_new: bool,
     rises: Rises,
     /// The level or the evolution that came last, and when that stops being news.
-    told: Option<(Told, f32)>,
+    told: Option<(Told, Duration)>,
     berths: Berths,
     moorings: Moorings,
     /// The text on screen and when it goes away.
-    message: Option<(Vec<String>, f32)>,
+    message: Option<(Vec<String>, Duration)>,
     clock: Clock,
     journal: Journal,
     /// The days for which `journal` was counted.
@@ -304,12 +304,12 @@ impl Watch {
         }
     }
 
-    fn look_out(&mut self, t: f32) {
+    fn look_out(&mut self, elapsed: Duration) {
         if self.last_read.is_some_and(|read| read.elapsed() < POLL) {
             return;
         }
         // Bottles from before the view opened already lie on the sand.
-        let arrival = self.last_read.map(|_| t);
+        let arrival = self.last_read.map(|_| elapsed);
         self.last_read = Some(Instant::now());
         self.session.look_at_form();
         let is_new = self.session.catch_up();
@@ -325,7 +325,7 @@ impl Watch {
         let evolved = self.session.evolved.map(Told::Evolution);
         let rise = self.rises.see(self.session.progress.level);
         if let Some(told) = rise.map(Told::Rise).or(evolved) {
-            self.told = Some((told, t + MOMENT));
+            self.told = Some((told, elapsed + MOMENT));
         }
         self.berths
             .update(&self.session.state.bottles(time::now()), arrival);
@@ -337,7 +337,12 @@ impl Watch {
             .update(self.session.state.at_work(time::now()), room);
     }
 
-    fn scene(&self, t: f32) -> Scene {
+    /// What to draw, and how far the animation is, which is the only time that a picture knows.
+    fn picture(&self, elapsed: Duration) -> (f32, Scene) {
+        (animation::seconds(elapsed), self.scene(elapsed))
+    }
+
+    fn scene(&self, elapsed: Duration) -> Scene {
         let now = time::now();
         let Session {
             state, progress, ..
@@ -345,16 +350,16 @@ impl Watch {
         Scene {
             time: self.clock.time,
             mood: Mood::of(state, now),
-            bottles: self.berths.bottles(&state.bottles(now)),
+            bottles: self.berths.bottles(&state.bottles(now), elapsed),
             message: match &self.message {
-                Some((lines, until)) if t < *until => lines.clone(),
+                Some((lines, until)) if elapsed < *until => lines.clone(),
                 _ => Vec::new(),
             },
             level: Some(Level {
                 number: progress.level,
                 steps: progress.steps(LEVEL_STEPS),
                 is_ready: !self.session.facts.evolution.ready().is_empty(),
-                news: self.news(t),
+                news: self.news(elapsed),
             }),
             is_incomplete: !self.session.gaps().is_empty(),
             boats: self.moorings.boats(),
@@ -364,9 +369,9 @@ impl Watch {
     }
 
     /// What happened a moment ago, for as long as it is still so.
-    fn news(&self, t: f32) -> Option<News> {
+    fn news(&self, elapsed: Duration) -> Option<News> {
         let evolution = &self.session.facts.evolution;
-        match self.told.filter(|(_, until)| t < *until)?.0 {
+        match self.told.filter(|(_, until)| elapsed < *until)?.0 {
             Told::Rise(rise) => {
                 (rise.level == self.session.progress.level).then_some(News::Level {
                     milestone: rise.milestone.map(|milestone| milestone.name),
@@ -394,16 +399,16 @@ impl Watch {
         self.session.drawn_form().effects(color)
     }
 
-    fn press(&mut self, press: Press, t: f32) {
-        let shown = self.message.take().filter(|(_, until)| t < *until);
+    fn press(&mut self, press: Press, elapsed: Duration) {
+        let shown = self.message.take().filter(|(_, until)| elapsed < *until);
         match press {
-            Press::Open => self.open(shown.is_some(), t),
-            Press::OpenFinished => self.open_finished(shown, t),
+            Press::Open => self.open(shown.is_some(), elapsed),
+            Press::OpenFinished => self.open_finished(shown, elapsed),
             Press::Other => {}
         }
     }
 
-    fn open(&mut self, reading: bool, t: f32) {
+    fn open(&mut self, reading: bool, elapsed: Duration) {
         let now = time::now();
         let previous = self.shown.as_deref().filter(|_| reading);
         let opened = match self.session.store().zip(self.session.logs()) {
@@ -432,7 +437,7 @@ impl Watch {
                 }
             }
         };
-        self.tell(lines, t);
+        self.tell(lines, elapsed);
         if let Ok(Some(opened)) = opened {
             if let Place::Pane { pane, .. } = opened.place {
                 lock(&self.helpers).jumper.jump(pane);
@@ -442,7 +447,7 @@ impl Watch {
     }
 
     /// `shown` is the text on screen.
-    fn open_finished(&mut self, shown: Option<(Vec<String>, f32)>, t: f32) {
+    fn open_finished(&mut self, shown: Option<(Vec<String>, Duration)>, elapsed: Duration) {
         let now = time::now();
         let opened = match self.session.store() {
             Some(store) => {
@@ -468,15 +473,15 @@ impl Watch {
                 }
             }
         };
-        self.tell(lines, t);
+        self.tell(lines, elapsed);
     }
 
     /// Shows this in place of the last text, and forgets which event that was about.
-    fn tell(&mut self, lines: Vec<String>, t: f32) {
+    fn tell(&mut self, lines: Vec<String>, elapsed: Duration) {
         // An earlier jump must not pull the user away from this text, wherever it leads.
         lock(&self.helpers).jumper.cancel();
         self.shown = None;
-        self.message = Some((lines, t + READING));
+        self.message = Some((lines, elapsed + READING));
         // Read the new event back before the next frame.
         self.last_read = self.last_read.and_then(|read| read.checked_sub(POLL));
     }
@@ -584,10 +589,15 @@ mod tests {
     }
 
     /// Looks at the logs at `t`, however soon after the last time.
-    fn look(watch: &mut Watch, t: f32) -> Scene {
+    fn look(watch: &mut Watch, t: f64) -> Scene {
         watch.last_read = watch.last_read.and_then(|read| read.checked_sub(POLL));
-        watch.look_out(t);
-        watch.scene(t)
+        watch.look_out(after(t));
+        watch.scene(after(t))
+    }
+
+    /// This many seconds after the view began.
+    fn after(t: f64) -> Duration {
+        Duration::from_secs_f64(t)
     }
 
     fn level(scene: &Scene) -> (u64, u64, bool) {
@@ -600,7 +610,7 @@ mod tests {
     fn boats(watch: &mut Watch, room: usize) -> (BTreeMap<usize, String>, usize) {
         look(watch, 1.0);
         watch.moor(room);
-        let boats = watch.scene(1.0).boats;
+        let boats = watch.scene(after(1.0)).boats;
         let named = watch.moorings.slots.iter();
         let slots: BTreeMap<_, _> = named.map(|((.., id), slot)| (*slot, id.clone())).collect();
         assert_eq!(boats.slots.len(), slots.len(), "two boats in one place");
@@ -629,16 +639,16 @@ mod tests {
         let dir = tempdir().unwrap();
         let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
         record(&watch, 0, Kind::NeedsYou);
-        watch.look_out(0.0);
-        assert_eq!(watch.scene(0.0).bottles.len(), 1);
+        watch.look_out(after(0.0));
+        assert_eq!(watch.scene(after(0.0)).bottles.len(), 1);
         record(&watch, 1, Kind::NeedsYou);
         // However slow this machine is, the pause is not over.
         watch.last_read = Instant::now().checked_add(Duration::from_secs(60));
-        watch.look_out(0.1);
-        assert_eq!(watch.scene(0.1).bottles.len(), 1);
+        watch.look_out(after(0.1));
+        assert_eq!(watch.scene(after(0.1)).bottles.len(), 1);
         watch.last_read = Instant::now().checked_sub(Duration::from_millis(250));
-        watch.look_out(0.3);
-        assert_eq!(watch.scene(0.3).bottles.len(), 2);
+        watch.look_out(after(0.3));
+        assert_eq!(watch.scene(after(0.3)).bottles.len(), 2);
     }
 
     #[test]
@@ -649,12 +659,12 @@ mod tests {
             record(&watch, session, Kind::Finished);
         }
         look(&mut watch, 0.0);
-        watch.press(Press::OpenFinished, 1.0);
+        watch.press(Press::OpenFinished, after(1.0));
         assert_eq!(look(&mut watch, 1.1).message, ["opened 3 bottles"]);
-        watch.press(Press::OpenFinished, 1.2);
+        watch.press(Press::OpenFinished, after(1.2));
         assert_eq!(look(&mut watch, 1.3).message, ["opened 3 bottles"]);
         // Once it is gone, the key says that there is nothing.
-        watch.press(Press::OpenFinished, 1.0 + READING);
+        watch.press(Press::OpenFinished, after(1.0) + READING);
         assert_eq!(look(&mut watch, 9.1).message, ["nothing finished"]);
     }
 
@@ -810,6 +820,45 @@ mod tests {
         assert_eq!(rise(&mut later, 0..0, 0.0), (6, false, None));
     }
 
+    /// The animation starts over after a day. Nothing that waits for its end may wait for another day then, or be over
+    /// at once.
+    #[test]
+    fn what_lasts_a_moment_does_so_too_when_the_animation_starts_over() {
+        const DAY: f64 = 86_400.0;
+        for days in [1.0, 12.0, 400.0] {
+            let start = days * DAY;
+            let dir = tempdir().unwrap();
+            let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+            look(&mut watch, 0.0);
+            // 100 XP, which is level 2, and a bottle that arrives.
+            for session in 0..10 {
+                turn(&watch, session);
+            }
+            let scene = look(&mut watch, start - 2.0);
+            assert_eq!(level(&scene), (2, 0, true));
+            assert_eq!(scene.bottles[0].arrival, Some(DAY as f32 - 2.0));
+            watch.press(Press::OpenFinished, after(start - 2.0));
+            assert_eq!(look(&mut watch, start - 1.0).message.len(), 1);
+            record(&watch, 10, Kind::NeedsYou);
+            look(&mut watch, start - 1.0);
+
+            // The picture begins again, so what came before lies there already.
+            look(&mut watch, start);
+            let (t, scene) = watch.picture(after(start));
+            assert_eq!((t, scene.bottles[0].arrival), (0.0, None));
+            record(&watch, 11, Kind::NeedsYou);
+            let scene = look(&mut watch, start + 1.0);
+            let arrivals: Vec<_> = scene.bottles.iter().filter_map(|b| b.arrival).collect();
+            assert_eq!((scene.bottles.len(), arrivals), (2, vec![1.0]));
+            // The texts stay as long as ever.
+            let scene = look(&mut watch, start + 5.9);
+            assert_eq!((scene.message.len(), level(&scene).2), (1, true));
+            let scene = look(&mut watch, start + 6.0);
+            assert_eq!((scene.message.len(), level(&scene).2), (0, true));
+            assert!(!level(&look(&mut watch, start + 8.0)).2);
+        }
+    }
+
     const BUDDY: &str = "00000000-0000-4000-8000-00000000000b";
 
     /// Adds what happened to the Buddy to the log of this device, or of another one.
@@ -958,7 +1007,7 @@ mod tests {
         ] {
             let mut watch = Watch::new(Session::new(Some(store()), wish, None));
             // Before the first look, nothing is known of the form.
-            assert_eq!(watch.scene(0.0).effects.glow, 0);
+            assert_eq!(watch.scene(after(0.0)).effects.glow, 0);
             let evolved = Form::at(10).effects(color);
             assert_eq!(look(&mut watch, 0.0).effects, evolved);
             store().set_form(br#"{"effects":false}"#).unwrap();

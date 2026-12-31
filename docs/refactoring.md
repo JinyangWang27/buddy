@@ -34,7 +34,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 
 **The running views**
 
-- **The clock of the animation of `watch`** does not start over, as that of `frames` does after a day. It is among the [known debts](roadmap.md#known-debts). [#127](https://github.com/JinyangWang27/buddy/issues/127)
 - **The level after a gap, not seen yet.** If the logs cannot be read when a view starts, it begins with level 1. Once they can be read, it may tell the real level as a new one. [#128](https://github.com/JinyangWang27/buddy/issues/128)
 - **The end by the guard, not seen yet.** `watch` can wait 500 ms for the rest of what a terminal answers, and the guard ends it 400 ms after a signal. Then the messages on leaving would be missing. [#129](https://github.com/JinyangWang27/buddy/issues/129)
 
