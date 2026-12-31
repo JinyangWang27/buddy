@@ -26,6 +26,15 @@ fn is_direction(c: char) -> bool {
     )
 }
 
+/// A text of at most that many characters. One that was longer ends in `…`, without a space before it.
+pub fn cut(text: &str, longest: usize) -> String {
+    if text.chars().count() <= longest {
+        return text.into();
+    }
+    let start: String = text.chars().take(longest.saturating_sub(1)).collect();
+    format!("{}…", start.trim_end())
+}
+
 /// How long ago something was, from milliseconds.
 pub fn ago(age: u64) -> String {
     match age / MINUTE {

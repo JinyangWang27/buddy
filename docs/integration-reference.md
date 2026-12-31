@@ -573,6 +573,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `v` | Version of the answer, currently 1 |
 | `type` | `opened` for a bottle, `waiting` for a session that still waits after its bottle was opened, or `nothing` |
 | `lines` | The text from complete to shortest. Not with `nothing`. |
+| `notes` | The first lines of the [notes](notes.md#a-note-that-comes-back) that show with it, a list with the oldest first. They are no versions of the text, so `lines` does not hold them. Left out if there is none, and always for another device's session. |
 | `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane, also if `app` is known. Not with `nothing`. |
 | `terminal` | `rex`, `tmux`, `cmux`, `ghostty`, `apple_terminal`, `iterm2`, or `console` for Windows Terminal and a console window, only after a jump that is `done` or `failed` |
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |

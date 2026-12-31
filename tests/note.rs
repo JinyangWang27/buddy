@@ -118,6 +118,39 @@ impl Setup {
         fs::write(events.join(format!("{other}.jsonl")), line).unwrap();
     }
 
+    /// Ends the notes of the session and checks the answer. The Markdown file and what is on stdin do not matter to it.
+    fn done(&self, answer: &str) {
+        assert_eq!(self.end(), said(answer));
+    }
+
+    fn end(&self) -> (i32, String, String) {
+        self.pipe(&["note", "--done", "--session", SESSION], b"a text")
+    }
+
+    /// Adds an event of the session to the log of this device.
+    fn event(&self, id: &str, kind: &Value, at: u64) {
+        let mut event = json!({
+            "v": 1, "id": id, "device": DEVICE, "device_label": "desk", "at": at, "host": "claude",
+            "session": SESSION, "project": "web",
+        });
+        let event = event.as_object_mut().unwrap();
+        event.extend(kind.as_object().unwrap().clone());
+        let log = self.path(&format!("home/events/{DEVICE}.jsonl"));
+        let mut log = fs::OpenOptions::new().append(true).open(log).unwrap();
+        let line = format!("{}\n", json!(event));
+        log.write_all(line.as_bytes()).unwrap();
+    }
+
+    /// The session and the text of each note that is kept, in their order.
+    fn kept(&self) -> Vec<(String, String)> {
+        let kept = fs::read(self.path("home/session-notes.json")).unwrap();
+        let kept: Vec<Value> = serde_json::from_slice(&kept).unwrap();
+        let text = |note: &Value, field: &str| note[field].as_str().unwrap().to_owned();
+        kept.iter()
+            .map(|note| (text(note, "session"), text(note, "text")))
+            .collect()
+    }
+
     fn name_session(&self, name: &str) {
         let names = json!([
             {"host": "codex", "session": SESSION, "name": "wrong"},
@@ -293,7 +326,10 @@ fn what_is_no_note_is_refused() {
         &["note", "-x is broken"],
         &["note", "-x", "is", "broken"],
         &["note", "- buy milk"],
-        &["note", "--done", "--session", SESSION],
+        &["note", "--done"],
+        &["note", "--done", "--session", "1"],
+        &["note", "--done", "--session", SESSION, "a"],
+        &["note", "--session", SESSION, "--done", "-"],
         &["note", "--session", "1", "a"],
         &["note", "--session"],
     ] {
@@ -450,7 +486,7 @@ fn a_note_names_its_session() {
     let note = |session: &str, answer: &str| {
         setup.notes(
             &["--session", session, "a\nb"],
-            &format!("Noted in Chat.md for {answer}."),
+            &format!("Noted in Chat.md. It comes back with the next bottle of {answer}."),
         );
     };
     note(SESSION, "web");
@@ -464,7 +500,8 @@ fn a_note_names_its_session() {
     note("00000000-0000-4000-8000-000000000002", "this session");
     let session = format!("--session={SESSION}");
     let answer = setup.pipe(&["note", &session], b"-c");
-    assert_eq!(answer, said("Noted in Chat.md for web · ?[2J?."));
+    let expected = "Noted in Chat.md. It comes back with the next bottle of web · ?[2J?.";
+    assert_eq!(answer, said(expected));
     // Without the option, no session is looked for.
     setup.notes(&["d"], "Noted in Chat.md.");
     let expected = "DAY\nTIME a\n  b\n  from web\nTIME a\n  b\n  from web · login\nTIME a\n  b\n  from web · ?[2J?\n\
@@ -474,6 +511,270 @@ fn a_note_names_its_session() {
     fs::remove_dir_all(setup.path("home/events")).unwrap();
     setup.name_session("login");
     note(SESSION, "login");
+}
+
+const OTHER_SESSION: &str = "00000000-0000-4000-8000-000000000009";
+const COMES_BACK: &str = "Noted in Buddy.md. It comes back with the next bottle of web · login.";
+
+/// Milliseconds since the Unix epoch.
+fn now() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    now.as_millis() as u64
+}
+
+fn named() -> Setup {
+    let setup = Setup::new();
+    setup.log();
+    setup.name_session("login");
+    setup
+}
+
+#[test]
+fn only_a_note_for_a_session_is_kept_with_its_first_line() {
+    let setup = named();
+    setup.notes(&["plain"], "Noted in Buddy.md.");
+    assert!(!setup.path("home/session-notes.json").exists());
+    let before = now();
+    setup.notes(&["--session", SESSION, "a \r\nb"], COMES_BACK);
+    let kept = fs::read(setup.path("home/session-notes.json")).unwrap();
+    let kept: Value = serde_json::from_slice(&kept).unwrap();
+    let at = kept[0]["at"].as_u64().unwrap();
+    assert!((before..=now()).contains(&at));
+    let note = json!({"host": "claude", "session": SESSION, "at": at, "text": "a"});
+    assert_eq!(kept, json!([note]));
+    setup.notes(&["--session", SESSION, &"é".repeat(130)], COMES_BACK);
+    assert_eq!(setup.kept()[1].1, "é".repeat(119) + "…");
+    // The whole text is in the file.
+    let text = read(&setup.path("home/notes/Buddy.md"));
+    assert!(text.contains(&"é".repeat(130)), "{text}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = fs::metadata(setup.path("home/session-notes.json")).unwrap();
+        assert_eq!(file.permissions().mode() & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn notes_at_once_for_one_session_are_all_kept() {
+    let setup = named();
+    let mut texts = ["1", "2", "3", "4", "5"];
+    let args = |text| ["note", "--session", SESSION, text];
+    let children = texts.map(|text| {
+        let mut command = setup.command(&args(text));
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.spawn().unwrap()
+    });
+    for child in children {
+        let answer = self::texts(child.wait_with_output().unwrap());
+        assert_eq!(answer, said(COMES_BACK));
+    }
+    let mut kept: Vec<String> = setup.kept().into_iter().map(|(_, text)| text).collect();
+    kept.sort();
+    texts.sort_unstable();
+    assert_eq!(kept, texts);
+}
+
+/// Checks that a note is in the file and that stderr says why it does not come back. What is there of the notes of
+/// sessions stays, byte for byte.
+fn is_only_noted(setup: &Setup, text: &str, reason: &str) {
+    let before = contents(&setup.path("home"));
+    let (code, out, errors) = setup.run(&["note", "--session", SESSION, text]);
+    let why = "buddy note: it does not come back with its session";
+    assert_eq!(
+        (code, out.as_str(), errors),
+        (0, "Noted in Buddy.md.\n", format!("{why}: {reason}\n"))
+    );
+    let file = setup.path("home/notes/Buddy.md");
+    let entry = format!("TIME {text}\n  from web · login\n");
+    assert!(read(&file).ends_with(&entry));
+    let mut after = contents(&setup.path("home"));
+    after.insert(file.clone(), before[&file].clone());
+    assert_eq!(after, before);
+}
+
+#[test]
+fn a_note_that_cannot_be_kept_is_in_the_file_all_the_same() {
+    let setup = named();
+    setup.notes(&["--session", SESSION, "first"], COMES_BACK);
+    let file = setup.path("home/session-notes.json");
+    let good = fs::read(&file).unwrap();
+    // Whether or not it is a list of notes.
+    let long = [good.as_slice(), &b" ".repeat(1024 * 1024)].concat();
+    fs::write(&file, &long).unwrap();
+    let too_long = "session-notes.json not used: it is longer than 1048576 bytes";
+    is_only_noted(&setup, "a", too_long);
+    let failed_to_end = failed(&format!("buddy note: {too_long}"));
+    assert_eq!(setup.end(), failed_to_end);
+    assert_eq!(fs::read(&file).unwrap(), long);
+
+    let no_file = "session-notes.json not used: it is a link or no file";
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    is_only_noted(&setup, "b", no_file);
+    assert_eq!(setup.end(), failed(&format!("buddy note: {no_file}")));
+    fs::remove_dir(&file).unwrap();
+
+    // Another command holds the lock for longer than this one waits.
+    fs::write(&file, &good).unwrap();
+    let lock = fs::File::open(setup.path("home/session-notes.lock")).unwrap();
+    lock.lock().unwrap();
+    let busy = "session-notes.lock not used: another `buddy note` holds it";
+    is_only_noted(&setup, "c", busy);
+    assert_eq!(setup.end(), failed(&format!("buddy note: {busy}")));
+    assert_eq!(fs::read(&file).unwrap(), good);
+    drop(lock);
+    setup.done("1 note of web · login is done. It stays in your file.");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_or_a_closed_file_in_place_of_the_kept_notes_stays() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let setup = named();
+    setup.notes(&["--session", SESSION, "first"], COMES_BACK);
+    let (file, mine) = (setup.path("home/session-notes.json"), setup.path("mine"));
+    fs::rename(&file, &mine).unwrap();
+    let good = fs::read(&mine).unwrap();
+    let no_file = "session-notes.json not used: it is a link or no file";
+    for target in [&mine, &setup.path("nowhere")] {
+        symlink(target, &file).unwrap();
+        is_only_noted(&setup, "a", no_file);
+        assert_eq!(setup.end(), failed(&format!("buddy note: {no_file}")));
+        assert_eq!(fs::read_link(&file).unwrap(), *target);
+        assert_eq!(fs::read(&mine).unwrap(), good);
+        fs::remove_file(&file).unwrap();
+    }
+    // Nothing is closed to root.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    fs::rename(&mine, &file).unwrap();
+    let mode = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(&file, 0o000);
+    let closed = "session-notes.json not used: Permission denied (os error 13)";
+    let (code, out, errors) = setup.run(&["note", "--session", SESSION, "b"]);
+    let ended = setup.end();
+    mode(&file, 0o600);
+    assert_eq!((code, out.as_str()), (0, "Noted in Buddy.md.\n"));
+    assert!(errors.ends_with(&format!(": {closed}\n")), "{errors}");
+    assert_eq!(ended, failed(&format!("buddy note: {closed}")));
+    assert_eq!(fs::read(&file).unwrap(), good);
+    // It can be read and not replaced.
+    let home = setup.path("home");
+    mode(&home, 0o500);
+    let ended = setup.end();
+    mode(&home, 0o700);
+    let expected = "cannot replace session-notes.json: Permission denied (os error 13)";
+    assert_eq!(ended, failed(&format!("buddy note: {expected}")));
+    assert_eq!(fs::read(&file).unwrap(), good);
+}
+
+#[test]
+fn a_note_that_is_not_written_is_not_kept() {
+    let setup = named();
+    let file = setup.choose();
+    fs::remove_dir(setup.path("vault")).unwrap();
+    let before = contents(setup.dir.path());
+    let (code, out, errors) = setup.run(&["note", "--session", SESSION, "a"]);
+    let expected = format!(
+        "buddy note: cannot write {file:?}: the folder is not there. Nothing was noted. The text was:\na\n"
+    );
+    assert_eq!((code, out.as_str(), errors), (1, "", expected));
+    assert_eq!(contents(setup.dir.path()), before);
+}
+
+#[test]
+fn damaged_notes_count_as_none_and_the_next_note_replaces_them() {
+    let setup = named();
+    setup.notes(&["--session", SESSION, "first"], COMES_BACK);
+    let file = setup.path("home/session-notes.json");
+    let good: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    // An entry of another version costs only itself.
+    let mixed = json!([{"session": SESSION}, good[0], 1]).to_string();
+    for (content, left) in [("", 0), ("{", 0), ("{\"v\":2}", 0), (&mixed, 1)] {
+        fs::write(&file, content).unwrap();
+        if left == 0 {
+            setup.done("web · login has no notes.");
+            assert_eq!(fs::read_to_string(&file).unwrap(), content);
+        }
+        setup.notes(&["--session", SESSION, "next"], COMES_BACK);
+        assert_eq!(setup.kept().len(), left + 1, "{content}");
+    }
+}
+
+#[test]
+fn all_notes_of_a_session_are_ended_and_stay_in_the_file() {
+    let setup = Setup::new();
+    // Nothing is there yet, and nothing is made.
+    setup.done("This session has no notes.");
+    assert!(!setup.path("home").exists());
+    let this = "Noted in Buddy.md. It comes back with the next bottle of this session.";
+    setup.notes(&["--session", SESSION, "a"], this);
+    setup.done("1 note of this session is done. It stays in your file.");
+    setup.notes(&["--session", SESSION, "a"], this);
+    setup.notes(&["--session", SESSION, "b"], this);
+    setup.done("2 notes of this session are done. They stay in your file.");
+
+    setup.log();
+    setup.name_session("login");
+    setup.done("web · login has no notes.");
+    setup.notes(&["--session", SESSION, "c"], COMES_BACK);
+    setup.notes(&["--session", OTHER_SESSION, "other"], this);
+    setup.notes(&["--session", SESSION, "d"], COMES_BACK);
+    let file = setup.path("home/notes/Buddy.md");
+    let before = fs::read(&file).unwrap();
+    setup.done("2 notes of web · login are done. They stay in your file.");
+    let other = (OTHER_SESSION.to_owned(), "other".to_owned());
+    assert_eq!(setup.kept(), std::slice::from_ref(&other));
+    setup.done("web · login has no notes.");
+    assert_eq!(fs::read(&file).unwrap(), before);
+
+    // One that has ended by itself does not count: its bottle was opened, and the session has gone on.
+    setup.notes(&["--session", SESSION, "e"], COMES_BACK);
+    let later = now() + 1000;
+    setup.event("done", &json!({"kind": "finished"}), later);
+    let opened = json!({"kind": "opened", "bottle": "done"});
+    setup.event("read", &opened, later);
+    setup.event("on", &json!({"kind": "working"}), later);
+    setup.done("web · login has no notes.");
+    assert_eq!(setup.kept(), [other]);
+}
+
+/// The test stands in for the other command: it holds the lock, and replaces the file while the command waits. Without
+/// the lock, or with what it read before it had that, the command would undo this or be undone.
+#[test]
+fn what_is_kept_while_a_command_waits_for_the_lock_stays() {
+    let done = ["note", "--done", "--session", SESSION];
+    let note = ["note", "--session", SESSION, "new"];
+    for (args, left) in [
+        (&done[..], &["other"][..]),
+        (&note, &["old", "other", "new"]),
+    ] {
+        let setup = named();
+        setup.notes(&["--session", SESSION, "old"], COMES_BACK);
+        let file = setup.path("home/session-notes.json");
+        let mut notes: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let other =
+            json!({"host": "claude", "session": OTHER_SESSION, "at": now(), "text": "other"});
+        notes.as_array_mut().unwrap().push(other);
+        let lock = fs::File::open(setup.path("home/session-notes.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut command = setup.command(args);
+        command.stdout(Stdio::null()).stderr(Stdio::piped());
+        let child = command.spawn().unwrap();
+        // Enough to read the file and to come to the lock, and less than a command waits for it.
+        thread::sleep(Duration::from_millis(300));
+        fs::write(&file, notes.to_string()).unwrap();
+        drop(lock);
+        let (code, _, errors) = texts(child.wait_with_output().unwrap());
+        assert_eq!((code, errors.as_str()), (0, ""), "{args:?}");
+        let kept: Vec<String> = setup.kept().into_iter().map(|(_, text)| text).collect();
+        assert_eq!(kept, left, "{args:?}");
+    }
 }
 
 #[test]
@@ -487,15 +788,22 @@ fn no_event_is_written_and_no_sync_is_asked_for() {
     let before = contents(&setup.path("home"));
     setup.notes(
         &["--session", SESSION, "a"],
-        "Noted in Buddy.md for web · login.",
+        "Noted in Buddy.md. It comes back with the next bottle of web · login.",
     );
+    setup.done("1 note of web · login is done. It stays in your file.");
     setup.choose();
     setup.notes(&["b"], "Noted in Chat.md.");
     // A sync in the background would write its files only after the command has ended.
     let end = Instant::now() + Duration::from_secs(1);
     while Instant::now() < end {
         let mut after = contents(&setup.path("home"));
-        for name in ["notes", "notes/Buddy.md", "notes.json"] {
+        for name in [
+            "notes",
+            "notes/Buddy.md",
+            "notes.json",
+            "session-notes.json",
+            "session-notes.lock",
+        ] {
             assert!(
                 after.remove(&setup.path("home").join(name)).is_some(),
                 "{name}"

@@ -12,7 +12,7 @@ use crate::base::background::cancelled_by_signals;
 use crate::base::names::{is_id, new_id};
 use crate::base::time;
 use crate::companion::progression::earned_by_opening;
-use crate::events::{Event, Kind, Next, SCHEMA, State};
+use crate::events::{Event, Kind, Logs, Next, SCHEMA, State, with_bottle};
 use crate::store::{self, Reader, Store};
 use crate::sync;
 use crate::terminal::{self, Pane};
@@ -27,6 +27,8 @@ pub struct Opened {
     pub event: Event,
     /// Its text from complete to shortest.
     pub lines: Vec<String>,
+    /// The notes that show with it, the oldest first.
+    pub notes: Vec<String>,
     /// Whether this opened a bottle. Otherwise the session still waits after its bottle was opened.
     pub is_new: bool,
     pub place: Place,
@@ -44,8 +46,14 @@ pub enum Place {
     },
 }
 
-/// Opens the bottle that `next` names. For a session that only waits, it records nothing.
-pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Opened>> {
+/// Opens the bottle that `next` names. For a session that only waits, it records nothing. `logs` tell which notes have
+/// ended.
+pub fn open(
+    store: &Store,
+    logs: &Logs,
+    next: Option<Next>,
+    now: u64,
+) -> io::Result<Option<Opened>> {
     let (event, is_new) = match next {
         Some(Next::Bottle(bottle)) => {
             record(store, &[bottle], now)?;
@@ -54,9 +62,13 @@ pub fn open(store: &Store, next: Option<Next>, now: u64) -> io::Result<Option<Op
         Some(Next::Waiting(event)) => (event, false),
         None => return Ok(None),
     };
+    let own = store.own_device();
     Ok(Some(Opened {
         event: event.clone(),
-        lines: event.lines(now, store.own_device().as_ref()),
+        lines: event.lines(now, own.as_ref()),
+        notes: own.map_or_else(Vec::new, |own| {
+            with_bottle(&store.session_notes(), logs, &own.id, event, now)
+        }),
         is_new,
         place: place(store, event),
     }))
@@ -149,6 +161,9 @@ struct Shown {
     id: Option<String>,
     /// The text from complete to shortest.
     lines: Vec<String>,
+    /// The notes of the session that show with it, the oldest first. Left out if there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    notes: Vec<String>,
     jump: Jump,
     /// Where the pane is, if it is known.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -299,7 +314,7 @@ fn answer(
         Some(id) => state.chosen(now, id),
         None => state.next(now, previous),
     };
-    let Some(opened) = open(&store, next, now)? else {
+    let Some(opened) = open(&store, reader.logs(), next, now)? else {
         let working = state.working(now);
         return Ok(Answer::Nothing { working });
     };
@@ -325,6 +340,7 @@ fn answer(
     let shown = Shown {
         id: Some(event.id.clone()).filter(|id| is_id(id)),
         lines: opened.lines,
+        notes: opened.notes,
         jump,
         terminal,
         // Without a jump, it does not matter which pane it would have been.

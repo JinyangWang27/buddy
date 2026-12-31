@@ -95,7 +95,7 @@ Everything here is deterministic.
 
 | Module | Layer | What it does |
 | --- | --- | --- |
-| `events` | domain | Event types, the order in which every fold reads the logs, the fold of the state, what to open next and every time limit. Time and IDs come from outside. Its part `line_fields` reads the fields that an event can have from a line, and [holds nothing of the others](domain-model.md#large-lines). All that others use is in `src/events.rs`. |
+| `events` | domain | Event types, the order in which every fold reads the logs, the fold of the state, what to open next and every time limit. Time and IDs come from outside. Its part `line_fields` reads the fields that an event can have from a line, and [holds nothing of the others](domain-model.md#large-lines). Its part `notes` says with which bottles [a note of a session](notes.md#a-note-that-comes-back) shows and when it ends, from the logs, the notes and the time. All that others use is in `src/events.rs`. |
 
 ### `terminal`
 
@@ -137,7 +137,7 @@ Of `terminal`, it needs only `Pane`, to keep the pane of each session.
 
 | Module | Layer | What it does |
 | --- | --- | --- |
-| `store` | infrastructure | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `notes` adds to [the file of the notes](notes.md#the-file) and keeps which one that is. Of these, it passes on `Reader`, `Gap`, `tell_gaps`, `KnownPane`, `NotesChoice` and `parse_file_name`. |
+| `store` | infrastructure | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `notes` adds to [the file of the notes](notes.md#the-file), keeps which one that is, and keeps the notes of sessions. Of these, it passes on `Reader`, `Gap`, `tell_gaps`, `KnownPane`, `NotesChoice` and `parse_file_name`. |
 
 ### `sync`
 
@@ -212,7 +212,7 @@ Only `main` uses this group. `watch` and `frames` run until they are left. They 
 | `view::local_time` | infrastructure | The time of day, the date and when the last days started, in [the time zone of this device](decisions/012-local-time.md). |
 | `view::open` | application | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | `view::line` | application | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
-| `view::note` | application | The commands `buddy note` and `buddy notes`: [add a note to a Markdown file](notes.md), and say or choose which one. Its part `entry` holds the form of an entry, a pure function of the text, the time and the end of the file. |
+| `view::note` | application | The commands `buddy note` and `buddy notes`: [add a note to a Markdown file](notes.md), keep it for its session or end those of one, and say or choose which file it is. Its part `entry` holds the form of an entry, a pure function of the text, the time and the end of the file. |
 | `view::desktop` | application | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view), and in one of its own whether there are effects. In the last it starts a sync if one is due, looks at the logs, and folds them again if they changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
 | `view::watch` | presentation | Terminal loop, keys and the plain text fallback. Its part `guard` restores the terminal when the loop cannot, `gallery` shows the pet as an image, and `places` keeps bottles and boats where they are. |
@@ -273,6 +273,8 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `rewritten-logs.json` | Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): for each finding the ID and name of the device, the time and four counts. At most 20 of one device and 200 in all. If it [cannot be read](progression.md#what-is-stored-in-addition), it is not replaced. | Never |
 | `session-names.json` | The [names of the sessions](integration-reference.md#the-name-of-a-session) that have one, of the 200 with the latest prompts: the agent, the ID of the session, and the name. Missing if no session ever had one. | Never |
 | `session-names.lock` | Empty, held while a hook replaces `session-names.json` | Never |
+| `session-notes.json` | The [notes that come back](notes.md#files), at most 5 for a session and 200 in all: the agent, the ID of the session, the time and the first line. Missing if none was ever taken for a session. Only `buddy note` writes it. | Never |
+| `session-notes.lock` | Empty, held while `buddy note` replaces `session-notes.json` | Never |
 | `sync.json` | The transport and its address, which can hold a token. | Never |
 | `sync/git/` | A bare repository for the [git transport](sync.md#the-git-transport). It can be fetched again. | Only this device's branch, and [a default branch](sync.md#the-default-branch) without any log if the repository is empty |
 | `sync.lock` | Empty, held during a sync | Never |
@@ -297,7 +299,7 @@ Hooks, views, the mod and the sync all run `buddy` as the same user, so nothing 
 
 An append is a single write to a file opened in append mode, so lines from concurrent hooks stay whole. If an earlier write was cut off, the next one starts on a new line. [Decision 004](decisions/004-event-logs.md) records the merge rules.
 
-`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json` and `waiting-plans.json`. Hooks never touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
+`panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json`, `session-notes.json` and `waiting-plans.json`. But a `session-notes.json` that is too long or no plain file [is never replaced](notes.md#files). Hooks never touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
 
 A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it. Only that a plan waits is noted before the event, so that the hook of a tool that ends at the same moment knows it. If that fails, the event is written all the same.
 

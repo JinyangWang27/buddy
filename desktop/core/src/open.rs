@@ -46,6 +46,9 @@ pub enum Answer {
 pub struct Shown {
     pub id: Option<String>,
     pub lines: Vec<String>,
+    /// The notes that show with it, the oldest first. The pet does not show them yet.
+    #[serde(default)]
+    pub notes: Vec<String>,
     pub jump: String,
     pub terminal: Option<String>,
     #[serde(default)]
@@ -325,6 +328,7 @@ mod tests {
                 "claude · web — waiting for you".into(),
                 "web — waiting".into(),
             ],
+            notes: vec![],
             jump: jump.into(),
             terminal: terminal.map(Into::into),
             inferred: false,
