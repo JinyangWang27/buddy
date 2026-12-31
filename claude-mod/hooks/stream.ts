@@ -42,8 +42,8 @@ export type Picture = {
 export type Message =
   | { type: 'frame'; picture: Picture }
   | { type: 'state'; news: News }
-  /** `rose` says that this level was reached just now. */
-  | { type: 'level'; level: Level; rose: boolean }
+  /** `rose` says that this level was reached just now, and `milestone` names the one that this crossed. */
+  | { type: 'level'; level: Level; rose: boolean; milestone: string | null }
   /** What the Buddy is called, or `null` if there is none any more. */
   | { type: 'buddy'; name: string | null }
   /** Something the user should know. An empty text takes back the last one. */
@@ -98,12 +98,14 @@ export class Lines {
         return { type: 'state', news: { waiting, working, bottles, isIncomplete } }
       }
       case 'level': {
-        const { level, xp, level_xp: start, next_level_xp: next, rose } = message
+        const { level, xp, level_xp: start, next_level_xp: next, rose, milestone = null } = message
         const areCounts = [level, xp, start, next].every(isCount)
         if (!areCounts || !(start <= xp && xp < next) || typeof rose !== 'boolean') {
           throw new Error('level of the wrong shape')
         }
-        return { type: 'level', level: { level, xp, start, next }, rose }
+        // Left out if none was crossed, and by versions from before it.
+        if (milestone !== null && typeof milestone !== 'string') throw new Error('milestone without a name')
+        return { type: 'level', level: { level, xp, start, next }, rose, milestone: milestone && plainName(milestone) }
       }
       default:
         return null

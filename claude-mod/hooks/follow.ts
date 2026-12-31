@@ -78,6 +78,9 @@ export type Pet =
       level: Level | null
     }
 
+/** A level that was reached, and the milestone that this crossed. */
+export type Risen = { level: number; milestone: string | null }
+
 /**
  * What the drawings are made from. It lives in the module and not in `$.state`, which `/clear` empties
  * without another `session.start`.
@@ -99,8 +102,8 @@ export type Stage = {
   isMissingTold: boolean
   /** The latest one, or `null` while no child runs. */
   picture: Picture | null
-  /** The level that was reached last, for as long as that is news. */
-  risen: Level | null
+  /** What was reached last, for as long as that is news. */
+  risen: Risen | null
   /** The program behind the stream, or `null` while there is none. */
   program: string | null
   /** The session whose own finished bottle the stream leaves out. */
@@ -238,7 +241,7 @@ async function listen(
         else if (message.type === 'state') news = message.news
         else if (message.type === 'level') {
           level = message.level
-          if (message.rose) announce($, stage, level)
+          if (message.rose) announce($, stage, { level: level.level, milestone: message.milestone })
         } else if (message.type === 'buddy') name = message.name
         // An empty one takes back the last, as when the look of the device can be drawn again.
         else notice = message.text || null
@@ -291,12 +294,12 @@ export async function retitle($: EngineInterface, stage: Stage): Promise<void> {
 }
 
 /** Lets the drawings say for a moment that a level was reached. The new level itself redraws them. */
-function announce($: EngineInterface, stage: Stage, level: Level): void {
-  stage.risen = level
+function announce($: EngineInterface, stage: Stage, risen: Risen): void {
+  stage.risen = risen
   $.clock.sleep(MOMENT).then(
     () => {
       // A later one has its own moment.
-      if (stage.risen !== level) return
+      if (stage.risen !== risen) return
       stage.risen = null
       $.ui.invalidate('ui.render')
     },

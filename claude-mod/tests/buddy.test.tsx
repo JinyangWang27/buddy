@@ -171,9 +171,9 @@ const wordsOf = async (ui: Drawing) => (await textsOf(ui)).map(({ text }) => tex
 
 const framesOf = (lines: string[]) => lines.filter(line => line.includes('"frame"'))
 const stateLine = (news: object) => `${JSON.stringify({ v: 1, type: 'state', ...news })}\n`
-const levelLine = (level: number, xp: number, rose = false) => {
+const levelLine = (level: number, xp: number, rose = false, milestone?: string) => {
   const start = 50 * level * (level - 1)
-  const message = { v: 1, type: 'level', level, xp, level_xp: start, next_level_xp: start + 100 * level, rose }
+  const message = { v: 1, type: 'level', level, xp, level_xp: start, next_level_xp: start + 100 * level, rose, milestone }
   return `${JSON.stringify(message)}\n`
 }
 /** What a program from before there were levels sends. */
@@ -1385,6 +1385,57 @@ describe('the level', () => {
     await ui.unmount()
   })
 
+  test('names the milestone that it crossed for ten seconds, where the name fits', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...WAITING, levelLine(29, 43_499))
+    await clock.settle()
+    const NAMED = 'Level 30 · First Ascension'
+    const XP = '43500 XP, 3000 more for level 31'
+    latest().write(levelLine(30, 43_500, true, 'First Ascension'))
+    await clock.settle()
+
+    // The pet takes 22 columns and the button 9. The name goes before the level does.
+    for (const [bodyColumns, wanted] of [[57, [NAMED]], [56, ['Level 30!']], [40, ['Level 30!']], [39, ['Lv 30']]] as const) {
+      const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns } })
+      expect(await levelsOf(ui)).toEqual([...wanted])
+      expect(await wordsOf(ui)).toHaveLength(2)
+      expect(await ui.findAll({ type: 'Button' })).toHaveLength(1)
+      await ui.unmount()
+    }
+    for (const [bodyColumns, wanted] of [[60, [NAMED, XP]], [32, [NAMED, XP]], [25, ['Level 30!', XP]]] as const) {
+      const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns } })
+      expect(await levelsOf(ui)).toEqual([...wanted])
+      await ui.unmount()
+    }
+    const phone = await $.ui.mount({ ...PANE, surface: 'mobile' })
+    expect((await phone.find({ type: 'Progress' }))?.props).toMatchObject({ label: NAMED, color: 'success' })
+    await phone.unmount()
+
+    // More XP says nothing of the milestone, and does not end the moment.
+    const band = await $.ui.mount(BAND)
+    await clock.advance(4_000)
+    latest().write(levelLine(30, 43_515))
+    await clock.settle()
+    await clock.advance(5_999)
+    expect(await levelsOf(band)).toEqual([NAMED])
+    await clock.advance(1)
+    expect(await levelsOf(band)).toEqual(['Lv 30 ▱▱▱▱▱▱▱▱'])
+    // The next level crosses none.
+    latest().write(levelLine(31, 46_500, true))
+    await clock.settle()
+    expect(await levelsOf(band)).toEqual(['Level 31!'])
+    await band.unmount()
+  })
+
+  test('reads what a newer program adds as it reads the rest', () => {
+    const [message] = new Lines().push(levelLine(30, 43_500, true, 'First\u001b Ascension'))
+    expect(message).toMatchObject({ rose: true, milestone: 'First Ascension' })
+    const more = { ...JSON.parse(levelLine(6, 1610, true)), burst: true }
+    expect(new Lines().push(`${JSON.stringify(more)}\n`)).toEqual(new Lines().push(levelLine(6, 1610, true)))
+    expect(new Lines().push('{"v":1,"type":"form","key":"evolved","glow":1}\n')).toEqual([])
+  })
+
   test('is hidden with the band, also while it is news', SLOW, async ($, on) => {
     const { clock, latest } = engine(on, { stored: { isBandOff: true } })
     await $.session.start(START)
@@ -1402,6 +1453,7 @@ describe('the level', () => {
     for (const wrong of [{ level: '6' }, { xp: -1 }, { xp: 1499 }, { xp: 2100 }, { next_level_xp: null }, { rose: 1 }]) {
       expect(() => new Lines().push(`${JSON.stringify({ ...good, ...wrong })}\n`)).toThrow('wrong shape')
     }
+    expect(() => new Lines().push(`${JSON.stringify({ ...good, milestone: 5 })}\n`)).toThrow('without a name')
   })
 })
 
