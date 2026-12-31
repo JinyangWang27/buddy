@@ -276,21 +276,21 @@ What is planned:
 
 ### What they cost
 
-**The strongest effects add about 15 kB/s to what `buddy watch` writes,** 12 percent in blocks and 9 as an image. The glow alone costs nothing that can be measured, because it only changes with the pet. The wisps and motes move four times a second, and the beach ten times.
+**The strongest effects add about 9 kB/s to what `buddy watch` writes,** 7 percent in blocks and 5 as an image. The glow alone saves a little, because it hides some of the beach that moves and only changes with the pet. The wisps and motes move four times a second, and the beach ten times.
 
 Measured on 2026-12-31 on macOS, with 80 columns and 24 rows at noon, over 22 seconds each after the first 8, as for [images](decisions/030-images-in-the-live-view.md#what-it-costs):
 
 | Form | Glow, aura, particles | In blocks | As an image |
 | --- | --- | --- | --- |
 | Any, with the effects off | — | 124 kB/s | 165 kB/s |
-| `evolved` | 1, 0, 0 | 124 kB/s | 164 kB/s |
-| `awakened` | 1, 1, 0 | 130 kB/s | 170 kB/s |
-| `ascended` | 2, 2, 0 | 134 kB/s | 175 kB/s |
-| `ascended-2` | 2, 2, 1 | 135 kB/s | 176 kB/s |
-| `ascended-3` | 3, 3, 2 | 139 kB/s | 179 kB/s |
-| `legendary` | 3, 3, 3 | 139 kB/s | 180 kB/s |
+| `evolved` | 1, 0, 0 | 122 kB/s | 161 kB/s |
+| `awakened` | 1, 1, 0 | 125 kB/s | 164 kB/s |
+| `ascended` | 2, 2, 0 | 129 kB/s | 168 kB/s |
+| `ascended-2` | 2, 2, 1 | 129 kB/s | 169 kB/s |
+| `ascended-3` | 3, 3, 2 | 133 kB/s | 172 kB/s |
+| `legendary` | 3, 3, 3 | 133 kB/s | 173 kB/s |
 
-- **How:** each view had a data directory of its own with made-up logs that reach the level, and a drawn test pet at rest, a block that fills most of its room. A program took the place of the terminal and answered that it can show images, or `--blocks` was given. All views ran side by side with a release build, so they drew the same waves. Three runs differed by at most 1 kB/s.
+- **How:** each view had a data directory of its own with made-up logs that reach the level, and a drawn test pet at rest, a block that fills most of its room. A program took the place of the terminal and answered that it can show images, or `--blocks` was given. All views ran side by side with a release build, so they drew the same waves. Two runs differed by at most 2 kB/s.
 - **To repeat it,** run the command in [the contribution checks](../CONTRIBUTING.md#what-buddy-watch-writes). It makes the logs and the pet itself.
 - **An image costs more here than blocks,** with and without effects. This pet hides much of the sea, and an image has the beach drawn behind it.
 
