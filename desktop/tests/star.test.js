@@ -111,7 +111,10 @@ test("the star covers neither the number of sessions nor a text, and stays in th
       const { width, left, top } = placed(size, ratio);
       assert.ok(left + width < pet - css("#badge", "right") - 32);
       // The texts over the pet end above it, and those below it begin under its feet.
-      assert.ok(top >= -css("#root", "gap"));
+      const under = top + css("#root", "gap");
+      assert.ok(under >= 0);
+      // The small one is out of the darker part of their shadow too.
+      assert.ok(size >= 96 || under > 2.5, `${size} at ${ratio}: ${under}`);
       assert.ok(top + width < size);
       assert.ok(-left <= padding[1] && -top <= padding[0], `${left} ${top}`);
     }

@@ -5,14 +5,13 @@
 /** @typedef {import("./types").Color} Color */
 /** @typedef {import("./types").Form} Form */
 
-/** How wide and high the star is about, how large one of its pixels, and where its left edge is from that of the
- * picture of the pet, all in CSS pixels. It stays within the room beside the pet, see `#root` in `style.css`. */
-const SMALL = { width: 13, pixel: 1, left: -10 };
-const LARGE = { width: 26, pixel: 2, left: -14 };
+/** How wide and high the star is about, how large one of its pixels, and where its left and top edges are from those of
+ * the picture of the pet, all in CSS pixels. It stays within the room beside the pet, see `#root` in `style.css`. The
+ * texts over the pet end above its top, and the small one also keeps out of their shadow, which would hide its point. */
+const SMALL = { width: 13, pixel: 1, left: -10, top: -1 };
+const LARGE = { width: 26, pixel: 2, left: -14, top: -3 };
 /** The height of the pet from which on the star is large, that of the size `medium`. */
 const MEDIUM = 96;
-/** Where its top is. The texts over the pet end above it. */
-const TOP = -3;
 /** What is left of the main color in the shade. */
 const DARK = 0.35;
 /** How far its sides are drawn in between the arms: a diamond has 1. */
@@ -22,12 +21,12 @@ const BEND = 0.7;
  * whole physical pixels at any scale. So the scale decides how many there are, and the star looks about as large on
  * each. */
 export function placed(/** @type {number} */ height, /** @type {number} */ ratio) {
-  const { width, pixel, left } = height < MEDIUM ? SMALL : LARGE;
+  const { width, pixel, left, top } = height < MEDIUM ? SMALL : LARGE;
   const square = Math.max(1, Math.floor(pixel * ratio));
   // An odd number, so that it has a middle.
   const side = 2 * Math.round(((width * ratio) / square - 1) / 2) + 1;
   const whole = (/** @type {number} */ length) => Math.round(length * ratio) / ratio;
-  return { side, width: (side * square) / ratio, left: whole(left), top: whole(TOP) };
+  return { side, width: (side * square) / ratio, left: whole(left), top: whole(top) };
 }
 
 /** The star in the colors of a form, as RGBA row by row, `side` pixels wide and high. In the middle is the main color.
