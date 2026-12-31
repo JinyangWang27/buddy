@@ -462,6 +462,21 @@ fn open_answers_what_the_file_holds() {
         dir: tempdir().unwrap(),
     };
     lines.push(only_line(&mut nobody.open(&[])));
+
+    // Two notes were taken before this session asked, and one after it.
+    note(OWN, &id(10), "needs_you");
+    let noted =
+        |text: &str, at: u64| json!({"host": "claude", "session": id(10), "at": at, "text": text});
+    let notes = json!([
+        noted("check the lock file too", now() - AGE - 120_000),
+        noted("ask about the flag", now() - AGE - 60_000),
+        noted("not yet", now()),
+    ]);
+    fs::write(desk.path("home/session-notes.json"), notes.to_string()).unwrap();
+    // The bottle, and then the session that still waits.
+    for _ in 0..2 {
+        lines.push(only_line(&mut desk.open(&[&chosen(10)])));
+    }
     check("open.jsonl", &lines);
 }
 

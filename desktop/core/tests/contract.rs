@@ -59,6 +59,15 @@ fn image(kind: &str, image: &Image) -> Value {
     json!({"type": kind, "width": image.width, "height": image.height, "pixels": image.pixels})
 }
 
+/// The same for a list.
+fn unless_empty(list: &[String]) -> Value {
+    if list.is_empty() {
+        Value::Null
+    } else {
+        json!(list)
+    }
+}
+
 /// What a message says, as the CLI writes it.
 fn written(message: &Message) -> Value {
     match message {
@@ -196,7 +205,8 @@ fn every_answer_of_buddy_open_is_understood() {
         let mut line: Value = serde_json::from_str(line).unwrap();
         let shown = |kind: &str, shown: &open::Shown| {
             object(json!({
-                "type": kind, "id": shown.id, "lines": shown.lines, "jump": shown.jump,
+                "type": kind, "id": shown.id, "lines": shown.lines, "notes": unless_empty(&shown.notes),
+                "jump": shown.jump,
                 "terminal": shown.terminal, "inferred": flag(shown.inferred),
                 "raised": flag(shown.raised), "app": shown.app, "xp": unless_zero(shown.xp),
             }))
@@ -226,6 +236,7 @@ fn every_answer_of_buddy_open_is_understood() {
             continue;
         };
         seen.insert(format!("{kind} {}", shown.jump));
+        seen.extend((!shown.notes.is_empty()).then(|| format!("{kind} with notes")));
         // What the bubble says about each jump, so that none falls through to a text for another.
         let note = open::outcome(&answer).note.unwrap_or_default();
         let expected = match (shown.jump.as_str(), &shown.app) {
@@ -250,8 +261,11 @@ fn every_answer_of_buddy_open_is_understood() {
         "opened failed",
         "opened here",
         "opened unknown",
+        "opened with notes",
         "opened_finished",
         "waiting done",
+        "waiting unknown",
+        "waiting with notes",
     ];
     assert_eq!(seen.iter().collect::<Vec<_>>(), expected);
 }
