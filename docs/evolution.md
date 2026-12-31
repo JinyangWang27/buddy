@@ -349,6 +349,6 @@ The other lines stay. At level 100 and above, there is no next milestone, and it
 ## To be tried
 
 - Whether a pet with `forms` in its `pet.json` still works in ChatGPT and Codex
-- Whether the effects look good in a real terminal, at night and at noon. So far, only drawn pictures of `buddy watch` were looked at.
-- Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white.
+- Whether the effects of `buddy watch` look good at night. By day, they were looked at in one real terminal, for each species. At night, only drawn pictures were.
+- Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest

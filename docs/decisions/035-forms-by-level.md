@@ -18,7 +18,7 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - that the identity, XP, skills and sync stay as they are,
 - that no level gates anything that is needed for work.
 
-**The owner, on 2026-12-31:** "visual effects go to the app from now on". Before that, the owner had agreed that `buddy watch` stays as the view for work, with the effects that it has and no more, that the burst is on the desktop only, and that the mod draws no effects.
+**The owner, on 2026-12-31:** "agree. visual effects go to the app from now on". That answered a recommendation of the assistant of the same day: `buddy watch` stays as the view for work, with the effects that it has and no more, the burst is on the desktop only, and the mod draws no effects.
 
 **On the owner's behalf, and the owner may overrule it:** everything else on this page and in the specification.
 
@@ -41,7 +41,7 @@ On 2026-12-31, while the first three slices were built, these were added:
 - **The user may choose a form for a device,** in a file of its own, `form.json`, which also holds whether the effects are on. It is no part of the identity and never leaves the device, as [decision 021](021-one-look-per-device.md) says of the look. The level is checked when the user chooses and not when the form is shown, as for [another species](011-identity-from-the-event-logs.md#later-changes).
 - **The six looks of version 0.6.0 become the evolved form, unchanged.** An infant and an ascended look are drawn for each species. All have pictures of the same size.
 - **An effect is worked out from the silhouette, the time and the numbers of the form only.** So it is the same for a species and for any sheet. The numbers are defined once, and each view that draws effects gets them and does so in its own medium.
-- **New effects are drawn on the desktop only.** A canvas draws them better and with less code than half blocks. `buddy watch` stays the view that works in every pane and over SSH, and the mod needs only the pictures that all views share. These reasons were put to the owner, who agreed.
+- **New effects are drawn on the desktop only.** A canvas draws them better and with less code than half blocks. `buddy watch` stays the view that works in every pane and over SSH, and the mod needs only the pictures that all views share. The assistant gave these reasons with its recommendation on 2026-12-31, and the owner agreed to it.
 - **A session that waits stays the loudest thing.** While one does, only a still glow is left.
 - **It is only a look.** No command, skill or permission depends on a form, and neither does the line [`all_sizes`](../../desktop/README.md#the-size). A script that farms XP reaches level 100 in about eleven weeks, and gains a golden Buddy. The limits of rule set 2 cap what it earns, and nothing stops it, which [decision 016](016-honest-xp.md) accepts.
 

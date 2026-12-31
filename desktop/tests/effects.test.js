@@ -91,7 +91,8 @@ test("the glow is the rim beside the pet and the halo beyond, and does not move"
 });
 
 test("beyond a pale rim, a shade shows on light and on dark, and a halo of another color has none", () => {
-  // The rim and the main color of the species but `glint`, whose metal is nearly white itself.
+  // The rim and the main color of the species but `glint`, whose metal is nearly white itself. They are copied
+  // from what the stream sends, so a change of a color there has to be made here too.
   const species = [
     [[221, 242, 220], [84, 190, 76]],
     [[216, 231, 254], [58, 134, 246]],
