@@ -1,6 +1,6 @@
 # Evolution
 
-A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve` or in the menu of the desktop pet. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
+A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
 **This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3 and 4a to 4c are implemented, and no release has them yet:
 
@@ -139,7 +139,7 @@ An evolution is one event of the kind [`evolved`](domain-model.md#the-event-of-a
 
 ### How a user learns of it
 
-Quietly, and never with an animation. In `buddy watch`, on the desktop and in the commands, this is implemented:
+Quietly, and never with an animation. In `buddy watch`, on the desktop, in Claude Code and in the commands, this is implemented:
 
 - **The moment of the level** says so for ten seconds: [`Level 30 · First Ascension ready`](#the-breakthrough).
 - **A mark stays while an evolution is ready.** On the desktop, it is [a small star](#on-the-desktop), and the menu of the pet has the item. In `buddy watch`, it is a `✦` behind the level: `Lv 30 ✦`. Where there is no room for the level, there is none for the mark. In the narrowest panes, first the space between the mark and the bar goes, and then the bar.
@@ -527,7 +527,7 @@ Once a form can be chosen, `buddy status` names it.
 
 ## To be tried
 
-- The mark, the names and `/pet-evolve` in a running Claude Code. So far, only its test kit has drawn them.
+- In a running Claude Code: how the mark and the names look in the band and the pane, on a terminal and in the desktop app, whether `/pet-evolve` typed during a turn runs after it, whether its answer stays out of what the model reads, and the way from the command to the name on screen. So far, only the test kit of Claude Code has drawn any of it, with a stand-in for `buddy evolve`.
 - Whether a pet with `forms` in its `pet.json` still works in ChatGPT and Codex
 - Whether the effects of `buddy watch` look good at night. By day, they were looked at in one real terminal, for each species. At night, only drawn pictures were.
 - Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.

@@ -106,7 +106,7 @@ Seven levels are milestones with a name, and all but the first bring a [form](ev
 
 **Of what a form looks like, only the effects are there:** the glow, the aura and the particles, in `buddy watch` and on the desktop, and a burst on the desktop when the user evolves the Buddy. The looks of the species are planned. [Evolution](evolution.md) is the specification.
 
-**A level alone brings no new form.** It only makes an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve` or in the [menu of the desktop pet](evolution.md#on-the-desktop). Growth brings no form. The first table above stays: the sizes unlock by level alone.
+**A level alone brings no new form.** It only makes an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve`, in the [menu of the desktop pet](evolution.md#on-the-desktop) or with `/pet-evolve` in Claude Code. Growth brings no form. The first table above stays: the sizes unlock by level alone.
 
 | Level | Milestone | Once the user has evolved the Buddy | Planned |
 | --- | --- | --- | --- |
