@@ -53,8 +53,9 @@ jobs:
         run: |
           mkdir pictures built && tar -xf mac.tar -C built
           for i in $(seq ${{ matrix.load }}); do (while :; do :; done) & done
-          for round in 1 2 3 4; do
+          for round in 1 2 3; do
             echo "== round $round"
+            bash desktop/tests/key.sh built/Buddy.app/Contents/MacOS/buddy-desktop built/buddy || exit 1
             bash desktop/tests/update.sh built/Buddy.app built/buddy && continue
             for p in pictures/update-failed.png pictures/update-*-menu.png; do
               sips -Z 900 -s format jpeg -s formatOptions 40 "$p" --out x.jpg > /dev/null

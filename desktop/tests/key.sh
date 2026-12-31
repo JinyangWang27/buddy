@@ -93,9 +93,13 @@ is_opened 50 || fail "the key opened nothing"
 stop
 
 for kind in exclusive shared; do
+    rm -f "$work/status"
     "$work/rival" "$kind" >"$work/status" &
     rival=$!
-    sleep 1
+    for _ in $(seq 100); do
+        [ ! -s "$work/status" ] || break
+        sleep 0.1
+    done
     [ "$(cat "$work/status")" = 0 ] || fail "the pet did not give the key back"
     start "$work/$kind" '{"shortcut_on":true}'
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/key-$kind.png"
