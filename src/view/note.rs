@@ -43,9 +43,9 @@ fn nothing() -> io::Error {
     io::Error::other("there is nothing to note")
 }
 
-/// The text from the command line, else from stdin.
+/// The text from the command line, else from stdin. A lone `-` stands for stdin, as in many programs.
 fn given(words: &[OsString]) -> io::Result<String> {
-    let (text, length) = if words.is_empty() {
+    let (text, length) = if words.is_empty() || words == ["-"] {
         let stdin = io::stdin();
         // It would seem to hang.
         if stdin.is_terminal() {

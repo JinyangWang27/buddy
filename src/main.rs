@@ -150,13 +150,14 @@ enum Command {
         tee: bool,
     },
     /// Add a note to a Markdown file on this device, by default `Buddy.md`. `buddy notes` says where it is. Without a
-    /// text, it is read from a pipe.
+    /// text, or with `-` alone, it is read from a pipe.
     Note {
         /// The Claude Code session that the note is for. The entry names its folder, and its name if it has one.
         #[arg(long, value_name = "ID", value_parser = id)]
         session: Option<String>,
-        /// After the first word, everything is text, so options come before it. A text that begins with `-` needs `--`
-        /// in front.
+        /// After the first word, everything is text, so options come before it. If the first word begins with `-`
+        /// and is longer than that, `--` has to stand in front, also for a quoted list item: `buddy note -- "- buy
+        /// milk"`.
         // Checked later, because text that is not UTF-8 is no usage error.
         #[arg(value_name = "TEXT", trailing_var_arg = true)]
         text: Vec<OsString>,
