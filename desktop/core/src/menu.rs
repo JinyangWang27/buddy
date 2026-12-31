@@ -133,6 +133,8 @@ pub enum Choice {
     OpenFinished,
     /// The evolution to the form with this key, if it still is the next one.
     Evolve(String),
+    /// The evolution to the form with this key once more, only to look at.
+    Again(String),
     Look(Look),
     /// The form with this key, or `LATEST`.
     Form(String),
@@ -156,6 +158,7 @@ impl Choice {
             Self::Session(id) => format!("session:{id}"),
             Self::OpenFinished => "open-finished:".into(),
             Self::Evolve(key) => format!("evolve:{key}"),
+            Self::Again(key) => format!("again:{key}"),
             Self::Look(Look::Pet { id }) => format!("pet:{id}"),
             Self::Look(Look::Species { species }) => format!("species:{species}"),
             Self::Form(key) => format!("form:{key}"),
@@ -176,6 +179,7 @@ impl Choice {
             "session" => Some(Self::Session(what)),
             "open-finished" => Some(Self::OpenFinished),
             "evolve" => Some(Self::Evolve(what)),
+            "again" => Some(Self::Again(what)),
             "pet" => Some(Self::Look(Look::Pet { id: what })),
             "species" => Some(Self::Look(Look::Species { species: what })),
             "form" => Some(Self::Form(what)),
@@ -273,9 +277,9 @@ const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished];
 
 /// From the top, below the actions.
 const SUBMENUS: &[fn(&Facts) -> Submenu] = if CAN_REMIND {
-    &[to_visit, looks, forms, hide, remind]
+    &[to_visit, looks, forms, again, hide, remind]
 } else {
-    &[to_visit, looks, forms, hide]
+    &[to_visit, looks, forms, again, hide]
 };
 
 /// Most sessions in the menu.
@@ -309,13 +313,18 @@ pub fn turn(shown: Option<&Choice>, wanted: Option<&Action>, may_change: bool) -
     }
 }
 
-/// Gray while nobody would see the moment: the pet does not show, or no stream runs that would tell of it.
+/// Whether the user would see the moment of an evolution: the pet shows, and a stream runs that would tell of it.
+fn can_show_moment(facts: &Facts) -> bool {
+    live(facts).is_some() && facts.hiding.is_none() && facts.is_on
+}
+
+/// Gray while nobody would see the moment.
 fn begin(facts: &Facts) -> Option<Action> {
     let next = facts.stream.form()?.ready.first()?;
     Some(Action {
         choice: Choice::Evolve(next.key.clone()),
         text: format!("Begin {}", next.milestone),
-        is_enabled: live(facts).is_some() && facts.hiding.is_none() && facts.is_on,
+        is_enabled: can_show_moment(facts),
     })
 }
 
@@ -470,6 +479,23 @@ fn forms(facts: &Facts) -> Submenu {
     Submenu {
         title: "Form",
         entries,
+    }
+}
+
+/// The evolutions that the Buddy has had, the highest first, to play one once more. None while nobody would see it, and
+/// from an older `buddy`, which cannot do it.
+fn again(facts: &Facts) -> Submenu {
+    let status = facts.status.answer().filter(|_| can_show_moment(facts));
+    let forms = status.and_then(|status| status.forms.as_ref());
+    let entries = forms.into_iter().flat_map(|forms| forms.had());
+    let entries = entries.map(|(key, milestone)| Entry::Choice {
+        choice: Choice::Again(key.into()),
+        text: milestone.into(),
+        mark: None,
+    });
+    Submenu {
+        title: "Play again",
+        entries: entries.collect(),
     }
 }
 
@@ -831,6 +857,66 @@ mod tests {
     }
 
     #[test]
+    fn the_evolutions_that_the_buddy_has_had_can_be_played_again_while_somebody_would_see_it() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FRAME.as_bytes());
+        stream.take(STATE.as_bytes());
+        // Names that no evolution has, so that nothing can come from a list.
+        let form = |key: &str, milestone: &str, reached: bool, evolved: bool| {
+            format!(
+                r#"{{"key":"{key}","title":"The {key}","milestone":{milestone},"level":1,"reached":{reached},"evolved":{evolved}}}"#
+            )
+        };
+        let all = [
+            form("egg", "null", true, true),
+            form("moth", r#""Wings""#, true, true),
+            form("crow", r#""Tom & Jerry""#, true, true),
+            form("bat", r#""a\nb""#, true, true),
+            // Only ready, and one whose level is gone.
+            form("owl", r#""Night""#, true, false),
+            form("elk", r#""Antlers""#, false, true),
+        ];
+        let forms = |all: &str| {
+            let answer = format!(
+                r#"{{"v":1,"buddy":null,"forms":{{"all":[{all}],"ready":[],"chosen":"egg"}}}}"#
+            );
+            Asked::Answer(status::parse(answer.as_bytes()).unwrap().into())
+        };
+        let entries = |stream: &Stream, status: &Asked, hiding: Option<&Hiding>, is_on| {
+            let facts = Facts {
+                stream,
+                status,
+                hiding,
+                is_on,
+                remind_after: After::default(),
+            };
+            let submenu = contents(&facts).submenus[3].clone();
+            assert_eq!(submenu.title, "Play again");
+            submenu.entries
+        };
+        let status = forms(&all.join(","));
+        let choice = |key: &str, text: &str| Entry::Choice {
+            choice: Choice::Again(key.into()),
+            text: text.into(),
+            mark: None,
+        };
+        let expected = [choice("crow", "Tom & Jerry"), choice("moth", "Wings")];
+        assert_eq!(entries(&stream, &status, None, true), expected);
+        // Gray without any, and with an older `buddy`, whose other submenus stay.
+        assert_eq!(entries(&stream, &forms(&all[0]), None, true), []);
+        let older = forms(&all[1].replace(r#""milestone":"Wings","#, ""));
+        assert_eq!(entries(&stream, &older, None, true), []);
+        assert!(!submenus(&stream, &older)[2].entries.is_empty());
+        assert_eq!(entries(&stream, &Asked::NotYet, None, true), []);
+        // Nobody would see it.
+        let hiding = Hiding::new(60, (Instant::now(), SystemTime::now()));
+        assert_eq!(entries(&stream, &status, Some(&hiding), true), []);
+        assert_eq!(entries(&stream, &status, None, false), []);
+        stream.end(Fault::Ended(None));
+        assert_eq!(entries(&stream, &status, None, true), []);
+    }
+
+    #[test]
     fn the_effects_have_a_mark_by_the_switch_of_the_cli_and_none_without_one() {
         let stream = Stream::new(1, Instant::now());
         let effects = |status: &Asked| {
@@ -867,7 +953,7 @@ mod tests {
                 is_on: true,
                 remind_after: After::default(),
             };
-            contents(&facts).submenus[3].entries.clone()
+            contents(&facts).submenus[4].entries.clone()
         };
         let time = |minutes, text: &str, mark| Entry::Choice {
             choice: Choice::Hide(minutes),
@@ -932,6 +1018,7 @@ mod tests {
             Choice::Session("e1".into()),
             Choice::OpenFinished,
             Choice::Evolve("ascended-2".into()),
+            Choice::Again("ascended-2".into()),
             Choice::Look(Look::Pet {
                 id: "dragon".into(),
             }),
@@ -991,6 +1078,7 @@ mod tests {
             ("session:hide:30", Choice::Session("hide:30".into())),
             ("open-finished:", Choice::OpenFinished),
             ("evolve:ascended-2", Choice::Evolve("ascended-2".into())),
+            ("again:ascended-2", Choice::Again("ascended-2".into())),
             ("pet:quit", Choice::Look(Look::Pet { id: "quit".into() })),
             (
                 "species:dragon",

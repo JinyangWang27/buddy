@@ -113,6 +113,9 @@ pub struct Stream {
     evolved: Option<Evolved>,
     /// How many there were, those of the streams before this one included.
     evolutions: u64,
+    /// Grows with each change of how the pet looks: another pet, form or color, the effects, or an evolution. Not with
+    /// what the pet does. An evolution that is played again ends with it.
+    pub look: u64,
     pub state: Option<State>,
     /// `None` from a CLI that does not list them yet.
     pub sessions: Option<Sessions>,
@@ -136,6 +139,7 @@ impl Stream {
             inset: None,
             evolved: None,
             evolutions: 0,
+            look: 0,
             state: None,
             sessions: None,
             knows_switch: false,
@@ -222,6 +226,7 @@ impl Stream {
                 self.shown = Some(Shown::Picture(id));
             }
             Message::Still(image) => {
+                self.look += 1;
                 let before = self.inset();
                 self.inset = Some(if self.is_frame() {
                     marks::inset(&image)
@@ -268,6 +273,10 @@ impl Stream {
                     && last.key == form.key
                 {
                     last.burst = last.asked_for_burst && (has_effects || !last.had_effects);
+                }
+                let is_same = (self.form.as_ref()).is_some_and(|last| last.looks_like(&form));
+                if !is_same || form.milestone.is_some() {
+                    self.look += 1;
                 }
                 self.form = Some(form);
             }
@@ -478,6 +487,36 @@ mod tests {
         assert_eq!(of(&third), None);
         third.take(EVOLVED.as_bytes());
         assert_eq!(of(&third).unwrap().0, 3);
+    }
+
+    #[test]
+    fn another_look_has_another_number_and_what_the_pet_does_has_not() {
+        let mut stream = Stream::new(1, Instant::now());
+        for line in [&frame(), FORM, &still(20, 16), STATE] {
+            stream.take(line.as_bytes());
+        }
+        let mut changes = |line: &str| {
+            let before = stream.look;
+            stream.take(line.as_bytes());
+            stream.look != before
+        };
+        let ready =
+            r#","ready":[{"key":"legendary","title":"","milestone":"Legendary Ascension"}]}"#;
+        let ready = FORM.trim_end_matches('}').to_owned() + ready;
+        for same in [&frame(), STATE, FORM, &ready] {
+            assert!(!changes(same), "{same}");
+        }
+        for other in [
+            &still(20, 16),
+            &FORM.replace(r#""glow":2"#, r#""glow":0"#),
+            FORM,
+            &FORM.replace("ascended", "awakened"),
+            EVOLVED,
+            // The same evolution comes back with a log and is done once more.
+            EVOLVED,
+        ] {
+            assert!(changes(other), "{other}");
+        }
     }
 
     #[test]

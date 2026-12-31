@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use buddy_desktop_core::again::Again;
 use buddy_desktop_core::menu::{self, Facts};
 use buddy_desktop_core::open::Outcome;
 use buddy_desktop_core::view::{self, PictureView, Texts, View};
@@ -21,6 +22,7 @@ fn view(inner: &Inner) -> View {
         },
         sides: inner.desk.sides,
         canvas: inner.desk.canvas,
+        is_hidden: inner.showing.hiding.is_some() || !inner.showing.switch.is_on(),
         is_dragged: inner.pointer.dragging.is_some(),
         resizing: inner.desk.resizing,
         pet_height: inner.settings.now.pet_height(),
@@ -85,6 +87,11 @@ pub fn send(app: &AppHandle) -> Sent {
 /// Shows what came of a click in the bubble, for a while.
 pub fn show_opened(app: &AppHandle, outcome: Outcome) {
     let _ = app.emit_to(PET, "opened", outcome);
+}
+
+/// Has the page play an evolution once more. It does so only while the pet shows.
+pub fn show_again(app: &AppHandle, again: Again) {
+    let _ = app.emit_to(PET, "again", again);
 }
 
 /// Tells the page that the cursor came onto the pet or left it.

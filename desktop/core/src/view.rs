@@ -8,7 +8,7 @@ use crate::open::Outcome;
 use crate::place::{Canvas, Sides};
 use crate::resize::Resizing;
 use crate::size;
-use crate::stream::{Evolved, Form, Level, Phase, Shown, State, Stream};
+use crate::stream::{Evolved, Form, Image, Level, Phase, Shown, State, Stream};
 use crate::unlock::News;
 
 /// What the page draws. It keeps nothing itself but the pictures of the current stream.
@@ -30,6 +30,10 @@ pub struct View {
     pub inset: Inset,
     /// The last evolution that the user did, while its form shows.
     pub evolved: Option<Evolved>,
+    /// Another number once the pet looks different, whatever it does.
+    pub look: u64,
+    /// The pet does not show, by the menu or by `buddy desktop off`.
+    pub hidden: bool,
     pub state: Option<State>,
     /// A line of text beside the pet.
     pub line: Option<String>,
@@ -57,6 +61,17 @@ pub enum ImageView {
     },
     /// A picture that the page has.
     Picture { id: u64 },
+}
+
+impl ImageView {
+    pub fn frame(image: &Image, sharp: bool) -> Self {
+        Self::Frame {
+            width: image.width,
+            height: image.height,
+            pixels: image.pixels.clone(),
+            sharp,
+        }
+    }
 }
 
 /// A picture for the page to keep, before a view shows it.
@@ -92,6 +107,7 @@ pub struct Facts<'a> {
     pub sides: Sides,
     pub canvas: Option<Canvas>,
     pub is_dragged: bool,
+    pub is_hidden: bool,
     /// While the user gives the pet another size.
     pub resizing: Option<Resizing>,
     /// The height by the settings.
@@ -134,12 +150,7 @@ pub fn view(facts: &Facts) -> View {
     let image = match stream.shown {
         Some(Shown::Picture(id)) => Some(ImageView::Picture { id }),
         // Also the last picture of the stream before this one, which the page no longer has by its number.
-        _ => stream.image().map(|image| ImageView::Frame {
-            width: image.width,
-            height: image.height,
-            pixels: image.pixels.clone(),
-            sharp: stream.is_frame(),
-        }),
+        _ => (stream.image()).map(|image| ImageView::frame(image, stream.is_frame())),
     };
     let ready = stream.form().map_or(&[][..], |form| &form.ready);
     View {
@@ -157,6 +168,8 @@ pub fn view(facts: &Facts) -> View {
         ready: !ready.is_empty(),
         inset: stream.inset(),
         evolved: stream.evolved().cloned(),
+        look: stream.look,
+        hidden: facts.is_hidden,
         state: stream.state.clone(),
         line: facts.texts.first(stream.notice.as_ref()),
         sides: facts.sides,
@@ -205,7 +218,7 @@ mod tests {
 
     use super::*;
     use crate::place::{Across, Upright};
-    use crate::stream::{Bottle, Fault, Image, form_line};
+    use crate::stream::{Bottle, Fault, form_line};
 
     fn image() -> Image {
         Image {
@@ -224,6 +237,7 @@ mod tests {
             sides: Sides::default(),
             canvas: None,
             is_dragged: false,
+            is_hidden: false,
             resizing: None,
             pet_height: 96,
         }
@@ -416,7 +430,7 @@ mod tests {
             concat!(
                 r#"{"generation":3,"phase":"starting","reason":null,"image":null,"name":null,"level":null,"#,
                 r#""news":null,"form":null,"ready":false,"inset":{"left":0,"top":0,"right":0},"evolved":null,"#,
-                r#""state":null,"line":null,"#,
+                r#""look":0,"hidden":false,"state":null,"line":null,"#,
                 r#""sides":{"across":"middle","bubble":"above","line":"below"},"canvas":null,"#,
                 r#""dragging":false,"size":96,"room":null}"#
             )
@@ -469,6 +483,7 @@ mod tests {
                 pet: (120.0, 96.0),
             }),
             is_dragged: true,
+            is_hidden: true,
             resizing: Some(Resizing::new(70)),
             ..facts(&stream)
         });
@@ -484,7 +499,7 @@ mod tests {
                 r#""colors":[[7,8,9],[10,11,12]]},"ready":true,"#,
                 r#""inset":{"left":0,"top":0,"right":0},"#,
                 r#""evolved":{"number":1,"milestone":"First Ascension","burst":true},"#,
-                r#""state":{"waiting":1,"finished":2,"working":3,"bottles":[{"urgent":true,"id":null,"#,
+                r#""look":1,"hidden":true,"state":{"waiting":1,"finished":2,"working":3,"bottles":[{"urgent":true,"id":null,"#,
                 r#""here":true,"at":1000,"lines":["web — waiting"]}],"incomplete":true,"napping":false},"#,
                 r#""line":"a \"hint\"","sides":{"across":"middle","bubble":"above","line":"below"},"#,
                 r#""canvas":{"width":320.0,"height":480.5,"foot":[160.0,352.0],"pet":[120.0,96.0]},"#,

@@ -15,12 +15,12 @@ pub fn on_main(app: &AppHandle, run: impl FnOnce(&AppHandle) + Send + 'static) {
     let _ = app.run_on_main_thread(move || run(&handle));
 }
 
-/// Runs a command of `buddy` that changes something, only because the user asked for it, with the program and the
-/// environment of the stream. What came of it goes to the main thread.
-pub fn run_buddy(
+/// Runs a command of `buddy`, only because the user asked for it, with the program and the environment of the stream.
+/// What came of it goes to the main thread.
+pub fn run_buddy<T: Send + 'static>(
     app: &AppHandle,
-    run: impl FnOnce(&Path, &[(OsString, OsString)]) -> Result<(), String> + Send + 'static,
-    then: impl FnOnce(&AppHandle, Result<(), String>) + Send + 'static,
+    run: impl FnOnce(&Path, &[(OsString, OsString)]) -> Result<T, String> + Send + 'static,
+    then: impl FnOnce(&AppHandle, Result<T, String>) + Send + 'static,
 ) {
     let app = app.clone();
     thread::spawn(move || {
