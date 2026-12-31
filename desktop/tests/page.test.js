@@ -36,6 +36,10 @@ const VIEW = {
   room: null,
 };
 
+/** How wide each letter is here, and the widest line of the bubble. */
+const LETTER = 6;
+const WIDEST = 244;
+
 let pages = 0;
 
 /** Loads the page anew. `send` gives it a view, `pass` lets time go by, and `effects` counts the pictures with effects
@@ -57,8 +61,9 @@ async function open(t, { reduced = false } = {}) {
       height: 0,
       classList: { add() {}, remove() {}, toggle() {} },
       addEventListener() {},
-      append() {},
-      replaceChildren() {},
+      children: [],
+      append: (child) => void self.children.push(child),
+      replaceChildren: () => void (self.children = []),
       querySelector: () => null,
       getBoundingClientRect: () => {
         const [left, top, width, height] = ["left", "top", "width", "height"].map((k) => parseFloat(style[k]) || 0);
@@ -70,7 +75,7 @@ async function open(t, { reduced = false } = {}) {
       translate() {},
       transform() {},
       resetTransform() {},
-      measureText: () => ({ width: 1 }),
+      measureText: (text) => ({ width: LETTER * text.length }),
       // A pet that fills the middle, down to the ground.
       getImageData: (_x, _y, width, height) => {
         const isFilled = (i) => Math.abs((i % width) - width / 2) < width / 5 && i / width > height / 3;
@@ -131,6 +136,11 @@ async function open(t, { reduced = false } = {}) {
       setting.change();
     },
     send: (view) => listeners.view({ payload: { ...VIEW, ...view } }),
+    /** The answer of a click. */
+    answer: (outcome) => listeners.opened({ payload: { notes: [], note: null, xp: 0, ...outcome } }),
+    hover: (isOver) => listeners.hover({ payload: isOver }),
+    /** The bubble from top to bottom, or null while there is none. */
+    bubble: () => (elements.bubble.hidden ? null : elements.bubble.children.map((row) => row.textContent ?? row)),
     pass: (time) => {
       const before = effects;
       for (let i = 0; i < time; i += 10) {
@@ -257,4 +267,47 @@ test("with less motion nothing around the pet moves", async (t) => {
   assert.equal(page.pass(1400), 0);
   assert.equal(page.pass(200), 1);
   assert.equal(page.pass(5000), 0);
+});
+
+const LINES = ["claude · web · login — finished · 2m ago", "web"];
+
+test("a click shows the note below the text of the bottle and above what is said about the jump", async (t) => {
+  const page = await open(t);
+  page.send({});
+  page.answer({ lines: LINES, notes: ["check the lock file"], note: "On another device" });
+  assert.deepEqual(page.bubble(), [LINES[0], "note: check the lock file", "On another device"]);
+  // Without a note, there is only what there was before.
+  page.answer({ lines: LINES, note: "On another device" });
+  assert.deepEqual(page.bubble(), [LINES[0], "On another device"]);
+  page.answer({ lines: LINES });
+  assert.deepEqual(page.bubble(), [LINES[0]]);
+  page.pass(9000);
+  assert.equal(page.bubble(), null);
+});
+
+test("a long note and several take the one line that a short one takes", async (t) => {
+  const page = await open(t);
+  page.send({});
+  const long = `${"long ".repeat(23)}end…`;
+  for (const [notes, start, end] of [
+    [["short"], "note: short", "short"],
+    [[long], "note: long long", "…"],
+    [["x".repeat(120)], "note: xxx", "x…"],
+    [["short", long, long], "note: short", "short · +2 more"],
+    [[long, "a", "b", "c", "d"], "note: long long", "… · +4 more"],
+  ]) {
+    page.answer({ lines: LINES, notes });
+    const rows = page.bubble();
+    assert.equal(rows.length, 2);
+    assert.ok(rows[1].startsWith(start) && rows[1].endsWith(end), rows[1]);
+    assert.ok(LETTER * rows[1].length <= WIDEST, rows[1]);
+  }
+});
+
+test("pointing at the pet shows no notes", async (t) => {
+  const page = await open(t);
+  const bottle = { urgent: true, id: null, here: true, at: 1, lines: LINES, notes: ["check the lock file"] };
+  page.send({ state: { ...STATE, waiting: 1, bottles: [bottle] } });
+  page.hover(true);
+  assert.deepEqual(page.bubble(), [LINES[0], "1 working"]);
 });

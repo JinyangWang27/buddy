@@ -11,6 +11,7 @@
 import { createBurst, layer, plan, silhouette } from "./effects.js";
 import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
+import { noteLine } from "./notes.js";
 import { createRise } from "./rise.js";
 import { signalsOf } from "./signals.js";
 
@@ -100,9 +101,14 @@ function follow(/** @type {number} */ next) {
   }
 }
 
+/** Whether a text fits one line of the bubble. */
+function fits(/** @type {string} */ text) {
+  return measure.measureText(text).width <= WIDEST;
+}
+
 /** The longest of the lines, from complete to shortest, that fits. */
 function fitting(/** @type {string[]} */ lines) {
-  return lines.find((text) => measure.measureText(text).width <= WIDEST) ?? lines[lines.length - 1] ?? "";
+  return lines.find(fits) ?? lines[lines.length - 1] ?? "";
 }
 
 /** Takes the picture of a new view. */
@@ -314,7 +320,8 @@ function lineText() {
 }
 
 /** The text of the bubble: the answer of a click for a while, else how to give the pet another size while that goes on, else
- * the bottles while the cursor is over the pet. */
+ * the bottles while the cursor is over the pet. Only the answer has what the user noted.
+ * @returns {{ text: string, noted?: string | null, note: string | null } | null} */
 function bubbleText() {
   if (!view) {
     return null;
@@ -322,7 +329,7 @@ function bubbleText() {
   const now = Date.now();
   if (opened && opened.until > now) {
     const text = opened.outcome.lines.length ? fitting(opened.outcome.lines) : "";
-    return { text, note: opened.outcome.note };
+    return { text, noted: noteLine(opened.outcome.notes, fits), note: opened.outcome.note };
   }
   if (view.room) {
     return { text: "Drag the pet up or down, and let go where it fits.", note: "A click leaves it as it is." };
@@ -418,11 +425,16 @@ function render() {
     if (content.text) {
       bubble.append(content.text);
     }
-    if (content.note) {
-      const note = document.createElement("div");
-      note.className = "note";
-      note.textContent = content.note;
-      bubble.append(note);
+    for (const [name, text] of [
+      ["noted", content.noted],
+      ["note", content.note],
+    ]) {
+      if (name && text) {
+        const row = document.createElement("div");
+        row.className = name;
+        row.textContent = text;
+        bubble.append(row);
+      }
     }
   }
 
