@@ -83,6 +83,8 @@ const FINDING: Duration = Duration::from_secs(4);
 const MARKED: Duration = Duration::from_millis(700);
 /// How long to look for the mark in a title that goes on changing.
 const CHANGING: Duration = Duration::from_secs(3);
+/// How long the marks stay for the last look, which begins at the end. Usually it takes some 30 milliseconds.
+const LAST: Duration = Duration::from_millis(300);
 /// How long the terminal may take to select a tab, and Windows to bring a window to the front.
 const SHOWN: Duration = Duration::from_millis(700);
 const LOOK: Duration = Duration::from_millis(5);
@@ -383,9 +385,7 @@ pub fn find(process: u32, born: u64, tab: bool) {
 /// split without the focus, whose title does not show.
 fn show_tab(window: HWND, console: &Console, deadline: Instant) -> Option<()> {
     // This alone can take three seconds. So it comes before the turn, and only `deadline` counts it.
-    trace("find: start");
     let tabs = Tabs::of(window)?;
-    trace("find: tabs");
     let left = || deadline.saturating_duration_since(Instant::now());
     let _turn = Turn::at(console.handle()?, left())?;
     let end = Instant::now() + CHANGING.min(left());
@@ -394,20 +394,12 @@ fn show_tab(window: HWND, console: &Console, deadline: Instant) -> Option<()> {
     let marked = Marked::new(console)?;
     let looks = std::cell::Cell::new(0);
     let may_show = || marked.age() < MARKED && Instant::now() < end;
-    let shown = marked.while_kept(|| wait_while(may_show, || {
-        looks.set(looks.get() + 1);
-        let shown = tabs.with(&marked.marks);
-        let names: Vec<String> = tabs.all().unwrap_or_default().iter().map(|t| unsafe { t.CachedName() }.map(|n| {
-            let n = String::from_utf16_lossy(&n);
-            let plain: String = n.chars().filter(|c| !matches!(c, '\u{200b}' | '\u{200c}')).collect();
-            format!("{plain}{}", if plain.len() != n.len() { "*" } else { "" })
-        }).unwrap_or_default()).collect();
-        trace(&format!("find: look shown {} age {:?} {names:?}", shown.is_some(), marked.age()));
-        shown
-    }));
-    drop(marked);
+    let shown = marked.while_kept(end + LAST, || {
+        wait_while(may_show, || { looks.set(looks.get() + 1); tabs.with(&marked.marks) })
+    });
     trace(&format!("find: shown {} after {} looks", shown.is_some(), looks.get()));
     let shown = shown?;
+    drop(marked);
     match shown {
         Shown::On(tab) => select(&tab),
         Shown::Alone => Some(()),
@@ -450,45 +442,17 @@ struct Tabs {
 
 impl Tabs {
     fn of(window: HWND) -> Option<Self> {
-        let variant = env::var("BUDDY_VARIANT").unwrap_or_default();
-        let from = Instant::now();
-        let _turn = (variant == "turn").then(|| Turn::at(window.0 as isize, CHANGING));
-        let waited = from.elapsed();
         // SAFETY: this process uses these objects on this thread only, and makes no window.
-        let (automation, element) = unsafe {
-            CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
-            if variant == "short" {
-                let automation: windows::Win32::UI::Accessibility::IUIAutomation2 = CoCreateInstance(
-                    &windows::Win32::UI::Accessibility::CUIAutomation8, None, CLSCTX_INPROC_SERVER).ok()?;
-                trace(&format!("was {:?} {:?}", automation.ConnectionTimeout(), automation.TransactionTimeout()));
-                automation.SetConnectionTimeout(300).ok()?;
-                let mut tries = 0;
-                let element = loop {
-                    tries += 1;
-                    match automation.ElementFromHandle(window) {
-                        Err(why) if tries < 9 => trace(&format!("again {why:?}")),
-                        other => break other,
-                    }
-                };
-                (windows::core::Interface::cast::<IUIAutomation>(&automation).ok()?, element)
-            } else {
-                let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
-                let element = automation.ElementFromHandle(window);
-                (automation, element)
-            }
-        };
-        let took = from.elapsed() - waited;
-        if took > Duration::from_millis(400) {
-            trace(&format!("SLOW element {took:?} {:?}", element.as_ref().err()));
-        }
-        // SAFETY: as above.
         unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
+            let automation: IUIAutomation =
+                CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
             let names = automation.CreateCacheRequest().ok()?;
             names.AddProperty(UIA_NamePropertyId).ok()?;
             let kind = VARIANT::from(UIA_TabItemControlTypeId.0);
             Some(Self {
                 window,
-                element: element.ok()?,
+                element: automation.ElementFromHandle(window).ok()?,
                 is_tab: automation
                     .CreatePropertyCondition(UIA_ControlTypePropertyId, &kind)
                     .ok()?,
@@ -589,7 +553,6 @@ impl<'a> Marked<'a> {
     fn put(&self, mark: &str) -> Option<()> {
         let from = Instant::now();
         let now = self.console.title()?;
-        let read = from.elapsed();
         let is_new = !self.is_on(&now);
         let title = unmarked(now);
         // With the mark, a longer one could not be read again, and the mark would stay.
@@ -597,7 +560,7 @@ impl<'a> Marked<'a> {
             return None;
         }
         self.console.set_title(&format!("{title}{mark}"))?;
-        trace(&format!("keeper: {title:?} {} read {read:?} all {:?} new {is_new}", if mark == self.marks[0] { "A" } else { "B" }, from.elapsed()));
+        trace(&format!("put {title:?} took {:?} new {is_new}", from.elapsed()));
         if is_new {
             *self.last() = (title, Instant::now());
         }
@@ -610,14 +573,33 @@ impl<'a> Marked<'a> {
     /// at once again. So an agent that changes its title every 100 ms or so has just that shown each time, and a mark on
     /// it only for the moment before the next change, however fast it is put there. Two marks that take turns are the
     /// next change themselves, and stay for the 200 ms.
-    fn while_kept<T>(&self, look: impl FnOnce() -> T) -> T {
+    ///
+    /// A look may hang with the terminal, until this process is stopped. So after `end`, the marks go away without it.
+    fn while_kept<T>(&self, end: Instant, look: impl FnOnce() -> T) -> T {
+        /// Ends the thread, also if `look` panics: the scope waits for it.
+        struct Over<'a>(&'a AtomicBool);
+        impl Drop for Over<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+
         let is_over = AtomicBool::new(false);
         thread::scope(|scope| {
+            let _over = Over(&is_over);
             let keep = || {
+                if env::var_os("BUDDY_VARIANT").is_some_and(|v| v == "high") {
+                    unsafe {
+                        let _ = windows::Win32::System::Threading::SetThreadPriority(windows::Win32::System::Threading::GetCurrentThread(), windows::Win32::System::Threading::THREAD_PRIORITY_HIGHEST);
+                    }
+                }
                 let mut changes = false;
                 for mark in self.marks.iter().cycle() {
                     if is_over.load(Ordering::Relaxed) {
                         break;
+                    }
+                    if Instant::now() >= end {
+                        return self.take_away();
                     }
                     // A quiet agent keeps the one that it has. A title that cannot get one now may be followed by one
                     // that can.
@@ -629,10 +611,15 @@ impl<'a> Marked<'a> {
             };
             // Without a thread to spare, the mark is there once, which is enough for an agent that is quiet.
             let _ = thread::Builder::new().spawn_scoped(scope, keep);
-            let found = look();
-            is_over.store(true, Ordering::Relaxed);
-            found
+            look()
         })
+    }
+
+    fn take_away(&self) {
+        // What the agent has set meanwhile stays.
+        if self.is_there() {
+            let _ = self.console.set_title(&self.last().0);
+        }
     }
 
     /// For how long the agent has left its title alone.
@@ -655,10 +642,7 @@ impl<'a> Marked<'a> {
 
 impl Drop for Marked<'_> {
     fn drop(&mut self) {
-        // What the agent has set meanwhile stays.
-        if self.is_there() {
-            let _ = self.console.set_title(&self.last().0);
-        }
+        self.take_away();
     }
 }
 
@@ -689,10 +673,16 @@ fn mark(number: u32) -> String {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::panic::{self, AssertUnwindSafe};
 
     use super::*;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    /// An end that no test comes to.
+    fn later() -> Instant {
+        Instant::now() + Duration::from_secs(600)
+    }
 
     /// Has the test of this name run in a process of its own, since it leaves the console of whoever runs the tests, and
     /// hands it that of another process there.
@@ -747,11 +737,10 @@ mod tests {
     fn a_mark_goes_on_changing_in_each_title_that_a_busy_agent_sets() {
         let name = "a_mark_goes_on_changing_in_each_title_that_a_busy_agent_sets";
         apart(name, |console| {
-            const LAST: &str = "web 9";
             console.set_title("web").unwrap();
             let marked = Marked::new(console).unwrap();
             // While the tabs are looked at, which takes longer than an agent waits before it sets another title.
-            marked.while_kept(|| {
+            marked.while_kept(later(), || {
                 for turn in 0..10 {
                     let title = format!("web {turn}");
                     // Both take turns from then on, so that the terminal has a change to show that is marked.
@@ -770,12 +759,12 @@ mod tests {
             });
             assert!(marked.is_there());
             drop(marked);
-            assert_eq!(console.title().unwrap(), LAST);
+            assert_eq!(console.title().unwrap(), "web 9");
 
             // That of a quiet one gets its mark once. What the agent sets once nobody looks any more stays as it is.
             let marked = Marked::new(console).unwrap();
             let first = console.title();
-            marked.while_kept(|| {
+            marked.while_kept(later(), || {
                 for _ in 0..20 {
                     thread::sleep(LOOK);
                     assert_eq!(console.title(), first);
@@ -784,6 +773,61 @@ mod tests {
             console.set_title("web").unwrap();
             drop(marked);
             assert_eq!(console.title().unwrap(), "web");
+        });
+    }
+
+    #[test]
+    fn a_look_that_panics_ends_the_marks_and_puts_the_title_back() {
+        let name = "a_look_that_panics_ends_the_marks_and_puts_the_title_back";
+        apart(name, |console| {
+            console.set_title("web").unwrap();
+            let look = || {
+                let marked = Marked::new(console).unwrap();
+                marked.while_kept(later(), || panic!("as a test that fails"));
+            };
+            assert!(panic::catch_unwind(AssertUnwindSafe(look)).is_err());
+            assert_eq!(console.title().unwrap(), "web");
+        });
+    }
+
+    #[test]
+    fn the_title_is_back_in_time_also_if_a_look_hangs() {
+        let name = "the_title_is_back_in_time_also_if_a_look_hangs";
+        apart(name, |console| {
+            console.set_title("web").unwrap();
+            let marked = Marked::new(console).unwrap();
+            marked.while_kept(Instant::now() + 5 * AGAIN, || {
+                let is_back = || (console.title()? == "web").then_some(());
+                assert!(wait(Duration::from_secs(10), is_back).is_some());
+            });
+        });
+    }
+
+    #[test]
+    fn a_title_that_can_get_no_mark_for_a_while_gets_one_after_it() {
+        let name = "a_title_that_can_get_no_mark_for_a_while_gets_one_after_it";
+        apart(name, |console| {
+            console.set_title("web").unwrap();
+            let marked = Marked::new(console).unwrap();
+            marked.while_kept(later(), || {
+                let long = "x".repeat(LONGEST + 1);
+                // It may be set in the very instant in which a mark is, and then it would be lost.
+                let is_long = || {
+                    console.set_title(&long)?;
+                    thread::sleep(3 * AGAIN);
+                    (console.title() == Some(long.clone())).then_some(())
+                };
+                assert!(wait(Duration::from_secs(10), is_long).is_some());
+                let is_marked = || {
+                    if !marked.is_there() {
+                        console.set_title("web 2")?;
+                    }
+                    marked.is_there().then_some(())
+                };
+                assert!(wait(Duration::from_secs(10), is_marked).is_some());
+            });
+            drop(marked);
+            assert_eq!(console.title().unwrap(), "web 2");
         });
     }
 
