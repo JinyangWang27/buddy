@@ -1,15 +1,19 @@
 //! Which form this device draws, and whether there are effects around the pet. How strong they are and in which colors
 //! follows from the form, see `companion::form`.
 
-use std::{fmt, io};
+use std::io;
 
-use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
-use serde::ser::{Serialize, Serializer};
 use serde_json::value::{RawValue, to_raw_value};
 
+use crate::companion::Facts;
 use crate::companion::evolution::Evolution;
 use crate::companion::form::Form;
+use crate::companion::identity::Buddy;
+use crate::companion::progression::Progress;
+use crate::events::Logs;
 use crate::store::Store;
+
+use super::fields::Fields;
 
 /// The fields of `form.json` that this version knows.
 const EFFECTS: &str = "effects";
@@ -36,6 +40,17 @@ impl Default for Shown {
     }
 }
 
+/// The evolution of the Buddy in these logs, for a command that works out nothing else of them.
+pub(super) fn evolution(logs: &Logs) -> Evolution {
+    Facts::of(Buddy::find(logs).as_ref(), &Progress::fold(logs)).evolution
+}
+
+/// The form that views draw on this device with these logs.
+pub fn drawn_with(store: &Store, logs: &Logs) -> &'static Form {
+    let shown = Shown::of(store).unwrap_or_default();
+    shown.drawn(&evolution(logs))
+}
+
 /// Why `form.json` does not count.
 struct Refused {
     why: String,
@@ -52,17 +67,7 @@ impl Refused {
     }
 }
 
-/// Every field of the file in its order, also those that this version does not know, each with its value as it is
-/// written there. A name that is there twice has the last value.
-#[derive(Default)]
-struct Fields(Vec<(String, Box<RawValue>)>);
-
 impl Fields {
-    fn get(&self, name: &str) -> Option<&RawValue> {
-        let field = self.0.iter().find(|(known, _)| known == name);
-        field.map(|(_, value)| &**value)
-    }
-
     /// Whether there are effects. A field that is not there is one without a choice, as for the form.
     fn effects(&self) -> Result<bool, Refused> {
         let value = self.get(EFFECTS);
@@ -76,48 +81,6 @@ impl Fields {
         let value = self.get(FORM);
         let key = value.map(|value| serde_json::from_str(value.get()));
         key.transpose().map_err(|_| Refused::damaged())
-    }
-
-    fn take_out(&mut self, name: &str) {
-        self.0.retain(|(known, _)| known != name);
-    }
-
-    /// In its place, or at the end if it is new.
-    fn set(&mut self, name: String, value: Box<RawValue>) {
-        match self.0.iter_mut().find(|(known, _)| *known == name) {
-            Some((_, old)) => *old = value,
-            None => self.0.push((name, value)),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Fields {
-    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        struct Object;
-
-        impl<'de> Visitor<'de> for Object {
-            type Value = Fields;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("an object")
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Fields, A::Error> {
-                let mut fields = Fields::default();
-                while let Some((name, value)) = entries.next_entry()? {
-                    fields.set(name, value);
-                }
-                Ok(fields)
-            }
-        }
-
-        from.deserialize_map(Object)
-    }
-}
-
-impl Serialize for Fields {
-    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        to.collect_map(self.0.iter().map(|(name, value)| (name, value)))
     }
 }
 
@@ -196,7 +159,7 @@ impl Shown {
         if fields.form().is_err() {
             fields.take_out(FORM);
         }
-        match fields.0.is_empty() {
+        match fields.is_empty() {
             true => store.forget_form(),
             false => store.set_form(&serde_json::to_vec(&fields)?),
         }

@@ -594,7 +594,7 @@ A pet lives in `pets/<id>/` in the [data directory](architecture.md#data-directo
 
 If the pet that `--pet` or the look names cannot be read, a species stands in for it, and never another pet: that of `--species`, else that of the look, else point 5. With several pets and no choice, a species is drawn.
 
-`buddy status` tells which pet is drawn if a view is asked for nothing, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. `buddy frames` sends a notice only about a pet or a look that was chosen. The pets are read when a view starts and when the look changes, so a new one appears in views that open later, or once you choose it.
+`buddy status` tells which pet is drawn if a view is asked for nothing, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. `buddy frames` sends a notice only about a pet or a look that was chosen. The pets are read when a view starts, when the look changes and when the [form](evolution.md#a-sheet-for-a-form) that is drawn has another sheet, so a new one appears in views that open later, or once you choose it.
 
 #### One look for every view
 
@@ -622,11 +622,12 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 - **The sheet is checked first,** by the same rules as when it is drawn. If it is refused, the command says why, ends with 1 and changes nothing.
 - **The ID** is the name of the file or folder. Whatever an ID cannot have becomes a hyphen, so `Levey (1).png` becomes `Levey-1`. If nothing is left, it is `my-pet`. `--id ID` sets another one.
 - **Two files are written:** the sheet, unchanged, as `spritesheet.png` or `spritesheet.webp`, and a `pet.json` that names it. Nothing else is taken over from a folder.
-- **A pet with this ID is only replaced after a yes** in a terminal, or with `--yes`. Without a terminal and without `--yes`, the command ends with 1 and changes nothing. Other files in its folder stay, also an old sheet with another name. If the pet has the same sheet already, nothing is written and nothing is asked.
+- **A pet with this ID is only replaced after a yes** in a terminal, or with `--yes`. Without a terminal and without `--yes`, the command ends with 1 and changes nothing. Other files in its folder stay, also an old sheet with another name. The new `pet.json` keeps the `forms` and the `aura` of the old one. If the pet has the same sheet already, nothing is written and nothing is asked.
+- **`buddy pet add FILE --id ID --form KEY`** adds [a sheet for one form](evolution.md#a-sheet-for-a-form) to a pet that is there, as `<key>.png` or `<key>.webp`, such as `evolved.png`. It asks before it replaces a file, and never replaces the main sheet or that of another form.
 
 #### The files of a pet
 
-Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder, as in `{ "spritesheetPath": "spritesheet.png" }`. Whoever makes the folder by hand runs `buddy look --pet ID` afterwards. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
+Of `pet.json`, Buddy needs only `spritesheetPath`, a path inside the folder, as in `{ "spritesheetPath": "spritesheet.png" }`. Two more fields are optional: `forms` names [more sheets](evolution.md#a-sheet-for-a-form), by the key of the form from which each shows, and `aura` [the color of the effects](evolution.md#the-color-of-its-effects). Whoever makes the folder by hand runs `buddy look --pet ID` afterwards. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
 
 It waits, naps, reviews, runs or idles with your sessions. The reference tells [which row of the sheet shows when](integration-reference.md#rows-of-a-sprite-sheet).
 

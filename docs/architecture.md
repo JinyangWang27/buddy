@@ -175,10 +175,11 @@ Beside `base`, `events` and `companion`, these modules use the data directory, a
 | --- | --- | --- |
 | `appearance` | – | Only lists its parts, which are all public. |
 | `appearance::mood` | domain | What the pet does while the sessions are in a state, and which row of a sheet and which pace go with it. |
-| `appearance::sheet` | domain | The [format of a pet of your own](agent-integration.md#your-own-pet): what its ID may be, which files it has, and how its sprite sheet is cut into pictures. Files come from outside. |
+| `appearance::sheet` | domain | The [format of a pet of your own](agent-integration.md#your-own-pet): what its ID may be, which files it has, which sheet a form has, and how a sprite sheet is cut into pictures. `highest` is the one place that says which form's sheet goes with the form that is drawn. Files come from outside. |
+| `appearance::fields` | domain | A small JSON object, such as `form.json` or `pet.json`, whose fields that Buddy does not know stay as they are written. |
 | `appearance::pet` | domain | The pictures of a pet, and which one to show for a mood and a time. |
 | `appearance::alpha` | domain | How opaque a pixel of a pet has to be to count. |
-| `appearance::hue` | domain | The [color of the effects](evolution.md#the-color-of-its-effects) around a pet of your own, from its picture at rest. |
+| `appearance::hue` | domain | The [color of the effects](evolution.md#the-color-of-its-effects) around a pet of your own, from its picture at rest. A color that its `pet.json` names comes first, in `appearance::pet`. |
 | `appearance::choice` | application | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `view::watch`, `view::frames` and `status`, also while a view is open. `Choice::drawn` is the one place that says whether that is a pet of your own or which species. Also the words in which commands say what is drawn. |
 | `appearance::form` | application | [Which form](evolution.md#choose-a-form) this device draws, and whether with [effects](evolution.md#the-effects), as `form.json` says, also while a view is open. `Shown::drawn` is the one place that says which form that is. |
 | `appearance::look` | application | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view), chooses a form and turns the effects off and on. |
@@ -272,6 +273,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `notes/` | The [notes](notes.md#the-file), if no folder is chosen for them, in `Buddy.md` or the file that was chosen. Buddy only adds to it. | Never |
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. For Terminal and iTerm2, also the IDs of two processes and when one of them was started. On macOS, the bundle ID and the name of the app for a session without a known pane. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
+| `pets.lock` | Empty, held while `buddy pet add` writes the files of a pet | Never |
 | `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
 | `recipes.lock` | Empty, held while `recipes.json` is replaced | Never |
 | `rewritten-logs.json` | Which [logs of other devices were rewritten](sync.md#a-log-that-was-rewritten): for each finding the ID and name of the device, the time and four counts. At most 20 of one device and 200 in all. If it [cannot be read](progression.md#what-is-stored-in-addition), it is not replaced. | Never |
@@ -288,7 +290,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `usage.json` | The [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) as each of the 20 latest sessions told them last: the ID of the session, when, and for each limit how much is used and when it resets. Only with `buddy usage --tee` in the status line. A run that Claude Code ends at the wrong moment can leave a draft beside it, `usage.json.` and an ID, which can be deleted. | Never |
 | `waiting-plans.json` | The IDs of the last 200 events that say that [a plan of Copilot CLI waits](integration-reference.md#copilot-cli-hook). Missing if none ever did. | Never |
 | `waiting-plans.lock` | Empty, held while a hook replaces `waiting-plans.json` | Never |
-| `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json` and its sprite sheet. Only [`buddy pet add`](agent-integration.md#add-a-pet) writes here. If it is killed at the wrong moment, it can leave a draft of a file, with its name and an ID, which can be deleted. | Never |
+| `pets/<id>/` | A [pet of your own](agent-integration.md#your-own-pet), `pet.json`, its sprite sheet and those [for its forms](evolution.md#a-sheet-for-a-form). Only [`buddy pet add`](agent-integration.md#add-a-pet) writes here. If it is killed at the wrong moment, it can leave a draft of a file, with its name and an ID, which can be deleted. | Never |
 
 **Everything here is for the user only.** On Unix, Buddy creates folders with mode 0700 and files with 0600, also locks, drafts and the backup.
 

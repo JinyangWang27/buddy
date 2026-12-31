@@ -673,7 +673,7 @@ Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and 
 
 A look that cannot be drawn at the start is told like a pet that `--pet` names: the first line is a `notice`.
 
-`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes but the colors in `form`. `buddy look --form` and `--effects` change `form` in every stream, also in one with `--species` or `--pet`.
+`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes but the colors in `form`. `buddy look --form` and `--effects` change `form` in every stream, also in one with `--species` or `--pet`. If a pet of your own has [another sheet for the new form](evolution.md#a-sheet-for-a-form), also after an evolution, all of what follows holds for that sheet as for another pet, in every stream that draws it.
 
 - For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back, or is chosen again, is sent again.
 - For a species, a `frame` follows.

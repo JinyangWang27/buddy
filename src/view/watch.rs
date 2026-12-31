@@ -16,6 +16,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::appearance::art;
 use crate::appearance::choice::{Choice, Drawn, Wish, choose};
+use crate::appearance::form::drawn_with;
 use crate::appearance::mood::Mood;
 use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
@@ -23,7 +24,7 @@ use crate::base::stdio::{hung_up, print};
 use crate::base::text::cut;
 use crate::base::time;
 use crate::companion::evolution::Step;
-use crate::companion::form::{self, Effects};
+use crate::companion::form::{self, Effects, FORMS};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
@@ -57,9 +58,7 @@ const MOMENT: f32 = 10.0;
 /// `species` and `pet` are what the user asked for, see `choose`. `only_blocks` keeps the view from using images.
 pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret.
-        explain(choose(Store::from_env().as_ref(), pet, species).why);
-        return print(&report());
+        return print(&report(species, pet));
     }
     // Leave through the loop when killed, so the terminal is restored.
     let stop = cancelled_by_signals()?;
@@ -70,7 +69,9 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
     let helpers = Arc::clone(&watch.helpers);
     let (guarded, asked) = (Arc::clone(&helpers), Arc::clone(&stop));
     thread::Builder::new().spawn(move || guard(&asked, &guarded))?;
-    watch.look_at_pet();
+    // Reading a pet can take a moment, so the terminal stays as it is until then.
+    watch.look_at_clock();
+    watch.look_out(0.0);
     let has_images = !only_blocks && images::may_ask();
     let mut view = |terminal: &mut ratatui::DefaultTerminal| -> io::Result<()> {
         let mut gallery = match has_images {
@@ -79,9 +80,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
         };
         while !stop.load(Ordering::Relaxed) {
             let t = start.elapsed().as_secs_f32();
-            watch.clock.look(time::now(), |now| {
-                (local_time::time_of_day(now), local_time::days(now))
-            });
+            watch.look_at_clock();
             watch.look_out(t);
             // `draw` would do this only after the boats have their places, so the number of those
             // without a boat could be that of the size before.
@@ -197,13 +196,17 @@ fn is_quit(key: KeyEvent) -> bool {
 }
 
 /// Plain text for scripts and terminals without a live view. It opens nothing.
-fn report() -> String {
+fn report(species: Option<Species>, pet: Option<&str>) -> String {
     let calm = |name: &str| format!("{name} is enjoying the sunshine on the beach.\n");
+    // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret.
     let Some(store) = Store::from_env() else {
+        explain(choose(None, pet, species, &FORMS[0]).why);
         return calm(DEFAULT_NAME);
     };
     let mut reader = store.reader();
     reader.poll();
+    let form = drawn_with(&store, reader.logs());
+    explain(choose(Some(&store), pet, species, form).why);
     tell_gaps("watch", reader.gaps());
     let logs = reader.logs();
     let own = store.own_device();
@@ -286,7 +289,13 @@ impl Watch {
         }
     }
 
-    /// Takes over what `buddy look` says, if that changed.
+    fn look_at_clock(&mut self) {
+        self.clock.look(time::now(), |now| {
+            (local_time::time_of_day(now), local_time::days(now))
+        });
+    }
+
+    /// Takes over what `buddy look` says, if that changed, or the sheet for another form.
     fn look_at_pet(&mut self) {
         if let Some(mut choice) = self.session.new_choice() {
             self.own = choice.pet.take().map(Sprite::new);
@@ -302,9 +311,9 @@ impl Watch {
         // Bottles from before the view opened already lie on the sand.
         let arrival = self.last_read.map(|_| t);
         self.last_read = Some(Instant::now());
-        self.look_at_pet();
         self.session.look_at_form();
         let is_new = self.session.catch_up();
+        self.look_at_pet();
         // The tide takes the castle at midnight, without any news.
         if let Some(logs) = self.session.logs()
             && (is_new || self.counted != self.clock.days)
@@ -534,6 +543,9 @@ impl Clock {
         }
     }
 }
+
+#[cfg(test)]
+mod memory;
 
 #[cfg(test)]
 mod tests {

@@ -1,17 +1,20 @@
 //! The format of a pet of the user's own: a sprite sheet and the file that names it, cut into pictures, and the IDs of
 //! pets.
 //!
-//! The sheet has the layout of Codex and ChatGPT pets, one row of frames for each action. The caller supplies the
-//! files.
+//! The sheet has the layout of Codex and ChatGPT pets, one row of frames for each action. A pet may have more of
+//! them, for its forms. The caller supplies the files.
 
 use std::io::{self, Cursor};
 use std::ops::Range;
 
 use image_webp::WebPDecoder;
 use png::{ColorType, Decoder, Transformations};
-use serde::{Deserialize, Serialize};
+use serde_json::value::to_raw_value;
+
+use crate::companion::form::{Color, FORMS, Form};
 
 use super::alpha::VISIBLE;
+use super::fields::Fields;
 use super::mood::Mood;
 use super::pet::Pet;
 
@@ -29,31 +32,131 @@ const LONGEST_ID: usize = 64;
 /// A frame with fewer visible pixels is empty. Image tools leave specks behind.
 const SPECKS: usize = 64;
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Manifest {
-    spritesheet_path: String,
-}
-
-/// The file that names the sheet.
+/// The file that names the sheets, and those of its fields that Buddy uses. It keeps all others.
 const MANIFEST: &str = "pet.json";
+const MAIN: &str = "spritesheetPath";
+const FORM_SHEETS: &str = "forms";
+const AURA: &str = "aura";
 
-/// Reads a pet, or says in a few words why that is impossible. `read` is the same as for `find_sheet`.
-pub(super) fn load(read: impl Fn(&str, u64) -> Result<Vec<u8>, String>) -> Result<Pet, String> {
-    parse(&find_sheet(read)?)
+/// What reads a file of a pet: it gets a name inside the pet's folder and the most bytes to accept. The name may come
+/// from the pet, so it must keep it from leading elsewhere.
+pub(super) trait ReadFile: Fn(&str, u64) -> Result<Vec<u8>, String> {}
+
+impl<F: Fn(&str, u64) -> Result<Vec<u8>, String>> ReadFile for F {}
+
+/// What `pet.json` says.
+pub(super) struct Manifest {
+    /// The file with the sheet of every form that has none of its own.
+    pub(super) main: String,
+    fields: Fields,
 }
 
-/// The file with the sprite sheet of a pet, unchecked.
-///
-/// `read` gets a file name inside the pet's folder and the most bytes to accept. The name of the sheet
-/// comes from the pet, so `read` must keep it from leading elsewhere.
-pub(super) fn find_sheet(
-    read: impl Fn(&str, u64) -> Result<Vec<u8>, String>,
-) -> Result<Vec<u8>, String> {
-    let manifest = read(MANIFEST, LONGEST_MANIFEST).map_err(|e| format!("{MANIFEST} {e}"))?;
-    let manifest: Manifest = serde_json::from_slice(&manifest)
-        .map_err(|_| "pet.json does not name a spritesheetPath")?;
-    read(&manifest.spritesheet_path, LONGEST_SHEET).map_err(|e| format!("its sprite sheet {e}"))
+impl Manifest {
+    pub(super) fn read(read: impl ReadFile) -> Result<Self, String> {
+        let text = read(MANIFEST, LONGEST_MANIFEST).map_err(|e| format!("{MANIFEST} {e}"))?;
+        let fields: Option<Fields> = serde_json::from_slice(&text).ok();
+        fields
+            .and_then(|fields| {
+                let main = text_in(&fields, MAIN)?;
+                Some(Self { main, fields })
+            })
+            .ok_or_else(|| "pet.json does not name a spritesheetPath".into())
+    }
+
+    /// The sheets of the forms. Anything but an object holds none.
+    fn forms(&self) -> Fields {
+        let forms = self.fields.get(FORM_SHEETS);
+        let forms = forms.and_then(|forms| serde_json::from_str(forms.get()).ok());
+        forms.unwrap_or_default()
+    }
+
+    /// The file with the sheet to draw for this form, and the form that it was made for, unless it is the main one.
+    pub(super) fn sheet(&self, drawn: &Form) -> (String, Option<&'static Form>) {
+        let own = highest(drawn, |form| Some((self.sheet_of(form)?, Some(form))));
+        own.unwrap_or_else(|| (self.main.clone(), None))
+    }
+
+    /// The file with the sheet of just this form. Everybody starts as the first one, so that has the main sheet. What
+    /// is no text names no file, which shows when it is read.
+    pub(super) fn sheet_of(&self, form: &Form) -> Option<String> {
+        let forms = self.forms();
+        let is_named = *form != FORMS[0] && forms.get(form.key).is_some();
+        is_named.then(|| text_in(&forms, form.key).unwrap_or_default())
+    }
+
+    /// The files that a new sheet for this form may not replace, or a new main one without a form, and what each is.
+    pub(super) fn in_use_beside(&self, form: Option<&Form>) -> Vec<(String, &'static str)> {
+        let forms = self.forms();
+        // What is said of the first form counts for nothing.
+        let own = [Some(FORMS[0].key), form.map(|form| form.key)];
+        let others = forms.iter().filter(|(key, _)| !own.contains(&Some(key)));
+        let others = others.filter_map(|(_, name)| {
+            let name = serde_json::from_str(name.get()).ok()?;
+            Some((name, "the sheet for another form"))
+        });
+        let main = form.map(|_| (self.main.clone(), "the main sheet"));
+        main.into_iter().chain(others).collect()
+    }
+
+    /// The color that the effects have in place of that of the pet. `None` if it is no color.
+    fn aura(&self) -> Option<Color> {
+        let text = text_in(&self.fields, AURA)?;
+        let digits = text.strip_prefix('#')?;
+        let is_color = digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit());
+        let color = is_color.then(|| u32::from_str_radix(digits, 16).ok())??;
+        let [_, r, g, b] = color.to_be_bytes();
+        Some([r, g, b])
+    }
+
+    /// Fails if it would be too long to be read again.
+    fn file(fields: &Fields) -> io::Result<(String, Vec<u8>)> {
+        let text = format!("{}\n", serde_json::to_string(fields)?);
+        if text.len() as u64 > LONGEST_MANIFEST {
+            return Err(io::Error::other("its pet.json would be too large"));
+        }
+        Ok((MANIFEST.into(), text.into()))
+    }
+}
+
+fn text_in(fields: &Fields, name: &str) -> Option<String> {
+    serde_json::from_str(fields.get(name)?.get()).ok()
+}
+
+/// What the highest form at or below this one has, of those that have any, such as a sheet of its own.
+pub(super) fn highest<T>(drawn: &Form, of: impl Fn(&'static Form) -> Option<T>) -> Option<T> {
+    let mut forms = FORMS.iter().rev().filter(|form| form.level <= drawn.level);
+    forms.find_map(of)
+}
+
+/// Reads a pet as it is drawn in a form, or says in a few words why that is impossible. The main sheet is the pet, so
+/// without that it is not drawn in any form. If the sheet of the form cannot be drawn, the main one takes its place,
+/// and the text says why. No other sheet is read, and only the one to draw is kept.
+pub(super) fn load(read: impl ReadFile, drawn: &Form) -> Result<(Pet, Option<String>), String> {
+    let manifest = Manifest::read(&read)?;
+    let pet = |name: &str| parse(&read_sheet(&read, name)?);
+    let main = pet(&manifest.main)?;
+    let (mut pet, why) = match manifest.sheet(drawn) {
+        (_, None) => (main, None),
+        (name, Some(form)) => match pet(&name) {
+            Ok(pet) => (pet, None),
+            Err(why) => {
+                let why = format!("for the form {} not used: {why}", form.title);
+                (main, Some(why))
+            }
+        },
+    };
+    pet.aura = manifest.aura();
+    Ok((pet, why))
+}
+
+/// The file with the main sprite sheet of a pet, unchecked.
+pub(super) fn find_sheet(read: impl ReadFile) -> Result<Vec<u8>, String> {
+    let manifest = Manifest::read(&read)?;
+    read_sheet(read, &manifest.main)
+}
+
+fn read_sheet(read: impl ReadFile, name: &str) -> Result<Vec<u8>, String> {
+    read(name, LONGEST_SHEET).map_err(|e| format!("its sprite sheet {e}"))
 }
 
 /// The pet that a file with a sprite sheet shows.
@@ -62,18 +165,43 @@ pub(super) fn parse(sheet: &[u8]) -> Result<Pet, String> {
 }
 
 /// The files that make a pet of a sheet that `parse` accepts, by their names. The one that names the other comes
-/// last, so whoever writes them in this order never leaves a pet with half of a sheet.
-pub(super) fn files(sheet: Vec<u8>) -> io::Result<[(&'static str, Vec<u8>); 2]> {
-    let name = if sheet.starts_with(PNG) {
-        "spritesheet.png"
+/// last, so whoever writes them in this order never leaves a pet with half of a sheet. Of `before`, the pet that they
+/// replace, the sheets of the forms and the color stay.
+pub(super) fn files(
+    sheet: Vec<u8>,
+    before: Option<&Manifest>,
+) -> io::Result<[(String, Vec<u8>); 2]> {
+    let name = name_for("spritesheet", &sheet);
+    let mut fields = Fields::default();
+    fields.set(MAIN.into(), to_raw_value(&name)?);
+    for kept in [FORM_SHEETS, AURA] {
+        if let Some(value) = before.and_then(|before| before.fields.get(kept)) {
+            fields.set(kept.into(), value.to_owned());
+        }
+    }
+    Ok([(name, sheet), Manifest::file(&fields)?])
+}
+
+/// The same for a sheet that a pet gets for one of its forms. All else that its `pet.json` says stays.
+pub(super) fn files_for_form(
+    sheet: Vec<u8>,
+    form: &Form,
+    mut pet: Manifest,
+) -> io::Result<[(String, Vec<u8>); 2]> {
+    let name = name_for(form.key, &sheet);
+    let mut forms = pet.forms();
+    forms.set(form.key.into(), to_raw_value(&name)?);
+    pet.fields.set(FORM_SHEETS.into(), to_raw_value(&forms)?);
+    Ok([(name, sheet), Manifest::file(&pet.fields)?])
+}
+
+fn name_for(stem: &str, sheet: &[u8]) -> String {
+    let format = if sheet.starts_with(PNG) {
+        "png"
     } else {
-        "spritesheet.webp"
+        "webp"
     };
-    let manifest = Manifest {
-        spritesheet_path: name.into(),
-    };
-    let manifest = format!("{}\n", serde_json::to_string(&manifest)?);
-    Ok([(name, sheet), (MANIFEST, manifest.into())])
+    format!("{stem}.{format}")
 }
 
 /// An ID becomes the name of a folder, so it cannot be a path.
@@ -187,6 +315,7 @@ fn cut(sheet: &[u8]) -> Result<Pet, &'static str> {
         (0..count).map(frame).collect()
     });
     Ok(Pet {
+        aura: None,
         width: right - left,
         height: bottom - top,
         pictures,
