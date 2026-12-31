@@ -98,10 +98,11 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         let elapsed = start.elapsed();
         let drawn = choice.drawn(&session.facts);
+        let drawn_form = session.drawn_form();
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
                 let t = animation::seconds(elapsed);
-                let art = art::of(species);
+                let art = art::of(species, drawn_form.art);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
                     send(&frame(&pixels))?;
@@ -121,9 +122,8 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             last_name.clone_from(&session.name);
         }
         if tick % POLL == 0 {
-            // Before the level of the same moment.
+            // Before the level of the same moment, and after the frame, so that a burst plays around the new look.
             let (evolution, is_on) = (&session.facts.evolution, session.shown.has_effects);
-            let drawn_form = session.drawn_form();
             let effects = drawn_form.effects(figure.color(drawn));
             let effects = if is_on { effects } else { effects.off() };
             // Without the moment, because nothing takes that back.
@@ -154,7 +154,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         // Before the state too, so that an icon does not show another pet at first.
-        let still = figure.still(drawn);
+        let still = figure.still(drawn, drawn_form.art);
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.

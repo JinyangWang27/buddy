@@ -104,16 +104,16 @@ All of it is only a look. Access to skills and system permissions remains indepe
 
 Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone. That came after 0.6.0 and is in no release yet.
 
-**Of what a form looks like, the effects are there:** the glow, the aura and the particles, in `buddy watch` and on the desktop, and a burst on the desktop when the user evolves the Buddy. A pet of your own can also have [a sheet for a form](evolution.md#a-sheet-for-a-form). The looks of the species are planned. [Evolution](evolution.md) is the specification.
+**Of what a form looks like, two things are there:** the looks of the species, in every view, and the effects: the glow, the aura and the particles, in `buddy watch` and on the desktop, and a burst on the desktop when the user evolves the Buddy. A pet of your own can also have [a sheet for a form](evolution.md#a-sheet-for-a-form). [Evolution](evolution.md) is the specification.
 
 **A level alone brings no new form.** It only makes an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve`, in the [menu of the desktop pet](evolution.md#on-the-desktop) or with `/pet-evolve` in Claude Code. Growth brings no form. The first table above stays: the sizes unlock by level alone.
 
 | Level | Milestone | Once the user has evolved the Buddy | Planned |
 | --- | --- | --- | --- |
 | 5 | Growth | Its name. The [medium size](#what-a-level-unlocks) is there already. | — |
-| 10 | Evolution | A glow around every pet | The look of today is the evolved one. Until this evolution, a species is an infant. |
+| 10 | Evolution | The evolved look of a species, which is an infant before. A glow around every pet | — |
 | 20 | Awakening | An aura | — |
-| 30 | First Ascension | A stronger glow and aura | The ascended look of a species |
+| 30 | First Ascension | The ascended look of a species. A stronger glow and aura | — |
 | 50 | Second Ascension | Particles | — |
 | 75 | Third Ascension | A stronger glow and an aura in two colors, and more particles | — |
 | 100 | Legendary Ascension | All of it in gold, and more particles | — |

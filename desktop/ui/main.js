@@ -253,6 +253,20 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+/** Moves the star and the number of sessions to a species that is smaller than usual, by its own pixels, which are
+ * whole physical ones. They only move in, so the window needs no more room for them. */
+function moveMarks() {
+  if (!view || !source) {
+    mark.style.translate = badge.style.translate = "";
+    return;
+  }
+  const { left, top, right } = view.inset;
+  const ratio = window.devicePixelRatio || 1;
+  const pixel = measured(size, ratio)[1] / source.picture.height / ratio;
+  mark.style.translate = `${left * pixel}px ${top * pixel}px`;
+  badge.style.translate = `${-right * pixel}px ${top * pixel}px`;
+}
+
 /** Shows the star while an evolution is ready. It is no part of what takes the mouse or gives the window its size, so
  * `report` does not name it. */
 function showStar() {
@@ -416,6 +430,7 @@ function render() {
   followSignals();
   draw();
   showStar();
+  moveMarks();
   if (view.dragging) {
     return;
   }

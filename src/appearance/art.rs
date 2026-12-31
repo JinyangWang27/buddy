@@ -1,25 +1,63 @@
-//! How each species looks. One letter is one pixel, see `Art::color` for the keys.
+//! How each species looks in each art form. One letter is one pixel, see `Art::color` for the keys. The evolved looks
+//! are here, and the others beside them.
 
+mod ascended;
+mod infant;
+
+use crate::companion::form::ArtForm;
 use crate::companion::species::Species;
 
 type Rgb = [f32; 3];
 
 pub struct Art {
     /// What sits on the head and moves in the wind.
-    pub top: [&'static str; 5],
-    pub body: [&'static str; 11],
+    pub top: &'static [&'static str],
+    pub body: &'static [&'static str],
     /// Lying down with closed eyes, with what sits on the head.
-    pub nap: [&'static str; 10],
+    pub nap: &'static [&'static str],
     /// Columns the top leans per row in full wind.
     pub sway: f32,
     /// The row of the body that breathing out hides. It must be plain.
     pub fold: usize,
+    /// Columns the face moves toward the raised arm.
+    pub turn: usize,
+    pub arm: &'static Arm,
+    /// Where the "z"s of a nap start: this column, and this row counted from the feet.
+    pub letters: (i32, i32),
+    /// The columns of its shadow on the sand, without the last one.
+    pub shadow: (f32, f32),
     skin: Rgb,
     belly: Rgb,
     feet: Rgb,
     top_main: Rgb,
     top_light: Rgb,
+    /// The shades that only this look has, by their letters.
+    more: &'static [(u8, Rgb)],
 }
+
+/// A raised arm. It lies behind the body, so it fits every look of its size.
+pub struct Arm {
+    /// The hand in its two places, row by row from the top.
+    pub frames: [&'static [&'static str]; 2],
+    /// The column in which it starts, and the row of the shoulder, counted from the feet.
+    pub left: usize,
+    pub shoulder: usize,
+}
+
+const ARM: Arm = Arm {
+    frames: [
+        &[
+            "....GG.", //
+            "....GG.", "...GGG.", "..GGG..", ".GGG...", "GGG....", "GG.....",
+        ],
+        &[
+            ".......", //
+            ".....GG", "....GGG", "..GGGG.", ".GGG...", "GGG....", "GG.....",
+        ],
+    ],
+    left: 13,
+    shoulder: 3,
+};
 
 impl Art {
     pub fn color(&self, key: u8, peeking: bool) -> Option<Rgb> {
@@ -33,31 +71,47 @@ impl Art {
             b'P' => Some([246.0, 168.0, 160.0]),
             b'K' => Some(EYES),
             b'o' => Some(if peeking { EYES } else { self.skin }),
-            _ => None,
+            _ => self
+                .more
+                .iter()
+                .find(|(known, _)| *known == key)
+                .map(|(_, color)| *color),
         }
     }
 }
 
-pub fn of(species: Species) -> &'static Art {
-    match species {
-        Species::Glint => &GLINT,
-        Species::Sprout => &SPROUT,
-        Species::Ripple => &RIPPLE,
-        Species::Ember => &EMBER,
-        Species::Pebble => &PEBBLE,
-        Species::Dragon => &DRAGON,
+pub fn of(species: Species, form: ArtForm) -> &'static Art {
+    match (species, form) {
+        (Species::Glint, ArtForm::Infant) => &infant::GLINT,
+        (Species::Glint, ArtForm::Evolved) => &GLINT,
+        (Species::Glint, ArtForm::Ascended) => &ascended::GLINT,
+        (Species::Sprout, ArtForm::Infant) => &infant::SPROUT,
+        (Species::Sprout, ArtForm::Evolved) => &SPROUT,
+        (Species::Sprout, ArtForm::Ascended) => &ascended::SPROUT,
+        (Species::Ripple, ArtForm::Infant) => &infant::RIPPLE,
+        (Species::Ripple, ArtForm::Evolved) => &RIPPLE,
+        (Species::Ripple, ArtForm::Ascended) => &ascended::RIPPLE,
+        (Species::Ember, ArtForm::Infant) => &infant::EMBER,
+        (Species::Ember, ArtForm::Evolved) => &EMBER,
+        (Species::Ember, ArtForm::Ascended) => &ascended::EMBER,
+        (Species::Pebble, ArtForm::Infant) => &infant::PEBBLE,
+        (Species::Pebble, ArtForm::Evolved) => &PEBBLE,
+        (Species::Pebble, ArtForm::Ascended) => &ascended::PEBBLE,
+        (Species::Dragon, ArtForm::Infant) => &infant::DRAGON,
+        (Species::Dragon, ArtForm::Evolved) => &DRAGON,
+        (Species::Dragon, ArtForm::Ascended) => &ascended::DRAGON,
     }
 }
 
 const GLINT: Art = Art {
-    top: [
+    top: &[
         "................",
         ".......TT.......",
         "......L..T......",
         "......T..T......",
         ".......TT.......",
     ],
-    body: [
+    body: &[
         ".....GGGGGG.....",
         "....GCCGGGGG....",
         "...GGCGGGGGGG...",
@@ -70,7 +124,7 @@ const GLINT: Art = Art {
         "TTTTTTTTTTTTTTTT",
         "...DDD....DDD...",
     ],
-    nap: [
+    nap: &[
         "................",
         "......TT........",
         ".....T..T.......",
@@ -84,22 +138,27 @@ const GLINT: Art = Art {
     ],
     sway: 0.3,
     fold: 3,
+    turn: 2,
+    arm: &ARM,
+    letters: (12, 6),
+    shadow: (1.0, 17.0),
     skin: [198.0, 208.0, 224.0],
     belly: [248.0, 252.0, 255.0],
     feet: [136.0, 148.0, 172.0],
     top_main: [226.0, 170.0, 48.0],
     top_light: [255.0, 236.0, 150.0],
+    more: &[],
 };
 
 const SPROUT: Art = Art {
-    top: [
+    top: &[
         "........TTTT....",
         "......T.TTT.....",
         ".......T........",
         ".......T........",
         ".......T........",
     ],
-    body: [
+    body: &[
         ".....GGGGGG.....",
         "...GGGGGGGGGG...",
         "..GGGGGGGGGGGG..",
@@ -112,7 +171,7 @@ const SPROUT: Art = Art {
         ".GGGCCCCCCCCGGG.",
         "..DDDD....DDDD..",
     ],
-    nap: [
+    nap: &[
         "...TTTT.........",
         "..TTTTTT........",
         "......TT........",
@@ -126,22 +185,27 @@ const SPROUT: Art = Art {
     ],
     sway: 0.6,
     fold: 3,
+    turn: 2,
+    arm: &ARM,
+    letters: (12, 6),
+    shadow: (1.0, 17.0),
     skin: [142.0, 208.0, 128.0],
     belly: [234.0, 244.0, 204.0],
     feet: [104.0, 172.0, 98.0],
     top_main: [70.0, 160.0, 80.0],
     top_light: [70.0, 160.0, 80.0],
+    more: &[],
 };
 
 const RIPPLE: Art = Art {
-    top: [
+    top: &[
         "........TTT.....",
         ".......TL..T....",
         ".......T..T.....",
         ".......TT.......",
         ".......TT.......",
     ],
-    body: [
+    body: &[
         "......GGGG......",
         ".....GGGGGG.....",
         "...GGGGGGGGGG...",
@@ -154,7 +218,7 @@ const RIPPLE: Art = Art {
         ".GGGCCCCCCCCGGG.",
         "...DDDDDDDDDD...",
     ],
-    nap: [
+    nap: &[
         "................",
         "......TTT.......",
         ".....TL..T......",
@@ -168,22 +232,27 @@ const RIPPLE: Art = Art {
     ],
     sway: 0.4,
     fold: 3,
+    turn: 2,
+    arm: &ARM,
+    letters: (12, 6),
+    shadow: (1.0, 17.0),
     skin: [122.0, 168.0, 246.0],
     belly: [214.0, 234.0, 255.0],
     feet: [84.0, 124.0, 214.0],
     top_main: [122.0, 168.0, 246.0],
     top_light: [230.0, 244.0, 255.0],
+    more: &[],
 };
 
 const EMBER: Art = Art {
-    top: [
+    top: &[
         "........T.......",
         ".......TT.......",
         "......TLTT......",
         ".....TTLLTT.....",
         ".....TLLLLT.....",
     ],
-    body: [
+    body: &[
         ".....GGGGGG.....",
         "....GGGGGGGG....",
         "...GGGGGGGGGG...",
@@ -196,7 +265,7 @@ const EMBER: Art = Art {
         "..GGCCCCCCCCGG..",
         "...DDD....DDD...",
     ],
-    nap: [
+    nap: &[
         "................",
         "................",
         ".......T........",
@@ -210,22 +279,27 @@ const EMBER: Art = Art {
     ],
     sway: 0.4,
     fold: 3,
+    turn: 2,
+    arm: &ARM,
+    letters: (12, 6),
+    shadow: (1.0, 17.0),
     skin: [240.0, 132.0, 78.0],
     belly: [255.0, 218.0, 150.0],
     feet: [186.0, 82.0, 56.0],
     top_main: [234.0, 84.0, 48.0],
     top_light: [255.0, 214.0, 92.0],
+    more: &[],
 };
 
 const PEBBLE: Art = Art {
-    top: [
+    top: &[
         "................",
         ".......LL.......",
         "......TTTT......",
         ".....LLLLL......",
         "....TTTTTTTT....",
     ],
-    body: [
+    body: &[
         "....GGGGGGG.....",
         "..GGGGGGGGGGG...",
         ".GGGGGGGGGGGGG..",
@@ -238,7 +312,7 @@ const PEBBLE: Art = Art {
         "GGGGCCCCCCCCGGGG",
         ".DDDD......DDDD.",
     ],
-    nap: [
+    nap: &[
         "................",
         "................",
         ".......LL.......",
@@ -252,23 +326,28 @@ const PEBBLE: Art = Art {
     ],
     sway: 0.2,
     fold: 3,
+    turn: 2,
+    arm: &ARM,
+    letters: (12, 6),
+    shadow: (1.0, 17.0),
     skin: [178.0, 134.0, 100.0],
     belly: [226.0, 196.0, 160.0],
     feet: [128.0, 92.0, 70.0],
     top_main: [122.0, 116.0, 116.0],
     top_light: [196.0, 188.0, 180.0],
+    more: &[],
 };
 
 /// Its feet color is that of the mane and the tip of the tail, and the light one is the shade between its coils.
 const DRAGON: Art = Art {
-    top: [
+    top: &[
         "......T......T..",
         "....T.T......T.T",
         "....TTT......TTT",
         "......TT....TT..",
         "......GGGGGGGG..",
     ],
-    body: [
+    body: &[
         "D...DGGGGGGGGGGD",
         "DD..DGooGGGGooGD",
         "DD..DGKKGGGGKKGD",
@@ -281,7 +360,7 @@ const DRAGON: Art = Art {
         ".GCCGCCGCCGCCGCG",
         "..LLLLLLLLLLLLL.",
     ],
-    nap: [
+    nap: &[
         "................",
         "..T.T....T.T....",
         "..TTT....TTT....",
@@ -295,27 +374,51 @@ const DRAGON: Art = Art {
     ],
     sway: 0.28,
     fold: 5,
+    turn: 2,
+    arm: &ARM,
+    letters: (12, 6),
+    shadow: (1.0, 17.0),
     skin: [70.0, 176.0, 132.0],
     belly: [244.0, 232.0, 190.0],
     feet: [214.0, 78.0, 52.0],
     top_main: [214.0, 150.0, 34.0],
     top_light: [34.0, 116.0, 92.0],
+    more: &[],
 };
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use clap::ValueEnum;
 
     use super::*;
 
+    pub const ART_FORMS: [ArtForm; 3] = [ArtForm::Infant, ArtForm::Evolved, ArtForm::Ascended];
+
+    /// Every look, with a name for messages.
+    pub fn all() -> impl Iterator<Item = (String, &'static Art)> {
+        let looks = |&species: &Species| {
+            ART_FORMS.map(|form| (format!("{species:?} {form:?}"), of(species, form)))
+        };
+        Species::value_variants().iter().flat_map(looks)
+    }
+
+    /// Version 0.6.0 had one shadow for all, and no portrait shows it.
+    #[test]
+    fn every_evolved_look_has_the_shadow_of_version_0_6_0() {
+        for &species in Species::value_variants() {
+            let shadow = of(species, ArtForm::Evolved).shadow;
+            assert_eq!(shadow, (1.0, 17.0), "{species:?}");
+        }
+    }
+
     #[test]
     fn every_picture_is_complete() {
-        for species in Species::value_variants() {
-            let art = of(*species);
-            for row in art.top.iter().chain(&art.body).chain(&art.nap) {
-                assert_eq!(row.len(), 16, "{species:?}: {row}");
+        for (name, art) in all() {
+            assert!(art.top.len() + art.body.len() <= 16, "{name}");
+            for row in art.top.iter().chain(art.body).chain(art.nap) {
+                assert!((16..=20).contains(&row.len()), "{name}: {row}");
                 for key in row.bytes().filter(|&key| key != b'.') {
-                    assert!(art.color(key, true).is_some(), "{species:?}: {row}");
+                    assert!(art.color(key, true).is_some(), "{name}: {row}");
                 }
             }
         }

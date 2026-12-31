@@ -1,6 +1,7 @@
 //! Runs the real binary to check the stream of `buddy frames`.
 #![cfg(unix)]
 
+mod earned;
 mod sheet;
 
 use std::collections::{HashMap, HashSet};
@@ -22,13 +23,15 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
+use earned::earn_level;
 use sheet::{install, png, sheet_size};
 
 /// When to give up. Nothing should come near it, but a machine that is busy enough can take seconds to start a program.
 const LIMIT: Duration = Duration::from_secs(30);
 const SPECIES: [&str; 6] = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
-/// The first row and column of the raised arm. Nothing else is drawn there, but antlers can lean over it.
-const ARM: (usize, usize) = (6, 16);
+/// The first row and column of the raised arm of an infant. While it is awake, nothing else of it is drawn there, see
+/// docs/evolution.md.
+const ARM: (usize, usize) = (6, 14);
 
 /// A pipe only closes once no process holds a copy of its end, so none may inherit it, not even one
 /// that another test starts between its creation and the flag that keeps it private.
@@ -77,7 +80,7 @@ impl Stream {
     }
 
     /// The next message for which `wanted` holds.
-    fn wait_for(&self, what: &str, wanted: impl Fn(&Value) -> bool) -> Value {
+    fn wait_for(&self, what: &str, mut wanted: impl FnMut(&Value) -> bool) -> Value {
         let deadline = Instant::now() + LIMIT;
         while Instant::now() < deadline {
             let message = self.next();
@@ -208,7 +211,8 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
         let empty = pixels.iter().filter(|p| **p == [0; 4]).count();
         let solid = pixels.iter().filter(|p| p[3] == 255).count();
         assert_eq!(empty + solid, pixels.len(), "{species}");
-        assert!(empty > 100 && solid > 100, "{species}: {empty} {solid}");
+        // Awake, an infant fills at least 55, see docs/evolution.md.
+        assert!(empty > 100 && solid >= 55, "{species}: {empty} {solid}");
         assert_eq!(picture[0][0], [0; 4], "{species}");
         assert!(is_calm(&first), "{species}");
         assert!(seen.insert(pixels), "{species} looks like another");
@@ -219,6 +223,203 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
     assert!(!seen.insert(decode(&default).concat()));
     // Reading writes nothing.
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+/// How many pixels of a picture are filled.
+/// By how many pixels a moving picture may differ from the pet at rest. A breath, a gust or a splash
+/// takes up to 16, and two looks of a species are more than 50 apart.
+const MOVES: usize = 20;
+
+fn filled(message: &Value) -> usize {
+    let pixels = STANDARD.decode(message["pixels"].as_str().unwrap());
+    let pixels = pixels.unwrap();
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] > 0)
+        .count()
+}
+
+/// The desktop pet and the mod draw what the stream sends, and the icon of the desktop pet is its `still`.
+#[test]
+fn a_species_has_the_look_of_the_form_that_the_buddy_has() {
+    // The level, the form that the Buddy has evolved to, and which look that gives.
+    const FORMS: [(u64, &str, usize); 11] = [
+        (1, "hatchling", 0),
+        // A level alone changes no look.
+        (10, "hatchling", 0),
+        (30, "hatchling", 0),
+        (100, "hatchling", 0),
+        (30, "evolved", 1),
+        (30, "awakened", 1),
+        (30, "ascended", 2),
+        (100, "legendary", 2),
+        // A form is never above the level.
+        (29, "legendary", 1),
+        (10, "legendary", 1),
+        (9, "legendary", 0),
+    ];
+    let home = tempdir().unwrap();
+    for species in SPECIES {
+        // The Buddy of these logs is a sprout, so that one needs no choice.
+        let choice = ["--species", species];
+        let args = if species == "sprout" {
+            &[][..]
+        } else {
+            &choice
+        };
+        let mut looks: [Option<Value>; 3] = Default::default();
+        for (level, form, look) in FORMS {
+            earn_level(home.path(), level, form);
+            let stream = Stream::start(home.path(), args);
+            let first = stream.next();
+            let still = stream.wait_for("the pet at rest", |m| m["type"] == "still");
+            let place = format!("{species} at {level}, {form}");
+            // No other look is shown first. Only the wind and the breath can make a difference.
+            assert!(filled(&first).abs_diff(filled(&still)) <= 24, "{place}");
+            // A reader from before finds nothing new in either.
+            for picture in [&first, &still] {
+                let fields: Vec<_> = picture.as_object().unwrap().keys().collect();
+                assert_eq!(
+                    fields,
+                    ["v", "type", "width", "height", "pixels"],
+                    "{place}"
+                );
+                let size = [&picture["width"], &picture["height"]];
+                assert_eq!(size, [&json!(20), &json!(16)], "{place}");
+            }
+            assert_eq!(looks[look].get_or_insert(still.clone()), &still, "{place}");
+        }
+        let sizes = looks.map(|look| filled(&look.unwrap()));
+        assert!(sizes.is_sorted_by(|a, b| a < b), "{species}: {sizes:?}");
+    }
+}
+
+#[test]
+fn a_running_stream_sends_the_new_look_right_before_the_burst_and_then_the_icon() {
+    let home = tempdir().unwrap();
+    earn_level(home.path(), 9, "hatchling");
+    let stream = Stream::start(home.path(), &["--species=ripple"]);
+    let infant = filled(&stream.wait_for("the pet at rest", |m| m["type"] == "still"));
+
+    let is_like = |picture: &Value, size: usize| filled(picture).abs_diff(size) <= MOVES;
+    let mut all = Vec::new();
+    let mut until = |what: &str, wanted: &dyn Fn(&Value) -> bool| {
+        all.clear();
+        stream.wait_for(what, |m| {
+            all.push(m.clone());
+            wanted(m)
+        });
+        all.clone()
+    };
+    let kinds = |messages: &[Value], kind: &str| -> Vec<Value> {
+        let found = messages.iter().filter(|m| m["type"] == kind);
+        found.cloned().collect()
+    };
+
+    // The level alone: the same pet goes on, and the icon stays.
+    earn_level(home.path(), 30, "hatchling");
+    let messages = until("the level", &|m| m["rose"] == json!(true));
+    assert_eq!(messages.last().unwrap()["can_evolve"], json!(true));
+    assert_eq!(kinds(&messages, "still"), [Value::Null; 0]);
+    let frames = kinds(&messages, "frame");
+    assert!(frames.iter().all(|frame| is_like(frame, infant)));
+
+    let mut before = infant;
+    for (milestone, is_new) in [
+        ("Evolution", true),
+        ("Awakening", false),
+        ("First Ascension", true),
+    ] {
+        evolve(home.path());
+        let messages = until(milestone, &|m| m["burst"] == json!(true));
+        assert_eq!(messages.last().unwrap()["milestone"], milestone);
+        assert_eq!(kinds(&messages, "still"), [Value::Null; 0], "{milestone}");
+        if !is_new {
+            let frames = kinds(&messages, "frame");
+            assert!(frames.iter().all(|frame| is_like(frame, before)));
+            continue;
+        }
+        // The new look is the last thing before the burst, so that no reader begins it around the old one.
+        let [.., last, _] = &messages[..] else {
+            panic!("{milestone}: no frame before the burst");
+        };
+        assert_eq!(last["type"], "frame", "{milestone}");
+        let messages = until("the icon", &|m| m["type"] == "still");
+        // In the same moment, so with no other picture in between.
+        assert_eq!(messages.len(), 1, "{milestone}");
+        let now = filled(&messages[0]);
+        assert!(now > before + 24, "{milestone}: {before} {now}");
+        assert!(is_like(last, now), "{milestone}");
+        before = now;
+    }
+}
+
+#[test]
+fn a_chosen_form_gives_a_species_its_look_and_an_evolution_leaves_it() {
+    for args in [&[][..], &["--species=ripple"]] {
+        let [infant, evolved, ascended] = ["hatchling", "awakened", "ascended"].map(|form| {
+            let home = tempdir().unwrap();
+            earn_level(home.path(), 30, form);
+            Stream::start(home.path(), args).wait_for("the pet at rest", |m| m["type"] == "still")
+        });
+        let home = tempdir().unwrap();
+        let home = home.path();
+        earn_level(home, 30, "awakened");
+        let stream = Stream::start(home, args);
+        let is_still = |m: &Value| m["type"] == "still";
+        assert_eq!(stream.wait_for("the pet at rest", is_still), evolved);
+        let is_like = |frame: &Value, still: &Value| filled(frame).abs_diff(filled(still)) <= MOVES;
+
+        // The frame, the form and the icon come in the same moment, and no other icon before them.
+        let follows = |title: &str, look: &Value| {
+            let mut all = Vec::new();
+            stream.wait_for(title, |m| {
+                all.push(m.clone());
+                is_still(m)
+            });
+            let [.., frame, form, still] = &all[..] else {
+                panic!("{args:?}, {title}: {all:?}");
+            };
+            let kinds = [&frame["type"], &form["type"], &form["title"]];
+            assert_eq!(kinds, ["frame", "form", title], "{args:?}");
+            assert_eq!(still, look, "{args:?}, {title}");
+            assert!(is_like(frame, look), "{args:?}, {title}");
+        };
+        look(home, "--form=hatchling");
+        follows("Hatchling", &infant);
+
+        // The burst plays around the chosen form. A new icon would be found by the next step.
+        evolve(home);
+        let mut frames = Vec::new();
+        let burst = stream.wait_for("the burst", |m| {
+            assert_ne!(m["type"], "still", "{args:?}");
+            frames.extend((m["type"] == "frame").then(|| m.clone()));
+            m["burst"] == json!(true)
+        });
+        assert_eq!(burst["milestone"], "First Ascension");
+        assert_eq!(burst["title"], "Hatchling");
+        assert!(frames.iter().all(|frame| is_like(frame, &infant)));
+        look(home, "--form=latest");
+        follows("Ascended", &ascended);
+
+        // By hand, a form that the Buddy has not evolved to is drawn too, and an unknown one is no choice.
+        earn_level(home, 9, "ascended");
+        follows("Hatchling", &infant);
+        let write = |form: &str| {
+            fs::write(home.join("form.json"), format!(r#"{{"form":"{form}"}}"#)).unwrap();
+        };
+        write("legendary");
+        follows("Legendary", &ascended);
+        write("cosmic");
+        follows("Hatchling", &infant);
+        // It is there from the start for a stream that begins later.
+        write("legendary");
+        let later = Stream::start(home, args);
+        assert!(is_like(&later.next(), &ascended), "{args:?}");
+        assert_eq!(later.wait_for("the pet at rest", is_still), ascended);
+    }
 }
 
 #[test]

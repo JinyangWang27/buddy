@@ -268,7 +268,7 @@ mod tests {
     use crate::appearance::mood::Mood;
     use crate::appearance::nap;
     use crate::appearance::sprite::Picture;
-    use crate::companion::form::{FORMS, color};
+    use crate::companion::form::{ArtForm, FORMS, color};
     use crate::companion::species::Species;
     use crate::view::clock::TimeOfDay;
     use crate::view::daylight::Light;
@@ -459,8 +459,8 @@ mod tests {
         for (w, h) in BEACHES {
             let area = Rect::new(0, 0, w, h);
             let lowest = feet(f32::from(h) * 2.0) as u16;
-            for &species in Species::value_variants() {
-                let body = Body::Species(art::of(species));
+            for (name, art) in art::tests::all() {
+                let body = Body::Species(art);
                 for (t, mood) in [
                     (0.4, Mood::Idle),
                     (3.3, Mood::Working),
@@ -501,11 +501,11 @@ mod tests {
                     };
                     let twins = both(Body::Own(&twin), (w, h), t, &mut scene, LEGENDARY);
                     let pixels = changed(&bare, &with);
-                    assert!(pixels.len() > 40, "{species:?}");
+                    assert!(pixels.len() > 40, "{name}");
                     assert_eq!(
                         pixels,
                         changed(&twins[0], &twins[1]),
-                        "{species:?} in {w}x{h} at {t}"
+                        "{name} in {w}x{h} at {t}"
                     );
                     assert!(pixels.iter().all(|&p| at(&with, p) == at(&twins[1], p)));
                     // Nothing is below the feet.
@@ -530,8 +530,14 @@ mod tests {
             let (w, h) = (f32::from(size.0), f32::from(size.1) * 2.0);
             let own = shrunk(&dragon, (192, 208), room(Rect::new(0, 0, size.0, size.1)));
             for (body, name) in [
-                (Body::Species(art::of(Species::Glint)), "glint"),
-                (Body::Species(art::of(Species::Dragon)), "dragon"),
+                (
+                    Body::Species(art::of(Species::Glint, ArtForm::Evolved)),
+                    "glint",
+                ),
+                (
+                    Body::Species(art::of(Species::Dragon, ArtForm::Ascended)),
+                    "dragon",
+                ),
                 (Body::Own(&own), "own"),
                 (Body::Image(&own), "image"),
             ] {
@@ -635,9 +641,7 @@ mod tests {
             (192, 208),
             room(Rect::new(0, 0, 80, 24)),
         );
-        let species = Species::value_variants()
-            .iter()
-            .map(|&s| Body::Species(art::of(s)));
+        let species = art::tests::all().map(|(_, art)| Body::Species(art));
         for (i, body) in species
             .chain([Body::Own(&own), Body::Image(&own)])
             .enumerate()
@@ -676,7 +680,7 @@ mod tests {
                 room(Rect::new(0, 0, size.0, size.1)),
             );
             for body in [
-                Body::Species(art::of(Species::Ember)),
+                Body::Species(art::of(Species::Ember, ArtForm::Evolved)),
                 Body::Own(&own),
                 Body::Image(&own),
             ] {
@@ -722,8 +726,8 @@ mod tests {
         const CLEAR: f32 = 45.0;
         let size = (80, 24);
         for &species in Species::value_variants() {
-            let body = Body::Species(art::of(species));
             for form in &FORMS[1..] {
+                let body = Body::Species(art::of(species, form.art));
                 // Without the motes, which pass by.
                 let effects = Effects {
                     particles: 0,

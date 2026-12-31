@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use crate::marks::Inset;
 use crate::open::Outcome;
 use crate::place::{Canvas, Sides};
 use crate::resize::Resizing;
@@ -25,6 +26,8 @@ pub struct View {
     pub form: Option<Form>,
     /// An evolution is ready, which a star beside the pet says.
     pub ready: bool,
+    /// How far the star and the number of sessions move in, beside a species that is smaller than usual.
+    pub inset: Inset,
     /// The last evolution that the user did, while its form shows.
     pub evolved: Option<Evolved>,
     pub state: Option<State>,
@@ -152,6 +155,7 @@ pub fn view(facts: &Facts) -> View {
             .map(|news| news.text(ready)),
         form: stream.form().cloned(),
         ready: !ready.is_empty(),
+        inset: stream.inset(),
         evolved: stream.evolved().cloned(),
         state: stream.state.clone(),
         line: facts.texts.first(stream.notice.as_ref()),
@@ -411,7 +415,8 @@ mod tests {
             serde_json::to_string(&empty).unwrap(),
             concat!(
                 r#"{"generation":3,"phase":"starting","reason":null,"image":null,"name":null,"level":null,"#,
-                r#""news":null,"form":null,"ready":false,"evolved":null,"state":null,"line":null,"#,
+                r#""news":null,"form":null,"ready":false,"inset":{"left":0,"top":0,"right":0},"evolved":null,"#,
+                r#""state":null,"line":null,"#,
                 r#""sides":{"across":"middle","bubble":"above","line":"below"},"canvas":null,"#,
                 r#""dragging":false,"size":96,"room":null}"#
             )
@@ -477,6 +482,7 @@ mod tests {
                 r#""news":"medium size unlocked","#,
                 r#""form":{"glow":2,"aura":1,"particles":0,"rim":[1,2,3],"halo":[4,5,6],"#,
                 r#""colors":[[7,8,9],[10,11,12]]},"ready":true,"#,
+                r#""inset":{"left":0,"top":0,"right":0},"#,
                 r#""evolved":{"number":1,"milestone":"First Ascension","burst":true},"#,
                 r#""state":{"waiting":1,"finished":2,"working":3,"bottles":[{"urgent":true,"id":null,"#,
                 r#""here":true,"at":1000,"lines":["web — waiting"]}],"incomplete":true,"napping":false},"#,

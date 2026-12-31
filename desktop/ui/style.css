@@ -145,6 +145,7 @@ body {
   }
 }
 
+/* `main.js` moves it in beside a small species. */
 #badge {
   position: absolute;
   top: -6px;

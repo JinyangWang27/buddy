@@ -14,6 +14,7 @@ use buddy_desktop_core::form;
 use buddy_desktop_core::icon::{self, Size};
 use buddy_desktop_core::locate::child_env;
 use buddy_desktop_core::look;
+use buddy_desktop_core::marks::Inset;
 use buddy_desktop_core::menu::{self, Asked, Choice};
 use buddy_desktop_core::open::{Answer, Opener};
 use buddy_desktop_core::process;
@@ -61,11 +62,12 @@ fn command(buddy: &Path, home: &Path) -> Command {
     command
 }
 
-/// Starts `buddy frames`.
-fn frames(buddy: &Path, home: &Path) -> Child {
+/// Starts `buddy frames` with these options.
+fn frames(buddy: &Path, home: &Path, options: &[&str]) -> Child {
     let mut command = command(buddy, home);
     command
         .arg("frames")
+        .args(options)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -78,7 +80,7 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
         return;
     };
     let home = home();
-    let mut child = frames(&buddy, home.path());
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
@@ -100,7 +102,8 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
         .0
         .iter()
         .filter(|p| p[3] == 255);
-    assert!(opaque.count() > 32 * 32 / 2);
+    // An infant fills more than a quarter, see docs/evolution.md.
+    assert!(opaque.count() > 32 * 32 / 4);
     let image = stream.image().unwrap();
     assert_eq!((image.width, image.height), (20, 16));
     let state = stream.state.as_ref().unwrap();
@@ -112,6 +115,44 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
     drop(reader);
     let _ = child.kill();
     child.wait().unwrap();
+}
+
+#[test]
+fn the_marks_stand_beside_each_look_of_a_species() {
+    let Some(buddy) = buddy() else {
+        return;
+    };
+    let home = home();
+    // How far they move in: from the left, from above and from the right, for an infant, an evolved and an ascended
+    // look.
+    // `tests/page.test.js` of the page has the same numbers.
+    for (species, looks) in [
+        ("sprout", [[3, 3, 3], [0, 0, 0], [0, 0, 0]]),
+        ("ripple", [[3, 6, 3], [0, 0, 0], [0, 0, 0]]),
+        ("ember", [[3, 6, 3], [1, 0, 1], [0, 0, 0]]),
+        ("glint", [[2, 5, 2], [0, 1, 0], [0, 0, 0]]),
+        ("pebble", [[2, 8, 2], [0, 1, 0], [0, 0, 0]]),
+        ("dragon", [[0, 5, 3], [0, 0, 0], [0, 0, 0]]),
+    ] {
+        for (form, wanted) in ["hatchling", "evolved", "ascended"].into_iter().zip(looks) {
+            // By hand, so that no Buddy has to get that far.
+            let choice = format!(r#"{{"form":"{form}"}}"#);
+            fs::write(home.path().join("form.json"), choice).unwrap();
+            let mut child = frames(&buddy, home.path(), &["--species", species]);
+            let mut reader = BufReader::new(child.stdout.take().unwrap());
+            let mut stream = Stream::new(1, Instant::now());
+            let mut buffer = Vec::new();
+            while !stream.is_live() {
+                let read = read_line(&mut reader, &mut buffer, LONGEST_LINE).unwrap();
+                assert_eq!(read, Read::Line);
+                stream.take(&buffer);
+            }
+            let Inset { left, top, right } = stream.inset();
+            assert_eq!([left, top, right], wanted, "{species} as {form}");
+            let _ = child.kill();
+            child.wait().unwrap();
+        }
+    }
 }
 
 /// The log of another device with this many made-up turns of 10 XP each, and a Buddy called Momo.
@@ -151,7 +192,7 @@ fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
     let env = child_env(None, None, Some(home.path()), None);
     let env = [env, vec![("HOME".into(), home.path().into())]].concat();
 
-    let mut child = frames(&buddy, home.path());
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
@@ -247,7 +288,7 @@ fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
         status::parse(&finished.stdout).unwrap().effects
     };
 
-    let mut child = frames(&buddy, home.path());
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
@@ -298,7 +339,7 @@ fn a_chosen_form_reaches_the_stream_and_an_evolution_plays_around_it() {
     choose("hatchling").unwrap();
     assert_eq!(chosen().as_deref(), Some("hatchling"));
 
-    let mut child = frames(&buddy, home.path());
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();

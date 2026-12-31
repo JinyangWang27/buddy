@@ -21,6 +21,7 @@ mod job;
 pub mod kept;
 pub mod locate;
 pub mod look;
+pub mod marks;
 pub mod menu;
 pub mod open;
 pub mod pixels;

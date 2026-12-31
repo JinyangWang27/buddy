@@ -3,7 +3,7 @@
 use ratatui::layout::Rect;
 
 use crate::appearance::alpha::is_visible_part;
-use crate::appearance::art::Art;
+use crate::appearance::art::{Arm, Art};
 use crate::appearance::mood::Mood;
 use crate::appearance::nap;
 use crate::appearance::sprite::Picture;
@@ -13,25 +13,9 @@ use super::effects::Silhouette;
 use super::writing::{LEVEL_COLUMNS, LEVEL_ROOM};
 use super::{Body, View, drawn, is_quiet, key_at, pixels, stance};
 
-/// A raised arm, starting at column `ARM_LEFT` with its last row at the shoulder.
-/// It lies behind the body, so it fits every species.
-const ARM: [[&str; 7]; 2] = [
-    [
-        "....GG.", //
-        "....GG.", "...GGG.", "..GGG..", ".GGG...", "GGG....", "GG.....",
-    ],
-    [
-        ".......", //
-        ".....GG", "....GGG", "..GGGG.", ".GGG...", "GGG....", "GG.....",
-    ],
-];
-const ARM_LEFT: f32 = 13.0;
-
-/// Where the "z"s of a napping species start: this column, and this row counted from the feet.
-const NAP: (i32, i32) = (12, 6);
-
-/// Size of the Buddy alone, in pixels. The raised arm takes the last four columns, and only
-/// what sits on the head may lean into them above it.
+/// Size of the Buddy alone, in pixels. An evolved look leaves the last four columns to its raised arm, and only what
+/// sits on the head may lean into them above it. The arm of an infant begins farther left, and an ascended look may have
+/// more in these columns, such as a tail.
 pub const PORTRAIT: (usize, usize) = (20, 16);
 
 /// Room for a pet of the user's own per step in size, in pixels: four columns more on the left than the
@@ -64,7 +48,7 @@ fn wind(t: f32) -> f32 {
 /// The Buddy without the beach, row by row from the top, `None` where nothing is drawn.
 pub fn portrait(t: f32, art: &'static Art, mood: Mood) -> Vec<Option<[u8; 3]>> {
     let (width, height) = PORTRAIT;
-    let letters = species_nap(0, 0, 1);
+    let letters = species_nap(art, 0, 0, 1);
     let pixel = |i: usize| {
         let (x, up) = (i % width, height - 1 - i / width);
         let (x, up) = (x as f32, up as f32);
@@ -79,7 +63,11 @@ pub fn portrait(t: f32, art: &'static Art, mood: Mood) -> Vec<Option<[u8; 3]>> {
 /// A species at rest as a picture that never moves: awake, breathing in and without wind. Its size is that of a
 /// portrait.
 pub fn still(art: &Art) -> Vec<Option<[u8; 3]>> {
-    let rows = art.top.iter().chain(&art.body);
+    // An infant does not reach the upper rows.
+    let empty = PORTRAIT.1 - art.top.len() - art.body.len();
+    let rows = std::iter::repeat_n(&"", empty)
+        .chain(art.top)
+        .chain(art.body);
     let pixel = |row: &str, x: usize| {
         let color = art.color(key_at(row, x as f32)?, false)?;
         Some(color.map(|v| v as u8))
@@ -116,8 +104,8 @@ pub(super) fn letter(x: f32, y: f32, view: View) -> bool {
 pub(super) fn nap_place(body: Body, w: f32, h: f32, quiet: bool) -> Option<nap::Place> {
     let (scale, buddy) = stance(w, h);
     match body {
-        Body::Species(_) => {
-            let place = species_nap(buddy as i32, feet(h) as i32, scale as i32);
+        Body::Species(art) => {
+            let place = species_nap(art, buddy as i32, feet(h) as i32, scale as i32);
             Some(place.below(1))
         }
         Body::Own(picture) | Body::Image(picture) => {
@@ -157,10 +145,10 @@ pub(super) fn right_end(view: View) -> f32 {
 }
 
 /// The "z"s of a species whose left edge and lowest row are given.
-fn species_nap(left: i32, feet: i32, scale: i32) -> nap::Place {
+fn species_nap(art: &Art, left: i32, feet: i32, scale: i32) -> nap::Place {
     nap::Place {
-        x: left + NAP.0 * scale,
-        y: feet - NAP.1 * scale,
+        x: left + art.letters.0 * scale,
+        y: feet - art.letters.1 * scale,
         is_left: false,
         scale,
         letters: usize::MAX,
@@ -242,7 +230,7 @@ fn species(x: f32, y: f32, art: &Art, view: View) -> Option<Rgb> {
     let px = ((x - left) / scale).floor();
     let up = ((feet - y) / scale).floor();
     if up < 0.0 {
-        let shadow = up == -1.0 && (1.0..17.0).contains(&px);
+        let shadow = up == -1.0 && (art.shadow.0..art.shadow.1).contains(&px);
         return shadow.then_some(view.light.shadow);
     }
     figure(px, up, t, art, view.mood)
@@ -255,31 +243,36 @@ fn figure(px: f32, up: f32, t: f32, art: &Art, mood: Mood) -> Option<Rgb> {
     }
     let waving = mood == Mood::Waiting;
     let breath_in = (t * 1.3).sin() > 0.0;
-    let height = if breath_in { 11.0 } else { 10.0 };
+    let full = art.body.len();
+    let height = if breath_in { full } else { full - 1 } as f32;
 
     let peeking = t % 9.0 > 7.6;
     let arm = || {
-        let frame = ARM[usize::from((t * 5.0).sin() > 0.0)];
-        // The shoulder is three rows above the feet.
-        let row = frame.get(9_usize.checked_sub(up as usize)?)?;
-        art.color(key_at(row, px - ARM_LEFT)?, false)
+        let Arm {
+            frames,
+            left,
+            shoulder,
+        } = art.arm;
+        let frame = frames[usize::from((t * 5.0).sin() > 0.0)];
+        let row = frame.get((shoulder + frame.len() - 1).checked_sub(up as usize)?)?;
+        art.color(key_at(row, px - *left as f32)?, false)
     };
     let arm = || if waving { arm() } else { None };
     if up >= height {
         let above = up - height + 1.0;
-        let row = art.top.get(5_usize.checked_sub(above as usize)?)?;
+        let row = art.top.get(art.top.len().checked_sub(above as usize)?)?;
         let lean = (wind(t) * above * art.sway).round();
         return art.color(key_at(row, px - lean)?, peeking);
     }
 
     // Breathing out drops one plain row and lets everything above it settle.
-    let mut row = 10 - up as usize;
+    let mut row = full - 1 - up as usize;
     if !breath_in && row <= art.fold {
         row -= 1;
     }
     let key = key_at(art.body[row], px).unwrap_or(b'.');
     let key = if waving {
-        turned(art.body[row], px, key)
+        turned(art.body[row], px, art.turn, key)
     } else {
         key
     };
@@ -301,10 +294,10 @@ fn napping(px: f32, up: f32, t: f32, art: &Art) -> Option<Rgb> {
     art.color(key_at(art.nap[row.checked_sub(from_feet)?], px)?, false)
 }
 
-/// Moves the face two pixels toward the raised arm, which turns the head.
-fn turned(row: &str, px: f32, key: u8) -> u8 {
+/// Moves the face this many pixels toward the raised arm, which turns the head.
+fn turned(row: &str, px: f32, by: usize, key: u8) -> u8 {
     let is_face = |key: &u8| matches!(key, b'o' | b'K' | b'P');
-    match key_at(row, px - 2.0).filter(is_face) {
+    match key_at(row, px - by as f32).filter(is_face) {
         Some(face) if key != b'.' => face,
         // The face may lie on the belly color, as on a pale snout. Else it leaves skin behind.
         _ if is_face(&key) => {
@@ -318,15 +311,18 @@ fn turned(row: &str, px: f32, key: u8) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use clap::ValueEnum;
     use ratatui::style::Color;
 
-    use crate::appearance::art;
+    use crate::appearance::art::{self, tests::ART_FORMS};
+    use crate::companion::form::ArtForm;
     use crate::companion::species::Species;
 
     use super::super::tests::{
-        block, bottles, drawn_area, find, frame_of, frame_with, napping_scene, own_frame, row,
-        shrunk, with_level,
+        block, bottles, drawn_area, find, frame_in, napping_scene, own_frame, row, shrunk,
+        with_level,
     };
     use super::super::{DARK, Scene, color};
     use super::*;
@@ -337,19 +333,19 @@ mod tests {
             mood: Mood::Waiting,
             ..Scene::default()
         };
-        for &species in Species::value_variants() {
+        for (name, art) in art::tests::all() {
             for (w, h) in [(80, 24), (40, 10)] {
-                let wave = |t| frame_with(species, w, h, t, &scene);
-                let idle = frame_of(species, w, h, 0.2);
-                let skin = art::of(species).color(b'G', false).unwrap();
+                let wave = |t| frame_in(art, w, h, t, &scene);
+                let idle = frame_in(art, w, h, 0.2, &Scene::default());
+                let skin = art.color(b'G', false).unwrap();
                 let right_edge = |buf| find(buf, skin).iter().map(|p| p.0).max();
-                assert!(right_edge(&wave(0.2)) > right_edge(&idle), "{species:?}");
+                assert!(right_edge(&wave(0.2)) > right_edge(&idle), "{name}");
                 // The hand moves between two frames while the rest of the pose is the same.
                 assert_ne!(find(&wave(0.2), skin), find(&wave(0.8), skin));
-                let eyes = art::of(species).color(b'K', false).unwrap();
-                let moved = |p: (u16, u16)| (p.0 + 2, p.1);
+                let eyes = art.color(b'K', false).unwrap();
+                let moved = |p: (u16, u16)| (p.0 + art.turn as u16, p.1);
                 let expected: Vec<_> = find(&idle, eyes).into_iter().map(moved).collect();
-                assert_eq!(find(&wave(0.2), eyes), expected, "{species:?}");
+                assert_eq!(find(&wave(0.2), eyes), expected, "{name}");
             }
         }
     }
@@ -359,7 +355,8 @@ mod tests {
         let mut number = 0xcbf2_9ce4_8422_2325_u64;
         for step in 0..2000 {
             for mood in [Mood::Idle, Mood::Waiting, Mood::Napping] {
-                for pixel in portrait(step as f32 * 0.12, art::of(species), mood) {
+                for pixel in portrait(step as f32 * 0.12, art::of(species, ArtForm::Evolved), mood)
+                {
                     // Nothing drawn is no color either.
                     let color = pixel.map_or(1 << 24, |[r, g, b]| u32::from_be_bytes([0, r, g, b]));
                     number = (number ^ u64::from(color)).wrapping_mul(0x0100_0000_01b3);
@@ -369,10 +366,10 @@ mod tests {
         number
     }
 
-    /// The numbers of the first five are from the version before the dragon. Whoever has hatched one of these knows how
-    /// it looks.
+    /// The numbers are those of version 0.6.0, and of the first five also from before the dragon. Whoever has hatched
+    /// one of these knows how it looks.
     #[test]
-    fn every_species_looks_as_it_always_did() {
+    fn every_evolved_look_is_the_one_of_version_0_6_0() {
         for (species, number) in [
             (Species::Glint, 0xa4a3_43d2_fe83_0d6b),
             (Species::Sprout, 0x7249_0d7b_0707_ae03),
@@ -385,14 +382,152 @@ mod tests {
         }
     }
 
+    /// The columns and rows of a portrait that the pet fills, without the "z"s of a nap.
+    fn filled(portrait: &[Option<[u8; 3]>]) -> Vec<(i32, i32)> {
+        let is_pet = |i: &usize| portrait[*i].is_some_and(|color| color != nap::NAP_COLOR);
+        let place = |i| ((i % PORTRAIT.0) as i32, (i / PORTRAIT.0) as i32);
+        (0..portrait.len()).filter(is_pet).map(place).collect()
+    }
+
+    /// Moments with every breath, every gust and both places of the arm.
+    fn moments() -> impl Iterator<Item = f32> {
+        (0..700).map(|step| step as f32 * 0.13)
+    }
+
+    #[test]
+    fn an_infant_is_clearly_smaller_and_an_ascended_look_fills_the_picture() {
+        for &species in Species::value_variants() {
+            for (mood, t) in [(Mood::Idle, 39.5), (Mood::Napping, 0.0)] {
+                let [infant, evolved, ascended] = ART_FORMS
+                    .map(|form| filled(&portrait(t, art::of(species, form), mood)))
+                    .map(|filled| (filled.len(), filled.iter().map(|p| p.1).min().unwrap()));
+                let case = format!("{species:?} {mood:?}: {infant:?} {evolved:?} {ascended:?}");
+                assert!(infant.0 * 10 <= evolved.0 * 7, "{case}");
+                assert!(ascended.0 > evolved.0, "{case}");
+                assert!(infant.1 > evolved.1 && evolved.1 >= ascended.1, "{case}");
+            }
+            let ascended = art::of(species, ArtForm::Ascended);
+            let filled = filled(&still(ascended));
+            for wanted in [0, 15] {
+                assert!(filled.iter().any(|p| p.0 == wanted), "{species:?}");
+                assert!(filled.iter().any(|p| p.1 == wanted), "{species:?}");
+            }
+        }
+    }
+
+    /// The numbers in docs/evolution.md.
+    #[test]
+    fn an_infant_is_large_enough_to_be_seen_and_its_arm_stands_out() {
+        for &species in Species::value_variants() {
+            let art = art::of(species, ArtForm::Infant);
+            for t in moments() {
+                let [idle, waving, napping] = [Mood::Idle, Mood::Waiting, Mood::Napping]
+                    .map(|mood| filled(&portrait(t, art, mood)));
+                let sizes = [idle.len(), waving.len(), napping.len()];
+                let is_large = sizes[0] >= 55 && sizes[1] >= 55 && sizes[2] >= 40;
+                assert!(is_large, "{species:?} at {t}: {sizes:?}");
+                let is_beside = |pet: &[(i32, i32)]| pet.iter().any(|p| p.0 >= 14 && p.1 >= 6);
+                assert!(
+                    !is_beside(&idle) && is_beside(&waving),
+                    "{species:?} at {t}"
+                );
+            }
+        }
+    }
+
+    /// The evolved looks are as they always were, and some of them lose hold of a leaf or a flame in a gust.
+    #[test]
+    fn every_part_of_an_infant_and_of_an_ascended_look_holds_on_to_it() {
+        for &species in Species::value_variants() {
+            for form in [ArtForm::Infant, ArtForm::Ascended] {
+                for mood in [Mood::Idle, Mood::Waiting, Mood::Napping] {
+                    for t in moments() {
+                        let mut apart = filled(&portrait(t, art::of(species, form), mood));
+                        let mut open = vec![apart.pop().unwrap()];
+                        while let Some((x, y)) = open.pop() {
+                            let is_beside =
+                                |p: &mut (i32, i32)| p.0.abs_diff(x) <= 1 && p.1.abs_diff(y) <= 1;
+                            open.extend(apart.extract_if(.., is_beside));
+                        }
+                        let case = format!("{species:?} {form:?} {mood:?} at {t}");
+                        assert!(apart.is_empty(), "{case}: {apart:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_hand_that_waves_can_be_seen_whole_in_both_places() {
+        for (name, art) in art::tests::all() {
+            let skin = art.color(b'G', false).map(|color| color.map(|v| v as u8));
+            let mut heights = HashSet::new();
+            for t in moments() {
+                let [idle, waving] = [Mood::Idle, Mood::Waiting].map(|mood| portrait(t, art, mood));
+                let hand: Vec<_> = (0..waving.len())
+                    .filter(|&i| waving[i] == skin && idle[i].is_none())
+                    .map(|i| (i % PORTRAIT.0, i / PORTRAIT.0))
+                    .collect();
+                // The upper two rows of the arm that are filled are the hand.
+                let top = hand.iter().map(|p| p.1).min().unwrap();
+                let upper = hand.iter().filter(|p| p.1 <= top + 1).count();
+                assert!(upper >= 4, "{name} at {t}: {hand:?}");
+                assert!(hand.iter().any(|p| p.0 >= 15), "{name} at {t}");
+                heights.insert(top);
+            }
+            assert_eq!(heights.len(), 2, "{name}");
+        }
+    }
+
+    #[test]
+    fn no_breath_and_no_turn_takes_a_part_of_the_face() {
+        for (name, art) in art::tests::all() {
+            let count = |portrait: &[Option<[u8; 3]>], key| {
+                let color = art.color(key, false).map(|color| color.map(|v| v as u8));
+                portrait.iter().filter(|pixel| **pixel == color).count()
+            };
+            let rest = still(art);
+            let (eyes, cheeks) = (count(&rest, b'K'), count(&rest, b'P'));
+            assert!(eyes >= 6 && cheeks >= 4, "{name}: {eyes} {cheeks}");
+            let opened = art.body.concat().matches('o').count();
+            for t in moments() {
+                for mood in [Mood::Idle, Mood::Waiting] {
+                    let picture = portrait(t, art, mood);
+                    let seen = count(&picture, b'K');
+                    assert!(seen == eyes || seen == eyes + opened, "{name} at {t}");
+                    // The farther one may turn out of sight in part.
+                    let hidden = if mood == Mood::Waiting { 2 } else { 0 };
+                    assert!(count(&picture, b'P') + hidden >= cheeks, "{name} at {t}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_letters_of_a_nap_rise_from_every_look() {
+        for (name, art) in art::tests::all() {
+            for t in moments() {
+                let picture = portrait(t, art, Mood::Napping);
+                let pet = filled(&picture);
+                let near = |i: usize| {
+                    let (x, y) = ((i % PORTRAIT.0) as i32, (i / PORTRAIT.0) as i32);
+                    let away = pet.iter().map(|p| p.0.abs_diff(x).max(p.1.abs_diff(y)));
+                    away.min().unwrap()
+                };
+                let letters = (0..picture.len()).filter(|&i| picture[i] == Some(nap::NAP_COLOR));
+                let nearest = letters.map(near).min().unwrap();
+                assert!(nearest <= 2, "{name} at {t}: {nearest}");
+            }
+        }
+    }
+
     #[test]
     fn breathing_out_hides_one_plain_row_and_nothing_else_of_the_body() {
         // Both with the same wind, as far as the body goes.
         let (breath_in, breath_out) = (1.0, 3.0);
-        for &species in Species::value_variants() {
-            let art = art::of(species);
+        for (name, art) in art::tests::all() {
             let hidden = art.body[art.fold];
-            assert!(!hidden.contains(['o', 'K', 'P']), "{species:?}: {hidden}");
+            assert!(!hidden.contains(['o', 'K', 'P']), "{name}: {hidden}");
             let row = |up: usize, t| -> Vec<_> {
                 let pixel = |px: usize| figure(px as f32, up as f32, t, art, Mood::Idle);
                 (0..PORTRAIT.0).map(pixel).collect()
@@ -401,18 +536,14 @@ mod tests {
             let fold = art.body.len() - 1 - art.fold;
             for up in 0..art.body.len() - 1 {
                 let before = if up < fold { up } else { up + 1 };
-                assert_eq!(
-                    row(up, breath_out),
-                    row(before, breath_in),
-                    "{species:?} {up}"
-                );
+                assert_eq!(row(up, breath_out), row(before, breath_in), "{name} {up}");
             }
         }
     }
 
     #[test]
     fn a_waving_dragon_turns_its_face_and_its_snout_stays_pale() {
-        let art = art::of(Species::Dragon);
+        let art = art::of(Species::Dragon, ArtForm::Evolved);
         let [skin, belly, eyes] = b"GCK".map(|key| art.color(key, false));
         let row = art.body.iter().position(|row| row.contains("CKKC"));
         let up = (art.body.len() - 1 - row.unwrap()) as f32;
@@ -435,7 +566,7 @@ mod tests {
 
     #[test]
     fn the_dragon_shows_its_antlers_and_its_tail_awake_and_asleep() {
-        let art = art::of(Species::Dragon);
+        let art = art::of(Species::Dragon, ArtForm::Evolved);
         let [antlers, tail] = b"TD".map(|key| art.color(key, false));
         for mood in [Mood::Idle, Mood::Waiting, Mood::Napping] {
             for step in 0..200 {
@@ -462,7 +593,7 @@ mod tests {
     #[test]
     fn the_portrait_is_the_buddy_from_the_beach() {
         let (width, height) = PORTRAIT;
-        for &species in Species::value_variants() {
+        for (name, art) in art::tests::all() {
             let moods = [Mood::Idle, Mood::Waiting, Mood::Napping];
             for (step, mood) in (0..200).flat_map(|step| moods.map(|mood| (step, mood))) {
                 let t = step as f32 * 0.13;
@@ -470,23 +601,23 @@ mod tests {
                     mood,
                     ..Scene::default()
                 };
-                let beach = frame_with(species, 80, 24, t, &scene);
-                for (i, pixel) in portrait(t, art::of(species), mood).iter().enumerate() {
+                let beach = frame_in(art, 80, 24, t, &scene);
+                for (i, pixel) in portrait(t, art, mood).iter().enumerate() {
                     // At this size it stands 16 columns in, with its feet in pixel row 44.
                     let (x, y) = (16 + i % width, 44 + 1 - height + i / width);
                     let cell = &beach[(x as u16, y as u16 / 2)];
                     let drawn = if y % 2 == 0 { cell.fg } else { cell.bg };
                     if *pixel == Some(nap::NAP_COLOR) {
-                        assert_eq!(drawn, color(DARK), "{species:?} at {t}");
+                        assert_eq!(drawn, color(DARK), "{name} at {t}");
                     } else if let Some([r, g, b]) = *pixel {
-                        assert_eq!(drawn, Color::Rgb(r, g, b), "{species:?} at {t}");
+                        assert_eq!(drawn, Color::Rgb(r, g, b), "{name} at {t}");
                     }
                 }
                 // Nothing sticks out of the canvas.
                 for (px, up) in (-8..40).flat_map(|px| (0..40).map(move |up| (px, up))) {
                     let inside = (0..width as i32).contains(&px) && up < height as i32;
-                    let drawn = figure(px as f32, up as f32, t, art::of(species), mood);
-                    assert!(inside || drawn.is_none(), "{species:?} at {t}: {px} {up}");
+                    let drawn = figure(px as f32, up as f32, t, art, mood);
+                    assert!(inside || drawn.is_none(), "{name} at {t}: {px} {up}");
                 }
             }
         }
@@ -494,39 +625,50 @@ mod tests {
 
     #[test]
     fn at_rest_a_species_looks_as_it_does_in_a_calm_moment() {
-        for &species in Species::value_variants() {
-            let art = art::of(species);
+        for (name, art) in art::tests::all() {
             // One of the moments with hardly any wind, while it breathes in with open eyes.
-            assert_eq!(still(art), portrait(39.5, art, Mood::Idle), "{species:?}");
+            assert_eq!(still(art), portrait(39.5, art, Mood::Idle), "{name}");
         }
     }
 
     #[test]
     fn every_species_naps_lower_than_it_stands_and_with_closed_eyes() {
-        for &species in Species::value_variants() {
-            let art = art::of(species);
+        for (name, art) in art::tests::all() {
             let highest = |mood| {
                 let is_pet = |p: &Option<[u8; 3]>| p.is_some_and(|c| c != nap::NAP_COLOR);
                 portrait(0.0, art, mood).iter().position(is_pet).unwrap() / PORTRAIT.0
             };
-            assert!(highest(Mood::Napping) > highest(Mood::Idle), "{species:?}");
+            assert!(highest(Mood::Napping) > highest(Mood::Idle), "{name}");
             // Closed eyes are a line, open ones are two rows high.
             let eyes = art.nap.iter().filter(|row| row.contains("KK"));
             let lids = art.nap.iter().filter(|row| row.contains("KKK"));
-            assert_eq!((eyes.count(), lids.count()), (2, 1), "{species:?}");
+            assert_eq!((eyes.count(), lids.count()), (2, 1), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_breath_in_a_nap_lifts_the_chest_and_not_what_sits_on_the_head() {
+        for (name, art) in art::tests::all() {
+            let size = |t| filled(&portrait(t, art, Mood::Napping)).len();
+            let (low, high) = (
+                moments().map(size).min().unwrap(),
+                moments().map(size).max().unwrap(),
+            );
+            // One more row, which is wider than any tip.
+            assert!(high - low >= 6, "{name}: {low} {high}");
         }
     }
 
     #[test]
     fn a_nap_moves_on_the_full_beach_and_stands_still_in_a_quiet_pane() {
-        for &species in Species::value_variants() {
-            let nap = |w, h, t| frame_with(species, w, h, t, &napping_scene());
+        for (name, art) in art::tests::all() {
+            let nap = |w, h, t| frame_in(art, w, h, t, &napping_scene());
             for (w, h) in [(40, 8), (80, 8), (40, 10)] {
-                assert_ne!(nap(w, h, 0.0), frame_of(species, w, h, 0.0));
+                assert_ne!(nap(w, h, 0.0), frame_in(art, w, h, 0.0, &Scene::default()));
                 // The lone wave comes later.
                 for step in 1..34 {
                     let t = step as f32 / 2.0;
-                    assert_eq!(nap(w, h, 0.0), nap(w, h, t), "{species:?} {w}x{h} at {t}");
+                    assert_eq!(nap(w, h, 0.0), nap(w, h, t), "{name} {w}x{h} at {t}");
                 }
             }
             for (w, h) in [(80, 24), (100, 44)] {

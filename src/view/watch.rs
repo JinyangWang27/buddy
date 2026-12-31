@@ -91,6 +91,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             watch.moor(beach::boat_room(area));
             let (t, scene) = watch.picture(elapsed);
             let figure = watch.choice.drawn(&watch.session.facts);
+            let form = watch.session.drawn_form().art;
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
                 Some(gallery) => gallery.prepare(terminal.backend_mut(), area, is_new)?,
@@ -102,7 +103,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
                 let is_image = is_image && frame.area() == area;
                 let area = frame.area();
                 let (body, id) = match (figure, &mut watch.own) {
-                    (Drawn::Species(species), _) => (Body::Species(art::of(species)), 0),
+                    (Drawn::Species(species), _) => (Body::Species(art::of(species, form)), 0),
                     (Drawn::Own(_), Some(own)) => {
                         let room = beach::room(area);
                         let (id, picture) = own.picture(scene.mood, elapsed, room);

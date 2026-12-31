@@ -309,4 +309,6 @@ fn color([r, g, b]: Rgb) -> Color {
 }
 
 #[cfg(test)]
+mod contact_sheet;
+#[cfg(test)]
 mod tests;

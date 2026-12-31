@@ -2,7 +2,7 @@
 
 A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c, 7 and 8 are implemented, and no release has them yet:
+**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c, 5, 7 and 8 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
 
 | | Implemented | Planned |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ A Buddy can take seven forms, one after the other. Its [level](progression.md#le
 | At the level of a milestone | `buddy watch`, the desktop pet and the mod say what is ready and show [the mark](#how-a-user-learns-of-it) | — |
 | The moment of an evolution | `buddy watch`, the desktop pet and the mod name it, and the desktop pet plays the burst | [`Play again`](#play-it-again) |
 
-Also implemented are the names of the forms and milestones, [the effects](#the-effects) in `buddy watch` and on the desktop, and [`buddy look --form` and `--effects`](#choose-a-form) with the submenu `Form` and the check mark `Effects`, and [sheets for the forms](#a-sheet-for-a-form) of a pet of your own. All else is planned, and each part below says so. There is no new art for the species yet.
+Also implemented are the names of the forms and milestones, [the art of the species](#the-art-of-the-species) in every view, [the effects](#the-effects) in `buddy watch` and on the desktop, [`buddy look --form` and `--effects`](#choose-a-form) with the submenu `Form` and the check mark `Effects`, and [sheets for the forms](#a-sheet-for-a-form) of a pet of your own. All else is planned, and each part below says so.
 
 [Decision 035](decisions/035-forms-by-level.md) has the reasons for the forms, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) those for evolving by hand, with who decided what. This page describes behavior and contracts and names no part of the code.
 
@@ -51,7 +51,7 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 | 75 | Third Ascension | `ascended-3` | Ascended III | ascended |
 | 100 | Legendary Ascension | `legendary` | Legendary | ascended |
 
-**The names, the keys and the levels are implemented.** The last column [is planned](#the-art-of-the-species).
+**All of it is implemented.** [The art of the species](#the-art-of-the-species) says more of the last column.
 
 - **The title names the form,** in `buddy level` and in the stream. The milestone is what [the moment of the level](#when-the-level-crosses-a-milestone) names.
 - **A key never changes,** because other programs read it.
@@ -130,7 +130,7 @@ An evolution is one event of the kind [`evolved`](domain-model.md#the-event-of-a
 **A Buddy from before this** has no such event. So it starts as a hatchling, with every evolution up to its level ready, and its user plays them one by one. Right after the update, that user sees this:
 
 - **The effects are gone** from `buddy watch` and the desktop pet until the first evolution. No release had them, so only those who built Buddy themselves lose any.
-- **Once there is [new art](#the-art-of-the-species),** a species is an infant until its first evolution. That is a change for everybody with a species, whatever the level.
+- **A species is [an infant](#the-art-of-the-species) until its first evolution,** also at level 60. That is a change for everybody with a species, whatever the level. The look of version 0.6.0 is the evolved one, so the first evolution brings it back.
 - **[The mark](#how-a-user-learns-of-it) and `buddy level` say what to do.** The level, the XP, the name, the species and the sizes stay.
 
 **An older version skips the event.** One from before the forms shows no form, as ever. One with slices 1 to 3 only, which no release is, goes on showing the form of the level.
@@ -151,16 +151,32 @@ The mark is there with the effects off too, in a nap and while a session waits, 
 
 **Implemented.**
 
-- **The star** stands at the top left corner of the picture of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. It has four points and is about 13 points wide beside a small pet and about 26 beside one of medium size or larger, by whole pixels at every scale of the display. It is in the main color of the form with an edge in its pale tint, and around that a line in a dark shade of the main color. The tint shows on a dark background and the shade on a light one, also for `glint`, whose main color is nearly white. It does not move or blink, also while the pet jumps, and clicks go through it. It covers neither the number nor a text. While the pet is gray, the star is too.
+- **The star** stands at the top left of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. [Where both stand exactly](#where-the-star-and-the-number-stand) follows from the look. It has four points and is about 13 points wide beside a small pet and about 26 beside one of medium size or larger, by whole pixels at every scale of the display. It is in the main color of the form with an edge in its pale tint, and around that a line in a dark shade of the main color. The tint shows on a dark background and the shade on a light one, also for `glint`, whose main color is nearly white. It does not move or blink, also while the pet jumps, and clicks go through it. It covers neither the number nor a text. While the pet is gray, the star is too.
 - **`Begin <milestone>`** is the first item of the menu, such as `Begin Evolution` or `Begin First Ascension`, and is there only while an evolution is ready. It names the next one, by the `milestone` in [`ready`](#in-the-stream), so the app needs no list of names, and passes the `key` from there to `buddy evolve`. While the menu is open at the pointer, the item keeps its name and its key, and does not go. If the command fails, the pet says why, as in `buddy evolve did not work: Evolution is not the next evolution: Levey is now Evolved`.
 - **A click while a burst still plays** does the next step. The new burst takes the place of the old one.
 - **While the pet is hidden, the item is gray,** because nobody would see the moment. That holds for `Hide` and for `buddy desktop off`. It is also gray while the pet is, because no stream would tell of the evolution then. `buddy evolve` works all the same.
 - **A click on the pet stays what it is.** It opens the most urgent bottle.
 - **With an older `buddy`,** there is no star and no item.
 
+#### Where the star and the number stand
+
+Beside a usual evolved look, which fills the first 16 of the 20 columns of its picture from the top row on, they stand at the upper corners of the picture. **Beside a smaller species, they move in** by as much as it is smaller at rest: the star down and to the right, the number down and to the left. So they are as close to an infant as to any other look.
+
+| Look | How far they move in, in pixels of the species |
+| --- | --- |
+| Infants | 3 to 8 down. The star 2 or 3 to the right, and beside `dragon`, whose tail is there, not at all. The number 2 or 3 to the left. |
+| Evolved | At most 1: beside `ember` each to its side, and beside `glint` and `pebble` down |
+| Ascended | 0 |
+
+- **They never move out,** so the window stays as large as it was, and they are clear of the texts above and below the pet.
+- **They follow the look at rest,** and not what the pet does. A wave, a nap or a jump does not move them.
+- **They move once for a new look,** as soon as the stream has said how it looks at rest. That is right after its first picture and its `form`, in the same moment. Until then, they stay where they were. They also stay while the stream starts anew.
+- **Beside a pet of your own, they stay at the corners of its picture,** also if it has [a sheet for its form](#a-sheet-for-a-form). It can have any shape, and other poses may fill what is empty at rest, so there is no usual look to measure it by.
+- **With an older `buddy`** that does not say how the pet looks at rest, they stay there too.
+
 ### Play it again
 
-**Planned for after the new art.** `Play again` in the menu of the desktop pet is a submenu with the evolutions up to the form that the Buddy has, by their milestones and the highest first. It is a list and not one item for the last one, because somebody who played several in a row may want to see any of them.
+**Planned.** `Play again` in the menu of the desktop pet is a submenu with the evolutions up to the form that the Buddy has, by their milestones and the highest first. It is a list and not one item for the last one, because somebody who played several in a row may want to see any of them.
 
 It shows the look before, then [the burst](#the-effects), then the look after, and the name for ten seconds. Then the pet looks as it did. It writes nothing and changes nothing, on this device or another. The rules of [the moment](#the-breakthrough) hold: it plays also while a session waits, without the burst if the effects are off, and with a still flash with reduced motion. While the pet is hidden, the submenu is gray.
 
@@ -168,7 +184,7 @@ The looks and colors of the earlier forms come from `buddy`, and the app keeps n
 
 ## Choose a form
 
-**Implemented.** What is drawn of a form is its effects, its title and [the sheet](#a-sheet-for-a-form) that a pet of your own has for it, and also [the art](#the-art-of-the-species) of a species once that is there.
+**Implemented.** What is drawn of a form is its effects, its title and, for a species, [its look](#the-art-of-the-species), or for a pet of your own [the sheet](#a-sheet-for-a-form) that it has for the form.
 
 | Command | Effect |
 | --- | --- |
@@ -186,9 +202,9 @@ buddy look: Ascended II needs level 50. The form on this device stays as it was
 - **Without a Buddy,** only `hatchling` can be chosen.
 - **If part of the logs cannot be read,** what is known decides. A refusal then names what is missing.
 - **A chosen form stays if the level falls later.** It is also shown if the Buddy has not evolved to it, for example because a log is gone or somebody wrote the file by hand. `buddy level` goes on naming the form that the Buddy has.
-- **A chosen form stays when the Buddy evolves,** also if it was the newest one until then. The moment plays around the chosen form, also around `hatchling`, which has no effects of its own. `buddy evolve` [adds](#evolve) that this device shows another form.
+- **A chosen form stays when the Buddy evolves,** also if it was the newest one until then. A species keeps the look of the chosen form, and the moment plays around it, also around `hatchling`, which has no effects of its own. `buddy evolve` [adds](#evolve) that this device shows another form.
 - **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. It is one JSON object, such as `{"form":"evolved","effects":false}`. A field that is missing means no choice, so `--effects on` takes `effects` out and `--form latest` takes `form` out. A field that Buddy does not know, for example from a later version, stays in its place with its value as it is written. If the file would get longer than 1024 bytes, the command fails and changes nothing. The file is removed once no field is left.
-- **They hold for whatever is drawn.** The [look](agent-integration.md#one-look-for-every-view) has its own file, `look.json`. So a new look and `buddy look --reset` change neither the form nor the effects, and the form and the effects never change the look.
+- **They hold for whatever is drawn.** The [look](agent-integration.md#one-look-for-every-view) has its own file, `look.json`. So a new look and `buddy look --reset` change neither the form nor the effects, and the form and the effects never change which pet is drawn.
 - **Each is a command of its own.** `--form` and `--effects` go with no other option of `buddy look`, and not with each other. Without an option, `buddy look` also says which form was chosen, if one was, and that the effects are off, if they are.
 - **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. The same goes for a `form` that is no text, for a link, for anything else that is no file, and for one of more than 1024 bytes. Then no form is chosen, and the effects are on, also in an open view. Either command makes it count again, unless it is a folder: a field that makes no sense goes, and the others stay. If the system cannot read the file, or the data directory is away, both commands fail and change nothing, and an open view keeps what it has.
 - **A `form` that this version does not know,** for example from a later one, counts as no choice of a form. The effects keep their value, and `buddy status` says that the chosen form is not known to this version. `--effects` leaves the field as it is, and `--form` replaces it or takes it out.
@@ -218,22 +234,24 @@ The menu of the desktop pet runs `buddy look` too, so every view on the device c
 
 ## The art of the species
 
-**Planned.** The looks are drawn, and are not in Buddy yet. Today, a species has the look of version 0.6.0 in every form.
+**Implemented.** Each species has a look for each of the three art forms, awake, waving and napping, in `buddy watch`, inside Claude Code and on the desktop. They come with Buddy, are its own designs, and hold nothing with a licence of its own.
 
-Each species will have a look for each of the three art forms, awake, waving and napping. They come with Buddy, are its own designs, and hold nothing with a licence of its own.
+**The look follows the form that is drawn:** [the chosen one](#choose-a-form) on this device, else [the one that the Buddy has](#ready-and-evolved). The level alone changes no look. Without a choice, a Buddy of level 30 that has never evolved is an infant. After its first evolution and after its second it has the evolved look, and after its third the ascended one. If the level falls, the look falls with the form, and it comes back with the level.
 
-**The six looks of version 0.6.0 become the evolved form, unchanged to the pixel.** An infant and an ascended look are new for each, 12 in all.
+After `buddy look --form hatchling`, a Buddy that has ascended is drawn as an infant on this device, and `--form latest` brings its ascended look back.
+
+**The six looks of version 0.6.0 are the evolved form, unchanged to the pixel.** An infant and an ascended look are new for each, 12 in all.
 
 | Species | Infant | Evolved, as in 0.6.0 | Ascended |
 | --- | --- | --- | --- |
-| `sprout` | A seed with one curled leaf | A seedling with a leaf | A sapling spirit in blossom |
-| `ripple` | A dewdrop | A droplet with a curl | The crest of a wave |
-| `ember` | A spark | A warm coal with a flame | A flame with wings of fire |
-| `glint` | A tiny bell | A bell with a golden ring | A chime with a halo ring |
-| `pebble` | One pebble | A stone balancing smaller stones | A small mountain of stones with moss |
-| `dragon` | A hatchling with buds of antlers and a stub of a tail | A little dragon | A long dragon with full antlers, whiskers and a pearl |
+| `sprout` | A seed that still sits in its husk, with one curled leaf | A seedling with a leaf | A crown of five leaves around a pink blossom, and small leaves at the feet |
+| `ripple` | A dewdrop with a bent tip | A droplet with a curl | A wave whose crest breaks over its head, with light foam |
+| `ember` | A spark with a small flame | A warm coal with a flame | A taller fire with two raised wings of fire and a glowing belly |
+| `glint` | A tiny bell with a golden knob | A bell with a golden ring | A chime with a blue gem, small rods below it, and a golden halo ring around all of it |
+| `pebble` | One pebble with a chip of stone on it | A stone balancing smaller stones | A small mountain: a peak and boulders around the face, with moss |
+| `dragon` | A hatchling with buds of antlers and a stub of a tail | A little dragon | A long dragon with full antlers and whiskers that lies around a pearl |
 
-These are directions, to be refined when they are drawn.
+The pet of `awakened` has the evolved look, and those of all forms after `ascended` the ascended one. What sets these forms apart is their effects.
 
 **After the update, a species is drawn as an infant until its first [evolution](#ready-and-evolved),** at any level, where it had the evolved look before. Nothing else about that Buddy changes.
 
@@ -242,13 +260,15 @@ These are directions, to be refined when they are drawn.
 All forms of a species have pictures of the same size as in version 0.6.0, 20 by 16 pixels. So the beach, the band of the mod and the sizes on the desktop stay as they are, and a Buddy grows inside its picture. These hold for every look:
 
 - **An infant is clearly smaller** than the evolved look, with a big head and only a bud on it. What sits on its head rests on it, its raised arm is attached to it, and the "z"s of its nap rise from it.
+- **An infant is still large enough to be seen.** Of the 320 pixels, it fills at least 55 while it is awake and at least 40 in a nap, and at most seven tenths of what the evolved look does. In an icon of 32 by 32 pixels, it covers more than a quarter.
+- **The raised arm of an infant stands out.** It reaches the 15th column or farther, in the seventh row or below. Nothing else of the infant is drawn there while it is awake.
 - **An ascended look fills the picture.** While it waves, its hand can be seen.
 - **The three can be told apart at a glance,** and still be recognized as one species.
 - **Each moves as a species does in version 0.6.0.** It breathes without losing a part of its face, turns its face toward the raised hand when it waves, and naps with closed eyes, lower than it stands. Nothing sticks out of the picture in any pose.
 
 ### How they are checked
 
-A person looks at a contact sheet before the looks are released. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged.
+A person looks at a contact sheet before the looks are released. The owner did on 2026-12-31, and found them fine. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged. [One command](../CONTRIBUTING.md#the-contact-sheet) makes it.
 
 ### Sheets of higher resolution
 
@@ -369,7 +389,7 @@ Both views that draw them are implemented.
 | --- | --- |
 | `buddy watch` | The glow, the aura and the particles, and no burst. In the half blocks of the beach, behind the pet, and in front of the boats and the scenery. Bottles and all that is written stay in front. If the pet is [an image](decisions/030-images-in-the-live-view.md#how-it-is-drawn), they show through its transparent parts, because the cells below do. |
 | The pet on the desktop | Behind the pet, in the room around it in which it also jumps and leans. The window has the same size as without effects. What reaches beyond it is left out, also while the pet jumps, and fades just before. Beside a species, its wisps and motes are whole pixels of it, and beside a pet of your own they are smooth. |
-| Inside Claude Code | None. The pane has the title of the form that is drawn in text, so of the chosen one if there is a choice. The mod will also show the art of the form. |
+| Inside Claude Code | None. The pane has the title of the form that is drawn in text, so of the chosen one if there is a choice. The mod also shows [the look](#the-art-of-the-species) of that form. |
 
 - **Nothing is drawn below the feet.**
 - **The "z"s of a nap have no rim in `buddy watch`,** and stay in front of the effects.
@@ -397,7 +417,7 @@ A setting for less motion is not known to a terminal, so only the desktop follow
 
 ### In the stream
 
-The [stream](integration-reference.md#the-stream) stays at version 1. All of it is implemented but for what follows the new art. **The type `form`** describes what is drawn:
+The [stream](integration-reference.md#the-stream) stays at version 1. All of it is implemented. **The type `form`** describes what is drawn:
 
 ```json
 {"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"rim":"#daf0e7","halo":"#daf0e7","colors":["#46b084","#a2d7c1"]}
@@ -440,8 +460,9 @@ The [stream](integration-reference.md#the-stream) stays at version 1. All of it 
 - **After the start, a `state` comes before the `level` of the same moment.** A `form` comes before both. So with an evolution and a new level between two looks at the logs, the level is the newer text.
 - **`buddy` decides whether the burst plays.** A reader plays it when it is told to, and needs no rule of its own for when. How it looks with reduced motion is [up to the reader](#when-they-are-quiet).
 - **Older readers skip the types and fields that they do not know,** and show no effects, or no mark. A newer reader with an older `buddy` names no milestone and draws neither. With a build of slices 1 to 3, it plays no burst.
-
-**When the form changes the sheet of a pet of your own,** its new pictures come before the `form` of the same moment, and a `still` after it, so that the icon of the menu follows. **Planned, with the new art:** the same `still` for a species. An older desktop pet or mod shows that art too, because frames are only pixels.
+- **A new look of a species comes right before its `form`,** as an ordinary frame. So a `burst` plays around the new look, and never around the old one. `still` follows it, and only if the form changes the pet at rest, so that the icon of the menu follows. `awakened` looks like `evolved`, so its evolution brings neither. The same goes for a form that is [chosen](#choose-a-form). While another form is chosen, an evolution brings neither, and its `burst` plays around the look of the chosen form.
+- **When the form changes the sheet of a pet of your own,** its new pictures come before the `form` of the same moment too, and a `still` after it.
+- **An older desktop pet or mod shows the new looks too,** because frames are only pixels, and their size stays.
 
 ### What they cost
 
@@ -471,7 +492,7 @@ Measured on 2026-12-31 on macOS, with 80 columns and 24 rows at noon, over 22 se
 | An aura or particles, beside a species | 4 |
 | The same beside a pet of your own | 10 |
 | A burst, while it plays | 30 |
-| [The star](#on-the-desktop) | None. It is drawn once for its colors. |
+| [The star](#on-the-desktop) | None. It is drawn once for its colors, and only moved for another look. |
 | Any, while the system says that nobody sees the window | None |
 
 Working out the strongest effects took 0.04 ms for a picture beside a species and 0.6 ms beside a pet of your own, and 1 ms with a burst. That was measured on 2026-12-31 in Node.js on a Mac mini with Apple M6, with an ellipse in place of the pet, as the average of 500 pictures. It leaves out reading the pet from its canvas and drawing the result, so **what the app takes of the processor is [not measured](#to-be-tried).**
@@ -493,14 +514,14 @@ When that happens while a view is open, the [moment of the level](progression.md
 
 ### When the user evolves the Buddy
 
-**Implemented,** but for the new look, which comes with [the new art](#the-art-of-the-species).
+**Implemented.**
 
 | View | What it shows |
 | --- | --- |
 | The pet on the desktop | The new form, at once, with the burst around it, and the name for ten seconds: `First Ascension` |
 | `buddy watch` | The new form, at once, and the name for ten seconds in the place of the level. No animation, because [effects go to the desktop](decisions/035-forms-by-level.md#who-decided). In a pane without room for the name, only the form changes, and the level stays where it was. At 40 columns, `Evolution` and `Awakening` fit. |
 | `buddy evolve` | [Its lines](#evolve) |
-| Inside Claude Code | The name for ten seconds in the place of the level, and the title of the new form in the pane, below the level and the XP. Nothing moves for it. Without room for the name, the level stays. Once there is [new art](#the-art-of-the-species), also the new look. `/pet-evolve` answers with the lines of `buddy evolve`. |
+| Inside Claude Code | The name for ten seconds in the place of the level, and the title of the new form in the pane, below the level and the XP. A species has its [new look](#the-art-of-the-species) at once. Nothing moves for it. Without room for the name, the level stays. `/pet-evolve` answers with the lines of `buddy evolve`. |
 
 - **It plays also while a session waits or the pet naps,** because the user asked for it. The bottles, the number and the wave stay as they are.
 - **With the effects off,** the form changes and the name shows, without the burst. With reduced motion, there is [the still flash](#when-they-are-quiet).
@@ -551,4 +572,4 @@ If a form was chosen for this device, `buddy status` names it: ``Drawn in the fo
 - Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest
 - Whether the star on the desktop is noticed, and can be told from a light and a dark desktop at the small size. So far, only pictures that a script drew on white and dark gray were looked at.
-- The item and the submenu `Form` in the menu of the desktop pet, and the burst in the running app
+- The item, the submenu `Form` and the burst of the desktop pet on Windows and Linux. On macOS, [they were seen](tried-live.md#the-pet-on-the-desktop).
