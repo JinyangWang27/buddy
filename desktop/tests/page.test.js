@@ -477,6 +477,9 @@ test("another look moves the marks once and draws nothing anew", async (t) => {
   page.send({ form: STILL, ready: true, inset, dragging: true });
   assert.equal(page.star.style.translate, place);
   assert.equal(page.badge.style.translate, "-18px 36px");
+  // Without a picture, there is nothing to stand beside.
+  page.send({ form: STILL, ready: true, inset, image: null });
+  assert.deepEqual([page.star.style.translate, page.badge.style.translate], ["", ""]);
 });
 
 test("a click on the pet opens a bottle, also while an evolution is ready", async (t) => {

@@ -257,6 +257,7 @@ document.addEventListener("visibilitychange", () => {
  * whole physical ones. They only move in, so the window needs no more room for them. */
 function moveMarks() {
   if (!view || !source) {
+    mark.style.translate = badge.style.translate = "";
     return;
   }
   const { left, top, right } = view.inset;
