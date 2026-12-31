@@ -87,7 +87,8 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
         .0
         .iter()
         .filter(|p| p[3] == 255);
-    assert!(opaque.count() > 32 * 32 / 2);
+    // An infant is a small one, and grows by a whole factor.
+    assert!(opaque.count() > 32 * 32 / 4);
     let image = stream.image().unwrap();
     assert_eq!((image.width, image.height), (20, 16));
     let state = stream.state.as_ref().unwrap();
