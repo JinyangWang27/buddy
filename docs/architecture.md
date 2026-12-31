@@ -258,7 +258,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `device-name` | The name set with `buddy device-name`. If it is missing or invalid, the name is `device-` and the first four characters of the device ID. | Only the name, as the [label](sync.md#labels) of events |
 | `desktop-off` | Empty, there while the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) is off | Never |
 | `events/<device-id>.jsonl` | One [event](domain-model.md#events) per line. This device appends only to its own. The others are [copies that arrived](sync.md#the-contract-of-a-transport), replaced as a whole. | A copy of its own, if sync is set up |
-| `form.json` | That [`buddy look --effects off`](evolution.md#choose-a-form) turned the effects off. Missing while they are on. | Never |
+| `form.json` | That [`buddy look --effects off`](evolution.md#choose-a-form) turned the effects off. While they are on, it is there only if it holds another field, such as one from a later version. | Never |
 | `hatch.lock` | Empty, held while a Buddy hatches, is renamed or changes its species | Never |
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |

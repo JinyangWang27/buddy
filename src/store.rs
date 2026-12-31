@@ -506,7 +506,12 @@ impl Store {
     }
 
     /// Remembers what this device draws of the form of a Buddy. It stays outside `events/`, and apart from the look.
+    /// Fails if `form` could not be read again.
     pub fn set_form(&self, form: &[u8]) -> io::Result<()> {
+        if form.len() as u64 > LONGEST_LOOK {
+            let why = format!("it would be longer than {LONGEST_LOOK} bytes");
+            return Err(io::Error::other(why));
+        }
         self.replace_unlocked(&self.form_file(), form)
     }
 

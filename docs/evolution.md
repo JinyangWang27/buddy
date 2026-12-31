@@ -3,7 +3,7 @@
 **The names and the effects in `buddy watch` are implemented, and no release has them yet.** They are the first two of the [slices](roadmap.md#the-slices-of-forms) of this stage:
 
 - [`buddy level`](#where-forms-show-in-commands) names the form of the level and the next milestone.
-- `buddy status --json` has [`forms`](#choose-a-form) with `all`, `drawn` and `effects`, and with `why_not` if `form.json` is damaged.
+- `buddy status --json` has [`forms`](#choose-a-form) with `all`, `drawn`, `effects` and `why_not`.
 - [The moment of the level](#the-breakthrough) names the milestone, and so does the field [`milestone`](#in-the-stream) in the stream.
 
 - [The effects](#the-effects) are drawn around the Buddy in `buddy watch`, and [`buddy look --effects`](#choose-a-form) turns them off and on.
@@ -68,10 +68,10 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 
 - **The level is checked when you choose,** and not when the form is shown, as for [another species](domain-model.md#another-species). A form above the level is refused with the level that it needs, and nothing changes. A chosen form stays if the level falls later.
 - **A chosen form stays when the level rises.** The moment tells of the milestone, and `buddy look --form level` shows it.
-- **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. It is one JSON object, such as `{"effects":false}`. A field that is missing means no choice, so `--effects on` takes `effects` out. A field that Buddy does not know, for example from a later version, stays as it is. The file is removed once no field is left. A chosen form will be the field `form` beside it, with the key.
+- **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. It is one JSON object, such as `{"effects":false}`. A field that is missing means no choice, so `--effects on` takes `effects` out. A field that Buddy does not know, for example from a later version, stays in its place with its value as it is written. If the file would get longer than 1024 bytes with `effects`, the command fails and changes nothing. The file is removed once no field is left. A chosen form will be the field `form` beside it, with the key.
 - **They hold for whatever is drawn.** The [look](agent-integration.md#one-look-for-every-view) has its own file, `look.json`. So a new look and `buddy look --reset` change neither the form nor the effects, and the form and the effects never change the look.
 - **Each is a command of its own.** `--effects` goes with no other option of `buddy look`. Without an option, `buddy look` also says that the effects are off, if they are.
-- **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. The same goes for a link, for anything else that is no file, and for one of more than 1024 bytes. Then the form follows the level, and the effects are on, also in an open view. Either command replaces it, unless it is a folder. If the system only cannot read the file for a while, or the data directory is away, an open view keeps what it has.
+- **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. The same goes for a link, for anything else that is no file, and for one of more than 1024 bytes. Then the form follows the level, and the effects are on, also in an open view. Either command replaces it, unless it is a folder. If the system cannot read the file, or the data directory is away, both commands fail and change nothing, and an open view keeps what it has.
 - **Every open view follows.** It does so within about half a second, also if it was asked for a pet or a species of its own.
 - **A Buddy from before this feature** ignores the file, and shows what it always did.
 - **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level.
@@ -84,7 +84,7 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 | `chosen` | Planned. The key of the chosen form, or `null` if it follows the level |
 | `drawn` | The key of the form that views draw |
 | `effects` | `false` after `buddy look --effects off`, else `true` |
-| `why_not` | One line that says why `form.json` does not count. Left out if it does or is not there. |
+| `why_not` | One line that says why `form.json` does not count, or `null` if it does or is not there |
 
 **Planned:** the menu of the desktop pet has a submenu `Form` with `Follow the level` and all forms, those that were not reached in gray and with their level, like the [sizes](../desktop/README.md#the-size). A check mark `Effects` turns them off and on. Both run `buddy look`, so every view on the device changes with them.
 

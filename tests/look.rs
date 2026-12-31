@@ -352,7 +352,7 @@ fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
         ok(home, &["look", "--effects", again]);
         assert_eq!(form.exists(), again == "off");
         assert!(!ok(home, &["status"]).contains("form.json"));
-        assert_eq!(status(home)["forms"].get("why_not"), None);
+        assert_eq!(status(home)["forms"]["why_not"], json!(null));
     }
     // What a later version adds stays.
     fs::write(&form, r#"{"form":"evolved","effects":false}"#).unwrap();
@@ -363,6 +363,16 @@ fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
         fs::read_to_string(&form).unwrap(),
         r#"{"form":"evolved","effects":false}"#
     );
+
+    // Nothing is written that could not be read again.
+    let long = format!(r#"{{"later":"{}"}}"#, "x".repeat(1012));
+    fs::write(&form, &long).unwrap();
+    let (_, text) = fails(home, &["look", "--effects=off"]);
+    assert_eq!(
+        text,
+        "buddy look: cannot replace form.json: it would be longer than 1024 bytes\n"
+    );
+    assert_eq!(fs::read_to_string(&form).unwrap(), long);
 
     fs::remove_file(&form).unwrap();
     fs::create_dir(&form).unwrap();

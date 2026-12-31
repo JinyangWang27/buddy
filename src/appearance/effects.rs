@@ -1,9 +1,11 @@
 //! Whether this device draws effects around the pet. How strong they are and in which colors follows from the form, see
 //! `companion::form`.
 
-use std::io;
+use std::{fmt, io};
 
-use serde_json::{Map, Value};
+use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
+use serde::ser::{Serialize, Serializer};
+use serde_json::value::{RawValue, to_raw_value};
 
 use crate::store::Store;
 
@@ -39,11 +41,61 @@ impl Refused {
     }
 }
 
-/// Every field of the file, also those that this version does not know. There are none without a file.
-fn fields(store: &Store) -> Result<Map<String, Value>, Refused> {
+/// Every field of the file in its order, also those that this version does not know, each with its value as it is
+/// written there. A name that is there twice has the last value.
+#[derive(Default)]
+struct Fields(Vec<(String, Box<RawValue>)>);
+
+impl Fields {
+    fn get(&self, name: &str) -> Option<&RawValue> {
+        let field = self.0.iter().find(|(known, _)| known == name);
+        field.map(|(_, value)| &**value)
+    }
+
+    /// In its place, or at the end if it is new.
+    fn set(&mut self, name: String, value: Box<RawValue>) {
+        match self.0.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, old)) => *old = value,
+            None => self.0.push((name, value)),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Fields {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Object;
+
+        impl<'de> Visitor<'de> for Object {
+            type Value = Fields;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("an object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Fields, A::Error> {
+                let mut fields = Fields::default();
+                while let Some((name, value)) = entries.next_entry()? {
+                    fields.set(name, value);
+                }
+                Ok(fields)
+            }
+        }
+
+        from.deserialize_map(Object)
+    }
+}
+
+impl Serialize for Fields {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_map(self.0.iter().map(|(name, value)| (name, value)))
+    }
+}
+
+/// There are none without a file.
+fn fields(store: &Store) -> Result<Fields, Refused> {
     match store.form() {
         Ok(Some(text)) => serde_json::from_slice(&text).map_err(|_| Refused::damaged()),
-        Ok(None) => Ok(Map::new()),
+        Ok(None) => Ok(Fields::default()),
         Err(e) => Err(Refused {
             // Something that is no file, or too long, is not the system's error.
             is_passing: e.raw_os_error().is_some() || store.is_away(),
@@ -65,25 +117,26 @@ impl Switch {
     /// A field that is not there is one without a choice.
     fn read(store: &Store) -> Result<Self, Refused> {
         let is_on = match fields(store)?.get(EFFECTS) {
-            Some(value) => value.as_bool().ok_or_else(Refused::damaged)?,
+            Some(value) => serde_json::from_str(value.get()).map_err(|_| Refused::damaged())?,
             None => true,
         };
         Ok(Self { is_on })
     }
 
     /// Keeps it, and every other field as it is. Without any field left, there is no file.
+    /// Fails and leaves the file alone if it would get too long to be read.
     pub(super) fn keep(self, store: &Store) -> io::Result<()> {
         let mut fields = match fields(store) {
             Ok(fields) => fields,
             // What it says could get lost.
             Err(refused) if refused.is_passing => return Err(io::Error::other(refused.why)),
-            Err(_) => Map::new(),
+            Err(_) => Fields::default(),
         };
         match self.is_on {
-            true => fields.remove(EFFECTS),
-            false => fields.insert(EFFECTS.into(), false.into()),
-        };
-        match fields.is_empty() {
+            true => fields.0.retain(|(name, _)| name != EFFECTS),
+            false => fields.set(EFFECTS.into(), to_raw_value(&false)?),
+        }
+        match fields.0.is_empty() {
             true => store.forget_form(),
             false => store.set_form(&serde_json::to_vec(&fields)?),
         }
@@ -230,5 +283,40 @@ mod tests {
         store.set_form(b"[1]").unwrap();
         OFF.keep(&store).unwrap();
         assert_eq!(says().unwrap(), r#"{"effects":false}"#);
+    }
+
+    #[test]
+    fn the_order_and_the_values_of_the_other_fields_stay() {
+        let dir = tempdir().unwrap();
+        let store = Store::at(dir.path().join("home"));
+        let says = || String::from_utf8(store.form().unwrap().unwrap()).unwrap();
+        let others = r#""b":123456789012345678901234567890,"a":1.50,"c":1e999,"d":{"z": [1E2], "a":"\u0041"}"#;
+        store
+            .set_form(format!(r#"{{"effects":false,{others}}}"#).as_bytes())
+            .unwrap();
+        Switch::default().keep(&store).unwrap();
+        assert_eq!(says(), format!("{{{others}}}"));
+        OFF.keep(&store).unwrap();
+        assert_eq!(says(), format!(r#"{{{others},"effects":false}}"#));
+    }
+
+    #[test]
+    fn a_file_that_would_get_too_long_to_be_read_is_not_written() {
+        let dir = tempdir().unwrap();
+        let store = Store::at(dir.path().join("home"));
+        let of_length = |length: usize| format!(r#"{{"later":"{}"}}"#, "x".repeat(length - 12));
+        let longer = r#","effects":false"#.len();
+        for (length, fits) in [(1024 - longer, true), (1025 - longer, false), (1024, false)] {
+            let before = of_length(length);
+            assert_eq!(before.len(), length);
+            store.set_form(before.as_bytes()).unwrap();
+            for _ in 0..2 {
+                assert_eq!(OFF.keep(&store).is_ok(), fits, "{length}");
+                assert_eq!(Switch::of(&store), Ok(Switch { is_on: !fits }));
+            }
+            if !fits {
+                assert_eq!(store.form().unwrap().unwrap(), before.as_bytes());
+            }
+        }
     }
 }
