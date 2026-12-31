@@ -28,9 +28,11 @@ flowchart LR
     Hatch[buddy hatch] -->|hatched| Own
     Rename[buddy rename] -->|renamed| Own
     Species[buddy species] -->|transformed| Own
+    Evolve[buddy evolve] -->|evolved| Own
     Hatch -.->|starts| Sync
     Rename -.->|starts| Sync
     Species -.->|starts| Sync
+    Evolve -.->|starts| Sync
     Panes --> Open
     Open -->|opened| Own
     Open -->|focus| Terminal
@@ -124,8 +126,9 @@ Nothing here reads a file or draws.
 
 | Module | Layer | What it does |
 | --- | --- | --- |
-| `companion` | domain | Lists its parts, which are all public. Its own code is the type `Facts`, what the logs say about the Buddy that matters for its look: its species and its level. |
+| `companion` | domain | Lists its parts, which are all public. Its own code is the type `Facts`, what the logs say about the Buddy that matters for its look: its species, and its level with the forms it has evolved to. |
 | `companion::form` | domain | The [forms and the milestones](evolution.md#the-forms), with their names and levels: which form a level has, which milestone comes next, and which was crossed. Also [how strong the effects of each form are, and in which colors](evolution.md#the-effects). |
+| `companion::evolution` | domain | [Which form a Buddy has](evolution.md#ready-and-evolved), from its level and its events, and which evolutions are ready. The one place with this rule. Also tells a running view when the user evolved the Buddy on this device. |
 | `companion::progression` | domain | Count what earns [XP](progression.md) in the logs and what does not, turn it into a level, and tell a running view when that rose and which milestone it crossed. Every number of the rule set is here. |
 | `companion::journal` | domain | Count the finished turns of today and of the seven days before, and turn them into a [castle and shells](domain-model.md#the-journal). Where a day starts comes from outside. |
 | `companion::identity` | domain | Find the [Buddy](decisions/011-identity-from-the-event-logs.md) in the logs, and check every value of a hatch. The name of a Buddy that was given none is here. |
@@ -216,7 +219,7 @@ Only `main` uses this group. `watch` and `frames` run until they are left. They 
 | `view::desktop` | application | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view), and in one of its own whether there are effects. In the last it starts a sync if one is due, looks at the logs, and folds them again if they changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
 | `view::watch` | presentation | Terminal loop, keys and the plain text fallback. Its part `guard` restores the terminal when the loop cannot, `gallery` shows the pet as an image, and `places` keeps bottles and boats where they are. |
-| `view::frames` | presentation | The pet and the state as a stream for the mod and the desktop pet. Clock and process end stay here. Its part `message` holds the form of each message, and `figure` what moves and what the reader has of it. It sends the form with its effects, and says when a milestone has a burst. |
+| `view::frames` | presentation | The pet and the state as a stream for the mod and the desktop pet. Clock and process end stay here. Its part `message` holds the form of each message, and `figure` what moves and what the reader has of it. It sends the form with its effects and what is ready, and says when an evolution has a burst. |
 | `view::beach` | presentation | Draw the scene. Rendering is a pure function of area, time, art or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, art and pose. Each thing on the beach is a part of `view::beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy`, `effects` and `writing`. `effects` knows only a silhouette, the time, and the numbers and colors of the form. |
 | `view::daylight` | presentation | The colors of the beach, the sun and the moon for a [time of day](#time-of-day). |
 | `view::images` | presentation | [Images over a view](decisions/030-images-in-the-live-view.md): ask whether the terminal can show them, tell its answer from keys, send each picture once and place it. It returns what to write. |
@@ -229,7 +232,7 @@ They may use every group.
 | Module | Layer | What it does |
 | --- | --- | --- |
 | `main` | presentation | Parse commands with clap. |
-| `hatch` | application | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. |
+| `hatch` | application | The commands `buddy hatch`, `buddy rename` and `buddy species`. What can change about a hatched Buddy implements the trait `Change`. Its part `evolve` is the command `buddy evolve`. |
 | `status` | application | The command `buddy status`, as text or as [one JSON object](domain-model.md#the-buddy). It takes from `hatch` what both say about a Buddy. |
 | `level` | application | The command `buddy level`, as text or as one JSON object. |
 
@@ -260,7 +263,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `desktop-off` | Empty, there while the [desktop pet](integration-reference.md#the-switch-of-the-desktop-pet) is off | Never |
 | `events/<device-id>.jsonl` | One [event](domain-model.md#events) per line. This device appends only to its own. The others are [copies that arrived](sync.md#the-contract-of-a-transport), replaced as a whole. | A copy of its own, if sync is set up |
 | `form.json` | That [`buddy look --effects off`](evolution.md#choose-a-form) turned the effects off. While they are on, it is there only if it holds another field, such as one from a later version. | Never |
-| `hatch.lock` | Empty, held while a Buddy hatches, is renamed or changes its species | Never |
+| `hatch.lock` | Empty, held while a Buddy hatches, is renamed, changes its species or evolves | Never |
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
 | `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one, and when. Missing if nothing is chosen. | Never |
@@ -469,4 +472,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [035 — A Buddy takes another form with its level](decisions/035-forms-by-level.md)
 - [036 — Modules by what they are for](decisions/036-modules-by-what-they-are-for.md)
 - [037 — Notes that come back with their session](decisions/037-notes-that-come-back.md) (proposed)
-- [038 — An evolution is started by the user](decisions/038-an-evolution-is-started-by-the-user.md) (not implemented)
+- [038 — An evolution is started by the user](decisions/038-an-evolution-is-started-by-the-user.md) (without the desktop pet and the mod so far)

@@ -144,7 +144,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | It has waited for five minutes | [One notification](#reminders), if nobody has opened its bottle |
 | A session finishes, or the level rises | It ducks and jumps twice, for about a second, unless a session waits or you drag it. |
 | The level rises | It says so for ten seconds, with the name of a [milestone](../docs/progression.md#a-form) that this crosses, as in `Level 30 · First Ascension`. |
-| It crosses a milestone | A burst of light goes out from it for a second and a half, unless a session waits, it naps or [the effects](#the-effects) are off. From level 10 on, it has [effects](#the-effects) around it. |
+| You [evolve](../docs/evolution.md#evolve) the Buddy with `buddy evolve` | It has the [effects](#the-effects) of the new form around it. |
 | The level reaches 5, 10 or 20 | It also says which [size](#the-size) is unlocked, as in `Level 5 · Growth · medium size unlocked`. At 5 and 10, one that grows with its level takes it at once. |
 | Now and then | It stretches, about every 25 to 60 seconds, unless it naps, a session waits or the cursor is on it. |
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
@@ -152,7 +152,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
 | Menu | The name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [hide](#on-and-off), [remind me](#reminders), the size, [effects](#the-effects), [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), [read `BUDDY_HOME` from your shell](#settings), the settings, [check for updates](#updates), restart and quit. |
 
-If the system is set to reduce motion, the pet does not dangle, jump or stretch, the XP of a click shows without rising, and of the effects only the glow is left, with a still flash as the burst. The pet still waves.
+If the system is set to reduce motion, the pet does not dangle, jump or stretch, the XP of a click shows without rising, and of the effects only the glow is left. The pet still waves.
 
 Wherever neither the pet nor a text is, also on its effects, the mouse goes through to the window behind.
 
@@ -223,13 +223,12 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 
 ## The effects
 
-From level 10 on, the pet has a glow around it, and later wisps and motes that rise. They grow with its [form](../docs/evolution.md#the-forms), and the stream says how strong they are and in which colors. They look as in `buddy watch`, for your own pet too, and are drawn behind it in the room in which it also jumps.
+Once you have [evolved](../docs/evolution.md#evolve) the Buddy, which its level allows from 10 on, the pet has a glow around it, and after later evolutions wisps and motes that rise. They grow with its [form](../docs/evolution.md#the-forms), and the stream says how strong they are and in which colors. They look as in `buddy watch`, for your own pet too, and are drawn behind it in the room in which it also jumps.
 
 - **`Effects` in the menu** turns them off and on. It runs [`buddy look --effects`](../docs/agent-integration.md#one-look-for-every-view), so `buddy watch` follows, and the app keeps no setting of its own. After you did that in a terminal, the mark follows within a minute, or when the cursor comes onto the pet.
 - **Beyond the pale rim, there is a faint shade of the color of the form,** so that the glow shows on a light background too. `buddy watch` has none, and Legendary needs none.
-- **At each milestone, a burst** goes out from the pet. Only the pet on the desktop has it.
 - **While a session waits, or the pet naps,** only the glow is left.
-- **Planned:** the burst will no longer play by itself. A level makes an evolution ready, a small still star beside the pet says so, and an item in the menu, such as `Begin First Ascension`, [starts it](../docs/evolution.md#on-the-desktop). A click on the pet stays what it is. None of this is there yet.
+- **Planned:** when you evolve the Buddy, a burst goes out from the pet. The page can draw it, but the app does not take it from the stream yet. A small still star beside the pet will say that an evolution is ready, and an item in the menu, such as `Begin First Ascension`, [will start it](../docs/evolution.md#on-the-desktop). Until then, `buddy evolve` in a terminal does. A click on the pet stays what it is. None of this is there yet.
 - **With an older `buddy`,** there are none, and the item is gray.
 
 ## On and off
@@ -356,7 +355,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 17. A [reminder](#reminders), with the app built as above and not with `cargo run`. That it comes once and that a click opens the right bottle [was seen](../docs/tried-live.md#the-pet-on-the-desktop). Still to try: whether that click ends on the right tab of Rex, and in other terminals. A click with the pet hidden and with it off, which must neither show it nor ask to turn it on. A notification right after a click on the pet, so that Buddy is the active app, and with another app in full screen. After `Quit Buddy`, a click on one that is still there, which starts the app and goes to the session. After "Don't Allow", choosing a time makes the pet say so.
 18. The [size](#the-size), with [a level to try things with](#a-level-to-try-things-with): whether the pet stays on its feet and does not flicker while you drag it with `Any size…`, also near an edge of the screen and with a pet of your own. That a click ends it without opening a bottle. That `Any size…` from the menu bar says why it cannot be done while the pet is hidden.
 19. An [update](#updates) from one real release to the next, with a `buddy` in `~/.local/bin` and with one of Homebrew. CI updates an app that it signed itself, from a made-up release. Not tried is what needs Apple: the certificate of a release, and that it is notarized.
-20. [The effects](#the-effects), with [a level to try things with](#a-level-to-try-things-with): whether they can be told from a light and a dark desktop, beside a species and a pet of your own, and at every size. Whether the pet blinks while they move. The burst at a milestone. A click right beside the pet, which must reach the window behind. `Effects` in the menu with `buddy watch` open. With reduced motion set. How much of the processor the pet takes at rest at level 9, 10 and 100.
+20. [The effects](#the-effects), with [a level to try things with](#a-level-to-try-things-with): whether they can be told from a light and a dark desktop, beside a species and a pet of your own, and at every size. Whether the pet blinks while they move. Whether they follow `buddy evolve`. A click right beside the pet, which must reach the window behind. `Effects` in the menu with `buddy watch` open. With reduced motion set. How much of the processor the pet takes at rest at level 9, 10 and 100.
 
 ### A level to try things with
 
@@ -370,14 +369,20 @@ BUDDY_HOME=/tmp/buddy-level BUDDY_DESKTOP_HOME=/tmp/buddy-level/desktop desktop/
 
 It is a new pet there, with settings of its own. It takes the `buddy` that is installed. To try one that you built, put `PATH="$PWD/target/debug:$PATH"` before the last line. `sh desktop/tests/level.sh /tmp/buddy-level 5` in another terminal makes it grow. `rm -r /tmp/buddy-level` removes it all.
 
-The Buddy naps there, so of [the effects](#the-effects) it shows only the glow, and no burst. A session that works wakes it up:
+The Buddy naps there, so of [the effects](#the-effects) it shows only the glow. A session that works wakes it up:
 
 ```sh
 echo '{"hook_event_name":"UserPromptSubmit","session_id":"try","cwd":"/tmp/web"}' |
   BUDDY_HOME=/tmp/buddy-level target/debug/buddy hook claude
 ```
 
-Then go from level 9 to 10, 20, 30, 50, 75 and 100. Each is a milestone.
+The effects come with an evolution, for which there has to be a Buddy. Hatch one there, go to level 10, 20, 30, 50, 75 or 100, and evolve it once for each. With `HOME` there too, neither command can touch your own Buddy:
+
+```sh
+sh desktop/tests/level.sh /tmp/buddy-level 30
+HOME=/tmp/buddy-level BUDDY_HOME=/tmp/buddy-level target/debug/buddy hatch Momo
+HOME=/tmp/buddy-level BUDDY_HOME=/tmp/buddy-level target/debug/buddy evolve
+```
 
 ## To try on Linux
 

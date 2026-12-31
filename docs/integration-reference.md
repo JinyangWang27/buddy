@@ -651,15 +651,16 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 | | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
-| | `burst` | `true` if the [burst](evolution.md#the-breakthrough) of that milestone is to play, once and from now on. Otherwise left out: also while a session waits, while the Buddy naps and with the effects off. It does not come later, and the next `level` without it does not end a burst. |
-| `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn |
+| | `can_evolve` | `true` if the [evolution](evolution.md#ready-and-evolved) of that milestone is ready. Only together with `milestone`, otherwise left out: for Growth, for a form that the Buddy has evolved to already, and without a Buddy. |
+| `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn, which is the one that the Buddy has [evolved to](evolution.md#ready-and-evolved) |
 | | `glow`, `aura`, `particles` | How strong each [effect](evolution.md#the-effects) around the pet is, from 0 to 3. All are 0 while they are [off](agent-integration.md#one-look-for-every-view). The reader draws what moves, and [when it is quiet](evolution.md#when-they-are-quiet) only the glow. |
 | | `rim`, `halo` | The color of the glow right beside the pet, and beyond, as `#` and six hexadecimal digits |
 | | `colors` | Those of the aura and the particles, always two |
+| | `ready` | The evolutions that are ready, the next one first, each with the `key` and `title` of its form and its `milestone`. Left out if there is none. |
+| | `milestone` | The name of the evolution, such as `First Ascension`, if the user evolved the Buddy on this device since the stream began and this message brings that form. [Otherwise left out](evolution.md#in-the-stream): in the first `form`, after a sync, and for a form that comes back with its level. |
+| | `burst` | `true` if the [burst](evolution.md#the-breakthrough) is to play, once and from now on. Only together with `milestone`, and left out with the effects off. It comes also while a session waits and while the Buddy naps. The next `form` without it does not end a burst. |
 
-The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. After that, a `state` comes before a `level` of the same moment. A `form` comes before the `level` that brings it. The number fields of `level` have the names that `buddy level --json` uses.
-
-**Planned, and not in the stream yet:** [the user starts an evolution](evolution.md#ready-and-evolved). `form` then describes the form that the Buddy has evolved to and gets `ready`, `milestone` and a `burst` of its own, and `level` gets `can_evolve` and loses `burst`. [Evolution](evolution.md#in-the-stream) has the fields.
+The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. After that, a `state` comes before a `level` of the same moment. A `form` comes before a `level` of the same moment. The number fields of `level` have the names that `buddy level --json` uses.
 
 Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 

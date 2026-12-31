@@ -111,6 +111,9 @@ fn home(logs: &[(&str, Vec<Value>)]) -> TempDir {
     home
 }
 
+/// The line of level 10 about its evolution.
+const READY: &str = "Ready: Evolution, with buddy evolve\n";
+
 /// With Momo the sprout, and this many turns.
 fn grown(count: u64) -> TempDir {
     let log = [hatched(A, AT, "Momo")].into_iter().chain(turns(count));
@@ -138,7 +141,7 @@ fn from_level_10_on_the_species_changes_once_and_nothing_else_does() {
     let can = "It can change its species once, with `buddy species SPECIES`\n";
     assert_eq!(ok(home, &["species"]), format!("Momo the sprout\n{can}"));
     let said = ok(home, &["status"]);
-    let start = format!("Momo the sprout\nLevel 10, 4500 XP\n{can}It hatched ");
+    let start = format!("Momo the sprout\nLevel 10, 4500 XP\n{READY}{can}It hatched ");
     assert!(said.starts_with(&start), "{said}");
 
     // What it is already uses nothing up.
@@ -163,8 +166,8 @@ fn from_level_10_on_the_species_changes_once_and_nothing_else_does() {
     assert_eq!(status(home)["looks"]["drawn"], drawn);
     assert_eq!(log(home).lines().count(), before.lines().count() + 1);
     let said = ok(home, &["status"]);
-    let start = "Momo the dragon\nLevel 10, 4500 XP\nIt hatched ";
-    assert!(said.starts_with(start), "{said}");
+    let start = format!("Momo the dragon\nLevel 10, 4500 XP\n{READY}It hatched ");
+    assert!(said.starts_with(&start), "{said}");
     let said = ok(home, &["hatch", "Other"]);
     assert!(
         said.starts_with("Momo the dragon is already here, hatched "),
@@ -355,10 +358,8 @@ fn nothing_is_promised_while_a_log_cannot_be_read() {
     let output = run(home, &["status"]);
     assert_eq!(output.status.code(), Some(1));
     let said = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        said.starts_with("Momo the sprout\nLevel 10, 4500 XP\nIt hatched "),
-        "{said}"
-    );
+    let start = format!("Momo the sprout\nLevel 10, 4500 XP\n{READY}It hatched ");
+    assert!(said.starts_with(&start), "{said}");
     for args in [&["species"][..], &["species", "dragon", "--yes"]] {
         let (said, errors) = fails(home, args);
         assert_eq!(said, "");

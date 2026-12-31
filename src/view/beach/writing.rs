@@ -493,7 +493,6 @@ mod tests {
                 // The last ones have the mark too.
                 for (number, name, news) in [
                     (5, "Growth", rise("Growth", false)),
-                    (30, "First Ascension", rise("First Ascension", false)),
                     (
                         100,
                         "Legendary Ascension",
@@ -501,9 +500,7 @@ mod tests {
                     ),
                     (30, "First Ascension", rise("First Ascension", true)),
                     (10, "Evolution", done("Evolution")),
-                    (75, "Third Ascension", done("Third Ascension")),
                     (100, "Legendary Ascension", done("Legendary Ascension")),
-                    (30, "Lv 30 ✦", None),
                     (100, "Lv 100 ✦", None),
                 ] {
                     scene.level = Some(Level {

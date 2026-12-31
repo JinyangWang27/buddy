@@ -17,8 +17,8 @@ use crate::sheet::install;
 use crate::terminal::{LIMIT, read_in_background, wait};
 
 /// Made-up logs that hold this many XP, a multiple of 25, and a session that has just ended, so that the pet is awake
-/// and at rest. On each day, 100 requests end their turns. The Buddy has evolved to every form that its level allows.
-fn earn(home: &Path, xp: u64) {
+/// and at rest. On each day, 100 requests end their turns. The Buddy has evolved to `form`.
+fn earn(home: &Path, xp: u64, form: &str) {
     const DAY: u64 = 86_400_000;
     let line = |id: &str, kind: &str, at: u64| {
         let event = json!({
@@ -37,7 +37,7 @@ fn earn(home: &Path, xp: u64) {
         format!("{event}\n")
     };
     let hatched = json!({"kind": "hatched", "name": "Momo", "species": "sprout"});
-    let evolved = json!({"kind": "evolved", "form": "legendary"});
+    let evolved = json!({"kind": "evolved", "form": form});
     let mut log = of_buddy("hatch", hatched) + &of_buddy("evolve", evolved);
     for n in 0..xp / 25 {
         let at = 15_000 * DAY + n / 100 * DAY + n % 100 * 60_000;
@@ -135,7 +135,7 @@ const FOLLOWS: Duration = Duration::from_secs(2);
 fn an_open_view_loses_its_effects_and_gets_them_back() {
     let home = tempdir().unwrap();
     let home = home.path();
-    earn(home, 4500);
+    earn(home, 4500, "legendary");
     install(home, "mine", "sheet.png", &block_sheet(200));
     for args in [&["--species", "sprout"][..], &["--pet=mine"], &[]] {
         look(home, &["--effects=on"]);
@@ -160,6 +160,48 @@ fn an_open_view_loses_its_effects_and_gets_them_back() {
     }
 }
 
+#[test]
+fn an_open_view_marks_what_is_ready_and_names_the_evolution() {
+    for width in [40, 80] {
+        let home = tempdir().unwrap();
+        let home = home.path();
+        // Level 30, with two evolutions to go.
+        earn(home, 43_500, "evolved");
+        let (mut child, _tty, mut master) = watch_sized(home, &[], (width, 24));
+        let output = read_in_background(master.try_clone().unwrap());
+        // The text without the commands between its letters, which each have a color of the sky behind them.
+        let (mut seen, mut in_command) = (Vec::new(), false);
+        let mut wait_for = |text: &str| {
+            let until = Instant::now() + LIMIT;
+            while !seen.ends_with(text.as_bytes()) {
+                let left = until.saturating_duration_since(Instant::now());
+                let byte = output.recv_timeout(left);
+                match byte.unwrap_or_else(|_| panic!("no {text} at {width} columns")) {
+                    0x1b => in_command = true,
+                    byte if in_command => in_command = !byte.is_ascii_alphabetic(),
+                    byte => seen.push(byte),
+                }
+            }
+        };
+        wait_for("Lv 30 ✦");
+        let mut evolve = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        evolve
+            .arg("evolve")
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
+        assert!(
+            evolve
+                .stdin(Stdio::null())
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        wait_for("Awakening");
+        master.write_all(b"q").unwrap();
+        assert!(wait(&mut child).success());
+    }
+}
+
 /// Prints how many bytes the view writes in a second, for the table in docs/evolution.md. All views run side by side
 /// for half a minute, and see the same waves. Run it alone:
 ///
@@ -174,7 +216,7 @@ fn what_the_effects_cost() {
     let measure = |xp: u64, has_effects: bool, is_image: bool| {
         let home = tempdir().unwrap();
         let home = home.path();
-        earn(home, xp);
+        earn(home, xp, "legendary");
         install(home, "mine", "sheet.png", &block_sheet(200));
         if !has_effects {
             look(home, &["--effects=off"]);

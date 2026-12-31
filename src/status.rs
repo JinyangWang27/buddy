@@ -178,7 +178,6 @@ pub fn status(json: bool) -> io::Result<bool> {
         let text = describe(
             buddy.as_ref(),
             &progress,
-            &facts.evolution,
             &choice,
             own.as_ref(),
             gaps.is_empty(),
@@ -237,14 +236,14 @@ pub fn status(json: bool) -> io::Result<bool> {
 fn describe(
     buddy: Option<&Buddy>,
     progress: &Progress,
-    evolution: &Evolution,
     choice: &Choice,
     own: Option<&OwnDevice>,
     is_complete: bool,
     held_back: Option<HeldBack>,
     now: u64,
 ) -> String {
-    let ready = ready_line(&evolution.ready()).map(|line| format!("\n{line}"));
+    let ready =
+        ready_line(&Evolution::of(buddy, progress.level).ready()).map(|line| format!("\n{line}"));
     let level = format!(
         "Level {}, {} XP{}",
         progress.level,
