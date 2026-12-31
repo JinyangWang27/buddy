@@ -139,6 +139,7 @@ mod tests {
 
     use crate::appearance::art;
     use crate::appearance::mood::Mood;
+    use crate::companion::form::ArtForm;
     use crate::companion::species::Species;
     use crate::view::clock::TimeOfDay;
     use crate::view::daylight::Light;
@@ -250,7 +251,7 @@ mod tests {
                         h: f32::from(h) * 2.0,
                         t,
                         quiet: is_quiet(buf.area),
-                        body: Body::Species(art::of(species)),
+                        body: Body::Species(art::of(species, ArtForm::Evolved)),
                         mood: Mood::Waiting,
                         nap: None,
                         ink: DARK,
@@ -343,7 +344,7 @@ mod tests {
                 block(w, h, [9, 9, 9, 255]),
                 shrunk(&nap::tests::dragon(), (192, 208), room(area)),
             );
-            let species = Body::Species(art::of(Species::Dragon));
+            let species = Body::Species(art::of(Species::Dragon, ArtForm::Evolved));
             for (step, (body, mood)) in [species, Body::Own(&full), Body::Own(&dragon)]
                 .into_iter()
                 .flat_map(|body| [(body, Mood::Waiting), (body, Mood::Napping)])

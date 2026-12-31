@@ -8,6 +8,7 @@ use crate::appearance::art;
 use crate::appearance::choice::Drawn;
 use crate::appearance::mood::Mood;
 use crate::appearance::pet::{Pet, Play};
+use crate::companion::form::ArtForm;
 use crate::companion::species::Species;
 use crate::view::beach;
 
@@ -18,8 +19,8 @@ pub(super) enum Figure {
     Species {
         /// The pixels that were sent last.
         pixels: Option<Vec<Option<[u8; 3]>>>,
-        /// The species that was sent at rest.
-        still: Option<Species>,
+        /// What was sent at rest.
+        still: Option<(Species, ArtForm)>,
     },
     Pet(Box<Player>),
 }
@@ -32,13 +33,13 @@ impl Figure {
     };
 
     /// The pet at rest, unless the reader has it.
-    pub(super) fn still(&mut self, drawn: Drawn) -> Option<Message> {
+    pub(super) fn still(&mut self, drawn: Drawn, form: ArtForm) -> Option<Message> {
         let (size, pixels) = match (self, drawn) {
             (Self::Species { still, .. }, Drawn::Species(species)) => {
-                if still.replace(species) == Some(species) {
+                if still.replace((species, form)) == Some((species, form)) {
                     return None;
                 }
-                (beach::PORTRAIT, rgba(&beach::still(art::of(species))))
+                (beach::PORTRAIT, rgba(&beach::still(art::of(species, form))))
             }
             // Never: the figure and the choice change together.
             (Self::Species { .. }, Drawn::Own(_)) => return None,

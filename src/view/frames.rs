@@ -21,6 +21,7 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
+use crate::companion::form::Form;
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
@@ -88,10 +89,11 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         let elapsed = start.elapsed();
         let drawn = choice.drawn(&session.facts);
+        let form = Form::at(session.facts.level).art;
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
-                let art = art::of(species);
+                let art = art::of(species, form);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
                     send(&frame(&pixels))?;
@@ -126,7 +128,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         // Before the state too, so that an icon does not show another pet at first.
-        let still = figure.still(drawn);
+        let still = figure.still(drawn, form);
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.

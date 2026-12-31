@@ -15,9 +15,19 @@ pub struct Form {
     pub title: &'static str,
     /// The first level that has it.
     pub level: u64,
+    /// How a species is drawn that has it.
+    pub art: ArtForm,
     /// How strong its glow, its aura and its particles are, from 0 to 3.
     strengths: [u8; 3],
     shades: Shades,
+}
+
+/// The three ways in which a species is drawn. Several forms share one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ArtForm {
+    Infant,
+    Evolved,
+    Ascended,
 }
 
 /// The colors of the effects of a form.
@@ -35,19 +45,69 @@ const GOLD: Color = [255, 200, 60];
 
 /// In the order of the levels. The first one is that of everybody. No strength falls from one to the next.
 pub const FORMS: [Form; 7] = [
-    form("hatchling", "Hatchling", 1, [0, 0, 0], Shades::One),
-    form("evolved", "Evolved", 10, [1, 0, 0], Shades::One),
-    form("awakened", "Awakened", 20, [1, 1, 0], Shades::One),
-    form("ascended", "Ascended", 30, [2, 2, 0], Shades::One),
-    form("ascended-2", "Ascended II", 50, [2, 2, 1], Shades::One),
-    form("ascended-3", "Ascended III", 75, [3, 3, 2], Shades::Two),
-    form("legendary", "Legendary", 100, [3, 3, 3], Shades::Gold),
+    form(
+        "hatchling",
+        "Hatchling",
+        1,
+        ArtForm::Infant,
+        [0, 0, 0],
+        Shades::One,
+    ),
+    form(
+        "evolved",
+        "Evolved",
+        10,
+        ArtForm::Evolved,
+        [1, 0, 0],
+        Shades::One,
+    ),
+    form(
+        "awakened",
+        "Awakened",
+        20,
+        ArtForm::Evolved,
+        [1, 1, 0],
+        Shades::One,
+    ),
+    form(
+        "ascended",
+        "Ascended",
+        30,
+        ArtForm::Ascended,
+        [2, 2, 0],
+        Shades::One,
+    ),
+    form(
+        "ascended-2",
+        "Ascended II",
+        50,
+        ArtForm::Ascended,
+        [2, 2, 1],
+        Shades::One,
+    ),
+    form(
+        "ascended-3",
+        "Ascended III",
+        75,
+        ArtForm::Ascended,
+        [3, 3, 2],
+        Shades::Two,
+    ),
+    form(
+        "legendary",
+        "Legendary",
+        100,
+        ArtForm::Ascended,
+        [3, 3, 3],
+        Shades::Gold,
+    ),
 ];
 
 const fn form(
     key: &'static str,
     title: &'static str,
     level: u64,
+    art: ArtForm,
     strengths: [u8; 3],
     shades: Shades,
 ) -> Form {
@@ -55,6 +115,7 @@ const fn form(
         key,
         title,
         level,
+        art,
         strengths,
         shades,
     }

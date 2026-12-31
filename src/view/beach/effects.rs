@@ -268,7 +268,7 @@ mod tests {
     use crate::appearance::mood::Mood;
     use crate::appearance::nap;
     use crate::appearance::sprite::Picture;
-    use crate::companion::form::{FORMS, color};
+    use crate::companion::form::{ArtForm, FORMS, color};
     use crate::companion::species::Species;
     use crate::view::clock::TimeOfDay;
     use crate::view::daylight::Light;
@@ -460,7 +460,7 @@ mod tests {
             let area = Rect::new(0, 0, w, h);
             let lowest = feet(f32::from(h) * 2.0) as u16;
             for &species in Species::value_variants() {
-                let body = Body::Species(art::of(species));
+                let body = Body::Species(art::of(species, ArtForm::Evolved));
                 for (t, mood) in [
                     (0.4, Mood::Idle),
                     (3.3, Mood::Working),
@@ -530,8 +530,14 @@ mod tests {
             let (w, h) = (f32::from(size.0), f32::from(size.1) * 2.0);
             let own = shrunk(&dragon, (192, 208), room(Rect::new(0, 0, size.0, size.1)));
             for (body, name) in [
-                (Body::Species(art::of(Species::Glint)), "glint"),
-                (Body::Species(art::of(Species::Dragon)), "dragon"),
+                (
+                    Body::Species(art::of(Species::Glint, ArtForm::Evolved)),
+                    "glint",
+                ),
+                (
+                    Body::Species(art::of(Species::Dragon, ArtForm::Evolved)),
+                    "dragon",
+                ),
                 (Body::Own(&own), "own"),
                 (Body::Image(&own), "image"),
             ] {
@@ -637,7 +643,7 @@ mod tests {
         );
         let species = Species::value_variants()
             .iter()
-            .map(|&s| Body::Species(art::of(s)));
+            .map(|&s| Body::Species(art::of(s, ArtForm::Evolved)));
         for (i, body) in species
             .chain([Body::Own(&own), Body::Image(&own)])
             .enumerate()
@@ -676,7 +682,7 @@ mod tests {
                 room(Rect::new(0, 0, size.0, size.1)),
             );
             for body in [
-                Body::Species(art::of(Species::Ember)),
+                Body::Species(art::of(Species::Ember, ArtForm::Evolved)),
                 Body::Own(&own),
                 Body::Image(&own),
             ] {
@@ -722,7 +728,7 @@ mod tests {
         const CLEAR: f32 = 45.0;
         let size = (80, 24);
         for &species in Species::value_variants() {
-            let body = Body::Species(art::of(species));
+            let body = Body::Species(art::of(species, ArtForm::Evolved));
             for form in &FORMS[1..] {
                 // Without the motes, which pass by.
                 let effects = Effects {

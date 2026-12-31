@@ -86,6 +86,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             watch.moor(beach::boat_room(area));
             let scene = watch.scene(t);
             let figure = watch.choice.drawn(&watch.session.facts);
+            let form = watch.form().art;
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
                 Some(gallery) => gallery.prepare(terminal.backend_mut(), area, is_new)?,
@@ -97,7 +98,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
                 let is_image = is_image && frame.area() == area;
                 let area = frame.area();
                 let (body, id) = match (figure, &mut watch.own) {
-                    (Drawn::Species(species), _) => (Body::Species(art::of(species)), 0),
+                    (Drawn::Species(species), _) => (Body::Species(art::of(species, form)), 0),
                     (Drawn::Own(_), Some(own)) => {
                         let room = beach::room(area);
                         let (id, picture) = own.picture(scene.mood, start.elapsed(), room);
@@ -338,6 +339,11 @@ impl Watch {
         }
     }
 
+    /// The form of the level.
+    fn form(&self) -> &'static Form {
+        Form::at(self.session.facts.level)
+    }
+
     /// What the form of the level draws around whoever stands there.
     fn effects(&self) -> Effects {
         if !self.session.effects.is_on {
@@ -350,7 +356,7 @@ impl Watch {
             // Never, as in `run`.
             (Drawn::Own(_), None) => return Effects::default(),
         };
-        Form::at(facts.level).effects(color)
+        self.form().effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {

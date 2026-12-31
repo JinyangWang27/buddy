@@ -1,6 +1,7 @@
 use clap::ValueEnum;
 
 use crate::appearance::art;
+use crate::companion::form::ArtForm;
 use crate::companion::species::Species;
 use crate::view::daylight::contrast;
 
@@ -19,7 +20,13 @@ pub(super) fn frame_of(species: Species, w: u16, h: u16, t: f32) -> Buffer {
 pub(super) fn frame_with(species: Species, w: u16, h: u16, t: f32, scene: &Scene) -> Buffer {
     let area = Rect::new(0, 0, w, h);
     let mut buf = Buffer::empty(area);
-    render(area, &mut buf, t, Body::Species(art::of(species)), scene);
+    render(
+        area,
+        &mut buf,
+        t,
+        Body::Species(art::of(species, ArtForm::Evolved)),
+        scene,
+    );
     buf
 }
 
@@ -193,7 +200,10 @@ fn the_letters_of_a_nap_stand_out_at_any_time() {
     for (w, h) in [(80, 8), (60, 10), (80, 24), (100, 44)] {
         let area = Rect::new(0, 0, w, h);
         let own = shrunk(&nap::tests::dragon(), (192, 208), room(area));
-        for body in [Body::Species(art::of(Species::Sprout)), Body::Own(&own)] {
+        for body in [
+            Body::Species(art::of(Species::Sprout, ArtForm::Evolved)),
+            Body::Own(&own),
+        ] {
             let (width, height) = pixels(drawn_area(w, h));
             let place = nap_place(body, width, height, is_quiet(area)).unwrap();
             let all = (0..w).flat_map(|x| (0..h * 2).map(move |y| (x, y)));
@@ -265,7 +275,7 @@ fn only_the_time_of_day_makes_the_same_moment_look_different() {
             assert!(!looks[i + 1..].contains(look), "{w}x{h}");
         }
         // The pet has its own colors at any time.
-        let art = art::of(Species::Sprout);
+        let art = art::of(Species::Sprout, ArtForm::Evolved);
         for key in *b"GKP" {
             let of = |buf: &Buffer| find(buf, art.color(key, false).unwrap());
             assert_eq!(of(&looks[0]), of(&looks[2]), "{w}x{h}");
