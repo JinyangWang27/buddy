@@ -232,17 +232,17 @@ pub(super) struct Moment {
     pub(super) bursts: bool,
 }
 
-/// `shown` is the form that is drawn. What is ready follows from the one that the Buddy has.
+/// What is ready follows from the form that the Buddy has, not from the one that is drawn.
 pub(super) fn form(
-    shown: &Form,
+    drawn_form: &Form,
     evolution: &Evolution,
     effects: &Effects,
     moment: Option<Moment>,
 ) -> Message {
     let hex = |[r, g, b]: Color| format!("#{r:02x}{g:02x}{b:02x}");
     Message::Form {
-        key: shown.key,
-        title: shown.title,
+        key: drawn_form.key,
+        title: drawn_form.title,
         glow: effects.glow,
         aura: effects.aura,
         particles: effects.particles,

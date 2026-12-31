@@ -68,10 +68,13 @@ pub struct Evolved {
     /// Whether its burst is to play when the page hears of it. The page holds one back during a drag, and the effects
     /// may be turned off meanwhile. `buddy` does not say that, but then what was around the pet is gone.
     pub burst: bool,
-    /// Whether it came with a burst, and with anything around the pet. The first form has nothing there, and one that
-    /// the user chose may be that.
+    /// Whether it came with a burst.
     #[serde(skip)]
-    came_with: (bool, bool),
+    asked_for_burst: bool,
+    /// Whether it came with anything around the pet. The first form has nothing there, and one that the user chose
+    /// may be that.
+    #[serde(skip)]
+    had_effects: bool,
 }
 
 /// What changed with a line.
@@ -245,13 +248,13 @@ impl Stream {
                         key: form.key.clone(),
                         milestone,
                         burst: form.burst,
-                        came_with: (form.burst, has_effects),
+                        asked_for_burst: form.burst,
+                        had_effects: has_effects,
                     });
                 } else if let Some(last) = &mut self.evolved
                     && last.key == form.key
                 {
-                    let (burst, had_effects) = last.came_with;
-                    last.burst = burst && (has_effects || !had_effects);
+                    last.burst = last.asked_for_burst && (has_effects || !last.had_effects);
                 }
                 self.form = Some(form);
             }
