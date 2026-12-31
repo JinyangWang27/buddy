@@ -103,7 +103,7 @@ export class Lines {
         if (!areCounts || !(start <= xp && xp < next) || typeof rose !== 'boolean') {
           throw new Error('level of the wrong shape')
         }
-        // Left out if none was crossed, and by versions from before it.
+        // Left out if none was crossed, and by versions from before it. `null` is the same.
         if (milestone !== null && typeof milestone !== 'string') throw new Error('milestone without a name')
         return { type: 'level', level: { level, xp, start, next }, rose, milestone: milestone && plainName(milestone) }
       }

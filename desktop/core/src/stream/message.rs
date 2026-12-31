@@ -267,11 +267,12 @@ impl Fields<'_> {
             .ok_or(Fault::Malformed(kind))
     }
 
-    /// `None` if it is left out.
+    /// `None` if it is left out or `null`.
     fn optional_text(&self, name: &str, kind: &'static str) -> Result<Option<&str>, Fault> {
-        let value = self.0.get(name);
-        let text = value.map(|value| value.as_str().ok_or(Fault::Malformed(kind)));
-        text.transpose()
+        match self.0.get(name) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value.as_str().map(Some).ok_or(Fault::Malformed(kind)),
+        }
     }
 
     /// Left out means `false`.
@@ -455,6 +456,7 @@ pub(super) mod tests {
             other => panic!("{other:?}"),
         };
         assert_eq!(milestone("true}"), None);
+        assert_eq!(milestone(r#"true,"milestone":null}"#), None);
         let named = r#"true,"milestone":"First Ascension\u001b","burst":true}"#;
         assert_eq!(milestone(named).as_deref(), Some("First Ascension"));
         let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","line":"a — waiting"},{"line":"b"}],"rest":2}"#;
@@ -557,6 +559,11 @@ pub(super) mod tests {
         assert_eq!(parse(br#"{"v":1}"#), Err(Fault::Malformed("line")));
         let long = vec![b' '; LONGEST_LINE + 1];
         assert_eq!(parse(&long), Err(Fault::TooLong));
+        let level_with = |more: &str| {
+            let numbers = r#""level":5,"xp":1000,"level_xp":1000,"next_level_xp":1500"#;
+            format!(r#"{{"v":1,"type":"level",{numbers},"rose":true,{more}}}"#)
+        };
+        assert!(parse(level_with(r#""milestone":"Growth""#).as_bytes()).is_ok());
         for (bad, kind) in [
             // The pixels do not fit the size.
             (frame().replace(r#""width":20"#, r#""width":21"#), "frame"),
@@ -570,10 +577,8 @@ pub(super) mod tests {
             (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
             (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
-            (
-                r#"{"v":1,"type":"level","level":5,"xp":1000,"level_xp":1000,"next_level_xp":1500,"rose":true,"milestone":5}"#.into(),
-                "level",
-            ),
+            (level_with(r#""milestone":5"#), "level"),
+            (level_with(r#""milestone":{"name":"Growth"}"#), "level"),
             (
                 r#"{"v":1,"type":"sessions","sessions":[{"line":1}],"rest":0}"#.into(),
                 "sessions",

@@ -92,8 +92,8 @@ function bottleLines(pet: Pet & { link: 'live' }, columns: number, rows: number)
 const STEPS = 8
 
 /**
- * The level and a bar of the way to the next one, or the news that it was reached, with the milestone if that fits in as
- * many columns.
+ * The level and a bar of the way to the next one, or the news that it was reached, with the milestone if that fits in
+ * as many columns.
  */
 export function levelText({ level, xp, start, next }: Level, risen: Risen | null, columns: number): string {
   const named = risen?.milestone && `Level ${level} · ${risen.milestone}`

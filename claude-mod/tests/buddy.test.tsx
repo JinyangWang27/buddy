@@ -173,7 +173,8 @@ const framesOf = (lines: string[]) => lines.filter(line => line.includes('"frame
 const stateLine = (news: object) => `${JSON.stringify({ v: 1, type: 'state', ...news })}\n`
 const levelLine = (level: number, xp: number, rose = false, milestone?: string) => {
   const start = 50 * level * (level - 1)
-  const message = { v: 1, type: 'level', level, xp, level_xp: start, next_level_xp: start + 100 * level, rose, milestone }
+  const next = start + 100 * level
+  const message = { v: 1, type: 'level', level, xp, level_xp: start, next_level_xp: next, rose, milestone }
   return `${JSON.stringify(message)}\n`
 }
 /** What a program from before there were levels sends. */
@@ -1396,7 +1397,8 @@ describe('the level', () => {
     await clock.settle()
 
     // The pet takes 22 columns and the button 9. The name goes before the level does.
-    for (const [bodyColumns, wanted] of [[57, [NAMED]], [56, ['Level 30!']], [40, ['Level 30!']], [39, ['Lv 30']]] as const) {
+    const BANDS = [[57, [NAMED]], [56, ['Level 30!']], [40, ['Level 30!']], [39, ['Lv 30']]] as const
+    for (const [bodyColumns, wanted] of BANDS) {
       const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns } })
       expect(await levelsOf(ui)).toEqual([...wanted])
       expect(await wordsOf(ui)).toHaveLength(2)
@@ -1431,8 +1433,12 @@ describe('the level', () => {
   test('reads what a newer program adds as it reads the rest', () => {
     const [message] = new Lines().push(levelLine(30, 43_500, true, 'First\u001b Ascension'))
     expect(message).toMatchObject({ rose: true, milestone: 'First Ascension' })
-    const more = { ...JSON.parse(levelLine(6, 1610, true)), burst: true }
-    expect(new Lines().push(`${JSON.stringify(more)}\n`)).toEqual(new Lines().push(levelLine(6, 1610, true)))
+    const plain = new Lines().push(levelLine(6, 1610, true))
+    expect(plain).toMatchObject([{ rose: true, milestone: null }])
+    for (const more of [{ burst: true }, { milestone: null }]) {
+      const line = JSON.stringify({ ...JSON.parse(levelLine(6, 1610, true)), ...more })
+      expect(new Lines().push(`${line}\n`)).toEqual(plain)
+    }
     expect(new Lines().push('{"v":1,"type":"form","key":"evolved","glow":1}\n')).toEqual([])
   })
 
@@ -1453,7 +1459,9 @@ describe('the level', () => {
     for (const wrong of [{ level: '6' }, { xp: -1 }, { xp: 1499 }, { xp: 2100 }, { next_level_xp: null }, { rose: 1 }]) {
       expect(() => new Lines().push(`${JSON.stringify({ ...good, ...wrong })}\n`)).toThrow('wrong shape')
     }
-    expect(() => new Lines().push(`${JSON.stringify({ ...good, milestone: 5 })}\n`)).toThrow('without a name')
+    for (const milestone of [5, { name: 'Growth' }]) {
+      expect(() => new Lines().push(`${JSON.stringify({ ...good, milestone })}\n`)).toThrow('without a name')
+    }
   })
 })
 
