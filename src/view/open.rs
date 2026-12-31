@@ -12,7 +12,7 @@ use crate::base::background::cancelled_by_signals;
 use crate::base::names::{is_id, new_id};
 use crate::base::time;
 use crate::companion::progression::earned_by_opening;
-use crate::events::{Event, Kind, Logs, Next, SCHEMA, State, with_bottle};
+use crate::events::{Event, Kind, Logs, Next, Notes, SCHEMA, State};
 use crate::store::{self, Reader, Store};
 use crate::sync;
 use crate::terminal::{self, Pane};
@@ -67,7 +67,7 @@ pub fn open(
         event: event.clone(),
         lines: event.lines(now, own.as_ref()),
         notes: own.map_or_else(Vec::new, |own| {
-            with_bottle(&store.session_notes(), logs, &own.id, event, now)
+            Notes::fold(store.session_notes(), logs, &own.id).with_bottle(event, now)
         }),
         is_new,
         place: place(store, event),

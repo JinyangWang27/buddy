@@ -15,7 +15,7 @@ import {
   retitle,
 } from './follow'
 import type { Size } from './mosaic'
-import { takeNote } from './note'
+import { endNotes, takeNote } from './note'
 import { openNext } from './open'
 import type { Level, Picture } from './stream'
 import {
@@ -27,6 +27,7 @@ import {
   nameOf,
   prefix,
   shortLevelText,
+  shortSummary,
   summary,
   widthOf,
   xpText,
@@ -51,7 +52,13 @@ const COMMANDS: CommandSpec[] = [
   },
   { name: 'pet-open', description: 'Open the most urgent bottle and go to its session' },
   // A thought comes while a turn runs, and would be gone by its end.
-  { name: 'pet-note', description: 'Add the text you type behind it to your notes file', immediate: true },
+  {
+    name: 'pet-note',
+    description:
+      'Add the text you type behind it to your notes file. It comes back when this session needs you. /pet-note-done ends it.',
+    immediate: true,
+  },
+  { name: 'pet-note-done', description: 'End all notes of this session. They stay in your file.', immediate: true },
 ]
 
 /**
@@ -154,6 +161,11 @@ export const register: Register = (on, options) => {
     isTextDisplayOnly: true,
   }))
 
+  on('command.run', { command: 'pet-note-done' }, async ($, e) => ({
+    text: await endNotes($, stage, e.args),
+    isTextDisplayOnly: true,
+  }))
+
   on('ui.render', { component: 'AbovePrompt' },  ($, e, next) => {
     const wasImage = sites.get(e.requestId)?.isImage
     if (e.surface === 'terminal') sites.delete(e.requestId)
@@ -183,7 +195,8 @@ export const register: Register = (on, options) => {
             {drawing(ui, picture, size, isImage)}
             <Box width={GAP}>{probe(ui, picture, isImage)}</Box>
             <Box flexDirection="column" justifyContent="center" width={room}>
-              {lines(now, room, canOpen(now) ? size.rows - 1 : size.rows).map(line => (
+              {/* The last row is for the button and the level. */}
+              {lines(now, room, size.rows - 1).map(line => (
                 <Text {...look(line)}>{line.text}</Text>
               ))}
               {/* Beside the button, or below the one line there is without bottles. It never takes a line from them. */}
@@ -198,7 +211,7 @@ export const register: Register = (on, options) => {
     }
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
-    const line = summary(now)
+    const line = shortSummary(now)
     const buttonWidth = canOpen(now) ? BUTTON : 0
     // The pet never costs the news a character. Only the name and the level give way to it.
     const forPet = bodyColumns - GAP - LEAST_PREFIX - widthOf(line.text) - buttonWidth
@@ -256,6 +269,9 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column">
           {still && <Box marginBottom={1}>{desktopImage(ui, still)}</Box>}
           <Text {...look(line, 'wrap')}>{line.text}</Text>
+          {/* It shows no bottles, and so only the notes of its own session. It scrolls, so all of them have room. */}
+          {now.link === 'live' &&
+            now.news.notes.map(note => <Text {...look({ text: note, isWaiting: false }, 'wrap')}>{`note: ${note}`}</Text>)}
           {level && (
             <Progress
               label={risen ? levelText(level, risen, e.props.bodyColumns) : `Level ${level.level}`}
@@ -281,7 +297,7 @@ export const register: Register = (on, options) => {
     const room = Math.max(1, scroll.bodyRows - (size ? size.rows + 1 : 0))
     const hasButton = canOpen(now) && room > 1
     const shown = lines(now, bodyColumns, hasButton ? room - 1 : room)
-    // Bottles come first, so the level gets the rows they leave.
+    // Bottles come first and then their notes, so the level gets the rows they leave.
     const rest = room - shown.length - (hasButton ? 1 : 0)
     return (
       <Box flexDirection="column">

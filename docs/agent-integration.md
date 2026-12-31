@@ -515,11 +515,11 @@ Every Claude Code config directory needs its own install. To try a checkout with
 
 | Where | What it shows |
 | --- | --- |
-| Band above the prompt | The pet and one line per unopened bottle, waiting ones first and in bold, then the latest finished ones. What does not fit is counted as `+2 more`. The finished bottle of the session itself is left out. Without bottles, it says how many sessions wait and work. The [level](#the-level) stands beside the button. |
+| Band above the prompt | The pet and one line per unopened bottle, waiting ones first and in bold, then the latest finished ones. What does not fit is counted as `+2 more`. In the rows that are left, [your notes](#take-a-note) stand below their bottles, and those of the session itself at the end. The finished bottle of the session itself is left out. Without bottles, it says how many sessions wait and work. The [level](#the-level) stands beside the button. |
 | Side pane, with `/pet` | The same at double size if there is room, and the level with the XP. Fullscreen terminals from 110 columns dock it beside the chat, others place it above the prompt. |
 
 - `/pet-band` hides the band or shows it again. Later sessions keep the choice, and sessions that already run follow within about three seconds.
-- `/pet-picture` hides only the picture above the prompt in terminals, or shows it again, and holds for other sessions in the same way. The band is then the one line of text it also has without room: the name, how many sessions wait, have finished and work, the level and the button. Which sessions these are is no longer listed there, but still in the pane. The desktop app, VS Code, mobile apps and the pane stay as they are. While `/pet-band` hides the whole band, the choice is saved and counts once the band is back.
+- `/pet-picture` hides only the picture above the prompt in terminals, or shows it again, and holds for other sessions in the same way. The band is then the one line of text it also has without room: the name, how many sessions wait, have finished and work, how many notes this session has, the level and the button. Which sessions these are is no longer listed there, but still in the pane. The desktop app, VS Code, mobile apps and the pane stay as they are. While `/pet-band` hides the whole band, the choice is saved and counts once the band is back.
 - The band becomes one line of text when the pet and 12 columns of text beside it do not fit. For a species that is below 8 rows or 34 columns. [Your own pet](#your-own-pet) takes 10 rows if there is room, else 8, and as many columns as its shape needs at that height. Outside fullscreen, that already happens in terminals with fewer than 16 rows. It gives way to Claude Code's surveys.
 - VS Code and mobile apps get one line of text.
 - The desktop app gets the same line, with [the pet as a picture](#the-desktop-app) to its left. In the pane, a larger one stands above the text.
@@ -557,7 +557,9 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 - **It also runs while Claude works.** The note is in the file at once, but Claude Code shows the answer only after the turn.
 - **In a trial, the note was not sent to Claude,** and the transcript showed only `/pet-note`. There is one exception: whenever the note may not have been written, the answer gives you the text back, and Claude reads that answer if you typed the command during a turn. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model, and not the desktop app or VS Code.
 - `buddy notes` in a terminal says where notes go, and `buddy notes --folder PATH` chooses a folder.
-- **It [comes back](notes.md#a-note-that-comes-back) with the next bottle of the session** in `buddy watch`: Enter shows its first line behind the text of the bottle. In Claude Code itself, it does not show yet. That is [planned](notes.md#in-the-stream).
+- **It [comes back](notes.md#a-note-that-comes-back) with the next bottle of the session.** Its first line shows below that bottle in the band and the pane of your other sessions, as `note: check the lock file`, and behind the answer of `/pet-open`. In `buddy watch`, Enter shows it behind the text of the bottle.
+- **In the session itself, it shows after the turn** and until the session goes on. Where the band has only one line, that ends in `· 1 note`. Bottles come first, so in a small band a note may have no room.
+- **`/pet-note-done` ends all notes of the session** and says how many. They stay in your file. Otherwise a note ends once you have opened a finished bottle of the session and gone on there, and [after seven days at the latest](notes.md#a-note-that-comes-back). If you never leave the session, it shows after every turn until then.
 
 ### The level
 

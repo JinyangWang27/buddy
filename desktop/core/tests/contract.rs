@@ -86,13 +86,14 @@ fn written(message: &Message) -> Value {
             let bottle = |bottle: &stream::Bottle| {
                 object(json!({
                     "urgent": bottle.urgent, "id": bottle.id, "here": bottle.here, "at": bottle.at,
-                    "lines": bottle.lines,
+                    "lines": bottle.lines, "notes": unless_empty(&bottle.notes),
                 }))
             };
             object(json!({
                 "type": "state", "waiting": state.waiting, "finished": state.finished,
                 "working": state.working, "bottles": state.bottles.iter().map(bottle).collect::<Vec<_>>(),
                 "incomplete": flag(state.incomplete), "napping": flag(state.napping),
+                "notes": unless_empty(&state.notes),
             }))
         }
         Message::Sessions(list) => {
@@ -127,7 +128,7 @@ fn same(place: &str, understood: Value, line: &Value) {
 #[test]
 fn every_line_of_the_stream_is_understood() {
     let mut seen = BTreeSet::new();
-    for name in ["stream.jsonl", "stream-own-pet.jsonl"] {
+    for name in ["stream.jsonl", "stream-from.jsonl", "stream-own-pet.jsonl"] {
         let mut whole = Stream::new(1, Instant::now());
         for (i, line) in lines(name).iter().enumerate() {
             let place = format!("{name}, line {}", i + 1);
@@ -162,8 +163,11 @@ fn every_line_of_the_stream_is_understood() {
                 _ => kind.into(),
             });
             if let Message::State(state) = &message {
-                let bottles = state.bottles.iter();
-                seen.extend(bottles.map(|b| format!("bottle {} {}", b.urgent, b.id.is_some())));
+                for bottle in &state.bottles {
+                    seen.insert(format!("bottle {} {}", bottle.urgent, bottle.id.is_some()));
+                    seen.extend((!bottle.notes.is_empty()).then(|| "bottle with notes".into()));
+                }
+                seen.extend((!state.notes.is_empty()).then(|| "state with notes".into()));
                 seen.extend(state.incomplete.then(|| "incomplete".into()));
                 seen.extend(state.napping.then(|| "napping".into()));
             }
@@ -174,12 +178,13 @@ fn every_line_of_the_stream_is_understood() {
         }
         assert!(whole.is_live(), "{name}: {:?}", whole.phase);
         assert!(whole.image().is_some());
-        assert_eq!(whole.is_frame(), name == "stream.jsonl");
+        assert_eq!(whole.is_frame(), name != "stream-own-pet.jsonl");
     }
     let expected = [
         "bottle false false",
         "bottle false true",
         "bottle true true",
+        "bottle with notes",
         "buddy false",
         "buddy true",
         "desktop None",
@@ -203,6 +208,7 @@ fn every_line_of_the_stream_is_understood() {
         "sessions",
         "show",
         "state",
+        "state with notes",
         "still",
     ];
     assert_eq!(seen.iter().collect::<Vec<_>>(), expected);
@@ -364,6 +370,7 @@ fn no_file_is_left_unread() {
     let read = [
         "open.jsonl",
         "status.jsonl",
+        "stream-from.jsonl",
         "stream-own-pet.jsonl",
         "stream.jsonl",
     ];

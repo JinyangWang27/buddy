@@ -28,7 +28,7 @@ use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
 use crate::companion::species::Species;
-use crate::events::{Event, State, with_bottle};
+use crate::events::{Event, Notes, State};
 use crate::store::{Store, tell_gaps};
 
 use super::beach::{self, Body, LEVEL_STEPS, Level, News, Scene};
@@ -206,13 +206,15 @@ fn report() -> String {
     reader.poll();
     tell_gaps("watch", reader.gaps());
     let logs = reader.logs();
-    let (own, notes) = (store.own_device(), store.session_notes());
+    let own = store.own_device();
+    // Without an ID, no bottle is one of this device.
+    let notes = own.as_ref().map_or_else(Notes::default, |own| {
+        Notes::fold(store.session_notes(), logs, &own.id)
+    });
     let now = time::now();
     let line = |bottle: &Event| {
-        let own = own.as_ref();
-        let mut line = bottle.lines(now, own).swap_remove(0);
-        let notes = own.map(|own| with_bottle(&notes, logs, &own.id, bottle, now));
-        if let Some((note, more)) = notes.as_deref().and_then(<[String]>::split_first) {
+        let mut line = bottle.lines(now, own.as_ref()).swap_remove(0);
+        if let Some((note, more)) = notes.with_bottle(bottle, now).split_first() {
             line += &format!(" · note: {note}{}", and_more(more.len()));
         }
         line + "\n"

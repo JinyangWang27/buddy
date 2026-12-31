@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::base::files::{create_private_dir, dead_link, for_user_only, read_plain_if_any};
-use crate::events::{SessionNote, keep};
+use crate::events::{MOST_NOTES, SessionNote, keep};
 
 use super::{Store, entries, take_away};
 
@@ -168,10 +168,13 @@ impl Store {
 
     /// The same, but fails if the file is longer than any that Buddy writes, or something else than a plain file. Then
     /// it is somebody else's, and must not be replaced. What is damaged counts as empty here too.
+    /// Of more notes than Buddy keeps, only the latest count, or the line of a stream could get too long for its readers.
     fn read_session_notes(&self) -> io::Result<Vec<SessionNote>> {
         let file = read_plain_if_any(&self.session_notes_file(), LONGEST_KEPT)
             .map_err(|e| io::Error::other(format!("session-notes.json not used: {e}")))?;
-        Ok(entries(&file.unwrap_or_default()))
+        let mut notes: Vec<SessionNote> = entries(&file.unwrap_or_default());
+        notes.drain(..notes.len().saturating_sub(MOST_NOTES));
+        Ok(notes)
     }
 
     /// Keeps a note for its session. It stays outside `events/`. `now` is for those that are too old.

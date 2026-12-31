@@ -93,7 +93,8 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         if tick % POLL == 0 {
             session.look_at_effects();
-            session.catch_up();
+            let are_logs_new = session.catch_up();
+            session.look_at_notes(are_logs_new);
             mood = Mood::of(&session.state, now);
         }
         let elapsed = start.elapsed();
@@ -158,14 +159,13 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         if tick % POLL == 0 {
             // The user may rename the device at any time.
             let own = session.store().and_then(Store::own_device);
-            let incomplete = !session.gaps().is_empty();
             // Before the state, after which a reader draws.
             let sessions = Some(sessions(&session.state, now, own.as_ref()));
             if sessions != last_sessions {
                 sessions.iter().try_for_each(send)?;
                 last_sessions = sessions;
             }
-            let news = Some(news(&session.state, now, own.as_ref(), incomplete));
+            let news = Some(news(&session, now, own.as_ref()));
             if news != last_news {
                 news.iter().try_for_each(send)?;
                 last_news = news;

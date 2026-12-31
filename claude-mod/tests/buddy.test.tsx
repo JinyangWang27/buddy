@@ -5,7 +5,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import { bandSizes, cells, desktopBandSizes, desktopSource, fit, paneSize } from '../hooks/cells'
 import { parse } from '../hooks/open'
 import { Lines, type Picture } from '../hooks/stream'
-import { ANSWERS, CALM, HATCHED, NO_ANSWER, NO_PET, ODD_ANSWER, OWN_PET, WAITING } from './recorded'
+import { ANSWERS, CALM, HATCHED, NOTES, NO_ANSWER, NO_PET, ODD_ANSWER, OWN_PET, WAITING } from './recorded'
 
 const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
 const SCROLL = { offset: 0, bodyRows: 30 }
@@ -1062,6 +1062,130 @@ describe('the desktop app', () => {
   })
 })
 
+describe('the notes of the sessions', () => {
+  /** What a bottle of `bottle` shows, with these notes. */
+  const noted = (n: number, urgent: boolean, ...notes: string[]) => ({ ...bottle(n, urgent), notes })
+  const textOf = (n: number) => `long line of bottle ${n}`
+  const calm = { waiting: 0, working: 0, bottles: [] }
+  const LOW = { ...BAND, props: { ...BAND.props, maxRows: 7 } }
+
+  /** Mounts a site with the pet live, and says what it shows for each state. */
+  async function shows($: Engine, on: On, site: object, lines = CALM) {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...lines)
+    await clock.settle()
+    const ui = await $.ui.mount(site as typeof BAND)
+    const after = async (news: object) => {
+      latest().write(stateLine(news))
+      await clock.settle()
+      return wordsOf(ui)
+    }
+    return { ui, after }
+  }
+
+  test('show as recorded: below the bottle, and at the end those of the session itself', SLOW, async ($, on) => {
+    const ask = 'claude · web · desk — waiting for you · 2m ago'
+    const expected = [ask, '  note: check the lock file too', 'note: ask about the flag']
+    const { ui, after } = await shows($, on, BAND, NOTES)
+    expect(await wordsOf(ui)).toEqual(expected)
+    // Only the bottle stands out.
+    expect((await textsOf(ui)).map(({ props }) => props.bold)).toEqual([true, false, false])
+    // It goes on, or `/pet-note-done` has ended them.
+    expect(await after(calm)).toEqual(['nothing waiting'])
+    await ui.unmount()
+
+    const pane = await $.ui.mount(PANE)
+    expect(await wordsOf(pane)).toEqual(['nothing waiting'])
+    await pane.unmount()
+  })
+
+  test('of the session itself show after its turn without any bottle, and not while it works', SLOW, async ($, on) => {
+    const { ui, after } = await shows($, on, BAND)
+    // As when its bottle was opened elsewhere.
+    expect(await after({ ...calm, notes: ['a', 'b'] })).toEqual(['nothing waiting', 'note: a', 'note: b'])
+    expect(await after({ ...calm, working: 1 })).toEqual(['nothing waiting · 1 working'])
+    await ui.unmount()
+  })
+
+  test('never take the line of a bottle or the button in the band', SLOW, async ($, on) => {
+    const { ui, after } = await shows($, on, BAND)
+    // The button has the last of the eight rows.
+    const news = (count: number, ...notes: string[]) => ({
+      waiting: count,
+      working: 0,
+      bottles: Array.from({ length: count }, (_, n) => noted(n, true, `a${n}`, `b${n}`)),
+      notes,
+    })
+    const bottles = (count: number) => Array.from({ length: count }, (_, n) => textOf(n))
+    expect(await after(news(7, 'own'))).toEqual(bottles(7))
+    expect(await after(news(8, 'own'))).toEqual([...bottles(6), '+2 more'])
+    // The first row that is left is for the session itself.
+    expect(await after(news(6, 'own'))).toEqual([...bottles(6), 'note: own'])
+    expect(await after(news(6, 'own', 'two'))).toEqual([...bottles(6), 'note: own · +1 more'])
+    expect(await after(news(4, 'own'))).toEqual([
+      textOf(0), '  note: a0', '  note: b0', textOf(1), textOf(2), textOf(3), 'note: own',
+    ])
+    expect(await after(news(5))).toEqual([textOf(0), '  note: a0', '  note: b0', ...bottles(5).slice(1)])
+    expect(await after(news(6))).toEqual([textOf(0), '  note: a0 · +1 more', ...bottles(6).slice(1)])
+    // Something to know keeps its row too.
+    expect(await after({ ...news(5), incomplete: true })).toEqual([
+      textOf(0), '  note: a0 · +1 more', ...bottles(5).slice(1), '`buddy status` says more: some logs unread',
+    ])
+    expect(await ui.find({ type: 'Button' })).toBeDefined()
+    await ui.unmount()
+  })
+
+  test('that are cut say all the same how many more there are', SLOW, async ($, on) => {
+    const long = 'x'.repeat(119) + '…'
+    const { ui, after } = await shows($, on, BAND)
+    const bottles = [noted(0, true, long, long, long), ...[1, 2, 3, 4, 5].map(n => bottle(n, true))]
+    const [, line = ''] = await after({ waiting: 6, working: 0, bottles })
+    // Beside the pet are 78 columns.
+    expect(line).toMatch(/^ {2}note: x+… · \+2 more$/)
+    expect([...line]).toHaveLength(78)
+    await ui.unmount()
+  })
+
+  test('leave the level its row in the band, and in the pane come before it', SLOW, async ($, on) => {
+    const many = ['a', 'b', 'c', 'd', 'e']
+    const { ui, after } = await shows($, on, BAND)
+    expect(await after({ ...calm, notes: many })).toHaveLength(6)
+    expect(await levelsOf(ui)).toHaveLength(1)
+    await ui.unmount()
+
+    const rows = async (bodyRows: number) => {
+      const site = { ...PANE, props: { ...PANE.props, bodyColumns: 30, scroll: { offset: 0, bodyRows } } }
+      const pane = await $.ui.mount(site as typeof PANE)
+      const all = [await wordsOf(pane), (await levelsOf(pane)).length, (await pane.findAll({ type: 'Button' })).length]
+      await pane.unmount()
+      return all
+    }
+    // Below the pet of eight rows and a blank one: the summary, then the notes, then the level.
+    expect(await rows(11)).toEqual([['nothing waiting', 'note: a · +4 more'], 0, 0])
+    expect(await rows(15)).toEqual([['nothing waiting', ...many.map(note => `note: ${note}`)], 0, 0])
+    expect(await rows(16)).toEqual([['nothing waiting', ...many.map(note => `note: ${note}`)], 1, 0])
+  })
+
+  test('are only counted in the one line of the band, and only those of the session itself', SLOW, async ($, on) => {
+    const { ui, after } = await shows($, on, LOW)
+    const one = { waiting: 1, working: 0, bottles: [noted(0, true, 'of the bottle')] }
+    expect(await after(one)).toEqual(['Buddy: 1 waiting for you'])
+    expect(await after({ ...one, notes: ['a'] })).toEqual(['Buddy: 1 waiting for you · 1 note'])
+    expect(await after({ ...calm, working: 2, notes: ['a', 'b'] })).toEqual(['Buddy: nothing waiting · 2 working · 2 notes'])
+    await ui.unmount()
+    for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
+      const band = await $.ui.mount({ ...BAND, surface })
+      expect(await wordsOf(band)).toEqual(['Buddy: nothing waiting · 2 working · 2 notes'])
+      await band.unmount()
+      // The pane there has no bottles, and room for the texts.
+      const pane = await $.ui.mount({ ...PANE, surface })
+      expect(await wordsOf(pane)).toEqual(['nothing waiting · 2 working', 'note: a', 'note: b'])
+      await pane.unmount()
+    }
+  })
+})
+
 describe('the hatched Buddy', () => {
   const buddyLine = (name: unknown) => `${JSON.stringify({ v: 1, type: 'buddy', name })}\n`
   const TEXT = '1 waiting for you · 1 finished · 1 working'
@@ -1531,6 +1655,19 @@ describe('opening', () => {
     expect(toasts).toEqual(runs.map(() => `Opened: ${TOLD} It runs on another device.`))
   })
 
+  test('says the notes of the bottle behind the answer', SLOW, async ($, on) => {
+    const withNotes = (notes: unknown) => says(JSON.stringify({ ...JSON.parse(OPENED), notes }))
+    const answers: [unknown, string][] = [
+      [['check the lock file too'], ' Note: check the lock file too'],
+      [['one', 'two'], ' Notes: one · two'],
+      // The bottle is open all the same.
+      ['no list', ''],
+      [[1], ''],
+    ]
+    const { open } = await desk($, on, answers.map(([notes]) => withNotes(notes)))
+    for (const [, told] of answers) expect((await open()).text).toBe(`Opened: ${TOLD} It runs on another device.${told}`)
+  })
+
   test('takes a double click on the button as one press, also after a quick answer', SLOW, async ($, on) => {
     const { clock, runs, toasts } = await desk($, on, [says(OPENED), says(OPENED)])
     const ui = await $.ui.mount(BAND)
@@ -1663,14 +1800,15 @@ describe('a note', () => {
     await $.session.start(START)
     world.latest().write(...lines)
     await world.clock.settle()
-    const note = (args: string) =>
+    const note = (args: string, command = 'pet-note') =>
       $.command.run({
-        command: 'pet-note',
+        command,
         args,
         origin: { kind: 'composer' },
         presentation: { isFullscreen: true, columns: 100 },
       })
-    return { ...world, runs, now, note }
+    const done = (args = '') => note(args, 'pet-note-done')
+    return { ...world, runs, now, note, done }
   }
 
   test('goes to the program of the stream on stdin, exactly as typed', SLOW, async ($, on) => {
@@ -1754,6 +1892,52 @@ describe('a note', () => {
     const warning = 'buddy note: it does not come back with its session: the disk is full'
     const { note } = await desk($, on, [{ exitCode: 0, stdout: 'Noted in Buddy.md.\n', stderr: `${warning}\n` }])
     expect((await note('one')).text).toBe(`Noted in Buddy.md.\n${warning}`)
+  })
+
+  test('is ended with all others of its session by /pet-note-done', SLOW, async ($, on) => {
+    const told = '2 notes of web · login are done. They stay in your file.'
+    const { runs, done } = await desk($, on, [{ exitCode: 0, stdout: `${told}\n` }, { exitCode: 0 }])
+    expect(await done()).toMatchObject({ text: told, isTextDisplayOnly: true })
+    await $.session.load({})
+    await done(' ')
+    const argv = ['buddy', 'note', '--done']
+    expect(runs).toEqual(
+      [SESSION, NEXT].map(id => ({ argv: [...argv, `--session=${id}`], stdin: undefined, timeoutMs: 10_000 })),
+    )
+  })
+
+  test('is not ended by /pet-note-done with something behind it, which runs nothing', SLOW, async ($, on) => {
+    const { runs, done } = await desk($, on, [])
+    for (const args of ['the first', '--help', ' 1 ']) {
+      expect(await done(args)).toMatchObject({
+        text: 'Type /pet-note-done alone. It ends all notes of this session.',
+        isTextDisplayOnly: true,
+      })
+    }
+    expect(runs).toEqual([])
+  })
+
+  test('that could not be ended is told with the reason', SLOW, async ($, on) => {
+    const reason = 'buddy note: session-notes.lock not used: another `buddy note` holds it'
+    const answers: [Answer, string][] = [
+      [{ exitCode: 1, stderr: `${reason}\n` }, reason],
+      [{ exitCode: 1 }, '`buddy note --done` failed, so your notes may still be there.'],
+      [
+        { exitCode: 2, stderr: "error: unexpected argument '--done' found\n" },
+        'No note was ended: `buddy note --done` did not work (is buddy up to date?).',
+      ],
+      [new Error('timed out'), '`buddy note --done` did not answer, so your notes may still be there.'],
+    ]
+    const { clock, latest, now, runs, done } = await desk($, on, answers.map(([answer]) => answer))
+    for (const [, told] of answers) expect((await done()).text).toBe(told)
+    now.session = '--help'
+    expect((await done()).text).toBe('No note was ended: Claude Code did not give the ID of this session.')
+    latest().exit(1)
+    await clock.settle()
+    expect((await done()).text).toBe(
+      'No note was ended: `buddy frames` stopped, trying again (is buddy up to date?).',
+    )
+    expect(runs).toHaveLength(answers.length)
   })
 })
 
@@ -2045,6 +2229,8 @@ describe('the stream', () => {
       { bottles: [{ ...bottle(1, true), lines: undefined }] },
       { bottles: [{ ...bottle(1, true), lines: [1] }] },
       { bottles: [{ ...bottle(1, true), urgent: 'yes' }] },
+      { bottles: [{ ...bottle(1, true), notes: 'a' }] },
+      { notes: [1] },
     ]) {
       expect(() => new Lines().push(stateLine({ ...news, ...wrong }))).toThrow('wrong shape')
     }
@@ -2315,7 +2501,7 @@ describe('the program', () => {
 })
 
 describe('the commands', () => {
-  const ALL = ['pet', 'pet-band', 'pet-picture', 'pet-open', 'pet-note']
+  const ALL = ['pet', 'pet-band', 'pet-picture', 'pet-open', 'pet-note', 'pet-note-done']
 
   for (const refused of [[], ['pet'], ['pet-band', 'pet-open'], ALL]) {
     test(`stand alone when these are refused: ${refused.join(', ') || 'none'}`, SLOW, async ($, on) => {
@@ -2334,10 +2520,10 @@ describe('the commands', () => {
     })
   }
 
-  test('wait for the end of a turn, except the one for a note', SLOW, async ($, on) => {
+  test('wait for the end of a turn, except those for notes', SLOW, async ($, on) => {
     const { immediate } = engine(on)
     await $.session.start(START)
-    expect(immediate).toEqual(['pet-note'])
+    expect(immediate).toEqual(['pet-note', 'pet-note-done'])
   })
 
   test('that are refused where nobody looks are not told', SLOW, async ($, on) => {

@@ -644,6 +644,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
 | | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
 | | `napping` | `true` while the Buddy [naps](domain-model.md#napping), which its pictures show too. Otherwise left out. |
+| | `notes` | Only with `--from`: the first lines of the [notes](notes.md#in-the-stream) of that session that are older than its finished bottle, a list with the oldest first. They are there until the session goes on, also after that bottle was opened or has expired. Otherwise left out. |
 | `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device, or `null` at the start if nobody can know. Only a desktop pet needs it. |
 | `sessions` | `sessions` | Every session to go to, for a list to choose from, at most 20: those that wait, also after their bottles were opened, with the longest wait first, and then those with an unopened finished bottle, the latest first. With `--from`, without the finished bottle of that session. Only a desktop pet needs it. |
 | | `rest` | How many there are besides |
@@ -662,7 +663,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 
 The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. After that, a `state` comes before a `level` of the same moment. A `form` comes before a `level` of the same moment. The number fields of `level` have the names that `buddy level --json` uses.
 
-Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
+Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). `notes` is a list of the first lines of the [notes](notes.md#a-note-that-comes-back) that show with the bottle, at most 5 of at most 120 characters, with the oldest first. It is left out if there is none, and always for another device's session. Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 
@@ -716,9 +717,9 @@ The commands fail if the switch cannot be read. A data directory that is not the
 
 ### What the mod reads
 
-The mod reads the stream, the answers of [`buddy open`](#open-from-a-program) and [`buddy note`](notes.md#take-a-note), what you type behind `/pet-note`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
+The mod reads the stream, the answers of [`buddy open`](#open-from-a-program) and [`buddy note`](notes.md#take-a-note), what you type behind `/pet-note` and `/pet-note-done`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
 
-The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. In a trial, it did not hold what was typed behind `/pet-note`. **The answer to a command that ran during a turn was in later requests,** and `/pet-note` can run then. Its answer holds the text only if the note may not have been written. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
+The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. In a trial, it did not hold what was typed behind `/pet-note`. **The answer to a command that ran during a turn was in later requests,** and `/pet-note` and `/pet-note-done` can run then. The answers of both hold the folder and the name of the session, if they are known. That of `/pet-note` also has the name of your notes file, and the text only if the note may not have been written. That of `/pet-note-done` also says how many notes it ended, and never holds their text. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
 
 ### Lifecycle
 
@@ -731,7 +732,7 @@ The model never sees the pet or the text of a bottle. After a command, its next 
 - With the picture hidden by `/pet-picture`, the child runs on, because the pane and the desktop app may need its pictures at any time. The band then gets no mosaic, no image and no repaint, and is redrawn only for news.
 - When repaints are refused because the drawing is off screen, the mod soon tries only one in eight. The same goes for finding out whether the terminal shows images.
 - `buddy open` runs only when asked, once at a time, with the program that sends the stream. The mod stops it after ten seconds.
-- `buddy note` runs once for each `/pet-note` with a text, with the same program and the same limit.
+- `buddy note` runs once for each `/pet-note` with a text, with the same program and the same limit, and once as `buddy note --done` for each `/pet-note-done` alone.
 
 ### Rows of a sprite sheet
 
@@ -761,7 +762,7 @@ The mod enlarges small pictures before [the app](agent-integration.md#the-deskto
 
 ### Commands
 
-The mod registers `/pet`, `/pet-open`, `/pet-band`, `/pet-picture` and `/pet-note`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
+The mod registers `/pet`, `/pet-open`, `/pet-band`, `/pet-picture`, `/pet-note` and `/pet-note-done`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
 
 ## Planned
 
