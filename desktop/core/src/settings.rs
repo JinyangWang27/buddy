@@ -359,15 +359,21 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_link_to_the_settings_stays_a_link() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let (file, real) = (
             dir.path().join("settings.json"),
             dir.path().join("dotfiles.json"),
         );
         fs::write(&real, r#"{"size":"large"}"#).unwrap();
+        // Closed to others, it stays so.
+        let closed = fs::Permissions::from_mode(0o600);
+        fs::set_permissions(&real, closed).unwrap();
         std::os::unix::fs::symlink(&real, &file).unwrap();
         Settings::begin(&file, false).unwrap();
         assert!(fs::symlink_metadata(&file).unwrap().is_symlink());
+        let mode = fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
         let settings = Settings::load(&real).unwrap();
         assert!(settings.has(Reward::LargeSize));
     }

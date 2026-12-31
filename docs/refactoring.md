@@ -41,7 +41,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 
 **The desktop pet**
 
-- **A file that it replaces loses its permissions.** `settings.json` and `position.json` get those of any new file, also if somebody had closed them to others. [#134](https://github.com/JinyangWang27/buddy/issues/134)
 - **A change of the settings may get lost, not seen yet.** When the stream starts again, the app reads the file before it takes the lock. A change from the menu in between is in the file, but does not count until the file is read again. [#135](https://github.com/JinyangWang27/buddy/issues/135)
 
 **The tests**
