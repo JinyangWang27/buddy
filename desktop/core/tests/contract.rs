@@ -12,7 +12,7 @@ use std::time::Instant;
 use buddy_desktop_core::look::Look;
 use buddy_desktop_core::open::{self, Answer};
 use buddy_desktop_core::status;
-use buddy_desktop_core::stream::{self, Image, Message, Stream};
+use buddy_desktop_core::stream::{self, Color, Image, Message, Stream};
 use serde_json::{Map, Value, json};
 
 const HELP: &str = "The CLI now says something the desktop pet does not read like that. If the file was edited by \
@@ -94,8 +94,15 @@ fn written(message: &Message) -> Value {
         Message::Level(level) => object(json!({
             "type": "level", "level": level.level, "xp": level.xp, "level_xp": level.level_xp,
             "next_level_xp": level.next_level_xp, "rose": level.rose,
-            "milestone": level.milestone,
+            "milestone": level.milestone, "burst": flag(level.burst),
         })),
+        Message::Form(form) => {
+            let hex = |[r, g, b]: Color| format!("#{r:02x}{g:02x}{b:02x}");
+            json!({
+                "type": "form", "glow": form.glow, "aura": form.aura, "particles": form.particles,
+                "rim": hex(form.rim), "halo": hex(form.halo), "colors": form.colors.map(hex),
+            })
+        }
         // The core reads every type there is. One that it shall skip gets an exception here.
         Message::Other => panic!("a type this app does not know. {HELP}"),
     }
@@ -117,7 +124,11 @@ fn every_line_of_the_stream_is_understood() {
             let place = format!("{name}, line {}", i + 1);
             let message = stream::parse(line.as_bytes())
                 .unwrap_or_else(|fault| panic!("{place}: {fault}. {HELP}"));
-            let line: Value = serde_json::from_str(line).unwrap();
+            let mut line: Value = serde_json::from_str(line).unwrap();
+            if let Message::Form(_) = message {
+                // The app draws by the numbers and the colors, and no text names the form yet.
+                skip(line.as_object_mut().unwrap(), &["key", "title"], &place);
+            }
             same(&place, written(&message), &line);
             // What the CLI can leave out or say in several ways has to be in the files in each of them.
             let kind = line["type"].as_str().unwrap();
@@ -125,8 +136,10 @@ fn every_line_of_the_stream_is_understood() {
                 Message::Desktop(on) => format!("{kind} {on:?}"),
                 Message::Buddy(name) => format!("{kind} {}", name.is_some()),
                 Message::Level(level) => {
-                    format!("{kind} {} {}", level.rose, level.milestone.is_some())
+                    let milestone = level.milestone.is_some();
+                    format!("{kind} {} {milestone} {}", level.rose, level.burst)
                 }
+                Message::Form(form) => format!("{kind} {}", form.glow > 0),
                 Message::Notice(text) => format!("{kind} {}", !text.is_empty()),
                 _ => kind.into(),
             });
@@ -154,11 +167,14 @@ fn every_line_of_the_stream_is_understood() {
         "desktop None",
         "desktop Some(false)",
         "desktop Some(true)",
+        "form false",
+        "form true",
         "frame",
         "incomplete",
-        "level false false",
-        "level true false",
-        "level true true",
+        "level false false false",
+        "level true false false",
+        "level true true false",
+        "level true true true",
         "napping",
         "notice false",
         "notice true",
@@ -255,8 +271,14 @@ fn every_status_is_understood() {
         let status = status::parse(line.as_bytes()).unwrap_or_else(|| panic!("{place}. {HELP}"));
         let mut line: Value = serde_json::from_str(line).unwrap();
         let fields = line.as_object_mut().unwrap();
-        // The stream tells the level. No menu has the forms yet.
-        skip(fields, &["level", "xp", "forms"], &place);
+        // The stream tells the level.
+        skip(fields, &["level", "xp"], &place);
+        // No menu has the forms themselves yet.
+        skip(
+            fields["forms"].as_object_mut().unwrap(),
+            &["all", "drawn", "why_not"],
+            &place,
+        );
         if let Some(buddy) = fields["buddy"].as_object_mut() {
             skip(buddy, &["id", "hatched_at", "hatched_on"], &place);
             // What was chosen. `looks` says what is drawn, and only that counts.
@@ -282,6 +304,7 @@ fn every_status_is_understood() {
             .then(|| json!({"drawn": status.drawn, "why_not": status.why_not}));
         let mut understood = object(json!({
             "looks": {"drawn": look(&looks.drawn), "species": species, "pets": pets},
+            "forms": {"effects": status.effects},
             "usage": status.usage, "own_pet": own_pet, "data_directory": status.data_directory,
         }));
         let buddy = status.name.as_ref();

@@ -43,6 +43,7 @@ fn frames(home: &Path, args: &[&str]) -> Command {
         .arg("frames")
         .args(args)
         .env("BUDDY_HOME", home)
+        .env("HOME", home)
         .stdin(Stdio::null());
     command
 }
@@ -543,6 +544,208 @@ fn only_a_rise_that_crosses_a_milestone_names_it() {
     assert_eq!(told(&Stream::start(home, &[])), (13, false, None));
 }
 
+/// Puts a log of another device with that many turns into the data directory as a whole. No more than 300 turns of a
+/// device count on a day.
+fn arrive(home: &Path, device: &str, turns: u64) {
+    arrive_after(home, device, turns, 20_000);
+}
+
+/// The same with a last turn that ended that many milliseconds ago.
+fn arrive_after(home: &Path, device: &str, turns: u64, ago: u64) {
+    let elsewhere = tempdir().unwrap();
+    for n in 0..turns {
+        let (session, at) = (format!("s{n}"), now() - ago - n / 290 * 86_400_000);
+        record(elsewhere.path(), device, &session, "working", at - 20_000);
+        record(elsewhere.path(), device, &session, "finished", at);
+    }
+    let events = home.join("events");
+    fs::create_dir_all(&events).unwrap();
+    let draft = events.join(format!(".{device}.new"));
+    let from = elsewhere.path().join(format!("events/{device}.jsonl"));
+    fs::copy(from, &draft).unwrap();
+    fs::rename(draft, events.join(format!("{device}.jsonl"))).unwrap();
+}
+
+/// The `form` message of a species with this color, which is that of its glow too, and one color.
+fn form(key: &str, title: &str, strengths: [u8; 3], light: &str, color: &str) -> Value {
+    let [glow, aura, particles] = strengths;
+    json!({
+        "v": 1, "type": "form", "key": key, "title": title, "glow": glow, "aura": aura,
+        "particles": particles, "rim": light, "halo": light, "colors": [color, color],
+    })
+}
+
+#[test]
+fn the_form_is_sent_before_the_first_state_and_then_only_when_it_changes() {
+    const JADE: [&str; 2] = ["#daf0e7", "#46b084"];
+    const FLAME: [&str; 2] = ["#ffe4d4", "#ff7624"];
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let evolved =
+        |[light, color]: [&str; 2], glow| form("evolved", "Evolved", [glow, 0, 0], light, color);
+    look(home, "--species=dragon");
+    let stream = Stream::start(home, &[]);
+    let is_form = |m: &Value| m["type"] == "form";
+    let mut start = Vec::new();
+    while start.last().is_none_or(|m: &Value| m["type"] != "state") {
+        start.push(stream.next());
+    }
+    let first: Vec<_> = start.iter().filter(|m| is_form(m)).collect();
+    let hatchling = form("hatchling", "Hatchling", [0; 3], JADE[0], JADE[1]);
+    assert_eq!(first, [&hatchling]);
+
+    // Growth has no form, and neither work nor a session that waits changes one.
+    arrive(home, "a", 100);
+    assert_eq!(stream.level()["milestone"], "Growth");
+    record(home, "own", "s", "needs_you", now());
+    stream.wait_for("the session", |m| m["waiting"] == 1);
+    // Before the level that brings it, so that a burst has its colors.
+    arrive(home, "b", 400);
+    let next = |stream: &Stream| {
+        stream.wait_for("a form or a level", |m| is_form(m) || m["type"] == "level")
+    };
+    assert_eq!(next(&stream), evolved(JADE, 1));
+    assert_eq!(next(&stream)["milestone"], "Evolution");
+
+    // The switch and another pet do, also in a stream with a species of its own.
+    let own = Stream::start(home, &["--species=ember"]);
+    assert_eq!(own.wait_for("a form", is_form), evolved(FLAME, 1));
+    look(home, "--effects=off");
+    assert_eq!(stream.wait_for("a form", is_form), evolved(JADE, 0));
+    assert_eq!(own.wait_for("a form", is_form), evolved(FLAME, 0));
+    look(home, "--effects=on");
+    assert_eq!(stream.wait_for("a form", is_form), evolved(JADE, 1));
+    look(home, "--species=ember");
+    assert_eq!(stream.wait_for("a form", is_form), evolved(FLAME, 1));
+    // The most common strong hue of a pet of the user's own.
+    let mut blue = draw_sheet(&[1; 9]);
+    for pixel in blue.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] > 0) {
+        pixel[..3].copy_from_slice(&[40, 90, 220]);
+    }
+    install(home, "mine", "sheet.png", &png(&blue, sheet_size(9)));
+    look(home, "--pet=mine");
+    let mine = stream.wait_for("a form", is_form);
+    assert_eq!(mine["colors"], json!(["#386df6", "#386df6"]));
+
+    // Nothing else sends one.
+    record(home, "own", "s", "finished", now() + 1);
+    stream.wait_for("a state", |m| m["waiting"] == 0);
+    thread::sleep(Duration::from_secs(1));
+    assert!(!stream.messages.try_iter().any(|m| is_form(&m)));
+}
+
+#[test]
+fn a_burst_is_asked_for_once_at_a_milestone_and_never_while_a_session_waits_or_with_the_effects_off()
+ {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let told = |stream: &Stream| {
+        let message = stream.level();
+        let burst = message.get("burst").cloned();
+        // It is `true` or left out.
+        assert!(burst.is_none() || burst == Some(json!(true)), "{message}");
+        (
+            message["level"].as_u64().unwrap(),
+            message.get("milestone").is_some(),
+            burst.is_some(),
+        )
+    };
+    arrive(home, "a", 90);
+    let stream = Stream::start(home, &[]);
+    assert_eq!(told(&stream), (4, false, false));
+    arrive(home, "b", 10);
+    assert_eq!(told(&stream), (5, true, true));
+    // More in the same level, and then a level without a milestone.
+    turn(home, "own", "s0");
+    assert_eq!(told(&stream), (5, false, false));
+    arrive(home, "c", 50);
+    assert_eq!(told(&stream), (6, false, false));
+
+    // Off, and on again: it is not made up for.
+    let is_form = |m: &Value| m["type"] == "form";
+    look(home, "--effects=off");
+    // As the form has no effects here, nothing tells of the switch but the time: a look takes a quarter of a second.
+    thread::sleep(Duration::from_secs(1));
+    arrive(home, "d", 310);
+    assert_eq!(told(&stream), (10, true, false));
+    look(home, "--effects=on");
+    stream.wait_for("the effects", |m| is_form(m) && m["glow"] == 1);
+    turn(home, "own", "s1");
+    assert_eq!(told(&stream), (10, false, false));
+
+    // A session that waits: neither then nor once it goes on.
+    record(home, "own", "ask", "needs_you", now());
+    stream.wait_for("the session", |m| m["waiting"] == 1);
+    arrive(home, "e", 1500);
+    assert_eq!(told(&stream), (20, true, false));
+    record(home, "own", "ask", "working", now());
+    // Coming earns something.
+    assert_eq!(told(&stream), (20, false, false));
+
+    // For a new stream, that is where it starts.
+    assert_eq!(told(&Stream::start(home, &[])), (20, false, false));
+}
+
+#[test]
+fn a_milestone_that_comes_in_a_nap_brings_no_burst() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let old = 11 * 60_000;
+    arrive_after(home, "a", 90, old);
+    let stream = Stream::start(home, &[]);
+    assert_eq!(stream.level()["level"], 4);
+    assert_eq!(stream.state()["napping"], true);
+    arrive_after(home, "b", 10, old);
+    let level = stream.level();
+    assert_eq!(level["milestone"], "Growth");
+    assert_eq!(level.get("burst"), None);
+    // Nor once it is awake.
+    turn(home, "own", "s0");
+    let level = stream.level();
+    assert_eq!((&level["level"], level.get("burst")), (&json!(5), None));
+}
+
+/// What a session or a nap keeps from the reader has to end before the burst comes, or it would show none.
+#[test]
+fn what_ends_a_wait_or_a_nap_and_crosses_a_milestone_is_told_before_the_burst() {
+    let start = |ago: u64, kind: Option<&str>| {
+        let home = tempdir().unwrap();
+        // One turn less than level 5 takes.
+        arrive_after(home.path(), "a", 99, ago);
+        if let Some(kind) = kind {
+            record(home.path(), "own", "ask", kind, now() - 60_000);
+        }
+        let stream = Stream::start(home.path(), &[]);
+        assert_eq!(stream.level()["level"], 4);
+        let state = stream.state();
+        (home, stream, state)
+    };
+    // The last state before the level with the burst.
+    let state_at_burst = |stream: &Stream| {
+        let mut state = None;
+        loop {
+            let message =
+                stream.wait_for("a level", |m| m["type"] == "state" || m["type"] == "level");
+            if message["type"] == "level" {
+                assert_eq!(message["burst"], true, "{message}");
+                return state.expect("the state came after the level");
+            }
+            state = Some(message);
+        }
+    };
+
+    let (home, stream, state) = start(20_000, Some("needs_you"));
+    assert_eq!(state["waiting"], 1);
+    record(home.path(), "own", "ask", "working", now());
+    assert_eq!(state_at_burst(&stream)["waiting"], 0);
+
+    let (home, stream, state) = start(11 * 60_000, None);
+    assert_eq!(state["napping"], true);
+    // A turn arrives as a whole, and wakes it.
+    arrive(home.path(), "b", 1);
+    assert_eq!(state_at_burst(&stream).get("napping"), None);
+}
+
 /// Puts the log of a device with this hatch into the data directory, as a sync does.
 fn hatch(home: &Path, device: &str, at: u64, name: &str, species: &str) {
     let events = home.join("events");
@@ -587,6 +790,7 @@ fn the_hatched_buddy_gives_its_name_and_the_species_unless_one_was_asked_for() {
         let stream = Stream::start(home, args);
         assert_eq!(species_in(&stream.next()), species);
         assert_eq!(stream.next(), named(json!("Momo")));
+        assert_eq!(stream.next()["type"], "form");
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
         assert_eq!(species_in(&at_rest(&stream)), species);
@@ -604,7 +808,9 @@ fn the_switch_of_the_desktop_pet_comes_before_the_state_and_changes_a_running_st
     let is_switch = |m: &Value| m["type"] == "desktop";
     let turn = |way: &str| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.args(["desktop", way]).env("BUDDY_HOME", home);
+        command
+            .args(["desktop", way])
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
         let output = {
             let _alone = alone();
             command.output().unwrap()
@@ -764,6 +970,7 @@ fn a_hatch_that_arrives_changes_a_running_stream() {
     // Without a hatch there is no line about it.
     for (stream, species) in [(&stream, "sprout"), (&explicit, "pebble")] {
         assert_eq!(species_in(&stream.next()), species);
+        assert_eq!(stream.next()["type"], "form");
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
         assert_eq!(species_in(&at_rest(stream)), species);
@@ -801,7 +1008,9 @@ fn a_rename_changes_the_name_in_a_running_stream() {
     assert_eq!(stream.wait_for("a name", is_name), named(json!("Momo")));
     for name in ["Kiki", "Momo"] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.args(["rename", name]).env("BUDDY_HOME", home);
+        command
+            .args(["rename", name])
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
         let output = {
             let _alone = alone();
             command.output().unwrap()
@@ -840,11 +1049,11 @@ fn a_pet_of_the_users_own_stays_and_takes_the_name() {
     );
     hatch(home, "other", 5, "Momo", "ember");
     let stream = Stream::start(home, &["--pet=own-pet"]);
-    let types: Vec<Value> = (0..8).map(|_| stream.next()["type"].clone()).collect();
+    let types: Vec<Value> = (0..9).map(|_| stream.next()["type"].clone()).collect();
     assert_eq!(
         types,
         [
-            "picture", "show", "buddy", "level", "desktop", "still", "sessions", "state"
+            "picture", "show", "buddy", "form", "level", "desktop", "still", "sessions", "state"
         ]
     );
     // If it cannot be read, the hatched species stands in for it.
@@ -885,7 +1094,9 @@ fn without_a_choice_the_only_readable_pet_is_sent() {
 /// Runs `buddy look`, as the user does while views are open.
 fn look(home: &Path, choice: &str) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-    command.args(["look", choice]).env("BUDDY_HOME", home);
+    command
+        .args(["look", choice])
+        .envs([("BUDDY_HOME", home), ("HOME", home)]);
     let output = {
         let _alone = alone();
         command.output().unwrap()
@@ -1094,7 +1305,10 @@ fn only_changes_are_sent() {
     let (frames, others): (Vec<_>, Vec<_>) =
         messages.into_iter().partition(|m| m["type"] == "frame");
     let types: Vec<_> = others.iter().map(|m| &m["type"]).collect();
-    assert_eq!(types, ["level", "desktop", "still", "sessions", "state"]);
+    assert_eq!(
+        types,
+        ["form", "level", "desktop", "still", "sessions", "state"]
+    );
     assert!((2..=most).contains(&frames.len()), "{}", frames.len());
     assert!(frames.windows(2).all(|f| f[0] != f[1]));
 }
@@ -1177,7 +1391,9 @@ fn a_failure_is_told_in_words_with_the_name_of_the_command() {
         while writer.write(&[b' '; 512]).is_ok() {}
         while writer.write(b" ").is_ok() {}
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.arg(name).env("BUDDY_HOME", home.path());
+        command
+            .arg(name)
+            .envs([("BUDDY_HOME", home.path()), ("HOME", home.path())]);
         command.stdin(Stdio::null()).stderr(Stdio::piped());
         let child = command.stdout(writer).spawn().unwrap();
         drop(alone);
@@ -1197,6 +1413,7 @@ fn the_stream_ends_with_its_parent_although_stdout_stays_open() {
         .args(["-c", "\"$0\" frames & read -r _"])
         .arg(env!("CARGO_BIN_EXE_buddy"))
         .env("BUDDY_HOME", home.path())
+        .env("HOME", home.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -1305,7 +1522,7 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
                             columns.push(column);
                         }
                     }
-                    "level" | "desktop" | "sessions" | "state" | "still" => {}
+                    "form" | "level" | "desktop" | "sessions" | "state" | "still" => {}
                     other => panic!("{name}: unexpected {other}"),
                 }
             }
@@ -1453,6 +1670,7 @@ fn a_pet_that_cannot_be_read_leaves_the_species_and_a_notice() {
         assert!(text.contains(why), "{id}: {text}");
         assert!(!text.contains(['\n', '/']), "{id}: {text}");
         assert!(is_calm(&stream.next()), "{id}");
+        assert_eq!(stream.next()["type"], "form", "{id}");
         assert_eq!(stream.next()["type"], "level", "{id}");
         assert_eq!(stream.next()["type"], "desktop", "{id}");
         assert_eq!(stream.next()["type"], "still", "{id}");

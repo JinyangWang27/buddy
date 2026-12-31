@@ -8,6 +8,7 @@
 /** @typedef {import("./types").Rect} Rect */
 /** @typedef {import("./types").Signals} Signals */
 
+import { createBurst, layer, plan, silhouette } from "./effects.js";
 import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
 import { createRise } from "./rise.js";
@@ -26,6 +27,10 @@ const MOST_BOTTLES = 5;
 const WIDEST = 244;
 /** How often a pet that moves is looked at, in milliseconds. It is drawn only if it then looks different. */
 const STEP = 33;
+/** Pictures a second of the wisps and the motes: beside square pixels, and beside a picture that is smooth. */
+const PACE = { sharp: 4, smooth: 10 };
+/** Cells to a unit in which the effects around a smooth picture are worked out. A species has one, its own pixel. */
+const FINE = 4;
 /** The shortest and the longest time from one beat to the next, see `Signals`. */
 const BEAT = [25000, 60000];
 
@@ -49,6 +54,7 @@ let hovering = false;
 /** @type {{ outcome: Outcome, until: number } | null} */
 let opened = null;
 const risen = createRise();
+const burst = createBurst();
 let lastWaiting = 0;
 let lastLayout = "";
 /** The height the pet aims for. It does not change during a drag, while the window keeps its size. */
@@ -67,8 +73,13 @@ let rises = 0;
 let signals = null;
 /** What the user set for all apps. */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+reduced.addEventListener("change", render);
 /** Where a pose is put together. */
 const bench = document.createElement("canvas");
+/** Where the effects around it are, one pixel for each of their cells. */
+const cells = document.createElement("canvas");
+/** The timer for the next picture of the effects. */
+let glimmer = 0;
 
 /** Decodes Base64 RGBA into a canvas of its own size. */
 function decode(/** @type {number} */ width, /** @type {number} */ height, /** @type {string} */ pixels) {
@@ -130,6 +141,7 @@ function draw() {
   if (!source) {
     pet.style.width = pet.style.height = pet.style.margin = "0";
     room = [0, 0];
+    clearTimeout(glimmer);
     return;
   }
   const { picture, sharp } = source;
@@ -177,11 +189,59 @@ function draw() {
     context.transform(1, 0, (feet - head) / height, pose.height, feet, 0);
     context.drawImage(picture, 0, -height, width, height);
   }
+  drawEffects(context, unit, sharp);
   const shown = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   // The new picture takes the place of the whole old one.
   shown.globalCompositeOperation = "copy";
   shown.drawImage(bench, 0, 0);
 }
+
+/** Draws the effects behind the pet that is on the bench, as far as its canvas reaches, and sees to their next picture.
+ * So neither the window nor what takes the mouse knows about them. */
+function drawEffects(
+  /** @type {CanvasRenderingContext2D} */ context,
+  /** @type {number} */ unit,
+  /** @type {boolean} */ sharp,
+) {
+  clearTimeout(glimmer);
+  if (!view || !signals) {
+    return;
+  }
+  const now = performance.now();
+  const planned = plan(view.form, signals, burst.ago(signals, now), now, sharp ? PACE.sharp : PACE.smooth);
+  if (!planned) {
+    return;
+  }
+  const scale = sharp ? 1 : FINE;
+  const cell = unit / scale;
+  const [across, up] = [bench.width / cell, bench.height / cell];
+  const [columns, rows] = [Math.ceil(across - 0.001), Math.ceil(up - 0.001)];
+  // This also empties it.
+  cells.width = columns;
+  cells.height = rows;
+  const small = /** @type {CanvasRenderingContext2D} */ (cells.getContext("2d", { willReadFrequently: true }));
+  small.imageSmoothingEnabled = !sharp;
+  // The feet are at the end of a row, whatever is left over at the top.
+  small.drawImage(bench, 0, rows - up, across, up);
+  const pixels = layer(silhouette(small.getImageData(0, 0, columns, rows).data, columns, scale), planned.scene);
+  if (pixels) {
+    small.putImageData(new ImageData(pixels, columns, rows), 0, 0);
+    context.resetTransform();
+    context.globalCompositeOperation = "destination-over";
+    context.imageSmoothingEnabled = !sharp;
+    context.drawImage(cells, 0, bench.height - rows * cell, columns * cell, rows * cell);
+  }
+  // What nobody sees does not move. `visibilitychange` goes on with it.
+  if (planned.pause !== null && !document.hidden) {
+    glimmer = setTimeout(draw, planned.pause);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    draw();
+  }
+});
 
 /** Whole pixels of a species, and any part of one for another pet. */
 function snap(/** @type {number} */ units) {
@@ -312,6 +372,9 @@ function render() {
     const time = risen.take(level, Date.now());
     if (time !== null) {
       rises += 1;
+      if (level.burst) {
+        burst.begin(performance.now());
+      }
       setTimeout(render, time + 50);
     }
   }

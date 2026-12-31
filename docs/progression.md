@@ -104,17 +104,17 @@ All of it is only a look. Access to skills and system permissions remains indepe
 
 Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone. That came after 0.6.0 and is in no release yet.
 
-**Of what a form looks like, only the effects in `buddy watch` are there:** the glow, the aura and the particles. The looks of the species, the burst and the effects on the desktop are planned. [Evolution](evolution.md) is the specification:
+**Of what a form looks like, only the effects are there:** the glow, the aura and the particles, in `buddy watch` and on the desktop, and on the desktop a burst at each milestone. The looks of the species are planned. [Evolution](evolution.md) is the specification:
 
-| Level | Milestone | Implemented, in `buddy watch` | Planned |
+| Level | Milestone | Implemented, on the desktop with a burst at each | Planned |
 | --- | --- | --- | --- |
-| 5 | Growth | Its name only. The [medium size](#what-a-level-unlocks) is there already. | A burst |
-| 10 | Evolution | A glow around every pet | A burst, and an infant look of a species below this level. The look of today is the evolved one. |
-| 20 | Awakening | An aura | A burst |
-| 30 | First Ascension | A stronger glow and aura | A burst, and the ascended look of a species |
-| 50 | Second Ascension | Particles | A burst |
-| 75 | Third Ascension | A stronger glow and an aura in two colors, and more particles | A burst |
-| 100 | Legendary Ascension | All of it in gold, and more particles | A burst |
+| 5 | Growth | Its name. The [medium size](#what-a-level-unlocks) is there already. | — |
+| 10 | Evolution | A glow around every pet | An infant look of a species below this level. The look of today is the evolved one. |
+| 20 | Awakening | An aura | — |
+| 30 | First Ascension | A stronger glow and aura | The ascended look of a species |
+| 50 | Second Ascension | Particles | — |
+| 75 | Third Ascension | A stronger glow and an aura in two colors, and more particles | — |
+| 100 | Legendary Ascension | All of it in gold, and more particles | — |
 
 A pet of your own gets the effects too. The XP, the levels and the rule set stay as they are.
 

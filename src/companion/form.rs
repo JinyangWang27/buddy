@@ -133,6 +133,14 @@ pub struct Effects {
 }
 
 impl Effects {
+    /// None at all, in the same colors.
+    pub fn off(self) -> Self {
+        Self {
+            glow: 0,
+            ..self.quiet()
+        }
+    }
+
     /// What is left while a session waits or the pet naps.
     pub fn quiet(self) -> Self {
         Self {

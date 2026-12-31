@@ -24,6 +24,23 @@ export interface Level {
   level_xp: number;
   next_level_xp: number;
   rose: boolean;
+  /** The burst of a milestone is to play. */
+  burst: boolean;
+}
+
+/** Red, green and blue, from 0 to 255. */
+export type Color = [number, number, number];
+
+/** What there is around the pet: how strong each effect is, from 0 to 3, and in which colors. */
+export interface Form {
+  glow: number;
+  aura: number;
+  particles: number;
+  /** The color of the glow right beside the pet, and that beyond. */
+  rim: Color;
+  halo: Color;
+  /** Those of the aura and the particles. */
+  colors: [Color, Color];
 }
 
 export type Image =
@@ -53,6 +70,8 @@ export interface View {
   level: Level | null;
   /** The milestone of this level and what it unlocked, if it rose to it. */
   news: string | null;
+  /** What to draw around the pet. Null with a `buddy` from before the effects. */
+  form: Form | null;
   state: State | null;
   line: string | null;
   sides: Sides;
@@ -89,6 +108,24 @@ export interface Signals {
   beats: number;
   /** The user has set the system to reduce motion. */
   reduced: boolean;
+}
+
+/** The effects of one moment. */
+export interface Scene {
+  form: Form;
+  /** For what moves, in seconds from any start. */
+  time: number;
+  /** How much of a burst is over, from 0 to 1, or null without one. */
+  burst: number | null;
+}
+
+/** The cells that a pet fills. */
+export interface Silhouette {
+  width: number;
+  /** Cells to a unit of `motion.js`. */
+  scale: number;
+  /** Row by row from the top, 1 or 0. */
+  filled: Uint8Array;
 }
 
 export interface Motion {

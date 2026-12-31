@@ -1,10 +1,11 @@
 //! What a click in the menu does. `menu` of the core crate decides which items there are and what each asks for, and `tray`
 //! shows them.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 
-use buddy_desktop_core::look::Look;
+use buddy_desktop_core::look::{self, Look};
 use buddy_desktop_core::menu::{Choice, Chosen, Fixed};
 use buddy_desktop_core::open::{Opener, Outcome};
 use buddy_desktop_core::remind::After;
@@ -33,6 +34,11 @@ pub fn on_menu(app: &AppHandle, event: MenuEvent) {
             // The click has already changed the mark. It follows once the command has worked.
             tray::show_switch(app, switch);
             turn(app, !switch.is_on());
+        }
+        Chosen::Fixed(Fixed::Effects) => {
+            // As with the switch.
+            tray::follow(app);
+            turn_effects(app);
         }
         Chosen::Fixed(Fixed::Autostart) => {
             let launch = app.autolaunch();
@@ -87,9 +93,27 @@ fn choose(app: &AppHandle, choice: Choice) {
 
 /// Runs `buddy look`. The stream then brings the new pet, as to every view.
 fn change_look(app: &AppHandle, look: Look) {
-    let run = move |buddy: &Path, env: &[_]| look.choose(buddy, env);
-    run_buddy(app, run, |app, chosen| {
-        if let Err(why) = chosen {
+    run_look(app, move |buddy, env| look.choose(buddy, env));
+}
+
+/// Turns the effects around the pet off or on, for every view on this device.
+fn turn_effects(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    let effects = shared.lock().page.shown_menu.effects;
+    if let Some(is_on) = effects {
+        run_look(app, move |buddy, env| {
+            look::turn_effects(!is_on, buddy, env)
+        });
+    }
+}
+
+/// Has a command change what every view draws, and then the menu tell how it is.
+fn run_look(
+    app: &AppHandle,
+    run: impl FnOnce(&Path, &[(OsString, OsString)]) -> Result<(), String> + Send + 'static,
+) {
+    run_buddy(app, run, |app, done| {
+        if let Err(why) = done {
             tell(app, &why);
         }
         status::ask_status(app);
