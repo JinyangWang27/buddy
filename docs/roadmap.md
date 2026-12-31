@@ -85,7 +85,7 @@ The first three, 4a, 4b and 5 are implemented, and in no release yet. Of 5, [the
 
 **The first slices were written before the [restructuring of the code](refactoring.md), which is done.** For this reason, they are given by what can be observed, and name no part of the code.
 
-Each is one pull request, except the fifth, which may be two: two species first, and then the other four. The ninth may land one species at a time. Slice 4 is split into three, because the logs, the commands and the stream are of use on their own, and the desktop pet and the mod can only be built on them. **Effects come before art,** because they reach every pet, also those of the user's own. All criteria can be checked with made-up logs and temporary data directories.
+Each is one pull request. The ninth may land one species at a time. Slice 4 is split into three, because the logs, the commands and the stream are of use on their own, and the desktop pet and the mod can only be built on them. **Effects come before art,** because they reach every pet, also those of the user's own. All criteria can be checked with made-up logs and temporary data directories.
 
 | Slice | Deliverable | Acceptance criteria |
 | --- | --- | --- |
