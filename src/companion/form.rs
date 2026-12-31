@@ -70,18 +70,24 @@ impl Form {
     /// What it draws around a pet whose effects have this color.
     pub fn effects(&self, color: Color) -> Effects {
         let [glow, aura, particles] = self.strengths;
-        let (rim, colors) = match self.shades {
-            Shades::One => (light(color), [color; 2]),
-            Shades::Two => (light(color), [color, paler(color)]),
-            // It is light enough, and a paler one could hardly be told from the sand at noon.
-            Shades::Gold => (GOLD, [GOLD, paler(GOLD)]),
+        let [main, second] = match self.shades {
+            Shades::One => [color; 2],
+            Shades::Two => [color, paler(color)],
+            Shades::Gold => [GOLD, paler(GOLD)],
+        };
+        let rim = light(main);
+        // Around a pet of the same color, more of it than the wisps would be too much. Gold is not the color of a pet.
+        let halo = match self.shades {
+            Shades::One | Shades::Two => rim,
+            Shades::Gold => GOLD,
         };
         Effects {
             glow,
             aura,
             particles,
             rim,
-            colors,
+            halo,
+            colors: [main, second],
         }
     }
 }
@@ -118,8 +124,10 @@ pub struct Effects {
     pub aura: u8,
     /// A few motes that rise.
     pub particles: u8,
-    /// The color of the glow.
+    /// The color of the glow right beside the pet.
     pub rim: Color,
+    /// That of the glow beyond.
+    pub halo: Color,
     /// Those of the aura and the particles. They are equal in a form with one color.
     pub colors: [Color; 2],
 }
@@ -233,7 +241,7 @@ mod tests {
 
     /// The table in docs/evolution.md.
     #[test]
-    fn the_rim_is_a_light_tint_of_the_color_and_gold_for_a_legendary() {
+    fn the_rim_is_a_light_tint_of_the_color_and_of_gold_for_a_legendary() {
         let rims = [
             (Species::Glint, [251, 252, 255]),
             (Species::Sprout, [221, 242, 220]),
@@ -244,9 +252,15 @@ mod tests {
         ];
         for (species, rim) in rims {
             for form in &FORMS {
-                let expected = if form.key == "legendary" { GOLD } else { rim };
+                let is_gold = form.key == "legendary";
+                let expected = if is_gold {
+                    ([255, 244, 216], GOLD)
+                } else {
+                    (rim, rim)
+                };
+                let effects = form.effects(color(species));
                 assert_eq!(
-                    form.effects(color(species)).rim,
+                    (effects.rim, effects.halo),
                     expected,
                     "{species:?} {}",
                     form.key

@@ -189,9 +189,9 @@ A form is one row of numbers:
 
 - **The numbers and the names of the forms are defined once.** Other programs get the names through `buddy status --json`, and will get the numbers through the [stream](#in-the-stream), and keep no table of their own.
 - **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
-- **The glow is a light tint of that color,** four fifths of the way to white, for a pet of your own too. In the color itself, a rim beside a pet of the same color looks like more of the pet, and its edge like a blur. As Legendary, the glow is the gold itself: it is light enough, and a paler gold could hardly be told from the sand at noon.
+- **The glow is a light tint of that color,** four fifths of the way to white, for a pet of your own too. In the color itself, a rim beside a pet of the same color looks like more of the pet, and its edge like a blur. As Legendary, this tint of the gold is only the first step around the pet, and the glow beyond it is the gold itself.
 - **The first step around the pet belongs to the glow.** It is nearly opaque there and fades beyond. The wisps begin after it, so the outline stays clear. Only a mote may pass over it.
-- **The rim can be told from the edge of the pet.** Beside at least 90 percent of the edge of a species, the two colors are 45 or more apart, by day and at night. That is the straight distance in red, green and blue, in which black and white are 442 apart. What is closer is small, such as the pale belly of `sprout` between its feet. The one exception is `glint` as Legendary, with about half: the rest of its edge is brass, which is 29 or more from the gold. For a pet of your own, this is not checked: one that is nearly white all over has a rim close to its own color.
+- **The rim can be told from the edge of the pet.** Beside at least 90 percent of the edge of a species, the two colors are 45 or more apart, by day and at night. That is the straight distance in red, green and blue, in which black and white are 442 apart. What is closer is small, such as the pale belly of `sprout` between its feet. That holds for every form. For a pet of your own, this is not checked: one that is nearly white all over has a rim close to its own color.
 - **Where a form has two colors,** the second is a paler one of the same hue, halfway to white, also for the gold. Wisps are paler where they are dense, and motes are all pale.
 - **An effect does not depend on what it surrounds.** It is worked out from the silhouette of the pet, the time, and the numbers and colors of the form only. It never changes a pixel of the pet. So a species and any pet of your own with the same silhouette have the same effect if they are given the same colors, and a new form or a new pet needs no new kind of effect.
 - **The same silhouette, time and numbers give the same picture,** also for what looks random.
@@ -204,7 +204,7 @@ A form is one row of numbers:
 | `ember` | Flame orange | `#ff7624` | `#ffe4d4` |
 | `pebble` | Warm ochre | `#d48e28` | `#f7e9d4` |
 | `dragon` | The jade green of its scales | `#46b084` | `#daf0e7` |
-| All, as Legendary | Gold, and a paler one | `#ffc83c`, `#ffe39d` | `#ffc83c` |
+| All, as Legendary | Gold, and a paler one | `#ffc83c`, `#ffe39d` | `#fff4d8`, and `#ffc83c` beyond the first step |
 
 Each can be told from the sand and the sea behind the pet at any time of day.
 
@@ -241,14 +241,14 @@ What is said of `buddy watch` is implemented. A setting for less motion is not k
 **Planned: a type `form`.** The [stream](integration-reference.md#the-stream) stays at version 1 and gets one more type, which describes what is drawn:
 
 ```json
-{"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"rim":"#daf0e7","colors":["#46b084","#a2d7c1"]}
+{"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"rim":"#daf0e7","halo":"#daf0e7","colors":["#46b084","#a2d7c1"]}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `key`, `title` | Those of the form that is drawn |
 | `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off. |
-| `rim` | The color of the glow |
+| `rim`, `halo` | The color of the glow in the first step around the pet, and beyond it. They differ only as Legendary. |
 | `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
 
 - **It is sent only when it changes,** and before the first `state`. The reader draws what moves, so the effects cost nothing more in the stream.
