@@ -72,95 +72,138 @@ fn add(request: &Add) -> io::Result<()> {
         .map_err(|why| refused(format!("{source:?} is no pet: {why}. {LAYOUT}")))?;
     let id = request.id.clone().or_else(|| name(source));
     let id = id.unwrap_or_else(|| UNNAMED.into());
-    let is_changed = match form {
-        Some(form) => add_for_form(&store, &id, form, sheet, request.yes)?,
-        None => add_main(&store, &id, sheet, request.yes)?,
-    };
-    if !is_changed {
-        return say("Nothing was changed.");
+    if form.is_some() {
+        load(Some(&store), &id, &FORMS[0]).map_err(|why| {
+            refused(format!(
+                "{why}. Only a pet that is there can get a sheet for a form"
+            ))
+        })?;
+    }
+    let folder = folder(&store, &id);
+    let change = change(&store, &id, form, &sheet).map_err(refused)?;
+    let is_new = change.is_some();
+    if let Some(change) = change {
+        if !request.yes
+            && let Some([why, question]) = &change.question
+        {
+            say(why)?;
+            if !confirm(question)? {
+                return say("Nothing was changed.");
+            }
+        }
+        put(&store, &id, form, &sheet, &change, request.yes).map_err(|e| {
+            io::Error::other(format!("cannot write the pet {id} into {folder:?}: {e}"))
+        })?;
+    }
+    say(&match (form, is_new) {
+        (None, true) => format!("Your own pet {id} is now in {folder:?}."),
+        (None, false) => format!("Your own pet {id} has this sheet already."),
+        (Some(Form { title, .. }), true) => {
+            format!("Your own pet {id} has a sheet for the form {title} now, in {folder:?}.")
+        }
+        (Some(Form { title, .. }), false) => {
+            format!("Your own pet {id} has this sheet for the form {title} already.")
+        }
+    })?;
+    if let Some(form) = form {
+        let mut reader = store.reader();
+        reader.poll();
+        if form.level > evolution(reader.logs()).form().level {
+            let title = form.title;
+            say(&format!(
+                "It shows from the form {title} on, which your Buddy does not have yet."
+            ))?;
+        }
     }
     look::choose(&store, &DeviceLook::Pet { id })
 }
 
-/// Puts the main sheet of a pet in place, and the pet with it if it is new. Returns whether the user agreed.
-fn add_main(store: &Store, id: &str, sheet: Vec<u8>, is_agreed: bool) -> io::Result<bool> {
-    let read = |name: &str, longest| store.pet_file(id, name, longest);
-    if sheet::find_sheet(read).is_ok_and(|present| present == sheet) {
-        say(&format!("Your own pet {id} has this sheet already."))?;
-        return Ok(true);
-    }
-    let folder = folder(store, id);
-    let files = sheet::files(sheet, Manifest::read(read).ok().as_ref())?;
-    if !is_agreed && files.iter().any(|(name, _)| is_there(&folder, name)) {
-        say(&format!(
-            "There is a pet {id} already, in {folder:?}.\nTo keep it, add this one under another ID with `--id`."
-        ))?;
-        if !confirm(&format!("Replace the pet {id}?"))? {
-            return Ok(false);
-        }
-    }
-    put(store, id, &folder, &files)?;
-    say(&format!("Your own pet {id} is now in {folder:?}."))?;
-    Ok(true)
+/// What a new sheet changes in the folder of a pet.
+struct Change {
+    files: [(String, Vec<u8>); 2],
+    /// If something would be replaced, what that is, and the question whether to do so.
+    question: Option<[String; 2]>,
 }
 
-/// The same for the sheet of one form of a pet that is there.
-fn add_for_form(
+/// Works out what to write, for the main sheet or for that of a form. `None` if the pet has this sheet already. Fails
+/// if it would take the place of a file that the pet uses for something else.
+fn change(
     store: &Store,
     id: &str,
-    form: &'static Form,
-    sheet: Vec<u8>,
-    is_agreed: bool,
-) -> io::Result<bool> {
-    let title = form.title;
-    let refused = |why| io::Error::other(format!("{why}. No sheet was added"));
-    // Its main sheet is what the other forms show, so it has to be one.
-    load(Some(store), id, &FORMS[0]).map_err(|why| {
-        refused(format!(
-            "{why}. Only a pet that is there can get a sheet for a form"
-        ))
-    })?;
+    form: Option<&Form>,
+    sheet: &[u8],
+) -> Result<Option<Change>, String> {
     let read = |name: &str, longest| store.pet_file(id, name, longest);
-    let manifest = Manifest::read(read).map_err(refused)?;
-    let present = manifest.sheet_of(form);
+    // A new pet has none, and one that makes no sense is replaced with its main sheet.
+    let manifest = Manifest::read(read);
+    let present = manifest.as_ref().ok().and_then(|pet| match form {
+        Some(form) => pet.sheet_of(form),
+        None => Some(pet.main.clone()),
+    });
     let present = present.and_then(|name| read(&name, sheet::LONGEST_SHEET).ok());
     if present.is_some_and(|present| present == sheet) {
-        say(&format!(
-            "Your own pet {id} has this sheet for the form {title} already."
-        ))?;
-    } else {
-        let folder = folder(store, id);
-        let main = folder.join(&manifest.main);
-        let files = sheet::files_for_form(sheet, form, manifest)?;
-        let name = &files[0].0;
-        // Whatever leads to the same file, so also a link or the same name in capital letters.
-        let is_main = fs::canonicalize(folder.join(name))
-            .is_ok_and(|file| fs::canonicalize(main).is_ok_and(|main| main == file));
-        if is_main {
-            return Err(refused(format!(
-                "{name} in {folder:?} is the main sheet of the pet {id}, which is never replaced this way. Give that \
-                 file another name, also in its pet.json"
-            )));
-        }
-        if !is_agreed && is_there(&folder, name) {
-            say(&format!("There is a file {name} already, in {folder:?}."))?;
-            if !confirm(&format!("Replace the file {name}?"))? {
-                return Ok(false);
-            }
-        }
-        put(store, id, &folder, &files)?;
-        say(&format!(
-            "Your own pet {id} has a sheet for the form {title} now, in {folder:?}."
-        ))?;
+        return Ok(None);
     }
-    let mut reader = store.reader();
-    reader.poll();
-    if form.level > evolution(reader.logs()).form().level {
-        say(&format!(
-            "It shows from the form {title} on, which your Buddy does not have yet."
-        ))?;
+    let folder = folder(store, id);
+    let in_use = manifest.as_ref().map(|pet| pet.in_use_beside(form));
+    let in_use = in_use.unwrap_or_default();
+    let files = match form {
+        Some(form) => sheet::files_for_form(sheet.into(), form, manifest?),
+        None => sheet::files(sheet.into(), manifest.ok().as_ref()),
+    };
+    let files = files.map_err(|e| e.to_string())?;
+    let name = &files[0].0;
+    // Whatever leads to the same file, so also a link or the same name in capital letters.
+    let file = fs::canonicalize(folder.join(name)).ok();
+    let is_it = |other: &str| file.is_some() && fs::canonicalize(folder.join(other)).ok() == file;
+    if let Some((_, what)) = in_use.iter().find(|(other, _)| is_it(other)) {
+        return Err(format!(
+            "{name} in {folder:?} is {what} of the pet {id}, which is never replaced this way. Give that file another \
+             name, also in its pet.json"
+        ));
     }
-    Ok(true)
+    let is_there = |name: &str| fs::symlink_metadata(folder.join(name)).is_ok();
+    let question = match form {
+        Some(_) => is_there(name).then(|| {
+            [
+                format!("There is a file {name} already, in {folder:?}."),
+                format!("Replace the file {name}?"),
+            ]
+        }),
+        None => files.iter().any(|(name, _)| is_there(name)).then(|| {
+            [
+                format!(
+                    "There is a pet {id} already, in {folder:?}.\nTo keep it, add this one under another ID with \
+                     `--id`."
+                ),
+                format!("Replace the pet {id}?"),
+            ]
+        }),
+    };
+    Ok(Some(Change { files, question }))
+}
+
+/// Writes what the user agreed to. Only one at a time, so each works with the `pet.json` of the one before. Nobody
+/// holds the lock during a question.
+fn put(
+    store: &Store,
+    id: &str,
+    form: Option<&Form>,
+    sheet: &[u8],
+    agreed: &Change,
+    is_agreed: bool,
+) -> io::Result<()> {
+    let _lock = store.lock_pets()?;
+    let Some(now) = change(store, id, form, sheet).map_err(io::Error::other)? else {
+        // Another one has added the same sheet meanwhile.
+        return Ok(());
+    };
+    if !is_agreed && now.question.is_some() && now.question != agreed.question {
+        return Err(io::Error::other(
+            "it has changed meanwhile. Nothing was changed",
+        ));
+    }
+    store.put_pet(id, &now.files)
 }
 
 /// The form with this key, if it can have a sheet of its own.
@@ -184,16 +227,6 @@ fn folder(store: &Store, id: &str) -> PathBuf {
         true => fs::canonicalize(&folder).unwrap_or(folder),
         false => folder,
     }
-}
-
-fn is_there(folder: &Path, name: &str) -> bool {
-    fs::symlink_metadata(folder.join(name)).is_ok()
-}
-
-fn put(store: &Store, id: &str, folder: &Path, files: &[(String, Vec<u8>)]) -> io::Result<()> {
-    store
-        .put_pet(id, files)
-        .map_err(|e| io::Error::other(format!("cannot write the pet {id} into {folder:?}: {e}")))
 }
 
 /// The file with the sheet, from the file or folder the user named.

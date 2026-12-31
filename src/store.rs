@@ -58,6 +58,8 @@ const LARGEST_RECIPES: u64 = 16 * 1024 * 1024;
 const RECIPES_PATIENCE: Duration = Duration::from_secs(5);
 /// The same for `buddy look`, which only replaces a file of a few bytes.
 const FORM_PATIENCE: Duration = Duration::from_secs(1);
+/// The same for `buddy pet add`, which writes a sheet of up to 32 MB.
+const PETS_PATIENCE: Duration = Duration::from_secs(5);
 
 /// Whether the file of a switch is there. Only that counts, as for hooks and views, so nothing is read from it.
 fn is_there(switch: &Path) -> io::Result<bool> {
@@ -577,6 +579,14 @@ impl Store {
                 Err(TryLockError::Error(e)) => return Err(e),
             }
         }
+    }
+
+    /// Held from reading the `pet.json` of a pet until it is replaced, so that of two sheets that are added at once both
+    /// are named. Views only read, and need no lock.
+    pub fn lock_pets(&self) -> io::Result<File> {
+        self.prepare_home()?;
+        let busy = "another `buddy pet add` is running";
+        self.lock("pets.lock", busy, PETS_PATIENCE)
     }
 
     /// The folder of a pet, whether or not it is there. The ID is checked by the caller.

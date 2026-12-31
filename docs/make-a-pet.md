@@ -41,7 +41,7 @@ HOW TO DRAW IT
 MORE SHEETS, ONLY IF I ASKED FOR THEM
 - My Buddy evolves as I work, and the pet can look different in each form. The forms are evolved, awakened, ascended, ascended-2, ascended-3 and legendary, in this order. One or two more sheets are enough, such as evolved and ascended, because each shows until the next form that has one. The sheet above is the pet as a hatchling.
 - Each is a whole sheet of its own with the same layout. Draw it with the same script and other constants: the same pet, recognizable at a glance, but grown, with something new such as wings or a crown, and still inside the free edges.
-- Buddy draws a glow and rising light around the pet in the later forms, in a color that it takes from the pet. So do not draw any yourself. If I want another color, put it into the pet's `pet.json` as "aura": "#66ccff", but only after you asked me, because that file is in Buddy's data directory.
+- Buddy draws a glow and rising light around the pet in the later forms, in a color that it takes from the pet. So do not draw any yourself. If I want another color, add the field "aura": "#66ccff" to the pet's `pet.json` once the pet is added, but only after you asked me. The file is `pets/NAME/pet.json` in Buddy's data directory, which is `data_directory` in the answer of `buddy status --json`. Leave its other fields as they are, and then run `buddy look --pet NAME`, or open views do not show the color.
 
 CHECK IT BEFORE YOU SAY THAT IT IS DONE
 1. Let a script check the size, the transparent background, 6 filled cells in rows 0, 6, 7 and 8, empty cells elsewhere, and the free edges.

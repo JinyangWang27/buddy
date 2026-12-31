@@ -623,7 +623,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 - **The ID** is the name of the file or folder. Whatever an ID cannot have becomes a hyphen, so `Levey (1).png` becomes `Levey-1`. If nothing is left, it is `my-pet`. `--id ID` sets another one.
 - **Two files are written:** the sheet, unchanged, as `spritesheet.png` or `spritesheet.webp`, and a `pet.json` that names it. Nothing else is taken over from a folder.
 - **A pet with this ID is only replaced after a yes** in a terminal, or with `--yes`. Without a terminal and without `--yes`, the command ends with 1 and changes nothing. Other files in its folder stay, also an old sheet with another name. The new `pet.json` keeps the `forms` and the `aura` of the old one. If the pet has the same sheet already, nothing is written and nothing is asked.
-- **`buddy pet add FILE --id ID --form KEY`** adds [a sheet for one form](evolution.md#a-sheet-for-a-form) to a pet that is there, as `<key>.png` or `<key>.webp`, such as `evolved.png`. It asks before it replaces a file, and never replaces the main sheet.
+- **`buddy pet add FILE --id ID --form KEY`** adds [a sheet for one form](evolution.md#a-sheet-for-a-form) to a pet that is there, as `<key>.png` or `<key>.webp`, such as `evolved.png`. It asks before it replaces a file, and never replaces the main sheet or that of another form.
 
 #### The files of a pet
 

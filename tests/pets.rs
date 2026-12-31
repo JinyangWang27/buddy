@@ -654,3 +654,107 @@ fn a_new_main_sheet_keeps_the_forms_and_the_aura_and_a_folder_brings_none() {
     ];
     assert_eq!(place.pet("new"), files);
 }
+
+#[test]
+fn two_sheets_that_are_added_at_once_are_both_named() {
+    for _ in 0..10 {
+        let place = Place::new();
+        let home = place.home();
+        install(&home, "cat", "art.png", &own_sheet(1));
+        let calls = [("evolved", 5), ("ascended", 7)].map(|(form, shade)| {
+            let file = place.download(&format!("{form}.png"), &own_sheet(shade));
+            let mut command = command(&home, &["pet", "add", &file, "--id=cat", "--form", form]);
+            command.stdin(Stdio::null()).stdout(Stdio::null());
+            command.stderr(Stdio::piped()).spawn().unwrap()
+        });
+        for call in calls {
+            let output = call.wait_with_output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+        let text = fs::read(home.join("pets/cat/pet.json")).unwrap();
+        let pet: Value = serde_json::from_slice(&text).unwrap();
+        let both = json!({"evolved": "evolved.png", "ascended": "ascended.png"});
+        assert_eq!(pet["forms"], both);
+    }
+}
+
+#[test]
+fn a_sheet_waits_for_another_one_that_is_added_and_then_changes_nothing() {
+    let place = Place::new();
+    let home = place.home();
+    install(&home, "cat", "art.png", &own_sheet(1));
+    let before = place.pet("cat");
+    let lock = fs::File::create(home.join("pets.lock")).unwrap();
+    lock.lock().unwrap();
+    let file = place.download("new.png", &own_sheet(9));
+    let folder = home.join("pets/cat");
+    let expected = format!(
+        "buddy pet: cannot write the pet cat into {folder:?}: another `buddy pet add` is running\n"
+    );
+    for last in ["--form=evolved", "--yes"] {
+        let args = ["pet", "add", &file, "--id=cat", last];
+        assert_eq!(fails(&home, &args), (String::new(), expected.clone()));
+        assert_eq!(place.pet("cat"), before);
+    }
+    // Views and all that only reads go on.
+    assert_eq!(drawn(&home), "cat");
+}
+
+#[test]
+fn a_file_that_another_form_names_is_never_replaced() {
+    let place = Place::new();
+    let home = place.home();
+    let file = place.download("new.png", &own_sheet(9));
+    let folder = home.join("pets/cat");
+    for (used, key, form) in [
+        ("evolved.png", "ascended", Some("--form=evolved")),
+        // One that only a later version knows.
+        ("evolved.png", "mythic", Some("--form=evolved")),
+        ("spritesheet.png", "evolved", None),
+    ] {
+        let manifest = json!({"spritesheetPath": "art.png", "forms": {key: used}});
+        install_cat(&home, "art.png", &manifest.to_string());
+        fs::write(folder.join(used), own_sheet(5)).unwrap();
+        let before = place.pet("cat");
+        let what = if form.is_some() { "sheet" } else { "pet" };
+        let expected = format!(
+            "buddy pet: {used} in {folder:?} is the sheet for another form of the pet cat, which is never replaced \
+             this way. Give that file another name, also in its pet.json. No {what} was added\n"
+        );
+        for yes in [None, Some("--yes")] {
+            let more = form.into_iter().chain(yes);
+            let args: Vec<_> = ["pet", "add", &file, "--id=cat"]
+                .into_iter()
+                .chain(more)
+                .collect();
+            assert_eq!(fails(&home, &args), (String::new(), expected.clone()));
+            assert_eq!(place.pet("cat"), before);
+        }
+    }
+    // What is said of the first form counts for nothing.
+    let manifest = r#"{"spritesheetPath":"art.png","forms":{"hatchling":"spritesheet.png"}}"#;
+    install_cat(&home, "art.png", manifest);
+    ok(&home, &["pet", "add", &file, "--id=cat", "--yes"]);
+}
+
+/// Only where the file system takes both names for one file, as on most Macs and on Windows. Elsewhere there is nothing
+/// to protect.
+#[test]
+fn the_main_sheet_is_protected_under_a_name_in_other_letters() {
+    let place = Place::new();
+    place.download("probe", b"");
+    if !place.downloads().join("PROBE").exists() {
+        return;
+    }
+    let home = place.home();
+    install(&home, "cat", "Evolved.png", &own_sheet(1));
+    let before = place.pet("cat");
+    let file = place.download("new.png", &own_sheet(9));
+    let args = ["pet", "add", &file, "--id=cat", "--form=evolved", "--yes"];
+    let (_, errors) = fails(&home, &args);
+    assert!(
+        errors.contains("is the main sheet of the pet cat"),
+        "{errors}"
+    );
+    assert_eq!(place.pet("cat"), before);
+}
