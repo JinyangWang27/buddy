@@ -115,6 +115,8 @@ struct Setup {
     /// A window that gets the focus between two steps of Buddy: right after Hyprland was asked for the window with the
     /// focus for the time with this number, and before Ghostty is asked.
     slips_in: Option<(usize, &'static str)>,
+    /// A window that the user goes to while Buddy waits, some time after Ghostty was asked for the first time.
+    moves_on: Option<&'static str>,
 }
 
 const SETUP: Setup = Setup {
@@ -126,6 +128,7 @@ const SETUP: Setup = Setup {
     is_nameless: false,
     is_hidden: false,
     slips_in: None,
+    moves_on: None,
 };
 
 #[derive(Default)]
@@ -210,7 +213,8 @@ impl Desk {
                     && look == looks
                 {
                     seen.active = window.into();
-                    writeln!(events.as_ref().unwrap(), "urgent>>{window}").unwrap();
+                    let mut events = events.as_ref().unwrap();
+                    write!(events, "urgent>>{window}\nactivewindowv2>>{window}\n").unwrap();
                 }
                 let _ = socket.write_all(answer.as_bytes());
             }
@@ -238,7 +242,17 @@ impl Desk {
                         }
                         drop(seen);
                         let _ = writeln!(listener, "urgent>>{window}");
+                        if setup.is_let_in {
+                            let _ = writeln!(listener, "activewindowv2>>{window}");
+                        }
                     }
+                }
+                if let (1, Some(window)) = (asked, setup.moves_on) {
+                    // Hyprland says this too when the window that has the focus changes its title.
+                    let _ = writeln!(listener, "activewindowv2>>{}", setup.active);
+                    thread::sleep(3 * LATE);
+                    shared.lock().unwrap().active = window.into();
+                    let _ = writeln!(listener, "activewindowv2>>{window}");
                 }
             }
         });
@@ -449,6 +463,48 @@ fn a_surface_that_ghostty_does_not_find_moves_nothing() {
         assert_eq!(desk.active(), "aaa");
         assert!(desk.told().is_empty());
     }
+}
+
+/// A known limit. Ghostty is as silent as for a surface in the window that has the focus.
+#[test]
+fn a_surface_behind_a_zoomed_split_counts_as_shown_while_one_window_of_ghostty_keeps_the_focus() {
+    let desk = Desk::new(Setup {
+        active: "bbb",
+        wanted: None,
+        ..SETUP
+    });
+    assert_eq!(desk.focus(), Some(()));
+    assert_eq!(desk.active(), "bbb");
+    assert!(desk.told().is_empty());
+}
+
+#[test]
+fn a_surface_behind_a_zoomed_split_is_a_failure_if_the_user_goes_to_another_window_meanwhile() {
+    // From another app, one silent round is enough. From a window of Ghostty, the surface could be there.
+    for (active, times) in [("aaa", 1), ("ccc", 2)] {
+        let desk = Desk::new(Setup {
+            active,
+            wanted: None,
+            moves_on: Some("bbb"),
+            ..SETUP
+        });
+        assert_eq!(desk.focus(), None, "{active}");
+        assert_eq!(desk.active(), "bbb", "{active}");
+        assert!(desk.told().is_empty(), "{active}");
+        assert_eq!(desk.asked().len(), times, "{active}");
+    }
+}
+
+#[test]
+fn a_surface_that_shows_is_found_again_if_the_user_goes_to_another_window_meanwhile() {
+    let desk = Desk::new(Setup {
+        active: "ccc",
+        moves_on: Some("bbb"),
+        ..SETUP
+    });
+    assert_eq!(desk.focus(), Some(()));
+    assert_eq!(desk.active(), "ccc");
+    assert_eq!(desk.told(), [LUA]);
 }
 
 #[test]

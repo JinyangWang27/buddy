@@ -6,6 +6,7 @@
 //! the front by itself. A bell in another window asks for attention too, so one word is not enough. Ghostty is asked again
 //! until its window has the focus and none asks for attention any more. No window is ever chosen by its title or its order.
 
+use std::cell::Cell;
 use std::env;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
@@ -34,7 +35,7 @@ const ATTENTION: Duration = Duration::from_secs(2);
 const NO_ATTENTION: Duration = Duration::from_millis(700);
 /// The least and the most of that once Hyprland has named a window, and it is known how long it takes.
 const NO_MORE: (Duration, Duration) = (Duration::from_millis(200), NO_ATTENTION);
-/// How long a word may still take once Ghostty has shown that it is not stuck.
+/// How long a word may still take once Ghostty has answered.
 const LATE: Duration = Duration::from_millis(100);
 /// How often Ghostty is asked. Two or three times are usual, and more only if other windows ask for attention meanwhile.
 const MOST: usize = 7;
@@ -154,29 +155,42 @@ fn focus_in(
     let is_its_own = |address: u64| windows.iter().any(|window| window.address == address);
     // Listened to before Ghostty is asked, so that nothing is missed.
     let mut events = hyprland.events()?;
+    // The window with the focus when the round began, and when another one of this Ghostty first got it since then.
+    // Hyprland says the same line for a window that keeps the focus and changes its title.
+    let (held, moved) = (Cell::new(None), Cell::new(None));
     let mut wait = |until: Instant| {
         events.find(deadline.min(until), cancelled, |line| {
+            let focused = line.strip_prefix("activewindowv2>>").and_then(address_of);
+            if focused.is_some_and(is_its_own) && focused != held.get() {
+                moved.set(moved.get().or_else(|| Some(Instant::now())));
+            }
             address_of(line.strip_prefix("urgent>>")?).filter(|address| is_its_own(*address))
         })
     };
 
     // The window that Hyprland named last, and how long that took.
     let mut last: Option<(u64, Duration)> = None;
+    // The only window that can show the surface: it had the focus while Ghostty was asked, and none was named.
+    let mut only: Option<u64> = None;
     for _ in 0..MOST {
+        moved.set(None);
         let active = hyprland
             .active_window()
             .map(|(address, _)| address)
             .filter(|address| is_its_own(*address));
+        held.set(active);
         // What came before has nothing to do with the answer.
         while let Wait::Found(_) = wait(Instant::now()) {}
         let start = Instant::now();
         bus.show(&door, id)?;
+        let settled = Instant::now() + LATE;
         let patience = match (last, active) {
             (Some((_, took)), _) => (took * 4).clamp(NO_MORE.0, NO_MORE.1),
             (None, Some(_)) => NO_ATTENTION,
             (None, None) => ATTENTION,
         };
-        let mut word = wait(start + patience);
+        // At least until then, so that the time of a move is known.
+        let mut word = wait((start + patience).max(settled));
         if matches!(word, Wait::TimedOut) {
             // It has done all that it was asked before this once it answers.
             bus.greet(&door)?;
@@ -192,17 +206,25 @@ fn focus_in(
             }
             Wait::Found(address) => last = Some((address, start.elapsed())),
             // Only the window with the focus does not ask for attention. The surface is there, since its shell runs.
-            // One that is hidden behind a zoomed split is the exception, and nothing tells that from here.
+            // One that is hidden behind a zoomed split is the exception: Ghostty finds no window for it and does
+            // nothing. If the same window of Ghostty has the focus all the time, nothing tells that from here.
             Wait::TimedOut => {
                 let (now, _) = hyprland.active_window()?;
                 if active == Some(now) {
-                    return hyprland.focus(now);
+                    let is_hidden = only.is_some_and(|only| only != now);
+                    return if is_hidden { None } else { hyprland.focus(now) };
                 }
                 if !is_its_own(now) {
                     return None;
                 }
-                // It got the focus only after this round began, and its word may be among those thrown away. Whether it
-                // is the right one shows when Ghostty is asked once more. No window was named, so none is in a row.
+                // It got the focus only after this round began. If that was well after Ghostty had answered, another
+                // window would have asked for attention by then. So the surface is in the one that had the focus
+                // before, if it shows at all.
+                if moved.get().is_some_and(|at| at >= settled) {
+                    only = Some(active?);
+                }
+                // Otherwise its word may be among those thrown away. Whether it is the right one shows when Ghostty is
+                // asked once more. No window was named, so none is in a row.
                 last = None;
             }
             Wait::Over => return None,
