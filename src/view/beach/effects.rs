@@ -116,7 +116,8 @@ impl Layer {
         let sway = (way * TAU + part * 40.0).sin();
         let x = shape.middle + column * (shape.half_width + 4.0 * scale) + sway * scale;
         let y = shape.feet as f32 - way * (shape.tall + 6.0 * scale);
-        let alpha = MOTE * (way * PI).sin().sqrt();
+        // Just before the top, rounding can make the sine a little less than 0, which has no root.
+        let alpha = MOTE * (way * PI).sin().max(0.0).sqrt();
         let first = |at: f32| at.round() as i32;
         for (dx, dy) in (0..shape.scale).flat_map(|dy| (0..shape.scale).map(move |dx| (dx, dy))) {
             let (x, y) = (first(x) + dx as i32, first(y) - dy as i32);
@@ -224,8 +225,8 @@ impl Shape {
         (above..=below).any(|y| (x - 1..=x + 1).any(|x| !self.is_filled(x, y)))
     }
 
-    /// How far the nearest filled pixel is, in steps in size and at most `limit`. Rows below this one count for less, by
-    /// `up`.
+    /// How far the nearest filled pixel is, in steps in size and at most `limit`. Rows below this one count for
+    /// less, by `up`.
     fn distance(&self, x: usize, y: usize, limit: f32, up: f32) -> f32 {
         let scale = self.scale as f32;
         let reach = limit * scale;

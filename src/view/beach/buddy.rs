@@ -213,10 +213,12 @@ pub(super) fn silhouette(view: View) -> Silhouette {
     let (left, width, height) = own_room(view.w, view.h, view.quiet);
     // A species fits into the room for a pet of the user's own, and both stand on the same row.
     let top = feet(view.h) + 1.0 - height;
+    let counts = |alpha: f32| (alpha * 255.0).round() >= f32::from(VISIBLE);
     let is_filled = |x: f32, y: f32| match view.body {
         Body::Species(art) => species(x, y, art, view).is_some(),
-        Body::Own(picture) | Body::Image(picture) => own(x, y, picture, view)
-            .is_some_and(|(_, alpha)| (alpha * 255.0).round() >= f32::from(VISIBLE)),
+        Body::Own(picture) | Body::Image(picture) => {
+            own(x, y, picture, view).is_some_and(|(_, alpha)| counts(alpha))
+        }
     };
     let rows = (0..height as usize).map(|y| top + y as f32);
     let filled = rows.flat_map(|y| (0..width as usize).map(move |x| (left + x as f32, y)));
