@@ -53,6 +53,6 @@ So Buddy does only what follows from these two. It takes the text with the sessi
 - A note can show several times, for example with each request for approval of one turn, also after the user has read it.
 - **Whoever stays in one session and opens no bottle sees a note after every turn,** until `/pet-note-done`, or for up to seven days or until five later notes. This was chosen over a note that is lost without a word.
 - A note can still end unseen, if its bottle was opened where notes do not show and the session goes on before the user is there. The file has it.
-- **Whether the model reads the text of `/pet-note` is not known.** Buddy sends it nothing, but Claude Code may put the typed line into the next request. That [is tried](../notes.md#in-the-mod) before the command is built.
+- **In a trial, the text of `/pet-note` was in no request to the model,** with one exception: whenever a note may not have been written, the answer gives the text back, and if that happens during a turn, later requests hold the answer. [What was tried](../notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
 - The second step is for Claude Code only, and in practice for those who use the mod.
 - The contract between the three programs gets optional fields for notes, which older readers skip.
