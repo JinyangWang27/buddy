@@ -104,11 +104,11 @@ All of it is only a look. Access to skills and system permissions remains indepe
 
 Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone. That came after 0.6.0 and is in no release yet.
 
-**What a form looks like is planned.** [Evolution](evolution.md) is the specification. In addition to the table above, there will be:
+**What a form looks like is planned.** [Evolution](evolution.md) is the specification. None of this exists yet:
 
 | Level | Milestone | What is planned |
 | --- | --- | --- |
-| 5 | Growth | The medium size, as today |
+| 5 | Growth | Only a burst. The [medium size](#what-a-level-unlocks) is there already. |
 | 10 | Evolution | The evolved look of a species, and a glow around every pet |
 | 20 | Awakening | An aura |
 | 30 | First Ascension | The ascended look of a species, and a stronger aura |
@@ -116,7 +116,7 @@ Seven levels are milestones with a name, and all but the first bring a [form](ev
 | 75 | Third Ascension | A stronger aura in two colors, and more particles |
 | 100 | Legendary Ascension | All of it in gold |
 
-A pet of your own gets the effects too. The XP, the levels and the rule set stay as they are.
+A pet of your own will get the effects too. The XP, the levels and the rule set stay as they are.
 
 ## Where it shows
 
