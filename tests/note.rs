@@ -616,6 +616,72 @@ fn a_folder_or_name_that_cannot_be_used_is_not_chosen() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_looked_into_is_neither_chosen_nor_written_to() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // Nothing is closed to root.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let setup = Setup::new();
+    let inner = setup.path("vault/inner");
+    fs::create_dir(&inner).unwrap();
+    let choose = || setup.run(&["notes", "--folder", inner.to_str().unwrap()]);
+    let before = contents(setup.dir.path());
+    let mode = |folder: &Path, mode| {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let vault = setup.path("vault");
+    let denied = "Permission denied (os error 13)";
+    mode(&vault, 0o000);
+    let refused = choose();
+    mode(&vault, 0o700);
+    assert_eq!(
+        refused,
+        failed(&format!(
+            "buddy notes: the folder {inner:?} cannot be used: {denied}. Notes go where they went"
+        ))
+    );
+    assert_eq!(contents(setup.dir.path()), before);
+    assert_eq!(choose().0, 0);
+    let before = contents(setup.dir.path());
+    // The folder above it is closed, or the folder itself.
+    for closed in [&vault, &inner] {
+        mode(closed, 0o000);
+        let refused = setup.run(&["note", "a"]);
+        mode(closed, 0o700);
+        let file = inner.join("Buddy.md");
+        let expected = format!(
+            "buddy note: cannot write {file:?}: {denied}. Nothing was noted. The text was:\na"
+        );
+        assert_eq!(refused, failed(&expected));
+        assert_eq!(contents(setup.dir.path()), before);
+    }
+}
+
+/// macOS has no such names on its disks.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_with_a_name_that_is_no_text_is_not_chosen() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let setup = Setup::new();
+    let folder = setup.dir.path().join(OsStr::from_bytes(b"a\xffb"));
+    fs::create_dir(&folder).unwrap();
+    let args = [
+        OsStr::new("notes"),
+        OsStr::new("--folder"),
+        folder.as_os_str(),
+    ];
+    let expected = format!(
+        "buddy notes: the folder {folder:?} has a path that is not valid UTF-8. Notes go where they went"
+    );
+    assert_eq!(setup.run(&args), failed(&expected));
+    assert!(!setup.path("home").exists());
+}
+
 #[test]
 fn a_damaged_choice_notes_nothing_until_it_is_replaced() {
     let setup = Setup::new();
