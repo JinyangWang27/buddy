@@ -103,7 +103,9 @@ Choose one of these six:
 
 ![Six pixel-art pets in a row: a jade dragon with antlers, a grey bell with a golden ring, a green seedling with a leaf, a blue droplet with a curl, an orange coal with a flame, and a brown stone with smaller stones on its head.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/species.png)
 
-`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide, and `q` leaves it. If you see no clear picture there, your terminal [may lack the colors](#4-watch-it). Take any name you like in place of Long:
+These are their evolved looks. Each also has a smaller one as an infant and a grander one later, [by its form](docs/evolution.md#the-art-of-the-species).
+
+`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one, in the form of your Buddy, before you decide, and `q` leaves it. If you see no clear picture there, your terminal [may lack the colors](#4-watch-it). Take any name you like in place of Long:
 
 ```sh
 buddy hatch Long --species dragon

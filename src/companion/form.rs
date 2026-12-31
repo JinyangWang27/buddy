@@ -243,6 +243,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_seven_forms_share_three_looks_of_a_species() {
+        let art = FORMS.map(|form| (form.key, form.art));
+        assert_eq!(
+            art,
+            [
+                ("hatchling", ArtForm::Infant),
+                ("evolved", ArtForm::Evolved),
+                ("awakened", ArtForm::Evolved),
+                ("ascended", ArtForm::Ascended),
+                ("ascended-2", ArtForm::Ascended),
+                ("ascended-3", ArtForm::Ascended),
+                ("legendary", ArtForm::Ascended),
+            ]
+        );
+    }
+
+    #[test]
     fn a_form_begins_at_its_level_and_lasts_until_the_next() {
         for (level, key) in [
             (0, "hatchling"),

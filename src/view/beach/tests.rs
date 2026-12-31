@@ -1,5 +1,3 @@
-use clap::ValueEnum;
-
 use crate::appearance::art;
 use crate::companion::form::ArtForm;
 use crate::companion::species::Species;
@@ -17,16 +15,15 @@ pub(super) fn frame_of(species: Species, w: u16, h: u16, t: f32) -> Buffer {
     frame_with(species, w, h, t, &Scene::default())
 }
 
+/// With the evolved look.
 pub(super) fn frame_with(species: Species, w: u16, h: u16, t: f32, scene: &Scene) -> Buffer {
+    frame_in(art::of(species, ArtForm::Evolved), w, h, t, scene)
+}
+
+pub(super) fn frame_in(art: &'static Art, w: u16, h: u16, t: f32, scene: &Scene) -> Buffer {
     let area = Rect::new(0, 0, w, h);
     let mut buf = Buffer::empty(area);
-    render(
-        area,
-        &mut buf,
-        t,
-        Body::Species(art::of(species, ArtForm::Evolved)),
-        scene,
-    );
+    render(area, &mut buf, t, Body::Species(art), scene);
     buf
 }
 
@@ -135,10 +132,11 @@ fn survives_any_pane_size() {
 #[test]
 fn every_species_is_visible_and_the_beach_moves() {
     let cheek = color([246.0, 168.0, 160.0]);
-    for &species in Species::value_variants() {
-        let buf = frame_of(species, 80, 24, 0.0);
-        assert!(buf.content.iter().any(|c| c.fg == cheek || c.bg == cheek));
-        assert_ne!(buf, frame_of(species, 80, 24, 1.0));
+    for (name, art) in art::tests::all() {
+        let buf = frame_in(art, 80, 24, 0.0, &Scene::default());
+        let has_cheek = buf.content.iter().any(|c| c.fg == cheek || c.bg == cheek);
+        assert!(has_cheek, "{name}");
+        assert_ne!(buf, frame_in(art, 80, 24, 1.0, &Scene::default()));
     }
 }
 

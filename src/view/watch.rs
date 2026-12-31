@@ -21,7 +21,7 @@ use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::time;
-use crate::companion::form::{self, Effects, Form};
+use crate::companion::form::{self, Effects};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
@@ -86,7 +86,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             watch.moor(beach::boat_room(area));
             let scene = watch.scene(t);
             let figure = watch.choice.drawn(&watch.session.facts);
-            let form = watch.form().art;
+            let form = watch.session.facts.form().art;
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
                 Some(gallery) => gallery.prepare(terminal.backend_mut(), area, is_new)?,
@@ -339,11 +339,6 @@ impl Watch {
         }
     }
 
-    /// The form of the level.
-    fn form(&self) -> &'static Form {
-        Form::at(self.session.facts.level)
-    }
-
     /// What the form of the level draws around whoever stands there.
     fn effects(&self) -> Effects {
         if !self.session.effects.is_on {
@@ -356,7 +351,7 @@ impl Watch {
             // Never, as in `run`.
             (Drawn::Own(_), None) => return Effects::default(),
         };
-        self.form().effects(color)
+        facts.form().effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {
@@ -486,6 +481,7 @@ mod tests {
     use super::*;
     use crate::appearance::sheet::tests::one_frame;
     use crate::base::names::new_id;
+    use crate::companion::form::Form;
     use crate::companion::journal::Shell;
     use crate::events::{Event, Kind, SCHEMA};
     use tempfile::tempdir;

@@ -1,14 +1,15 @@
 # Evolution
 
-**The names and the effects in `buddy watch` are implemented, and no release has them yet.** They are the first two of the [slices](roadmap.md#the-slices-of-forms) of this stage:
+**The names, the effects in `buddy watch` and the three looks of each species are implemented, and no release has them yet.** They are the first two and the fourth of the [slices](roadmap.md#the-slices-of-forms) of this stage:
 
 - [`buddy level`](#where-forms-show-in-commands) names the form of the level and the next milestone.
 - `buddy status --json` has [`forms`](#choose-a-form) with `all`, `drawn`, `effects` and `why_not`.
 - [The moment of the level](#the-breakthrough) names the milestone, and so does the field [`milestone`](#in-the-stream) in the stream.
 
 - [The effects](#the-effects) are drawn around the Buddy in `buddy watch`, and [`buddy look --effects`](#choose-a-form) turns them off and on.
+- [The art of the species](#the-art-of-the-species) is drawn in every view, and follows the [form](#the-forms).
 
-**All else on this page is planned.** There is no new art, no burst, no choice of a form and no effect on the desktop yet. [Decision 035](decisions/035-forms-by-level.md) has the reasons and who decided what. This page describes behavior and contracts and names no part of the code.
+**All else on this page is planned.** There is no burst, no choice of a form and no effect on the desktop yet. [Decision 035](decisions/035-forms-by-level.md) has the reasons and who decided what. This page describes behavior and contracts and names no part of the code.
 
 The [level](progression.md#level) that a Buddy has reached gives it a form. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form. You may show any form that was reached.
 
@@ -90,20 +91,20 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 
 ## The art of the species
 
-Each species has a look for each of the three art forms, awake, waving and napping. They come with Buddy, are its own designs, and hold nothing with a licence of its own.
+**Implemented.** Each species has a look for each of the three art forms, awake, waving and napping, in `buddy watch`, inside Claude Code and on the desktop. They come with Buddy, are its own designs, and hold nothing with a licence of its own.
 
-**The six looks of version 0.6.0 become the evolved form, unchanged to the pixel.** An infant and an ascended look are new for each, 12 in all.
+**The six looks of version 0.6.0 are the evolved form, unchanged to the pixel.** An infant and an ascended look are new for each, 12 in all.
 
 | Species | Infant | Evolved, as in 0.6.0 | Ascended |
 | --- | --- | --- | --- |
-| `sprout` | A seed with one curled leaf | A seedling with a leaf | A sapling spirit in blossom |
-| `ripple` | A dewdrop | A droplet with a curl | The crest of a wave |
-| `ember` | A spark | A warm coal with a flame | A flame with wings of fire |
-| `glint` | A tiny bell | A bell with a golden ring | A chime with a halo ring |
-| `pebble` | One pebble | A stone balancing smaller stones | A small mountain of stones with moss |
-| `dragon` | A hatchling with buds of antlers and a stub of a tail | A little dragon | A long dragon with full antlers, whiskers and a pearl |
+| `sprout` | A seed that still sits in its husk, with one curled leaf | A seedling with a leaf | A crown of five leaves around a pink blossom, and small leaves at the feet |
+| `ripple` | A dewdrop with a bent tip | A droplet with a curl | A wave whose crest breaks over its head, with light foam |
+| `ember` | A spark with a small flame | A warm coal with a flame | A taller fire with two raised wings of fire and a glowing belly |
+| `glint` | A tiny bell with a golden knob | A bell with a golden ring | A chime with a blue gem, small rods below it, and a golden halo ring around all of it |
+| `pebble` | One pebble with a chip of stone on it | A stone balancing smaller stones | A small mountain: a peak and boulders around the face, with moss |
+| `dragon` | A hatchling with buds of antlers and a stub of a tail | A little dragon | A long dragon with full antlers and whiskers that lies around a pearl |
 
-These are directions, to be refined when they are drawn.
+The pet of `awakened` has the evolved look, and those of all forms after `ascended` the ascended one. What sets these forms apart is their effects.
 
 **After the update, a species below level 10 is drawn as an infant,** where it had the evolved look before. Nothing else about that Buddy changes.
 
@@ -118,7 +119,7 @@ All forms of a species have pictures of the same size as in version 0.6.0, 20 by
 
 ### How they are checked
 
-A person looks at a contact sheet before the looks are released. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged.
+A person looks at a contact sheet before the looks are released. That has not happened yet. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged. [One command](../CONTRIBUTING.md#the-contact-sheet) makes it.
 
 ## A pet of your own
 

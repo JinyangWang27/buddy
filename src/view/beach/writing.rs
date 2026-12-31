@@ -135,8 +135,6 @@ pub(super) fn write_message(area: Rect, buf: &mut Buffer, lines: &[String]) {
 
 #[cfg(test)]
 mod tests {
-    use clap::ValueEnum;
-
     use crate::appearance::art;
     use crate::appearance::mood::Mood;
     use crate::companion::form::ArtForm;
@@ -149,7 +147,8 @@ mod tests {
     use super::super::buddy::{buddy, nap_place, room};
     use super::super::effects::Layer;
     use super::super::tests::{
-        at_minute, at_sea, block, bottles, frame, frame_with, minutes, rgb, row, shrunk, with_level,
+        at_minute, at_sea, block, bottles, frame, frame_in, frame_with, minutes, rgb, row, shrunk,
+        with_level,
     };
     use super::super::{Body, Scene, drawn, is_quiet, pixels, render};
     use super::*;
@@ -227,13 +226,13 @@ mod tests {
 
     #[test]
     fn the_level_covers_neither_the_buddy_nor_bottles_nor_the_message() {
-        for &species in Species::value_variants() {
+        for (name, art) in art::tests::all() {
             for (w, h) in [(40, 10), (80, 10), (80, 24), (100, 60)] {
                 for step in 0..20 {
                     let t = step as f32 * 1.7;
                     let mut scene = bottles(9, Some(3.0));
                     scene.mood = Mood::Waiting;
-                    let bare = frame_with(species, w, h, t, &scene);
+                    let bare = frame_in(art, w, h, t, &scene);
                     let message = "m".repeat(usize::from(w) - 2);
                     scene.message = vec![message.clone()];
                     // The longest text it can have for a long time.
@@ -244,14 +243,14 @@ mod tests {
                         is_new: step % 2 == 0,
                         milestone: None,
                     });
-                    let buf = frame_with(species, w, h, t, &scene);
+                    let buf = frame_in(art, w, h, t, &scene);
                     assert_eq!(row(&buf, 0), format!(" {message} "));
                     let view = View {
                         w: f32::from(w),
                         h: f32::from(h) * 2.0,
                         t,
                         quiet: is_quiet(buf.area),
-                        body: Body::Species(art::of(species, ArtForm::Evolved)),
+                        body: Body::Species(art),
                         mood: Mood::Waiting,
                         nap: None,
                         ink: DARK,
@@ -276,7 +275,7 @@ mod tests {
                         for y in [f32::from(y) * 2.0, f32::from(y) * 2.0 + 1.0] {
                             let x = f32::from(x);
                             let hidden = bottle(x, y, view).or(buddy(x, y, view).map(|(c, _)| c));
-                            assert!(hidden.is_none(), "{species:?} {w}x{h} at {t}: {x} {y}");
+                            assert!(hidden.is_none(), "{name} {w}x{h} at {t}: {x} {y}");
                         }
                     }
                 }

@@ -200,13 +200,13 @@ With more than one, the item says how many, as in `Open all 8 finished`. It is g
 
 ## Change the pet
 
-The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in `buddy watch`. `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
+The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in `buddy watch`. A species has [three looks](../docs/evolution.md#the-art-of-the-species), by its form. `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
 
 - To go back to no choice at all, run `buddy look --reset` in a terminal.
 - With several pets of your own and none chosen, the menu says why it draws the species instead.
 - What there is to choose and which one has the mark is asked anew once a minute, and also when the cursor comes onto the pet or, except on Linux, onto the icon of the menu.
 - With a `buddy` whose `buddy status --json` has no `looks`, the item is gray.
-- **The icon of the menu shows the same pet**, and changes with it. It holds still whatever the pet does, and stays while the pet is hidden. Until `buddy frames` has said how the pet looks, it is the sprout of the app. With a `buddy` whose stream has no `still`, it does not follow the pet. The app itself keeps the sprout in the Finder and in launchers.
+- **The icon of the menu shows the same pet**, and changes with it, also when a species takes another look. It holds still whatever the pet does, and stays while the pet is hidden. Until `buddy frames` has said how the pet looks, it is the sprout of the app. With a `buddy` whose stream has no `still`, it does not follow the pet. The app itself keeps the sprout in the Finder and in launchers.
 
 ## The size
 

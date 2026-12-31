@@ -4,8 +4,8 @@ use super::{Arm, Art};
 
 const ARM: Arm = Arm {
     frames: [
-        &["..GG", ".GGG", "GGG.", "GG.."], //
-        &["....", "..GG", "GGGG", "GG.."],
+        &["..GG.", ".GGG.", "GGG..", "GG..."], //
+        &[".....", "...GG", "GGGG.", "GG..."],
     ],
     left: 12,
     shoulder: 2,

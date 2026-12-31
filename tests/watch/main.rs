@@ -1,6 +1,8 @@
 //! Runs the real binary to check `buddy watch` in a terminal and in pipes, and `buddy open`.
 #![cfg(unix)]
 
+#[path = "../earned/mod.rs"]
+mod earned;
 #[path = "../executable/mod.rs"]
 mod executable;
 #[path = "../sheet/mod.rs"]

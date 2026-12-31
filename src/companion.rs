@@ -6,6 +6,7 @@ pub mod journal;
 pub mod progression;
 pub mod species;
 
+use form::Form;
 use identity::Buddy;
 use progression::Progress;
 use species::Species;
@@ -25,6 +26,11 @@ impl Facts {
             species: buddy.map(Buddy::drawn_as),
             level: progress.level,
         }
+    }
+
+    /// The form that this Buddy has. Every view asks here, for its art and for its effects.
+    pub fn form(&self) -> &'static Form {
+        Form::at(self.level)
     }
 }
 

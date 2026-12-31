@@ -1,6 +1,7 @@
 //! Runs the real binary to check the stream of `buddy frames`.
 #![cfg(unix)]
 
+mod earned;
 mod sheet;
 
 use std::collections::{HashMap, HashSet};
@@ -22,13 +23,14 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 
+use earned::earn_level;
 use sheet::{install, png, sheet_size};
 
 /// When to give up. Nothing should come near it, but a machine that is busy enough can take seconds to start a program.
 const LIMIT: Duration = Duration::from_secs(30);
 const SPECIES: [&str; 6] = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
-/// The first row and column of the raised arm. Nothing else is drawn there, but antlers can lean over it.
-const ARM: (usize, usize) = (6, 16);
+/// The first row and column of the raised arm of an infant. Nothing else of it is drawn there, but a nap is.
+const ARM: (usize, usize) = (6, 14);
 
 /// A pipe only closes once no process holds a copy of its end, so none may inherit it, not even one
 /// that another test starts between its creation and the flag that keeps it private.
@@ -43,6 +45,7 @@ fn frames(home: &Path, args: &[&str]) -> Command {
         .arg("frames")
         .args(args)
         .env("BUDDY_HOME", home)
+        .env("HOME", home)
         .stdin(Stdio::null());
     command
 }
@@ -76,7 +79,7 @@ impl Stream {
     }
 
     /// The next message for which `wanted` holds.
-    fn wait_for(&self, what: &str, wanted: impl Fn(&Value) -> bool) -> Value {
+    fn wait_for(&self, what: &str, mut wanted: impl FnMut(&Value) -> bool) -> Value {
         let deadline = Instant::now() + LIMIT;
         while Instant::now() < deadline {
             let message = self.next();
@@ -188,7 +191,7 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
         let empty = pixels.iter().filter(|p| **p == [0; 4]).count();
         let solid = pixels.iter().filter(|p| p[3] == 255).count();
         assert_eq!(empty + solid, pixels.len(), "{species}");
-        assert!(empty > 100 && solid > 100, "{species}: {empty} {solid}");
+        assert!(empty > 100 && solid > 60, "{species}: {empty} {solid}");
         assert_eq!(picture[0][0], [0; 4], "{species}");
         assert!(is_calm(&first), "{species}");
         assert!(seen.insert(pixels), "{species} looks like another");
@@ -199,6 +202,76 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
     assert!(!seen.insert(decode(&default).concat()));
     // Reading writes nothing.
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+/// How many pixels of a picture are filled.
+fn filled(message: &Value) -> usize {
+    let pixels = STANDARD.decode(message["pixels"].as_str().unwrap());
+    let pixels = pixels.unwrap();
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] > 0)
+        .count()
+}
+
+/// The desktop pet and the mod draw what the stream sends, and the icon of the desktop pet is its `still`.
+#[test]
+fn a_species_has_the_look_of_its_form() {
+    let home = tempdir().unwrap();
+    for species in SPECIES {
+        let args = ["--species", species];
+        let looks = [1, 9, 10, 29, 30, 100].map(|level| {
+            earn_level(home.path(), level);
+            let stream = Stream::start(home.path(), &args);
+            let first = stream.next();
+            let still = stream.wait_for("the pet at rest", |m| m["type"] == "still");
+            // No other form is shown first. Only the wind and the breath can make a difference.
+            assert!(
+                filled(&first).abs_diff(filled(&still)) <= 24,
+                "{species} at {level}"
+            );
+            still
+        });
+        let [one, nine, ten, twenty_nine, thirty, hundred] = &looks;
+        assert!(
+            one == nine && ten == twenty_nine && thirty == hundred,
+            "{species}"
+        );
+        let sizes = [nine, ten, thirty].map(filled);
+        assert!(
+            sizes.is_sorted() && sizes[0] < sizes[1] && sizes[1] < sizes[2],
+            "{species}: {sizes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_running_stream_sends_the_new_look_and_the_icon_with_the_milestone() {
+    let home = tempdir().unwrap();
+    earn_level(home.path(), 9);
+    let stream = Stream::start(home.path(), &["--species=ripple"]);
+    let mut before = filled(&stream.wait_for("the pet at rest", |m| m["type"] == "still"));
+    for (level, milestone) in [(10, "Evolution"), (30, "First Ascension")] {
+        earn_level(home.path(), level);
+        // The picture comes first, so no reader names the milestone beside the old look.
+        let mut last = Value::Null;
+        let rise = stream.wait_for("the milestone", |m| {
+            if m["type"] == "frame" {
+                last = m.clone();
+            }
+            m["rose"] == json!(true)
+        });
+        assert_eq!(rise["milestone"], milestone);
+        let still = stream.next();
+        assert_eq!(still["type"], "still", "{milestone}");
+        // At most a breath or a gust lies between the two.
+        let now = filled(&still);
+        assert!(now > before, "{milestone}");
+        assert!(filled(&last).abs_diff(now) < now - before, "{milestone}");
+        before = now;
+    }
 }
 
 #[test]

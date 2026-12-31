@@ -21,7 +21,6 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
-use crate::companion::form::Form;
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
@@ -89,7 +88,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         let elapsed = start.elapsed();
         let drawn = choice.drawn(&session.facts);
-        let form = Form::at(session.facts.level).art;
+        let form = session.facts.form().art;
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;

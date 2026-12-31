@@ -1,44 +1,19 @@
 //! The effects around the pet, and how an open view follows `buddy look --effects`.
 
-use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Receiver;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use serde_json::json;
 use tempfile::tempdir;
 
 use super::desk::{block_sheet, watch_sized};
 use super::images::{QUESTION, SENT, YES, watch_for_images};
+use crate::earned::{earn, earn_level};
 use crate::sheet::install;
 use crate::terminal::{LIMIT, read_in_background, wait};
-
-/// Made-up logs that hold this many XP, a multiple of 25, and a session that has just ended, so that the pet is awake
-/// and at rest. On each day, 100 requests end their turns.
-fn earn(home: &Path, xp: u64) {
-    const DAY: u64 = 86_400_000;
-    let line = |id: &str, kind: &str, at: u64| {
-        let event = json!({
-            "v": 1, "id": id, "device": "elsewhere", "device_label": "desk", "at": at,
-            "host": "claude", "session": "s", "project": "p", "kind": kind,
-        });
-        format!("{event}\n")
-    };
-    let mut log = String::new();
-    for n in 0..xp / 25 {
-        let at = 15_000 * DAY + n / 100 * DAY + n % 100 * 60_000;
-        log += &line(&format!("{n}-asks"), "needs_you", at);
-        log += &line(&format!("{n}-ends"), "finished", at + 20_000);
-    }
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    log += &line("ended", "ended", now.as_millis() as u64);
-    let events = home.join("events");
-    fs::create_dir_all(&events).unwrap();
-    fs::write(events.join("elsewhere.jsonl"), log).unwrap();
-}
 
 fn look(home: &Path, args: &[&str]) {
     let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
@@ -144,6 +119,40 @@ fn an_open_view_loses_its_effects_and_gets_them_back() {
         assert_ne!(bare, glow, "{args:?}");
         look(home, &["--effects=on"]);
         assert_eq!(next("got no effects again", FOLLOWS), glow, "{args:?}");
+        master.write_all(b"q").unwrap();
+        assert!(wait(&mut child).success());
+    }
+}
+
+#[test]
+fn an_open_view_draws_a_species_as_its_form_does_and_goes_on_with_a_new_one_at_once() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    look(home, &["--effects=off"]);
+    // In the second column at the feet of the sprout, an infant leaves the sand free, the evolved look has its skin, and
+    // the ascended one two shades of its leaves.
+    const SKIN: [&str; 2] = ["38;2;142;208;128", "48;2;142;208;128"];
+    const LEAVES: [&str; 2] = ["38;2;122;200;104", "48;2;70;160;80"];
+    let check = |colors: Option<[String; 2]>, wanted: Option<[&str; 2]>, level: u64| {
+        let colors = colors.unwrap_or_else(|| panic!("level {level}: not drawn"));
+        match wanted {
+            Some(wanted) => assert_eq!(colors, wanted, "level {level}"),
+            None => assert!(colors != SKIN && colors != LEAVES, "level {level}"),
+        }
+    };
+    // Each view opens at the first level, and goes on to the second one.
+    for ((from, first), (to, second)) in [
+        ((9, None), (10, Some(SKIN))),
+        ((29, Some(SKIN)), (30, Some(LEAVES))),
+        ((30, Some(LEAVES)), (9, None)),
+    ] {
+        earn_level(home, from);
+        let (mut child, _tty, mut master) = watch_sized(home, &["--species=sprout"], (80, 24));
+        let output = read_in_background(master.try_clone().unwrap());
+        let mut cell = Cell::new(&output, (18, 22));
+        check(cell.next(Instant::now() + LIMIT), first, from);
+        earn_level(home, to);
+        check(cell.next(Instant::now() + FOLLOWS), second, to);
         master.write_all(b"q").unwrap();
         assert!(wait(&mut child).success());
     }
