@@ -227,17 +227,12 @@ impl Stream {
             }
             Message::Still(image) => {
                 self.look += 1;
-                let before = self.inset();
                 self.inset = Some(if self.is_frame() {
                     marks::inset(&image)
                 } else {
                     Inset::default()
                 });
-                return Ok(Change {
-                    view: self.inset() != before,
-                    still: Some(image),
-                    ..Change::default()
-                });
+                view.still = Some(image);
             }
             // An empty one takes back the last.
             Message::Notice(text) => self.notice = Some(text).filter(|text| !text.is_empty()),
@@ -497,8 +492,11 @@ mod tests {
         }
         let mut changes = |line: &str| {
             let before = stream.look;
-            stream.take(line.as_bytes());
-            stream.look != before
+            let change = stream.take(line.as_bytes());
+            let is_other = stream.look != before;
+            // The page has to hear of it at once, also if nothing else follows, as between two pets of one color.
+            assert!(change.view || !is_other, "{line}");
+            is_other
         };
         let ready =
             r#","ready":[{"key":"legendary","title":"","milestone":"Legendary Ascension"}]}"#;
@@ -570,12 +568,12 @@ mod tests {
     }
 
     #[test]
-    fn the_pet_at_rest_is_told_and_changes_nothing_in_the_view() {
+    fn the_pet_at_rest_is_told_and_is_no_picture_to_show() {
         let mut stream = Stream::new(1, Instant::now());
         let change = stream.take(still(192, 208).as_bytes());
         let image = change.still.unwrap();
         assert_eq!((image.width, image.height), (192, 208));
-        assert!(!change.view && change.picture.is_none());
+        assert!(change.picture.is_none());
         // It is no picture to show, so the stream has not begun.
         stream.take(STATE.as_bytes());
         assert!(!stream.is_live() && stream.image().is_none());
@@ -610,8 +608,6 @@ mod tests {
         assert_eq!(of(&stream), infant);
         assert!(stream.take(species(evolved).as_bytes()).view);
         assert_eq!(of(&stream), evolved);
-        // The same place is no news.
-        assert!(!stream.take(species(evolved).as_bytes()).view);
         stream.take(species(infant).as_bytes());
 
         // They stay beside the gray pet, also over a start that fails, and until the next one is known at rest.

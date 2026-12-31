@@ -98,3 +98,26 @@ pub fn show_again(app: &AppHandle, again: Again) {
 pub fn show_hover(app: &AppHandle, is_over: bool) {
     let _ = app.emit_to(PET, "hover", is_over);
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::{Instant, SystemTime};
+
+    use buddy_desktop_core::hide::Hiding;
+
+    use super::*;
+
+    #[test]
+    fn the_page_hears_that_the_pet_is_hidden_by_the_menu_or_the_switch() {
+        // Files that are not there.
+        let shared = Shared::new(PathBuf::new(), PathBuf::new());
+        let mut inner = shared.lock();
+        assert!(!view(&inner).hidden);
+        inner.showing.hiding = Some(Hiding::new(30, (Instant::now(), SystemTime::now())));
+        assert!(view(&inner).hidden);
+        inner.showing.hiding = None;
+        inner.showing.switch.set(false);
+        assert!(view(&inner).hidden);
+    }
+}

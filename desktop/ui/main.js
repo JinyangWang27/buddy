@@ -145,7 +145,7 @@ function look() {
     source = pictureOf(sent?.image);
   }
   if (step?.turns) {
-    risen.again(step.turns.milestone, Date.now());
+    risen.name(step.turns.milestone, Date.now());
     if (step.turns.burst) {
       burst.begin(performance.now());
     }
@@ -159,7 +159,7 @@ function playAgain(/** @type {Again} */ evolution) {
   const taken = (/** @type {Look} */ { image, form, inset }) => ({ source: pictureOf(image), form, inset });
   const looks = () => ({ before: taken(evolution.before), after: taken(evolution.after) });
   if (again.begin(evolution, looks, sent, Date.now())) {
-    risen.again(null, Date.now());
+    risen.again();
     burst.end();
     setTimeout(look, BEFORE + 10);
     look();

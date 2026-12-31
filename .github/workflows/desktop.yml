@@ -57,7 +57,7 @@ jobs:
         working-directory: desktop
         env:
           BUDDY_BIN: ${{ github.workspace }}/target/debug/buddy
-        run: cargo test -p buddy-desktop-core --locked --no-fail-fast
+        run: cargo test --workspace --locked --no-fail-fast
       # As in desktop/README.md, but without optimization.
       - name: Build the app
         if: matrix.os == 'macos-latest'

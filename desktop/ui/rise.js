@@ -57,11 +57,17 @@ export function createRise() {
       until = now + RISE_FOR;
       return RISE_FOR;
     },
-    /** Names an evolution that is played again, in the place of what is told. Without a name, nothing is told. */
-    again(/** @type {string | null} */ milestone, /** @type {number} */ now) {
+    /** An evolution is played again, in the place of what is told. It has no name yet. */
+    again() {
       told = "again";
-      name = milestone;
-      until = now + RISE_FOR;
+      name = null;
+    },
+    /** Names it from now on, unless something newer was told since. */
+    name(/** @type {string} */ milestone, /** @type {number} */ now) {
+      if (told === "again") {
+        name = milestone;
+        until = now + RISE_FOR;
+      }
     },
     /** The evolution that was played again has no name any more. A level that came later goes on. */
     forget() {

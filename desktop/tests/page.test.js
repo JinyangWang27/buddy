@@ -742,8 +742,19 @@ test("a new level is told over the name of one that is played again, and goes on
   assert.deepEqual([page.drawn(), page.told()], [200, "Level 10"]);
   page.pass(4000);
   assert.equal(page.told(), null);
+  // Also one that comes during the look before, which has no name yet.
+  page.again(again());
+  page.pass(500);
+  page.send({ ...LIVE, level: rise(11), news: "New size" });
+  assert.deepEqual([page.drawn(), page.told()], [10, "Level 11 · New size"]);
+  page.pass(1000);
+  assert.deepEqual([page.drawn(), page.told()], [20, "Level 11 · New size"]);
+  page.pass(8400);
+  assert.equal(page.told(), "Level 11 · New size");
+  page.pass(2000);
+  assert.deepEqual([page.drawn(), page.told()], [200, null]);
   // One that was told before gives way.
-  page.send({ ...LIVE, level: rise(11) });
+  page.send({ ...LIVE, level: rise(12) });
   page.again(again());
   assert.equal(page.told(), null);
 });
