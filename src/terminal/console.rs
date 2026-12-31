@@ -396,7 +396,17 @@ fn show_tab(window: HWND, console: &Console, deadline: Instant) -> Option<()> {
     let marked = Marked::new(console)?;
     let looks = std::cell::Cell::new(0);
     let may_show = || marked.age() < MARKED && Instant::now() < end;
-    let shown = marked.while_kept(|| wait_while(may_show, || { looks.set(looks.get() + 1); tabs.with(&marked.mark) }));
+    let shown = marked.while_kept(|| wait_while(may_show, || {
+        looks.set(looks.get() + 1);
+        let shown = tabs.with(&marked.mark);
+        let names: Vec<String> = tabs.all().unwrap_or_default().iter().map(|t| unsafe { t.CachedName() }.map(|n| {
+            let n = String::from_utf16_lossy(&n);
+            let plain: String = n.chars().filter(|c| !matches!(c, '\u{200b}' | '\u{200c}')).collect();
+            format!("{plain}{}", if plain.len() != n.len() { "*" } else { "" })
+        }).unwrap_or_default()).collect();
+        trace(&format!("find: look shown {} age {:?} {names:?}", shown.is_some(), marked.age()));
+        shown
+    }));
     drop(marked);
     trace(&format!("find: shown {} after {} looks", shown.is_some(), looks.get()));
     let shown = shown?;
@@ -575,6 +585,7 @@ impl<'a> Marked<'a> {
             let keep = || {
                 while !is_over.load(Ordering::Relaxed) {
                     if !self.is_there() {
+                        trace("keeper: again");
                         // One that cannot get it now may be followed by one that can.
                         let _ = self.put();
                     }
