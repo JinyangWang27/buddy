@@ -129,7 +129,6 @@ Nothing in this section is decided or ordered. Each is an idea, with what would 
 - A sync with nothing new still reads and compares every log, about 0.4 seconds for two logs of 100,000 events on a Mac mini.
 - Every command that shows something reads all logs from the start, also for a question about the last few hours.
 - The full beach sends a lot of output on very large panes, about 0.9 MB per second at 200×60, which matters over SSH.
-- The animation clock of the live view gets coarse after about 12 days without a restart.
 
 ## Decisions still open
 

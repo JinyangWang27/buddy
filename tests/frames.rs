@@ -1155,6 +1155,31 @@ fn a_gap_that_comes_while_a_stream_runs_is_told_and_takes_nothing_away() {
     assert_eq!((counts(&during), bottles(&during)), (counts(&before), 2));
 }
 
+#[test]
+fn a_gap_at_the_start_of_a_stream_makes_no_level_rise_when_it_closes() {
+    let dir = tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let home = path("home");
+    for session in 0..10 {
+        turn(&home, "own", &format!("s{session}"));
+    }
+    fs::rename(home.join("events"), path("away")).unwrap();
+    symlink(path("disk"), home.join("events")).unwrap();
+    let stream = Stream::start(&home, &[]);
+    let told = |stream: &Stream| {
+        let message = stream.level();
+        (message["level"].clone(), message["rose"].clone())
+    };
+    // Nothing is known yet.
+    assert_eq!(told(&stream), (json!(1), json!(false)));
+    assert_eq!(stream.state()["incomplete"], true);
+    fs::rename(path("away"), path("disk")).unwrap();
+    assert_eq!(told(&stream), (json!(2), json!(false)));
+    // From there on, a new level is one as always.
+    arrive(&home, "other", 20);
+    assert_eq!(told(&stream), (json!(3), json!(true)));
+}
+
 /// Turns the pet off and makes the data directory unreadable while a stream runs. `hide` does that, and `back`
 /// takes it back.
 fn stays_off(home: &Path, hide: impl Fn(), back: impl Fn()) {
