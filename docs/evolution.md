@@ -3,7 +3,7 @@
 **The names and the effects in `buddy watch` are implemented, and no release has them yet.** They are the first two of the [slices](roadmap.md#the-slices-of-forms) of this stage:
 
 - [`buddy level`](#where-forms-show-in-commands) names the form of the level and the next milestone.
-- `buddy status --json` has [`forms`](#choose-a-form) with `all`, `drawn` and `effects`.
+- `buddy status --json` has [`forms`](#choose-a-form) with `all`, `drawn` and `effects`, and with `why_not` if `form.json` is damaged.
 - [The moment of the level](#the-breakthrough) names the milestone, and so does the field [`milestone`](#in-the-stream) in the stream.
 
 - [The effects](#the-effects) are drawn around the Buddy in `buddy watch`, and [`buddy look --effects`](#choose-a-form) turns them off and on.
@@ -68,15 +68,15 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 
 - **The level is checked when you choose,** and not when the form is shown, as for [another species](domain-model.md#another-species). A form above the level is refused with the level that it needs, and nothing changes. A chosen form stays if the level falls later.
 - **A chosen form stays when the level rises.** The moment tells of the milestone, and `buddy look --form level` shows it.
-- **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. If the form follows the level and the effects are on, there is nothing to keep, and the file is removed. It is one JSON object, such as `{"effects":false}`. A field that is missing means no choice, and one that Buddy does not know is skipped. A chosen form will be the field `form` beside it, with the key.
+- **Both are kept in `form.json`** in the [data directory](architecture.md#data-directory), a file of a few bytes that never leaves the device. It is one JSON object, such as `{"effects":false}`. A field that is missing means no choice, so `--effects on` takes `effects` out. A field that Buddy does not know, for example from a later version, stays as it is. The file is removed once no field is left. A chosen form will be the field `form` beside it, with the key.
 - **They hold for whatever is drawn.** The [look](agent-integration.md#one-look-for-every-view) has its own file, `look.json`. So a new look and `buddy look --reset` change neither the form nor the effects, and the form and the effects never change the look.
 - **Each is a command of its own.** `--effects` goes with no other option of `buddy look`. Without an option, `buddy look` also says that the effects are off, if they are.
-- **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. Then the form follows the level, and the effects are on. Either command replaces it. If the file only cannot be read for a while, an open view keeps what it has.
+- **A `form.json` that makes no sense counts as not there,** and `buddy status` says so. The same goes for a link, for anything else that is no file, and for one of more than 1024 bytes. Then the form follows the level, and the effects are on, also in an open view. Either command replaces it, unless it is a folder. If the system only cannot read the file for a while, or the data directory is away, an open view keeps what it has.
 - **Every open view follows.** It does so within about half a second, also if it was asked for a pet or a species of its own.
 - **A Buddy from before this feature** ignores the file, and shows what it always did.
 - **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level.
 
-`buddy status --json` has a field `forms` for the menu of the desktop pet. `all`, `drawn` and `effects` are there. `chosen` is planned, and until then `drawn` is the form of the level:
+`buddy status --json` has a field `forms` for the menu of the desktop pet. `all`, `drawn`, `effects` and `why_not` are there. `chosen` is planned, and until then `drawn` is the form of the level:
 
 | Field | Meaning |
 | --- | --- |
@@ -84,6 +84,7 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 | `chosen` | Planned. The key of the chosen form, or `null` if it follows the level |
 | `drawn` | The key of the form that views draw |
 | `effects` | `false` after `buddy look --effects off`, else `true` |
+| `why_not` | One line that says why `form.json` does not count. Left out if it does or is not there. |
 
 **Planned:** the menu of the desktop pet has a submenu `Form` with `Follow the level` and all forms, those that were not reached in gray and with their level, like the [sizes](../desktop/README.md#the-size). A check mark `Effects` turns them off and on. Both run `buddy look`, so every view on the device changes with them.
 
@@ -167,7 +168,7 @@ There are three, each with a strength from 0 to 3, and one moment. The three are
 
 | Effect | What it is |
 | --- | --- |
-| `glow` | A still, soft rim around the silhouette |
+| `glow` | A still rim of light around the silhouette |
 | `aura` | Slow wisps that rise around it |
 | `particles` | A few motes that rise |
 | `burst` | Once at a [breakthrough](#the-breakthrough), for about a second and a half |
@@ -184,23 +185,26 @@ A form is one row of numbers:
 | `ascended-3` | 3 | 3 | 2 | Two |
 | `legendary` | 3 | 3 | 3 | Two, gold |
 
-In `buddy watch`, a stronger glow and a stronger aura reach farther, and more particles are more motes: 4, 7 or 10. The numbers may still be tuned. None may fall from one form to the next.
+`Colors` are those of the aura and the particles. In `buddy watch`, a stronger glow and a stronger aura reach farther, and more particles are more motes: 4, 7 or 10. The numbers may still be tuned. None may fall from one form to the next.
 
 - **The numbers and the names of the forms are defined once.** Other programs get the names through `buddy status --json`, and will get the numbers through the [stream](#in-the-stream), and keep no table of their own.
 - **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
+- **The glow is a light tint of that color,** four fifths of the way to white, for a pet of your own too. In the color itself, a rim beside a pet of the same color looks like more of the pet, and its edge like a blur. As Legendary, the glow is the gold itself: it is light enough, and a paler gold could hardly be told from the sand at noon.
+- **The first step around the pet belongs to the glow.** It is nearly opaque there and fades beyond. The wisps begin after it, so the outline stays clear. Only a mote may pass over it.
+- **The rim can be told from the edge of the pet.** Beside at least 90 percent of the edge of a species, the two colors are 45 or more apart, by day and at night. That is the straight distance in red, green and blue, in which black and white are 442 apart. What is closer is small, such as the pale belly of `sprout` between its feet. The one exception is `glint` as Legendary, with about half: the rest of its edge is brass, which is 29 or more from the gold. For a pet of your own, this is not checked: one that is nearly white all over has a rim close to its own color.
 - **Where a form has two colors,** the second is a paler one of the same hue, halfway to white, also for the gold. Wisps are paler where they are dense, and motes are all pale.
 - **An effect does not depend on what it surrounds.** It is worked out from the silhouette of the pet, the time, and the numbers and colors of the form only. It never changes a pixel of the pet. So a species and any pet of your own with the same silhouette have the same effect if they are given the same colors, and a new form or a new pet needs no new kind of effect.
 - **The same silhouette, time and numbers give the same picture,** also for what looks random.
 
-| Species | Color of its effects | Value |
-| --- | --- | --- |
-| `glint` | The white of polished metal | `#e8f0fc` |
-| `sprout` | Leaf green | `#54be4c` |
-| `ripple` | Water blue | `#3a86f6` |
-| `ember` | Flame orange | `#ff7624` |
-| `pebble` | Warm ochre | `#d48e28` |
-| `dragon` | The jade green of its scales | `#46b084` |
-| All, as Legendary | Gold, and a paler one | `#ffc83c`, `#ffe39d` |
+| Species | Color of its effects | Aura and particles | Glow |
+| --- | --- | --- | --- |
+| `glint` | The white of polished metal | `#e8f0fc` | `#fbfcff` |
+| `sprout` | Leaf green | `#54be4c` | `#ddf2dc` |
+| `ripple` | Water blue | `#3a86f6` | `#d8e7fe` |
+| `ember` | Flame orange | `#ff7624` | `#ffe4d4` |
+| `pebble` | Warm ochre | `#d48e28` | `#f7e9d4` |
+| `dragon` | The jade green of its scales | `#46b084` | `#daf0e7` |
+| All, as Legendary | Gold, and a paler one | `#ffc83c`, `#ffe39d` | `#ffc83c` |
 
 Each can be told from the sand and the sea behind the pet at any time of day.
 
@@ -237,14 +241,15 @@ What is said of `buddy watch` is implemented. A setting for less motion is not k
 **Planned: a type `form`.** The [stream](integration-reference.md#the-stream) stays at version 1 and gets one more type, which describes what is drawn:
 
 ```json
-{"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"colors":["#46b084","#a2d7c1"]}
+{"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"rim":"#daf0e7","colors":["#46b084","#a2d7c1"]}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `key`, `title` | Those of the form that is drawn |
 | `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off. |
-| `colors` | Always two. They are equal in a form with one color. |
+| `rim` | The color of the glow |
+| `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
 
 - **It is sent only when it changes,** and before the first `state`. The reader draws what moves, so the effects cost nothing more in the stream.
 - **It tells of no breakthrough.** With a [chosen form](#choose-a-form), nothing about it changes at a milestone, and Growth has no form.

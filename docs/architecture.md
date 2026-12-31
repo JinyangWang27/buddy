@@ -175,8 +175,9 @@ Beside `base`, `events` and `companion`, these modules use the data directory, a
 | `appearance::sheet` | domain | The [format of a pet of your own](agent-integration.md#your-own-pet): what its ID may be, which files it has, and how its sprite sheet is cut into pictures. Files come from outside. |
 | `appearance::pet` | domain | The pictures of a pet, and which one to show for a mood and a time. |
 | `appearance::alpha` | domain | How opaque a pixel of a pet has to be to count. |
+| `appearance::hue` | domain | The [color of the effects](evolution.md#the-color-of-its-effects) around a pet of your own, from its picture at rest. |
 | `appearance::choice` | application | Decide [which pet is drawn](agent-integration.md#your-own-pet), for `view::watch`, `view::frames` and `status`, also while a view is open. `Choice::drawn` is the one place that says whether that is a pet of your own or which species. Also the words in which commands say what is drawn. |
-| `appearance::effects` | application | Whether this device draws [effects](evolution.md#the-effects), as `form.json` says, also while a view is open. Also the color of those around a pet of your own, from its picture at rest. |
+| `appearance::effects` | application | Whether this device draws [effects](evolution.md#the-effects), as `form.json` says, also while a view is open. |
 | `appearance::look` | application | The command `buddy look`, which sets the [look of this device](agent-integration.md#one-look-for-every-view) and turns the effects off and on. |
 | `appearance::pets` | application | The command `buddy pet add`, which copies [a pet of your own](agent-integration.md#add-a-pet) into the data directory and has `look` show it. |
 | `appearance::art` | presentation | How each species is drawn: its pixels, its colors, and how it leans and breathes. |

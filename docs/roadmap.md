@@ -71,7 +71,7 @@ Later still, each after its own design review:
 
 ### The slices of Forms
 
-The first one is implemented, and in no release yet. The others are planned. **They were written before the [restructuring of the code](refactoring.md), which is done.** For this reason, they are given by what can be observed, and name no part of the code.
+The first two are implemented, and in no release yet. The others are planned. **They were written before the [restructuring of the code](refactoring.md), which is done.** For this reason, they are given by what can be observed, and name no part of the code.
 
 Each is one pull request, except the fourth, which may be two: two species first, and then the other four. **Effects come before art,** because they reach every pet, also those of the user's own. All criteria can be checked with made-up logs and temporary data directories.
 

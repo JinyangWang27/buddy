@@ -70,15 +70,17 @@ impl Form {
     /// What it draws around a pet whose effects have this color.
     pub fn effects(&self, color: Color) -> Effects {
         let [glow, aura, particles] = self.strengths;
-        let colors = match self.shades {
-            Shades::One => [color; 2],
-            Shades::Two => [color, paler(color)],
-            Shades::Gold => [GOLD, paler(GOLD)],
+        let (rim, colors) = match self.shades {
+            Shades::One => (light(color), [color; 2]),
+            Shades::Two => (light(color), [color, paler(color)]),
+            // It is light enough, and a paler one could hardly be told from the sand at noon.
+            Shades::Gold => (GOLD, [GOLD, paler(GOLD)]),
         };
         Effects {
             glow,
             aura,
             particles,
+            rim,
             colors,
         }
     }
@@ -87,6 +89,12 @@ impl Form {
 /// Halfway to white, which keeps the hue.
 fn paler(color: Color) -> Color {
     color.map(|v| v.midpoint(255))
+}
+
+/// Four fifths of the way to white. A rim in the color itself would look like more of a pet of that color, and this one
+/// looks like light.
+fn light(color: Color) -> Color {
+    color.map(|v| 255 - (255 - v) / 5)
 }
 
 /// The color of the effects around a species.
@@ -110,7 +118,9 @@ pub struct Effects {
     pub aura: u8,
     /// A few motes that rise.
     pub particles: u8,
-    /// They are equal in a form with one color.
+    /// The color of the glow.
+    pub rim: Color,
+    /// Those of the aura and the particles. They are equal in a form with one color.
     pub colors: [Color; 2],
 }
 
@@ -218,6 +228,30 @@ mod tests {
         assert_eq!(found, expected);
         for pair in found.windows(2) {
             assert!((0..3).all(|i| pair[0].1[i] <= pair[1].1[i]), "{pair:?}");
+        }
+    }
+
+    /// The table in docs/evolution.md.
+    #[test]
+    fn the_rim_is_a_light_tint_of_the_color_and_gold_for_a_legendary() {
+        let rims = [
+            (Species::Glint, [251, 252, 255]),
+            (Species::Sprout, [221, 242, 220]),
+            (Species::Ripple, [216, 231, 254]),
+            (Species::Ember, [255, 228, 212]),
+            (Species::Pebble, [247, 233, 212]),
+            (Species::Dragon, [218, 240, 231]),
+        ];
+        for (species, rim) in rims {
+            for form in &FORMS {
+                let expected = if form.key == "legendary" { GOLD } else { rim };
+                assert_eq!(
+                    form.effects(color(species)).rim,
+                    expected,
+                    "{species:?} {}",
+                    form.key
+                );
+            }
         }
     }
 

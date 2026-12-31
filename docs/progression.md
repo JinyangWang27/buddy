@@ -106,15 +106,15 @@ Seven levels are milestones with a name, and all but the first bring a [form](ev
 
 **Of what a form looks like, only the effects in `buddy watch` are there:** the glow, the aura and the particles. The looks of the species, the burst and the effects on the desktop are planned. [Evolution](evolution.md) is the specification:
 
-| Level | Milestone | What it brings |
-| --- | --- | --- |
-| 5 | Growth | Only a burst. The [medium size](#what-a-level-unlocks) is there already. |
-| 10 | Evolution | The evolved look of a species, and a glow around every pet |
-| 20 | Awakening | An aura |
-| 30 | First Ascension | The ascended look of a species, and a stronger aura |
-| 50 | Second Ascension | Particles |
-| 75 | Third Ascension | A stronger aura in two colors, and more particles |
-| 100 | Legendary Ascension | All of it in gold |
+| Level | Milestone | Implemented, in `buddy watch` | Planned |
+| --- | --- | --- | --- |
+| 5 | Growth | Its name only. The [medium size](#what-a-level-unlocks) is there already. | A burst |
+| 10 | Evolution | A glow around every pet | A burst, and an infant look of a species below this level. The look of today is the evolved one. |
+| 20 | Awakening | An aura | A burst |
+| 30 | First Ascension | A stronger glow and aura | A burst, and the ascended look of a species |
+| 50 | Second Ascension | Particles | A burst |
+| 75 | Third Ascension | A stronger glow and an aura in two colors, and more particles | A burst |
+| 100 | Legendary Ascension | All of it in gold, and more particles | A burst |
 
 A pet of your own gets the effects too. The XP, the levels and the rule set stay as they are.
 

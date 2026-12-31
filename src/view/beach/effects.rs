@@ -3,13 +3,14 @@
 
 use std::f32::consts::{PI, TAU};
 
-use crate::companion::form::{Color, Effects};
+use crate::companion::form::Effects;
 use crate::view::daylight::{Rgb, mix};
 
 /// How far anything gets from the silhouette, in steps in size. It never reaches the level or the message.
 const REACH: usize = 8;
 /// How opaque the glow, the wisps and the motes are at most.
-const GLOW: f32 = 0.7;
+/// The glow has all of it on the first step, so that at night, too, the rim is light and not a mix.
+const GLOW: f32 = 0.92;
 const WISP: f32 = 0.9;
 const MOTE: f32 = 0.95;
 /// Wisps and motes move this many times a second, half a step in size each time. More often would cost a terminal more.
@@ -63,19 +64,21 @@ impl Layer {
             width: shape.width,
             pixels: vec![([0.0; 3], 0.0); shape.width * shape.height],
         };
-        let [main, pale] = effects.colors.map(|color: Color| color.map(f32::from));
+        let [rim, main, pale] =
+            [effects.rim, effects.colors[0], effects.colors[1]].map(|color| color.map(f32::from));
         let glow = f32::from(effects.glow);
         let aura = f32::from(effects.aura);
         for y in 0..shape.height {
             for x in 0..shape.width {
                 let is_filled = shape.is_filled(x, y);
                 // An image covers a pixel at its edge only in part, so the glow begins below it.
-                if effects.glow > 0 && (!is_filled || shape.is_edge(x, y)) {
-                    let fade = 1.0 - shape.distance(x, y, glow + 1.0, 1.0) / (glow + 1.0);
-                    layer.add(x, y, main, GLOW * fade);
+                if is_filled && !shape.is_edge(x, y) {
+                    continue;
                 }
-                if effects.aura > 0 && !is_filled {
-                    // Wisps get twice as far up as to the sides.
+                let away = shape.distance(x, y, glow + 1.0, 1.0);
+                // The wisps begin beyond the first step, which is left to the glow. They would blur the outline there.
+                if effects.aura > 0 && away > 1.0 {
+                    // They get twice as far up as to the sides.
                     let fade = 1.0 - shape.distance(x, y, aura + 1.0, 2.0) / (aura + 1.0);
                     if fade > 0.0 {
                         let wisp = wisp(
@@ -85,6 +88,10 @@ impl Layer {
                         );
                         layer.add(x, y, mix(main, pale, wisp), WISP * wisp * fade.sqrt());
                     }
+                }
+                if effects.glow > 0 {
+                    let fade = 1.0 - (away - 1.0).max(0.0) / glow;
+                    layer.add(x, y, rim, GLOW * fade.max(0.0).sqrt());
                 }
             }
         }
@@ -271,6 +278,7 @@ mod tests {
         glow: 3,
         aura: 3,
         particles: 3,
+        rim: [255, 200, 60],
         colors: [[255, 200, 60], [255, 227, 157]],
     };
     const BEACHES: [(u16, u16); 4] = [(80, 24), (81, 66), (100, 100), (200, 60)];
@@ -649,10 +657,11 @@ mod tests {
 
     #[test]
     fn every_color_can_be_told_from_what_is_behind_a_pet_at_any_time() {
-        let species = Species::value_variants()
-            .iter()
-            .map(|&s| (s.key(), color(s)));
-        for (name, color) in species.chain([("gold".into(), LEGENDARY.colors[0])]) {
+        let species = Species::value_variants().iter().flat_map(|&s| {
+            let effects = FORMS[1].effects(color(s));
+            [effects.rim, effects.colors[0]].map(|color| (s.key(), color))
+        });
+        for (name, color) in species.chain([("gold".into(), LEGENDARY.rim)]) {
             let color = color.map(f32::from);
             for minute in minutes() {
                 let light = Light::at(TimeOfDay::from_minutes(minute));
@@ -660,6 +669,60 @@ mod tests {
                     let squares = color.iter().zip(behind).map(|(a, b)| (a - b).powi(2));
                     let apart = squares.sum::<f32>().sqrt();
                     assert!(apart > 40.0, "{name}: {apart} at {minute}, {behind:?}");
+                }
+            }
+        }
+    }
+
+    /// Where a rim lies beside a pixel of the body, the two are at least `CLEAR` apart, as the straight distance
+    /// between two colors in red, green and blue. White and black are 442 apart. A few pixels may be closer, such as a
+    /// pale belly between the feet.
+    #[test]
+    fn the_outline_of_every_species_stays_clear_from_the_rim() {
+        const CLEAR: f32 = 45.0;
+        let size = (80, 24);
+        for &species in Species::value_variants() {
+            let body = Body::Species(art::of(species));
+            for form in &FORMS[1..] {
+                // Without the motes, which pass by.
+                let effects = Effects {
+                    particles: 0,
+                    ..form.effects(color(species))
+                };
+                // Half of the glint's edge is brass.
+                let is_brass_in_gold = species == Species::Glint && form.key == "legendary";
+                let share = if is_brass_in_gold { 0.5 } else { 0.9 };
+                for t in [2.0, 7.3] {
+                    let mut scenes = [0, 360, 720, 1140].map(|minute| Scene {
+                        time: TimeOfDay::from_minutes(minute),
+                        ..Scene::default()
+                    });
+                    let drawn = scenes
+                        .each_mut()
+                        .map(|scene| both(body, size, t, scene, effects));
+                    // The light of the day changes everything but the body.
+                    let is_body = |p| {
+                        drawn
+                            .iter()
+                            .all(|[bare, _]| at(bare, p) == at(&drawn[0][0], p))
+                    };
+                    for [bare, with] in &drawn {
+                        let mut beside = Vec::new();
+                        for (x, y) in changed(bare, with) {
+                            for next in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                                if next.1 < size.1 * 2 && is_body(next) {
+                                    let (rim, skin) = (at(with, (x, y)), at(with, next));
+                                    let squares =
+                                        rim.iter().zip(skin).map(|(a, b)| (a - b).powi(2));
+                                    beside.push(squares.sum::<f32>().sqrt());
+                                }
+                            }
+                        }
+                        let clear = beside.iter().filter(|apart| **apart >= CLEAR).count();
+                        let found = clear as f32 / beside.len() as f32;
+                        assert!(beside.len() > 40, "{}: {}", species.key(), beside.len());
+                        assert!(found >= share, "{} {}: {found}", species.key(), form.key);
+                    }
                 }
             }
         }
