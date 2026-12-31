@@ -33,8 +33,11 @@ impl Setup {
         Self { dir }
     }
 
+    /// From its parts, because the program prints a path with the separators of the system.
     fn path(&self, name: &str) -> PathBuf {
-        self.dir.path().join(name)
+        let mut path = self.dir.path().to_path_buf();
+        path.extend(name.split('/'));
+        path
     }
 
     fn command<S: AsRef<OsStr>>(&self, args: &[S]) -> Command {
@@ -760,11 +763,17 @@ fn a_note_that_fits_only_in_part_is_a_failure() {
     let text = "x".repeat(6000);
     let mut command = Command::new("sh");
     let buddy = setup.command::<&str>(&[]);
-    command.args(["-c", "ulimit -f 1 && exec \"$0\" note \"$1\""]);
+    // Ignored, the signal for a write beyond the limit does not end it.
+    command.args([
+        "-c",
+        "trap '' XFSZ && ulimit -f 1 && exec \"$0\" note \"$1\"",
+    ]);
     command.arg(buddy.get_program()).arg(&text);
     for (name, value) in buddy.get_envs() {
         command.env(name, value.unwrap());
     }
+    // When coverage is measured, the profile would not fit either, and stderr would say so.
+    command.env("LLVM_PROFILE_FILE", "/dev/null");
     let (code, out, errors) = texts(command.output().unwrap());
     let expected = format!(
         "buddy note: cannot write {file:?}: there was room for only a part of the note. That part is in the file. The \
