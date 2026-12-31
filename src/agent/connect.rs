@@ -33,9 +33,14 @@ pub struct Request {
 }
 
 pub fn connect(request: &Request) -> io::Result<()> {
-    let Adapter { name, settings, .. } = request.host.adapter();
+    let Adapter {
+        name,
+        title,
+        settings,
+        ..
+    } = request.host.adapter();
     if let Some(why) = settings.not_on_windows.filter(|_| cfg!(windows)) {
-        return Err(io::Error::other(why));
+        return Err(io::Error::other(why.text(title)));
     }
     // As it was started, so that a link that survives updates stays in the path. Linux resolves it.
     let program = path::absolute(env::current_exe()?)?;

@@ -38,10 +38,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 - **The level after a gap, not seen yet.** If the logs cannot be read when a view starts, it begins with level 1. Once they can be read, it may tell the real level as a new one. [#128](https://github.com/JinyangWang27/buddy/issues/128)
 - **The end by the guard, not seen yet.** `watch` can wait 500 ms for the rest of what a terminal answers, and the guard ends it 400 ms after a signal. Then the messages on leaving would be missing. [#129](https://github.com/JinyangWang27/buddy/issues/129)
 
-**Commands and files**
-
-- **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it. [#132](https://github.com/JinyangWang27/buddy/issues/132)
-
 **The desktop pet**
 
 - **A file that it replaces loses its permissions.** `settings.json` and `position.json` get those of any new file, also if somebody had closed them to others. [#134](https://github.com/JinyangWang27/buddy/issues/134)
