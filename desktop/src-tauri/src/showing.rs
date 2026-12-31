@@ -11,7 +11,7 @@ use buddy_desktop_core::switch;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-use crate::present::{settle, settle_and_publish, settle_soon_and_publish, show_switch, tell};
+use crate::present::{settle_and_publish, settle_soon_and_publish, show_switch, tell};
 use crate::state::Shared;
 use crate::threads::{on_main, run_buddy};
 
@@ -33,7 +33,8 @@ pub fn follow_switch(app: &AppHandle, is_turned_on: bool) {
         // The user just asked for the pet, so it does not stay hidden for a while either.
         hide(app, None);
     } else {
-        settle(app);
+        // The menu follows too: what needs a pet that shows is gray.
+        settle_and_publish(app);
     }
     let (switch, asks) = {
         let shared = app.state::<Arc<Shared>>();

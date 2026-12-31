@@ -7,7 +7,7 @@ use crate::open::Outcome;
 use crate::place::{Canvas, Sides};
 use crate::resize::Resizing;
 use crate::size;
-use crate::stream::{Form, Level, Phase, Shown, State, Stream};
+use crate::stream::{Evolved, Form, Level, Phase, Shown, State, Stream};
 use crate::unlock::News;
 
 /// What the page draws. It keeps nothing itself but the pictures of the current stream.
@@ -23,6 +23,10 @@ pub struct View {
     pub news: Option<String>,
     /// What to draw around the pet.
     pub form: Option<Form>,
+    /// An evolution is ready, which a star beside the pet says.
+    pub ready: bool,
+    /// The last evolution that the user did, while its form shows.
+    pub evolved: Option<Evolved>,
     pub state: Option<State>,
     /// A line of text beside the pet.
     pub line: Option<String>,
@@ -134,6 +138,7 @@ pub fn view(facts: &Facts) -> View {
             sharp: stream.is_frame(),
         }),
     };
+    let ready = stream.form().map_or(&[][..], |form| &form.ready);
     View {
         generation: stream.generation,
         phase,
@@ -144,8 +149,10 @@ pub fn view(facts: &Facts) -> View {
         news: facts
             .news
             .filter(|news| Some(news.level) == stream.level.as_ref().map(|level| level.level))
-            .map(|news| news.text.clone()),
+            .map(|news| news.text(ready)),
         form: stream.form().cloned(),
+        ready: !ready.is_empty(),
+        evolved: stream.evolved().cloned(),
         state: stream.state.clone(),
         line: facts.texts.first(stream.notice.as_ref()),
         sides: facts.sides,
@@ -171,7 +178,8 @@ pub enum Telling {
 
 impl Telling {
     /// While the pet is not there, as after a choice in the menu at the icon, a window says it, but only what the user
-    /// would not see by itself: a note, with the most complete line above it.
+    /// would not see by itself: a note about the jump, with the most complete line above it. What the user noted for the
+    /// session is not in it.
     pub fn of(outcome: Outcome, is_visible: bool) -> Self {
         if is_visible {
             return Self::Bubble(outcome);
@@ -193,7 +201,7 @@ mod tests {
 
     use super::*;
     use crate::place::{Across, Upright};
-    use crate::stream::{Bottle, Fault, Image};
+    use crate::stream::{Bottle, Fault, Image, form_line};
 
     fn image() -> Image {
         Image {
@@ -225,7 +233,6 @@ mod tests {
             next_level_xp: 600,
             rose: true,
             milestone: None,
-            burst: true,
         }
     }
 
@@ -282,7 +289,8 @@ mod tests {
         let mut stream = Stream::new(1, Instant::now());
         let news = News {
             level: 5,
-            text: "medium size unlocked".into(),
+            milestone: None,
+            unlocked: Some("medium size unlocked".into()),
         };
         let shown = |stream: &Stream| {
             view(&Facts {
@@ -299,6 +307,31 @@ mod tests {
             stream.level = Some(level(other));
             assert_eq!(shown(&stream), None);
         }
+    }
+
+    #[test]
+    fn the_star_is_there_while_an_evolution_is_ready_also_beside_a_gray_pet() {
+        let form = |more: &str| form_line("hatchling", more);
+        let mut stream = Stream::new(1, Instant::now());
+        stream.shown = Some(Shown::Frame(image()));
+        let ready = |stream: &Stream| view(&facts(stream)).ready;
+        // An older `buddy` sends no form, or one that does not say it.
+        assert!(!ready(&stream));
+        stream.take(form("").as_bytes());
+        assert!(!ready(&stream));
+        // Its strengths are 0, as with the effects off.
+        let entry = r#","ready":[{"key":"evolved","title":"Evolved","milestone":"Evolution"}]"#;
+        stream.take(form(entry).as_bytes());
+        assert!(ready(&stream));
+        // Until the next stream has a picture of its own, the last one stays with its star.
+        stream.end(Fault::Ended(None));
+        assert!(ready(&stream));
+        assert!(ready(&stream.next(2, Instant::now())));
+        let mut done = Stream::new(3, Instant::now());
+        done.shown = Some(Shown::Frame(image()));
+        done.take(form(entry).as_bytes());
+        done.take(form("").as_bytes());
+        assert!(!ready(&done));
     }
 
     #[test]
@@ -378,7 +411,7 @@ mod tests {
             serde_json::to_string(&empty).unwrap(),
             concat!(
                 r#"{"generation":3,"phase":"starting","reason":null,"image":null,"name":null,"level":null,"#,
-                r#""news":null,"form":null,"state":null,"line":null,"#,
+                r#""news":null,"form":null,"ready":false,"evolved":null,"state":null,"line":null,"#,
                 r#""sides":{"across":"middle","bubble":"above","line":"below"},"canvas":null,"#,
                 r#""dragging":false,"size":96,"room":null}"#
             )
@@ -406,13 +439,16 @@ mod tests {
         });
         let form = concat!(
             r#"{"v":1,"type":"form","key":"ascended","title":"Ascended","glow":2,"aura":1,"particles":0,"#,
-            r##""rim":"#010203","halo":"#040506","colors":["#070809","#0a0b0c"]}"##
+            r##""rim":"#010203","halo":"#040506","colors":["#070809","#0a0b0c"],"##,
+            r#""ready":[{"key":"ascended-2","title":"Ascended II","milestone":"Second Ascension"}],"#,
+            r#""milestone":"First Ascension","burst":true}"#
         );
         assert!(stream.take(form.as_bytes()).view);
         stream.end(Fault::Version);
         let news = News {
             level: 5,
-            text: "medium size unlocked".into(),
+            milestone: None,
+            unlocked: Some("medium size unlocked".into()),
         };
         let hint = "a \"hint\"".to_string();
         let full = view(&Facts {
@@ -437,10 +473,11 @@ mod tests {
                 r#"{"generation":3,"phase":"stale","#,
                 r#""reason":"this version of buddy does not fit the app. Update both","#,
                 r#""image":{"kind":"picture","id":7},"name":"Levey","#,
-                r#""level":{"level":5,"xp":510,"level_xp":500,"next_level_xp":600,"rose":true,"burst":true},"#,
+                r#""level":{"level":5,"xp":510,"level_xp":500,"next_level_xp":600,"rose":true},"#,
                 r#""news":"medium size unlocked","#,
                 r#""form":{"glow":2,"aura":1,"particles":0,"rim":[1,2,3],"halo":[4,5,6],"#,
-                r#""colors":[[7,8,9],[10,11,12]]},"#,
+                r#""colors":[[7,8,9],[10,11,12]]},"ready":true,"#,
+                r#""evolved":{"number":1,"milestone":"First Ascension","burst":true},"#,
                 r#""state":{"waiting":1,"finished":2,"working":3,"bottles":[{"urgent":true,"id":null,"#,
                 r#""here":true,"at":1000,"lines":["web — waiting"]}],"incomplete":true,"napping":false},"#,
                 r#""line":"a \"hint\"","sides":{"across":"middle","bubble":"above","line":"below"},"#,
@@ -464,6 +501,7 @@ mod tests {
     fn a_hidden_pet_tells_by_a_window_only_what_the_user_would_not_see() {
         let outcome = |lines: &[&str], note: Option<&str>, is_there| Outcome {
             lines: lines.iter().map(|line| (*line).into()).collect(),
+            notes: vec!["only in the bubble".into()],
             note: note.map(Into::into),
             xp: 5,
             is_there,

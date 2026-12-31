@@ -91,6 +91,12 @@ body {
   z-index: 1;
 }
 
+/* What the user noted. `notes.js` cuts it to one line, and it stays one if the font is wider than measured. */
+#bubble .noted {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 #bubble .note {
   color: #6e6e73;
 }
@@ -112,6 +118,12 @@ body {
 
 #canvas {
   position: absolute;
+}
+
+/* `star.js` says where. */
+#star {
+  position: absolute;
+  image-rendering: pixelated;
 }
 
 #pet.stale canvas {
