@@ -269,21 +269,30 @@ The tests of the desktop pet compare each recorded line with all that its core u
 
 Planned, with [the second slice](#slices) and the fourth.
 
-**A command of a mod gets its arguments.** By the API types that Claude Code 2.1.358 writes, `command.run` has `args`, "everything after the name, as typed". The tests of the mod pass it already, always empty, and none of its commands reads it. It has not been tried with a text.
+**A command of a mod gets its arguments.** By the API types that Claude Code 2.1.358 writes, `command.run` has `args`, "everything after the name, as typed". [It does](#what-was-tried).
 
 - `/pet-note TEXT` runs `buddy note --session=ID` with the program of the stream, and passes the text on stdin. So a `-` at its start needs no care, and the text does not show in the list of processes.
-- **It is registered with `immediate`.** By the types, a command without it waits until the turn has ended, which is too late for a thought that comes meanwhile.
-- **Its answer is meant for you only,** with `isTextDisplayOnly` as for `/pet-open`. By the types, that may not hold for an answer in the middle of a turn. So the answer has the text of the note only if it could not be written.
+- **It is registered with `immediate`.** By the types, a command without it waits until the turn has ended, which is too late for a thought that comes meanwhile. With it, the command [runs at once](#what-was-tried), but its answer shows only after the turn.
+- **Its answer is meant for you only,** with `isTextDisplayOnly` as for `/pet-open`. That [does not hold for an answer in the middle of a turn](#what-was-tried). So the answer has the text of the note only if it could not be written.
 - If the note is in the file but [could not be kept for the session](#take-a-note), the answer shows the reason from stderr too, although the exit code is 0.
 - Without a text, it says how it is used: `Type your note behind it, as in /pet-note check the lock file.`
 - If there is no program, or an older one that ends with exit code 2, the answer says that nothing was noted, and has the text.
 - **`/pet-note-done` runs `buddy note --done --session=ID`.** It is registered with `immediate`, and its answer is for you only, both as for `/pet-note`. It takes no arguments. With some, it ends nothing and says how it is used: `Type /pet-note-done alone. It ends all notes of this session.` If the command fails, the answer shows the reason. If the program is missing or older, it says that no note was ended.
 - The description of `/pet-note` and the [guide](agent-integration.md#inside-claude-code) name `/pet-note-done`.
 
-**The model may still read the text.** The types do not say that the line you typed stays out of requests, and the transcript shows it with its arguments. Buddy sends the agent nothing, but it cannot take that line back. So this is tried first, with [a script in place of a model](../tests/payloads/README.md) that records the request. If the text is in it:
+### What was tried
 
-- The description of the command and the [guide](agent-integration.md#inside-claude-code) say so.
-- `/pet-note` without a text opens a field for it in the side pane. By the types, what is typed into an `Input` starts no turn, and it is no line of the transcript.
+**The model does not read a note that was taken.** This was tried on 2026-12-31 with Claude Code 2.1.358 in a terminal on macOS, before the command was built. The program was the real one, with settings of its own and without an account. [A script in place of a model](../tests/payloads/README.md) kept each request whole. The mod had a small `/pet-note`, registered as above, that passed its `args` to a script on stdin. Each note held a made-up word, and all requests were searched for it.
+
+| Question | What was seen |
+| --- | --- |
+| Is the text in a request? | No, neither after a note between two turns nor after one during a turn. The later requests hold the name of the command with an empty `<command-args>`. The same goes for the request of `/compact`, and for those after `/clear` and `--continue`. |
+| Is the answer in a request? | Not if it was given between two turns. **If it was given during a turn, all requests after that turn hold it,** up to `/compact`, in spite of `isTextDisplayOnly`. |
+| Does `immediate` work? | Yes. The script had the text within a second, while the model still held back its answer, and the turn went on. The answer to the command showed only when the turn had ended. |
+| Does `args` hold the text? | Yes, byte for byte, also with quotes, a `-` at its start, and 30 pasted lines |
+| Where else is the text? | The transcript shows `/pet-note` without it. No file in the settings folder of Claude Code held it, except the transcript where an answer had repeated it. |
+
+**So the model reads a note only if it could not be written during a turn,** because the answer then gives the text back. That is the price for not losing it. A field for the text in the side pane is not needed.
 
 ## Files
 
@@ -342,6 +351,5 @@ No editor, search, links, tags or folders. No list of notes in Buddy, and no com
 
 ## To be tried
 
-- What a request to the model holds after `/pet-note`
-- Whether `/pet-note` runs during a turn, in a terminal, the desktop app and VS Code
+- Whether `/pet-note` runs during a turn in the desktop app and VS Code, and what a request holds after it there. In a terminal, [both were tried](#what-was-tried).
 - The file in files.md, and in Obsidian, while Buddy adds to it
