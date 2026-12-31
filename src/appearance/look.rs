@@ -15,7 +15,7 @@ use crate::companion::species::Species;
 use crate::store::Store;
 
 use super::choice::{DeviceLook, load};
-use super::form::Shown;
+use super::form::{Shown, drawn_with};
 
 /// At most one of these.
 // No doc comment for the command, because `main` has it.
@@ -94,11 +94,15 @@ pub fn run(request: &Request) -> io::Result<()> {
         ))
     })?;
     say(&describe(look.as_ref()))?;
-    // It could be read when it was chosen, but may be gone since.
-    if let Some(DeviceLook::Pet { id }) = &look
-        && let Err(why) = load(Some(&store), id)
-    {
-        say(&format!("A species stands in for it: {why}."))?;
+    if let Some(DeviceLook::Pet { id }) = &look {
+        let mut reader = store.reader();
+        reader.poll();
+        match load(Some(&store), id, drawn_with(&store, reader.logs())) {
+            Ok((_, None)) => {}
+            Ok((_, Some(why))) => say(&format!("Its main sheet stands in: {why}."))?,
+            // It could be read when it was chosen, but may be gone since.
+            Err(why) => say(&format!("A species stands in for it: {why}."))?,
+        }
     }
     // Only what was chosen. `buddy status` tells of a damaged file.
     let shown = Shown::of(&store).unwrap_or_default();
@@ -144,9 +148,10 @@ fn form(store: &Store, key: &str) -> io::Result<&'static Form> {
 
 /// Sets the look of this device and says so.
 pub(super) fn choose(store: &Store, look: &DeviceLook) -> io::Result<()> {
-    // A choice that cannot be drawn is most likely a typo. The one before stays.
+    // A choice that cannot be drawn is most likely a typo. The one before stays. The main sheet decides, because it
+    // stands in for every other.
     if let DeviceLook::Pet { id } = look {
-        load(Some(store), id).map_err(|why| {
+        load(Some(store), id, &FORMS[0]).map_err(|why| {
             io::Error::other(format!("{why}. The look of this device stays as it was"))
         })?;
     }

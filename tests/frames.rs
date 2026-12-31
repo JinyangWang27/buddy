@@ -2376,3 +2376,280 @@ fn a_pet_naps_in_pictures_that_are_sent_once() {
     record(home.path(), "c", "new", "working", now());
     stream.wait_for("another picture", |m| m["type"] == "picture");
 }
+
+/// A sheet with one block of this color in the first frame of each row.
+fn painted(color: [u8; 3]) -> Vec<u8> {
+    let mut sheet = draw_sheet(&[1; 9]);
+    for pixel in sheet.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] > 0) {
+        pixel[..3].copy_from_slice(&color);
+    }
+    png(&sheet, sheet_size(9))
+}
+
+const MAIN: [u8; 3] = [220, 40, 30];
+const FIRST: [u8; 3] = [40, 200, 30];
+const SECOND: [u8; 3] = [40, 60, 220];
+
+/// Gives the pet `mine` these fields in its `pet.json` beside the name of its main sheet.
+fn describe(home: &Path, more: Value) {
+    let manifest = with(json!({"spritesheetPath": "main.png"}), more);
+    fs::write(home.join("pets/mine/pet.json"), manifest.to_string()).unwrap();
+}
+
+/// A pet with a sheet for `evolved` and one for `ascended`.
+fn install_with_forms(home: &Path) {
+    install(home, "mine", "main.png", &painted(MAIN));
+    for (name, color) in [("a.png", FIRST), ("b.png", SECOND)] {
+        fs::write(home.join("pets/mine").join(name), painted(color)).unwrap();
+    }
+    // The first form has the main sheet, whatever is said here, and nobody knows the last one.
+    let forms =
+        json!({"hatchling": "b.png", "ascended": "b.png", "evolved": "a.png", "mythic": "b.png"});
+    describe(home, json!({ "forms": forms }));
+}
+
+/// The color of a picture made of `painted`.
+fn color_in(picture: &Value) -> [u8; 3] {
+    let pixels = STANDARD.decode(picture["pixels"].as_str().unwrap());
+    let pixels = pixels.unwrap();
+    [pixels[0], pixels[1], pixels[2]]
+}
+
+/// What `buddy status` says, as text and about the user's own pet with `--json`.
+fn status(home: &Path) -> (String, Value) {
+    let [text, json] = [&["status"][..], &["status", "--json"]].map(|args| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
+            .args(args)
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
+        let _alone = alone();
+        String::from_utf8(command.output().unwrap().stdout).unwrap()
+    });
+    let answer: Value = serde_json::from_str(&json).unwrap();
+    (text, answer["own_pet"].clone())
+}
+
+#[test]
+fn each_form_draws_the_highest_sheet_at_or_below_it_and_a_hatchling_the_main_one() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    for (form, color) in [
+        ("hatchling", MAIN),
+        ("evolved", FIRST),
+        ("awakened", FIRST),
+        ("ascended", SECOND),
+        ("ascended-2", SECOND),
+        ("ascended-3", SECOND),
+        ("legendary", SECOND),
+    ] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for args in [&[][..], &["--pet=mine"]] {
+            let stream = Stream::start(home, args);
+            assert_eq!(color_in(&stream.next()), color, "{form}");
+            assert_eq!(color_in(&at_rest(&stream)), color, "{form}");
+        }
+    }
+}
+
+#[test]
+fn an_open_stream_goes_over_to_the_next_sheet_and_sends_nothing_for_the_same_one() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    install_with_forms(home);
+    // It rests and does not nap, so each sheet has one picture to show.
+    record(home, "own", "s", "ended", now());
+    let streams = [&[][..], &["--pet=mine"]].map(|args| Stream::start(home, args));
+    let next = |stream: &Stream| {
+        let wanted = |m: &Value| m["type"] == "picture" || m["type"] == "form";
+        stream.wait_for("a picture or a form", wanted)
+    };
+    // The picture comes first, as after a new look, and then what is around it.
+    let sees = |color: Option<[u8; 3]>, form: &str, milestone: Option<&str>| {
+        for stream in &streams {
+            if let Some(color) = color {
+                let picture = next(stream);
+                assert_eq!((color_in(&picture), &picture["id"]), (color, &json!(0)));
+                assert_eq!(stream.next(), json!({"v": 1, "type": "show", "picture": 0}));
+            }
+            let message = next(stream);
+            assert_eq!(message["key"], form);
+            assert_eq!(
+                message.get("milestone"),
+                milestone.map(|m| json!(m)).as_ref()
+            );
+            if let Some(color) = color {
+                assert_eq!(color_in(&at_rest(stream)), color);
+            }
+        }
+    };
+    sees(Some(MAIN), "hatchling", None);
+    evolve(home);
+    sees(Some(FIRST), "evolved", Some("Evolution"));
+    evolve(home);
+    sees(None, "awakened", Some("Awakening"));
+    evolve(home);
+    sees(Some(SECOND), "ascended", Some("First Ascension"));
+    look(home, "--form=hatchling");
+    sees(Some(MAIN), "hatchling", None);
+    look(home, "--form=latest");
+    sees(Some(SECOND), "ascended", None);
+    // The level falls.
+    earn(home, LEVEL_20);
+    sees(Some(FIRST), "awakened", None);
+}
+
+#[test]
+fn an_open_stream_shows_a_sheet_that_is_added_if_it_is_the_one_for_its_form() {
+    let home = with_buddy(LEVEL_10);
+    let home = home.path();
+    evolve(home);
+    record(home, "own", "s", "ended", now());
+    install(home, "mine", "main.png", &painted(MAIN));
+    let stream = Stream::start(home, &[]);
+    assert_eq!(color_in(&at_rest(&stream)), MAIN);
+    let elsewhere = tempdir().unwrap();
+    let sheet = elsewhere.path().join("sheet.png");
+    for (form, color, is_later) in [("evolved", FIRST, false), ("ascended", SECOND, true)] {
+        fs::write(&sheet, painted(color)).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
+            .args(["pet", "add", "--id=mine", "--form", form])
+            .arg(&sheet)
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
+        let output = {
+            let _alone = alone();
+            command.output().unwrap()
+        };
+        assert!(output.status.success());
+        let said = String::from_utf8(output.stdout).unwrap();
+        let is_told = said
+            .contains("It shows from the form Ascended on, which your Buddy does not have yet.");
+        assert_eq!(
+            (is_told, said.lines().count() == 3),
+            (is_later, is_later),
+            "{said}"
+        );
+        assert_eq!(color_in(&at_rest(&stream)), FIRST, "{form}");
+    }
+}
+
+#[test]
+fn a_sheet_that_cannot_be_read_leaves_the_main_one_and_status_says_why() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "main.png", &painted(MAIN));
+    let folder = home.join("pets/mine");
+    fs::write(home.join("outside.png"), painted(FIRST)).unwrap();
+    symlink(home.join("outside.png"), folder.join("link.png")).unwrap();
+    fs::write(folder.join("text.png"), "no picture").unwrap();
+    fs::write(folder.join("small.png"), png(&[9; 64 * 64 * 4], (64, 64))).unwrap();
+    let huge = fs::File::create(folder.join("huge.png")).unwrap();
+    huge.set_len(32 * 1024 * 1024 + 1).unwrap();
+    let absolute = home.join("outside.png");
+    for (sheet, why) in [
+        (json!("text.png"), "is damaged, or neither PNG nor WebP"),
+        (json!("small.png"), "has the wrong size, 64 by 64 pixels"),
+        (json!("huge.png"), "is too large"),
+        (json!("../../outside.png"), "is outside its folder"),
+        (json!(absolute.to_str().unwrap()), "is outside its folder"),
+        (json!("link.png"), "is outside its folder"),
+        (json!("nowhere.png"), "is missing"),
+        (json!("."), "is not a file"),
+        (json!(7), "is not a file"),
+    ] {
+        describe(home, json!({"forms": {"evolved": sheet}}));
+        fs::write(home.join("form.json"), r#"{"form":"awakened"}"#).unwrap();
+        let first = Stream::start(home, &["--pet=mine"]).next();
+        assert_eq!(color_in(&first), MAIN, "{sheet}");
+        let why =
+            format!("sheet of pet mine for the form Evolved not used: its sprite sheet {why}");
+        let (text, own) = status(home);
+        let drawn = format!("\nDrawn as your own pet mine\n{why}\n");
+        assert!(text.contains(&drawn), "{text}");
+        assert_eq!(own, json!({"drawn": "mine", "why_not": why}));
+        // It does not matter to a form that does not ask for it.
+        fs::write(home.join("form.json"), r#"{"form":"hatchling"}"#).unwrap();
+        assert_eq!(status(home).1, json!({"drawn": "mine", "why_not": null}));
+    }
+}
+
+#[test]
+fn the_main_sheet_and_not_that_of_a_lower_form_stands_in_for_a_broken_one() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    fs::write(home.join("pets/mine/b.png"), "no picture").unwrap();
+    for (form, color, is_broken) in [("awakened", FIRST, false), ("ascended", MAIN, true)] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        assert_eq!(color_in(&Stream::start(home, &[]).next()), color, "{form}");
+        let own = status(home).1;
+        assert_eq!(own["drawn"], "mine");
+        let why = "sheet of pet mine for the form Ascended not used: its sprite sheet is damaged, \
+                   or neither PNG nor WebP";
+        assert_eq!(
+            own["why_not"],
+            if is_broken { json!(why) } else { json!(null) }
+        );
+    }
+}
+
+#[test]
+fn a_pet_whose_main_sheet_cannot_be_drawn_is_drawn_in_no_form() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    look(home, "--pet=mine");
+    fs::write(home.join("pets/mine/main.png"), "no picture").unwrap();
+    let why = "pet mine not shown: its sprite sheet is damaged, or neither PNG nor WebP";
+    for form in ["hatchling", "evolved", "ascended"] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for args in [&[][..], &["--pet=mine"]] {
+            let stream = Stream::start(home, args);
+            let notice = json!({"v": 1, "type": "notice", "text": why});
+            assert_eq!(stream.next(), notice, "{form}");
+            assert_eq!(species_in(&stream.next()), "sprout", "{form}");
+        }
+        let (text, own) = status(home);
+        assert_eq!(own, json!({"drawn": null, "why_not": why}), "{form}");
+        assert!(
+            text.contains(&format!("\nDrawn as a species: {why}\n")),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_aura_takes_the_place_of_the_color_of_the_pet_and_what_is_no_color_changes_nothing() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    let colors = |more: Value| {
+        describe(home, more);
+        let stream = Stream::start(home, &[]);
+        let form = stream.wait_for("a form", |m| m["type"] == "form");
+        form["colors"].clone()
+    };
+    let own = colors(json!({}));
+    for form in ["hatchling", "awakened"] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for aura in ["#66ccff", "#66CCFF"] {
+            let more = json!({"aura": aura, "forms": {"evolved": "a.png"}});
+            assert_eq!(colors(more), json!(["#66ccff", "#66ccff"]), "{form}");
+        }
+        for aura in [
+            json!("66ccff"),
+            json!("#66ccf"),
+            json!("#66ccff0"),
+            json!("#66ccfg"),
+            json!("#+6ccff"),
+            json!("#66ccé"),
+            json!("blue"),
+            json!(6),
+            json!(null),
+        ] {
+            assert_eq!(colors(json!({ "aura": aura })), own, "{aura}");
+            assert_eq!(status(home).1, json!({"drawn": "mine", "why_not": null}));
+        }
+    }
+}

@@ -58,6 +58,8 @@ const LARGEST_RECIPES: u64 = 16 * 1024 * 1024;
 const RECIPES_PATIENCE: Duration = Duration::from_secs(5);
 /// The same for `buddy look`, which only replaces a file of a few bytes.
 const FORM_PATIENCE: Duration = Duration::from_secs(1);
+/// The same for `buddy pet add`, which writes a sheet of up to 32 MB.
+const PETS_PATIENCE: Duration = Duration::from_secs(5);
 
 /// Whether the file of a switch is there. Only that counts, as for hooks and views, so nothing is read from it.
 fn is_there(switch: &Path) -> io::Result<bool> {
@@ -579,6 +581,14 @@ impl Store {
         }
     }
 
+    /// Held from reading the `pet.json` of a pet until it is replaced, so that of two sheets that are added at once
+    /// both are named. Views only read, and need no lock.
+    pub fn lock_pets(&self) -> io::Result<File> {
+        self.prepare_home()?;
+        let busy = "another `buddy pet add` is running";
+        self.lock("pets.lock", busy, PETS_PATIENCE)
+    }
+
     /// The folder of a pet, whether or not it is there. The ID is checked by the caller.
     pub fn pet_folder(&self, id: &str) -> PathBuf {
         self.home.join("pets").join(id)
@@ -592,12 +602,13 @@ impl Store {
     /// Puts files into the folder of a pet, one after the other. Each replaces one of the same name as a whole.
     /// Whatever else is there stays, and so do the permissions of folders that are there. After a failure, nothing is
     /// left that was not there before, or it would look like a pet.
-    pub fn put_pet(&self, id: &str, files: &[(&str, Vec<u8>)]) -> io::Result<()> {
+    pub fn put_pet(&self, id: &str, files: &[(impl AsRef<str>, Vec<u8>)]) -> io::Result<()> {
         self.prepare_home()?;
         let folder = self.pet_folder(id);
         create_private_dir(&folder)?;
         let mut added = Vec::new();
         let written = files.iter().try_for_each(|(name, content)| {
+            let name = name.as_ref();
             let draft = folder.join(format!("{name}.{}", Uuid::new_v4()));
             let file = folder.join(name);
             let is_new = fs::symlink_metadata(&file).is_err();

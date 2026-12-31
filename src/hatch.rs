@@ -10,6 +10,7 @@ use crate::base::names::new_id;
 use crate::base::stdio::{self, say};
 use crate::base::text::{clean, days_ago};
 use crate::base::time;
+use crate::companion::form::FORMS;
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::companion::species::Species;
@@ -81,7 +82,7 @@ fn after_hatch(
         let here = already_here(store, &buddy);
         return format!("{here} The new hatch counts for nothing.");
     }
-    let choice = choose(Some(store), None, None);
+    let choice = choice(store);
     let species = asked.unwrap_or_default().key();
     let title = title(name, &species, &choice);
     format!("{title} has hatched.{}", drawn(&choice, &species, asked))
@@ -308,7 +309,7 @@ fn change<C: Change>(
 ) -> io::Result<()> {
     let store = Store::open()?;
     let same = || say(&format!("{} Nothing was changed.", change.already()));
-    let choice = choose(Some(&store), None, None);
+    let choice = choice(&store);
     let mut reader = store.reader();
     read_to_decide(&store, &mut reader)?;
     let Some(buddy) = due(change, &store, reader.logs())? else {
@@ -390,10 +391,15 @@ fn present(store: &Store) -> io::Result<Option<String>> {
     Ok(Buddy::find(reader.logs()).map(|buddy| already_here(store, &buddy)))
 }
 
+/// What this device draws, for the words about it. They name no form, and a pet that can be drawn can be in each.
+fn choice(store: &Store) -> Choice {
+    choose(Some(store), None, None, &FORMS[0])
+}
+
 fn already_here(store: &Store, buddy: &Buddy) -> String {
     format!(
         "{} is already here, {}.",
-        title(buddy.name, buddy.species, &choose(Some(store), None, None)),
+        title(buddy.name, buddy.species, &choice(store)),
         hatched(buddy.hatched, store.own_device().as_ref(), time::now())
     )
 }
@@ -448,7 +454,7 @@ mod tests {
             name: "New".into(),
         };
         let (born, named) = (line("1", 1, hatch), line("2", 2, rename));
-        let choice = choose(Some(&store), None, None);
+        let choice = choice(&store);
         let renamed = |reader: &Reader| after_change(reader, BUDDY, &Name("New"), "Done.", &choice);
         let transformed =
             |reader: &Reader| after_change(reader, BUDDY, &Species::Dragon, "Done.", &choice);

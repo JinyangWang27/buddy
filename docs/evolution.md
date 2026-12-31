@@ -2,7 +2,7 @@
 
 A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c, 5 and 7 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
+**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c, 5, 7 and 8 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
 
 | | Implemented | Planned |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ A Buddy can take seven forms, one after the other. Its [level](progression.md#le
 | At the level of a milestone | `buddy watch`, the desktop pet and the mod say what is ready and show [the mark](#how-a-user-learns-of-it) | — |
 | The moment of an evolution | `buddy watch`, the desktop pet and the mod name it, and the desktop pet plays the burst | [`Play again`](#play-it-again) |
 
-Also implemented are the names of the forms and milestones, [the art of the species](#the-art-of-the-species) in every view, [the effects](#the-effects) in `buddy watch` and on the desktop, and [`buddy look --form` and `--effects`](#choose-a-form) with the submenu `Form` and the check mark `Effects`. All else is planned, and each part below says so.
+Also implemented are the names of the forms and milestones, [the art of the species](#the-art-of-the-species) in every view, [the effects](#the-effects) in `buddy watch` and on the desktop, [`buddy look --form` and `--effects`](#choose-a-form) with the submenu `Form` and the check mark `Effects`, and [sheets for the forms](#a-sheet-for-a-form) of a pet of your own. All else is planned, and each part below says so.
 
 [Decision 035](decisions/035-forms-by-level.md) has the reasons for the forms, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) those for evolving by hand, with who decided what. This page describes behavior and contracts and names no part of the code.
 
@@ -57,13 +57,11 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 - **A key never changes,** because other programs read it.
 - **Growth has no form.** At level 5, the pet on the desktop grows to its medium size, as it does today.
 - **The [sizes and the other species](progression.md#what-a-level-unlocks) stay at their levels.**
-- **No view shows another form first.** The first picture of `buddy watch` and of `buddy frames` is of the right form, also of a chosen one.
+- **No view shows another form first.** The first picture of `buddy watch` and of `buddy frames` is of the right form, also of a chosen one, and also for a pet with [sheets for its forms](#a-sheet-for-a-form).
 - **The form is the one that the user has [evolved the Buddy to](#ready-and-evolved),** as far as its level allows. A view draws that one, unless [another one was chosen](#choose-a-form) for the device.
 - **The milestone also names the evolution,** where a command or a view says what is ready, and in the [menu of the desktop pet](#on-the-desktop).
 - **Growth brings nothing to evolve,** and the sizes and the other species need no evolution.
-- **Events and `form.json` hold the keys.** No form may be called `latest`, which has [a meaning of its own](#choose-a-form).
-
-**Planned:** the files of a pet hold the keys too, and the first picture is of the right form also for a pet with [sheets for its forms](#a-sheet-for-a-form).
+- **Events, `form.json` and the `pet.json` of a pet hold the keys.** No form may be called `latest`, which has [a meaning of its own](#choose-a-form).
 
 ## Ready and evolved
 
@@ -170,7 +168,7 @@ The looks and colors of the earlier forms come from `buddy`, and the app keeps n
 
 ## Choose a form
 
-**Implemented.** What is drawn of a form is its effects, its title and, for a species, [its look](#the-art-of-the-species).
+**Implemented.** What is drawn of a form is its effects, its title and, for a species, [its look](#the-art-of-the-species), or for a pet of your own [the sheet](#a-sheet-for-a-form) that it has for the form.
 
 | Command | Effect |
 | --- | --- |
@@ -276,13 +274,11 @@ A person looks at a contact sheet before the looks are released. That has not ha
 
 ## A pet of your own
 
-**It takes part as it is,** with the same forms, the same moments and the same effects. That is implemented, and it evolves in the same way.
+**It takes part as it is,** with the same forms, the same moments and the same effects. It evolves in the same way. If you like, it also changes its shape with its form, and has a color of your choice around it. All of this is implemented.
 
 ### A sheet for a form
 
-**Planned.** Nothing in this part is there yet.
-
-If you want it to change its shape too, give it more sheets. `pet.json` may name them in `forms`, by the key of the form:
+**Implemented.** If you want it to change its shape too, give it more sheets. `pet.json` may name them in `forms`, by the key of the form:
 
 ```json
 {
@@ -292,19 +288,23 @@ If you want it to change its shape too, give it more sheets. `pet.json` may name
 }
 ```
 
-- **The sheet of the highest form at or below the drawn one is used,** else the sheet of `spritesheetPath`. With the file above, an awakened pet has the sheet `evolved.png`.
-- **Each has the same [layout](agent-integration.md#the-files-of-a-pet) and passes the same checks.** The folder is as [untrusted](decisions/006-your-own-pet.md#reading-it) as before: each file must be inside it, and nothing is converted. A key that Buddy does not know is skipped.
-- **A sheet that cannot be read leaves the one of `spritesheetPath`,** and `buddy status` says why.
-- **More sheets cost a view no more memory.** It needs only the one that it draws. When the form changes, open views go over to the next one, and the stream goes on as after [a change of the look](integration-reference.md#a-look-that-changes).
+- **The sheet of the highest form at or below the drawn one is used,** else the sheet of `spritesheetPath`. With the file above, an awakened pet has the sheet `evolved.png`. A hatchling always has the main one, that of `spritesheetPath`, whatever `forms` says of it.
+- **Each has the same [layout](agent-integration.md#the-files-of-a-pet) and passes the same checks.** The folder is as [untrusted](decisions/006-your-own-pet.md#reading-it) as before: each file must be inside it, and nothing is converted. A key that Buddy does not know is skipped, and a `forms` that is no object counts as not there.
+- **A sheet that cannot be read leaves the one of `spritesheetPath`,** and not that of a lower form. `buddy status` says why, while the form that is drawn asks for that sheet: `sheet of pet cat for the form Evolved not used: its sprite sheet is missing`. So do the menu of the desktop pet and `buddy look`, and `buddy watch` after you leave it, if that was so when it last read the pet. The stream has no `notice` for it, because the pet is drawn.
+- **A pet whose main sheet cannot be drawn is not drawn in any form,** also if the sheet of the form is fine. The main sheet is the pet, and the others only change its shape. A species stands in then, as for [any pet that cannot be read](agent-integration.md#your-own-pet).
+- **More sheets cost a view no more memory.** Beside the main sheet, which it checks, it reads only the one that it draws, and that is all it keeps. When the form that is drawn changes, open views go over to the next one, also those that were asked for this pet, and the stream goes on as after [a change of the look](integration-reference.md#a-look-that-changes). If the next form has the same sheet, no picture is sent again. Nor is one if the main sheet stood in for a broken one and the next form has the main sheet.
+- **If `pet.json` cannot be read just then,** an open view keeps the sheet that it has, and goes over once it can.
 - **Sheets never sync,** like all of the pet.
 
-`buddy pet add SHEET --id NAME --form evolved` adds one to a pet that is there. Without such a pet, it fails and writes nothing. The folder of the pet then holds the sheet, unchanged, as `evolved.png` or `evolved.webp`, and `pet.json` names it. The command asks before it replaces any file that is there, also one that no form names, as [`buddy pet add`](agent-integration.md#add-a-pet) does for a pet. **It never replaces the file that `spritesheetPath` names.** If the main sheet of a pet made by hand is called `evolved.png`, the command fails, says why and changes nothing, until that file has another name. Once the sheet is there, the command says from which form on it shows, if the Buddy does not have that yet. It also chooses the pet as the look, and open views show the new sheet if it is the one for their form.
+`buddy pet add SHEET --id NAME --form evolved` adds one to a pet that is there. Without such a pet, or if its main sheet cannot be drawn, it fails and writes nothing. `--id` is needed, because the name of the file would say little about whose sheet it is. The folder of the pet then holds the sheet, unchanged, as `evolved.png` or `evolved.webp`, and `pet.json` names it and stays as it was otherwise. The command asks before it replaces any file that is there, also one that no form names, as [`buddy pet add`](agent-integration.md#add-a-pet) does for a pet, and `--yes` agrees in advance. If the form had a sheet with another name, that file stays in the folder unused. If it has the same sheet already, nothing is written and nothing is asked. **It never replaces the file that `spritesheetPath` names.** If the main sheet of a pet made by hand is called `evolved.png`, the command fails, says why and changes nothing, until that file has another name. That holds with `--yes` too, and if `spritesheetPath` leads to that file through a link. A file that another form names is kept in the same way, also a `spritesheet.png` that `buddy pet add` without `--form` would replace. Of two calls at once, both sheets are kept: one waits for the other, for five seconds at most, and then fails and changes nothing. Once the sheet is there, the command says from which form on it shows, if the Buddy does not have that yet. It also chooses the pet as the look. Open views that follow the look then read the pet again, and show the new sheet if it is the one for their form. A view that was asked for this pet, with `--pet` or in the options of the mod, does not follow the look. It takes the new sheet when its form changes to one with another sheet than it draws, or when it starts again.
 
-**Replacing the main sheet of a pet keeps its `forms` and `aura`.** That is `buddy pet add` without `--form`. A version from before this feature drops both from `pet.json`, and the sheets then stay in the folder unused. From a folder that is added, only the main sheet is taken, as [today](agent-integration.md#add-a-pet).
+A key that no form has is refused with one line and exit code 1 before anything else, without repeating it, and so is `hatchling`, which has the main sheet: ``a hatchling always has the main sheet, which is added without `--form` ``. Both name the keys that can have a sheet.
+
+**Replacing the main sheet of a pet keeps its `forms` and `aura`.** That is `buddy pet add` without `--form`. A version from before this feature drops both from `pet.json`, and the sheets then stay in the folder unused. From a folder that is added, only the main sheet is taken, [as for any pet](agent-integration.md#add-a-pet). With `--form`, that sheet becomes the one for the form.
 
 ChatGPT and Codex should skip the keys that they do not know. That has to be tried. Buddy never writes into their pets.
 
-[The prompt for a pet](make-a-pet.md) gets a paragraph about sheets for forms once this is there.
+[The prompt for a pet](make-a-pet.md#the-prompt) has a paragraph about sheets for forms and the color.
 
 ### The color of its effects
 
@@ -313,8 +313,9 @@ ChatGPT and Codex should skip the keys that they do not know. That has to be tri
 - **Only the hue comes from the pet.** The color is always as bright and as strong, so that it can be seen by day and at night. A dark blue and a light blue pet have the same one.
 - **Gray, black and white have no strong hue,** and neither have pale colors. A pet with nothing else gets the white of [`glint`](#the-effects).
 - **What is transparent does not count.**
+- **It is that of the sheet that is drawn,** so a form with a sheet in other colors has another one.
 
-**Planned:** `aura` in `pet.json` names another color, as `#` and six hexadecimal digits. Anything else counts as not there.
+**`aura` in `pet.json` names another color,** as `#` and six hexadecimal digits, for every form. It is taken as it is, however dark or pale. Anything else counts as not there, and no command says so. As Legendary, the pet has the gold of all.
 
 ## The effects
 
@@ -342,7 +343,7 @@ A form is one row of numbers:
 `Colors` are those of the aura and the particles. In both views, a stronger glow and a stronger aura reach farther, and more particles are more motes: 4, 7 or 10. The numbers may still be tuned. None may fall from one form to the next.
 
 - **The numbers and the names of the forms are defined once.** Other programs get the names through `buddy status --json`, and the numbers through the [stream](#in-the-stream), and keep no table of their own.
-- **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
+- **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects), unless its `pet.json` names one. Legendary is gold for all.
 - **The glow is a light tint of that color,** four fifths of the way to white, for a pet of your own too. In the color itself, a rim beside a pet of the same color looks like more of the pet, and its edge like a blur. As Legendary, this tint of the gold is only the first step around the pet, and the glow beyond it is the gold itself.
 - **On the desktop, a pale glow has a faint shade of the main color of the form beyond its first step,** which fades out one step beyond the glow. There the pet can stand on anything, and on a light background the tint alone would hardly be seen. Two steps from the pet, the glow of `evolved` is then 45 or more apart from white and from black, for each species but `glint`, whose color is nearly white itself. Legendary has none, as its glow is gold there already, and neither has `buddy watch`.
 - **The first step around the pet belongs to the glow.** It is nearly opaque there and fades beyond. The wisps begin after it, so the outline stays clear. Only a mote, or a spark of the burst, may pass over it.
@@ -444,6 +445,7 @@ The [stream](integration-reference.md#the-stream) stays at version 1. All of it 
 - **`buddy` decides whether the burst plays.** A reader plays it when it is told to, and needs no rule of its own for when. How it looks with reduced motion is [up to the reader](#when-they-are-quiet).
 - **Older readers skip the types and fields that they do not know,** and show no effects, or no mark. A newer reader with an older `buddy` names no milestone and draws neither. With a build of slices 1 to 3, it plays no burst.
 - **A new look of a species comes right before its `form`,** as an ordinary frame. So a `burst` plays around the new look, and never around the old one. `still` follows it, and only if the form changes the pet at rest, so that the icon of the menu follows. `awakened` looks like `evolved`, so its evolution brings neither. The same goes for a form that is [chosen](#choose-a-form). While another form is chosen, an evolution brings neither, and its `burst` plays around the look of the chosen form.
+- **When the form changes the sheet of a pet of your own,** its new pictures come before the `form` of the same moment too, and a `still` after it.
 - **An older desktop pet or mod shows the new looks too,** because frames are only pixels, and their size stays.
 
 ### What they cost
@@ -540,7 +542,7 @@ If a form was chosen for this device, `buddy status` names it: ``Drawn in the fo
 
 - The mod draws no effects.
 - Two devices can show different forms until both have the latest logs and the same version.
-- A pet of your own changes only its effects. Sheets for its forms are planned.
+- A pet of your own changes only its effects, unless it has [sheets for its forms](#a-sheet-for-a-form).
 - Whoever writes logs by hand can have [any level](progression.md#honest-xp), and so any form.
 - A device that gets an evolution by sync shows the new form without a word.
 - An evolution whose stream starts anew in the same moment is not shown.

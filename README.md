@@ -250,7 +250,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy species SPECIES` | Another species, on all your devices. This works only once, from level 10 on, and asks first. Without `SPECIES`, it says whether your Buddy can still change. |
 | `buddy evolve` | Starts the next [evolution](docs/evolution.md#evolve) of your Buddy, once its level has made it ready: at levels 10, 20, 30, 50, 75 and 100. `buddy level` says what is ready. |
 | `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. `--form evolved` shows [a form](docs/evolution.md#choose-a-form) that it has evolved to, and `--form latest` the newest one again. `--effects off` turns off [the effects](docs/evolution.md#the-effects) that `buddy watch` and the desktop pet draw around it once it has evolved. |
-| `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device |
+| `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device. With `--id my-pet --form evolved`, it adds [a sheet for that form](docs/evolution.md#a-sheet-for-a-form) to a pet that is there. |
 | `buddy desktop on`, `buddy desktop off` | Shows or hides [the pet on the desktop](desktop/README.md#on-and-off) while its app is open |
 | `buddy note TEXT` | Adds [a note](docs/notes.md) to a Markdown file on this device. `buddy notes` says where it is, and `buddy notes --folder PATH` sends notes to a folder of yours. With `--session ID`, the note [comes back](docs/notes.md#a-note-that-comes-back) with the next bottle of that Claude Code session. |
 | `buddy sync` | [Sync](#on-several-devices) with your other devices. `buddy sync setup` begins it, and `buddy sync status` says when it last worked. |
@@ -295,6 +295,7 @@ buddy pet add ~/Downloads/spritesheet.png
 - **Its name** is that of the file, here `spritesheet`. `--id my-pet` gives it another one.
 - **A pet that is a folder** with a `pet.json` and a sheet, for example one from Codex, is added the same way: `buddy pet add path/to/folder`.
 - **New artwork** for the same pet goes in with the same command and the same name. It asks before it replaces a pet.
+- **It can change its shape when it evolves,** with [more sheets](docs/evolution.md#a-sheet-for-a-form), each for a form: `buddy pet add evolved.png --id my-pet --form evolved`.
 - **Use artwork that you have the right to use.** Buddy never sends it anywhere, not with sync either. So add it on each device yourself.
 
 [The sheet](docs/agent-integration.md#the-files-of-a-pet) is a PNG or a lossless WebP with a transparent background, 1536 pixels wide, with 9 to 17 rows of 208 pixels. If Buddy cannot draw it, `buddy pet add` says why.

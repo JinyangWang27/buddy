@@ -194,6 +194,23 @@ fn a_pet_that_is_gone_since_leaves_a_species_and_never_another_pet() {
 }
 
 #[test]
+fn a_sheet_for_a_form_that_is_gone_leaves_the_main_one_and_the_look_says_so() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &own_sheet());
+    let manifest = json!({"spritesheetPath": "sheet.png", "forms": {"evolved": "gone.png"}});
+    fs::write(home.join("pets/mine/pet.json"), manifest.to_string()).unwrap();
+    // It can still be chosen.
+    ok(home, &["look", "--pet=mine"]);
+    let look = "Buddy looks like your own pet mine on this device.\n";
+    assert_eq!(ok(home, &["look"]), look);
+    fs::write(home.join("form.json"), r#"{"form":"evolved"}"#).unwrap();
+    let why = "Its main sheet stands in: sheet of pet mine for the form Evolved not used: its sprite sheet is missing.";
+    let form = "This device shows the form Evolved.";
+    assert_eq!(ok(home, &["look"]), format!("{look}{why}\n{form}\n"));
+}
+
+#[test]
 fn a_file_that_makes_no_sense_is_told_and_can_be_replaced() {
     let home = tempdir().unwrap();
     let home = home.path();

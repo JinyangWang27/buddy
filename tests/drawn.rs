@@ -370,3 +370,28 @@ fn a_pet_that_is_drawn_stays_when_a_buddy_hatches_beside_it() {
     master.write_all(b"q").unwrap();
     assert!(wait(&mut child).success());
 }
+
+/// No view shows the main sheet first, not even for a moment.
+#[test]
+fn the_first_picture_of_a_view_is_of_the_sheet_for_its_form() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "main.png", &block_sheet(200));
+    let folder = home.join("pets/mine");
+    fs::write(folder.join("evolved.png"), block_sheet(100)).unwrap();
+    let manifest = json!({"spritesheetPath": "main.png", "forms": {"evolved": "evolved.png"}});
+    fs::write(folder.join("pet.json"), manifest.to_string()).unwrap();
+    for (form, drawn) in [("hatchling", "mine"), ("awakened", "other")] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for args in [&[][..], &["--pet=mine"]] {
+            let messages = Stream::start(home, args).until_state(0);
+            assert_eq!(types(&messages)[..2], ["picture", "show"], "{form}");
+            let pictures = messages.iter().filter(|m| m.get("pixels").is_some());
+            let pictures: Vec<_> = pictures.map(drawn_in).collect();
+            assert!(pictures.iter().all(|shown| *shown == drawn), "{form}");
+            assert_eq!(pictures.len(), 2, "one to play and one at rest");
+            let output = all_output(home, args, (40, 10));
+            assert_eq!(drawn_on_screen(&output), [drawn], "{form}");
+        }
+    }
+}

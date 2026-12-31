@@ -74,6 +74,13 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
     for tick in 0_u32.. {
         let now = time::now();
+        if tick % POLL == 0 {
+            session.look_at_form();
+            let are_logs_new = session.catch_up();
+            session.look_at_notes(are_logs_new);
+            mood = Mood::of(&session.state, now);
+        }
+        // Only now it is known which form is drawn, so the first picture is of the right sheet.
         if tick % POLL == 0
             && let Some(new) = session.new_choice()
         {
@@ -90,12 +97,6 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             } else if let Figure::Pet(_) = figure {
                 figure = Figure::NEW;
             }
-        }
-        if tick % POLL == 0 {
-            session.look_at_form();
-            let are_logs_new = session.catch_up();
-            session.look_at_notes(are_logs_new);
-            mood = Mood::of(&session.state, now);
         }
         let elapsed = start.elapsed();
         let drawn = choice.drawn(&session.facts);
