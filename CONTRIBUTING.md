@@ -60,3 +60,11 @@ BUDDY_WRITE_CONTRACT=1 cargo test --test contract
 Never add a pet you do not own to the repository, or anything made from it. Tests draw their own sprite sheets.
 
 Use isolated fixtures for integration tests. Include a reproducible example for terminal changes. An [adapter for an agent](docs/decisions/022-one-file-per-agent.md) comes with a [recording of the real program](tests/payloads/README.md), which needs no account. Call out migrations, permission changes and any checks you could not run in the PR.
+
+## What `buddy watch` writes
+
+For a change to what `buddy watch` draws, measure the bytes per second again. The command takes half a minute, prints [the table of the effects](docs/evolution.md#what-they-cost) and checks nothing, so no other run of the tests includes it. It makes its own logs and pet in temporary folders, and needs macOS or Linux.
+
+```sh
+cargo test --release --test watch -- --ignored --nocapture what_the_effects_cost
+```
