@@ -77,7 +77,8 @@ impl Layer {
                 if is_filled && !shape.is_edge(x, y) {
                     continue;
                 }
-                let away = shape.distance(x, y, glow + 1.0, 1.0);
+                // Far enough to tell the first step from what is beyond, also without a glow.
+                let away = shape.distance(x, y, glow.max(1.0) + 1.0, 1.0);
                 // The wisps begin beyond the first step, which is left to the glow. They would blur the outline there.
                 if effects.aura > 0 && away > 1.0 {
                     // They get twice as far up as to the sides.
@@ -393,6 +394,38 @@ mod tests {
             picture(&["...", "..."], 0, &LEGENDARY, 5.0),
             [[90.0; 3]; 80 * 80]
         );
+    }
+
+    #[test]
+    fn each_effect_is_there_without_the_others() {
+        let none = Effects {
+            glow: 0,
+            aura: 0,
+            particles: 0,
+            ..LEGENDARY
+        };
+        for strength in 1..=3 {
+            for alone in [
+                Effects {
+                    glow: strength,
+                    ..none
+                },
+                Effects {
+                    aura: strength,
+                    ..none
+                },
+                Effects {
+                    particles: strength,
+                    ..none
+                },
+            ] {
+                let layer = Layer::new(&alone, 5.0, || canvas(&["########"; 9], 2));
+                assert!(
+                    layer.pixels.iter().any(|(_, opaque)| *opaque > 0.1),
+                    "{alone:?}"
+                );
+            }
+        }
     }
 
     #[test]
