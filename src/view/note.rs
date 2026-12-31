@@ -14,7 +14,7 @@ use crate::agent::Agent;
 use crate::base::stdio::say;
 use crate::base::text::clean;
 use crate::base::time;
-use crate::events::{SessionNote, lasting};
+use crate::events::{Notes, SessionNote};
 use crate::store::{NotesChoice, Store, parse_file_name};
 
 use super::local_time::moment;
@@ -73,8 +73,8 @@ pub fn end_all(session: &str) -> io::Result<()> {
     reader.poll();
     // Without an ID, this device has no event that could have ended one.
     let device = store.known_device().unwrap_or_default();
-    let of = (host, session);
-    let count = lasting(&notes, reader.logs(), &device, of, time::now()).len();
+    let notes = Notes::fold(notes, reader.logs(), &device);
+    let count = notes.of(host, session, time::now()).count();
     let place = place(&store, session);
     let name = place.as_deref().unwrap_or(NAMELESS);
     say(&match count {

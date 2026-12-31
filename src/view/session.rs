@@ -6,7 +6,7 @@ use crate::appearance::effects::Switch;
 use crate::companion::Facts;
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
-use crate::events::{Logs, State};
+use crate::events::{Logs, Notes, SessionNote, State};
 use crate::store::{Gap, Reader, Store};
 use crate::sync::Receiving;
 
@@ -29,6 +29,10 @@ pub struct Session {
     pub effects: Switch,
     /// The name of the Buddy, `None` if there is none.
     pub name: Option<String>,
+    /// What `session-notes.json` held at the last look.
+    kept: Vec<SessionNote>,
+    /// Those of them that have not ended.
+    pub notes: Notes,
 }
 
 impl Session {
@@ -45,6 +49,8 @@ impl Session {
             facts: Facts::default(),
             effects: Switch::default(),
             name: None,
+            kept: Vec::new(),
+            notes: Notes::default(),
         }
     }
 
@@ -78,6 +84,21 @@ impl Session {
         self.facts = Facts::of(buddy.as_ref(), &self.progress);
         self.name = buddy.as_ref().map(Buddy::shown_name);
         true
+    }
+
+    /// Reads the notes of the sessions, and works out which have ended if they or the logs have changed. `are_logs_new`
+    /// is what `catch_up` said right before.
+    pub fn look_at_notes(&mut self, are_logs_new: bool) {
+        let Some((store, reader)) = self.store.as_ref().zip(self.reader.as_ref()) else {
+            return;
+        };
+        let kept = store.session_notes();
+        if !are_logs_new && kept == self.kept {
+            return;
+        }
+        let device = store.known_device().unwrap_or_default();
+        self.notes = Notes::fold(kept.clone(), reader.logs(), &device);
+        self.kept = kept;
     }
 
     pub fn store(&self) -> Option<&Store> {

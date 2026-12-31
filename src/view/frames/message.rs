@@ -11,6 +11,7 @@ use crate::companion::form::{Color, Effects, Form};
 use crate::companion::progression::{Progress, Rise};
 use crate::events::{Event, OwnDevice, State};
 use crate::view::beach;
+use crate::view::session::Session;
 
 /// Version of the messages. A reader refuses one it does not know.
 const VERSION: u32 = 1;
@@ -77,6 +78,10 @@ pub(super) enum Message {
         /// The Buddy naps. Left out otherwise.
         #[serde(skip_serializing_if = "Not::not")]
         napping: bool,
+        /// The notes that would show with the finished bottle of the session that shows the stream. Its bottle is left
+        /// out, also after it was opened or has expired. Left out if there is none.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        notes: Vec<String>,
     },
     /// Every session to go to, for a list to choose from. Other readers skip it.
     Sessions {
@@ -132,6 +137,9 @@ pub(super) struct Bottle {
     at: u64,
     /// The text from complete to shortest.
     lines: Vec<String>,
+    /// The notes of the session that show with it, the oldest first. Left out if there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    notes: Vec<String>,
 }
 
 /// A session that waits, or one with a finished bottle.
@@ -168,7 +176,8 @@ pub(super) fn rgba(pixels: &[Option<[u8; 3]>]) -> Vec<u8> {
     pixels.iter().flat_map(rgba).collect()
 }
 
-pub(super) fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete: bool) -> Message {
+pub(super) fn news(session: &Session, now: u64, own: Option<&OwnDevice>) -> Message {
+    let Session { state, notes, .. } = session;
     let bottles = state.bottles(now);
     let bottles = bottles.iter().take(MOST_BOTTLES).map(|bottle| Bottle {
         urgent: bottle.needs_you(),
@@ -176,14 +185,17 @@ pub(super) fn news(state: &State, now: u64, own: Option<&OwnDevice>, incomplete:
         here: own.is_some_and(|own| own.id == bottle.device),
         at: bottle.at,
         lines: bottle.lines(now, own),
+        notes: notes.with_bottle(bottle, now),
     });
+    let hidden = state.hidden();
     Message::State {
         waiting: state.waiting(now).len(),
         finished: state.finished(now),
         working: state.working(now),
         bottles: bottles.collect(),
-        incomplete,
+        incomplete: !session.gaps().is_empty(),
         napping: state.is_napping(now),
+        notes: hidden.map_or_else(Vec::new, |bottle| notes.with_bottle(bottle, now)),
     }
 }
 

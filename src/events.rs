@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::base::text::{ago, clean};
 use crate::base::time::MINUTE;
 
-pub use notes::{SessionNote, keep, lasting, with_bottle};
+pub use notes::{Notes, SessionNote, keep};
 
 pub const SCHEMA: u32 = 1;
 
@@ -274,6 +274,8 @@ pub struct State {
     opened: BTreeSet<String>,
     /// When something happened, whatever it was.
     times: BTreeSet<u64>,
+    /// The bottle that `hide_finished` took away.
+    hidden: Option<Event>,
 }
 
 impl State {
@@ -314,8 +316,14 @@ impl State {
     pub fn hide_finished(&mut self, device: &str, host: &str, session: &str) {
         let key = (device.into(), host.into(), session.into());
         if let Some(session) = self.sessions.get_mut(&key) {
-            session.bottle.take_if(|bottle| !bottle.needs_you());
+            self.hidden = session.bottle.take_if(|bottle| !bottle.needs_you());
         }
+    }
+
+    /// The finished bottle that a view inside its session leaves out, for as long as the session has not gone on. It
+    /// may have been opened or have expired.
+    pub fn hidden(&self) -> Option<&Event> {
+        self.hidden.as_ref()
     }
 
     /// Unopened bottles in the order of `by_urgency`.
@@ -551,11 +559,13 @@ mod tests {
         let mut state = fold(events);
         state.hide_finished("a", "claude", "s1");
         assert_eq!(ids(&state, NOW), ["2", "3", "4"]);
+        assert_eq!(state.hidden().unwrap().id, "1");
 
         let mut state = fold(vec![event("a", "s1", "1", NOW, Kind::NeedsYou)]);
         state.hide_finished("a", "claude", "s1");
         assert_eq!(ids(&state, NOW), ["1"]);
         assert!(state.needs_you(NOW));
+        assert_eq!(state.hidden(), None);
 
         let mut state = fold(vec![event("a", "s1", "1", NOW, Kind::Working)]);
         state.hide_finished("a", "claude", "s1");

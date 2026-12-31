@@ -1,6 +1,6 @@
 //! Notes that belong to a session: with which of its bottles they show, and when they end. `docs/notes.md` describes it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +44,10 @@ impl SessionNote {
         self.host == host && self.session == session
     }
 
+    fn key(&self) -> (&str, &str) {
+        (&self.host, &self.session)
+    }
+
     fn is_old(&self, now: u64) -> bool {
         now.saturating_sub(self.at) >= LONGEST_KEPT
     }
@@ -64,74 +68,101 @@ pub fn keep(notes: &mut Vec<SessionNote>, note: SessionNote, now: u64) {
     notes.drain(..notes.len().saturating_sub(IN_ALL));
 }
 
-/// The notes of a session of this device that have not ended, in the order in which they were taken.
-pub fn lasting<'a>(
-    notes: &'a [SessionNote],
-    logs: &Logs,
-    device: &str,
-    (host, session): (&str, &str),
-    now: u64,
-) -> Vec<&'a SessionNote> {
-    let mut notes: Vec<_> = notes
-        .iter()
-        .filter(|note| note.is_of(host, session) && !note.is_old(now))
-        .collect();
-    // Most sessions have none, and then the logs do not matter.
-    if !notes.is_empty() {
-        let answered = last_answered(logs, device, host, session);
-        notes.retain(|note| answered.is_none_or(|at| at <= note.at));
-    }
-    notes
+/// The notes of the sessions of this device that no bottle has ended. One walk of the logs serves all of them, so a view
+/// works this out once for all its bottles, and again only when the logs or the notes have changed.
+#[derive(Default)]
+pub struct Notes {
+    device: String,
+    /// In the order in which they were taken.
+    lasting: Vec<SessionNote>,
 }
 
-/// The texts of the notes that show with a bottle, the oldest first. Only one of this device has any. Each is cut again,
-/// because something else than Buddy may have written the file.
-pub fn with_bottle(
-    notes: &[SessionNote],
-    logs: &Logs,
-    device: &str,
-    bottle: &Event,
-    now: u64,
-) -> Vec<String> {
-    if bottle.device != device {
-        return Vec::new();
-    }
-    lasting(notes, logs, device, (&bottle.host, &bottle.session), now)
-        .into_iter()
-        .filter(|note| note.at < bottle.at)
-        .map(|note| clean(&cut(&note.text, LONGEST_TEXT)))
-        .collect()
-}
-
-/// When the latest finished bottle was left that somebody opened, on any device, and after which the session worked
-/// again. Notes from before it have ended: the user was told, and the session has gone on. The times are all by the clock
-/// of this device, and the place in its log says what came after what.
-fn last_answered(logs: &Logs, device: &str, host: &str, session: &str) -> Option<u64> {
-    let opened: HashSet<&str> = in_order(logs)
-        .filter_map(|event| match &event.kind {
-            Kind::Opened { bottle } => Some(bottle.as_str()),
-            _ => None,
-        })
-        .collect();
-    let own = in_order(logs)
-        .filter(|event| event.device == device && event.host == host && event.session == session);
-    let (mut told, mut answered) = (None, None);
-    for event in own {
-        match event.kind {
-            Kind::Finished if opened.contains(event.id.as_str()) => {
-                told = told.max(Some(event.at));
-            }
-            Kind::Working => answered = told,
-            _ => {}
+impl Notes {
+    /// Leaves out what has ended of the notes that are kept: those from before a finished bottle that somebody opened,
+    /// on any device, and after which the session worked again. The user was told, and the session has gone on. The times
+    /// are all by the clock of this device, and the place in its log says what came after what.
+    pub fn fold(kept: Vec<SessionNote>, logs: &Logs, device: &str) -> Self {
+        let mut notes = Self {
+            device: device.into(),
+            lasting: kept,
+        };
+        // Without any, the logs do not matter.
+        if notes.lasting.is_empty() {
+            return notes;
         }
+        let sessions: HashSet<_> = notes.lasting.iter().map(SessionNote::key).collect();
+        let (mut opened, mut own) = (HashSet::new(), Vec::new());
+        for event in in_order(logs) {
+            match &event.kind {
+                Kind::Opened { bottle } => {
+                    opened.insert(bottle.as_str());
+                }
+                Kind::Finished | Kind::Working
+                    if event.device == device && sessions.contains(&key(event)) =>
+                {
+                    own.push(event);
+                }
+                _ => {}
+            }
+        }
+        // Of each session, when the latest such bottle was left, before and after the session went on.
+        let mut left: HashMap<_, (Option<u64>, Option<u64>)> = HashMap::new();
+        for event in own {
+            let (told, answered) = left.entry(key(event)).or_default();
+            if event.kind == Kind::Working {
+                *answered = *told;
+            } else if opened.contains(event.id.as_str()) {
+                *told = (*told).max(Some(event.at));
+            }
+        }
+        notes.lasting.retain(|note| {
+            let answered = left.get(&note.key()).and_then(|(_, answered)| *answered);
+            answered.is_none_or(|at| at <= note.at)
+        });
+        notes
     }
-    answered
+
+    /// Those of a session that have not ended, in the order in which they were taken.
+    pub fn of(&self, host: &str, session: &str, now: u64) -> impl Iterator<Item = &SessionNote> {
+        let lasting = self.lasting.iter();
+        lasting.filter(move |note| note.is_of(host, session) && !note.is_old(now))
+    }
+
+    /// The texts of those that show with a bottle, the oldest first. Only one of this device has any. Something else than
+    /// Buddy may have written the file, so the limits are checked again.
+    pub fn with_bottle(&self, bottle: &Event, now: u64) -> Vec<String> {
+        if bottle.device != self.device {
+            return Vec::new();
+        }
+        let notes = self.of(&bottle.host, &bottle.session, now);
+        let mut texts: Vec<String> = notes
+            .filter(|note| note.at < bottle.at)
+            .map(|note| clean(&cut(&note.text, LONGEST_TEXT)))
+            .collect();
+        texts.drain(..texts.len().saturating_sub(OF_SESSION));
+        texts
+    }
+}
+
+/// The agent and the session of an event.
+fn key(event: &Event) -> (&str, &str) {
+    (&event.host, &event.session)
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::{EXPIRY, SCHEMA, State};
     use super::*;
+
+    /// How many notes of a session have not ended.
+    fn lasting(notes: &[SessionNote], logs: &Logs, session: &str, now: u64) -> usize {
+        let notes = Notes::fold(notes.to_vec(), logs, OWN);
+        notes.of("claude", session, now).count()
+    }
+
+    fn with_bottle(notes: &[SessionNote], logs: &Logs, bottle: &Event, now: u64) -> Vec<String> {
+        Notes::fold(notes.to_vec(), logs, OWN).with_bottle(bottle, now)
+    }
 
     const NOW: u64 = 1_800_000_000_000;
     const OWN: &str = "own";
@@ -210,14 +241,14 @@ mod tests {
                 let state = State::fold(logs);
                 let bottles = state.bottles(self.now).into_iter();
                 bottles
-                    .map(|bottle| with_bottle(&self.notes, logs, OWN, bottle, self.now))
+                    .map(|bottle| with_bottle(&self.notes, logs, bottle, self.now))
                     .collect()
             })
         }
 
         /// How many have not ended.
         fn lasting(&self) -> usize {
-            self.same(|logs| lasting(&self.notes, logs, OWN, ("claude", "s"), self.now).len())
+            self.same(|logs| lasting(&self.notes, logs, "s", self.now))
         }
 
         fn same<T: PartialEq + std::fmt::Debug>(&self, tell: impl Fn(&Logs) -> T) -> T {
@@ -352,7 +383,7 @@ mod tests {
             let mut bottle = event(device, session, "1", NOW + 1, Kind::Finished);
             bottle.host = host.into();
             let logs = Logs::from([(device.into(), vec![bottle.clone()])]);
-            with_bottle(std::slice::from_ref(&note), &logs, OWN, &bottle, NOW + 1)
+            with_bottle(std::slice::from_ref(&note), &logs, &bottle, NOW + 1)
         };
         assert_eq!(after(OWN, "s", "claude"), ["a"]);
         // After `/clear`, the session has another ID.
@@ -375,11 +406,39 @@ mod tests {
             ];
             let logs = Logs::from([(device.into(), events)]);
             let notes = std::slice::from_ref(&note);
-            assert_eq!(
-                lasting(notes, &logs, OWN, ("claude", "s"), NOW + 3).len(),
-                1
-            );
+            assert_eq!(lasting(notes, &logs, "s", NOW + 3), 1);
         }
+    }
+
+    /// One walk of the logs serves all sessions, and what ends the notes of one says nothing about the others.
+    #[test]
+    fn every_session_has_its_own_end() {
+        let notes =
+            ["s", "t", "u"].map(|session| SessionNote::new("claude", session, NOW, session));
+        let opened = |bottle: &str| Kind::Opened {
+            bottle: bottle.into(),
+        };
+        let events = vec![
+            event(OWN, "s", "1", NOW + 1, Kind::Finished),
+            event(OWN, "t", "2", NOW + 2, Kind::Finished),
+            event(OWN, "s", "3", NOW + 3, opened("1")),
+            event(OWN, "s", "4", NOW + 4, Kind::Working),
+            event(OWN, "t", "5", NOW + 5, Kind::Working),
+        ];
+        let logs = Logs::from([(OWN.into(), events)]);
+        let counts = ["s", "t", "u"].map(|session| lasting(&notes, &logs, session, NOW + 6));
+        assert_eq!(counts, [0, 1, 1]);
+    }
+
+    #[test]
+    fn a_bottle_has_at_most_five_notes_whoever_wrote_the_file() {
+        let notes: Vec<_> = (0..7)
+            .map(|n| SessionNote::new("claude", "s", NOW + n, &n.to_string()))
+            .collect();
+        let bottle = event(OWN, "s", "1", NOW + 9, Kind::Finished);
+        let logs = Logs::from([(OWN.into(), vec![bottle.clone()])]);
+        let shown = with_bottle(&notes, &logs, &bottle, NOW + 9);
+        assert_eq!(shown, ["2", "3", "4", "5", "6"]);
     }
 
     /// How many notes taken at `at` show with a bottle left at `NOW`.
@@ -387,7 +446,7 @@ mod tests {
         let bottle = event(OWN, "s", "1", NOW, Kind::Finished);
         let logs = Logs::from([(OWN.into(), vec![bottle.clone()])]);
         let notes = [SessionNote::new("claude", "s", at, "a")];
-        with_bottle(&notes, &logs, OWN, &bottle, NOW).len()
+        with_bottle(&notes, &logs, &bottle, NOW).len()
     }
 
     #[test]
@@ -407,7 +466,7 @@ mod tests {
         events.push(event(OWN, "s", "on", NOW, Kind::Working));
         let logs = Logs::from([(OWN.into(), events)]);
         let notes = [SessionNote::new("claude", "s", at, "a")];
-        lasting(&notes, &logs, OWN, ("claude", "s"), NOW).len()
+        lasting(&notes, &logs, "s", NOW)
     }
 
     #[test]
@@ -426,7 +485,7 @@ mod tests {
     #[test]
     fn a_note_ends_when_it_is_seven_days_old() {
         let notes = [SessionNote::new("claude", "s", NOW, "a")];
-        let count = |now| lasting(&notes, &Logs::new(), OWN, ("claude", "s"), now).len();
+        let count = |now| lasting(&notes, &Logs::new(), "s", now);
         let week = 7 * 24 * 60 * 60 * 1000;
         assert_eq!([count(NOW), count(NOW + week - 1)], [1, 1]);
         assert_eq!(count(NOW + week), 0);
