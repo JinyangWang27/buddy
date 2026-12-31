@@ -2,12 +2,14 @@
 
 use ratatui::layout::Rect;
 
+use crate::appearance::alpha::VISIBLE;
 use crate::appearance::art::Art;
 use crate::appearance::mood::Mood;
 use crate::appearance::nap;
 use crate::appearance::sprite::Picture;
 use crate::view::daylight::Rgb;
 
+use super::effects::Silhouette;
 use super::writing::{LEVEL_COLUMNS, LEVEL_ROOM};
 use super::{Body, View, drawn, is_quiet, key_at, pixels, stance};
 
@@ -202,6 +204,29 @@ fn shadow(x: f32, y: f32, picture: &Picture, view: View) -> Option<(Rgb, f32)> {
         && (0.0..scale).contains(&below)
         && (scale..width - scale).contains(&(x - left));
     is_shadow.then_some((view.light.shadow, 1.0))
+}
+
+/// Which pixels whoever stands there fills, without a shadow and without the "z"s of a nap. An image fills the same ones
+/// as the pet in blocks.
+pub(super) fn silhouette(view: View) -> Silhouette {
+    let (scale, _) = stance(view.w, view.h);
+    let (left, width, height) = own_room(view.w, view.h, view.quiet);
+    // A species fits into the room for a pet of the user's own, and both stand on the same row.
+    let top = feet(view.h) + 1.0 - height;
+    let is_filled = |x: f32, y: f32| match view.body {
+        Body::Species(art) => species(x, y, art, view).is_some(),
+        Body::Own(picture) | Body::Image(picture) => own(x, y, picture, view)
+            .is_some_and(|(_, alpha)| (alpha * 255.0).round() >= f32::from(VISIBLE)),
+    };
+    let rows = (0..height as usize).map(|y| top + y as f32);
+    let filled = rows.flat_map(|y| (0..width as usize).map(move |x| (left + x as f32, y)));
+    Silhouette {
+        left: left as i32,
+        top: top as i32,
+        width: width as usize,
+        filled: filled.map(|(x, y)| is_filled(x, y)).collect(),
+        scale: scale as usize,
+    }
 }
 
 /// The lowest pixel row of a species.

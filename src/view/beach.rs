@@ -3,6 +3,7 @@
 mod boats;
 mod bottles;
 mod buddy;
+mod effects;
 mod finds;
 mod scenery;
 mod writing;
@@ -16,6 +17,7 @@ use crate::appearance::art::Art;
 use crate::appearance::mood::Mood;
 use crate::appearance::nap;
 use crate::appearance::sprite::{Frame, Picture};
+use crate::companion::form::Effects;
 use crate::companion::journal::Journal;
 
 use super::clock::TimeOfDay;
@@ -23,7 +25,8 @@ use super::daylight::{Light, Rgb, mix};
 
 use boats::{boat, sail, sea_room, write_more};
 use bottles::{Placed, bottle, place, surge};
-use buddy::{buddy, letter, nap_place, own, own_corner};
+use buddy::{buddy, letter, nap_place, own, own_corner, silhouette};
+use effects::Layer;
 use finds::{Find, lay_out};
 use scenery::scenery;
 use writing::{INCOMPLETE, has_sky, nap_ink, write_in_sky, write_level, write_message};
@@ -58,6 +61,8 @@ pub struct Scene {
     pub boats: Boats,
     /// Left out in quiet panes.
     pub journal: Journal,
+    /// What the form draws around the Buddy. Less of it is drawn while a session waits, and none in quiet panes.
+    pub effects: Effects,
 }
 
 /// Who stands on the beach.
@@ -100,6 +105,8 @@ struct View<'a> {
     boat_scale: f32,
     /// How far a bottle's wave lifts the water above its usual tide, from 0 to 1.
     surge: f32,
+    /// The effects around whoever stands there.
+    around: &'a Layer,
 }
 
 /// Small panes sit beside work, so they get a calm strip instead of the full beach.
@@ -136,6 +143,7 @@ pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) -
     };
     let surges = scene.bottles.iter().filter_map(|b| b.arrival);
     let light = Light::at(scene.time);
+    let nothing = Layer::default();
     let mut view = View {
         w,
         h,
@@ -153,10 +161,18 @@ pub fn render(area: Rect, buf: &mut Buffer, t: f32, body: Body, scene: &Scene) -
         boats: &boats,
         boat_scale: sea_room(w, h).scale,
         surge: surges.map(|a| surge(t, a, quiet)).fold(0.0, f32::max),
+        around: &nothing,
     };
     if let Some(nap) = view.nap {
         view.ink = nap_ink(nap, view);
     }
+    let effects = match scene.mood {
+        _ if quiet => Effects::default(),
+        Mood::Waiting | Mood::Napping => scene.effects.quiet(),
+        Mood::Idle | Mood::Working | Mood::Review => scene.effects,
+    };
+    let around = Layer::new(&effects, t, || silhouette(view));
+    view.around = &around;
     for row in 0..area.height {
         for col in 0..area.width {
             let (x, y) = (f32::from(col), f32::from(row) * 2.0);
@@ -234,22 +250,29 @@ pub fn tint(c: [u8; 3], is_quiet: bool) -> [u8; 3] {
 }
 
 fn pixel(x: f32, y: f32, view: View) -> Rgb {
-    let behind = || backdrop(x, y, view);
-    let (c, alpha) = match bottle(x, y, view) {
-        Some(c) => (c, 1.0),
-        None => match buddy(x, y, view) {
-            Some(drawn) => drawn,
-            None => match boat(x, y, view) {
-                Some(c) => (c, 1.0),
-                None => return behind(),
-            },
-        },
-    };
-    let c = calm(c, view.quiet);
-    if alpha < 1.0 {
-        return mix(behind(), c, alpha);
+    if let Some(c) = bottle(x, y, view) {
+        return calm(c, view.quiet);
     }
-    c
+    let behind = || backdrop(x, y, view);
+    match buddy(x, y, view) {
+        Some((c, alpha)) => {
+            let c = calm(c, view.quiet);
+            if alpha >= 1.0 {
+                return c;
+            }
+            // Where a pixel counts as one of the pet, no effect shows through it.
+            let is_pet = (alpha * 255.0).round() >= f32::from(VISIBLE);
+            let behind = match is_pet {
+                true => behind(),
+                false => view.around.over(x, y, behind()),
+            };
+            mix(behind, c, alpha)
+        }
+        None => {
+            let boat = boat(x, y, view).map(|c| calm(c, view.quiet));
+            view.around.over(x, y, boat.unwrap_or_else(behind))
+        }
+    }
 }
 
 /// The scenery as it is drawn, calmer in a quiet pane.

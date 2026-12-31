@@ -4,6 +4,7 @@
 pub mod alpha;
 pub mod art;
 pub mod choice;
+pub mod effects;
 pub mod look;
 pub mod mood;
 pub mod nap;

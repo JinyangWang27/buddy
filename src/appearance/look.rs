@@ -1,9 +1,9 @@
 //! The command `buddy look`: what Buddy looks like on this device, in every view that was not asked for anything
-//! else. What follows from it is decided in `choice`.
+//! else, and whether there are effects around it. What follows from the look is decided in `choice`.
 
 use std::io;
 
-use clap::Args;
+use clap::{Args, ValueEnum};
 
 use crate::base::stdio::say;
 use crate::base::time;
@@ -11,6 +11,7 @@ use crate::companion::species::Species;
 use crate::store::Store;
 
 use super::choice::{DeviceLook, load};
+use super::effects::Switch;
 
 /// At most one of these.
 // No doc comment for the command, because `main` has it.
@@ -29,6 +30,16 @@ pub struct Request {
     /// No choice, as before the first `buddy look`: the only pet of your own, else the species of the hatched Buddy.
     #[arg(long)]
     reset: bool,
+    /// Whether there are effects around the pet, whichever that is. They grow with the form, and so far only `buddy
+    /// watch` draws them. The look stays as it is, and `--reset` changes nothing about them.
+    #[arg(long, value_enum)]
+    effects: Option<OnOff>,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum OnOff {
+    On,
+    Off,
 }
 
 impl Request {
@@ -50,8 +61,22 @@ pub fn run(request: &Request) -> io::Result<()> {
         return choose(&store, &look);
     }
     if request.reset {
-        store.forget_look().map_err(not_replaced)?;
+        store
+            .forget_look()
+            .map_err(|e| not_replaced("look.json", &e))?;
         return say(&format!("{} {FOLLOW}", describe(None)));
+    }
+    if let Some(effects) = request.effects {
+        let switch = Switch {
+            is_on: effects == OnOff::On,
+        };
+        switch
+            .keep(&store)
+            .map_err(|e| not_replaced("form.json", &e))?;
+        return say(&format!(
+            "{} Every open view follows.",
+            describe_effects(switch)
+        ));
     }
     let look = DeviceLook::of(&store).map_err(|why| {
         io::Error::other(format!(
@@ -65,6 +90,10 @@ pub fn run(request: &Request) -> io::Result<()> {
     {
         say(&format!("A species stands in for it: {why}."))?;
     }
+    // On is how they are without a choice. `buddy status` tells of a damaged file.
+    if let Some(off) = Switch::of(&store).ok().filter(|switch| !switch.is_on) {
+        say(describe_effects(off))?;
+    }
     Ok(())
 }
 
@@ -77,16 +106,25 @@ pub(super) fn choose(store: &Store, look: &DeviceLook) -> io::Result<()> {
         })?;
     }
     let file = look.file(time::now())?;
-    store.set_look(&file).map_err(not_replaced)?;
+    store
+        .set_look(&file)
+        .map_err(|e| not_replaced("look.json", &e))?;
     say(&format!("{} {FOLLOW}", describe(Some(look))))
 }
 
 /// Most likely there is a folder with that name, which the system calls only a directory.
-fn not_replaced(e: io::Error) -> io::Error {
-    io::Error::other(format!("cannot replace look.json: {e}"))
+fn not_replaced(name: &str, e: &io::Error) -> io::Error {
+    io::Error::other(format!("cannot replace {name}: {e}"))
 }
 
 const FOLLOW: &str = "Open views follow, except those with a pet or species of their own.";
+
+fn describe_effects(switch: Switch) -> &'static str {
+    match switch.is_on {
+        true => "The effects around the pet are on.",
+        false => "The effects around the pet are off on this device.",
+    }
+}
 
 fn describe(look: Option<&DeviceLook>) -> String {
     let what = match look {

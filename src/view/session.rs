@@ -2,6 +2,7 @@
 
 use crate::agent::Agent;
 use crate::appearance::choice::{Choice, Wish};
+use crate::appearance::effects::Switch;
 use crate::companion::Facts;
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
@@ -24,6 +25,8 @@ pub struct Session {
     pub progress: Progress,
     /// What the logs say about the Buddy. It can arrive or change with a sync.
     pub facts: Facts,
+    /// Whether to draw effects, as `look_at_effects` found it last.
+    pub effects: Switch,
     /// The name of the Buddy, `None` if there is none.
     pub name: Option<String>,
 }
@@ -40,6 +43,7 @@ impl Session {
             state: State::default(),
             progress: Progress::default(),
             facts: Facts::default(),
+            effects: Switch::default(),
             name: None,
         }
     }
@@ -47,6 +51,14 @@ impl Session {
     /// What to draw from now on, if `buddy look` changed that. The first time there is always something.
     pub fn new_choice(&mut self) -> Option<Choice> {
         self.wish.look(self.store.as_ref())
+    }
+
+    /// Takes over whether `buddy look` wants effects, also for a view that was asked for a pet or a species of its own.
+    /// It reads one small file.
+    pub fn look_at_effects(&mut self) {
+        if let Some(store) = &self.store {
+            self.effects.follow(store);
+        }
     }
 
     /// Starts a sync if one is due, looks at the logs, and folds them again if they changed. Returns whether they did.

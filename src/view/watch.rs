@@ -21,6 +21,7 @@ use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
 use crate::base::time;
+use crate::companion::form::{self, Effects, Form};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
@@ -286,6 +287,7 @@ impl Watch {
         let arrival = self.last_read.map(|_| t);
         self.last_read = Some(Instant::now());
         self.look_at_pet();
+        self.session.look_at_effects();
         let is_new = self.session.catch_up();
         // The tide takes the castle at midnight, without any news.
         if let Some(logs) = self.session.logs()
@@ -332,7 +334,23 @@ impl Watch {
             is_incomplete: !self.session.gaps().is_empty(),
             boats: self.moorings.boats(),
             journal: self.journal,
+            effects: self.effects(),
         }
+    }
+
+    /// What the form of the level draws around whoever stands there.
+    fn effects(&self) -> Effects {
+        if !self.session.effects.is_on {
+            return Effects::default();
+        }
+        let facts = &self.session.facts;
+        let color = match (self.choice.drawn(facts), &self.own) {
+            (Drawn::Species(species), _) => form::color(species),
+            (Drawn::Own(_), Some(own)) => own.color,
+            // Never, as in `run`.
+            (Drawn::Own(_), None) => return Effects::default(),
+        };
+        Form::at(facts.level).effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {

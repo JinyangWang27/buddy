@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use crate::companion::form::Color;
+
 use super::mood::Mood;
 use super::pet::{Pet, Play};
 
@@ -29,6 +31,8 @@ pub struct Frame {
 
 pub struct Sprite {
     pet: Pet,
+    /// That of the effects around it.
+    pub color: Color,
     play: Play,
     /// The size of what is in `scaled`.
     size: (usize, usize),
@@ -42,6 +46,7 @@ impl Sprite {
             play: Play::default(),
             size: (0, 0),
             scaled: Vec::new(),
+            color: pet.color(),
             pet,
         }
     }

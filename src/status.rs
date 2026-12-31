@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::agent::usage;
 use crate::appearance::choice::{Choice, DeviceLook, Drawn, choose, title};
+use crate::appearance::effects::Switch;
 use crate::appearance::sheet::is_id;
 use crate::base::stdio::say;
 use crate::base::time;
@@ -76,6 +77,8 @@ struct Forms {
     all: Vec<FormEntry>,
     /// The key of the one that the views draw.
     drawn: &'static str,
+    /// Whether there are effects around it.
+    effects: bool,
 }
 
 #[derive(Serialize)]
@@ -88,7 +91,7 @@ struct FormEntry {
 }
 
 impl Forms {
-    fn of(level: u64) -> Self {
+    fn of(level: u64, effects: bool) -> Self {
         let entry = |form: &Form| FormEntry {
             key: form.key,
             title: form.title,
@@ -98,6 +101,7 @@ impl Forms {
         Self {
             all: FORMS.iter().map(entry).collect(),
             drawn: Form::at(level).key,
+            effects,
         }
     }
 }
@@ -152,6 +156,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     let progress = Progress::fold(reader.logs());
     let own = store.own_device();
     let choice = choose(Some(&store), None, None);
+    let effects = Switch::of(&store);
     let held_back = sync::held_back(&store);
     let rewritten = witness::findings(&store);
     if !json {
@@ -168,7 +173,8 @@ pub fn status(json: bool) -> io::Result<bool> {
             held_back,
             now,
         );
-        say(&(text + &witness::text(&rewritten, now)))?;
+        let form = effects.err().map(|why| format!("\n{why}"));
+        say(&(text + &form.unwrap_or_default() + &witness::text(&rewritten, now)))?;
         return Ok(gaps.is_empty());
     }
     let (drawn, own_id) = match choice.drawn(&Facts::of(buddy.as_ref(), &progress)) {
@@ -201,7 +207,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
         looks,
-        forms: Forms::of(progress.level),
+        forms: Forms::of(progress.level, effects.unwrap_or_default().is_on),
         usage: usage::known(&store, time::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),

@@ -37,7 +37,7 @@ const PLANS: usize = 200;
 const LONGEST_SESSION: usize = 256;
 /// Longest file a device name is read from. Room for 32 characters of four bytes and some space.
 const LONGEST_NAME_FILE: u64 = 256;
-/// Longest file with the look of this device in bytes. The ID of a pet has at most 64.
+/// Longest file with the look of this device in bytes, and the one with its form. The ID of a pet has at most 64.
 const LONGEST_LOOK: u64 = 1024;
 /// The same for that with the limits of Claude Code.
 const LONGEST_USAGE: u64 = 64 * 1024;
@@ -494,6 +494,24 @@ impl Store {
 
     pub fn forget_look(&self) -> io::Result<()> {
         take_away(&self.look_file())
+    }
+
+    fn form_file(&self) -> PathBuf {
+        self.home.join("form.json")
+    }
+
+    /// What `set_form` kept, if anything. Views ask again and again, so nothing here can block.
+    pub fn form(&self) -> io::Result<Option<Vec<u8>>> {
+        read_plain_if_any(&self.form_file(), LONGEST_LOOK)
+    }
+
+    /// Remembers what this device draws of the form of a Buddy. It stays outside `events/`, and apart from the look.
+    pub fn set_form(&self, form: &[u8]) -> io::Result<()> {
+        self.replace_unlocked(&self.form_file(), form)
+    }
+
+    pub fn forget_form(&self) -> io::Result<()> {
+        take_away(&self.form_file())
     }
 
     fn usage_file(&self) -> PathBuf {
