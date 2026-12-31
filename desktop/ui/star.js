@@ -5,8 +5,8 @@
 /** @typedef {import("./types").Color} Color */
 /** @typedef {import("./types").Form} Form */
 
-/** How wide and high the star is about, how large one of its pixels, and where its left edge is from that of the picture
- * of the pet, all in CSS pixels. It stays within the room beside the pet, see `#root` in `style.css`. */
+/** How wide and high the star is about, how large one of its pixels, and where its left edge is from that of the
+ * picture of the pet, all in CSS pixels. It stays within the room beside the pet, see `#root` in `style.css`. */
 const SMALL = { width: 13, pixel: 1, left: -10 };
 const LARGE = { width: 26, pixel: 2, left: -14 };
 /** The height of the pet from which on the star is large, that of the size `medium`. */
@@ -18,8 +18,8 @@ const DARK = 0.35;
 /** How far its sides are drawn in between the arms: a diamond has 1. */
 const BEND = 0.7;
 
-/** Where the star is beside a pet of this height, in CSS pixels, and of how many pixels it is. Each is a square of whole
- * physical pixels at any scale. So the scale decides how many there are, and the star looks about as large on each. */
+/** Where the star is beside a pet of this height, in CSS pixels, and of how many pixels it is. Each is a square of
+ * whole physical pixels at any scale. So the scale decides how many there are, and the star looks about as large on each. */
 export function placed(/** @type {number} */ height, /** @type {number} */ ratio) {
   const { width, pixel, left } = height < MEDIUM ? SMALL : LARGE;
   const square = Math.max(1, Math.floor(pixel * ratio));
