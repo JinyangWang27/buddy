@@ -1,7 +1,7 @@
 //! Starts every other program of the app. Runs a short command of `buddy`, such as `buddy open`, and gives it up after a
 //! while.
 
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
@@ -158,15 +158,10 @@ fn read_along(pipe: impl Read + Send + 'static) -> Output {
     let arrived = Arc::new(Mutex::new(Vec::new()));
     let output = Arc::clone(&arrived);
     let reader = thread::spawn(move || {
-        let mut pipe = pipe.take(LARGEST);
-        let mut part = [0; 8192];
-        loop {
-            match pipe.read(&mut part) {
-                Ok(0) => break,
-                Ok(count) => lock(&output).extend_from_slice(&part[..count]),
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) => break,
-            }
+        // It takes what is there in one go, and waits only once that is used up.
+        let pipe = BufReader::new(pipe.take(LARGEST));
+        for byte in pipe.bytes().map_while(Result::ok) {
+            lock(&output).push(byte);
         }
     });
     Output { arrived, reader }

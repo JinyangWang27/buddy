@@ -1,7 +1,7 @@
 //! Runs the command of a terminal or of the system, up to a deadline. What it prints is read, and what it starts is ended
 //! if it takes too long.
 
-use std::io::{ErrorKind, Read};
+use std::io::{BufReader, Read};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -37,15 +37,10 @@ pub(super) fn run(
     let arrived = Arc::new(Mutex::new(Vec::new()));
     let output = Arc::clone(&arrived);
     let reader = thread::Builder::new().spawn(move || {
-        let mut pipe = stdout?.take(1024 * 1024);
-        let mut part = [0; 8192];
-        loop {
-            match pipe.read(&mut part) {
-                Ok(0) => break,
-                Ok(count) => lock(&output).extend_from_slice(&part[..count]),
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(_) => break,
-            }
+        // It takes what is there in one go, and waits only once that is used up.
+        let pipe = BufReader::new(stdout?.take(1024 * 1024));
+        for byte in pipe.bytes().map_while(Result::ok) {
+            lock(&output).push(byte);
         }
         Some(())
     });
