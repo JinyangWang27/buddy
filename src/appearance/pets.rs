@@ -33,8 +33,8 @@ pub struct Add {
     /// What to call the pet in `buddy look --pet`, with letters, digits, `-` and `_`. Without it, the name of the file.
     #[arg(long, value_name = "ID", value_parser = id)]
     id: Option<String>,
-    /// Add the sheet to the pet with this ID, for the form with this key, such as `evolved`. It shows from that form on,
-    /// up to the next one that has a sheet too.
+    /// Add the sheet to the pet with this ID, for the form with this key, such as `evolved`. It shows from that form
+    /// on, up to the next one that has a sheet too.
     // Checked later, because a key that no form has is no usage error, as for `buddy evolve`.
     #[arg(long, value_name = "KEY", requires = "id")]
     form: Option<String>,
