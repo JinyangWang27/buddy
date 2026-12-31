@@ -476,3 +476,4 @@ An MCP process lives for its client connection. No always-on service is required
 - [036 — Modules by what they are for](decisions/036-modules-by-what-they-are-for.md)
 - [037 — Notes that come back with their session](decisions/037-notes-that-come-back.md) (proposed)
 - [038 — An evolution is started by the user](decisions/038-an-evolution-is-started-by-the-user.md) (without playing it again so far)
+- [039 — What the programs share](decisions/039-what-the-programs-share.md)

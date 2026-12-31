@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use buddy_desktop_core::alpha::is_visible;
 use buddy_desktop_core::look::Look;
 use buddy_desktop_core::open::{self, Answer};
 use buddy_desktop_core::status;
@@ -21,6 +22,11 @@ const HELP: &str = "The CLI now says something the desktop pet does not read lik
 
 fn folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/contract")
+}
+
+/// What more than one of the programs has as a value or a rule of its own.
+fn shared() -> Value {
+    serde_json::from_str(&fs::read_to_string(folder().join("shared.json")).unwrap()).unwrap()
 }
 
 fn lines(name: &str) -> Vec<String> {
@@ -403,15 +409,24 @@ fn every_status_is_understood() {
 }
 
 #[test]
+fn a_pixel_counts_as_drawn_from_the_shared_alpha_on() {
+    let least = u8::try_from(shared()["visible_alpha"].as_u64().unwrap()).unwrap();
+    for alpha in 0..=u8::MAX {
+        assert_eq!(is_visible(alpha), alpha >= least, "{alpha}");
+    }
+}
+
+#[test]
 fn no_file_is_left_unread() {
     let entries = fs::read_dir(folder()).unwrap();
     let mut names: Vec<_> = entries
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter(|name| name.ends_with(".jsonl"))
+        .filter(|name| name.contains(".json"))
         .collect();
     names.sort();
     let read = [
         "open.jsonl",
+        "shared.json",
         "status.jsonl",
         "stream-from.jsonl",
         "stream-own-pet.jsonl",

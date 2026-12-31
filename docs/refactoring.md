@@ -28,7 +28,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 
 **What differs between the programs**
 
-- **A pixel with an alpha of exactly 16** counts as drawn in the CLI and for the icon of the desktop pet, which take 16 and more. For the mouse, `hit.rs` of the desktop pet takes only more than 16. [#124](https://github.com/JinyangWang27/buddy/issues/124)
 - **A double click** is two clicks within 400 ms on the desktop pet, and within 500 ms in the mod. [#125](https://github.com/JinyangWang27/buddy/issues/125)
 - **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it. [#126](https://github.com/JinyangWang27/buddy/issues/126)
 

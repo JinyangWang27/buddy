@@ -36,7 +36,7 @@ const FRONT = 7;
 const SPARKS = 12;
 /** The golden ratio, which spreads any number of motes evenly. */
 const SPREAD = 0.618034;
-/** Alpha above which a cell belongs to the pet, as where the pet takes the mouse. */
+/** A cell with less alpha is empty, as in `alpha.rs` of the core, which says where the pet takes the mouse. */
 const VISIBLE = 16;
 
 /** The one burst that plays. The next one takes its place. Times are in milliseconds from any start. */
@@ -112,7 +112,7 @@ export function silhouette(
 ) {
   const filled = new Uint8Array(pixels.length / 4);
   for (let i = 0; i < filled.length; i++) {
-    filled[i] = pixels[4 * i + 3] > VISIBLE ? 1 : 0;
+    filled[i] = pixels[4 * i + 3] >= VISIBLE ? 1 : 0;
   }
   return { width, scale, filled };
 }

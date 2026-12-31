@@ -5,6 +5,7 @@
 //! and which pet is drawn stay in the CLI. Nothing here reads the event logs.
 
 pub mod aim;
+pub mod alpha;
 pub mod backoff;
 pub mod evolve;
 mod file;

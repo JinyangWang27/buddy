@@ -25,6 +25,18 @@ The folder `mod/` holds what only the tests of the mod need: whole scenes with r
 
 The mod also replays the answer without an ID in `open.jsonl`, and from `stream.jsonl` the lines about an evolution that gets ready and is done.
 
+## What the programs share
+
+`shared.json` is the one file that nobody records. It is written by hand, and holds the values and rules that more than one of the programs has in code of its own. They share no code, so each has a test that compares its own with this file. Whoever changes one here has to change every program that it names.
+
+| Field | What it says | Who is held to it |
+| --- | --- | --- |
+| `visible_alpha` | The least alpha with which a pixel of the pet counts as drawn | The CLI in `src/appearance/alpha.rs`, the desktop pet for the mouse and the icon in `desktop/core/src/alpha.rs`, and its page in `desktop/ui/effects.js` |
+
+Why each value is what it is says [decision 039](../../docs/decisions/039-what-the-programs-share.md).
+
+## Writing the recorded files
+
 **Do not edit them by hand.** After a change that is meant, write them anew and look at the difference:
 
 ```sh
