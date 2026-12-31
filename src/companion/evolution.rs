@@ -38,7 +38,8 @@ impl Step {
 }
 
 impl Evolution {
-    pub fn of(buddy: Option<&Buddy>, level: u64) -> Self {
+    /// For `Facts`, which everybody else asks.
+    pub(super) fn of(buddy: Option<&Buddy>, level: u64) -> Self {
         Self {
             level,
             highest: buddy.map(|buddy| buddy.evolved_to),
@@ -112,11 +113,16 @@ impl Moments {
         Self { began, seen: None }
     }
 
-    /// Takes who the Buddy is now and the log of this device. Tells of the last evolution, if one was written there
-    /// since the view began and gives this Buddy a higher form than any that it had before. What a sync or a level
-    /// brings is no moment, and neither is the first form of a Buddy.
-    pub fn see(&mut self, buddy: Option<&Buddy>, level: u64, own: &[Event]) -> Option<Step> {
-        let form = Evolution::of(buddy, level).form();
+    /// Takes who the Buddy is now, how far it has come, and the log of this device. Tells of the last evolution, if one
+    /// was written there since the view began and gives this Buddy a higher form than any that it had before. What a
+    /// sync or a level brings is no moment, and neither is the first form of a Buddy.
+    pub fn see(
+        &mut self,
+        buddy: Option<&Buddy>,
+        evolution: &Evolution,
+        own: &[Event],
+    ) -> Option<Step> {
+        let form = evolution.form();
         let before = self.seen.take();
         let buddy = buddy?;
         let before = before
@@ -281,7 +287,9 @@ mod tests {
         const BEGAN: u64 = 100;
         let see = |moments: &mut Moments, level, own: &[Event], others: &[Event]| {
             let logs = Logs::from([("a".into(), own.to_vec()), ("b".into(), others.to_vec())]);
-            let step = moments.see(Buddy::find(&logs).as_ref(), level, own);
+            let buddy = Buddy::find(&logs);
+            let evolution = Evolution::of(buddy.as_ref(), level);
+            let step = moments.see(buddy.as_ref(), &evolution, own);
             step.map(|step| step.milestone)
         };
         let old = vec![

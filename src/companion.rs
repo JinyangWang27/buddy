@@ -12,7 +12,8 @@ use identity::Buddy;
 use progression::Progress;
 use species::Species;
 
-/// What the logs say about the Buddy that matters for how it looks.
+/// What the logs say about the Buddy that matters for how it looks. Whoever wants to know its form or what is ready
+/// asks here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Facts {
     /// `None` before one has hatched. For one that this version does not know, see `Buddy::drawn_as`.

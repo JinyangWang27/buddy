@@ -169,11 +169,11 @@ fn each_call_does_one_step_until_nothing_is_ready() {
         &["hatchling"],
         "hatchling is not the next evolution: Momo is now Hatchling",
     );
-    fails(
-        home,
-        &["n\u{1b}o"],
-        "n?o is not the next evolution: Momo is now Hatchling",
-    );
+    for strange in ["", "n\u{1b}o", "Evolved", &"x".repeat(300)] {
+        let keys = "evolved, awakened, ascended, ascended-2, ascended-3, legendary";
+        let why = format!("no form has this key. Those to evolve to are {keys}");
+        fails(home, &[strange], &why);
+    }
 
     assert_eq!(
         ok(home, &["evolve"]),
@@ -373,6 +373,31 @@ fn the_level_and_the_status_say_what_is_ready_and_what_was_evolved() {
     assert_eq!(level["form"], "hatchling");
     assert_eq!(keys(&level["ready"]), ["evolved", "awakened", "ascended"]);
     assert_eq!(level.get("gaps"), None);
+}
+
+/// Such as from another program, or from a later version.
+#[test]
+fn what_an_event_of_the_buddy_does_not_need_is_ignored() {
+    let common =
+        json!({"buddy": BUDDY, "host": "claude", "project": "web", "bottle": "x", "more": 1});
+    let with = |id: &str, more: Value| {
+        let mut all = common.clone();
+        let more = more.as_object().unwrap().clone();
+        all.as_object_mut().unwrap().extend(more);
+        event(id, "s", LONG_AGO, all)
+    };
+    let changes = [
+        json!({"kind": "renamed", "name": "Nova", "species": "pebble", "form": "legendary"}),
+        json!({"kind": "transformed", "species": "dragon", "name": "Other", "form": "legendary"}),
+        json!({"kind": "evolved", "form": "evolved", "name": "Other", "species": "pebble"}),
+    ];
+    let lines = changes.map(|change| with(change["kind"].as_str().unwrap(), change.clone()));
+    let dir = home(&(earned(43_500) + &hatched() + &lines.concat()));
+    let status = json_of(dir.path(), &["status", "--json"]);
+    assert_eq!(status["buddy"]["name"], "Nova");
+    assert_eq!(status["buddy"]["species"], "dragon");
+    assert_eq!(status["forms"]["drawn"], "evolved");
+    assert_eq!(status.get("gaps"), None);
 }
 
 #[test]

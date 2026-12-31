@@ -243,7 +243,7 @@ fn describe(
     now: u64,
 ) -> String {
     let ready =
-        ready_line(&Evolution::of(buddy, progress.level).ready()).map(|line| format!("\n{line}"));
+        ready_line(&Facts::of(buddy, progress).evolution.ready()).map(|line| format!("\n{line}"));
     let level = format!(
         "Level {}, {} XP{}",
         progress.level,

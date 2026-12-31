@@ -63,5 +63,5 @@ The mark, `buddy level` and `buddy status` say what to do. The name, the species
 - **Compacting logs one day must keep the `evolved` events** of the Buddy that counts.
 - Deleting a log can take an evolution away. It is ready again then, and can be done again.
 - The field `burst` of the type `level` in the stream goes, and `form` gets one. No release had it.
-- **A release before slices 4a, 4b and 4c** would give users effects that come by themselves, and the next one would take them away. [Issue 155](https://github.com/JinyangWang27/buddy/issues/155) holds it. Other finished work waits with it, so whether to wait is the owner's call.
+- **A release before slices 4a, 4b and 4c** would not be whole. Without 4a, users would get effects that come by themselves, and the next version would take them away. With 4a alone, they get evolutions that only a command starts, a desktop pet without the burst and the star, and a mod that says nothing of them. [Issue 155](https://github.com/JinyangWang27/buddy/issues/155) holds it. Other finished work waits with it, so whether to wait is the owner's call.
 - **The mod comes before the new art.** With the art, a species is an infant until its first evolution. Whoever sees Buddy only inside Claude Code needs the mark and `/pet-evolve` by then.

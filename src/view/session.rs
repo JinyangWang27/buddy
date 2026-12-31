@@ -86,7 +86,7 @@ impl Session {
         self.facts = Facts::of(buddy.as_ref(), &self.progress);
         let own = store.known_device().and_then(|device| logs.get(&device));
         let own = own.map_or(&[][..], Vec::as_slice);
-        self.evolved = (self.moments).see(buddy.as_ref(), self.progress.level, own);
+        self.evolved = (self.moments).see(buddy.as_ref(), &self.facts.evolution, own);
         self.name = buddy.as_ref().map(Buddy::shown_name);
         true
     }

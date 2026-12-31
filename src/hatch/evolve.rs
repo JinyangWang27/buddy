@@ -5,11 +5,10 @@ use std::io;
 use serde::Serialize;
 
 use crate::base::stdio::say;
-use crate::base::text::clean;
 use crate::base::time;
 use crate::companion::Facts;
 use crate::companion::evolution::{Evolution, Step, ready_line};
-use crate::companion::form::{Form, Milestone};
+use crate::companion::form::{FORMS, Form, Milestone};
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::events::{Kind, Logs};
@@ -41,6 +40,7 @@ struct Title {
 /// Evolves the Buddy to the next form that is ready. With the key of a form, only if that is the next one. If it
 /// cannot, it fails and writes nothing.
 pub fn evolve(wanted: Option<&str>, json: bool) -> io::Result<()> {
+    let wanted = wanted.map(form).transpose()?;
     let store = Store::open()?;
     let mut reader = store.reader();
     read_to_decide(&store, &mut reader)?;
@@ -69,14 +69,25 @@ fn evolution(buddy: &Buddy, logs: &Logs) -> Evolution {
     Facts::of(Some(buddy), &Progress::fold(logs)).evolution
 }
 
+/// The form with this key.
+fn form(key: &str) -> io::Result<&'static Form> {
+    Form::from_key(key).ok_or_else(|| {
+        let forms = FORMS.iter().filter(|form| Milestone::of(form).is_some());
+        let keys: Vec<_> = forms.map(|form| form.key).collect();
+        let keys = keys.join(", ");
+        io::Error::other(format!(
+            "no form has this key. Those to evolve to are {keys}"
+        ))
+    })
+}
+
 /// The step to do, or why there is none.
-fn next(buddy: &Buddy, logs: &Logs, wanted: Option<&str>) -> io::Result<Step> {
+fn next(buddy: &Buddy, logs: &Logs, wanted: Option<&Form>) -> io::Result<Step> {
     let evolution = evolution(buddy, logs);
     let next = evolution.ready().first().copied();
     let name = buddy.shown_name();
-    if let Some(wanted) = wanted.filter(|wanted| next.is_none_or(|next| next.key != *wanted)) {
-        let milestone = Form::from_key(wanted).and_then(Milestone::of);
-        let step = milestone.map_or_else(|| clean(wanted), |milestone| milestone.name.into());
+    if let Some(wanted) = wanted.filter(|wanted| next.is_none_or(|next| next.key != wanted.key)) {
+        let step = Milestone::of(wanted).map_or(wanted.key, |milestone| milestone.name);
         let title = evolution.form().title;
         return Err(io::Error::other(format!(
             "{step} is not the next evolution: {name} is now {title}"
@@ -133,7 +144,6 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
-    use crate::companion::form::FORMS;
     use crate::events::{Event, SCHEMA};
 
     const DEVICE: &str = "00000000-0000-4000-8000-00000000000a";

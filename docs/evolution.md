@@ -96,7 +96,7 @@ The second line is there only if another one is ready. If there are several, it 
 | `ready` | The forms that are still ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. Empty if there is none. |
 
 - **With nothing ready, it fails** and names the lowest form that the Buddy has neither reached nor evolved to: `nothing to evolve: Evolution is ready at level 10`. With the evolutions up to level 30 done, that is `nothing to evolve: Second Ascension is ready at level 50`, also if the level has fallen since. If there is no such form, it is `nothing to evolve: Levey has had every evolution`.
-- **`buddy evolve FORM` does the step only if it is the next one ready,** with the key of its form, as in `buddy evolve ascended`. Otherwise it fails and says what the form is now: `First Ascension is not the next evolution: Levey is now Ascended`. That is also what it says if nothing is ready. A key without a milestone, such as `hatchling` or one that Buddy does not know, stands there as it was typed. The desktop pet will pass the key of the form that its menu item stands for. So a menu that is out of date, or a double click, will never do another step than the one it names.
+- **`buddy evolve FORM` does the step only if it is the next one ready,** with the key of its form, as in `buddy evolve ascended`. Otherwise it fails and says what the form is now: `First Ascension is not the next evolution: Levey is now Ascended`. That is also what it says if nothing is ready. `hatchling` has no milestone and is named by its key. A `FORM` that is not the key of a form is refused before anything else, without repeating it: `no form has this key. Those to evolve to are evolved, awakened, ascended, ascended-2, ascended-3, legendary`. The desktop pet will pass the key of the form that its menu item stands for. So a menu that is out of date, or a double click, will never do another step than the one it names.
 - **Two calls at once take turns,** like all commands that write an event of a Buddy. The second one sees the step of the first. It does the next step if one is ready, and otherwise fails.
 - **If the log cannot be written, it fails** and nothing has changed, as with `buddy rename`.
 - **Each failure** ends with exit code 1, writes no event and has one line on stderr. With `--json`, stdout stays empty.
@@ -470,7 +470,7 @@ When that happens while a view is open, the [moment of the level](progression.md
 
 - **The rules of the moment stay.** The first level that a view sees is where it starts. Several levels at once are one moment, with the newest milestone among them. A level that was lost and comes back is no news.
 - **Another level within the ten seconds has a moment of its own** in the place of the first one. If it crosses no milestone, no name is left.
-- **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no milestone shows at 40 columns, `Level 5 · Growth` needs about 43, `Level 30 · First Ascension ready` about 64, and the full beach has room for all. In the band of the mod, the name goes before the level does.
+- **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no milestone shows at 40 columns, beside a species `Level 5 · Growth` needs 43, `Level 30 · First Ascension ready` 66 and `Level 100 · Legendary Ascension ready` 73, and the full beach has room for all. In the band of the mod, the name goes before the level does.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked`.
 
 **Planned:** the desktop pet and the mod say `ready` too, the first one with a size as in `Level 10 · Evolution ready · large size unlocked`. Until then, they name the milestone without it. The jump of the desktop pet stays, as it has one for [every new level](../desktop/README.md#what-it-does).
@@ -490,7 +490,7 @@ When that happens while a view is open, the [moment of the level](progression.md
 - **With the effects off,** the form changes and the name shows, without the burst. With reduced motion, there is [the still flash](#when-they-are-quiet).
 - **Another evolution starts a new burst** and takes the place of the name. So the name is that of the form that shows.
 - **The newer text wins** between an evolution and a level. If both come between two looks at the logs, it is that of the level.
-- **If the form falls or changes** within the ten seconds, for example with a log that is gone, the name goes.
+- **If the form falls or changes** within the ten seconds, for example with a log that is gone, the name goes. If the form is back in time, so is the name.
 - **Only the device where the user evolved the Buddy has the moment.** Others get the form with the next sync, without a burst and a name. A view that opens later shows the form and has no moment.
 
 ## Where forms show in commands

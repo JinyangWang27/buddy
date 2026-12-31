@@ -90,6 +90,7 @@ It has one of six species. Five stand for the five elements: glint for metal, sp
 | `form` | The key of the [form](evolution.md#the-forms), such as `ascended-2`. It has 1 to 32 lowercase letters, digits and hyphens. |
 
 - **It has no `name`, `species` or `bottle`,** leaves no bottle and earns no [XP](progression.md#what-earns-xp).
+- **A reader ignores what it does not need,** as for a rename and a change of species. So an event with a session or with one of these fields, from another program or written by hand, counts all the same.
 - **It counts if** its `buddy` is the one of the Buddy that counts and its `form` is one that this version knows. Otherwise it counts for nothing, and is no [gap](#what-cannot-be-read). After an update that knows the form, it counts.
 - **It stands for its form and every form below,** and shows none above the level. It [waits for the level](evolution.md#once-for-each-buddy) then.
 - **There twice, it counts once,** also under two event IDs and in two logs.
