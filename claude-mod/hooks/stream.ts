@@ -32,7 +32,10 @@ export type Level = {
   next: number
 }
 
-/** The form that the Buddy has, as `buddy frames` sends it. Its effects are for other views. */
+/**
+ * The form that is drawn, as `buddy frames` sends it: the one that the Buddy has, or one that the user chose. Its
+ * effects are for other views.
+ */
 export type Form = {
   /** Only to tell one form from another. */
   key: string
