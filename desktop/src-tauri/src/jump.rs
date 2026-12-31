@@ -23,7 +23,7 @@ pub fn click(app: &AppHandle) {
         let was_resizing = inner.stop_resizing();
         if was_resizing {
             // The second click of a double one opens nothing either.
-            inner.jump.last_click = Some(Instant::now());
+            inner.jump.clicks.take(Instant::now());
         }
         was_resizing
     };
@@ -53,13 +53,16 @@ fn go_on(
     + 'static,
 ) {
     let shared = app.state::<Arc<Shared>>();
-    let now = Instant::now();
-    let last = shared.lock().jump.last_click.replace(now);
-    if open::is_double_click(last, now) {
+    if !shared.lock().jump.clicks.take(Instant::now()) {
         return;
     }
+    let clicked = Arc::clone(&shared);
     // A click while the last jump still runs is one too many.
-    let _ = jump(app, open);
+    let _ = jump(app, move |opener, buddy, env| {
+        let outcome = open(opener, buddy, env);
+        clicked.lock().jump.clicks.answered(Instant::now());
+        outcome
+    });
 }
 
 /// Like `jump`, and says so if the last one still runs. A choice in the menu is never one click too many.

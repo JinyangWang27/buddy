@@ -12,16 +12,25 @@ The CLI, the desktop pet and the mod share no code. [Recorded lines](../../tests
 
 ## Decision
 
-1. **One file holds what more than one program goes by,** [`tests/contract/shared.json`](../../tests/contract/shared.json). Each program keeps its own constant, and a test of each compares it with the file. So a value that is changed in one program fails a test there, and one that is changed in the file fails in every program that was forgotten.
-2. **Where two programs differed, the value holds that the documentation or the other places already had:**
+1. **One file holds what more than one program goes by,** [`tests/contract/shared.json`](../../tests/contract/shared.json). Each program keeps its own constant or rule, and a test of each compares it with the file. So a value that is changed in one program fails a test there, and one that is changed in the file fails in every program that was forgotten. All of these run in CI. The tests of the mod need Claude Code and do not, so `tests/mod_rules.test.mjs` runs in Node the two files of the mod that hold its rules, which import nothing for that reason.
+2. **A rule is one function in each program, and not only one number.** The two thresholds for the alpha were 16 all along. One place compared with `>` and the others with `>=`. So nobody but that function sees the number, and the tests ask it about every value.
+3. **Where two programs differed, the value holds that the documentation or the other places already had:**
 
 | What | Before | Now | Why |
 | --- | --- | --- | --- |
 | The least alpha of a pixel that counts as drawn | 16 in the CLI and for the icon, 17 for the mouse and the effects of the page | 16 | What is seen as part of the pet should not let a click through. The CLI cuts sheets by this value, so it decides what the pet is. |
-| How close two clicks are one | 400 ms on the desktop pet, 500 ms in the mod | 500 ms | [The desktop pet's page](../../desktop/README.md#a-key-for-the-next-session) says half a second. That is also the usual time of Windows and macOS for a double click, and a slow one should not open two bottles. |
+| How close two clicks are one | 400 ms on the desktop pet, for its key and wherever the system does not count clicks itself. 500 ms in the mod | 500 ms | [The desktop pet's page](../../desktop/README.md#a-key-for-the-next-session) says half a second. That is also the usual time of Windows and macOS for a double click, and a slow one should not open two bottles. |
+| Which of many quick clicks count | The first on the desktop pet, every second or third in the mod | The first | Each click belongs to the one before it, also if that one did not count. |
+| A click right after the answer of the last one | Counted on the desktop pet, not in the mod | Not counted | Nobody has read the answer by then, so it means the same bottle. |
 | The longest line of the stream | 512 KiB on the desktop pet. 1 MiB in the mod, by characters and only while the end of the line had not come | 512 KiB in bytes, for every line | [Decision 020](020-the-pet-on-the-desktop.md) names it, and the CLI is tested to stay below half of it. The largest picture takes about 213 KB. |
-| Pictures over 192 by 208, more than 48 MiB of them, or more than 200 bottles | Refused by the desktop pet, taken by the mod | Refused | The [stream](../integration-reference.md#the-stream) names the first and the last, and decision 020 all three. The issue did not know of these. They were found when the two readers were compared rule by rule. |
+| Pictures over 192 by 208, more than 48 MiB of them, or more than 200 bottles | Refused by the desktop pet, taken by the mod | Refused | The [stream](../integration-reference.md#the-stream) names the first and the last, and decision 020 all three. The issue did not know of these. |
 | A `level` whose XP is not between its bounds | Taken by the desktop pet, refused by the mod | Refused | Buddy never writes one. A reader that takes it shows a level and a way to the next one that do not fit. |
+
+## What this leaves open
+
+- **The page of the desktop pet also goes by the double click of the system,** on macOS and Windows. Who has set a slower one there gets that, so it can only join more clicks and never fewer.
+- **The two readers still differ about lines that Buddy never writes.** A `form` without a `key`, a line without a `type`, or a bottle whose time is no whole number ends the stream of the desktop pet, and the mod goes on. The mod checks nothing that it does not use, such as `still`. Only the limits above are the same.
+- **More values are the same in several programs without being held together,** such as the pauses before a stream starts again, the time for which the last bottle counts, and the longest name. They agree today.
 
 ## What was not chosen
 

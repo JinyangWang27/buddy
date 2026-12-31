@@ -423,6 +423,13 @@ fn a_pixel_counts_as_drawn_from_the_shared_alpha_on() {
 fn a_double_click_is_as_long_as_in_the_mod() {
     let shared = shared()["double_click_ms"].as_u64().unwrap();
     assert_eq!(open::DOUBLE_CLICK, Duration::from_millis(shared));
+    let start = Instant::now();
+    for presses in self::shared()["presses"].as_array().unwrap() {
+        let mut clicks = open::Clicks::default();
+        let mut counted = presses["at"].as_array().unwrap().clone();
+        counted.retain(|at| clicks.take(start + Duration::from_millis(at.as_u64().unwrap())));
+        assert_eq!(presses["count"], json!(counted));
+    }
 }
 
 #[test]

@@ -2057,8 +2057,11 @@ describe('opening', () => {
     const { clock, runs, toasts } = await desk($, on, [says(OPENED), says(OPENED)])
     const ui = await $.ui.mount(BAND)
     await ui.press({ key: 'open' })
-    await clock.advance(SHARED.double_click_ms - 1)
-    await ui.press({ key: 'open' })
+    // Each press that does not count is the last one for the next.
+    for (let i = 0; i < 3; i++) {
+      await clock.advance(SHARED.double_click_ms - 1)
+      await ui.press({ key: 'open' })
+    }
     expect(runs).toHaveLength(1)
     expect(toasts).toHaveLength(1)
     await clock.advance(SHARED.double_click_ms)

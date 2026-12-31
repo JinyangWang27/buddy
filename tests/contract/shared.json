@@ -1,6 +1,11 @@
 {
   "visible_alpha": 16,
   "double_click_ms": 500,
+  "presses": [
+    { "at": [0, 499], "count": [0] },
+    { "at": [0, 500, 1000], "count": [0, 500, 1000] },
+    { "at": [0, 400, 800, 1200, 1700], "count": [0, 1700] }
+  ],
   "longest_line": 524288,
   "largest_picture": { "width": 192, "height": 208 },
   "most_picture_bytes": 50331648,

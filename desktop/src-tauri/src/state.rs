@@ -13,7 +13,7 @@ use buddy_desktop_core::hide::Hiding;
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::kept::Kept;
 use buddy_desktop_core::menu::{Asked, Contents};
-use buddy_desktop_core::open::Opener;
+use buddy_desktop_core::open::{Clicks, Opener};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::remind::{Clicked, Reminders};
 use buddy_desktop_core::resize::Resizing;
@@ -150,7 +150,7 @@ pub struct Remind {
 pub struct Jump {
     /// Taken while one runs.
     pub opener: Option<Opener>,
-    pub last_click: Option<Instant>,
+    pub clicks: Clicks,
 }
 
 /// The updates.
@@ -216,7 +216,7 @@ impl Shared {
                 remind: Remind::default(),
                 jump: Jump {
                     opener: Some(Opener::default()),
-                    last_click: None,
+                    clicks: Clicks::default(),
                 },
                 update: Update {
                     step: match is_updated {

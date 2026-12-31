@@ -214,10 +214,24 @@ pub fn outcome(answer: &Answer) -> Outcome {
     }
 }
 
-/// Whether a click at `now` belongs to the one before it. That one may have been the second of a double click itself, so
-/// of clicks in quick succession only the first counts.
-pub fn is_double_click(last: Option<Instant>, now: Instant) -> bool {
-    last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK)
+/// The clicks on the pet and the presses of its key, to tell the second of a double click.
+#[derive(Debug, Default)]
+pub struct Clicks {
+    last: Option<Instant>,
+}
+
+impl Clicks {
+    /// Takes a click. Whether it counts, and does not belong to the one before it or to the answer of that. The one before
+    /// may have been the second of a double click itself, so of clicks in quick succession only the first counts.
+    pub fn take(&mut self, now: Instant) -> bool {
+        let last = self.last.replace(now);
+        last.is_none_or(|last| now.duration_since(last) >= DOUBLE_CLICK)
+    }
+
+    /// The last click has its answer now. One right after it means the same bottle, because nobody has read that yet.
+    pub fn answered(&mut self, now: Instant) {
+        self.last = self.last.max(Some(now));
+    }
 }
 
 /// Remembers the last answer for `--after`.
@@ -473,17 +487,18 @@ mod tests {
     }
 
     #[test]
-    fn two_clicks_within_less_than_half_a_second_are_one() {
-        let last = Instant::now();
-        let after = |ms| is_double_click(Some(last), last + Duration::from_millis(ms));
-        assert!(after(0));
-        assert!(after(499));
-        assert!(!after(500));
-        assert!(!after(5_000));
-        // The first click of all is none.
-        assert!(!is_double_click(None, last));
+    fn a_click_right_after_the_answer_means_the_same_bottle() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut clicks = Clicks::default();
+        assert!(clicks.take(at(0)));
+        clicks.answered(at(2_000));
+        assert!(!clicks.take(at(2_499)));
         // Another thread may have noted a later one meanwhile.
-        assert!(is_double_click(Some(last + Duration::from_secs(5)), last));
+        clicks.answered(at(2_100));
+        assert!(!clicks.take(at(2_998)));
+        assert!(!clicks.take(at(2_900)));
+        assert!(clicks.take(at(3_400)));
     }
 
     #[test]
