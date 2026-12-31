@@ -1,12 +1,12 @@
 // @ts-check
-// How long a new level and an evolution are told, and in which words. The newer of the two takes the place of the
-// other.
+// How long a new level and an evolution are told, and in which words, also of one that is played again. The newest takes
+// the place of the others.
 
 /** @typedef {import("./types").Level} Level */
 /** @typedef {import("./types").View} View */
 
 /** In milliseconds, as in `buddy watch`. */
-const RISE_FOR = 10000;
+export const RISE_FOR = 10000;
 
 /** Knows the levels and the evolutions that a page has seen. What the first view has is where it starts, and is no
  * news. `take` and `evolve` return for how many milliseconds something is told that begins now, else null. */
@@ -17,7 +17,10 @@ export function createRise() {
   /** The number of the one that a drag holds back. @type {number | null} */
   let owed = null;
   let until = 0;
-  let isEvolution = false;
+  /** @type {"level" | "evolution" | "again"} */
+  let told = "level";
+  /** The name of the evolution that is played again. @type {string | null} */
+  let name = null;
   return {
     /** Takes the level of now. */
     take(/** @type {Level} */ level, /** @type {number} */ now) {
@@ -26,7 +29,7 @@ export function createRise() {
       if (!isNew) {
         return null;
       }
-      isEvolution = false;
+      told = "level";
       until = now + RISE_FOR;
       return RISE_FOR;
     },
@@ -50,16 +53,31 @@ export function createRise() {
       if (!isTold) {
         return null;
       }
-      isEvolution = true;
+      told = "evolution";
       until = now + RISE_FOR;
       return RISE_FOR;
+    },
+    /** Names an evolution that is played again, in the place of what is told. Without a name, nothing is told. */
+    again(/** @type {string | null} */ milestone, /** @type {number} */ now) {
+      told = "again";
+      name = milestone;
+      until = now + RISE_FOR;
+    },
+    /** The evolution that was played again has no name any more. A level that came later goes on. */
+    forget() {
+      if (told === "again") {
+        name = null;
+      }
     },
     /** What to say now, or null. An evolution whose form does not show has no name. */
     text(/** @type {Pick<View, "level" | "news" | "evolved">} */ view, /** @type {number} */ now) {
       if (now >= until) {
         return null;
       }
-      if (isEvolution) {
+      if (told === "again") {
+        return name;
+      }
+      if (told === "evolution") {
         return view.evolved?.milestone ?? null;
       }
       return view.level && [`Level ${view.level.level}`, view.news].filter(Boolean).join(" · ");

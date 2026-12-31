@@ -30,6 +30,8 @@ const VIEW = {
   ready: false,
   inset: { left: 0, top: 0, right: 0 },
   evolved: null,
+  look: 1,
+  hidden: false,
   state: STATE,
   line: null,
   sides: { across: "middle", bubble: "above", line: "below" },
@@ -51,6 +53,8 @@ async function open(t, { reduced = false } = {}) {
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_000_000 });
   t.after(() => mock.timers.reset());
   let effects = 0;
+  /** The first byte of the picture that was drawn last, of those that were sent. */
+  let drawn = null;
   const layouts = [];
   const listeners = {};
   const events = {};
@@ -76,7 +80,7 @@ async function open(t, { reduced = false } = {}) {
       },
     };
     const context = {
-      drawImage() {},
+      drawImage: (picture) => void (drawn = picture.sent ?? drawn),
       translate() {},
       transform() {},
       resetTransform() {},
@@ -88,7 +92,7 @@ async function open(t, { reduced = false } = {}) {
         return { data: Uint8ClampedArray.from({ length: 4 * width * height }, alpha) };
       },
       // Only what is around the pet comes from less than the pixels of a picture that was sent.
-      putImageData: (image) => (effects += image.isSent ? 0 : 1),
+      putImageData: (image) => (image.isSent ? (self.sent = image.data[0]) : (effects += 1)),
     };
     return Object.assign(self, { getContext: () => context });
   };
@@ -117,6 +121,7 @@ async function open(t, { reduced = false } = {}) {
   class ImageData {
     constructor(data, width, height) {
       assert.equal(data.length, 4 * width * height);
+      this.data = data;
       this.isSent = width === FRAME.width && height === FRAME.height;
     }
   }
@@ -149,6 +154,9 @@ async function open(t, { reduced = false } = {}) {
     send: (view) => listeners.view({ payload: { ...VIEW, ...view } }),
     /** The answer of a click. */
     answer: (outcome) => listeners.opened({ payload: { notes: [], note: null, xp: 0, ...outcome } }),
+    again: (evolution) => listeners.again({ payload: evolution }),
+    drawn: () => drawn,
+    told: () => (elements.rise.hidden ? null : elements.rise.textContent),
     hover: (isOver) => listeners.hover({ payload: isOver }),
     /** The bubble from top to bottom, or null while there is none. */
     bubble: () => (elements.bubble.hidden ? null : elements.bubble.children.map((row) => row.textContent ?? row)),
@@ -546,4 +554,196 @@ test("pointing at the pet shows no notes", async (t) => {
   page.send({ state: { ...STATE, waiting: 1, bottles: [bottle] } });
   page.hover(true);
   assert.deepEqual(page.bubble(), [LINES[0], "1 working"]);
+});
+
+/** A species whose pixels all have this value. */
+const frame = (value) => ({ ...FRAME, pixels: Buffer.alloc(20 * 16 * 4, value).toString("base64") });
+const NONE = { left: 0, top: 0, right: 0 };
+/** An evolution to play again, from the picture 10 to the picture 20. */
+const again = (more = {}) => ({
+  milestone: "Evolution",
+  burst: true,
+  before: { image: frame(10), form: STILL, inset: { left: 3, top: 6, right: 3 } },
+  after: { image: frame(20), form: FORM, inset: NONE },
+  ...more,
+});
+/** The live pet, which has come farther. */
+const LIVE = { image: frame(200), form: FORM, ready: true };
+/** What can be seen of the pet and its marks. */
+const seen = (page) => ({
+  drawn: page.drawn(),
+  told: page.told(),
+  pet: { ...page.pet.style },
+  star: { ...page.star.style, hidden: page.star.hidden, side: page.star.width },
+  badge: { ...page.badge.style, hidden: page.badge.hidden, text: page.badge.textContent },
+});
+
+test("played again, there is the look before, the burst, the look after and the name, and then the pet as it was", async (t) => {
+  const page = await open(t);
+  page.send(LIVE);
+  const [before, layouts] = [seen(page), page.layouts.length];
+  assert.equal(before.drawn, 200);
+  page.again(again());
+  assert.deepEqual([page.drawn(), page.told()], [10, null]);
+  // The marks stand beside it.
+  assert.equal(page.star.style.translate, "18px 36px");
+  // No burst yet, and the frames of the stream change nothing.
+  assert.equal(page.pass(500), 0);
+  page.send({ ...LIVE, image: frame(201) });
+  assert.equal(page.drawn(), 10);
+  page.pass(520);
+  assert.deepEqual([page.drawn(), page.told()], [20, "Evolution"]);
+  assert.equal(page.star.style.translate, "0px 0px");
+  assert.ok(page.pass(1400) > 30);
+  page.pass(200);
+  page.send(LIVE);
+  assert.equal(page.pass(8000), 0);
+  assert.deepEqual([page.drawn(), page.told()], [20, "Evolution"]);
+  // Also if the stream has nothing to say, as beside a pet of the user's own at rest.
+  page.pass(500);
+  assert.deepEqual(seen(page), before);
+  assert.equal(page.pass(5000), 0);
+  // The window knows only of the text above the pet, which has come and gone.
+  assert.deepEqual(page.layouts.at(-1), page.layouts[layouts - 1]);
+  assert.ok(!page.calls.includes("open"));
+});
+
+test("played again with the effects off, it has the name alone, and with less motion a still flash", async (t) => {
+  const page = await open(t);
+  page.send({ ...LIVE, form: STILL, ready: false });
+  page.again(again({ burst: false, after: { image: frame(20), form: STILL, inset: NONE } }));
+  assert.equal(page.pass(5000), 0);
+  assert.deepEqual([page.drawn(), page.told(), page.effects()], [20, "Evolution", 0]);
+  page.pass(7000);
+  page.reduce(true);
+  page.again(again());
+  assert.equal(page.pass(1020), 1);
+  assert.equal(page.pass(1400), 0);
+  assert.equal(page.pass(200), 1);
+  assert.equal(page.pass(5000), 0);
+});
+
+test("played again while a session waits, it plays all the same and the number shows at once", async (t) => {
+  const page = await open(t);
+  page.send(LIVE);
+  page.again(again());
+  page.pass(1100);
+  page.send({ ...LIVE, state: { ...STATE, waiting: 2 } });
+  assert.deepEqual([page.badge.hidden, page.badge.textContent], [false, "2"]);
+  assert.ok(page.pass(1000) > 20);
+  assert.deepEqual([page.drawn(), page.told()], [20, "Evolution"]);
+});
+
+test("a second one that is played again begins anew in the place of the first", async (t) => {
+  const page = await open(t);
+  page.send(LIVE);
+  page.again(again());
+  page.pass(1500);
+  assert.equal(page.told(), "Evolution");
+  page.again(again({ milestone: "Awakening", before: { image: frame(20), form: FORM, inset: NONE } }));
+  assert.equal(page.told(), null);
+  const burst = page.effects();
+  page.pass(900);
+  // The burst of the first one is over.
+  assert.equal(page.effects(), burst);
+  page.pass(200);
+  assert.equal(page.told(), "Awakening");
+  // The end of the first one does not end it.
+  page.pass(9800);
+  assert.equal(page.told(), "Awakening");
+  page.pass(200);
+  assert.deepEqual([page.drawn(), page.told()], [200, null]);
+});
+
+test("an evolution of the user's own takes the place of one that is played again", async (t) => {
+  for (const [wait, isDragged] of [[500, false], [1500, false], [1500, true]]) {
+    const page = await open(t);
+    page.send(LIVE);
+    page.again(again());
+    page.pass(wait);
+    const next = { ...LIVE, image: frame(210), look: 2, evolved: evolved(1, true, "Awakening") };
+    if (isDragged) {
+      // It waits for the drop, as always.
+      page.send({ ...next, dragging: true });
+      assert.equal(page.drawn(), 210);
+      // The pet dangles, which draws its glow too, and less often than a burst.
+      assert.ok(page.pass(500) < 12);
+    }
+    page.send(next);
+    assert.deepEqual([page.drawn(), page.told()], [210, "Awakening"]);
+    assert.ok(page.pass(1400) > 30);
+    page.pass(8000);
+    assert.equal(page.told(), "Awakening");
+    page.pass(1000);
+    assert.deepEqual([page.drawn(), page.told()], [210, null]);
+    mock.timers.reset();
+  }
+});
+
+test("another look, a pet that is hidden or gray and a new stream end what is played again for good", async (t) => {
+  for (const change of [{ look: 2 }, { hidden: true }, { phase: "stale" }, { generation: 2 }]) {
+    for (const wait of [500, 1500]) {
+      const page = await open(t);
+      page.send(LIVE);
+      page.again(again());
+      page.pass(wait);
+      page.send({ ...LIVE, ...change });
+      const place = `${JSON.stringify(change)} ${wait}`;
+      assert.deepEqual([page.drawn(), page.told()], [200, null], place);
+      // The burst does not go on. A timer may still draw the pet once.
+      assert.ok(page.pass(1000) <= 1, place);
+      page.send({ ...LIVE, generation: 2 });
+      assert.ok(page.pass(12000) <= 1, place);
+      assert.deepEqual([page.drawn(), page.told()], [200, null], place);
+      mock.timers.reset();
+    }
+  }
+});
+
+test("nothing is played again beside a pet that nobody sees", async (t) => {
+  const page = await open(t);
+  page.again(again());
+  for (const view of [{ hidden: true }, { phase: "stale" }, { phase: "starting" }, { image: null }]) {
+    page.send({ ...LIVE, ...view });
+    const before = page.drawn();
+    page.again(again());
+    page.pass(1500);
+    assert.deepEqual([page.drawn(), page.told()], [before, null]);
+  }
+});
+
+test("a drag leaves alone what is played again, and its name comes at the drop", async (t) => {
+  const page = await open(t);
+  page.send(LIVE);
+  page.again(again());
+  page.pass(500);
+  page.send({ ...LIVE, dragging: true });
+  assert.equal(page.drawn(), 10);
+  page.pass(1000);
+  assert.deepEqual([page.drawn(), page.told()], [20, null]);
+  page.send(LIVE);
+  assert.equal(page.told(), "Evolution");
+  // One that is over at the drop leaves nothing.
+  page.send({ ...LIVE, dragging: true });
+  page.pass(12000);
+  assert.equal(page.drawn(), 200);
+  page.send(LIVE);
+  assert.deepEqual([page.drawn(), page.told()], [200, null]);
+});
+
+test("a new level is told over the name of one that is played again, and goes on after it", async (t) => {
+  const page = await open(t);
+  page.send(LIVE);
+  page.again(again());
+  page.pass(5000);
+  page.send({ ...LIVE, level: rise(10) });
+  assert.deepEqual([page.drawn(), page.told()], [20, "Level 10"]);
+  page.pass(7000);
+  assert.deepEqual([page.drawn(), page.told()], [200, "Level 10"]);
+  page.pass(4000);
+  assert.equal(page.told(), null);
+  // One that was told before gives way.
+  page.send({ ...LIVE, level: rise(11) });
+  page.again(again());
+  assert.equal(page.told(), null);
 });
