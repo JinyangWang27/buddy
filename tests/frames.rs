@@ -20,7 +20,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use image_webp::{ColorType, WebPEncoder};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 
 use sheet::{install, png, sheet_size};
 
@@ -512,6 +512,8 @@ fn only_a_rise_that_crosses_a_milestone_names_it() {
         let milestone = message.get("milestone").cloned();
         // It is a name or left out.
         assert_ne!(milestone, Some(Value::Null));
+        // Without a Buddy, nobody can evolve.
+        assert_eq!(message.get("can_evolve"), None);
         (
             message["level"].as_u64().unwrap(),
             message["rose"] == true,
@@ -575,6 +577,31 @@ fn form(key: &str, title: &str, strengths: [u8; 3], light: &str, color: &str) ->
     })
 }
 
+/// Adds fields to a message.
+fn with(mut message: Value, more: Value) -> Value {
+    let more = more.as_object().unwrap().clone();
+    message.as_object_mut().unwrap().extend(more);
+    message
+}
+
+fn step(key: &str, title: &str, milestone: &str) -> Value {
+    json!({"key": key, "title": title, "milestone": milestone})
+}
+
+fn evolve(home: &Path) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    command
+        .arg("evolve")
+        .env("BUDDY_HOME", home)
+        .env("HOME", home);
+    let output = {
+        let _alone = alone();
+        command.stdin(Stdio::null()).output().unwrap()
+    };
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+}
+
 #[test]
 fn the_form_is_sent_before_the_first_state_and_then_only_when_it_changes() {
     const JADE: [&str; 2] = ["#daf0e7", "#46b084"];
@@ -584,6 +611,7 @@ fn the_form_is_sent_before_the_first_state_and_then_only_when_it_changes() {
     let evolved =
         |[light, color]: [&str; 2], glow| form("evolved", "Evolved", [glow, 0, 0], light, color);
     look(home, "--species=dragon");
+    hatch(home, "other", 5, "Momo", "ember");
     let stream = Stream::start(home, &[]);
     let is_form = |m: &Value| m["type"] == "form";
     let mut start = Vec::new();
@@ -599,13 +627,18 @@ fn the_form_is_sent_before_the_first_state_and_then_only_when_it_changes() {
     assert_eq!(stream.level()["milestone"], "Growth");
     record(home, "own", "s", "needs_you", now());
     stream.wait_for("the session", |m| m["waiting"] == 1);
-    // Before the level that brings it, so that a burst has its colors.
+    // A level changes nothing but what is ready, and that comes before it.
     arrive(home, "b", 400);
     let next = |stream: &Stream| {
         stream.wait_for("a form or a level", |m| is_form(m) || m["type"] == "level")
     };
-    assert_eq!(next(&stream), evolved(JADE, 1));
+    let ready = [step("evolved", "Evolved", "Evolution")];
+    assert_eq!(next(&stream), with(hatchling, json!({"ready": ready})));
     assert_eq!(next(&stream)["milestone"], "Evolution");
+    // The user does. The session still waits.
+    evolve(home);
+    let moment = json!({"milestone": "Evolution", "burst": true});
+    assert_eq!(next(&stream), with(evolved(JADE, 1), moment));
 
     // The switch and another pet do, also in a stream with a species of its own.
     let own = Stream::start(home, &["--species=ember"]);
@@ -634,80 +667,271 @@ fn the_form_is_sent_before_the_first_state_and_then_only_when_it_changes() {
     assert!(!stream.messages.try_iter().any(|m| is_form(&m)));
 }
 
-#[test]
-fn a_burst_is_asked_for_once_at_a_milestone_and_never_while_a_session_waits_or_with_the_effects_off()
- {
+/// This device in the tests of evolutions.
+const HERE: &str = "00000000-0000-4000-8000-00000000000a";
+/// The totals at which levels 9, 10, 20 and 30 start.
+const LEVEL_9: u64 = 3600;
+const LEVEL_10: u64 = 4500;
+const LEVEL_20: u64 = 19_000;
+const LEVEL_30: u64 = 43_500;
+
+/// Puts a log into the data directory as a whole, as a sync does.
+fn put_log(home: &Path, device: &str, log: &str) {
+    let events = home.join("events");
+    fs::create_dir_all(&events).unwrap();
+    let draft = events.join(format!(".{device}.new"));
+    fs::write(&draft, log).unwrap();
+    fs::rename(draft, events.join(format!("{device}.jsonl"))).unwrap();
+}
+
+/// Gives the logs this much XP, a multiple of 25, with work from long ago, so that the Buddy naps.
+fn earn(home: &Path, xp: u64) {
+    let line = |id: String, kind: &str, at: u64| {
+        let event = json!({
+            "v": 1, "id": id, "device": "work", "device_label": "work", "at": at, "host": "claude",
+            "session": "s", "project": "web", "kind": kind,
+        });
+        format!("{event}\n")
+    };
+    let turn = |n: u64| {
+        let at = 19_000 * 86_400_000 + n / 100 * 86_400_000 + n % 100 * 60_000;
+        line(format!("{n}-asks"), "needs_you", at)
+            + &line(format!("{n}-ends"), "finished", at + 20_000)
+    };
+    put_log(home, "work", &(0..xp / 25).map(turn).collect::<String>());
+}
+
+/// The event of an evolution of the Buddy from `hatch`, with an ID of its own.
+fn evolved(device: &str, form: &str, at: u64) -> String {
+    let event = json!({
+        "v": 1, "id": format!("{device}-{form}-{at}"), "device": device, "device_label": "desk", "at": at,
+        "host": "", "session": "", "project": "", "kind": "evolved",
+        "buddy": "00000000-0000-4000-8000-00000000000b", "form": form,
+    });
+    format!("{event}\n")
+}
+
+/// Adds lines to the log of this device in one write.
+fn write_here(home: &Path, lines: &str) {
+    fs::write(home.join("device-id"), HERE).unwrap();
+    let log = home.join(format!("events/{HERE}.jsonl"));
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .unwrap();
+    log.write_all(lines.as_bytes()).unwrap();
+}
+
+/// A Buddy that hatched on another device.
+fn with_buddy(xp: u64) -> TempDir {
     let home = tempdir().unwrap();
-    let home = home.path();
-    let told = |stream: &Stream| {
-        let message = stream.level();
-        let burst = message.get("burst").cloned();
-        // It is `true` or left out.
-        assert!(burst.is_none() || burst == Some(json!(true)), "{message}");
+    hatch(home.path(), "other", 5, "Momo", "ember");
+    earn(home.path(), xp);
+    home
+}
+
+impl Stream {
+    /// The next form: its key, what is ready, and what it says of a moment.
+    fn form(&self) -> (String, Vec<String>, Option<String>, bool) {
+        let message = self.wait_for("a form", |m| m["type"] == "form");
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let ready = message
+            .get("ready")
+            .map(|ready| ready.as_array().unwrap().clone());
+        // Left out if there is none, and so is all of the moment.
+        assert_ne!(ready, Some(Vec::new()));
+        let burst = message.get("burst");
+        assert!(burst.is_none_or(|burst| *burst == true && message.get("milestone").is_some()));
+        let ready = ready.unwrap_or_default();
         (
-            message["level"].as_u64().unwrap(),
-            message.get("milestone").is_some(),
+            text(&message["key"]),
+            ready.iter().map(|step| text(&step["key"])).collect(),
+            message.get("milestone").map(text),
             burst.is_some(),
         )
-    };
-    arrive(home, "a", 90);
+    }
+
+    /// Checks that no form comes for a while.
+    fn has_no_form(&self) {
+        thread::sleep(Duration::from_secs(1));
+        assert!(!self.messages.try_iter().any(|m| m["type"] == "form"));
+    }
+}
+
+fn told(
+    key: &str,
+    ready: &[&str],
+    milestone: Option<&str>,
+    burst: bool,
+) -> (String, Vec<String>, Option<String>, bool) {
+    let ready = ready.iter().map(|key| (*key).into()).collect();
+    (key.into(), ready, milestone.map(Into::into), burst)
+}
+
+#[test]
+fn a_level_brings_no_form_and_no_burst_and_says_what_can_evolve() {
+    let home = with_buddy(900);
+    let home = home.path();
     let stream = Stream::start(home, &[]);
-    assert_eq!(told(&stream), (4, false, false));
-    arrive(home, "b", 10);
-    assert_eq!(told(&stream), (5, true, true));
-    // More in the same level, and then a level without a milestone.
-    turn(home, "own", "s0");
-    assert_eq!(told(&stream), (5, false, false));
-    arrive(home, "c", 50);
-    assert_eq!(told(&stream), (6, false, false));
+    let rise = |xp: u64| {
+        earn(home, xp);
+        let level = stream.level();
+        assert_eq!(level.get("burst"), None);
+        let can_evolve = level.get("can_evolve").cloned();
+        assert!(can_evolve.is_none() || can_evolve == Some(json!(true)));
+        (level["milestone"].clone(), can_evolve.is_some())
+    };
+    assert_eq!(stream.form(), told("hatchling", &[], None, false));
+    assert_eq!(stream.level().get("can_evolve"), None);
+    assert_eq!(rise(1000), (json!("Growth"), false));
+    earn(home, LEVEL_10);
+    assert_eq!(stream.form(), told("hatchling", &["evolved"], None, false));
+    let level = stream.level();
+    assert_eq!(
+        (&level["milestone"], &level["can_evolve"]),
+        (&json!("Evolution"), &json!(true))
+    );
+    // More in the same level.
+    assert_eq!(rise(LEVEL_10 + 25), (Value::Null, false));
 
-    // Off, and on again: it is not made up for.
-    let is_form = |m: &Value| m["type"] == "form";
-    look(home, "--effects=off");
-    // As the form has no effects here, nothing tells of the switch but the time: a look takes a quarter of a second.
-    thread::sleep(Duration::from_secs(1));
-    arrive(home, "d", 310);
-    assert_eq!(told(&stream), (10, true, false));
-    look(home, "--effects=on");
-    stream.wait_for("the effects", |m| is_form(m) && m["glow"] == 1);
-    turn(home, "own", "s1");
-    assert_eq!(told(&stream), (10, false, false));
+    // Another device had evolved it before its work arrived. That shows nothing above the level.
+    put_log(home, "far", &evolved("far", "awakened", now()));
+    assert_eq!(stream.form(), told("evolved", &[], None, false));
+    earn(home, LEVEL_20);
+    assert_eq!(stream.form(), told("awakened", &[], None, false));
+    let level = stream.level();
+    assert_eq!(
+        (&level["milestone"], level.get("can_evolve")),
+        (&json!("Awakening"), None)
+    );
+}
 
-    // A session that waits: neither then nor once it goes on.
+#[test]
+fn an_evolution_on_this_device_has_its_moment_also_in_a_nap_and_while_a_session_waits() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    let all = ["evolved", "awakened", "ascended"];
+    assert_eq!(stream.form(), told("hatchling", &all, None, false));
+    assert_eq!(stream.state()["napping"], true);
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("evolved", &all[1..], Some("Evolution"), true)
+    );
+    // Its event wakes the Buddy like any other.
+    assert_eq!(stream.state().get("napping"), None);
+
     record(home, "own", "ask", "needs_you", now());
     stream.wait_for("the session", |m| m["waiting"] == 1);
-    arrive(home, "e", 1500);
-    assert_eq!(told(&stream), (20, true, false));
-    record(home, "own", "ask", "working", now());
-    // Coming earns something.
-    assert_eq!(told(&stream), (20, false, false));
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("awakened", &all[2..], Some("Awakening"), true)
+    );
+
+    // With the effects off, there is the name alone.
+    look(home, "--effects=off");
+    assert_eq!(stream.form(), told("awakened", &all[2..], None, false));
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("ascended", &[], Some("First Ascension"), false)
+    );
+    // Nothing takes the moment back.
+    stream.has_no_form();
 
     // For a new stream, that is where it starts.
-    assert_eq!(told(&Stream::start(home, &[])), (20, false, false));
+    let later = Stream::start(home, &[]);
+    assert_eq!(later.form(), told("ascended", &[], None, false));
+    later.has_no_form();
 }
 
 #[test]
-fn a_milestone_that_comes_in_a_nap_brings_no_burst() {
-    let home = tempdir().unwrap();
+fn several_evolutions_between_two_looks_are_one_moment_with_the_last() {
+    let home = with_buddy(LEVEL_30);
     let home = home.path();
-    let old = 11 * 60_000;
-    arrive_after(home, "a", 90, old);
     let stream = Stream::start(home, &[]);
-    assert_eq!(stream.level()["level"], 4);
-    assert_eq!(stream.state()["napping"], true);
-    arrive_after(home, "b", 10, old);
-    let level = stream.level();
-    assert_eq!(level["milestone"], "Growth");
-    assert_eq!(level.get("burst"), None);
-    // Nor once it is awake.
-    turn(home, "own", "s0");
-    let level = stream.level();
-    assert_eq!((&level["level"], level.get("burst")), (&json!(5), None));
+    stream.form();
+    let lines = evolved(HERE, "evolved", now()) + &evolved(HERE, "awakened", now());
+    write_here(home, &lines);
+    assert_eq!(
+        stream.form(),
+        told("awakened", &["ascended"], Some("Awakening"), true)
+    );
+    stream.has_no_form();
 }
 
-/// What a session or a nap keeps from the reader has to end before the burst comes, or it would show none.
 #[test]
-fn what_ends_a_wait_or_a_nap_and_crosses_a_milestone_is_told_before_the_burst() {
+fn an_evolution_that_comes_by_sync_or_comes_back_has_no_moment() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    stream.form();
+    // The user evolves the Buddy in another data directory with the same logs, and that log arrives.
+    let far = with_buddy(LEVEL_30);
+    evolve(far.path());
+    let id = fs::read_to_string(far.path().join("device-id")).unwrap();
+    let log = format!("events/{}.jsonl", id.trim());
+    let log = fs::read_to_string(far.path().join(log)).unwrap();
+    put_log(home, id.trim(), &log);
+    let ready = ["awakened", "ascended"];
+    assert_eq!(stream.form(), told("evolved", &ready, None, false));
+
+    // One from here, which goes with the level and comes back with it.
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("awakened", &ready[1..], Some("Awakening"), true)
+    );
+    earn(home, LEVEL_9);
+    assert_eq!(stream.form(), told("hatchling", &[], None, false));
+    earn(home, LEVEL_30);
+    assert_eq!(stream.form(), told("awakened", &ready[1..], None, false));
+}
+
+#[test]
+fn an_old_evolution_of_this_device_that_is_restored_has_no_moment() {
+    let home = with_buddy(LEVEL_10);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    stream.form();
+    write_here(home, &evolved(HERE, "evolved", now() - 3_600_000));
+    assert_eq!(stream.form(), told("evolved", &[], None, false));
+}
+
+#[test]
+fn another_buddy_starts_without_a_moment_and_then_has_its_own() {
+    let home = with_buddy(LEVEL_20);
+    let home = home.path();
+    // It has evolved further than the one that is there first.
+    const OLDER: &str = "00000000-0000-4000-8000-00000000000c";
+    let stream = Stream::start(home, &[]);
+    stream.form();
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("evolved", &["awakened"], Some("Evolution"), true)
+    );
+    let hatched = json!({
+        "v": 1, "id": "older", "device": "old", "device_label": "old", "at": 1, "host": "", "session": "",
+        "project": "", "kind": "hatched", "buddy": OLDER, "name": "Old", "species": "ember",
+    });
+    let theirs = evolved("old", "awakened", now()).replace("00000000000b", "00000000000c");
+    put_log(home, "old", &format!("{hatched}\n{theirs}"));
+    assert_eq!(stream.form(), told("awakened", &[], None, false));
+    earn(home, LEVEL_30);
+    assert_eq!(stream.form(), told("awakened", &["ascended"], None, false));
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("ascended", &[], Some("First Ascension"), true)
+    );
+}
+
+#[test]
+fn what_ends_a_wait_or_a_nap_and_crosses_a_milestone_is_told_before_the_level() {
     let start = |ago: u64, kind: Option<&str>| {
         let home = tempdir().unwrap();
         // One turn less than level 5 takes.
@@ -720,14 +944,14 @@ fn what_ends_a_wait_or_a_nap_and_crosses_a_milestone_is_told_before_the_burst() 
         let state = stream.state();
         (home, stream, state)
     };
-    // The last state before the level with the burst.
-    let state_at_burst = |stream: &Stream| {
+    // The last state before the level.
+    let state_at_level = |stream: &Stream| {
         let mut state = None;
         loop {
             let message =
                 stream.wait_for("a level", |m| m["type"] == "state" || m["type"] == "level");
             if message["type"] == "level" {
-                assert_eq!(message["burst"], true, "{message}");
+                assert_eq!(message["milestone"], "Growth", "{message}");
                 return state.expect("the state came after the level");
             }
             state = Some(message);
@@ -737,13 +961,13 @@ fn what_ends_a_wait_or_a_nap_and_crosses_a_milestone_is_told_before_the_burst() 
     let (home, stream, state) = start(20_000, Some("needs_you"));
     assert_eq!(state["waiting"], 1);
     record(home.path(), "own", "ask", "working", now());
-    assert_eq!(state_at_burst(&stream)["waiting"], 0);
+    assert_eq!(state_at_level(&stream)["waiting"], 0);
 
     let (home, stream, state) = start(11 * 60_000, None);
     assert_eq!(state["napping"], true);
     // A turn arrives as a whole, and wakes it.
     arrive(home.path(), "b", 1);
-    assert_eq!(state_at_burst(&stream).get("napping"), None);
+    assert_eq!(state_at_level(&stream).get("napping"), None);
 }
 
 /// Puts the log of a device with this hatch into the data directory, as a sync does.

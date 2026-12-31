@@ -17,7 +17,7 @@ use crate::sheet::install;
 use crate::terminal::{LIMIT, read_in_background, wait};
 
 /// Made-up logs that hold this many XP, a multiple of 25, and a session that has just ended, so that the pet is awake
-/// and at rest. On each day, 100 requests end their turns.
+/// and at rest. On each day, 100 requests end their turns. The Buddy has evolved to every form that its level allows.
 fn earn(home: &Path, xp: u64) {
     const DAY: u64 = 86_400_000;
     let line = |id: &str, kind: &str, at: u64| {
@@ -27,7 +27,18 @@ fn earn(home: &Path, xp: u64) {
         });
         format!("{event}\n")
     };
-    let mut log = String::new();
+    let of_buddy = |id: &str, more: serde_json::Value| {
+        let mut event = json!({
+            "v": 1, "id": id, "device": "elsewhere", "device_label": "desk", "at": 1, "host": "", "session": "",
+            "project": "", "buddy": "00000000-0000-4000-8000-00000000000b",
+        });
+        let more = more.as_object().unwrap().clone();
+        event.as_object_mut().unwrap().extend(more);
+        format!("{event}\n")
+    };
+    let hatched = json!({"kind": "hatched", "name": "Momo", "species": "sprout"});
+    let evolved = json!({"kind": "evolved", "form": "legendary"});
+    let mut log = of_buddy("hatch", hatched) + &of_buddy("evolve", evolved);
     for n in 0..xp / 25 {
         let at = 15_000 * DAY + n / 100 * DAY + n % 100 * 60_000;
         log += &line(&format!("{n}-asks"), "needs_you", at);

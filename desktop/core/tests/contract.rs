@@ -136,7 +136,16 @@ fn every_line_of_the_stream_is_understood() {
             let mut line: Value = serde_json::from_str(line).unwrap();
             if let Message::Form(_) = message {
                 // The app draws by the numbers and the colors, and no text names the form yet.
-                skip(line.as_object_mut().unwrap(), &["key", "title"], &place);
+                let fields = line.as_object_mut().unwrap();
+                skip(fields, &["key", "title"], &place);
+                // Nor what is ready or was just evolved.
+                for field in ["ready", "milestone", "burst"] {
+                    seen.extend(fields.remove(field).map(|_| format!("form with {field}")));
+                }
+            }
+            if let Message::Level(_) = message {
+                let can_evolve = line.as_object_mut().unwrap().remove("can_evolve");
+                seen.extend(can_evolve.map(|_| "level that can evolve".into()));
             }
             same(&place, written(&message), &line);
             // What the CLI can leave out or say in several ways has to be in the files in each of them.
@@ -178,12 +187,15 @@ fn every_line_of_the_stream_is_understood() {
         "desktop Some(true)",
         "form false",
         "form true",
+        "form with burst",
+        "form with milestone",
+        "form with ready",
         "frame",
         "incomplete",
         "level false false false",
+        "level that can evolve",
         "level true false false",
         "level true true false",
-        "level true true true",
         "napping",
         "notice false",
         "notice true",
@@ -290,7 +302,7 @@ fn every_status_is_understood() {
         // No menu has the forms themselves yet.
         skip(
             fields["forms"].as_object_mut().unwrap(),
-            &["all", "drawn", "why_not"],
+            &["all", "ready", "drawn", "why_not"],
             &place,
         );
         if let Some(buddy) = fields["buddy"].as_object_mut() {
@@ -336,6 +348,7 @@ fn every_status_is_understood() {
             "No Buddy hatched yet, drawn as the sprout",
             "Drawn as your own pet mine",
             "Drawn as the ember",
+            "Drawn as your own pet mine",
         ]
     );
 }

@@ -108,6 +108,15 @@ fn hatched() -> String {
     format!("{event}\n")
 }
 
+/// The line of a log with which the user evolves that Buddy.
+fn evolved(device: &str, form: &str, at: u64) -> String {
+    let event = json!({
+        "v": 1, "id": format!("evolve-{form}"), "device": device, "device_label": "desk", "at": at, "host": "",
+        "session": "", "project": "", "kind": "evolved", "buddy": BUDDY, "form": form,
+    });
+    format!("{event}\n")
+}
+
 /// Turns that were long enough to earn something. Ten are enough for level 2.
 fn turns(device: &str, count: u64) -> String {
     let turn = |i: u64| {
@@ -294,15 +303,18 @@ fn the_stream_says_what_the_file_holds() {
     put(&log(OTHER), &other);
     stream.read_to("state");
     // Work on a third one arrives, which crosses a milestone. Its first ten turns have the IDs of those above, so they
-    // count once. As a session waits, there is no burst.
+    // count once.
     put(&log("work"), &turns("work", 100));
     stream.read_to("level");
-    // The session goes on, and the next milestone comes with a new form and a burst.
+    // The session goes on, and the next milestone makes an evolution ready.
     let other = other + &event(OTHER, &id(5), "s3", "working", began);
     put(&log(OTHER), &other);
     stream.read_to("level");
     put(&log("more"), &many_turns("more", 400));
     stream.read_to("level");
+    // The user starts it on this device.
+    put(&log(OWN), &(own + &evolved(OWN, "evolved", now())));
+    stream.read_to("form");
     fs::write(home.join("form.json"), "{\"effects\":false}").unwrap();
     stream.read_to("form");
     // The Buddy is gone, and it looks like one that never hatched.
@@ -371,6 +383,13 @@ fn the_status_says_what_the_file_holds() {
 
     fs::write(home.join("look.json"), look("torn")).unwrap();
     fs::write(home.join("form.json"), "no object").unwrap();
+    lines.push(status(home));
+
+    // One evolution is done, and another one is ready.
+    fs::remove_file(home.join("form.json")).unwrap();
+    fs::write(home.join("look.json"), look("mine")).unwrap();
+    let work = many_turns("work", 2000) + &evolved("work", "evolved", LONG_AGO);
+    fs::write(home.join("events/work.jsonl"), work).unwrap();
     lines.push(status(home));
     check("status.jsonl", &lines);
 }
