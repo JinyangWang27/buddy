@@ -46,6 +46,9 @@ pub enum Answer {
 pub struct Shown {
     pub id: Option<String>,
     pub lines: Vec<String>,
+    /// The notes that show with it, the oldest first.
+    #[serde(default)]
+    pub notes: Vec<String>,
     pub jump: String,
     pub terminal: Option<String>,
     #[serde(default)]
@@ -93,6 +96,8 @@ impl Answer {
 pub struct Outcome {
     /// The text of the bottle from complete to shortest. Empty if there was none.
     pub lines: Vec<String>,
+    /// What the user noted for this session, the oldest first. Only the bubble shows it.
+    pub notes: Vec<String>,
     /// A line about the jump or about what to do, if any.
     pub note: Option<String>,
     /// The XP that rises from the pet, if any.
@@ -195,6 +200,12 @@ pub fn outcome(answer: &Answer) -> Outcome {
             .lines
             .iter()
             .map(|line| text::clean(line, text::LONGEST_LINE))
+            .collect(),
+        notes: shown
+            .notes
+            .iter()
+            .map(|note| text::clean(note, text::LONGEST_LINE))
+            .filter(|note| !note.is_empty())
             .collect(),
         note,
         xp: shown.xp,
@@ -325,6 +336,7 @@ mod tests {
                 "claude · web — waiting for you".into(),
                 "web — waiting".into(),
             ],
+            notes: vec![],
             jump: jump.into(),
             terminal: terminal.map(Into::into),
             inferred: false,
@@ -423,6 +435,27 @@ mod tests {
             calm.note.as_deref(),
             Some("Nobody waits for you · 3 working")
         );
+    }
+
+    #[test]
+    fn a_click_passes_the_notes_on_and_changes_nothing_else() {
+        for kind in ["opened", "waiting"] {
+            let outcome = |notes: &str| {
+                let answer = format!(
+                    r#"{{"v":1,"type":"{kind}","lines":["web · login","web"]{notes},"jump":"elsewhere","xp":5}}"#
+                );
+                outcome(&parse(answer.as_bytes()).unwrap())
+            };
+            let without = outcome("");
+            assert!(without.notes.is_empty());
+            let with = outcome(r#","notes":["check the lock\u001b file"," ","ask"]"#);
+            assert_eq!(with.notes, ["check the lock file", "ask"]);
+            let rest = Outcome {
+                notes: vec![],
+                ..with
+            };
+            assert_eq!(rest, without);
+        }
     }
 
     #[test]

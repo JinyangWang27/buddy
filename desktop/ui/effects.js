@@ -1,9 +1,9 @@
 // @ts-check
-// The effects around the pet: a still glow, wisps, motes and the burst of a milestone. How strong they are and in which
-// colors comes from the stream, and the names of the forms play no part. They are worked out from the silhouette of the
-// pet, the time and those numbers alone, so each species and each pet of the user's own has them. Nothing here knows
-// the page, the clock or how the pet is drawn. `buddy watch` has neither the burst
-// nor the shade beyond a pale rim. The rest looks as there.
+// The effects around the pet: a still glow, wisps, motes and the burst of an evolution. How strong they are and in
+// which colors comes from the stream, and the names of the forms play no part. They are worked out from the silhouette
+// of the pet, the time and those numbers alone, so each species and each pet of the user's own has them. Nothing here
+// knows the page, the clock or how the pet is drawn. `buddy watch` has neither the burst nor the shade beyond a pale
+// rim. The rest looks as there.
 //
 // A step is a unit of `motion.js`, which is one pixel of a species.
 
@@ -39,7 +39,7 @@ const SPREAD = 0.618034;
 /** Alpha above which a cell belongs to the pet, as where the pet takes the mouse. */
 const VISIBLE = 16;
 
-/** The one burst that plays. Times are in milliseconds from any start. */
+/** The one burst that plays. The next one takes its place. Times are in milliseconds from any start. */
 export function createBurst() {
   /** @type {number | null} */
   let since = null;
@@ -47,9 +47,10 @@ export function createBurst() {
     begin(/** @type {number} */ now) {
       since = now;
     },
-    /** For how long it has played, or null. One that a session or a nap cuts short does not go on later. */
+    /** For how long it has played, or null. A session that waits and a nap leave it alone, because the user asked for
+     * it. One that the end of the stream cuts short does not go on later. */
     ago(/** @type {Signals} */ signals, /** @type {number} */ now) {
-      if (since !== null && (isQuiet(signals) || now - since >= BURST)) {
+      if (since !== null && (!signals.live || now - since >= BURST)) {
         since = null;
       }
       return since === null ? null : Math.max(now - since, 0);
@@ -57,7 +58,8 @@ export function createBurst() {
   };
 }
 
-/** Whether only the glow is left. A stream that does not run knows of no session, so then too. */
+/** Whether only the glow is left, and a burst if one plays. A stream that does not run knows of no session, so then
+ * too. */
 function isQuiet(/** @type {Signals} */ signals) {
   return signals.waiting || !signals.awake;
 }
@@ -79,7 +81,7 @@ export function plan(
   const isStill = isQuiet(signals) || signals.reduced;
   const aura = isStill ? 0 : form.aura;
   const particles = isStill ? 0 : form.particles;
-  const plays = burst !== null && !isQuiet(signals);
+  const plays = burst !== null;
   if (!form.glow && !aura && !particles && !plays) {
     return null;
   }

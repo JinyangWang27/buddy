@@ -88,6 +88,10 @@ pub struct Bottle {
     pub at: u64,
     /// From complete to shortest, each at most `text::LONGEST_LINE` characters.
     pub lines: Vec<String>,
+    /// The notes that show with it, the oldest first. The pet shows those in the answer of a click, so the page gets none
+    /// of these.
+    #[serde(skip)]
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -100,6 +104,9 @@ pub struct State {
     pub incomplete: bool,
     /// `false` also with a CLI that does not tell it yet.
     pub napping: bool,
+    /// The notes of the session that shows the stream. The pet belongs to none, so it gets none.
+    #[serde(skip)]
+    pub notes: Vec<String>,
 }
 
 impl State {
@@ -151,8 +158,6 @@ pub struct Level {
     /// The name of the milestone that this rise crossed. The page gets it as part of the news.
     #[serde(skip)]
     pub milestone: Option<String>,
-    /// The burst of that milestone is to play. `false` also with a CLI that does not tell it yet.
-    pub burst: bool,
 }
 
 /// Red, green and blue.
@@ -161,10 +166,25 @@ pub type Color = [u8; 3];
 /// How strong each effect around the pet can be, by the protocol.
 const STRONGEST: u64 = 3;
 
-/// What there is around the pet: how strong each effect is, from 0 to 3, and in which colors. It comes from the stream
-/// alone, and which form it belongs to is no concern of this app.
+/// An evolution that is ready.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Evolution {
+    /// That of its form, for `buddy evolve`.
+    pub key: String,
+    /// The name of the evolution, such as `First Ascension`.
+    pub milestone: String,
+}
+
+/// Longest key of a form, by the event `evolved`.
+const LONGEST_KEY: usize = 32;
+
+/// What there is around the pet: how strong each effect is, from 0 to 3, and in which colors. Beside it, what is ready
+/// and what the user has just evolved. All of it comes from the stream alone, and this app has no list of the forms.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Form {
+    /// Only to tell one form from another.
+    #[serde(skip)]
+    pub key: String,
     pub glow: u64,
     pub aura: u64,
     pub particles: u64,
@@ -173,6 +193,15 @@ pub struct Form {
     pub halo: Color,
     /// Those of the aura and the particles.
     pub colors: [Color; 2],
+    /// The next one first. Empty also with a CLI that does not tell it yet.
+    #[serde(skip)]
+    pub ready: Vec<Evolution>,
+    /// The name of the evolution that this message is about, if the user has just done it on this device.
+    #[serde(skip)]
+    pub milestone: Option<String>,
+    /// The burst of that evolution is to play.
+    #[serde(skip)]
+    pub burst: bool,
 }
 
 /// Steps of the bar beside the level, as in `buddy watch` and the mod.
@@ -252,10 +281,7 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             level_xp: fields.number("level_xp", "level")?,
             next_level_xp: fields.number("next_level_xp", "level")?,
             rose: fields.flag("rose", "level")?,
-            milestone: fields
-                .optional_text("milestone", "level")?
-                .map(|name| text::clean(name, text::LONGEST_LINE)),
-            burst: fields.optional_flag("burst", "level")?,
+            milestone: fields.optional_name("milestone", "level")?,
         }),
         "form" => Message::Form(form(&fields)?),
         "sessions" => Message::Sessions(sessions(&fields)?),
@@ -293,10 +319,13 @@ impl Fields<'_> {
     }
 
     /// `None` if it is left out or `null`.
-    fn optional_text(&self, name: &str, kind: &'static str) -> Result<Option<&str>, Fault> {
+    fn optional_name(&self, name: &str, kind: &'static str) -> Result<Option<String>, Fault> {
         match self.0.get(name) {
             None | Some(Value::Null) => Ok(None),
-            Some(value) => value.as_str().map(Some).ok_or(Fault::Malformed(kind)),
+            Some(value) => {
+                let name = value.as_str().ok_or(Fault::Malformed(kind))?;
+                Ok(Some(text::clean(name, text::LONGEST_LINE)))
+            }
         }
     }
 
@@ -306,6 +335,16 @@ impl Fields<'_> {
             None => Ok(false),
             Some(value) => value.as_bool().ok_or(Fault::Malformed(kind)),
         }
+    }
+
+    /// Lines of text. `None` if it is left out.
+    fn texts(&self, name: &str, kind: &'static str) -> Result<Option<Vec<String>>, Fault> {
+        let Some(value) = self.0.get(name) else {
+            return Ok(None);
+        };
+        let read = |line: &Value| Some(text::clean(line.as_str()?, text::LONGEST_LINE));
+        let texts: Option<_> = (value.as_array()).and_then(|list| list.iter().map(read).collect());
+        texts.map(Some).ok_or(Fault::Malformed(kind))
     }
 }
 
@@ -349,25 +388,13 @@ fn state(fields: &Fields) -> Result<State, Fault> {
         .iter()
         .map(|bottle| {
             let bottle = Fields(bottle.as_object().ok_or_else(bad)?);
-            let lines = bottle
-                .0
-                .get("lines")
-                .and_then(Value::as_array)
-                .ok_or_else(bad)?;
-            let lines = lines
-                .iter()
-                .map(|line| {
-                    line.as_str()
-                        .map(|line| text::clean(line, text::LONGEST_LINE))
-                })
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(bad)?;
             Ok(Bottle {
                 urgent: bottle.flag("urgent", "state")?,
                 id: bottle.0.get("id").and_then(Value::as_str).map(Into::into),
                 here: bottle.optional_flag("here", "state")?,
                 at: bottle.number("at", "state")?,
-                lines,
+                lines: bottle.texts("lines", "state")?.ok_or_else(bad)?,
+                notes: bottle.texts("notes", "state")?.unwrap_or_default(),
             })
         })
         .collect::<Result<Vec<_>, Fault>>()?;
@@ -383,6 +410,7 @@ fn state(fields: &Fields) -> Result<State, Fault> {
         bottles,
         incomplete: fields.optional_flag("incomplete", "state")?,
         napping: fields.optional_flag("napping", "state")?,
+        notes: fields.texts("notes", "state")?.unwrap_or_default(),
     })
 }
 
@@ -396,7 +424,12 @@ fn form(fields: &Fields) -> Result<Form, Fault> {
         .iter()
         .map(|text| color(text.as_str()?))
         .collect();
+    // A later CLI may say it in another way. The pet goes on without the star and the item of the menu then. What comes
+    // after an entry that cannot be read is not the next evolution, so it does not count either.
+    let ready = fields.0.get("ready").and_then(Value::as_array);
+    let ready = ready.into_iter().flatten().map_while(evolution).collect();
     Ok(Form {
+        key: fields.text("key", "form")?.into(),
         glow: strength("glow")?,
         aura: strength("aura")?,
         particles: strength("particles")?,
@@ -405,6 +438,23 @@ fn form(fields: &Fields) -> Result<Form, Fault> {
         colors: colors
             .and_then(|colors| colors.try_into().ok())
             .ok_or_else(bad)?,
+        ready,
+        milestone: fields.optional_name("milestone", "form")?,
+        burst: fields.optional_flag("burst", "form")?,
+    })
+}
+
+/// `None` if it cannot be offered.
+fn evolution(entry: &Value) -> Option<Evolution> {
+    let key = entry.get("key")?.as_str()?;
+    if !(1..=LONGEST_KEY).contains(&key.chars().count()) {
+        return None;
+    }
+    // The item of the menu needs a name.
+    let milestone = text::clean(entry.get("milestone")?.as_str()?, text::LONGEST_LINE);
+    (!milestone.is_empty()).then(|| Evolution {
+        key: key.into(),
+        milestone,
     })
 }
 
@@ -468,6 +518,15 @@ pub(super) mod tests {
         r##""rim":"#daf0e7","halo":"#DAF0E7","colors":["#46b084","#0001ff"]}"##
     );
 
+    /// The same right after the user has evolved the Buddy to it, with two more to come.
+    pub(in crate::stream) const EVOLVED: &str = concat!(
+        r#"{"v":1,"type":"form","key":"ascended","title":"Ascended","glow":2,"aura":1,"particles":0,"#,
+        r##""rim":"#daf0e7","halo":"#DAF0E7","colors":["#46b084","#0001ff"],"##,
+        r#""ready":[{"key":"ascended-2","title":"Ascended II","milestone":"Second Ascension\u001b"},"#,
+        r#"{"key":"ascended-3","title":"Ascended III","milestone":"Third Ascension"}],"#,
+        r#""milestone":"First Ascension\u001b","burst":true}"#
+    );
+
     pub(in crate::stream) const STATE: &str = r#"{"v":1,"type":"state","waiting":1,"working":2,"bottles":[{"urgent":true,"at":5,"lines":["a · b — waiting for you","b — waiting"]}]}"#;
 
     #[test]
@@ -503,6 +562,18 @@ pub(super) mod tests {
         };
         assert_eq!(state.bottles[0].id.as_deref(), Some("e1"));
         assert!(state.bottles[0].here);
+        // Notes are left out if there are none, and by an older CLI. The page does not get them.
+        assert!(state.notes.is_empty() && state.bottles[0].notes.is_empty());
+        let page = serde_json::to_string(&state).unwrap();
+        let noted = own
+            .replace("\"at\"", "\"notes\":[\"a\\u001b\"],\"at\"")
+            .replace("\"waiting\"", "\"notes\":[\"b\",\"c\"],\"waiting\"");
+        let Message::State(state) = parse(noted.as_bytes()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(state.bottles[0].notes, ["a"]);
+        assert_eq!(state.notes, ["b", "c"]);
+        assert_eq!(serde_json::to_string(&state).unwrap(), page);
         let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
         assert!(matches!(
             parse(level.as_bytes()),
@@ -514,32 +585,51 @@ pub(super) mod tests {
         ));
         // One from before the milestones has none, and what a newer one adds is left alone.
         let milestone = |more: &str| match parse(level.replace("true}", more).as_bytes()) {
-            Ok(Message::Level(level)) => (level.milestone, level.burst),
+            Ok(Message::Level(level)) => level.milestone,
             other => panic!("{other:?}"),
         };
-        assert_eq!(milestone("true}"), (None, false));
-        assert_eq!(milestone(r#"true,"milestone":null}"#), (None, false));
-        let ascended = Some("First Ascension".to_string());
-        let named = r#"true,"milestone":"First Ascension\u001b","burst":true,"sound":"gong"}"#;
-        assert_eq!(milestone(named), (ascended.clone(), true));
-        assert_eq!(
-            milestone(&named.replace(r#""burst":true,"#, "")),
-            (ascended, false)
-        );
+        assert_eq!(milestone("true}"), None);
+        assert_eq!(milestone(r#"true,"milestone":null}"#), None);
+        let named = r#"true,"milestone":"First Ascension\u001b","can_evolve":true,"sound":"gong"}"#;
+        assert_eq!(milestone(named).as_deref(), Some("First Ascension"));
         let form = Form {
+            key: "ascended".into(),
             glow: 2,
             aura: 1,
             particles: 0,
             rim: [218, 240, 231],
             halo: [218, 240, 231],
             colors: [[70, 176, 132], [0, 1, 255]],
+            // What the message of an older CLI does not have.
+            ready: vec![],
+            milestone: None,
+            burst: false,
         };
         assert_eq!(parse(FORM.as_bytes()), Ok(Message::Form(form.clone())));
         // One stronger than this app can draw.
         let stronger = FORM.replace(r#""glow":2"#, r#""glow":7"#);
         assert_eq!(
             parse(stronger.as_bytes()),
-            Ok(Message::Form(Form { glow: 3, ..form }))
+            Ok(Message::Form(Form {
+                glow: 3,
+                ..form.clone()
+            }))
+        );
+        let evolution = |key: &str, milestone: &str| Evolution {
+            key: key.into(),
+            milestone: milestone.into(),
+        };
+        assert_eq!(
+            parse(EVOLVED.as_bytes()),
+            Ok(Message::Form(Form {
+                ready: vec![
+                    evolution("ascended-2", "Second Ascension"),
+                    evolution("ascended-3", "Third Ascension"),
+                ],
+                milestone: Some("First Ascension".into()),
+                burst: true,
+                ..form
+            }))
         );
         let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","line":"a — waiting"},{"line":"b"}],"rest":2}"#;
         let visit = |id: Option<&str>, line: &str| Visit {
@@ -565,6 +655,49 @@ pub(super) mod tests {
         // A field this app does not know is left alone.
         let more = r#"{"v":1,"type":"show","picture":4,"mood":"calm"}"#;
         assert_eq!(parse(more.as_bytes()), Ok(Message::Show(4)));
+    }
+
+    #[test]
+    fn what_is_ready_ends_before_the_first_entry_that_cannot_be_read() {
+        let keys = |line: &str| match parse(line.as_bytes()) {
+            Ok(Message::Form(form)) => {
+                assert_eq!((form.glow, form.burst), (2, true), "{line}");
+                let ready = form.ready.into_iter().map(|next| next.key);
+                ready.collect::<Vec<_>>()
+            }
+            other => panic!("{other:?}"),
+        };
+        let [second, third] = ["ascended-2", "ascended-3"];
+        assert_eq!(keys(EVOLVED), [second, third]);
+        // A later CLI may have other keys, up to the length that an event has.
+        for key in ["--json", "Äther 2", &"x".repeat(32)] {
+            assert_eq!(keys(&EVOLVED.replace(second, key)), [key, third]);
+        }
+        for bad in ["", &"x".repeat(33)] {
+            assert!(keys(&EVOLVED.replace(second, bad)).is_empty());
+            assert_eq!(keys(&EVOLVED.replace(third, bad)), [second]);
+        }
+        let entry = r#"{"key":"ascended-3","title":"Ascended III","milestone":"Third Ascension"}"#;
+        for bad in [
+            "null",
+            "7",
+            r#"{"key":7,"milestone":"Third Ascension"}"#,
+            r#"{"milestone":"Third Ascension"}"#,
+            r#"{"key":"ascended-3"}"#,
+            // Nothing is left of the name, which the item of the menu needs.
+            r#"{"key":"ascended-3","milestone":""}"#,
+            r#"{"key":"ascended-3","milestone":" "}"#,
+            r#"{"key":"ascended-3","milestone":"\u001b"}"#,
+        ] {
+            assert_eq!(keys(&EVOLVED.replace(entry, bad)), [second], "{bad}");
+        }
+        // It is none at all.
+        let start = EVOLVED.find(r#""ready":["#).unwrap();
+        let end = EVOLVED.find(r#","milestone":"First"#).unwrap();
+        for other in ["null", "{}", "true", r#""ascended-2""#, "[]"] {
+            let line = EVOLVED.replace(&EVOLVED[start..end], &format!(r#""ready":{other}"#));
+            assert!(keys(&line).is_empty(), "{line}");
+        }
     }
 
     #[test]
@@ -606,7 +739,6 @@ pub(super) mod tests {
                 next_level_xp,
                 rose: false,
                 milestone: None,
-                burst: false,
             }
             .text()
         };
@@ -657,12 +789,21 @@ pub(super) mod tests {
             (still(193, 1), "still"),
             (STATE.replace(r#""waiting":1"#, r#""waiting":"1""#), "state"),
             (STATE.replace(r#""lines":["#, r#""lines":[1,"#), "state"),
+            (STATE.replace(r#""at""#, r#""notes":"a","at""#), "state"),
+            (
+                STATE.replace(r#""waiting":1"#, r#""waiting":1,"notes":[1]"#),
+                "state",
+            ),
             (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
             (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
             (level_with(r#""milestone":5"#), "level"),
             (level_with(r#""milestone":{"name":"Growth"}"#), "level"),
-            (level_with(r#""burst":1"#), "level"),
+            (EVOLVED.replace(r#""burst":true"#, r#""burst":1"#), "form"),
+            (
+                EVOLVED.replace(r#""key":"ascended","#, r#""key":1,"#),
+                "form",
+            ),
             (FORM.replace(r#""glow":2"#, r#""glow":-1"#), "form"),
             (FORM.replace(r#""aura":1,"#, ""), "form"),
             (FORM.replace("#daf0e7", "daf0e7"), "form"),

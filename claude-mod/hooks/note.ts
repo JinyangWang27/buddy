@@ -1,4 +1,4 @@
-// Runs `buddy note` for this session and says what became of the text. docs/notes.md explains it.
+// Runs `buddy note` for this session and says what became of the text, or of the notes that it ended. docs/notes.md explains it.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -10,6 +10,8 @@ import { summary } from './text'
 const LIMIT = 10_000
 
 const USAGE = 'Type your note behind it, as in /pet-note check the lock file.'
+
+const DONE_USAGE = 'Type /pet-note-done alone. It ends all notes of this session.'
 
 /** Comes before the text wherever it is given back. `buddy note` ends its reason with it too, if it knows the text. */
 const GIVEN_BACK = 'The text was:\n'
@@ -42,4 +44,24 @@ export async function takeNote($: EngineInterface, stage: Stage, text: string): 
   if (result.exitCode === 2) return giveBack('Nothing was noted: `buddy note` did not work (is buddy up to date?).')
   if (told.includes(GIVEN_BACK)) return told
   return giveBack(told === '' ? '`buddy note` failed, so your note may be missing.' : `${told}.`)
+}
+
+/** Ends all notes of this session and answers with what `buddy note` said. */
+export async function endNotes($: EngineInterface, stage: Stage, args: string): Promise<string> {
+  // Somebody who types a text may want to end one note, or to take one.
+  if (args.trim() !== '') return DONE_USAGE
+  if (stage.program === null) return `No note was ended: ${summary(stage.pet).text}.`
+  const session = await sessionId($)
+  if (session === null) return 'No note was ended: Claude Code did not give the ID of this session.'
+
+  let result
+  try {
+    result = await $.process.run([stage.program, 'note', '--done', `--session=${session}`], { timeoutMs: LIMIT })
+  } catch {
+    return '`buddy note --done` did not answer, so your notes may still be there.'
+  }
+  if (result.exitCode === 0) return result.stdout.trim()
+  // An older program does not know the option.
+  if (result.exitCode === 2) return 'No note was ended: `buddy note --done` did not work (is buddy up to date?).'
+  return result.stderr.trim() || '`buddy note --done` failed, so your notes may still be there.'
 }

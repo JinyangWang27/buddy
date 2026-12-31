@@ -26,7 +26,7 @@ const COMMON: [&str; 8] = [
     "project",
 ];
 /// The kind, and the fields that only some kinds have. `serde` collects these before it knows the kind.
-const OF_KIND: [&str; 5] = ["kind", "bottle", "buddy", "name", "species"];
+const OF_KIND: [&str; 6] = ["kind", "bottle", "buddy", "name", "species", "form"];
 
 /// Reads one line. `T` sees only the fields above. The others must still be good JSON.
 pub(super) fn read<T: DeserializeOwned>(line: &[u8]) -> serde_json::Result<T> {
@@ -240,6 +240,10 @@ mod tests {
             Kind::Transformed {
                 buddy: "b".into(),
                 species: "dragon".into(),
+            },
+            Kind::Evolved {
+                buddy: "b".into(),
+                form: "ascended-2".into(),
             },
         ];
         let event = |kind| Event {

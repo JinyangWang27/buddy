@@ -14,6 +14,7 @@ mod desk;
 mod effects;
 mod enter;
 mod images;
+mod notes;
 mod open;
 mod pet;
 mod rex_home;

@@ -24,8 +24,6 @@ export interface Level {
   level_xp: number;
   next_level_xp: number;
   rose: boolean;
-  /** The burst of a milestone is to play. */
-  burst: boolean;
 }
 
 /** Red, green and blue, from 0 to 255. */
@@ -68,10 +66,15 @@ export interface View {
   image: Image | null;
   name: string | null;
   level: Level | null;
-  /** The milestone of this level and what it unlocked, if it rose to it. */
+  /** The milestone of this level, whether its evolution is ready, and what it unlocked, if it rose to it. */
   news: string | null;
   /** What to draw around the pet. Null with a `buddy` from before the effects. */
   form: Form | null;
+  /** An evolution is ready. */
+  ready: boolean;
+  /** The last evolution that the user did on this device, while its form shows. Each has a higher number than the one
+   * before. */
+  evolved: { number: number; milestone: string; burst: boolean } | null;
   state: State | null;
   line: string | null;
   sides: Sides;
@@ -95,6 +98,8 @@ export interface Signals {
   dragging: boolean;
   /** A session waits for the user. */
   waiting: boolean;
+  /** The stream is live. */
+  live: boolean;
   /** The stream is live and the Buddy does not nap. */
   awake: boolean;
   /** The cursor is on the pet, or holds it. */
@@ -154,6 +159,9 @@ export interface Pose {
 
 export interface Outcome {
   lines: string[];
+  /** What the user noted for this session, the oldest first. */
+  notes: string[];
+  /** About the jump, or what to do. */
   note: string | null;
   /** What the opening earned, or 0. */
   xp: number;

@@ -123,7 +123,7 @@ fn without_logs_it_is_level_one_and_nothing_is_written() {
         assert_eq!(
             answer,
             "{\"rules\":2,\"level\":1,\"xp\":0,\"level_xp\":0,\"next_level_xp\":100,\
-             \"form\":\"hatchling\",\
+             \"form\":\"hatchling\",\"ready\":[],\
              \"next_milestone\":{\"name\":\"Growth\",\"level\":5,\"xp\":1000},\
              \"finished\":0,\"answered\":0,\"opened\":0,\
              \"not_counted\":{\"turns_without_start\":0,\"turns_too_short\":0,\
@@ -241,7 +241,7 @@ fn it_tells_a_person_and_a_program_the_same() {
     );
     let expected = json!({
         "rules": 2, "level": 6, "xp": 1570, "level_xp": 1500, "next_level_xp": 2100,
-        "form": "hatchling",
+        "form": "hatchling", "ready": [],
         "next_milestone": {"name": "Evolution", "level": 10, "xp": 4500},
         "finished": 155, "answered": 1, "opened": 1,
         "not_counted": {
@@ -434,6 +434,8 @@ fn it_leaves_the_data_directory_alone_even_with_sync_set_up() {
 
 /// Two logs that together hold this many XP, a multiple of 25, or 5 less if `is_below`. On each day, which one device
 /// has for itself, up to 100 requests end their turns, for 25 XP each.
+///
+/// A third log holds a Buddy that has evolved to the last form, so that its form is that of the level.
 fn logs_with(xp: u64, is_below: bool, devices: [&str; 2]) -> TempDir {
     assert_eq!(xp % 25, 0);
     let mut logs = [String::new(), String::new()];
@@ -455,7 +457,31 @@ fn logs_with(xp: u64, is_below: bool, devices: [&str; 2]) -> TempDir {
         }
     }
     let [one, other] = logs;
-    home(&[(devices[0], one), (devices[1], other)])
+    home(&[
+        (devices[0], one),
+        (devices[1], other),
+        ("c", hatched() + &evolved("legendary")),
+    ])
+}
+
+/// A line about the Buddy itself.
+fn of_buddy(id: &str, more: &Value) -> String {
+    let mut event = json!({
+        "v": 1, "id": id, "device": "c", "device_label": "laptop", "at": MIDNIGHT, "host": "", "session": "",
+        "project": "", "buddy": "00000000-0000-4000-8000-00000000000c",
+    });
+    let more = more.as_object().unwrap().clone();
+    event.as_object_mut().unwrap().extend(more);
+    format!("{event}\n")
+}
+
+fn hatched() -> String {
+    let more = json!({"kind": "hatched", "name": "Momo", "species": "ember"});
+    of_buddy("hatch", &more)
+}
+
+fn evolved(form: &str) -> String {
+    of_buddy("evolve", &json!({"kind": "evolved", "form": form}))
 }
 
 fn status(home: &TempDir) -> Value {
@@ -535,7 +561,7 @@ fn just_below_and_at_each_milestone_the_form_and_the_next_one_are_those_of_the_t
                 assert_eq!(forms["drawn"], key, "{level}");
                 let form = |(at, key, title): (u64, &str, &str)| {
                     let reached = at <= level;
-                    json!({"key": key, "title": title, "level": at, "reached": reached})
+                    json!({"key": key, "title": title, "level": at, "reached": reached, "evolved": true})
                 };
                 // Growth has no form.
                 let others = MILESTONES[1..].iter();
@@ -544,7 +570,23 @@ fn just_below_and_at_each_milestone_the_form_and_the_next_one_are_those_of_the_t
                 assert_eq!(forms["all"], all.map(form).collect::<Value>(), "{level}");
                 assert_eq!(forms["effects"], true);
                 assert_eq!(forms.get("why_not"), Some(&Value::Null));
-                assert_eq!(forms.as_object().unwrap().len(), 4);
+                assert_eq!(forms["ready"], json!([]));
+                assert_eq!(forms.as_object().unwrap().len(), 5);
+
+                // The level alone brings no form, and makes ready what it has reached.
+                fs::write(home.path().join("events/c.jsonl"), hatched()).unwrap();
+                let answer = self::answer(&home);
+                assert_eq!(answer["form"], "hatchling", "{level}");
+                let ready = MILESTONES[1..].iter().filter(|(at, ..)| *at <= level);
+                let ready = ready.map(|(_, _, name, key, title)| {
+                    json!({"key": key, "title": title, "milestone": name})
+                });
+                assert_eq!(answer["ready"], ready.collect::<Value>(), "{level}");
+                let forms = &status(&home)["forms"];
+                assert_eq!(
+                    (&forms["drawn"], &forms["ready"]),
+                    (&json!("hatchling"), &answer["ready"])
+                );
             }
         }
         before = (key, title);

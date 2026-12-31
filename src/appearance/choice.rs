@@ -299,7 +299,7 @@ mod tests {
     fn what_is_drawn_stays_the_same_when_a_view_has_taken_the_pet() {
         let facts = Facts {
             species: Some(Species::Ember),
-            level: 1,
+            ..Facts::default()
         };
         let mut own = Choice {
             own: Some("mine".into()),

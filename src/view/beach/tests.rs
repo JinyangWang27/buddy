@@ -97,8 +97,11 @@ pub(super) fn with_level(is_new: bool) -> Scene {
         level: Some(Level {
             number: 6,
             steps: 2,
-            is_new,
-            milestone: None,
+            is_ready: false,
+            news: is_new.then_some(News::Level {
+                milestone: None,
+                can_evolve: false,
+            }),
         }),
         ..Scene::default()
     }

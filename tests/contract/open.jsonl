@@ -10,3 +10,5 @@
 {"v":1,"type":"opened_finished","opened":0,"waiting":6}
 {"v":1,"type":"nothing","working":1}
 {"v":1,"type":"nothing","working":0}
+{"v":1,"type":"opened","id":"00000000-0000-4000-8000-00000000000a","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"notes":["check the lock file too","ask about the flag"],"jump":"unknown"}
+{"v":1,"type":"waiting","id":"00000000-0000-4000-8000-00000000000a","lines":["claude · web · laptop — waiting for you · 1h ago","web · laptop — waiting for you · 1h ago","web — waiting for you · 1h ago","web — waiting for you"],"notes":["check the lock file too","ask about the flag"],"jump":"unknown"}

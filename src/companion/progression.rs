@@ -254,8 +254,8 @@ impl Progress {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rise {
     pub level: u64,
-    /// The name of the newest milestone that was crossed.
-    pub milestone: Option<&'static str>,
+    /// The newest milestone that was crossed.
+    pub milestone: Option<&'static Milestone>,
 }
 
 /// Tells a running view when the level rose, so that it can say so for a moment.
@@ -271,7 +271,7 @@ impl Rises {
         let before = self.highest;
         self.highest = before.max(Some(level));
         let before = before.filter(|before| level > *before)?;
-        let milestone = Milestone::crossed(before, level).map(|milestone| milestone.name);
+        let milestone = Milestone::crossed(before, level);
         Some(Rise { level, milestone })
     }
 }
@@ -767,7 +767,11 @@ mod tests {
             buddy: "b".into(),
             species: "dragon".into(),
         };
-        for kind in [hatched, renamed, transformed] {
+        let evolved = Kind::Evolved {
+            buddy: "b".into(),
+            form: "ascended".into(),
+        };
+        for kind in [hatched, renamed, transformed, evolved] {
             assert_eq!(counts(std::slice::from_ref(&kind)), (0, 0, 0));
             let kinds = [Working, kind.clone(), Finished, opened("1")];
             assert_eq!(counts(&kinds), (1, 0, 0));
@@ -875,7 +879,9 @@ mod tests {
         let named = |levels: &[u64]| {
             let mut rises = Rises::default();
             let seen = levels.iter().map(|level| rises.see(*level));
-            let seen: Vec<_> = seen.map(|rise| rise.map(|rise| rise.milestone)).collect();
+            let seen: Vec<_> = seen
+                .map(|rise| rise.map(|rise| rise.milestone.map(|milestone| milestone.name)))
+                .collect();
             seen
         };
         // Where a view starts is no news, also right at a milestone.

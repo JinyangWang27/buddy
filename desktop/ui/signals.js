@@ -18,6 +18,7 @@ export function signalsOf(
     ...page,
     dragging: view?.dragging ?? false,
     waiting: (state?.waiting ?? 0) > 0,
+    live: state !== null,
     awake: state !== null && !state.napping,
     finished: state ? Math.max(known ?? 0, ...ends) : known,
   };

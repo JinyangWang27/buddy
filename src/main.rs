@@ -118,6 +118,16 @@ enum Command {
         #[arg(long, requires = "species")]
         yes: bool,
     },
+    /// Take your Buddy to its next form, on all your devices, once its level has made that evolution ready. One step
+    /// for each call. It is only a look.
+    Evolve {
+        /// Only if this form is the next one, by its key, such as `ascended`.
+        #[arg(value_name = "FORM")]
+        form: Option<String>,
+        /// Print one JSON object instead.
+        #[arg(long)]
+        json: bool,
+    },
     /// Choose what your Buddy looks like on this device, in every view at once. Without an option, print it.
     /// It stays the same Buddy, with its name and its level, and your other devices do not follow.
     Look(look::Request),
@@ -152,9 +162,13 @@ enum Command {
     /// Add a note to a Markdown file on this device, by default `Buddy.md`. `buddy notes` says where it is. Without a
     /// text, or with `-` alone, it is read from a pipe.
     Note {
-        /// The Claude Code session that the note is for. The entry names its folder, and its name if it has one.
+        /// The Claude Code session that the note is for. The entry names its folder, and its name if it has one. The
+        /// first line of the note comes back with the next bottles of that session.
         #[arg(long, value_name = "ID", value_parser = id)]
         session: Option<String>,
+        /// End all notes of that session instead, so that none of them comes back. They stay in the Markdown file.
+        #[arg(long, requires = "session", conflicts_with = "text")]
+        done: bool,
         /// After the first word, everything is text, so options come before it. If the first word begins with `-`
         /// and is longer than that, `--` has to stand in front, also for a quoted list item: `buddy note -- "- buy
         /// milk"`.
@@ -400,6 +414,7 @@ fn main() {
         Command::Hatch { name, species } => finish("hatch", hatch::hatch(&name, species)),
         Command::Rename { name } => finish("rename", hatch::rename(&name)),
         Command::Species { species, yes } => finish("species", hatch::species(species, yes)),
+        Command::Evolve { form, json } => finish("evolve", hatch::evolve(form.as_deref(), json)),
         Command::Look(request) => finish("look", look::run(&request)),
         Command::Pet { action } => finish("pet", pets::run(&action)),
         Command::Status { json } => finish("status", status::status(json).map(exit_unless)),
@@ -407,7 +422,14 @@ fn main() {
         Command::Line => finish("line", line::run()),
         Command::Usage { tee: true } => finish("usage", usage::tee()),
         Command::Usage { tee: false } => finish("usage", usage::show()),
-        Command::Note { session, text } => finish("note", note::take(&text, session.as_deref())),
+        Command::Note {
+            session: Some(session),
+            done: true,
+            ..
+        } => finish("note", note::end_all(&session)),
+        Command::Note { session, text, .. } => {
+            finish("note", note::take(&text, session.as_deref()));
+        }
         Command::Notes(request) => finish("notes", note::settle(request)),
         Command::Run { skill, json } => run(&skill, json),
         Command::Skills => finish("skills", recipes::list()),

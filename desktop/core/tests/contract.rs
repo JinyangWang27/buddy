@@ -59,6 +59,15 @@ fn image(kind: &str, image: &Image) -> Value {
     json!({"type": kind, "width": image.width, "height": image.height, "pixels": image.pixels})
 }
 
+/// The same for a list.
+fn unless_empty(list: &[String]) -> Value {
+    if list.is_empty() {
+        Value::Null
+    } else {
+        json!(list)
+    }
+}
+
 /// What a message says, as the CLI writes it.
 fn written(message: &Message) -> Value {
     match message {
@@ -77,13 +86,14 @@ fn written(message: &Message) -> Value {
             let bottle = |bottle: &stream::Bottle| {
                 object(json!({
                     "urgent": bottle.urgent, "id": bottle.id, "here": bottle.here, "at": bottle.at,
-                    "lines": bottle.lines,
+                    "lines": bottle.lines, "notes": unless_empty(&bottle.notes),
                 }))
             };
             object(json!({
                 "type": "state", "waiting": state.waiting, "finished": state.finished,
                 "working": state.working, "bottles": state.bottles.iter().map(bottle).collect::<Vec<_>>(),
                 "incomplete": flag(state.incomplete), "napping": flag(state.napping),
+                "notes": unless_empty(&state.notes),
             }))
         }
         Message::Sessions(list) => {
@@ -94,14 +104,21 @@ fn written(message: &Message) -> Value {
         Message::Level(level) => object(json!({
             "type": "level", "level": level.level, "xp": level.xp, "level_xp": level.level_xp,
             "next_level_xp": level.next_level_xp, "rose": level.rose,
-            "milestone": level.milestone, "burst": flag(level.burst),
+            "milestone": level.milestone,
         })),
         Message::Form(form) => {
             let hex = |[r, g, b]: Color| format!("#{r:02x}{g:02x}{b:02x}");
-            json!({
-                "type": "form", "glow": form.glow, "aura": form.aura, "particles": form.particles,
+            let ready = form
+                .ready
+                .iter()
+                .map(|next| json!({"key": next.key, "milestone": next.milestone}));
+            let ready: Vec<_> = ready.collect();
+            object(json!({
+                "type": "form", "key": form.key, "glow": form.glow, "aura": form.aura, "particles": form.particles,
                 "rim": hex(form.rim), "halo": hex(form.halo), "colors": form.colors.map(hex),
-            })
+                "ready": if ready.is_empty() { Value::Null } else { json!(ready) },
+                "milestone": form.milestone, "burst": flag(form.burst),
+            }))
         }
         // The core reads every type there is. One that it shall skip gets an exception here.
         Message::Other => panic!("a type this app does not know. {HELP}"),
@@ -118,16 +135,36 @@ fn same(place: &str, understood: Value, line: &Value) {
 #[test]
 fn every_line_of_the_stream_is_understood() {
     let mut seen = BTreeSet::new();
-    for name in ["stream.jsonl", "stream-own-pet.jsonl"] {
+    for name in ["stream.jsonl", "stream-from.jsonl", "stream-own-pet.jsonl"] {
         let mut whole = Stream::new(1, Instant::now());
         for (i, line) in lines(name).iter().enumerate() {
             let place = format!("{name}, line {}", i + 1);
             let message = stream::parse(line.as_bytes())
                 .unwrap_or_else(|fault| panic!("{place}: {fault}. {HELP}"));
             let mut line: Value = serde_json::from_str(line).unwrap();
-            if let Message::Form(_) = message {
-                // The app draws by the numbers and the colors, and no text names the form yet.
-                skip(line.as_object_mut().unwrap(), &["key", "title"], &place);
+            if let Message::Form(form) = &message {
+                // No text names a form. The item in the menu and the moment have the name of the evolution.
+                let fields = line.as_object_mut().unwrap();
+                skip(fields, &["title"], &place);
+                for next in fields
+                    .get_mut("ready")
+                    .into_iter()
+                    .flat_map(|ready| ready.as_array_mut().unwrap())
+                {
+                    skip(next.as_object_mut().unwrap(), &["title"], &place);
+                }
+                seen.extend((!form.ready.is_empty()).then(|| "form with ready".into()));
+                seen.extend(
+                    form.milestone
+                        .as_ref()
+                        .map(|_| "form with milestone".into()),
+                );
+                seen.extend(form.burst.then(|| "form with burst".into()));
+            }
+            if let Message::Level(_) = message {
+                // `ready` of the form says the same, also later.
+                let can_evolve = line.as_object_mut().unwrap().remove("can_evolve");
+                seen.extend(can_evolve.map(|_| "level that can evolve".into()));
             }
             same(&place, written(&message), &line);
             // What the CLI can leave out or say in several ways has to be in the files in each of them.
@@ -137,15 +174,18 @@ fn every_line_of_the_stream_is_understood() {
                 Message::Buddy(name) => format!("{kind} {}", name.is_some()),
                 Message::Level(level) => {
                     let milestone = level.milestone.is_some();
-                    format!("{kind} {} {milestone} {}", level.rose, level.burst)
+                    format!("{kind} {} {milestone}", level.rose)
                 }
                 Message::Form(form) => format!("{kind} {}", form.glow > 0),
                 Message::Notice(text) => format!("{kind} {}", !text.is_empty()),
                 _ => kind.into(),
             });
             if let Message::State(state) = &message {
-                let bottles = state.bottles.iter();
-                seen.extend(bottles.map(|b| format!("bottle {} {}", b.urgent, b.id.is_some())));
+                for bottle in &state.bottles {
+                    seen.insert(format!("bottle {} {}", bottle.urgent, bottle.id.is_some()));
+                    seen.extend((!bottle.notes.is_empty()).then(|| "bottle with notes".into()));
+                }
+                seen.extend((!state.notes.is_empty()).then(|| "state with notes".into()));
                 seen.extend(state.incomplete.then(|| "incomplete".into()));
                 seen.extend(state.napping.then(|| "napping".into()));
             }
@@ -156,12 +196,13 @@ fn every_line_of_the_stream_is_understood() {
         }
         assert!(whole.is_live(), "{name}: {:?}", whole.phase);
         assert!(whole.image().is_some());
-        assert_eq!(whole.is_frame(), name == "stream.jsonl");
+        assert_eq!(whole.is_frame(), name != "stream-own-pet.jsonl");
     }
     let expected = [
         "bottle false false",
         "bottle false true",
         "bottle true true",
+        "bottle with notes",
         "buddy false",
         "buddy true",
         "desktop None",
@@ -169,12 +210,15 @@ fn every_line_of_the_stream_is_understood() {
         "desktop Some(true)",
         "form false",
         "form true",
+        "form with burst",
+        "form with milestone",
+        "form with ready",
         "frame",
         "incomplete",
-        "level false false false",
-        "level true false false",
-        "level true true false",
-        "level true true true",
+        "level false false",
+        "level that can evolve",
+        "level true false",
+        "level true true",
         "napping",
         "notice false",
         "notice true",
@@ -182,6 +226,7 @@ fn every_line_of_the_stream_is_understood() {
         "sessions",
         "show",
         "state",
+        "state with notes",
         "still",
     ];
     assert_eq!(seen.iter().collect::<Vec<_>>(), expected);
@@ -196,7 +241,8 @@ fn every_answer_of_buddy_open_is_understood() {
         let mut line: Value = serde_json::from_str(line).unwrap();
         let shown = |kind: &str, shown: &open::Shown| {
             object(json!({
-                "type": kind, "id": shown.id, "lines": shown.lines, "jump": shown.jump,
+                "type": kind, "id": shown.id, "lines": shown.lines, "notes": unless_empty(&shown.notes),
+                "jump": shown.jump,
                 "terminal": shown.terminal, "inferred": flag(shown.inferred),
                 "raised": flag(shown.raised), "app": shown.app, "xp": unless_zero(shown.xp),
             }))
@@ -226,8 +272,11 @@ fn every_answer_of_buddy_open_is_understood() {
             continue;
         };
         seen.insert(format!("{kind} {}", shown.jump));
+        seen.extend((!shown.notes.is_empty()).then(|| format!("{kind} with notes")));
         // What the bubble says about each jump, so that none falls through to a text for another.
-        let note = open::outcome(&answer).note.unwrap_or_default();
+        let outcome = open::outcome(&answer);
+        assert_eq!(outcome.notes, shown.notes, "{place}");
+        let note = outcome.note.unwrap_or_default();
         let expected = match (shown.jump.as_str(), &shown.app) {
             ("done", _) if shown.inferred => "guessed pane",
             // The pet belongs to no session, so it never gets `here`.
@@ -250,8 +299,11 @@ fn every_answer_of_buddy_open_is_understood() {
         "opened failed",
         "opened here",
         "opened unknown",
+        "opened with notes",
         "opened_finished",
         "waiting done",
+        "waiting unknown",
+        "waiting with notes",
     ];
     assert_eq!(seen.iter().collect::<Vec<_>>(), expected);
 }
@@ -273,10 +325,10 @@ fn every_status_is_understood() {
         let fields = line.as_object_mut().unwrap();
         // The stream tells the level.
         skip(fields, &["level", "xp"], &place);
-        // No menu has the forms themselves yet.
+        // No menu has the forms themselves yet, and the stream tells what is ready.
         skip(
             fields["forms"].as_object_mut().unwrap(),
-            &["all", "drawn", "why_not"],
+            &["all", "ready", "drawn", "why_not"],
             &place,
         );
         if let Some(buddy) = fields["buddy"].as_object_mut() {
@@ -322,6 +374,7 @@ fn every_status_is_understood() {
             "No Buddy hatched yet, drawn as the sprout",
             "Drawn as your own pet mine",
             "Drawn as the ember",
+            "Drawn as your own pet mine",
         ]
     );
 }
@@ -337,6 +390,7 @@ fn no_file_is_left_unread() {
     let read = [
         "open.jsonl",
         "status.jsonl",
+        "stream-from.jsonl",
         "stream-own-pet.jsonl",
         "stream.jsonl",
     ];

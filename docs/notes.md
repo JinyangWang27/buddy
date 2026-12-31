@@ -1,6 +1,6 @@
 # Notes
 
-**The first two of the [slices](#slices) are implemented:** `buddy note`, also with `--session`, `buddy notes`, and `/pet-note` in Claude Code. So a note gets into the file. All else on this page is planned: `buddy note --done`, `/pet-note-done`, and that a note comes back. The [roadmap](roadmap.md#the-slices-of-notes) has its slices in short, and [decision 037](decisions/037-notes-that-come-back.md) the reasons and who decided what.
+**All five [slices](#slices) are implemented:** `buddy note`, also with `--session` and `--done`, `buddy notes`, `/pet-note` and `/pet-note-done` in Claude Code, and that a note comes back in `buddy open`, in `buddy watch`, in Claude Code and in the desktop pet. The [roadmap](roadmap.md#the-slices-of-notes) has its slices in short, and [decision 037](decisions/037-notes-that-come-back.md) the reasons and who decided what.
 
 A thought comes while an agent works. Buddy takes it, and shows it again when the session it belongs to needs you. There are two steps:
 
@@ -16,13 +16,13 @@ The file is yours. Open it with any editor. Buddy only ever adds to it.
 | `buddy note TEXT…` | Adds one note. Several words are joined with a space, so quotes are needed only for what the shell would change. |
 | `buddy note --session ID TEXT…` | The same, for the Claude Code session with this ID. The mod uses it. |
 | `buddy note` or `buddy note -` with a pipe | Takes the text from stdin |
-| `buddy note --done --session ID` | Planned: [ends all notes](#end-the-notes-of-a-session) of that session now. The Markdown file stays as it is. |
+| `buddy note --done --session ID` | [Ends all notes](#end-the-notes-of-a-session) of that session now. The Markdown file stays as it is. |
 | `buddy notes` | Prints where notes go. Changes nothing. |
 | `buddy notes --folder PATH` | Notes go into this folder on this device |
 | `buddy notes --file NAME` | Notes go into the file with this name in that folder |
 | `buddy notes --reset` | Forgets both choices |
 | `/pet-note TEXT` | In Claude Code with the mod: the same as `buddy note`, for the session it is typed in |
-| `/pet-note-done` | Planned: in Claude Code with the mod: ends all notes of the session it is typed in |
+| `/pet-note-done` | In Claude Code with the mod: ends all notes of the session it is typed in |
 
 `buddy note` has no subcommands, because `buddy note folder` is a note that says "folder". So the settings have a command of their own.
 
@@ -39,7 +39,7 @@ With `--session`, the answer names the session. So you see it if the ID was that
 Noted in Buddy.md. It comes back with the next bottle of web · login.
 ```
 
-If neither the folder nor the name of that session is known, as before its first prompt, the end is `the next bottle of this session`. Until [the third slice](#slices), when nothing comes back yet, the answer is `Noted in Buddy.md for web · login.` or `Noted in Buddy.md for this session.`
+If neither the folder nor the name of that session is known, as before its first prompt, the end is `the next bottle of this session`.
 
 | Case | stderr | Exit code |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ If neither the folder nor the name of that session is known, as before its first
 | Longer than 8192 bytes | `buddy note: the note has 9001 bytes, and at most 8192 fit. Nothing was noted` | 1 |
 | Not UTF-8 | `buddy note: the note is not valid UTF-8. Nothing was noted` | 1 |
 | [The file cannot be written](#if-the-file-cannot-be-written) | The reason, and the text | 1 |
-| Planned: the file was written, but the note could not be kept for its session | `buddy note: it does not come back with its session: ` and the reason | 0 |
+| The file was written, but the note could not be kept for its session | `buddy note: it does not come back with its session: ` and the reason | 0 |
 | An unknown option, or `--session` with something that is no UUID | The usage | 2 |
 
 - **If only the session could not be kept,** the note is in the file as always. So stdout says `Noted in Buddy.md.` and nothing about the session, stderr has the reason, and the exit code is 0.
@@ -67,14 +67,12 @@ If neither the folder nor the name of that session is known, as before its first
 
 ### End the notes of a session
 
-Planned, with [the third slice](#slices).
-
 ```console
 $ buddy note --done --session 00000000-0000-4000-8000-000000000001
 2 notes of web · login are done. They stay in your file.
 ```
 
-It takes all notes of that session out of [`session-notes.json`](#files), under the same lock, so they show no more. It does not touch the Markdown file and does not read stdin.
+It takes all notes of that session out of [`session-notes.json`](#files), under the same lock, so they show no more. It does not touch the Markdown file and does not read stdin. If none is kept for that session, it writes nothing and takes no lock.
 
 | Case | Answer | Exit code |
 | --- | --- | --- |
@@ -167,8 +165,6 @@ Without the option, as from a plain terminal, the note is a plain one: it goes i
 
 ## A note that comes back
 
-Planned, with [the third slice](#slices).
-
 With `--session`, `buddy note` also keeps the note in `session-notes.json`: the agent, the ID of the session, the time, and the first line, cut to 120 characters with `…` at the end. The whole text is only in the Markdown file.
 
 **A note shows with every bottle of its session that is later than the note.** In the session itself, it also shows [while that has finished and has not gone on](#in-the-stream).
@@ -177,8 +173,8 @@ With `--session`, `buddy note` also keeps the note in `session-notes.json`: the 
 
 - A finished bottle of its session that is later than the note has been opened, and the session has worked again after that bottle.
 - It is seven days old.
-- Five later notes for the session, or 200 later ones in all, have pushed it out.
-- You end it with `/pet-note-done`, or with [`buddy note --done`](#end-the-notes-of-a-session).
+- Five later notes for the session, or 200 later ones in all, have pushed it out. Only notes that are still kept count.
+- You end it with [`buddy note --done`](#end-the-notes-of-a-session), or with `/pet-note-done`.
 
 Nothing else ends it, and the Markdown file keeps it in every case. These numbers are proposals.
 
@@ -216,19 +212,18 @@ Every reader works this out from the logs and `session-notes.json`, and changes 
 
 ## Where it shows
 
-Planned, with the last three [slices](#slices).
-
-What is shown is the first line, with a `?` for [what controls the terminal or the direction of the text](domain-model.md#events).
+What is shown is the first line, with a `?` for [what controls the terminal or the direction of the text](domain-model.md#events). A tab counts as such too.
 
 | Place | How |
 | --- | --- |
 | [`buddy open`](integration-reference.md#open-from-a-program) | The field `notes`, see below |
-| `buddy watch` | Behind the text of an opened bottle: `login — finished · check the lock file too`. With several notes, the oldest and ` · +2 more`. The text of the bottle is shortened first, then the note. If fewer than 20 characters of the note fit, it shows none. Bottles on the beach look the same with and without a note. |
-| `buddy watch` in a pipe | At the end of the line of the bottle, as ` · note: check the lock file too`, so there is still one line for each bottle |
-| The band and the pane of the mod | A line of its own below the bottle, as `  note: check the lock file too`. Bottles come first: notes get only the rows that are left, and in the pane they come before the level. The line does not say how to end a note. |
-| The one line of the band, also in the desktop app and VS Code | `· 1 note` behind the counts, only for notes of the session itself |
-| `/pet-open` | Behind the answer, as `Note: check the lock file too` |
-| [The desktop pet](../desktop/README.md) | In the bubble, below the text of the bottle. This is the last slice. Reminders do not show notes, because the system may keep them. |
+| `buddy watch` | Behind the text of an opened bottle: `login — finished · check the lock file too`. With several notes, the oldest and ` · +2 more`. The text of the bottle is shortened first, then the note. If fewer than 20 characters of the note and the `…` behind them fit, it shows none. Bottles on the beach look the same with and without a note. |
+| `buddy watch` in a pipe | At the end of the line of the bottle, as ` · note: check the lock file too`, so there is still one line for each bottle. With several notes, it ends in ` · +2 more` too. |
+| The band and the pane of the mod | A line of its own below the bottle, as `  note: check the lock file too`. Those of the session itself stand at the end and are not indented. Bottles come first: notes get only the rows that are left, those of the session itself before the others, and in the pane they come before the level. If a bottle has more notes than rows, the last line ends in ` · +2 more`. The line does not say how to end a note. |
+| The pane in the desktop app, VS Code and mobile apps | It lists no bottles, so only the notes of the session itself, each as `note: check the lock file too` |
+| The one line of the band, also in the desktop app and VS Code | `· 1 note` or `· 2 notes` at the end, only for notes of the session itself |
+| `/pet-open` | Behind the answer, as `Note: check the lock file too`, or `Notes: check the lock file too · ask about the flag` |
+| [The desktop pet](../desktop/README.md) | In the bubble after a click, below the text of the bottle, as `note: check the lock file too`. It has one line within the bubble's greatest width, however long it is and however many there are: it is cut with `…`, and with several notes, the oldest shows and ` · +2 more` behind it. Pointing at the pet shows no notes. Neither does the window that tells of a failed jump while the pet is hidden. Reminders do not show notes, because the system may keep them. |
 
 ### In `buddy open`
 
@@ -263,11 +258,9 @@ The [stream](integration-reference.md#the-stream) stays at version 1 and gets no
 | `mod/notes.jsonl`, new | 4 | A scene for the band with both fields. `claude-mod/tests/recorded.ts` is written anew with it. |
 | `status.jsonl` and the other files | | None |
 
-The tests of the desktop pet compare each recorded line with all that its core understood, and fail for a file in this folder that none of them reads. So **each slice also teaches the core what it adds**, although the pet shows it only in the last one. The third slice does so for `notes` in an answer. The fourth does so for `notes` in a bottle and in the `state`, and adds `stream-from.jsonl` to `desktop/core/tests/contract.rs`.
+The tests of the desktop pet compare each recorded line with all that its core understood, and fail for a file in this folder that none of them reads. So **each slice also taught the core what it added**, although the pet shows it only since the last one. The third slice did so for `notes` in an answer, and the fourth for `notes` in a bottle and in the `state`.
 
 ## In the mod
-
-`/pet-note` is implemented, `/pet-note-done` is planned with [the fourth slice](#slices).
 
 **A command of a mod gets its arguments.** By the API types that Claude Code 2.1.358 writes, `command.run` has `args`, "everything after the name, as typed". [It does](#what-was-tried).
 
@@ -279,8 +272,8 @@ The tests of the desktop pet compare each recorded line with all that its core u
 - If there is no program, or an older one that ends with exit code 2, the answer says that nothing was noted, and has the text. **No program also means that the stream is still starting, or has stopped and waits to start again,** which can take up to a minute. Then nothing runs, and the answer names that as the reason, as in `Nothing was noted: waking up.`
 - If the program fails, the answer has [its reason and the text](#if-the-file-cannot-be-written). If it gives no reason, or no answer within ten seconds, the answer has the text and says that the note may be missing, because nobody knows whether it was written.
 - If Claude Code gives no proper ID of the session, the note is taken without one.
-- **Planned: `/pet-note-done` runs `buddy note --done --session=ID`.** It is registered with `immediate`, and its answer is for you only, both as for `/pet-note`. It takes no arguments. With some, it ends nothing and says how it is used: `Type /pet-note-done alone. It ends all notes of this session.` If the command fails, the answer shows the reason. If the program is missing or older, it says that no note was ended.
-- The description of `/pet-note` in the list of commands says what it does. With the fourth slice, it and the [guide](agent-integration.md#take-a-note) also name `/pet-note-done`.
+- **`/pet-note-done` runs `buddy note --done --session=ID`.** It is registered with `immediate`, and its answer is for you only, both as for `/pet-note`. It takes no arguments. With some, it ends nothing and says how it is used: `Type /pet-note-done alone. It ends all notes of this session.` If the command fails, the answer shows the reason. If the program is missing or older, or Claude Code gives no proper ID of the session, it says that no note was ended.
+- The description of `/pet-note` in the list of commands says what it does. It and the [guide](agent-integration.md#take-a-note) also name `/pet-note-done`.
 
 ### What was tried
 
@@ -300,19 +293,19 @@ The command itself was then tried in the same way, with the built program and a 
 
 ## Files
 
-All are in the data directory. None ever leaves the device. The two of `session-notes` are planned.
+All are in the data directory. None ever leaves the device.
 
 | File | Content | Limits |
 | --- | --- | --- |
 | `notes.json` | The chosen folder and the name of the file. Missing if neither is chosen. | 16 KiB. Damaged, or longer: nothing is noted until it is replaced. |
-| `session-notes.json` | For each note: agent, session, time, first line | 1 MiB. **Content that cannot be read** as JSON of the known version counts as empty, an entry by itself, and the next note replaces it. **A file that is longer or no plain file,** such as a link, counts as empty for every reader too, but `buddy note` never replaces it. It [says each time](#take-a-note) that the note does not come back, and why. The way out is to delete the file by hand. |
+| `session-notes.json` | For each note: agent, session, time, first line | 1 MiB, and of more than 200 notes only the last 200 count. **Content that cannot be read** as JSON of the known version counts as empty, an entry by itself, and the next note replaces it. **A file that is longer or no plain file,** such as a link, counts as empty for every reader too, but `buddy note` never replaces it. It [says each time](#take-a-note) that the note does not come back, and why. The way out is to delete the file by hand. |
 | `session-notes.lock` | Empty, held while `session-notes.json` is replaced | |
 | `notes/Buddy.md` | The notes, if no folder is chosen | None. Buddy reads only its end. |
 
 - **Only `buddy note` writes `session-notes.json`,** also with `--done`. All others only read it. Notes older than seven days no longer show, and leave the file with the next note for a session.
 - It is replaced as a whole, like `session-names.json`.
 - **No event is written,** no sync is asked for and no XP is earned. The Buddy does not wake from a nap either.
-- [What is stored](agent-integration.md#what-is-stored) gets these files with the slices that write them. Its sentence about what is never stored stays true: Buddy takes only what you hand to it.
+- [What is stored](agent-integration.md#what-is-stored) names these files. Its sentence about what is never stored stays true: Buddy takes only what you hand to it.
 
 ## Where the code goes
 
@@ -334,9 +327,9 @@ Each is one pull request. The tests use temporary data directories and folders a
 | --- | --- | --- |
 | 1. A note in a file (implemented) | `buddy note`, with `--session` and the line `from`, and `buddy notes` | Each case of [the command](#take-a-note) gives its exact text and exit code. A text with several lines, `#### x`, `- [ ] x`, a control character or `-` at its start gives the entry described here, and the pure function gives the same for the same time. The heading comes once a day, also after a file that does not end with a line break. What was in the file stays, byte for byte, and the file is never another one. Two notes at once are both there and whole. With a folder that is missing, a file that is not writable, a pipe in its place or a damaged `notes.json`, nothing is written and stderr has the text. The same holds for a folder or file that has become a link to `events/`. A folder that is not there, or leads into the data directory, is not chosen. With `--session`, the entry and the answer name the folder and the name of the session. One without any event is noted too, without the line `from`. The logs stay as they were, and no sync is requested. |
 | 2. `/pet-note` (implemented) | The command in the mod | **First** it is tried what a request to the model holds after `/pet-note`, and that is written [here](#in-the-mod). The test of the mod sees `--session` with the ID, also the new one after `/clear`, and the text on stdin, also with quotes, line breaks and `-` at its start. The command is registered as `immediate`. A program that is missing, fails or is older gives an answer with the text. It was typed while a turn ran, [so far only by a script](#what-was-tried). |
-| 3. It comes back in the terminal | `session-notes.json`, `buddy note --done`, `notes` in `buddy open`, `buddy watch`, and the reading of an answer with `notes` in the core of the desktop pet | Each row of [the cases](#cases) is a test with made-up logs, and gives the same in any read order. What a row says about the band is tested with the next slice. The limits hold at their edges. A note shows with two requests of one turn and with its end. After the next prompt, it comes with the next bottle if the finished one was not opened, and with none if it was, here or in the log of another device whose clock is wrong. If the note cannot be kept for its session, stdout, stderr and the exit code are those of [the command](#take-a-note). A `session-notes.json` that is too long or a link stays as it is. Each case of [`--done`](#end-the-notes-of-a-session) gives its exact text and exit code. It leaves the notes of other sessions and the Markdown file as they were, also while another note is taken. `buddy open` and `buddy watch` leave `session-notes.json` as it was, byte for byte. `buddy watch` shows a note in 80 and in 40 columns. In a pipe, there is one line for each bottle. An answer without notes has the bytes it had before. |
-| 4. In the stream and the mod | `notes` in the stream, the lines in the band and the pane, `· 1 note`, the text of `/pet-open`, `/pet-note-done`, and the reading of both fields in the core of the desktop pet | The recorded lines hold both fields, and the tests of the desktop pet read them all. A stream without notes has the bytes it had before. The band shows the note of its own session after the turn, also once the bottle was opened elsewhere, and not while the session works. `/pet-note` shows the reason if a note does not come back. After `/pet-note-done`, the note is gone from the band. With an argument, it runs nothing. No bottle loses its line to a note. The mod and the desktop pet from before this slice read the new lines as they did the old ones. |
-| 5. The desktop pet | The note in the bubble | A click shows the note below the text of the bottle. A long note does not make the window larger. Reminders do not hold it. |
+| 3. It comes back in the terminal (implemented) | `session-notes.json`, `buddy note --done`, `notes` in `buddy open`, `buddy watch`, and the reading of an answer with `notes` in the core of the desktop pet | Each row of [the cases](#cases) is a test with made-up logs, and gives the same in any read order. What a row says about the band is tested in the next slice. The limits hold at their edges. A note shows with two requests of one turn and with its end. After the next prompt, it comes with the next bottle if the finished one was not opened, and with none if it was, here or in the log of another device whose clock is wrong. If the note cannot be kept for its session, stdout, stderr and the exit code are those of [the command](#take-a-note). A `session-notes.json` that is too long or a link stays as it is. Each case of [`--done`](#end-the-notes-of-a-session) gives its exact text and exit code. It leaves the notes of other sessions and the Markdown file as they were, also while another note is taken. `buddy open` and `buddy watch` leave `session-notes.json` as it was, byte for byte. `buddy watch` shows a note in 80 and in 40 columns. In a pipe, there is one line for each bottle. An answer without notes has the bytes it had before. |
+| 4. In the stream and the mod (implemented) | `notes` in the stream, the lines in the band and the pane, `· 1 note`, the text of `/pet-open`, `/pet-note-done`, and the reading of both fields in the core of the desktop pet | The recorded lines hold both fields, and the tests of the desktop pet read them all. A stream without notes has the bytes it had before. The band shows the note of its own session after the turn, also once the bottle was opened elsewhere, and not while the session works. `/pet-note` shows the reason if a note does not come back. After `/pet-note-done`, the note is gone from the band. With an argument, it runs nothing. No bottle loses its line to a note. The mod and the desktop pet from before this slice read the new lines as they did the old ones. |
+| 5. The desktop pet (implemented) | The note in the bubble | A click shows the note below the text of the bottle. A long note takes one line within the bubble's greatest width, so it makes the window no higher than a short one does. Reminders do not hold it. |
 
 ## Limits
 
@@ -345,7 +338,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 - **A note can come again after you have read it.** If you go back to a session without opening its bottle, or never leave it, the note shows after every turn, because the session itself [cannot open its own finished bottle](agent-integration.md#open-a-bottle). `/pet-note-done` ends it. This was chosen over losing a note without a word.
 - **A note can still end unseen** if its finished bottle was opened where the note did not show, and the session then goes on before you are there. The bottle can be opened on another device, by an older desktop pet or mod, or with all the others at once. The session can go on by a prompt that nobody typed, or by a subagent in the background that [works on after the turn](integration-reference.md#subagents). The note is in the file.
 - If nobody has opened the bottle, such a subagent ends nothing: the bottle goes, and the note comes with the next one.
-- If the clock of the device is set back, a note can wait longer or miss a bottle, because its time is compared with that of the events.
+- If the clock of the device is set back, a note can wait longer or miss a bottle, and one that is taken right after can end at once, because its time is compared with that of the events.
 - An agent can run `buddy note` like any other command, and Buddy cannot tell. Such a note looks like one of yours.
 - Only sessions of Claude Code have notes that come back. For other agents, notes are plain ones.
 
@@ -357,4 +350,5 @@ No editor, search, links, tags or folders. No list of notes in Buddy, and no com
 
 - `/pet-note` during a turn, typed by a person and with a real model
 - Whether `/pet-note` runs during a turn in the desktop app and VS Code, and what a request holds after it there. In a terminal, [both were tried](#what-was-tried).
+- The note in the bubble of the running desktop pet, which nobody has seen yet: step 21 of [what to try on a Mac](../desktop/README.md#to-try-on-a-mac)
 - The file in files.md, and in Obsidian, while Buddy adds to it

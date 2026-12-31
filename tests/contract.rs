@@ -108,6 +108,15 @@ fn hatched() -> String {
     format!("{event}\n")
 }
 
+/// The line of a log with which the user evolves that Buddy.
+fn evolved(device: &str, form: &str, at: u64) -> String {
+    let event = json!({
+        "v": 1, "id": format!("evolve-{form}"), "device": device, "device_label": "desk", "at": at, "host": "",
+        "session": "", "project": "", "kind": "evolved", "buddy": BUDDY, "form": form,
+    });
+    format!("{event}\n")
+}
+
 /// Turns that were long enough to earn something. Ten are enough for level 2.
 fn turns(device: &str, count: u64) -> String {
     let turn = |i: u64| {
@@ -294,15 +303,18 @@ fn the_stream_says_what_the_file_holds() {
     put(&log(OTHER), &other);
     stream.read_to("state");
     // Work on a third one arrives, which crosses a milestone. Its first ten turns have the IDs of those above, so they
-    // count once. As a session waits, there is no burst.
+    // count once.
     put(&log("work"), &turns("work", 100));
     stream.read_to("level");
-    // The session goes on, and the next milestone comes with a new form and a burst.
+    // The session goes on, and the next milestone makes an evolution ready.
     let other = other + &event(OTHER, &id(5), "s3", "working", began);
     put(&log(OTHER), &other);
     stream.read_to("level");
     put(&log("more"), &many_turns("more", 400));
     stream.read_to("level");
+    // The user starts it on this device.
+    put(&log(OWN), &(own + &evolved(OWN, "evolved", now())));
+    stream.read_to("form");
     fs::write(home.join("form.json"), "{\"effects\":false}").unwrap();
     stream.read_to("form");
     // The Buddy is gone, and it looks like one that never hatched.
@@ -310,7 +322,44 @@ fn the_stream_says_what_the_file_holds() {
     stream.read_to("still");
     put(&log("damaged"), "no event\n");
     stream.read_to("state");
+    // A note was taken for this session before its turn ended.
+    let notes = json!([noted("s1", at - 1, "check the lock file too")]);
+    put(&home.join("session-notes.json"), &notes.to_string());
+    stream.read_to("state");
     check("stream.jsonl", &stream.fixed(began));
+}
+
+/// What is kept of a note for a session.
+fn noted(session: &str, at: u64, text: &str) -> Value {
+    json!({"host": "claude", "session": session, "at": at, "text": text})
+}
+
+/// Seen from inside a session whose turn has ended: its own bottle is left out, and its notes are in the state.
+#[test]
+fn the_stream_of_a_session_says_what_the_file_holds() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    let began = now();
+    let at = began - AGE;
+    fs::create_dir(home.join("events")).unwrap();
+    fs::write(home.join("device-id"), OWN).unwrap();
+    fs::write(home.join("device-name"), "desk").unwrap();
+    let own =
+        event(OWN, &id(1), &id(9), "finished", at) + &event(OWN, &id(2), "s2", "finished", at);
+    let log = home.join(format!("events/{OWN}.jsonl"));
+    put(&log, &own);
+    let notes = json!([
+        noted(&id(9), at - 3, "ask about the flag"),
+        noted(&id(9), at - 2, "check the lock file too"),
+        noted("s2", at - 1, "look at the log"),
+    ]);
+    put(&home.join("session-notes.json"), &notes.to_string());
+    let mut stream = Stream::start(home, &[&format!("--from={}", id(9))]);
+    stream.read_to("state");
+    // It goes on.
+    put(&log, &(own + &event(OWN, &id(3), &id(9), "working", began)));
+    stream.read_to("state");
+    check("stream-from.jsonl", &stream.fixed(began));
 }
 
 #[test]
@@ -371,6 +420,13 @@ fn the_status_says_what_the_file_holds() {
 
     fs::write(home.join("look.json"), look("torn")).unwrap();
     fs::write(home.join("form.json"), "no object").unwrap();
+    lines.push(status(home));
+
+    // One evolution is done, and another one is ready.
+    fs::remove_file(home.join("form.json")).unwrap();
+    fs::write(home.join("look.json"), look("mine")).unwrap();
+    let work = many_turns("work", 2000) + &evolved("work", "evolved", LONG_AGO);
+    fs::write(home.join("events/work.jsonl"), work).unwrap();
     lines.push(status(home));
     check("status.jsonl", &lines);
 }
@@ -462,6 +518,21 @@ fn open_answers_what_the_file_holds() {
         dir: tempdir().unwrap(),
     };
     lines.push(only_line(&mut nobody.open(&[])));
+
+    // Two notes were taken before this session asked, and one after it.
+    note(OWN, &id(10), "needs_you");
+    let noted =
+        |text: &str, at: u64| json!({"host": "claude", "session": id(10), "at": at, "text": text});
+    let notes = json!([
+        noted("check the lock file too", now() - AGE - 120_000),
+        noted("ask about the flag", now() - AGE - 60_000),
+        noted("not yet", now()),
+    ]);
+    fs::write(desk.path("home/session-notes.json"), notes.to_string()).unwrap();
+    // The bottle, and then the session that still waits.
+    for _ in 0..2 {
+        lines.push(only_line(&mut desk.open(&[&chosen(10)])));
+    }
     check("open.jsonl", &lines);
 }
 
@@ -590,6 +661,30 @@ fn the_mod_replays_a_species_that_waves() {
     ]);
     fix_times(&mut lines, began);
     check("mod/waiting.jsonl", &lines);
+}
+
+/// Seen from inside a session that has finished, beside one that waits. Both have notes.
+#[test]
+fn the_mod_replays_notes() {
+    let began = now();
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    fs::create_dir(home.join("events")).unwrap();
+    fs::write(home.join("device-id"), OWN).unwrap();
+    fs::write(home.join("device-name"), "desk").unwrap();
+    let log = event(OWN, &id(1), &id(9), "finished", began - minutes(7))
+        + &event(OWN, &id(2), "s2", "needs_you", began - minutes(2));
+    fs::write(home.join(format!("events/{OWN}.jsonl")), log).unwrap();
+    let before = began - minutes(8);
+    let notes = json!([
+        noted(&id(9), before, "ask about the flag"),
+        noted("s2", before, "check the lock file too"),
+    ]);
+    fs::write(home.join("session-notes.json"), notes.to_string()).unwrap();
+    let stream = Stream::start(home, &[&format!("--from={}", id(9))]);
+    let mut lines = stream.with_poses(&[|frame, still| waves(frame, still) && is_hand_out(frame)]);
+    fix_times(&mut lines, began);
+    check("mod/notes.jsonl", &lines);
 }
 
 #[test]

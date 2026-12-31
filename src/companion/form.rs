@@ -1,6 +1,6 @@
-//! The forms that a Buddy takes with its level, and the milestones on the way. Both follow from the level alone, so
-//! nothing here is stored, and this is the only place that knows their names and levels. It is also the only one that
-//! knows how strong the effects of each form are, and in which colors.
+//! The forms that a Buddy can take, and the milestones on the way. This is the only place that knows their names and
+//! levels. It is also the only one that knows how strong the effects of each form are, and in which colors. Which form
+//! a Buddy has is a matter of `evolution`.
 
 use super::species::Species;
 
@@ -122,7 +122,11 @@ const fn form(
 }
 
 impl Form {
-    /// The one of this level.
+    pub fn from_key(key: &str) -> Option<&'static Self> {
+        FORMS.iter().find(|form| form.key == key)
+    }
+
+    /// The highest one that this level allows.
     pub fn at(level: u64) -> &'static Self {
         let reached = FORMS.iter().rev().find(|form| form.level <= level);
         reached.unwrap_or(&FORMS[0])
@@ -234,6 +238,11 @@ const fn milestone(name: &'static str, level: u64) -> Milestone {
 }
 
 impl Milestone {
+    /// The one that names the evolution to this form. `None` for the first form, which everybody has.
+    pub fn of(form: &Form) -> Option<&'static Self> {
+        MILESTONES.iter().find(|of| of.level == form.level)
+    }
+
     /// The first one above this level, `None` after the last.
     pub fn after(level: u64) -> Option<&'static Self> {
         MILESTONES.iter().find(|next| next.level > level)

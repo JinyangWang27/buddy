@@ -29,7 +29,7 @@ use super::beach;
 use super::session::Session;
 
 use figure::{Figure, Player};
-use message::{Message, form, frame, level, news, send, sessions};
+use message::{Message, Moment, form, frame, level, news, send, sessions};
 
 const TICK: Duration = Duration::from_millis(125);
 /// Ticks between two looks at the event logs.
@@ -61,16 +61,14 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
     let (mut rises, mut last_xp) = (Rises::default(), None);
-    let mut tell_level = |session: &Session, mood| -> io::Result<()> {
+    let mut tell_level = |session: &Session| -> io::Result<()> {
         let progress = &session.progress;
         if last_xp == Some(progress.xp) {
             return Ok(());
         }
         last_xp = Some(progress.xp);
         let rise = rises.see(progress.level);
-        // A milestone that comes while only the glow is left has none, also not later.
-        let bursts = session.effects.is_on && !matches!(mood, Mood::Waiting | Mood::Napping);
-        send(&level(progress, rise.as_ref(), bursts))
+        send(&level(progress, rise.as_ref(), &session.facts.evolution))
     };
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
@@ -95,16 +93,17 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         if tick % POLL == 0 {
             session.look_at_effects();
-            session.catch_up();
+            let are_logs_new = session.catch_up();
+            session.look_at_notes(are_logs_new);
             mood = Mood::of(&session.state, now);
         }
         let elapsed = start.elapsed();
         let drawn = choice.drawn(&session.facts);
-        let current = session.facts.form();
+        let look = session.facts.evolution.form().art;
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
                 let t = (elapsed.as_secs_f64() % LOOP) as f32;
-                let art = art::of(species, current.art);
+                let art = art::of(species, look);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
                     send(&frame(&pixels))?;
@@ -124,21 +123,26 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             last_name.clone_from(&session.name);
         }
         if tick % POLL == 0 {
-            // Before the level, so that a burst has the colors of the new form.
-            let effects = current.effects(figure.color(drawn));
-            let effects = match session.effects.is_on {
-                true => effects,
-                false => effects.off(),
-            };
-            let form = Some(form(current, &effects));
-            if form != last_form {
-                form.iter().try_for_each(send)?;
-                last_form = form;
+            // Before the level of the same moment, and after the frame, so that a burst plays around the new look.
+            let (evolution, is_on) = (&session.facts.evolution, session.effects.is_on);
+            let effects = evolution.form().effects(figure.color(drawn));
+            let effects = if is_on { effects } else { effects.off() };
+            // Without the moment, because nothing takes that back.
+            let current = Some(form(evolution, &effects, None));
+            if let Some(step) = session.evolved {
+                let moment = Moment {
+                    milestone: step.milestone,
+                    bursts: is_on,
+                };
+                send(&form(evolution, &effects, Some(moment)))?;
+            } else if current != last_form {
+                current.iter().try_for_each(send)?;
             }
+            last_form = current;
         }
         let is_start = last_news.is_none();
         if is_start {
-            tell_level(&session, mood)?;
+            tell_level(&session)?;
         }
         if tick % POLL == 0 {
             // A desktop pet that is off never shows, not even for a moment. What was said holds until something
@@ -151,27 +155,25 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         // Before the state too, so that an icon does not show another pet at first.
-        let still = figure.still(drawn, current.art);
+        let still = figure.still(drawn, look);
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.
             let own = session.store().and_then(Store::own_device);
-            let incomplete = !session.gaps().is_empty();
             // Before the state, after which a reader draws.
             let sessions = Some(sessions(&session.state, now, own.as_ref()));
             if sessions != last_sessions {
                 sessions.iter().try_for_each(send)?;
                 last_sessions = sessions;
             }
-            let news = Some(news(&session.state, now, own.as_ref(), incomplete));
+            let news = Some(news(&session, now, own.as_ref()));
             if news != last_news {
                 news.iter().try_for_each(send)?;
                 last_news = news;
             }
-            // From then on after it. What brings a level, such as an answer, can also end a wait or a nap, and a reader
-            // that still knew of that would show no burst.
+            // From then on after it.
             if !is_start {
-                tell_level(&session, mood)?;
+                tell_level(&session)?;
             }
         }
         // Always sleep and only then look, so nothing about stdout can make this loop spin.

@@ -11,8 +11,10 @@
 import { createBurst, layer, plan, silhouette } from "./effects.js";
 import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
+import { noteLine } from "./notes.js";
 import { createRise } from "./rise.js";
 import { signalsOf } from "./signals.js";
+import { placed, star } from "./star.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri.core.invoke;
@@ -40,6 +42,7 @@ const bubble = element("bubble");
 const rise = element("rise");
 const pet = element("pet");
 const badge = element("badge");
+const mark = /** @type {HTMLCanvasElement} */ (element("star"));
 const line = element("line");
 const canvas = /** @type {HTMLCanvasElement} */ (element("canvas"));
 const measure = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
@@ -80,6 +83,8 @@ const bench = document.createElement("canvas");
 const cells = document.createElement("canvas");
 /** The timer for the next picture of the effects. */
 let glimmer = 0;
+/** What the star was last drawn for. */
+let lastStar = "";
 
 /** Decodes Base64 RGBA into a canvas of its own size. */
 function decode(/** @type {number} */ width, /** @type {number} */ height, /** @type {string} */ pixels) {
@@ -100,9 +105,14 @@ function follow(/** @type {number} */ next) {
   }
 }
 
+/** Whether a text fits one line of the bubble. */
+function fits(/** @type {string} */ text) {
+  return measure.measureText(text).width <= WIDEST;
+}
+
 /** The longest of the lines, from complete to shortest, that fits. */
 function fitting(/** @type {string[]} */ lines) {
-  return lines.find((text) => measure.measureText(text).width <= WIDEST) ?? lines[lines.length - 1] ?? "";
+  return lines.find(fits) ?? lines[lines.length - 1] ?? "";
 }
 
 /** Takes the picture of a new view. */
@@ -243,6 +253,26 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+/** Shows the star while an evolution is ready. It is no part of what takes the mouse or gives the window its size, so
+ * `report` does not name it. */
+function showStar() {
+  const form = view?.ready && source ? view.form : null;
+  mark.hidden = !form;
+  const ratio = window.devicePixelRatio || 1;
+  const text = JSON.stringify([form?.colors, form?.rim, size, ratio]);
+  if (!form || text === lastStar) {
+    return;
+  }
+  lastStar = text;
+  const { side, width, left, top } = placed(size, ratio);
+  mark.width = mark.height = side;
+  const context = /** @type {CanvasRenderingContext2D} */ (mark.getContext("2d"));
+  context.putImageData(new ImageData(star(form, side), side, side), 0, 0);
+  mark.style.width = mark.style.height = `${width}px`;
+  mark.style.left = `${left}px`;
+  mark.style.top = `${top}px`;
+}
+
 /** Whole pixels of a species, and any part of one for another pet. */
 function snap(/** @type {number} */ units) {
   return source?.sharp ? Math.round(units) : units;
@@ -314,7 +344,8 @@ function lineText() {
 }
 
 /** The text of the bubble: the answer of a click for a while, else how to give the pet another size while that goes on, else
- * the bottles while the cursor is over the pet. */
+ * the bottles while the cursor is over the pet. Only the answer has what the user noted.
+ * @returns {{ text: string, noted?: string | null, note: string | null } | null} */
 function bubbleText() {
   if (!view) {
     return null;
@@ -322,7 +353,7 @@ function bubbleText() {
   const now = Date.now();
   if (opened && opened.until > now) {
     const text = opened.outcome.lines.length ? fitting(opened.outcome.lines) : "";
-    return { text, note: opened.outcome.note };
+    return { text, noted: noteLine(opened.outcome.notes, fits), note: opened.outcome.note };
   }
   if (view.room) {
     return { text: "Drag the pet up or down, and let go where it fits.", note: "A click leaves it as it is." };
@@ -366,20 +397,27 @@ function render() {
   const isStale = view.phase !== "live";
   pet.classList.toggle("stale", isStale);
   root.classList.toggle("resizing", view.room !== null);
-  // A new level is told after a drag, when there is room for the text.
-  const level = view.level;
-  if (level && !view.dragging) {
-    const time = risen.take(level, Date.now());
-    if (time !== null) {
+  // An evolution and a new level are told after a drag, when there is room for the text. The stream sends the level
+  // last, so of two at once it is the newer one.
+  const evolution = risen.evolve(view.evolved, view.dragging, Date.now());
+  if (evolution !== null) {
+    // The effects may have been turned off during the drag. Each form that a Buddy evolves to has some.
+    const { glow = 0, aura = 0, particles = 0 } = view.form ?? {};
+    if (view.evolved?.burst && glow + aura + particles > 0) {
+      burst.begin(performance.now());
+    }
+    setTimeout(render, evolution + 50);
+  }
+  if (!view.dragging) {
+    const level = view.level && risen.take(view.level, Date.now());
+    if (level !== null) {
       rises += 1;
-      if (level.burst) {
-        burst.begin(performance.now());
-      }
-      setTimeout(render, time + 50);
+      setTimeout(render, level + 50);
     }
   }
   followSignals();
   draw();
+  showStar();
   if (view.dragging) {
     return;
   }
@@ -407,7 +445,7 @@ function render() {
   }
   lastWaiting = isStale ? lastWaiting : waiting;
 
-  const news = risen.text(level, view.news, Date.now());
+  const news = risen.text(view, Date.now());
   rise.hidden = news === null;
   rise.textContent = news;
 
@@ -418,11 +456,16 @@ function render() {
     if (content.text) {
       bubble.append(content.text);
     }
-    if (content.note) {
-      const note = document.createElement("div");
-      note.className = "note";
-      note.textContent = content.note;
-      bubble.append(note);
+    for (const [name, text] of [
+      ["noted", content.noted],
+      ["note", content.note],
+    ]) {
+      if (name && text) {
+        const row = document.createElement("div");
+        row.className = name;
+        row.textContent = text;
+        bubble.append(row);
+      }
     }
   }
 

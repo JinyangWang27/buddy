@@ -1,14 +1,17 @@
-//! The file that notes are added to, and which one it is on this device.
+//! The file that notes are added to, and which one it is on this device. Also what is kept of the notes that belong to a
+//! session.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{self, Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::base::files::{create_private_dir, dead_link, for_user_only, read_plain_if_any};
+use crate::events::{MOST_NOTES, SessionNote, keep};
 
-use super::{Store, take_away};
+use super::{Store, entries, take_away};
 
 /// Longest file with the choice in bytes, far more than any path needs.
 const LONGEST_CHOICE: u64 = 16 * 1024;
@@ -16,6 +19,10 @@ const LONGEST_CHOICE: u64 = 16 * 1024;
 const TAIL: u64 = 64 * 1024;
 /// Longest name of the file in characters.
 const LONGEST_NAME: usize = 64;
+/// Longest file with the notes of sessions, far more than all that are kept need.
+const LONGEST_KEPT: u64 = 1024 * 1024;
+/// How long a note for a session waits for another one.
+const PATIENCE: Duration = Duration::from_secs(1);
 /// The folder and the file if none is chosen.
 const FOLDER: &str = "notes";
 const NAME: &str = "Buddy.md";
@@ -147,6 +154,62 @@ impl Store {
             return Err(io::Error::new(ErrorKind::WriteZero, text));
         }
         Ok(())
+    }
+
+    fn session_notes_file(&self) -> PathBuf {
+        self.home.join("session-notes.json")
+    }
+
+    /// What is kept of the notes of sessions, the latest last. A file that cannot be read counts as empty. Views ask
+    /// again and again, so nothing here can block.
+    pub fn session_notes(&self) -> Vec<SessionNote> {
+        self.read_session_notes().unwrap_or_default()
+    }
+
+    /// The same, but fails if the file is longer than any that Buddy writes, or something else than a plain file. Then
+    /// it is somebody else's, and must not be replaced. What is damaged counts as empty here too.
+    /// Of more notes than Buddy keeps, only the latest count, or the line of a stream could get too long for its readers.
+    fn read_session_notes(&self) -> io::Result<Vec<SessionNote>> {
+        let file = read_plain_if_any(&self.session_notes_file(), LONGEST_KEPT)
+            .map_err(|e| io::Error::other(format!("session-notes.json not used: {e}")))?;
+        let mut notes: Vec<SessionNote> = entries(&file.unwrap_or_default());
+        notes.drain(..notes.len().saturating_sub(MOST_NOTES));
+        Ok(notes)
+    }
+
+    /// Keeps a note for its session. It stays outside `events/`. `now` is for those that are too old.
+    pub fn keep_session_note(&self, note: SessionNote, now: u64) -> io::Result<()> {
+        self.prepare_home()?;
+        self.change_session_notes(|notes| keep(notes, note, now))
+    }
+
+    /// Takes out all notes of a session and returns them.
+    pub fn take_session_notes(&self, host: &str, session: &str) -> io::Result<Vec<SessionNote>> {
+        // Without any, nothing is written, not even a lock.
+        if !(self.read_session_notes()?.iter()).any(|note| note.is_of(host, session)) {
+            return Ok(Vec::new());
+        }
+        self.change_session_notes(|notes| {
+            notes
+                .extract_if(.., |note| note.is_of(host, session))
+                .collect()
+        })
+    }
+
+    /// Holds the lock from reading the file until it is replaced, so that two notes at once are both kept.
+    fn change_session_notes<T>(
+        &self,
+        change: impl FnOnce(&mut Vec<SessionNote>) -> T,
+    ) -> io::Result<T> {
+        let busy = "another `buddy note` holds it";
+        let _lock = self
+            .lock("session-notes.lock", busy, PATIENCE)
+            .map_err(|e| io::Error::other(format!("session-notes.lock not used: {e}")))?;
+        let mut notes = self.read_session_notes()?;
+        let changed = change(&mut notes);
+        self.replace_private(&self.session_notes_file(), &serde_json::to_vec(&notes)?)
+            .map_err(|e| io::Error::other(format!("cannot replace session-notes.json: {e}")))?;
+        Ok(changed)
     }
 
     /// The file without any link in its path, whether or not it is there yet. Refuses one that lies in the data

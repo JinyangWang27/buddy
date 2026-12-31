@@ -20,16 +20,18 @@ use crate::appearance::mood::Mood;
 use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
+use crate::base::text::cut;
 use crate::base::time;
+use crate::companion::evolution::Step;
 use crate::companion::form::{self, Effects};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
 use crate::companion::species::Species;
-use crate::events::State;
+use crate::events::{Event, Notes, State};
 use crate::store::{Store, tell_gaps};
 
-use super::beach::{self, Body, LEVEL_STEPS, Level, Scene};
+use super::beach::{self, Body, LEVEL_STEPS, Level, News, Scene};
 use super::clock::TimeOfDay;
 use super::images;
 use super::local_time;
@@ -47,7 +49,9 @@ const PAUSES: [u64; 3] = [100, 250, 125];
 const POLL: Duration = Duration::from_millis(250);
 /// Seconds an opened bottle's text stays when no key is pressed.
 const READING: f32 = 8.0;
-/// Seconds a new level is announced.
+/// Fewer characters of a note than this say too little.
+const LEAST_OF_NOTE: usize = 20;
+/// Seconds a new level or an evolution is announced.
 const MOMENT: f32 = 10.0;
 
 /// `species` and `pet` are what the user asked for, see `choose`. `only_blocks` keeps the view from using images.
@@ -86,7 +90,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io
             watch.moor(beach::boat_room(area));
             let scene = watch.scene(t);
             let figure = watch.choice.drawn(&watch.session.facts);
-            let form = watch.session.facts.form().art;
+            let form = watch.session.facts.evolution.form().art;
             let is_new = mem::take(&mut watch.is_own_new);
             let is_image = match &mut gallery {
                 Some(gallery) => gallery.prepare(terminal.backend_mut(), area, is_new)?,
@@ -195,28 +199,40 @@ fn is_quit(key: KeyEvent) -> bool {
 
 /// Plain text for scripts and terminals without a live view. It opens nothing.
 fn report() -> String {
-    let (mut state, mut own) = (State::default(), None);
-    let mut name = DEFAULT_NAME.to_string();
-    if let Some(store) = Store::from_env() {
-        let mut reader = store.reader();
-        reader.poll();
-        tell_gaps("watch", reader.gaps());
-        state = State::fold(reader.logs());
-        own = store.own_device();
-        if let Some(buddy) = Buddy::find(reader.logs()) {
-            name = buddy.shown_name();
-        }
-    }
+    let calm = |name: &str| format!("{name} is enjoying the sunshine on the beach.\n");
+    let Some(store) = Store::from_env() else {
+        return calm(DEFAULT_NAME);
+    };
+    let mut reader = store.reader();
+    reader.poll();
+    tell_gaps("watch", reader.gaps());
+    let logs = reader.logs();
+    let own = store.own_device();
+    // Without an ID, no bottle is one of this device.
+    let notes = own.as_ref().map_or_else(Notes::default, |own| {
+        Notes::fold(store.session_notes(), logs, &own.id)
+    });
     let now = time::now();
-    let lines: String = state
-        .bottles(now)
-        .iter()
-        .map(|bottle| bottle.lines(now, own.as_ref())[0].clone() + "\n")
-        .collect();
+    let line = |bottle: &Event| {
+        let mut line = bottle.lines(now, own.as_ref()).swap_remove(0);
+        if let Some((note, more)) = notes.with_bottle(bottle, now).split_first() {
+            line += &format!(" · note: {note}{}", and_more(more.len()));
+        }
+        line + "\n"
+    };
+    let state = State::fold(logs);
+    let lines: String = state.bottles(now).into_iter().map(line).collect();
     if lines.is_empty() {
-        return format!("{name} is enjoying the sunshine on the beach.\n");
+        return calm(&Buddy::find(logs).map_or(DEFAULT_NAME.into(), |buddy| buddy.shown_name()));
     }
     lines
+}
+
+/// What is told in the place of the level for a moment.
+#[derive(Clone, Copy)]
+enum Told {
+    Rise(Rise),
+    Evolution(Step),
 }
 
 struct Watch {
@@ -228,8 +244,8 @@ struct Watch {
     /// `own` is another one than in the frame before.
     is_own_new: bool,
     rises: Rises,
-    /// The level that was reached last and when that stops being news.
-    risen: Option<(Rise, f32)>,
+    /// The level or the evolution that came last, and when that stops being news.
+    told: Option<(Told, f32)>,
     berths: Berths,
     moorings: Moorings,
     /// The text on screen and when it goes away.
@@ -259,7 +275,7 @@ impl Watch {
             own: None,
             is_own_new: false,
             rises: Rises::default(),
-            risen: None,
+            told: None,
             berths: Berths::default(),
             moorings: Moorings::default(),
             message: None,
@@ -297,8 +313,11 @@ impl Watch {
             self.journal = Journal::fold(logs, &self.clock.days);
             self.counted = self.clock.days;
         }
-        if let Some(rise) = self.rises.see(self.session.progress.level) {
-            self.risen = Some((rise, t + MOMENT));
+        // Both at once end with the level, as in the stream.
+        let evolved = self.session.evolved.map(Told::Evolution);
+        let rise = self.rises.see(self.session.progress.level);
+        if let Some(told) = rise.map(Told::Rise).or(evolved) {
+            self.told = Some((told, t + MOMENT));
         }
         self.berths
             .update(&self.session.state.bottles(time::now()), arrival);
@@ -315,9 +334,6 @@ impl Watch {
         let Session {
             state, progress, ..
         } = &self.session;
-        let rise = self
-            .risen
-            .filter(|(rise, until)| rise.level == progress.level && t < *until);
         Scene {
             time: self.clock.time,
             mood: Mood::of(state, now),
@@ -329,8 +345,8 @@ impl Watch {
             level: Some(Level {
                 number: progress.level,
                 steps: progress.steps(LEVEL_STEPS),
-                is_new: rise.is_some(),
-                milestone: rise.and_then(|(rise, _)| rise.milestone),
+                is_ready: !self.session.facts.evolution.ready().is_empty(),
+                news: self.news(t),
             }),
             is_incomplete: !self.session.gaps().is_empty(),
             boats: self.moorings.boats(),
@@ -339,7 +355,23 @@ impl Watch {
         }
     }
 
-    /// What the form of the level draws around whoever stands there.
+    /// What happened a moment ago, for as long as it is still so.
+    fn news(&self, t: f32) -> Option<News> {
+        let evolution = &self.session.facts.evolution;
+        match self.told.filter(|(_, until)| t < *until)?.0 {
+            Told::Rise(rise) => {
+                (rise.level == self.session.progress.level).then_some(News::Level {
+                    milestone: rise.milestone.map(|milestone| milestone.name),
+                    can_evolve: rise.milestone.is_some_and(|m| evolution.can_evolve(m)),
+                })
+            }
+            Told::Evolution(step) => {
+                (step.key == evolution.form().key).then_some(News::Evolution(step.milestone))
+            }
+        }
+    }
+
+    /// What the form of the Buddy draws around whoever stands there.
     fn effects(&self) -> Effects {
         if !self.session.effects.is_on {
             return Effects::default();
@@ -351,7 +383,7 @@ impl Watch {
             // Never, as in `run`.
             (Drawn::Own(_), None) => return Effects::default(),
         };
-        facts.form().effects(color)
+        facts.evolution.form().effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {
@@ -366,15 +398,20 @@ impl Watch {
     fn open(&mut self, reading: bool, t: f32) {
         let now = time::now();
         let previous = self.shown.as_deref().filter(|_| reading);
-        let opened = match self.session.store() {
-            Some(store) => open::open(store, self.session.state.next(now, previous), now),
+        let opened = match self.session.store().zip(self.session.logs()) {
+            Some((store, logs)) => {
+                open::open(store, logs, self.session.state.next(now, previous), now)
+            }
             None => Ok(None),
         };
         let lines = match &opened {
-            Ok(Some(opened)) => match opened.place {
-                Place::Pane { inferred: true, .. } => with_guess(&opened.lines),
-                _ => opened.lines.clone(),
-            },
+            Ok(Some(opened)) => {
+                let lines = match opened.place {
+                    Place::Pane { inferred: true, .. } => with_guess(&opened.lines),
+                    _ => opened.lines.clone(),
+                };
+                with_notes(lines, &opened.notes)
+            }
             Err(e) => vec![format!("could not open the bottle: {e}")],
             Ok(None) if reading => return,
             // The bottle may be in what is missing.
@@ -453,6 +490,31 @@ fn with_guess(lines: &[String]) -> Vec<String> {
     lines.iter().flat_map(both).collect()
 }
 
+/// Says after each version of a bottle's text what the first of its notes says, and how many more there are. Where the
+/// shortest version has no room for all of that, the note is cut, and where too little of it would be left, it is left
+/// out: then the versions follow as they were.
+fn with_notes(lines: Vec<String>, notes: &[String]) -> Vec<String> {
+    let shortest = lines.iter().min_by_key(|line| line.chars().count());
+    let (Some((note, more)), Some(shortest)) = (notes.split_first(), shortest) else {
+        return lines;
+    };
+    let more = and_more(more.len());
+    let whole = lines.iter().map(|line| format!("{line} · {note}{more}"));
+    // One character more, for the mark at the end.
+    let parts = (LEAST_OF_NOTE + 1..note.chars().count()).rev();
+    let parts = parts.map(|longest| format!("{shortest} · {}{more}", cut(note, longest)));
+    let all = whole.chain(parts).chain(lines.iter().cloned());
+    all.collect()
+}
+
+/// What follows the first of several notes.
+fn and_more(count: usize) -> String {
+    match count {
+        0 => String::new(),
+        _ => format!(" · +{count} more"),
+    }
+}
+
 /// The time of day and the days, looked up once a minute.
 #[derive(Default)]
 struct Clock {
@@ -519,7 +581,8 @@ mod tests {
 
     fn level(scene: &Scene) -> (u64, u64, bool) {
         let level = scene.level.as_ref().unwrap();
-        (level.number, level.steps, level.is_new)
+        let is_new = matches!(level.news, Some(News::Level { .. }));
+        (level.number, level.steps, is_new)
     }
 
     /// The session of each boat, by its slot.
@@ -716,7 +779,11 @@ mod tests {
         let rise = |watch: &mut Watch, turns: std::ops::Range<usize>, t| {
             turns.for_each(|session| turn(watch, session));
             let level = look(watch, t).level.unwrap();
-            (level.number, level.is_new, level.milestone)
+            let news = level.news.map(|news| match news {
+                News::Level { milestone, .. } => milestone,
+                News::Evolution(_) => panic!("nobody evolved"),
+            });
+            (level.number, news.is_some(), news.flatten())
         };
         assert_eq!(rise(&mut watch, 0..60, 0.0), (4, false, None));
         // Level 5 starts at 1000 XP, and level 10 at 4500.
@@ -732,20 +799,117 @@ mod tests {
         assert_eq!(rise(&mut later, 0..0, 0.0), (6, false, None));
     }
 
+    const BUDDY: &str = "00000000-0000-4000-8000-00000000000b";
+
+    /// Adds what happened to the Buddy to the log of this device, or of another one.
+    fn happens(store: &Store, is_here: bool, kind: Kind) {
+        let event = Event {
+            schema: SCHEMA,
+            id: new_id(),
+            device: match is_here {
+                true => store.device().unwrap(),
+                false => "elsewhere".into(),
+            },
+            device_label: "test".into(),
+            at: time::now(),
+            host: String::new(),
+            session: String::new(),
+            project: String::new(),
+            kind,
+        };
+        store.append(&event).unwrap();
+    }
+
+    fn hatches(store: &Store) {
+        let kind = Kind::Hatched {
+            buddy: BUDDY.into(),
+            name: "Momo".into(),
+            species: "ember".into(),
+        };
+        happens(store, true, kind);
+    }
+
+    fn evolves(store: &Store, is_here: bool, form: &str) {
+        let kind = Kind::Evolved {
+            buddy: BUDDY.into(),
+            form: form.into(),
+        };
+        happens(store, is_here, kind);
+    }
+
+    /// Turns of 10 XP each in the days before. A device has a limit for each day.
+    fn worked(watch: &Watch, turns: std::ops::Range<usize>) {
+        for session in turns {
+            let ago = (2 + session as u64 / 230) * 24 * 60 * 60_000;
+            let at = time::now() - ago;
+            record_at(watch, session, Kind::Working, at - 20_000);
+            record_at(watch, session, Kind::Finished, at);
+        }
+    }
+
     #[test]
-    fn the_effects_are_those_of_the_level_and_the_pet_until_they_are_turned_off() {
+    fn an_evolution_is_marked_while_it_is_ready_and_named_for_ten_seconds() {
+        let dir = tempdir().unwrap();
+        let store = Store::at(dir.path().join("home"));
+        hatches(&store);
+        store.set_form(br#"{"effects":false}"#).unwrap();
+        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let told = |watch: &mut Watch, t| {
+            let level = look(watch, t).level.unwrap();
+            (level.is_ready, level.news)
+        };
+        let rise = |name, can_evolve| {
+            Some(News::Level {
+                milestone: Some(name),
+                can_evolve,
+            })
+        };
+        // Level 9, then 10, which starts at 4500 XP.
+        worked(&watch, 0..440);
+        assert_eq!(told(&mut watch, 0.0), (false, None));
+        worked(&watch, 440..460);
+        assert_eq!(told(&mut watch, 1.0), (true, rise("Evolution", true)));
+        // The newer text wins, also with the effects off.
+        evolves(&store, true, "evolved");
+        let done = Some(News::Evolution("Evolution"));
+        assert_eq!(told(&mut watch, 2.0), (false, done));
+        // The name goes with the form, here because the level falls, and is there again with it.
+        let log = dir.path().join("home/events/a.jsonl");
+        let whole = std::fs::read_to_string(&log).unwrap();
+        let work: Vec<_> = whole.split_inclusive('\n').collect();
+        std::fs::write(&log, work[40..].concat()).unwrap();
+        assert_eq!(told(&mut watch, 3.0), (false, None));
+        // Replaced as a whole, as by a sync.
+        let draft = dir.path().join("draft");
+        std::fs::write(&draft, whole).unwrap();
+        std::fs::rename(draft, &log).unwrap();
+        assert_eq!(told(&mut watch, 4.0), (false, done));
+        assert_eq!(told(&mut watch, 11.9), (false, done));
+        assert_eq!(told(&mut watch, 12.0), (false, None));
+
+        // Level 20 starts at 19000 XP. Another device evolves the Buddy, which is no moment here.
+        worked(&watch, 460..1910);
+        assert_eq!(told(&mut watch, 20.0), (true, rise("Awakening", true)));
+        evolves(&store, false, "awakened");
+        assert_eq!(told(&mut watch, 21.0), (false, rise("Awakening", false)));
+        assert_eq!(told(&mut watch, 30.0), (false, None));
+        // For a view that opens now, all of it is where it starts.
+        let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
+        assert_eq!(told(&mut later, 0.0), (false, None));
+    }
+
+    #[test]
+    fn the_effects_are_those_of_the_form_and_the_pet_until_they_are_turned_off() {
         // An open view shows a change after one look at the files and one picture.
         const { assert!(POLL.as_millis() as u64 + PAUSES[0] < 500) };
         let dir = tempdir().unwrap();
         let store = || Store::at(dir.path().join("home"));
-        // Level 10 starts at 4500 XP. Each of these turns brings 10, and a device has a limit for each day.
-        let first = watch_of(Some(store()));
-        for session in 0..460 {
-            let ago = (2 + session as u64 / 230) * 24 * 60 * 60_000;
-            let at = time::now() - ago;
-            record_at(&first, session, Kind::Working, at - 20_000);
-            record_at(&first, session, Kind::Finished, at);
-        }
+        // Level 10 starts at 4500 XP. It alone brings no effects.
+        let mut first = watch_of(Some(store()));
+        hatches(&store());
+        worked(&first, 0..460);
+        assert_eq!(look(&mut first, 0.0).effects.glow, 0);
+        evolves(&store(), true, "evolved");
         let blue = [[40, 90, 220, 255]; 192 * 208];
         let sheet = one_frame(&blue);
         let mut file = Vec::new();
@@ -772,7 +936,7 @@ mod tests {
             (Wish::default(), own),
         ] {
             let mut watch = Watch::new(Session::new(Some(store()), wish, None));
-            // Before the first look, nothing is known of the level.
+            // Before the first look, nothing is known of the form.
             assert_eq!(watch.scene(0.0).effects.glow, 0);
             let evolved = Form::at(10).effects(color);
             assert_eq!(look(&mut watch, 0.0).effects, evolved);

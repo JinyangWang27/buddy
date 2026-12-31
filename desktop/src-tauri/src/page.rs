@@ -49,6 +49,7 @@ pub fn send(app: &AppHandle) -> Sent {
             stream: &inner.stream,
             status: &inner.status.last,
             hiding: inner.showing.hiding.as_ref(),
+            is_on: inner.showing.switch.is_on(),
             remind_after: inner.settings.now.remind_after,
         };
         let (name, contents) = (menu::known_name(&facts), menu::contents(&facts));

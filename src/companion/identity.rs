@@ -6,12 +6,13 @@ use crate::base::names::{is_canonical_id, parse_name};
 use crate::base::text::clean;
 use crate::events::{Event, Kind, Logs, in_order};
 
+use super::form::{FORMS, Form};
 use super::species::Species;
 
 /// The name of a Buddy that was given none.
 pub const DEFAULT_NAME: &str = "Levey";
 
-/// The Buddy, the event it hatched with and those that gave it its name and its species since.
+/// The Buddy, the event it hatched with, those that gave it its name and its species since, and how far it has evolved.
 #[derive(Debug, PartialEq)]
 pub struct Buddy<'a> {
     pub id: &'a str,
@@ -24,6 +25,8 @@ pub struct Buddy<'a> {
     pub renamed: Option<&'a Event>,
     /// `None` if it still is the species it hatched as.
     pub transformed: Option<&'a Event>,
+    /// The highest form that it has evolved to. Its level may be too low to show it, see `evolution`.
+    pub evolved_to: &'static Form,
 }
 
 impl<'a> Buddy<'a> {
@@ -41,6 +44,11 @@ impl<'a> Buddy<'a> {
         let species = changes(logs, |kind| new_species(kind, buddy.id));
         if let Some((event, species)) = species.min_by_key(|(event, _)| time(event)) {
             (buddy.species, buddy.transformed) = (species, Some(event));
+        }
+        // Neither the time nor the order plays a part, and one that is there twice changes nothing.
+        let forms = in_order(logs).filter_map(|event| new_form(&event.kind, buddy.id));
+        if let Some(form) = forms.max_by_key(|form| form.level) {
+            buddy.evolved_to = form;
         }
         Some(buddy)
     }
@@ -72,6 +80,7 @@ impl<'a> Buddy<'a> {
             hatched: event,
             renamed: None,
             transformed: None,
+            evolved_to: &FORMS[0],
         })
     }
 }
@@ -104,6 +113,14 @@ fn new_species<'a>(kind: &'a Kind, id: &str) -> Option<&'a str> {
         Kind::Transformed { buddy, species } if buddy == id && is_species_key(species) => {
             Some(species)
         }
+        _ => None,
+    }
+}
+
+/// The form that this Buddy has evolved to with an event. One that only a newer version knows is none.
+pub(super) fn new_form(kind: &Kind, id: &str) -> Option<&'static Form> {
+    match kind {
+        Kind::Evolved { buddy, form } if buddy == id => Form::from_key(form),
         _ => None,
     }
 }

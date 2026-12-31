@@ -146,6 +146,7 @@ mod tests {
             here: true,
             at,
             lines: vec![format!("web {at}"), "short".into()],
+            notes: vec!["not in a reminder".into()],
         }
     }
 

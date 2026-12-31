@@ -211,6 +211,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
 - The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` or `/pet-note` the folder and the name of that session.
+- For [each note that comes back](notes.md#files), which are those with `--session` or `/pet-note`: its first line, up to 120 characters of it, the time, the agent and the ID of the session. At most 5 for a session and 200 in all. One that is older than seven days goes with the next such note.
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
@@ -220,7 +221,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - After `buddy sync keep`, what the repository held of this device's log before it
 - Empty files that serve as locks and switches
 
-**Planned, not stored today** [Skills](skills.md#learning) of your own would add to both lists. The IDs of learned skills, your own included, would go to your sync repository. Nothing about the recipes of a repository does. [Notes that come back](notes.md#files) would add to the second list only: the first line of each note taken in a session, with the ID of that session and the time.
+**Planned, not stored today** [Skills](skills.md#learning) of your own would add to both lists. The IDs of learned skills, your own included, would go to your sync repository. Nothing about the recipes of a repository does.
 
 **Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 
@@ -514,11 +515,11 @@ Every Claude Code config directory needs its own install. To try a checkout with
 
 | Where | What it shows |
 | --- | --- |
-| Band above the prompt | The pet and one line per unopened bottle, waiting ones first and in bold, then the latest finished ones. What does not fit is counted as `+2 more`. The finished bottle of the session itself is left out. Without bottles, it says how many sessions wait and work. The [level](#the-level) stands beside the button. |
+| Band above the prompt | The pet and one line per unopened bottle, waiting ones first and in bold, then the latest finished ones. What does not fit is counted as `+2 more`. In the rows that are left, [your notes](#take-a-note) stand below their bottles, and those of the session itself at the end. The finished bottle of the session itself is left out. Without bottles, it says how many sessions wait and work. The [level](#the-level) stands beside the button. |
 | Side pane, with `/pet` | The same at double size if there is room, and the level with the XP. Fullscreen terminals from 110 columns dock it beside the chat, others place it above the prompt. |
 
 - `/pet-band` hides the band or shows it again. Later sessions keep the choice, and sessions that already run follow within about three seconds.
-- `/pet-picture` hides only the picture above the prompt in terminals, or shows it again, and holds for other sessions in the same way. The band is then the one line of text it also has without room: the name, how many sessions wait, have finished and work, the level and the button. Which sessions these are is no longer listed there, but still in the pane. The desktop app, VS Code, mobile apps and the pane stay as they are. While `/pet-band` hides the whole band, the choice is saved and counts once the band is back.
+- `/pet-picture` hides only the picture above the prompt in terminals, or shows it again, and holds for other sessions in the same way. The band is then the one line of text it also has without room: the name, how many sessions wait, have finished and work, how many notes this session has, the level and the button. Which sessions these are is no longer listed there, but still in the pane. The desktop app, VS Code, mobile apps and the pane stay as they are. While `/pet-band` hides the whole band, the choice is saved and counts once the band is back.
 - The band becomes one line of text when the pet and 12 columns of text beside it do not fit. For a species that is below 8 rows or 34 columns. [Your own pet](#your-own-pet) takes 10 rows if there is room, else 8, and as many columns as its shape needs at that height. Outside fullscreen, that already happens in terminals with fewer than 16 rows. It gives way to Claude Code's surveys.
 - VS Code and mobile apps get one line of text.
 - The desktop app gets the same line, with [the pet as a picture](#the-desktop-app) to its left. In the pane, a larger one stands above the text.
@@ -556,7 +557,9 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 - **It also runs while Claude works.** The note is in the file at once, but Claude Code shows the answer only after the turn.
 - **In a trial, the note was not sent to Claude,** and the transcript showed only `/pet-note`. There is one exception: whenever the note may not have been written, the answer gives you the text back, and Claude reads that answer if you typed the command during a turn. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model, and not the desktop app or VS Code.
 - `buddy notes` in a terminal says where notes go, and `buddy notes --folder PATH` chooses a folder.
-- The note does not come back with a bottle yet. That is [planned](notes.md#a-note-that-comes-back).
+- **It [comes back](notes.md#a-note-that-comes-back) with the next bottle of the session.** Its first line shows below that bottle in the band and the pane of your other sessions, as `note: check the lock file`, and behind the answer of `/pet-open`. In `buddy watch`, Enter shows it behind the text of the bottle.
+- **In the session itself, it shows after the turn** and until the session goes on. Where the band has only one line, that ends in `· 1 note`. Bottles come first, so in a small band a note may have no room.
+- **`/pet-note-done` ends all notes of the session** and says how many. They stay in your file. Otherwise a note ends once you have opened a finished bottle of the session and gone on there, and [after seven days at the latest](notes.md#a-note-that-comes-back). If you never leave the session, it shows after every turn until then.
 
 ### The level
 
@@ -596,7 +599,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 | `buddy look --reset` | What they drew before the first `buddy look`: points 4 and 5 above |
 | `buddy look` | Changes nothing and prints the choice |
 
-`buddy look --effects off` and `on` are about [the effects around the pet](evolution.md#the-effects) and not about the look. They hold for whatever is drawn, also in a view with a choice of its own, and no command above changes them. `buddy watch` and the pet on the desktop draw effects, only the latter with a burst at a milestone, and `Effects` in the menu of that pet runs these commands.
+`buddy look --effects off` and `on` are about [the effects around the pet](evolution.md#the-effects) and not about the look. They hold for whatever is drawn, also in a view with a choice of its own, and no command above changes them. `buddy watch` and the pet on the desktop draw effects, and `Effects` in the menu of that pet runs these commands.
 
 - **It is only a look.** The name, the species of the Buddy, the level and the other devices stay as they are. `buddy status` then leaves the species out of the name and says ``Drawn as the dragon, which `buddy look` chose``.
 - Views that are open follow within about half a second, and so do Claude Code sessions. They also read a pet again if you choose the same one again, so do that after you have changed its files. Those that a version from before `buddy look` started have to be started again.

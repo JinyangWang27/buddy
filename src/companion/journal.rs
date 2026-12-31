@@ -190,6 +190,16 @@ mod tests {
             event("a", "1", NOW - DAY, Kind::Finished),
             event("a", "2", NOW, Kind::Finished),
             event("a", "3", NOW, Kind::Working),
+            // What happens to the Buddy ends no turn and begins none.
+            event(
+                "a",
+                "evolves",
+                NOW,
+                Kind::Evolved {
+                    buddy: "b".into(),
+                    form: "evolved".into(),
+                },
+            ),
             event("a", "4", NOW, Kind::Finished),
         ];
         for event in &mut events {
