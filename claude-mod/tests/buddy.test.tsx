@@ -194,8 +194,8 @@ describe('the band', () => {
     expect(raster?.props).toMatchObject({ columns: 20, rows: 8 })
     const picture = recorded(framesOf(WAITING).at(-1))
     expect(decode(raster?.props.cells, 20, 8)).toEqual(picture)
-    // The raised arm is right of the body.
-    expect(picture.some(row => row.slice(16).some(pixel => pixel !== null))).toBe(true)
+    // The raised arm is right of the infant.
+    expect(picture.some(row => row.slice(14).some(pixel => pixel !== null))).toBe(true)
 
     const texts = await textsOf(ui)
     expect(texts.map(({ text, props }) => [text, props.bold, props.dimColor])).toEqual([
