@@ -1830,6 +1830,8 @@ describe('an evolution', () => {
     expect(await after(formLine('ascended', 'Ascended'))).toBe(FIRST)
     // Growth has nothing to be ready, and a level that comes with an evolution is the newer one.
     expect(await after(evolves, levelLine(11, 5_500, true, 'Growth'))).toBe('Level 11 · Growth')
+    // What is ready is another one than the level names.
+    expect(await after(formLine('hatchling', 'Hatchling', ready('Evolution')))).toBe('Level 11 · Growth ✦')
     await clock.advance(5_000)
     // The next one has ten seconds of its own.
     expect(await after(formLine('evolved', 'Evolved', { ...ready(FIRST), milestone: 'Evolution' }))).toBe('Evolution ✦')
@@ -1884,7 +1886,9 @@ describe('an evolution', () => {
     // The list ends before the first one that cannot be read.
     const { key, milestone } = one
     const keys = ['', 'x'.repeat(33), 7].map(key => ({ key, milestone }))
-    for (const bad of [null, 7, 'x', [], ...keys, { key }, { milestone }, { key, milestone: null }]) {
+    // Nothing is left of the last three names.
+    const names = [undefined, null, '', ' ', '\u001b'].map(milestone => ({ key, milestone }))
+    for (const bad of [null, 7, 'x', [], ...keys, { milestone }, ...names]) {
       expect(read({ ready: [bad, two] })).toEqual(form([]))
       expect(read({ ready: [two, bad, one] })).toEqual(form([FIRST]))
     }

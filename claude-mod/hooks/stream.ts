@@ -149,8 +149,9 @@ function readyIn(value: unknown): string[] {
   const names: string[] = []
   for (const entry of Array.isArray(value) ? value : []) {
     const { key, milestone } = (entry ?? {}) as Record<string, unknown>
-    if (typeof key !== 'string' || key === '' || [...key].length > LONGEST_KEY || typeof milestone !== 'string') break
-    names.push(plainName(milestone) ?? '')
+    const name = nameIn(milestone)
+    if (typeof key !== 'string' || key === '' || [...key].length > LONGEST_KEY || name === null) break
+    names.push(name)
   }
   return names
 }

@@ -734,7 +734,7 @@ The model never sees the pet or the text of a bottle. After a command, its next 
 - `buddy open` runs only when asked, once at a time, with the program that sends the stream. The mod stops it after ten seconds.
 - `buddy note` runs once for each `/pet-note` with a text, with the same program and the same limit, and once as `buddy note --done` for each `/pet-note-done` alone.
 - `buddy evolve` runs once for each `/pet-evolve` alone, without a key, with the same program and the same limit.
-- Of `form` in the stream, the mod reads `key`, `title`, `ready` and `milestone`, and draws nothing for the strengths, the colors and `burst`. It reads `ready` up to the first entry whose `key` or `milestone` it cannot read. A `form` without a key or a title is as none. Neither ends the stream. Whether the moment of a level says `ready` follows from `ready`, not from `can_evolve`, so that it goes once the evolution is done.
+- Of `form` in the stream, the mod reads `key`, `title`, `ready` and `milestone`, and draws nothing for the strengths, the colors and `burst`. It reads `ready` up to the first entry whose `key` or `milestone` it cannot read, also if nothing is left of the `milestone` without control characters and spaces. A `form` without a key or a title is as none. Neither ends the stream. Whether the moment of a level says `ready` follows from `ready`, not from `can_evolve`, so that it goes once the evolution is done.
 
 ### Rows of a sprite sheet
 
