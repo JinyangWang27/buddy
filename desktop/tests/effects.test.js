@@ -9,6 +9,7 @@ import { BURST, createBurst, layer, plan, silhouette } from "../ui/effects.js";
 const CALM = {
   dragging: false,
   waiting: false,
+  live: true,
   awake: true,
   touched: false,
   finished: 0,
@@ -152,7 +153,7 @@ test("what reaches the edge of the canvas fades before it", () => {
   }
 });
 
-test("a session that waits, a nap and a stream that does not run leave only the glow", () => {
+test("a session that waits and a nap leave only the glow, and a burst that the user asked for", () => {
   const all = plan(FORM, CALM, 300, 1000, PACE);
   assert.deepEqual(all?.scene.form, FORM);
   assert.equal(all?.scene.burst, 300 / BURST);
@@ -160,16 +161,20 @@ test("a session that waits, a nap and a stream that does not run leave only the 
     { ...CALM, waiting: true },
     { ...CALM, awake: false },
   ]) {
-    assert.deepEqual(plan(FORM, signals, 300, 1000, PACE), {
-      scene: { form: { ...FORM, aura: 0, particles: 0 }, time: 0, burst: null },
+    const quiet = { ...FORM, aura: 0, particles: 0 };
+    assert.deepEqual(plan(FORM, signals, null, 1000, PACE), {
+      scene: { form: quiet, time: 0, burst: null },
       pause: null,
     });
-    // Without a glow, that is nothing.
-    assert.equal(plan({ ...FORM, glow: 0 }, signals, 300, 1000, PACE), null);
+    const playing = plan(FORM, signals, 300, 1000, PACE);
+    assert.deepEqual(playing?.scene, { form: quiet, time: 0, burst: 300 / BURST });
+    assert.ok((playing?.pause ?? 99) < 50);
+    // Without a glow and a burst, that is nothing.
+    assert.equal(plan({ ...FORM, glow: 0 }, signals, null, 1000, PACE), null);
   }
   assert.equal(plan(NONE, CALM, null, 1000, PACE), null);
   assert.equal(plan(null, CALM, 300, 1000, PACE), null);
-  // Growth has a burst and no form with effects.
+  // The effects were turned off while it plays.
   assert.equal(plan(NONE, CALM, 300, 1000, PACE)?.scene.burst, 300 / BURST);
 });
 
@@ -199,7 +204,7 @@ test("a picture is drawn again only once it differs", () => {
   assert.ok((plan(FORM, CALM, 100, 1000, PACE)?.pause ?? 99) < 50);
 });
 
-test("a burst plays once, dims, and is gone for good once a session waits", () => {
+test("a burst plays once, dims, goes on while a session waits, and is gone for good once the stream ends", () => {
   const burst = createBurst();
   assert.equal(burst.ago(CALM, 0), null);
   burst.begin(1000);
@@ -212,9 +217,14 @@ test("a burst plays once, dims, and is gone for good once a session waits", () =
     { ...CALM, awake: false },
   ]) {
     burst.begin(5000);
-    assert.equal(burst.ago(signals, 5100), null);
-    assert.equal(burst.ago(CALM, 5200), null);
+    assert.equal(burst.ago(signals, 5100), 100);
+    // The next one takes its place.
+    burst.begin(5200);
+    assert.equal(burst.ago(signals, 5300), 100);
   }
+  burst.begin(9000);
+  assert.equal(burst.ago({ ...CALM, live: false, awake: false }, 9100), null);
+  assert.equal(burst.ago(CALM, 9200), null);
 
   const light = (part) => {
     const pixels = layer(pet(ROWS), scene(NONE, 0, part));
