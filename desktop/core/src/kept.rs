@@ -82,10 +82,12 @@ impl Kept {
     /// cannot be written has its own message once the user changes something.
     pub fn reach(&mut self, level: &Level) -> bool {
         let is_new = News::follow(&mut self.news, level, &mut self.now);
-        if is_new {
-            let _ = Settings::change(&self.file, |settings| {
-                settings.reach(level.level);
-            });
+        let reach = |settings: &mut Settings| {
+            settings.reach(level.level);
+        };
+        // What is in the file counts, here as with every change.
+        if is_new && let Ok(settings) = Settings::change(&self.file, reach) {
+            self.now = settings;
         }
         is_new
     }
@@ -121,7 +123,8 @@ mod tests {
         (dir, Kept::read(file))
     }
 
-    /// As in the app: clicks in the menu while the stream starts again.
+    /// As in the app: clicks in the menu while the stream starts again. Whoever takes `read_again` apart, so that the file is
+    /// read without the lock, sees it fail.
     #[test]
     fn a_change_counts_also_if_the_file_is_read_again_just_then() {
         let (_dir, kept) = kept();
@@ -181,8 +184,13 @@ mod tests {
             rose: true,
             milestone: None,
         };
+        // Edited by the user meanwhile.
+        let file = kept.file().to_path_buf();
+        fs::write(&file, r#"{"unlocked":[],"rex_client":"r1"}"#).unwrap();
         assert!(kept.reach(&level));
         assert!(kept.news().is_some());
+        assert_eq!(kept.now().rex_client.as_deref(), Some("r1"));
+        assert_eq!(*kept.now(), Settings::read(&file).unwrap());
         kept.read_again();
         assert!(kept.now().has(Reward::MediumSize));
         level.rose = false;
