@@ -96,6 +96,7 @@ fn ask(
     then: impl FnOnce(&AppHandle) + Send + 'static,
 ) {
     set(app, Step::Asking);
+    crate::threads::trace("asks");
     let handle = app.clone();
     app.dialog()
         .message(text)
@@ -106,6 +107,7 @@ fn ask(
             NOT_NOW.into(),
         ))
         .show_with_result(move |chosen| {
+            crate::threads::trace(&format!("answered {chosen:?}"));
             on_main(&handle, move |app| match chosen {
                 MessageDialogResult::Custom(button) if button == yes => then(app),
                 MessageDialogResult::Custom(button) if button == OPEN_PAGE => {

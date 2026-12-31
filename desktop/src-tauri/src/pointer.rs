@@ -129,6 +129,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
         )
     };
     if let Some(through) = through {
+        crate::threads::trace(&format!("through {through} at {cursor:?} window {window_at:?}"));
         let _ = window.set_ignore_cursor_events(through);
     }
     if let Some(hover) = hover {

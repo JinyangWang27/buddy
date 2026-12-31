@@ -9,6 +9,11 @@ use tauri::{AppHandle, Manager};
 
 use crate::state::Shared;
 
+pub fn trace(what: &str) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+    eprintln!("{} {what}", now % 10_000_000);
+}
+
 /// Runs something on the main thread, soon, or at once if this is it. The caller must not hold the lock.
 pub fn on_main(app: &AppHandle, run: impl FnOnce(&AppHandle) + Send + 'static) {
     let handle = app.clone();

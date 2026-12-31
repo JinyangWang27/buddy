@@ -100,9 +100,12 @@ pub fn open(app: AppHandle) {
 /// The menu at the pointer, the same as that of the menu bar.
 #[tauri::command]
 pub fn menu(app: AppHandle, window: WebviewWindow, menus: tauri::State<'_, tray::Menus>) {
+    crate::threads::trace("menu asked");
     tray::with_menu(&app, || {
+        crate::threads::trace("menu opens");
         platform::with_menu(&window, || {
             let _ = window.popup_menu(&menus.menu);
         });
+        crate::threads::trace("menu closed");
     });
 }

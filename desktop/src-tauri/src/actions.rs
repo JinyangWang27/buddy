@@ -26,6 +26,7 @@ use crate::{platform, shortcut, status, tray, update};
 
 /// Does what the user chose in the menu, at the icon or at the pointer.
 pub fn on_menu(app: &AppHandle, event: MenuEvent) {
+    crate::threads::trace(&format!("chose {:?}", event.id));
     let shared = app.state::<Arc<Shared>>();
     let Some(chosen) = Chosen::of(event.id.as_ref()) else {
         return;

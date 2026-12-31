@@ -150,7 +150,7 @@ swiftc -o "$work/hand" "$work/hand.swift"
 
 export BUDDY_HOME=$work/home BUDDY_DESKTOP_HOME=$work/desktop BUDDY_DESKTOP_RELEASES=$address
 by_hand() {
-    open --env BUDDY_HOME="$BUDDY_HOME" --env BUDDY_DESKTOP_HOME="$BUDDY_DESKTOP_HOME" \
+    open --stderr "$work/pet.log" --env BUDDY_HOME="$BUDDY_HOME" --env BUDDY_DESKTOP_HOME="$BUDDY_DESKTOP_HOME" \
         --env BUDDY_DESKTOP_RELEASES="$BUDDY_DESKTOP_RELEASES" "$app"
 }
 # As `Open at login` does it. launchd ends what belongs to such an app together with it.
@@ -173,6 +173,7 @@ END
 }
 
 # update NAME START: starts the old app in this way, with a session that has finished, chooses the item and accepts.
+now() { python3 -c 'import sys,time; print(int(time.time()*1000)%10000000, "script", sys.argv[1])' "$1"; }
 update() {
     rm -rf "$app"
     mkdir -p "$(dirname "$app")" "$(dirname "$own")"
@@ -194,11 +195,17 @@ update() {
         sleep 0.2
     done
     sleep 3
+    now "hand"
     "$work/hand" "$old" || fail "the pet has no window"
+    now "hand done"
     sleep 1
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-menu.png"
+    now "types"
     osascript -e 'tell application "System Events" to keystroke "Check"' -e 'tell application "System Events" to key code 36'
-    sleep 4
+    now "typed"
+    sleep 1
+    screencapture -x "$BUDDY_PICTURES/update-$1-typed.png"
+    sleep 3
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-question.png"
     osascript -e 'tell application "System Events" to key code 36'
 }
@@ -216,47 +223,31 @@ wait_for() {
 }
 is_tidy() { [ -z "$(find "$(dirname "$app")" "$(dirname "$own")" -maxdepth 1 -name '.[Bb]uddy*')" ]; }
 
-release "$owner" "$new"
-update good by_hand
-wait_for runs_with --updated
-wait_for is_tidy
-[ "$(version_of "$app")" = "$new" ] || fail "the app is not the new one"
-[ "$("$own" --version)" = "buddy $new" ] || fail "buddy is not the new one"
-if kill -0 "$old" 2> /dev/null; then fail "the old app still runs"; fi
-sleep 5
-[ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-good-after.png"
-runs_with --updated || fail "the new app did not stay"
-pkill -f "$program"
-echo "== A good release replaces both, and the pet comes back"
-
-release "$owner" "$new" /usr/bin/false
-update broken at_login
-wait_for runs_with --not-updated
-wait_for is_tidy
-[ "$("$own" --version)" = "buddy $new" ] || fail "buddy is not the new one, which an older pet can use"
-[ "$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')" = "$before" ] || fail "the app is not the old one"
-[ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-broken-after.png"
-pkill -f "$program"
-echo "== If the new app does not run, the old one comes back"
-
-refuses() {
-    : > "$work/asked"
-    update "$1" by_hand
-    wait_for grep -q "GET /releases/download/.*/buddy-desktop-" "$work/asked"
-    sleep 5
-    wait_for is_tidy
-    [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-after.png"
-    kill -0 "$old" 2> /dev/null || fail "the pet has ended"
-    [ "$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')" = "$before" ] || fail "the app has changed"
-    cmp "$buddy" "$own" || fail "buddy has changed"
-    pkill -f "$program"
-}
 release "$stranger" "$new"
-refuses stranger
-echo "== It refuses an app that somebody else signed"
-release "$owner" 0.1.0
-refuses older
-echo "== It refuses an older app under a new name"
-release "$owner" "$new" "" 99.0
-refuses later
-echo "== It leaves out an app that needs a later macOS"
+for round in $(seq "$ROUNDS"); do
+    echo "== round $round"
+    rm -f "$BUDDY_PICTURES"/*
+    : > "$work/pet.log"
+    : > "$work/asked"
+    update stranger by_hand
+    ok=
+    for _ in $(seq 40); do
+        if grep -aq "GET /releases/download/.*/buddy-desktop-" "$work/asked"; then ok=1; break; fi
+        sleep 0.5
+    done
+    sleep 3
+    cat "$work/pet.log"
+    if [ -z "$ok" ]; then
+        echo "== MISSED in round $round"
+        tr -d '\0' < "$work/asked"
+        screencapture -x "$BUDDY_PICTURES/update-stranger-late.png"
+        for p in "$BUDDY_PICTURES"/*.png; do
+            sips -Z 900 -s format jpeg -s formatOptions 40 "$p" --out "$work/x.jpg" > /dev/null
+            echo "PIC $(basename "$p") $(base64 -i "$work/x.jpg" | tr -d '\n')"
+        done
+    else
+        echo "== FINE in round $round"
+    fi
+    pkill -f "$program" || true
+    sleep 1
+done

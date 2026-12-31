@@ -792,6 +792,15 @@ fn the_key_opens_the_next_bottle_only_if_it_is_turned_on_and_free() {
     unsafe { UnregisterHotKey(ptr::null_mut(), 1) };
 }
 
+fn trace(what: &str) {
+    if let Some(file) = env::var_os("BUDDY_TRACE") {
+        use std::io::Write;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+        let mut file = fs::OpenOptions::new().append(true).create(true).open(file).unwrap();
+        file.write_all(format!("{} test {what}\n", now % 10_000_000).as_bytes()).unwrap();
+    }
+}
+
 fn title(window: HWND) -> String {
     let mut title = [0_u16; 512];
     let length = unsafe { GetWindowTextW(window, title.as_mut_ptr(), 512) };
@@ -889,6 +898,7 @@ impl Sessions {
     /// Goes back to work and then to the session that comes next, as the pet does.
     fn jump(&self, after: &mut Option<String>) -> String {
         work::go_there();
+        trace("jump");
         let mut arguments = vec!["open", "--raise"];
         if let Some(after) = after.as_deref() {
             arguments.extend(["--after", after]);
@@ -1003,6 +1013,7 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
 
     // The pet and a terminal may both ask at once. Each finds the tab, and neither leaves its mark there.
     for _ in 0..3 {
+        trace("two at once");
         work::go_there();
         let after = last.as_deref().unwrap();
         thread::scope(|scope| {

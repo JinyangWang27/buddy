@@ -54,6 +54,15 @@ use windows::core::{HSTRING, PWSTR};
 use super::command::{PATIENCE, run};
 use super::pane::Pane;
 
+fn trace(what: &str) {
+    if let Some(file) = env::var_os("BUDDY_TRACE") {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+        if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(file) {
+            let _ = file.write_all(format!("{} {} {}\n", now % 10_000_000, process::id(), what).as_bytes());
+        }
+    }
+}
+
 /// The hidden command that looks at the console of another process.
 pub const FIND: &str = "find-console";
 /// Its process has no console, so that it can go to another one.
@@ -276,8 +285,12 @@ fn class(window: HWND) -> String {
 /// Brings the tab or the window to the front. `None` if Buddy cannot tell which tab it is, or if Windows did not let
 /// the window come. The window may be in front although the tab is not known.
 pub(super) fn focus(process: u32, born: u64, cancelled: &AtomicBool) -> Option<()> {
-    let (window, is_shown) = ask(process, born, true, cancelled)?;
+    trace("ask");
+    let asked = ask(process, born, true, cancelled);
+    trace(&format!("asked {asked:?}"));
+    let (window, is_shown) = asked?;
     let is_in_front = bring_to_front(window, cancelled);
+    trace(&format!("in front {is_in_front} {:?}", unsafe { GetForegroundWindow() }));
     (is_shown && is_in_front).then_some(())
 }
 
@@ -361,23 +374,50 @@ pub fn find(process: u32, born: u64, tab: bool) {
 /// split without the focus, whose title does not show.
 fn show_tab(window: HWND, console: &Console) -> Option<()> {
     let deadline = Instant::now() + CHANGING;
-    let tabs = Tabs::of(window)?;
-    let _turn = Turn::at(console.handle()?, CHANGING)?;
+    trace("find: start");
+    let tabs = Tabs::of(window);
+    trace(&format!("find: tabs {}", tabs.is_some()));
+    let tabs = tabs?;
+    let turn = Turn::at(console.handle()?, CHANGING);
+    trace(&format!("find: turn {}", turn.is_some()));
+    let _turn = turn?;
     // Also with a single tab: it may be split, and only the mark tells that the session has the focus there.
     while Instant::now() < deadline {
         let marked = Marked::new(console)?;
-        let found = wait(MARKED, || match tabs.with(&marked.mark) {
-            None if !marked.is_there() => Some(None),
-            shown => shown.map(Some),
-        })?;
+        trace(&format!("find: marked {:?}", marked.title));
+        let found = wait(MARKED, || {
+            let from = Instant::now();
+            let shown = tabs.with(&marked.mark);
+            let took = from.elapsed();
+            let there = marked.is_there();
+            let names: Vec<String> = tabs.all().unwrap_or_default().iter().map(|t| unsafe { t.CachedName() }.map(|n| {
+                let n = String::from_utf16_lossy(&n);
+                let plain: String = n.chars().filter(|c| !matches!(c, '\u{200b}' | '\u{200c}')).collect();
+                format!("{plain}{}", if plain.len() != n.len() { "*" } else { "" })
+            }).unwrap_or_default()).collect();
+            trace(&format!("find: look {took:?} shown {} there {there} {names:?}", shown.is_some()));
+            match shown {
+                None if !there => Some(None),
+                shown => shown.map(Some),
+            }
+        });
+        let Some(found) = found else {
+            trace("find: gave up on the mark");
+            return None;
+        };
         drop(marked);
         match found {
-            Some(Shown::On(tab)) => return select(&tab),
+            Some(Shown::On(tab)) => {
+                let selected = select(&tab);
+                trace(&format!("find: selected {}", selected.is_some()));
+                return selected;
+            }
             Some(Shown::Alone) => return Some(()),
             // The agent has set another title meanwhile.
             None => {}
         }
     }
+    trace("find: deadline");
     None
 }
 
