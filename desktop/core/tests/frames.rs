@@ -7,6 +7,7 @@ use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use buddy_desktop_core::evolve;
@@ -20,7 +21,10 @@ use buddy_desktop_core::remind::After;
 use buddy_desktop_core::status;
 use buddy_desktop_core::stream::{LONGEST_LINE, Read, Stream, read_line};
 
-fn buddy() -> Option<PathBuf> {
+/// The program, and the turn of this test. One at a time: macOS cannot open a pipe that no other child inherits, and a
+/// `buddy frames` that another test starts just then would hold the output of a short command open.
+fn buddy() -> Option<(PathBuf, MutexGuard<'static, ()>)> {
+    static TURN: Mutex<()> = Mutex::new(());
     let found = env::var_os("BUDDY_BIN").map(PathBuf::from);
     if found.is_none() {
         assert!(
@@ -29,7 +33,8 @@ fn buddy() -> Option<PathBuf> {
         );
         eprintln!("BUDDY_BIN is not set, so the real buddy is not tried");
     }
-    found
+    let turn = TURN.lock().unwrap_or_else(|failed| failed.into_inner());
+    Some((found?, turn))
 }
 
 /// A data directory with one session that waits.
@@ -61,7 +66,9 @@ fn command(buddy: &Path, home: &Path) -> Command {
 
 #[test]
 fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
-    let Some(buddy) = buddy() else { return };
+    let Some((buddy, _turn)) = buddy() else {
+        return;
+    };
     let home = home();
     let mut child = command(&buddy, home.path())
         .arg("frames")
@@ -131,7 +138,9 @@ fn of_far_buddy(more: &str) -> String {
 
 #[test]
 fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
-    let Some(buddy) = buddy() else { return };
+    let Some((buddy, _turn)) = buddy() else {
+        return;
+    };
     // One session waits all the time, which takes nothing from the moment.
     let home = home();
     let log = home.path().join("events/far.jsonl");
@@ -219,7 +228,9 @@ fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
 
 #[test]
 fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
-    let Some(buddy) = buddy() else { return };
+    let Some((buddy, _turn)) = buddy() else {
+        return;
+    };
     let home = home();
     // Enough for level 10, and a Buddy that has evolved to the first form with an effect.
     let evolved = of_far_buddy(r#""id":"evolve","kind":"evolved","form":"evolved""#);
@@ -267,7 +278,9 @@ fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
 
 #[test]
 fn the_real_open_and_status_are_understood() {
-    let Some(buddy) = buddy() else { return };
+    let Some((buddy, _turn)) = buddy() else {
+        return;
+    };
     let home = home();
     let env = child_env(None, None, Some(home.path()), None);
     // `HOME` keeps the person who runs the tests out.
