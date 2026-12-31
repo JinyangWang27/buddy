@@ -78,6 +78,10 @@ export interface View {
   /** The last evolution that the user did on this device, while its form shows. Each has a higher number than the one
    * before. */
   evolved: { number: number; milestone: string; burst: boolean } | null;
+  /** Another number once the pet looks different, whatever it does. */
+  look: number;
+  /** The pet does not show, by the menu or by `buddy desktop off`. */
+  hidden: boolean;
   state: State | null;
   line: string | null;
   sides: Sides;
@@ -94,6 +98,21 @@ export interface Picture {
   width: number;
   height: number;
   pixels: string;
+}
+
+/** The pet at rest in one form, and what `View` says of it. */
+export interface Look {
+  image: Image & { kind: "frame" };
+  form: Form;
+  inset: View["inset"];
+}
+
+/** An evolution to play once more. */
+export interface Again {
+  milestone: string;
+  burst: boolean;
+  before: Look;
+  after: Look;
 }
 
 /** What the page knows and motions go by. A motion that needs to know more gets a field here. */

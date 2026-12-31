@@ -47,6 +47,9 @@ export function createBurst() {
     begin(/** @type {number} */ now) {
       since = now;
     },
+    end() {
+      since = null;
+    },
     /** For how long it has played, or null. A session that waits and a nap leave it alone, because the user asked for
      * it. One that the end of the stream cuts short does not go on later. */
     ago(/** @type {Signals} */ signals, /** @type {number} */ now) {

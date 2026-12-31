@@ -14,7 +14,7 @@ use crate::base::stdio::say;
 use crate::base::time;
 use crate::companion::Facts;
 use crate::companion::evolution::{Evolution, Step, ready_line};
-use crate::companion::form::{FORMS, Form};
+use crate::companion::form::{FORMS, Form, Milestone};
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::companion::species::Species;
@@ -94,6 +94,8 @@ struct Forms {
 struct FormEntry {
     key: &'static str,
     title: &'static str,
+    /// The name of its evolution. `None` for the first one, which everybody has.
+    milestone: Option<&'static str>,
     /// The first level that has it.
     level: u64,
     reached: bool,
@@ -106,6 +108,7 @@ impl Forms {
         let entry = |form: &Form| FormEntry {
             key: form.key,
             title: form.title,
+            milestone: Milestone::of(form).map(|milestone| milestone.name),
             level: form.level,
             reached: evolution.has_reached(form),
             evolved: evolution.has_evolved_to(form),

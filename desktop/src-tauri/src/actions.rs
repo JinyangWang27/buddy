@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 
+use buddy_desktop_core::again;
 use buddy_desktop_core::evolve;
 use buddy_desktop_core::form;
 use buddy_desktop_core::look::{self, Look};
@@ -23,7 +24,7 @@ use crate::settings::{begin_resizing, change_settings, change_size};
 use crate::showing::{hide, opened, turn};
 use crate::state::Shared;
 use crate::threads::{on_main, run_buddy};
-use crate::{platform, shortcut, status, tray, update};
+use crate::{page, platform, shortcut, status, tray, update};
 
 /// Does what the user chose in the menu, at the icon or at the pointer.
 pub fn on_menu(app: &AppHandle, event: MenuEvent) {
@@ -83,6 +84,7 @@ fn choose(app: &AppHandle, choice: Choice) {
         }),
         Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
         Choice::Evolve(key) => begin_evolution(app, key),
+        Choice::Again(key) => play_again(app, key),
         Choice::Look(look) => change_look(app, look),
         Choice::Form(key) => change_form(app, key),
         Choice::Size(size) => change_size(app, |settings| settings.choose(size)),
@@ -106,6 +108,15 @@ fn begin_evolution(app: &AppHandle, key: String) {
         if let Err(why) = done {
             tell(app, &why);
         }
+    });
+}
+
+/// Has the page play an evolution once more. Nothing but the page knows of it.
+fn play_again(app: &AppHandle, key: String) {
+    let run = move |buddy: &Path, env: &[_]| again::ask(&key, buddy, env);
+    run_buddy(app, run, |app, answer| match answer {
+        Ok(again) => page::show_again(app, again),
+        Err(why) => tell(app, &why),
     });
 }
 

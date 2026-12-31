@@ -117,9 +117,14 @@ pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
 /// Runs a command that changes something. It holds if this gives no error. The error says why for the user, and is
 /// `too_old` if this `buddy` does not know the command.
 pub fn carry_out(command: Command, name: &str, too_old: &str) -> Result<(), String> {
+    answer(command, name, too_old).map(drop)
+}
+
+/// The same for a command whose answer counts, which is what it printed.
+pub fn answer(command: Command, name: &str, too_old: &str) -> Result<Vec<u8>, String> {
     let finished = run(command, PATIENCE).map_err(|e| format!("{name} did not work: {e}"))?;
     match finished.code {
-        Some(0) => Ok(()),
+        Some(0) => Ok(finished.stdout),
         Some(USAGE) => Err(too_old.into()),
         _ => {
             let why = String::from_utf8_lossy(&finished.stderr).replace('\n', " ");

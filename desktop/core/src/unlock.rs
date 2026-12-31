@@ -163,6 +163,7 @@ mod tests {
                 sides: Sides::default(),
                 canvas: None,
                 is_dragged: false,
+                is_hidden: false,
                 resizing: None,
                 pet_height: self.settings.pet_height(),
             });

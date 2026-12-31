@@ -205,6 +205,17 @@ pub struct Form {
     pub burst: bool,
 }
 
+impl Form {
+    /// Whether the same is drawn with both, whatever is ready.
+    pub fn looks_like(&self, other: &Self) -> bool {
+        let drawn = |form: &Self| {
+            let strengths = [form.glow, form.aura, form.particles];
+            (strengths, form.rim, form.halo, form.colors)
+        };
+        self.key == other.key && drawn(self) == drawn(other)
+    }
+}
+
 /// Steps of the bar beside the level, as in `buddy watch` and the mod.
 const STEPS: u64 = 8;
 

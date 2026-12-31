@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use buddy_desktop_core::again::Again;
 use buddy_desktop_core::menu::{self, Facts};
 use buddy_desktop_core::open::Outcome;
 use buddy_desktop_core::view::{self, PictureView, Texts, View};
@@ -21,6 +22,7 @@ fn view(inner: &Inner) -> View {
         },
         sides: inner.desk.sides,
         canvas: inner.desk.canvas,
+        is_hidden: inner.showing.hiding.is_some() || !inner.showing.switch.is_on(),
         is_dragged: inner.pointer.dragging.is_some(),
         resizing: inner.desk.resizing,
         pet_height: inner.settings.now().pet_height(),
@@ -87,7 +89,35 @@ pub fn show_opened(app: &AppHandle, outcome: Outcome) {
     let _ = app.emit_to(PET, "opened", outcome);
 }
 
+/// Has the page play an evolution once more. It does so only while the pet shows.
+pub fn show_again(app: &AppHandle, again: Again) {
+    let _ = app.emit_to(PET, "again", again);
+}
+
 /// Tells the page that the cursor came onto the pet or left it.
 pub fn show_hover(app: &AppHandle, is_over: bool) {
     let _ = app.emit_to(PET, "hover", is_over);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::{Instant, SystemTime};
+
+    use buddy_desktop_core::hide::Hiding;
+
+    use super::*;
+
+    #[test]
+    fn the_page_hears_that_the_pet_is_hidden_by_the_menu_or_the_switch() {
+        // Files that are not there.
+        let shared = Shared::new(PathBuf::new(), PathBuf::new());
+        let mut inner = shared.lock();
+        assert!(!view(&inner).hidden);
+        inner.showing.hiding = Some(Hiding::new(30, (Instant::now(), SystemTime::now())));
+        assert!(view(&inner).hidden);
+        inner.showing.hiding = None;
+        inner.showing.switch.set(false);
+        assert!(view(&inner).hidden);
+    }
 }

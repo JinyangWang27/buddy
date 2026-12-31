@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use buddy_desktop_core::again;
 use buddy_desktop_core::evolve;
 use buddy_desktop_core::form;
 use buddy_desktop_core::icon::{self, Size};
@@ -267,6 +268,50 @@ fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
     assert_eq!(moment(&stream), None);
     let _ = child.kill();
     child.wait().unwrap();
+}
+
+#[test]
+fn the_menu_lists_what_was_evolved_and_a_click_gets_it_without_writing_anything() {
+    let Some(buddy) = buddy() else {
+        return;
+    };
+    let home = home();
+    // Enough for level 20. One evolution came from another device, and the next one is only ready.
+    let evolved = of_far_buddy(r#""id":"evolve","kind":"evolved","form":"evolved""#);
+    let log = home.path().join("events/far.jsonl");
+    fs::write(log, far_log(2000) + &evolved).unwrap();
+    let env = child_env(None, None, Some(home.path()), None);
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+    let mut ask = command(&buddy, home.path());
+    ask.args(["status", "--json"]);
+    let finished = process::run(ask, Duration::from_secs(10)).unwrap();
+    let forms = status::parse(&finished.stdout).unwrap().forms.unwrap();
+    assert_eq!(forms.had().collect::<Vec<_>>(), [("evolved", "Evolution")]);
+
+    let files = || {
+        let folders = [home.path().to_path_buf(), home.path().join("events")];
+        let entries = folders
+            .into_iter()
+            .flat_map(|dir| fs::read_dir(dir).unwrap());
+        let paths = entries.map(|entry| entry.unwrap().path());
+        let mut files: Vec<_> = paths
+            .map(|path| (path.clone(), fs::read(path).ok()))
+            .collect();
+        files.sort();
+        files
+    };
+    let before = files();
+    let again = again::ask("evolved", &buddy, &env).unwrap();
+    assert_eq!((again.milestone.as_str(), again.burst), ("Evolution", true));
+    assert_ne!(again.before.image, again.after.image);
+    let why = again::ask("awakened", &buddy, &env).unwrap_err();
+    let expected =
+        "buddy frames did not work: Awakening cannot be played again: the Buddy is now Evolved";
+    assert_eq!(why, expected);
+    // Nor does a key that looks like an option do anything else.
+    let why = again::ask("--species=dragon", &buddy, &env).unwrap_err();
+    assert_eq!(why, "buddy frames did not work: no evolution has this key");
+    assert_eq!(files(), before);
 }
 
 #[test]

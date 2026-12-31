@@ -7,7 +7,7 @@
 # mouse. After each click, something outside the app has to be so: a file, the answer of `buddy`, a program that was
 # started, or what the pet tells the compositor. In the end, every item that could be clicked at any time has to be among
 # those that were tried here. So a new one fails this until somebody says what it does. `Any size…` shows only on the
-# page, so it is clicked and nothing is looked at. Linux has no item for the key.
+# page, so it is clicked and nothing is looked at. So does an evolution that plays again, but it asks `buddy` first. Linux has no item for the key.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 
@@ -48,8 +48,8 @@ done
 # What the app starts: the editor, the user's shell, and `buddy`. Nobody opens a file here.
 printf '#!/bin/sh\necho "$1" >> "%s"\n' "$work/edited" > "$work/bin/xdg-open"
 printf '#!/bin/sh\nfor last; do :; done\nBUDDY_HOME="%s" exec /bin/sh -c "$last"\n' "$BUDDY_HOME" > "$work/bin/shell"
-ln -s "$buddy" "$work/bin/buddy"
-chmod +x "$work/bin/xdg-open" "$work/bin/shell"
+printf '#!/bin/bash\necho "$*" >> "%s"\nexec -a "$0" "%s" "$@"\n' "$work/ran" "$buddy" > "$work/bin/buddy"
+chmod +x "$work/bin/xdg-open" "$work/bin/shell" "$work/bin/buddy"
 export SHELL=$work/bin/shell PATH=$work/bin:$PATH
 # GitHub, which has no release.
 mkdir "$work/releases"
@@ -146,6 +146,9 @@ click 'Open all [0-9]+ finished'
 until_so "the finished bottles are not open" opened 3
 click Dragon
 until_so "another pet is drawn" status_says '"drawn":{"kind":"species","species":"dragon"}'
+# The menu hears of what was evolved with the next answer of `buddy status`, which another pet asks for.
+click Evolution
+until_so "nobody asked for the evolution again" grep --quiet --line-regexp 'frames --again=evolved' "$work/ran"
 click Hatchling
 until_so "the form is not chosen" status_says '"chosen":"hatchling"'
 click Effects
