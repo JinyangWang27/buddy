@@ -347,6 +347,72 @@ fn a_running_stream_sends_the_new_look_right_before_the_burst_and_then_the_icon(
 }
 
 #[test]
+fn a_chosen_form_gives_a_species_its_look_and_an_evolution_leaves_it() {
+    for args in [&[][..], &["--species=ripple"]] {
+        let [infant, evolved, ascended] = ["hatchling", "awakened", "ascended"].map(|form| {
+            let home = tempdir().unwrap();
+            earn_level(home.path(), 30, form);
+            Stream::start(home.path(), args).wait_for("the pet at rest", |m| m["type"] == "still")
+        });
+        let home = tempdir().unwrap();
+        let home = home.path();
+        earn_level(home, 30, "awakened");
+        let stream = Stream::start(home, args);
+        let is_still = |m: &Value| m["type"] == "still";
+        assert_eq!(stream.wait_for("the pet at rest", is_still), evolved);
+        let is_like = |frame: &Value, still: &Value| filled(frame).abs_diff(filled(still)) <= 12;
+
+        // The frame, the form and the icon come in the same moment, and no other icon before them.
+        let follows = |title: &str, look: &Value| {
+            let mut all = Vec::new();
+            stream.wait_for(title, |m| {
+                all.push(m.clone());
+                is_still(m)
+            });
+            let [.., frame, form, still] = &all[..] else {
+                panic!("{args:?}, {title}: {all:?}");
+            };
+            let kinds = [&frame["type"], &form["type"], &form["title"]];
+            assert_eq!(kinds, ["frame", "form", title], "{args:?}");
+            assert_eq!(still, look, "{args:?}, {title}");
+            assert!(is_like(frame, look), "{args:?}, {title}");
+        };
+        look(home, "--form=hatchling");
+        follows("Hatchling", &infant);
+
+        // The burst plays around the chosen form. A new icon would be found by the next step.
+        evolve(home);
+        let mut frames = Vec::new();
+        let burst = stream.wait_for("the burst", |m| {
+            assert_ne!(m["type"], "still", "{args:?}");
+            frames.extend((m["type"] == "frame").then(|| m.clone()));
+            m["burst"] == json!(true)
+        });
+        assert_eq!(burst["milestone"], "First Ascension");
+        assert_eq!(burst["title"], "Hatchling");
+        assert!(frames.iter().all(|frame| is_like(frame, &infant)));
+        look(home, "--form=latest");
+        follows("Ascended", &ascended);
+
+        // By hand, a form that the Buddy has not evolved to is drawn too, and an unknown one is no choice.
+        earn_level(home, 9, "ascended");
+        follows("Hatchling", &infant);
+        let write = |form: &str| {
+            fs::write(home.join("form.json"), format!(r#"{{"form":"{form}"}}"#)).unwrap();
+        };
+        write("legendary");
+        follows("Legendary", &ascended);
+        write("cosmic");
+        follows("Hatchling", &infant);
+        // It is there from the start for a stream that begins later.
+        write("legendary");
+        let later = Stream::start(home, args);
+        assert!(is_like(&later.next(), &ascended), "{args:?}");
+        assert_eq!(later.wait_for("the pet at rest", is_still), ascended);
+    }
+}
+
+#[test]
 fn the_stream_follows_the_logs_of_every_device() {
     let home = tempdir().unwrap();
     let home = home.path();

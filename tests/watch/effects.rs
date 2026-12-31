@@ -1,5 +1,6 @@
 //! The effects around the pet, and how an open view follows `buddy look --effects` and `--form`.
 
+use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -129,50 +130,89 @@ fn an_open_view_loses_its_effects_and_gets_them_back() {
     }
 }
 
+/// Two colors of a cell of a species, or `None` for any others.
+type Look = Option<[&'static str; 2]>;
+
+// In the second column at the feet of the sprout, an infant leaves the sand free, the evolved look has its skin, and
+// the ascended one two shades of its leaves.
+const SKIN: [&str; 2] = ["38;2;142;208;128", "48;2;142;208;128"];
+const LEAVES: [&str; 2] = ["38;2;122;200;104", "48;2;70;160;80"];
+const INFANT: Look = None;
+const EVOLVED: Look = Some(SKIN);
+const ASCENDED: Look = Some(LEAVES);
+
+/// A view with these arguments opens with the first look, and goes on to the second one after the step.
+fn follow(home: &Path, args: &[&str], what: &str, first: Look, step: &dyn Fn(), second: Look) {
+    let check = |colors: [String; 2], wanted: Look| match wanted {
+        Some(wanted) => assert_eq!(colors, wanted, "{what}"),
+        None => assert!(colors != SKIN && colors != LEAVES, "{what}"),
+    };
+    let (mut child, _tty, mut master) = watch_sized(home, args, (80, 24));
+    let output = read_in_background(master.try_clone().unwrap());
+    let mut cell = Cell::new(&output, (18, 22));
+    let drawn = cell.next(Instant::now() + LIMIT);
+    check(drawn.unwrap_or_else(|| panic!("{what}: not drawn")), first);
+    step();
+    match cell.next(Instant::now() + FOLLOWS) {
+        Some(colors) => check(colors, second),
+        // Only what changes is drawn again.
+        None => assert_eq!(first, second, "{what}"),
+    }
+    master.write_all(b"q").unwrap();
+    assert!(wait(&mut child).success());
+}
+
 #[test]
 fn an_open_view_draws_a_species_as_the_form_that_it_has_and_goes_on_with_a_new_one_at_once() {
     let home = tempdir().unwrap();
     let home = home.path();
     look(home, &["--effects=off"]);
     // The species is that of the Buddy itself.
-    // In the second column at the feet of the sprout, an infant leaves the sand free, the evolved look has its skin,
-    // and the ascended one two shades of its leaves.
-    const SKIN: [&str; 2] = ["38;2;142;208;128", "48;2;142;208;128"];
-    const LEAVES: [&str; 2] = ["38;2;122;200;104", "48;2;70;160;80"];
-    let (infant, evolved, ascended) = (None, Some(SKIN), Some(LEAVES));
-    let check = |colors: [String; 2], wanted: Option<[&str; 2]>, what: &str| match wanted {
-        Some(wanted) => assert_eq!(colors, wanted, "{what}"),
-        None => assert!(colors != SKIN && colors != LEAVES, "{what}"),
+    let follow = |what: &str, first, step: &dyn Fn(), second| {
+        follow(home, &[], what, first, step, second);
     };
-    // Each view opens with the first look, and goes on to the second one after this.
-    let follow =
-        |what: &str, first: Option<[&str; 2]>, step: &dyn Fn(), second: Option<[&str; 2]>| {
-            let (mut child, _tty, mut master) = watch_sized(home, &[], (80, 24));
-            let output = read_in_background(master.try_clone().unwrap());
-            let mut cell = Cell::new(&output, (18, 22));
-            let drawn = cell.next(Instant::now() + LIMIT);
-            check(
-                drawn.unwrap_or_else(|| panic!("{what}: not drawn")),
-                first,
-                what,
-            );
-            step();
-            match cell.next(Instant::now() + FOLLOWS) {
-                Some(colors) => check(colors, second, what),
-                // Only what changes is drawn again.
-                None => assert_eq!(first, second, "{what}"),
-            }
-            master.write_all(b"q").unwrap();
-            assert!(wait(&mut child).success());
-        };
     let reach = |level| move || earn_level(home, level, "hatchling");
     reach(9)();
-    follow("a level alone", infant, &reach(30), infant);
-    follow("the first evolution", infant, &|| evolve(home), evolved);
-    follow("the second", evolved, &|| evolve(home), evolved);
-    follow("the third", evolved, &|| evolve(home), ascended);
-    follow("a level that falls", ascended, &reach(9), infant);
-    follow("a level that comes back", infant, &reach(30), ascended);
+    follow("a level alone", INFANT, &reach(30), INFANT);
+    follow("the first evolution", INFANT, &|| evolve(home), EVOLVED);
+    follow("the second", EVOLVED, &|| evolve(home), EVOLVED);
+    follow("the third", EVOLVED, &|| evolve(home), ASCENDED);
+    follow("a level that falls", ASCENDED, &reach(9), INFANT);
+    follow("a level that comes back", INFANT, &reach(30), ASCENDED);
+}
+
+#[test]
+fn an_open_view_draws_a_species_as_the_chosen_form_also_while_the_buddy_evolves() {
+    for args in [&[][..], &["--species=sprout"]] {
+        let home = tempdir().unwrap();
+        let home = home.path();
+        look(home, &["--effects=off"]);
+        earn_level(home, 30, "awakened");
+        let follow = |what: &str, first, step: &dyn Fn(), second| {
+            follow(
+                home,
+                args,
+                &format!("{args:?}: {what}"),
+                first,
+                step,
+                second,
+            );
+        };
+        let choose = |form: &'static str| move || look(home, &[form]);
+        let write = |form: &'static str| {
+            move || {
+                let text = format!(r#"{{"form":"{form}","effects":false}}"#);
+                fs::write(home.join("form.json"), text).unwrap();
+            }
+        };
+        follow("a choice", EVOLVED, &choose("--form=hatchling"), INFANT);
+        follow("an evolution", INFANT, &|| evolve(home), INFANT);
+        follow("no choice", INFANT, &choose("--form=latest"), ASCENDED);
+        // By hand, a form that the Buddy has not evolved to, and one that this version does not know.
+        earn_level(home, 9, "ascended");
+        follow("by hand", INFANT, &write("legendary"), ASCENDED);
+        follow("an unknown form", ASCENDED, &write("cosmic"), INFANT);
+    }
 }
 
 #[test]
