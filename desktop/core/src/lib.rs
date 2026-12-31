@@ -15,6 +15,7 @@ pub mod hit;
 pub mod icon;
 #[cfg(windows)]
 mod job;
+pub mod kept;
 pub mod locate;
 pub mod look;
 pub mod menu;

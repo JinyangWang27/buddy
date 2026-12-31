@@ -442,7 +442,7 @@ What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUD
 
 | Layer | Files | What it does |
 | --- | --- | --- |
-| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
+| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. The settings are in it together with their file, as `Kept` of the core, and the app has no other way to that file. So it is read and changed only under the lock. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
 | Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
 | Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
 | Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |

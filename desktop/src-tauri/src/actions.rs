@@ -54,7 +54,7 @@ pub fn on_menu(app: &AppHandle, event: MenuEvent) {
         }
         Chosen::Fixed(Fixed::Shortcut) => shortcut::toggle(app),
         Chosen::Fixed(Fixed::ShellHome) => read_shell_home(app),
-        Chosen::Fixed(Fixed::Settings) => edit_settings(app, &shared.settings_file),
+        Chosen::Fixed(Fixed::Settings) => edit_settings(app),
         Chosen::Fixed(Fixed::Update) => update::check(app),
         Chosen::Fixed(Fixed::Restart) => shared.request_restart(),
         Chosen::Fixed(Fixed::Quit) => app.exit(0),
@@ -150,7 +150,7 @@ fn read_shell_home(app: &AppHandle) {
             change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
             shared.request_restart();
         }
-        let setting = shared.lock().settings.now.buddy_home.clone();
+        let setting = shared.lock().settings.now().buddy_home.clone();
         let answer = found.answer(&shell, setting.as_deref());
         on_main(&app, move |app| tell(app, &answer));
     });
@@ -158,11 +158,13 @@ fn read_shell_home(app: &AppHandle) {
 
 /// Opens the settings file in the text editor, written with the defaults first if there is none. Restart applies
 /// what was changed.
-fn edit_settings(app: &AppHandle, file: &Path) {
-    if !file.exists() {
-        let settings = app.state::<Arc<Shared>>().lock().settings.now.clone();
-        let _ = settings.save(file);
-    }
+fn edit_settings(app: &AppHandle) {
+    let file = {
+        let shared = app.state::<Arc<Shared>>();
+        let inner = shared.lock();
+        inner.settings.write_if_missing();
+        inner.settings.file().to_path_buf()
+    };
     #[cfg(target_os = "macos")]
     let opener = (
         "/usr/bin/open",

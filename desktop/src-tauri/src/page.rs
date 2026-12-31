@@ -12,10 +12,10 @@ use crate::state::{Inner, PET, Shared};
 fn view(inner: &Inner) -> View {
     view::view(&view::Facts {
         stream: &inner.stream,
-        news: inner.settings.news.as_ref(),
+        news: inner.settings.news(),
         texts: Texts {
             update: inner.update.step.line(),
-            settings_error: inner.settings.error.as_ref(),
+            settings_error: inner.settings.error(),
             shortcut_error: inner.shortcut.error.as_ref(),
             hint: inner.status.hint.as_ref(),
         },
@@ -23,7 +23,7 @@ fn view(inner: &Inner) -> View {
         canvas: inner.desk.canvas,
         is_dragged: inner.pointer.dragging.is_some(),
         resizing: inner.desk.resizing,
-        pet_height: inner.settings.now.pet_height(),
+        pet_height: inner.settings.now().pet_height(),
     })
 }
 
@@ -50,7 +50,7 @@ pub fn send(app: &AppHandle) -> Sent {
             status: &inner.status.last,
             hiding: inner.showing.hiding.as_ref(),
             is_on: inner.showing.switch.is_on(),
-            remind_after: inner.settings.now.remind_after,
+            remind_after: inner.settings.now().remind_after,
         };
         let (name, contents) = (menu::known_name(&facts), menu::contents(&facts));
         let is_new_name = name.is_some() && name != inner.page.shown_name;

@@ -160,7 +160,7 @@ pub fn aim(app: &AppHandle, screens: Screens) -> Aim {
     let mut inner = shared.lock();
     let facts = Facts {
         layout: inner.page.layout.as_ref(),
-        pet_height: inner.settings.now.pet_height(),
+        pet_height: inner.settings.now().pet_height(),
         spot: inner.desk.spot.as_ref(),
         resizing_at: inner.desk.resizing_at.as_ref(),
         sides: inner.desk.sides,

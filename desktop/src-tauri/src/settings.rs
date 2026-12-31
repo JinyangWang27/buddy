@@ -4,11 +4,10 @@ use std::sync::Arc;
 
 use buddy_desktop_core::resize::Resizing;
 use buddy_desktop_core::settings::Settings;
-use buddy_desktop_core::unlock::News;
 use tauri::{AppHandle, Manager};
 
 use crate::present::{is_visible, publish, publish_and_settle, show_size, show_unlocked, tell};
-use crate::state::{Shared, settings_error};
+use crate::state::Shared;
 
 /// Changes the size in the settings. Whoever was about to give the pet another one is done with that.
 pub fn change_size(app: &AppHandle, change: impl Fn(&mut Settings)) {
@@ -32,7 +31,7 @@ pub fn begin_resizing(app: &AppHandle) {
             if inner.desk.spot.is_none() && inner.desk.resizing_at.is_none() {
                 inner.desk.resizing_at = inner.first_spot();
             }
-            inner.desk.resizing = Some(Resizing::new(inner.settings.now.pet_height()));
+            inner.desk.resizing = Some(Resizing::new(inner.settings.now().pet_height()));
         }
         is_visible && is_drawn
     };
@@ -74,24 +73,11 @@ pub fn end_pull(app: &AppHandle) {
     }
 }
 
-/// Changes the settings, in the file too if it can be read, and lets the views follow.
+/// Changes the settings, in the file too if it can be read, and lets the views follow. The lock is held during `change`,
+/// so that must not take it.
 pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
     let shared = app.state::<Arc<Shared>>();
-    let changed = Settings::change(&shared.settings_file, &change);
-    let was_mended = {
-        let mut inner = shared.lock();
-        match changed {
-            Ok(settings) => {
-                inner.settings.now = settings;
-                inner.settings.error.take().is_some()
-            }
-            Err(e) => {
-                change(&mut inner.settings.now);
-                inner.settings.error = Some(settings_error(&e));
-                false
-            }
-        }
-    };
+    let was_mended = shared.lock().settings.change(change);
     publish(app);
     if was_mended {
         // The rest of the file counts from now on too.
@@ -99,23 +85,15 @@ pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
     }
 }
 
-/// Keeps what there is to tell of a level that rose, and unlocks what it has, if that is anything new. A file that
-/// cannot be written has its own message once the user changes something.
+/// Keeps what there is to tell of a level that rose, and unlocks what it has, if that is anything new.
 pub fn reach_level(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
-    let reached = {
+    let is_new = {
         let mut inner = shared.lock();
-        let Some(level) = inner.stream.level.clone() else {
-            return;
-        };
-        let kept = &mut inner.settings;
-        if !News::follow(&mut kept.news, &level, &mut kept.now) {
-            return;
-        }
-        level.level
+        let level = inner.stream.level.clone();
+        level.is_some_and(|level| inner.settings.reach(&level))
     };
-    let _ = Settings::change(&shared.settings_file, |settings| {
-        settings.reach(reached);
-    });
-    show_unlocked(app);
+    if is_new {
+        show_unlocked(app);
+    }
 }

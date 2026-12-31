@@ -39,10 +39,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 - **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it. [#132](https://github.com/JinyangWang27/buddy/issues/132)
 - **An event that is written without the lock of the log may get lost, seen only in a test.** The hook adds it again up to three times if the log does not hold it, but does not look again after the third time and reports no failure. To lose it that way, the log has to be replaced four times during this one write. Only `buddy sync restore`, which somebody runs by hand, replaces this device's log. A restore that is killed at one moment can lose such an event after a single replacement, which is among the [limits of decision 014](decisions/014-a-sent-log-only-grows.md#limits). [#133](https://github.com/JinyangWang27/buddy/issues/133)
 
-**The desktop pet**
-
-- **A change of the settings may get lost, not seen yet.** When the stream starts again, the app reads the file before it takes the lock. A change from the menu in between is in the file, but does not count until the file is read again. [#135](https://github.com/JinyangWang27/buddy/issues/135)
-
 **The tests**
 
 - **Three tests that failed on a busy machine are steady since 2026-12-31.** The cause was in the tests each time:

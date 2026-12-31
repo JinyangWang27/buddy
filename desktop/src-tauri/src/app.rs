@@ -114,7 +114,7 @@ pub fn run() {
             app.manage(Arc::clone(&shared));
             // The menu may open once the cursor is on the icon.
             tray::build(app.handle(), actions::on_menu, status::ask_status_soon)?;
-            if shared.lock().settings.now.remind_after.0 > 0 {
+            if shared.lock().settings.now().remind_after.0 > 0 {
                 platform::ask_to_notify(app.handle(), false);
             }
             settle(app.handle());

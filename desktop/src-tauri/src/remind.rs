@@ -49,7 +49,7 @@ pub fn remind(app: &AppHandle) {
             return;
         };
         let is_quiet = remind::is_quiet(inner.showing.hiding.is_some(), inner.showing.switch);
-        let after = inner.settings.now.remind_after;
+        let after = inner.settings.now().remind_after;
         inner.remind.reminders.due(state, after, now, is_quiet)
     };
     if let Some(notice) = notice {

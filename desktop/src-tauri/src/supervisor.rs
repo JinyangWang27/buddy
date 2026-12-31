@@ -16,7 +16,6 @@ use buddy_desktop_core::backoff::Backoff;
 use buddy_desktop_core::locate::{child_env, find_buddy};
 use buddy_desktop_core::menu::Asked;
 use buddy_desktop_core::process;
-use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
 use buddy_desktop_core::status::{self, ANYWAY};
 use buddy_desktop_core::stream::{Change, Fault, LONGEST_LINE, Read, read_line};
@@ -26,7 +25,7 @@ use crate::present::publish;
 use crate::remind::{go_to_awaited, remind};
 use crate::settings::reach_level;
 use crate::showing::{end_hiding, follow_switch};
-use crate::state::{Shared, settings_error};
+use crate::state::Shared;
 use crate::status::{ask_status_after, next_question, read_status, show_status};
 use crate::threads::on_main;
 use crate::{shortcut, tray, update};
@@ -64,18 +63,10 @@ fn supervise(app: &AppHandle, shared: &Shared) {
 
 /// One run of `buddy frames`, from its start to its end. Whether it became live.
 fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
-    let loaded = Settings::read(&shared.settings_file);
     let settings = {
         let mut inner = shared.lock();
-        match loaded {
-            Ok(settings) => {
-                inner.settings.now = settings;
-                inner.settings.error = None;
-            }
-            // What counted so far still does.
-            Err(e) => inner.settings.error = Some(settings_error(&e)),
-        }
-        inner.settings.now.clone()
+        inner.settings.read_again();
+        inner.settings.now().clone()
     };
     on_main(app, |app| {
         tray::show_sizes(app);
