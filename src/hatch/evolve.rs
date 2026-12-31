@@ -4,6 +4,7 @@ use std::io;
 
 use serde::Serialize;
 
+use crate::appearance::form::Shown;
 use crate::base::stdio::say;
 use crate::base::time;
 use crate::companion::Facts;
@@ -27,6 +28,9 @@ struct Answer {
     evolved: Step,
     /// The form that the Buddy has now. `None` if a log cannot be read any more.
     form: Option<Title>,
+    /// The form that this device shows, if `buddy look` chose another one. Left out otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drawn: Option<Title>,
     /// The evolutions that are still ready. `None` as for the form.
     ready: Option<Vec<Step>>,
 }
@@ -35,6 +39,13 @@ struct Answer {
 struct Title {
     key: &'static str,
     title: &'static str,
+}
+
+impl From<&Form> for Title {
+    fn from(form: &Form) -> Self {
+        let Form { key, title, .. } = *form;
+        Self { key, title }
+    }
 }
 
 /// Evolves the Buddy to the next form that is ready. With the key of a form, only if that is the next one. If it
@@ -59,9 +70,11 @@ pub fn evolve(wanted: Option<&str>, json: bool) -> io::Result<()> {
     // As after a hatch, nothing is a failure.
     reader.poll();
     store::tell_gaps("evolve", reader.gaps());
+    // `buddy status` tells of a file that does not count.
+    let shown = Shown::of(&store).unwrap_or_default();
     say(&match json {
-        true => serde_json::to_string(&answer(&reader, step))?,
-        false => describe(&reader, step),
+        true => serde_json::to_string(&answer(&reader, shown, step))?,
+        false => describe(&reader, shown, step),
     })
 }
 
@@ -103,20 +116,25 @@ fn next(buddy: &Buddy, logs: &Logs, wanted: Option<&Form>) -> io::Result<Step> {
 }
 
 /// What came of a step that is recorded. The logs decide, and an older hatch may have come with a sync.
-fn answer(reader: &Reader, step: Step) -> Answer {
+fn answer(reader: &Reader, shown: Shown, step: Step) -> Answer {
     let evolution = decided(reader).map(|buddy| evolution(&buddy, reader.logs()));
     Answer {
         v: VERSION,
         evolved: step,
-        form: evolution.map(|evolution| {
-            let Form { key, title, .. } = *evolution.form();
-            Title { key, title }
-        }),
+        form: evolution.map(|evolution| evolution.form().into()),
+        drawn: evolution
+            .and_then(|evolution| another(shown, &evolution))
+            .map(Into::into),
         ready: evolution.map(|evolution| evolution.ready()),
     }
 }
 
-fn describe(reader: &Reader, step: Step) -> String {
+/// The form that this device shows, if that is not the one that the Buddy has.
+fn another(shown: Shown, evolution: &Evolution) -> Option<&'static Form> {
+    Some(shown.drawn(evolution)).filter(|drawn| *drawn != evolution.form())
+}
+
+fn describe(reader: &Reader, shown: Shown, step: Step) -> String {
     let Some(buddy) = decided(reader) else {
         return format!(
             "{} is recorded. Whether it counts cannot be told until all event logs can be read.",
@@ -133,7 +151,13 @@ fn describe(reader: &Reader, step: Step) -> String {
         ),
     };
     let ready = ready_line(&evolution.ready()).map(|line| format!("\n{line}"));
-    done + &ready.unwrap_or_default()
+    let another = another(shown, &evolution).map(|drawn| {
+        let title = drawn.title;
+        format!(
+            "\nThis device shows the form {title}. See the new one with `buddy look --form latest`"
+        )
+    });
+    done + &ready.unwrap_or_default() + &another.unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -163,7 +187,7 @@ mod tests {
         let mut reader = store.reader();
         reader.poll();
         assert_eq!(
-            describe(&reader, step),
+            describe(&reader, Shown::default(), step),
             "Evolution is recorded. Whether it counts cannot be told until all event logs can be read."
         );
         let unknown = json!({
@@ -171,7 +195,7 @@ mod tests {
             "form": null, "ready": null,
         });
         assert_eq!(
-            serde_json::to_value(answer(&reader, step)).unwrap(),
+            serde_json::to_value(answer(&reader, Shown::default(), step)).unwrap(),
             unknown
         );
 
@@ -210,10 +234,10 @@ mod tests {
         fs::write(&log, lines.concat()).unwrap();
         reader.poll();
         assert_eq!(
-            describe(&reader, step),
+            describe(&reader, Shown::default(), step),
             "Evolution is recorded, but Momo is now Hatchling"
         );
-        let answer = serde_json::to_value(answer(&reader, step)).unwrap();
+        let answer = serde_json::to_value(answer(&reader, Shown::default(), step)).unwrap();
         assert_eq!(
             answer["form"],
             json!({"key": FORMS[0].key, "title": "Hatchling"})

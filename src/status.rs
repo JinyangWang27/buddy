@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::agent::usage;
 use crate::appearance::choice::{Choice, DeviceLook, Drawn, choose, title};
-use crate::appearance::effects::Switch;
+use crate::appearance::form::Shown;
 use crate::appearance::sheet::is_id;
 use crate::base::stdio::say;
 use crate::base::time;
@@ -78,7 +78,9 @@ struct Forms {
     all: Vec<FormEntry>,
     /// The evolutions that are ready, the next one first.
     ready: Vec<Step>,
-    /// The key of the one that the views draw.
+    /// The key of the one that `buddy look` chose. `None` without a choice.
+    chosen: Option<&'static str>,
+    /// The key of the one that the views draw: the chosen one, else the one that the Buddy has.
     drawn: &'static str,
     /// Whether there are effects around it.
     effects: bool,
@@ -98,7 +100,7 @@ struct FormEntry {
 }
 
 impl Forms {
-    fn of(evolution: &Evolution, switch: Result<Switch, String>) -> Self {
+    fn of(evolution: &Evolution, shown: Result<Shown, String>) -> Self {
         let entry = |form: &Form| FormEntry {
             key: form.key,
             title: form.title,
@@ -106,12 +108,17 @@ impl Forms {
             reached: evolution.has_reached(form),
             evolved: evolution.has_evolved_to(form),
         };
+        let (shown, why_not) = match shown {
+            Ok(shown) => (shown, None),
+            Err(why) => (Shown::default(), Some(why)),
+        };
         Self {
             all: FORMS.iter().map(entry).collect(),
             ready: evolution.ready(),
-            drawn: evolution.form().key,
-            effects: switch.as_ref().copied().unwrap_or_default().is_on,
-            why_not: switch.err(),
+            chosen: shown.chosen.map(|form| form.key),
+            drawn: shown.drawn(evolution).key,
+            effects: shown.has_effects,
+            why_not,
         }
     }
 }
@@ -167,7 +174,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     let facts = Facts::of(buddy.as_ref(), &progress);
     let own = store.own_device();
     let choice = choose(Some(&store), None, None);
-    let effects = Switch::of(&store);
+    let shown = Shown::of(&store);
     let held_back = sync::held_back(&store);
     let rewritten = witness::findings(&store);
     if !json {
@@ -184,7 +191,13 @@ pub fn status(json: bool) -> io::Result<bool> {
             held_back,
             now,
         );
-        let form = effects.err().map(|why| format!("\n{why}"));
+        let form = match shown {
+            Ok(shown) => shown.chosen.map(|form| {
+                let title = form.title;
+                format!("\nDrawn in the form {title}, which `buddy look` chose")
+            }),
+            Err(why) => Some(format!("\n{why}")),
+        };
         say(&(text + &form.unwrap_or_default() + &witness::text(&rewritten, now)))?;
         return Ok(gaps.is_empty());
     }
@@ -218,7 +231,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
         looks,
-        forms: Forms::of(&facts.evolution, effects),
+        forms: Forms::of(&facts.evolution, shown),
         usage: usage::known(&store, time::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),

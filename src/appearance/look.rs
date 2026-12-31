@@ -1,5 +1,5 @@
 //! The command `buddy look`: what Buddy looks like on this device, in every view that was not asked for anything
-//! else, and whether there are effects around it. What follows from the look is decided in `choice`.
+//! else, in which form, and whether there are effects around it. What follows from the look is decided in `choice`.
 
 use std::io;
 
@@ -7,11 +7,15 @@ use clap::{Args, ValueEnum};
 
 use crate::base::stdio::say;
 use crate::base::time;
+use crate::companion::Facts;
+use crate::companion::form::{FORMS, Form};
+use crate::companion::identity::Buddy;
+use crate::companion::progression::Progress;
 use crate::companion::species::Species;
 use crate::store::Store;
 
 use super::choice::{DeviceLook, load};
-use super::effects::Switch;
+use super::form::Shown;
 
 /// At most one of these.
 // No doc comment for the command, because `main` has it.
@@ -34,7 +38,15 @@ pub struct Request {
     /// desktop pet draw them. The look stays as it is, and `--reset` changes nothing about them.
     #[arg(long, value_enum)]
     effects: Option<OnOff>,
+    /// A form that your Buddy has evolved to, by its key, such as `evolved`, whichever pet is drawn. `latest` is the one
+    /// that it has, as without a choice. The look and `--reset` change nothing about it.
+    // Checked later, because a key that no form has is no usage error, as for `buddy evolve`.
+    #[arg(long, value_name = "KEY")]
+    form: Option<String>,
 }
+
+/// In place of a key: no choice. So no form may have it.
+const LATEST: &str = "latest";
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum OnOff {
@@ -67,16 +79,14 @@ pub fn run(request: &Request) -> io::Result<()> {
         return say(&format!("{} {FOLLOW}", describe(None)));
     }
     if let Some(effects) = request.effects {
-        let switch = Switch {
-            is_on: effects == OnOff::On,
-        };
-        switch
-            .keep(&store)
-            .map_err(|e| not_replaced("form.json", &e))?;
-        return say(&format!(
-            "{} Every open view follows.",
-            describe_effects(switch)
-        ));
+        let are_on = effects == OnOff::On;
+        Shown::keep_effects(&store, are_on).map_err(|e| not_replaced("form.json", &e))?;
+        return say(&format!("{} {ALL_FOLLOW}", describe_effects(are_on)));
+    }
+    if let Some(key) = &request.form {
+        let form = (key != LATEST).then(|| form(&store, key)).transpose()?;
+        Shown::keep_form(&store, form).map_err(|e| not_replaced("form.json", &e))?;
+        return say(&format!("{} {ALL_FOLLOW}", describe_form(form)));
     }
     let look = DeviceLook::of(&store).map_err(|why| {
         io::Error::other(format!(
@@ -90,11 +100,46 @@ pub fn run(request: &Request) -> io::Result<()> {
     {
         say(&format!("A species stands in for it: {why}."))?;
     }
-    // On is how they are without a choice. `buddy status` tells of a damaged file.
-    if let Some(off) = Switch::of(&store).ok().filter(|switch| !switch.is_on) {
-        say(describe_effects(off))?;
+    // Only what was chosen. `buddy status` tells of a damaged file.
+    let shown = Shown::of(&store).unwrap_or_default();
+    if shown.chosen.is_some() {
+        say(&describe_form(shown.chosen))?;
+    }
+    if !shown.has_effects {
+        say(describe_effects(false))?;
     }
     Ok(())
+}
+
+/// The form with this key, if the Buddy has evolved to it and its level is there.
+fn form(store: &Store, key: &str) -> io::Result<&'static Form> {
+    let stays = "The form on this device stays as it was";
+    let Some(form) = Form::from_key(key) else {
+        let keys = FORMS.each_ref().map(|form| form.key).join(", ");
+        return Err(io::Error::other(format!(
+            "no form has this key. There are {keys}, and {LATEST} for the one that the Buddy has. {stays}"
+        )));
+    };
+    let mut reader = store.reader();
+    reader.poll();
+    let buddy = Buddy::find(reader.logs());
+    let evolution = Facts::of(buddy.as_ref(), &Progress::fold(reader.logs())).evolution;
+    let (title, level) = (form.title, form.level);
+    let why = if !evolution.has_reached(form) {
+        format!("{title} needs level {level}")
+    } else if evolution.has_evolved_to(form) {
+        return Ok(form);
+    } else if buddy.is_none() {
+        "there is no Buddy yet, hatch one with `buddy hatch [NAME]`".into()
+    } else {
+        format!(
+            "{title} is ready, but the Buddy has not evolved to it yet. Do that with `buddy evolve`"
+        )
+    };
+    // What is missing could only have made more possible.
+    let gap = reader.gaps().first();
+    let gap = gap.map_or_else(String::new, |gap| format!(". Not all could be read: {gap}"));
+    Err(io::Error::other(format!("{why}{gap}. {stays}")))
 }
 
 /// Sets the look of this device and says so.
@@ -119,8 +164,18 @@ fn not_replaced(name: &str, e: &io::Error) -> io::Error {
 
 const FOLLOW: &str = "Open views follow, except those with a pet or species of their own.";
 
-fn describe_effects(switch: Switch) -> &'static str {
-    match switch.is_on {
+/// The form and the effects hold for whatever is drawn.
+const ALL_FOLLOW: &str = "Every open view follows.";
+
+fn describe_form(chosen: Option<&Form>) -> String {
+    match chosen {
+        Some(form) => format!("This device shows the form {}.", form.title),
+        None => "This device shows the form that the Buddy has.".into(),
+    }
+}
+
+fn describe_effects(are_on: bool) -> &'static str {
+    match are_on {
         true => "The effects around the pet are on.",
         false => "The effects around the pet are off on this device.",
     }

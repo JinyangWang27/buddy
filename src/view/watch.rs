@@ -303,7 +303,7 @@ impl Watch {
         let arrival = self.last_read.map(|_| t);
         self.last_read = Some(Instant::now());
         self.look_at_pet();
-        self.session.look_at_effects();
+        self.session.look_at_form();
         let is_new = self.session.catch_up();
         // The tide takes the castle at midnight, without any news.
         if let Some(logs) = self.session.logs()
@@ -370,9 +370,9 @@ impl Watch {
         }
     }
 
-    /// What the form of the Buddy draws around whoever stands there.
+    /// What the form that is drawn has around whoever stands there.
     fn effects(&self) -> Effects {
-        if !self.session.effects.is_on {
+        if !self.session.shown.has_effects {
             return Effects::default();
         }
         let facts = &self.session.facts;
@@ -382,7 +382,7 @@ impl Watch {
             // Never, as in `run`.
             (Drawn::Own(_), None) => return Effects::default(),
         };
-        facts.evolution.form().effects(color)
+        self.session.drawn_form().effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {

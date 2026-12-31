@@ -92,7 +92,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         if tick % POLL == 0 {
-            session.look_at_effects();
+            session.look_at_form();
             let are_logs_new = session.catch_up();
             session.look_at_notes(are_logs_new);
             mood = Mood::of(&session.state, now);
@@ -123,17 +123,18 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         if tick % POLL == 0 {
             // Before the level of the same moment.
-            let (evolution, is_on) = (&session.facts.evolution, session.effects.is_on);
-            let effects = evolution.form().effects(figure.color(drawn));
+            let (evolution, is_on) = (&session.facts.evolution, session.shown.has_effects);
+            let shown = session.drawn_form();
+            let effects = shown.effects(figure.color(drawn));
             let effects = if is_on { effects } else { effects.off() };
             // Without the moment, because nothing takes that back.
-            let current = Some(form(evolution, &effects, None));
+            let current = Some(form(shown, evolution, &effects, None));
             if let Some(step) = session.evolved {
                 let moment = Moment {
                     milestone: step.milestone,
                     bursts: is_on,
                 };
-                send(&form(evolution, &effects, Some(moment)))?;
+                send(&form(shown, evolution, &effects, Some(moment)))?;
             } else if current != last_form {
                 current.iter().try_for_each(send)?;
             }

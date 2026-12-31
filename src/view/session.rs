@@ -2,10 +2,11 @@
 
 use crate::agent::Agent;
 use crate::appearance::choice::{Choice, Wish};
-use crate::appearance::effects::Switch;
+use crate::appearance::form::Shown;
 use crate::base::time;
 use crate::companion::Facts;
 use crate::companion::evolution::{Moments, Step};
+use crate::companion::form::Form;
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::events::{Logs, Notes, SessionNote, State};
@@ -30,8 +31,8 @@ pub struct Session {
     moments: Moments,
     /// The evolution with which the user has just changed the form on this device, if the last `catch_up` found one.
     pub evolved: Option<Step>,
-    /// Whether to draw effects, as `look_at_effects` found it last.
-    pub effects: Switch,
+    /// Which form was chosen and whether to draw effects, as `look_at_form` found it last.
+    pub shown: Shown,
     /// The name of the Buddy, `None` if there is none.
     pub name: Option<String>,
     /// What `session-notes.json` held at the last look.
@@ -54,7 +55,7 @@ impl Session {
             facts: Facts::default(),
             moments: Moments::since(time::now()),
             evolved: None,
-            effects: Switch::default(),
+            shown: Shown::default(),
             name: None,
             kept: Vec::new(),
             notes: Notes::default(),
@@ -66,12 +67,17 @@ impl Session {
         self.wish.look(self.store.as_ref())
     }
 
-    /// Takes over whether `buddy look` wants effects, also for a view that was asked for a pet or a species of its own.
-    /// It reads one small file.
-    pub fn look_at_effects(&mut self) {
+    /// Takes over which form `buddy look` chose and whether it wants effects, also for a view that was asked for a pet or
+    /// a species of its own. It reads one small file.
+    pub fn look_at_form(&mut self) {
         if let Some(store) = &self.store {
-            self.effects.follow(store);
+            self.shown.follow(store);
         }
+    }
+
+    /// The form to draw, which may be another one than the Buddy has.
+    pub fn drawn_form(&self) -> &'static Form {
+        self.shown.drawn(&self.facts.evolution)
     }
 
     /// Starts a sync if one is due, looks at the logs, and folds them again if they changed. Returns whether they did.
