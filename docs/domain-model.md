@@ -74,7 +74,7 @@ It has one of six species. Five stand for the five elements: glint for metal, sp
 | `held_back` | Only together with `lost_events`, and says which case it is. `kind` is `lacks` if events are only in the repository, `repeats` if all are here too and only [lines that repeat an event](sync.md#lines-that-only-repeat-an-event) differ, so that nothing is lost, `unknown` if only the next sync can tell, else `differs`. `is_copy_own` tells whether the copy there is the one this device sent last, or is `null` if that is not known. `gone` is the number of events only there, `changed` of those with other content, `moved` of those in another place, and `inserted` of those only here among the others. All are 0 if they are not known, for example because the log changed [after the last sync](sync.md#between-two-syncs). |
 | `rewritten_logs` | Only if a [log of another device was rewritten](sync.md#a-log-that-was-rewritten), also longer than 30 days ago. One entry per finding, the oldest first: `device` is the ID, `name` the name in the new log or else the ID, `noticed_at` the time in milliseconds since the Unix epoch, and `gone`, `changed`, `moved` and `inserted` are numbers of events. The exit code does not change. |
 | `gaps` | Only if part of the logs cannot be read, and then the exit code is 1. One entry per log: `log` is the name of the file, or `null` for the whole folder, and `reason` says why. `damaged_lines` is their number, if the rest of the file could be read. |
-| `data_directory` | The [data directory](architecture.md#data-directory) the answer comes from, as an absolute path, also if it does not exist yet, or `null` if its path is no text. Without a home directory and without `BUDDY_HOME`, there is no data directory, and the command fails without an answer. A program started from the Finder or the Dock lacks a `BUDDY_HOME` that only the shell sets, and reads another one than the hooks write to. A desktop pet shows this instead of working it out itself. |
+| `data_directory` | The [data directory](architecture.md#data-directory) the answer comes from, as an absolute path, also if it does not exist yet, or `null` if its path is no text. [Without a place for the data](#without-a-place-for-the-data), the command fails without an answer. A program started from the Finder or the Dock lacks a `BUDDY_HOME` that only the shell sets, and reads another one than the hooks write to. A desktop pet shows this instead of working it out itself. |
 
 `buddy watch` and `buddy frames` draw its species unless `--species` or [`buddy look`](agent-integration.md#one-look-for-every-view) names another or [a pet of the user's own](agent-integration.md#your-own-pet) takes its place. [The mod](agent-integration.md#inside-claude-code) follows them.
 
@@ -126,6 +126,19 @@ These are no gaps, and nothing is said:
 **Nothing is ever created in the place that such a link leads to.** Once the disk is back, that would be hidden below it, or be taken for the logs. So every command that has to write there fails and names the link.
 
 A log that could be read before stays as it was known until it can be read again. A running view also notices damage to what it has read already, as long as the log keeps its length and gets a new modification time. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
+
+### Without a place for the data
+
+Without `BUDDY_HOME`, and on Linux `XDG_DATA_HOME` or on Windows `LOCALAPPDATA`, the [data directory](architecture.md#data-directory) is in the home directory. If the system knows none, there is no place for the data. A home directory that is a relative path counts as none, and so does such a value of the last two variables: it would mean another folder in each place where Buddy is started. Only `BUDDY_HOME` may be relative, because the user sets it for Buddy alone. This is no gap, because no log is missing: nobody can say where the logs would be. **Every command that needs the data directory then fails in the same way.** It writes one line to stderr that says to set `BUDDY_HOME`, nothing to stdout, and ends with exit code 1. An answer such as `nothing waiting` would look like that of a user without a session, and nothing would ever change it.
+
+| Command | Without a place for the data |
+| --- | --- |
+| `buddy hook` | Says so on stderr and succeeds, as always. Its event is lost. |
+| `buddy usage --tee` | Passes everything on first |
+| `buddy run test-failures` | Works, because it needs no data. A recipe does not run and ends with exit code 3, because nobody can tell whether it was learned. |
+| `buddy skills` | Outside of a git repository, it lists the bundled skills, which need no data either |
+| `buddy connect`, `buddy disconnect` | Need no data directory, but the settings of the agent, which are in the home directory too. They say to name the file with `--file`. With that, or with the variable of the agent for its folder, they work. |
+| All others | Fail |
 
 ### Large lines
 

@@ -144,6 +144,7 @@ pub fn learn(id: &str) -> io::Result<()> {
             "{id} is bundled and needs no learning: pipe the output into `buddy run {id}`."
         ));
     }
+    let store = Store::open()?;
     if cfg!(not(unix)) {
         return Err(io::Error::other(NO_WINDOWS));
     }
@@ -154,7 +155,6 @@ pub fn learn(id: &str) -> io::Result<()> {
              this in a terminal",
         ));
     }
-    let store = Store::open()?;
     let repository = here().map_err(io::Error::other)?;
     let known = load(&store, &repository).map_err(io::Error::other)?;
     let key = key(&repository).map_err(io::Error::other)?;

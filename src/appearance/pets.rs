@@ -73,7 +73,7 @@ fn add(request: &Add) -> io::Result<()> {
     let id = request.id.clone().or_else(|| name(source));
     let id = id.unwrap_or_else(|| UNNAMED.into());
     if form.is_some() {
-        load(Some(&store), &id, &FORMS[0]).map_err(|why| {
+        load(&store, &id, &FORMS[0]).map_err(|why| {
             refused(format!(
                 "{why}. Only a pet that is there can get a sheet for a form"
             ))

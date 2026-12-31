@@ -7,7 +7,6 @@ mod panes;
 mod reader;
 
 use std::env;
-use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::ops::Not;
@@ -22,6 +21,7 @@ use crate::base::files::{
     Access, create_private, create_private_dir, dead_link, private_dir, read_inside,
     read_plain_if_any, read_short_if_any, read_up_to_if_any, remove_if_any, replace_file,
 };
+use crate::base::home::{folder_in, home_dir};
 use crate::base::names::{parse_name, short_name};
 use crate::events::{Event, OwnDevice, SessionName};
 
@@ -98,32 +98,38 @@ pub struct Store {
 }
 
 impl Store {
-    pub fn from_env() -> Option<Self> {
-        let set = |name| env::var_os(name).filter(|value: &OsString| !value.is_empty());
-        let named = set("BUDDY_HOME").map(PathBuf::from);
+    /// The data directory that the environment names, whether or not it is there yet. Without a home directory, there may
+    /// be no place for one. Every command that needs it fails then in the same way, before it says or does anything:
+    /// whatever it answered would look like that of a user without a session.
+    pub fn open() -> io::Result<Self> {
+        Self::from_env().ok_or_else(|| {
+            let text = "there is no usable home directory, and so no place for the data of Buddy. Set BUDDY_HOME to a folder for it";
+            io::Error::other(text)
+        })
+    }
+
+    /// Private, so that no command makes up an answer of its own for `None`.
+    fn from_env() -> Option<Self> {
+        // A relative one is up to the user, who has set it for Buddy alone.
+        let named = env::var_os("BUDDY_HOME").filter(|named| !named.is_empty());
         let is_named = named.is_some();
         let home = if let Some(home) = named {
-            home
+            home.into()
         } else if cfg!(target_os = "macos") {
-            env::home_dir()?.join("Library/Application Support/buddy")
+            home_dir()?.join("Library/Application Support/buddy")
         } else if cfg!(windows) {
             // The same for a program that Git Bash starts and one that PowerShell starts.
-            let local = set("LOCALAPPDATA").map(PathBuf::from);
-            let local = local.or_else(|| Some(env::home_dir()?.join("AppData/Local")));
+            let local = folder_in("LOCALAPPDATA");
+            let local = local.or_else(|| Some(home_dir()?.join("AppData/Local")));
             local?.join("buddy")
-        } else if let Some(data) = set("XDG_DATA_HOME") {
-            PathBuf::from(data).join("buddy")
         } else {
-            env::home_dir()?.join(".local/share/buddy")
+            let data = folder_in("XDG_DATA_HOME");
+            let data = data.or_else(|| Some(home_dir()?.join(".local/share")));
+            data?.join("buddy")
         };
         // Without a slash at the end: with one, macOS creates what a dead link leads to.
         let home = home.components().collect();
         Some(Self { home, is_named })
-    }
-
-    /// For commands that can do nothing without a data directory.
-    pub fn open() -> io::Result<Self> {
-        Self::from_env().ok_or_else(|| io::Error::other("no home directory"))
     }
 
     #[cfg(test)]

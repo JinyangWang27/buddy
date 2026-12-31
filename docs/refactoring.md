@@ -40,7 +40,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 
 **Commands and files**
 
-- **Without a home directory and without `BUDDY_HOME`**, `line`, `level` and `status` fail, `open` answers that there is nothing, and `watch` without a terminal prints its line about the beach. [#130](https://github.com/JinyangWang27/buddy/issues/130)
 - **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it. [#132](https://github.com/JinyangWang27/buddy/issues/132)
 
 **The desktop pet**

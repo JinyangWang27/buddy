@@ -2,7 +2,6 @@
 //!
 //! What Rex prints is checked before it is used, and only IDs and the address of the server become arguments.
 
-use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -10,6 +9,7 @@ use std::time::Instant;
 
 use serde_json::Value;
 
+use crate::base::home::home_dir;
 use crate::base::names::has_id;
 use crate::base::program::find;
 
@@ -68,26 +68,5 @@ impl Rex<'_> {
 }
 
 fn known_place() -> Option<PathBuf> {
-    known_place_in(env::home_dir()?)
-}
-
-/// A relative home would let the folder Buddy was started in choose what runs.
-fn known_place_in(home: PathBuf) -> Option<PathBuf> {
-    home.is_absolute().then(|| home.join(IN_HOME))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_an_absolute_home_names_the_known_place() {
-        assert_eq!(
-            known_place_in(env::temp_dir()),
-            Some(env::temp_dir().join(IN_HOME))
-        );
-        for relative in ["", ".", "home/pat", "../pat"] {
-            assert_eq!(known_place_in(relative.into()), None, "{relative:?}");
-        }
-    }
+    Some(home_dir()?.join(IN_HOME))
 }
