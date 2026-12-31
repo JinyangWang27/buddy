@@ -60,14 +60,14 @@ If neither the folder nor the name of that session is known, as before its first
 
 ```console
 $ buddy note --done --session 00000000-0000-4000-8000-000000000001
-2 notes of web · login are done. They stay in Buddy.md.
+2 notes of web · login are done. They stay in your file.
 ```
 
 It takes all notes of that session out of [`session-notes.json`](#files), under the same lock, so they show no more. It does not touch the Markdown file and does not read stdin.
 
 | Case | Answer | Exit code |
 | --- | --- | --- |
-| One note | `1 note of web · login is done. It stays in Buddy.md.` | 0 |
+| One note | `1 note of web · login is done. It stays in your file.` | 0 |
 | No note, or only some that [have ended](#a-note-that-comes-back) already | `web · login has no notes.` | 0 |
 | Neither the folder nor the name of the session is known | The same with `this session`, as in `This session has no notes.` | 0 |
 | `session-notes.json` holds something that cannot be read | It counts as empty, so there are no notes | 0 |
@@ -75,7 +75,7 @@ It takes all notes of that session out of [`session-notes.json`](#files), under 
 | The lock is not free within a second, or the file cannot be replaced | The reason on stderr. The notes stay. | 1 |
 | A text, or no `--session` | The usage on stderr | 2 |
 
-Only notes that have not ended yet are counted. The file named is the one where notes go now. If you have chosen another one since, the notes are still in the earlier one.
+Only notes that have not ended yet are counted. The answer names no file, because the notes may be in one that was chosen earlier.
 
 ### Choose the folder
 
