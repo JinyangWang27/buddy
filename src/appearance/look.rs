@@ -97,7 +97,7 @@ pub fn run(request: &Request) -> io::Result<()> {
     if let Some(DeviceLook::Pet { id }) = &look {
         let mut reader = store.reader();
         reader.poll();
-        match load(Some(&store), id, drawn_with(&store, reader.logs())) {
+        match load(&store, id, drawn_with(&store, reader.logs())) {
             Ok((_, None)) => {}
             Ok((_, Some(why))) => say(&format!("Its main sheet stands in: {why}."))?,
             // It could be read when it was chosen, but may be gone since.
@@ -151,7 +151,7 @@ pub(super) fn choose(store: &Store, look: &DeviceLook) -> io::Result<()> {
     // A choice that cannot be drawn is most likely a typo. The one before stays. The main sheet decides, because it
     // stands in for every other.
     if let DeviceLook::Pet { id } = look {
-        load(Some(store), id, &FORMS[0]).map_err(|why| {
+        load(store, id, &FORMS[0]).map_err(|why| {
             io::Error::other(format!("{why}. The look of this device stays as it was"))
         })?;
     }

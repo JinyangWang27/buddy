@@ -219,6 +219,10 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
 }
 
 /// How many pixels of a picture are filled.
+/// By how many pixels a moving picture may differ from the pet at rest. A breath, a gust or a splash
+/// takes up to 16, and two looks of a species are more than 50 apart.
+const MOVES: usize = 20;
+
 fn filled(message: &Value) -> usize {
     let pixels = STANDARD.decode(message["pixels"].as_str().unwrap());
     let pixels = pixels.unwrap();
@@ -292,8 +296,7 @@ fn a_running_stream_sends_the_new_look_right_before_the_burst_and_then_the_icon(
     let stream = Stream::start(home.path(), &["--species=ripple"]);
     let infant = filled(&stream.wait_for("the pet at rest", |m| m["type"] == "still"));
 
-    // At most a breath or a gust lies between a picture and the pet at rest.
-    let is_like = |picture: &Value, size: usize| filled(picture).abs_diff(size) <= 12;
+    let is_like = |picture: &Value, size: usize| filled(picture).abs_diff(size) <= MOVES;
     let mut all = Vec::new();
     let mut until = |what: &str, wanted: &dyn Fn(&Value) -> bool| {
         all.clear();
@@ -360,7 +363,7 @@ fn a_chosen_form_gives_a_species_its_look_and_an_evolution_leaves_it() {
         let stream = Stream::start(home, args);
         let is_still = |m: &Value| m["type"] == "still";
         assert_eq!(stream.wait_for("the pet at rest", is_still), evolved);
-        let is_like = |frame: &Value, still: &Value| filled(frame).abs_diff(filled(still)) <= 12;
+        let is_like = |frame: &Value, still: &Value| filled(frame).abs_diff(filled(still)) <= MOVES;
 
         // The frame, the form and the icon come in the same moment, and no other icon before them.
         let follows = |title: &str, look: &Value| {
@@ -1344,6 +1347,31 @@ fn a_gap_that_comes_while_a_stream_runs_is_told_and_takes_nothing_away() {
         during = stream.state();
     }
     assert_eq!((counts(&during), bottles(&during)), (counts(&before), 2));
+}
+
+#[test]
+fn a_gap_at_the_start_of_a_stream_makes_no_level_rise_when_it_closes() {
+    let dir = tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let home = path("home");
+    for session in 0..10 {
+        turn(&home, "own", &format!("s{session}"));
+    }
+    fs::rename(home.join("events"), path("away")).unwrap();
+    symlink(path("disk"), home.join("events")).unwrap();
+    let stream = Stream::start(&home, &[]);
+    let told = |stream: &Stream| {
+        let message = stream.level();
+        (message["level"].clone(), message["rose"].clone())
+    };
+    // Nothing is known yet.
+    assert_eq!(told(&stream), (json!(1), json!(false)));
+    assert_eq!(stream.state()["incomplete"], true);
+    fs::rename(path("away"), path("disk")).unwrap();
+    assert_eq!(told(&stream), (json!(2), json!(false)));
+    // From there on, a new level is one as always.
+    arrive(&home, "other", 20);
+    assert_eq!(told(&stream), (json!(3), json!(true)));
 }
 
 /// Turns the pet off and makes the data directory unreadable while a stream runs. `hide` does that, and `back`

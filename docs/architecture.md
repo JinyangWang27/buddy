@@ -212,13 +212,14 @@ Only `main` uses this group. `watch` and `frames` run until they are left. They 
 | Module | Layer | What it does |
 | --- | --- | --- |
 | `view` | – | Only lists its parts. The commands are public: `watch`, `frames`, `open`, `line`, `note` and `desktop`. |
+| `view::animation` | domain | The time that moves what `view::watch` and `view::frames` draw. It starts over after a day, so that it stays fine enough. What lasts for a moment is measured by the view itself, in a time that never starts over. |
 | `view::clock` | domain | A time of day, and one with its date. Which one it is now comes from outside. |
 | `view::local_time` | infrastructure | The time of day, the date and when the last days started, in [the time zone of this device](decisions/012-local-time.md). |
 | `view::open` | application | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | `view::line` | application | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
 | `view::note` | application | The commands `buddy note` and `buddy notes`: [add a note to a Markdown file](notes.md), keep it for its session or end those of one, and say or choose which file it is. Its part `entry` holds the form of an entry, a pure function of the text, the time and the end of the file. |
 | `view::desktop` | application | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
-| `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view), and in one of its own whether there are effects. In another it starts a sync if one is due, looks at the logs, and folds them again if they changed. In the last, which only the stream uses, it reads the [notes of the sessions](notes.md#in-the-stream) and works out which have ended if they or the logs changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
+| `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view), and in one of its own whether there are effects. In another it starts a sync if one is due, looks at the logs, folds them again if they changed, and tells whether the level rose. What a gap held back until then is no news. In the last, which only the stream uses, it reads the [notes of the sessions](notes.md#in-the-stream) and works out which have ended if they or the logs changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
 | `view::watch` | presentation | Terminal loop, keys and the plain text fallback. Its part `guard` restores the terminal when the loop cannot, `gallery` shows the pet as an image, and `places` keeps bottles and boats where they are. |
 | `view::frames` | presentation | The pet and the state as a stream for the mod and the desktop pet. Clock and process end stay here. Its part `message` holds the form of each message, and `figure` what moves and what the reader has of it. It sends the form with its effects and what is ready, and says when an evolution has a burst. |
 | `view::beach` | presentation | Draw the scene. Rendering is a pure function of area, time, art or picture, and scene state, which includes the time of day and the journal. The pet without the beach is one of time, art and pose. Each thing on the beach is a part of `view::beach` that knows its place and its pixels: `scenery`, `finds`, `boats`, `bottles`, `buddy`, `effects` and `writing`. `effects` knows only a silhouette, the time, and the numbers and colors of the form. |
@@ -252,7 +253,7 @@ Introduce a trait where substitution or testing needs one. There are three, `Tra
 
 ## Data directory
 
-`BUDDY_HOME` if set. Otherwise `~/Library/Application Support/buddy` on macOS, `%LOCALAPPDATA%\buddy` on Windows, and `$XDG_DATA_HOME/buddy` or `~/.local/share/buddy` elsewhere.
+`BUDDY_HOME` if set. Otherwise `~/Library/Application Support/buddy` on macOS, `%LOCALAPPDATA%\buddy` on Windows, and `$XDG_DATA_HOME/buddy` or `~/.local/share/buddy` elsewhere. If neither these variables nor the system name a folder, [every command that needs it fails](domain-model.md#without-a-place-for-the-data).
 
 It may be a link, and so may `events/`. If such a link leads nowhere, for example to a disk that is not connected, that is [a gap](domain-model.md#what-cannot-be-read) and not an empty history, and nothing is created in the place it leads to.
 
@@ -307,6 +308,8 @@ An append is a single write to a file opened in append mode, so lines from concu
 
 `panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json`, `session-notes.json` and `waiting-plans.json`. But a `session-notes.json` that is too long or no plain file [is never replaced](notes.md#files). Hooks never touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
 
+**Only the logs and copies of them are read whole, however large they are.** Every other file here has a limit, so one that has grown or is something else altogether costs no command much memory. For what Buddy writes by itself, which is `device-id`, `panes.json`, `rewritten-logs.json`, `session-names.json`, `sync.json`, `sync-status.json`, `usage.json` and `waiting-plans.json`, it is 2 MiB, more than any of them can need. A longer one counts as damaged. For what you chose or wrote, the limit follows from what the file can hold. If `form.json`, `look.json`, `notes.json`, `recipes.json` or `session-notes.json` is longer, a command that needs it says so and does not replace it by itself. A longer `device-name` holds no name.
+
 A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it. Only that a plan waits is noted before the event, so that the hook of a tool that ends at the same moment knows it. If that fails, the event is written all the same.
 
 - `panes.lock` covers reading `panes.json`, a look at what this device's log has gained since the hook wrote its event, and replacing the file if the pane is another one. That takes a few milliseconds, and some ten on a slow machine. A hook whose pane is on record already takes the lock too, because an older hook may be about to replace the file. Hooks that run at once queue up for it.
@@ -323,8 +326,10 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | Hook, event log, locks, hatch, level | Tested in CI |
 | Sync with git | Tested in CI, also that a hook does not wait for it. A command that is given up ends, but not what it started, such as git's helper for https. That needs a job object. |
 | `buddy connect claude` | Tested in CI through Git Bash. Without Git for Windows, Claude Code uses PowerShell, where the entries fail. That needs entries without a shell. |
-| `buddy connect codex` | Refuses. It needs a command for the shell that Codex uses there. |
-| `buddy connect` for the other agents | Refuses. Nobody has tried it there. |
+| `buddy connect codex` | Refuses. It runs hooks there in another shell, and the entries of Buddy are for a Unix one. By its [source](https://github.com/openai/codex/blob/main/codex-rs/hooks/src/engine/command_runner.rs), that is `cmd.exe`, unless `COMSPEC` names another. Its [page about hooks](https://learn.chatgpt.com/docs/hooks) has `commandWindows` for a command there. |
+| `buddy connect copilot` | Refuses. It runs hooks there in another shell, and the entries of Buddy are for a Unix one. By its [reference of hooks](https://docs.github.com/en/copilot/reference/hooks-reference), `bash` is for Unix, and `powershell` has the command for Windows. |
+| `buddy connect codebuddy`, `buddy connect workbuddy` | Refuses. Nobody has tried it there. By the [page about hooks](https://www.workbuddy.ai/docs/cli/hooks), CodeBuddy Code runs them only in Git Bash, so the entries may work as they are. |
+| `buddy connect qwen`, `buddy connect qwenwork` | Refuses. Nobody has tried it there. The [page of Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) does not say which shell runs a hook there by itself, and that of [QwenWork](https://www.alibabacloud.com/help/en/qwenwork/hooks) says nothing about Windows. |
 | `buddy frames` | Tested in CI only that it starts and ends with its reader. It does not notice the end of its parent. |
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |
@@ -339,7 +344,7 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 
 `buddy watch` looks for new events every 250 ms. It reads each file from where it stopped, and from the start if the file shrank or was replaced. It folds all events again only when something changed, for the sessions, the [level](progression.md) and the [journal](domain-model.md#the-journal). It counts the journal again when a new day starts, too.
 
-A new bottle arrives with the next high water, or with a wave of its own if that is more than 4.5 seconds away. Bottles from before the view opened already lie on the sand. At most five are drawn, fewer in narrow panes, and those that [come first](domain-model.md#state) are chosen. A bottle keeps its place in the picture while the others come and go, unless there are more than fit. So the picture does not show the order. In a quiet pane only the Buddy, the lone wave and arriving bottles move.
+A new bottle arrives with the next high water, or with a wave of its own if that is more than 4.5 seconds away. Bottles from before the view opened already lie on the sand, also those that [a gap](domain-model.md#what-cannot-be-read) held back until later. At most five are drawn, fewer in narrow panes, and those that [come first](domain-model.md#state) are chosen. A bottle keeps its place in the picture while the others come and go, unless there are more than fit. So the picture does not show the order. The animation starts over once a day, as in the stream, and the bottles that are there then lie on the sand. In a quiet pane only the Buddy, the lone wave and arriving bottles move.
 
 ### A pet of your own
 
@@ -396,7 +401,7 @@ The sandcastle is the work of today, and the shells are the seven days before, w
 
 Enter opens the most urgent bottle, appends an opened event and [goes to the session's pane](agent-integration.md#jump-to-the-pane) if this device knows it. The jump runs on its own thread and never holds up the view. The text stays until the next key or for 8 seconds, shortened to fit the pane. With no bottles left, Enter shows a session that still waits again and goes to its pane, without another event. If none waits, it says so and how many sessions are working. `A` opens every finished bottle at once and goes nowhere. Without a terminal, `buddy watch` prints one line per unopened bottle and opens nothing.
 
-SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its terminal closes, `buddy watch` exits with success. A second thread checks for both every 50 ms and ends the process if the loop is blocked.
+SIGINT, SIGTERM and SIGHUP end the view and restore the terminal. When its terminal closes, `buddy watch` exits with success. A second thread, the guard, checks for both every 50 ms and ends the process if the loop is blocked. What belongs to the end of the view is in one place, `leave` in `view::watch::guard`: it takes the images away, restores the terminal, says what the user should know and stops a jump. The loop calls it, or the guard if the loop has not left 400 ms after a signal, and it runs only once. So the loop may wait longer than that for something else, and nothing is missing at the end. It begins with what needs no output, so that a jump and the raw mode end in a frozen terminal too. For the rest, the guard gives the terminal 2 seconds, and then the process ends without it.
 
 ## Opening once
 

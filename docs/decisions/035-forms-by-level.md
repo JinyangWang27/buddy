@@ -1,6 +1,6 @@
 # 035 — A Buddy takes another form with its level
 
-**Status** Accepted. The names of the forms and the milestones, the effects in `buddy watch` and on the desktop, the three looks of each species, the choice of a form, and sheets for the forms of a pet of your own are implemented. A person still has to look at the contact sheet of the looks. Revised by [decision 038](038-an-evolution-is-started-by-the-user.md), which is implemented in part. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
+**Status** Accepted. The names of the forms and the milestones, the effects in `buddy watch` and on the desktop, the three looks of each species, the choice of a form, and sheets for the forms of a pet of your own are implemented. The owner has looked at the contact sheet of the looks, on 2026-12-31. Revised by [decision 038](038-an-evolution-is-started-by-the-user.md), which is implemented in part. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
 
 After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as it did on its first day. From now on, the level gives it a form. A species is drawn in three art forms, every pet gets effects that grow with the form, and the user may show any form that was reached.
 

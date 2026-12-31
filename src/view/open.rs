@@ -225,13 +225,7 @@ fn tell(answer: io::Result<Answer>) {
 }
 
 fn answer_finished(from: Option<&str>) -> io::Result<Answer> {
-    let Some((store, reader, state)) = look(from) else {
-        return Ok(Answer::OpenedFinished {
-            opened: 0,
-            waiting: 0,
-            xp: 0,
-        });
-    };
+    let (store, reader, state) = look(from)?;
     let now = time::now();
     let opened = open_finished(&store, &state, now)?;
     let bottles: Vec<&str> = opened.iter().map(|bottle| bottle.id.as_str()).collect();
@@ -242,14 +236,14 @@ fn answer_finished(from: Option<&str>) -> io::Result<Answer> {
     })
 }
 
-/// Reads the logs, for the user of this Claude Code session. `None` without a place for them.
-fn look(from: Option<&str>) -> Option<(Store, Reader, State)> {
-    let store = Store::from_env()?;
+/// Reads the logs, for the user of this Claude Code session.
+fn look(from: Option<&str>) -> io::Result<(Store, Reader, State)> {
+    let store = Store::open()?;
     let mut reader = store.reader();
     reader.poll();
     store::tell_gaps("open", reader.gaps());
     let state = state_for(&store, reader.logs(), from);
-    Some((store, reader, state))
+    Ok((store, reader, state))
 }
 
 /// Jumps to a pane, and with `raise` also brings its app to the front with `bring`. Whether the app came, if asked.
@@ -293,9 +287,7 @@ fn answer(
 ) -> io::Result<Answer> {
     // A signal gives up the jump, so that the terminal's command never outlives this one.
     let cancelled = cancelled_by_signals()?;
-    let Some((store, reader, state)) = look(from) else {
-        return Ok(Answer::Nothing { working: 0 });
-    };
+    let (store, reader, state) = look(from)?;
     let now = time::now();
     let is_here = |event: &Event| {
         // Another agent's session may have the same ID.

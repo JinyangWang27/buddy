@@ -1,8 +1,8 @@
 //! The record of where the sessions of this device live. Hooks that run at once agree on it by the order of their
 //! events.
 
-use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::fs::File;
+use std::io;
 use std::ops::Not;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use crate::events::Event;
 use crate::terminal::Pane;
 
 use super::log::Written;
-use super::{LONGEST_SESSION, Store, entries};
+use super::{LONGEST_SESSION, Store};
 
 /// Sessions whose pane is remembered. The one without an event for the longest goes first.
 const PANES: usize = 200;
@@ -99,14 +99,9 @@ impl Store {
         self.home.join("panes.json")
     }
 
-    /// Latest last. A damaged file counts as empty, and the next events fill it again.
+    /// Latest last. A terminal that only a newer version knows costs just its own panes.
     fn places(&self) -> io::Result<Vec<Place>> {
-        match fs::read(self.panes()) {
-            // A terminal that only a newer version knows costs just its own panes.
-            Ok(text) => Ok(entries(&text)),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(e),
-        }
+        self.kept_list(&self.panes())
     }
 
     /// The pane this device recorded for one of its own sessions.
@@ -226,8 +221,11 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::io::ErrorKind;
     use std::thread;
 
+    use crate::base::names::new_id;
     use crate::events::Kind;
 
     use super::super::log::{TAIL, add_lines};
@@ -246,6 +244,35 @@ mod tests {
         fs::write(store.panes(), panes.replace("SOCKET", SOCKET)).unwrap();
         assert!(store.pane("claude", "s1").is_none());
         assert!(store.pane("claude", "s2").is_some());
+    }
+
+    /// Or the record would count as damaged, and every pane in it would be lost.
+    #[test]
+    fn a_full_record_of_the_longest_panes_can_still_be_read() {
+        // Each of these takes the most room in JSON. No pane has a control character, but an ID could.
+        let host = "copilot".to_string();
+        let session = "\u{1}".repeat(LONGEST_SESSION);
+        let pane = Pane::App {
+            id: "a".repeat(1024),
+            name: "\"".repeat(1024),
+        };
+        assert!(pane.is_valid());
+        let known = Seat::Known(KnownPane::inferred(pane));
+        let search = Seat::Searched { search: new_id() };
+        let place = |seat: &Seat| Place {
+            host: host.clone(),
+            session: session.clone(),
+            seat: seat.clone(),
+        };
+        let mut places: Vec<_> = (0..2 * PANES)
+            .flat_map(|_| [place(&known), place(&search)])
+            .collect();
+        drop_oldest(&mut places);
+        assert_eq!(places.len(), 2 * PANES);
+        let (_dir, store) = store();
+        fs::create_dir_all(&store.home).unwrap();
+        fs::write(store.panes(), serde_json::to_vec(&places).unwrap()).unwrap();
+        assert_eq!(store.places().unwrap().len(), 2 * PANES);
     }
 
     /// Every version reads what another one wrote, so the text is written out here.

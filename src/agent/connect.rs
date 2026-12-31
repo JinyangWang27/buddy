@@ -3,19 +3,20 @@
 
 use std::env;
 use std::io::{self, Write};
-use std::path::{self, PathBuf};
+use std::path::{self, Path, PathBuf};
 
 use clap::Args;
 use serde::Serialize;
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
+use crate::base::home::home_dir;
 use crate::base::stdio;
 
 use super::config_file::ConfigFile;
 use super::entries::{self, Change};
 use super::json::{self, Numbers};
-use super::{Adapter, Agent, Settings, only_removes};
+use super::{Adapter, Agent, only_removes};
 
 #[derive(Args)]
 pub struct Request {
@@ -32,9 +33,14 @@ pub struct Request {
 }
 
 pub fn connect(request: &Request) -> io::Result<()> {
-    let Adapter { name, settings, .. } = request.host.adapter();
+    let Adapter {
+        name,
+        title,
+        settings,
+        ..
+    } = request.host.adapter();
     if let Some(why) = settings.not_on_windows.filter(|_| cfg!(windows)) {
-        return Err(io::Error::other(why));
+        return Err(io::Error::other(why.text(title)));
     }
     // As it was started, so that a link that survives updates stays in the path. Linux resolves it.
     let program = path::absolute(env::current_exe()?)?;
@@ -74,20 +80,26 @@ pub fn disconnect(request: &Request) -> io::Result<()> {
 }
 
 /// The user's own settings file.
-fn path_of(settings: &Settings) -> io::Result<PathBuf> {
+fn path_of(agent: &Adapter) -> io::Result<PathBuf> {
+    let settings = &agent.settings;
     let set = settings.variable.and_then(env::var_os);
-    let set = set.filter(|folder| !folder.is_empty());
-    set.map(PathBuf::from)
-        .map(|folder| match folder.strip_prefix("~") {
+    let set = set.filter(|folder| !folder.is_empty()).map(PathBuf::from);
+    let in_home = |rest: &Path| Some(home_dir()?.join(rest));
+    let folder = match &set {
+        Some(folder) => match folder.strip_prefix("~") {
             // The shell has not replaced it, as within quotes.
-            Ok(rest) if settings.knows_tilde => {
-                env::home_dir().map_or(folder.clone(), |home| home.join(rest))
-            }
-            _ => folder,
-        })
-        .or_else(|| Some(env::home_dir()?.join(settings.folder)))
+            Ok(rest) if settings.knows_tilde => in_home(rest),
+            _ => set,
+        },
+        None => in_home(Path::new(settings.folder)),
+    };
+    folder
         .map(|folder| folder.join(settings.file))
-        .ok_or_else(|| io::Error::other("no home directory"))
+        .ok_or_else(|| {
+            let title = agent.title;
+            let text = format!("there is no usable home directory, so nobody knows where the settings of {title} are. Name the file with `--file`");
+            io::Error::other(text)
+        })
 }
 
 /// Shows what `edit` would do to the settings, asks, and does it. If that is nothing, it says so, followed
@@ -101,7 +113,7 @@ fn change(
     let agent = request.host.adapter();
     let path = match &request.file {
         Some(path) => path.clone(),
-        None => path_of(&agent.settings)?,
+        None => path_of(agent)?,
     };
     let about = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
     let refuse = |why: String| about(io::Error::other(format!("{why}. It was left as it is")));

@@ -585,7 +585,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
 - If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
-- If the bottle cannot be opened, nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
+- If the bottle cannot be opened, or if there is [no place for the data](domain-model.md#without-a-place-for-the-data), nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
 - SIGINT, SIGTERM and SIGHUP stop a jump that is still running.
 - Two calls at the same moment may both open the same bottle. Both then show it and go to the same pane, and the second `opened` event changes nothing.
 
@@ -650,7 +650,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `rest` | How many there are besides |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
-| | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
+| | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise, and neither is what comes from logs that [could not be read](domain-model.md#what-cannot-be-read) until then. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 | | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
 | | `can_evolve` | `true` if the [evolution](evolution.md#ready-and-evolved) of that milestone is ready. Only together with `milestone`, otherwise left out: for Growth, for a form that the Buddy has evolved to already, and without a Buddy. |
 | `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn: the one that [`buddy look --form`](evolution.md#choose-a-form) chose, else the one that the Buddy has [evolved to](evolution.md#ready-and-evolved) |

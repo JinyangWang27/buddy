@@ -268,7 +268,7 @@ All forms of a species have pictures of the same size as in version 0.6.0, 20 by
 
 ### How they are checked
 
-A person looks at a contact sheet before the looks are released. That has not happened yet. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged. [One command](../CONTRIBUTING.md#the-contact-sheet) makes it.
+A person looks at a contact sheet before the looks are released. The owner did on 2026-12-31, and found them fine. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged. [One command](../CONTRIBUTING.md#the-contact-sheet) makes it.
 
 ### Sheets of higher resolution
 
@@ -571,6 +571,5 @@ If a form was chosen for this device, `buddy status` names it: ``Drawn in the fo
 - Whether the effects of `buddy watch` look good at night. By day, they were looked at in one real terminal, for each species. At night, only drawn pictures were.
 - Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest
-- Whether the star and the number of sessions stand well beside an infant in the running app. So far, only a picture of the page was looked at.
 - Whether the star on the desktop is noticed, and can be told from a light and a dark desktop at the small size. So far, only pictures that a script drew on white and dark gray were looked at.
-- The item and the submenu `Form` in the menu of the desktop pet, and the burst in the running app
+- The item, the submenu `Form` and the burst of the desktop pet on Windows and Linux. On macOS, [they were seen](tried-live.md#the-pet-on-the-desktop).

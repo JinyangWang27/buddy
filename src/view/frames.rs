@@ -21,10 +21,10 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
-use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
 
+use super::animation;
 use super::beach;
 use super::session::Session;
 
@@ -34,8 +34,6 @@ use message::{Message, Moment, form, frame, level, news, send, sessions};
 const TICK: Duration = Duration::from_millis(125);
 /// Ticks between two looks at the event logs.
 const POLL: u32 = 2;
-/// The animation starts over after this many seconds, before `f32` gets too coarse for it.
-const LOOP: f64 = 86_400.0;
 
 /// `species` and `pet` are what the user asked for, see `choose`. `from` is the Claude Code session that shows
 /// the stream. Its own finished bottle is left out.
@@ -56,19 +54,19 @@ pub fn run(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> i
 
 fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io::Result<()> {
     let parent = background::parent();
-    let mut session = Session::new(Store::from_env(), Wish::new(pet, species), from);
+    let mut session = Session::new(Store::open()?, Wish::new(pet, species), from);
     let (mut choice, mut figure) = (Choice::default(), Figure::NEW);
     let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
-    let (mut rises, mut last_xp) = (Rises::default(), None);
+    let mut last_xp = None;
     let mut tell_level = |session: &Session| -> io::Result<()> {
         let progress = &session.progress;
         if last_xp == Some(progress.xp) {
             return Ok(());
         }
         last_xp = Some(progress.xp);
-        let rise = rises.see(progress.level);
-        send(&level(progress, rise.as_ref(), &session.facts.evolution))
+        let rise = session.rise.as_ref();
+        send(&level(progress, rise, &session.facts.evolution))
     };
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
@@ -103,7 +101,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         let drawn_form = session.drawn_form();
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
-                let t = (elapsed.as_secs_f64() % LOOP) as f32;
+                let t = animation::seconds(elapsed);
                 let art = art::of(species, drawn_form.art);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
@@ -148,7 +146,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         if tick % POLL == 0 {
             // A desktop pet that is off never shows, not even for a moment. What was said holds until something
             // else is known.
-            let known = session.store().and_then(Store::known_desktop_choice);
+            let known = session.store().known_desktop_choice();
             let on = known.or(last_desktop.flatten());
             if last_desktop != Some(on) {
                 send(&Message::Desktop { on })?;
@@ -160,7 +158,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.
-            let own = session.store().and_then(Store::own_device);
+            let own = session.store().own_device();
             // Before the state, after which a reader draws.
             let sessions = Some(sessions(&session.state, now, own.as_ref()));
             if sessions != last_sessions {

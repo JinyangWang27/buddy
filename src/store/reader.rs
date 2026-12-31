@@ -23,6 +23,29 @@ pub struct Reader {
     files: BTreeMap<String, Position>,
     logs: Logs,
     gaps: Vec<Gap>,
+    missed: Missed,
+    has_regained: bool,
+}
+
+/// What was there and has not been read since the reader began. It stays noted while a log or the folder is gone, because
+/// a repair may take it away first, as when a sync brings a log back that somebody has moved away.
+#[derive(Default)]
+struct Missed {
+    /// The folder could not be read, and no log has been seen in it since.
+    all: bool,
+    /// How many lines of a log are missing. Of one that could not be read at all, that is every one.
+    lines: BTreeMap<String, u64>,
+}
+
+impl Missed {
+    /// Takes how much of a log is missing now, and tells whether that is less than before.
+    fn regains(&mut self, log: &str, missing: u64) -> bool {
+        let before = self.lines.remove(log);
+        if missing > 0 {
+            self.lines.insert(log.into(), missing);
+        }
+        before.is_some_and(|before| missing < before)
+    }
 }
 
 /// A part of the history that is there but could not be read. Everything that shows what the logs hold says
@@ -78,6 +101,8 @@ impl Store {
             files: BTreeMap::new(),
             logs: Logs::new(),
             gaps: Vec::new(),
+            missed: Missed::default(),
+            has_regained: false,
         }
     }
 }
@@ -106,6 +131,14 @@ impl Reader {
         &self.gaps
     }
 
+    /// Whether the last `poll` read something that had been there before and was a gap: a log that this reader could not
+    /// read until then, or damaged lines. To whoever follows the logs, that did not happen just now, and neither did
+    /// what else this one look brings, because nothing tells the two apart. What happened while a log could not be read
+    /// that had been read before is news like any other.
+    pub fn has_regained(&self) -> bool {
+        self.has_regained
+    }
+
     /// Catches up like `poll`, and fails if anything that is there could not be read. The rest is known
     /// then all the same.
     pub fn read(&mut self) -> io::Result<()> {
@@ -125,6 +158,7 @@ impl Reader {
     /// again on the next poll, and until then what was known of it stays.
     pub fn poll(&mut self) -> bool {
         self.gaps.clear();
+        self.has_regained = false;
         let list = || fs::read_dir(&self.dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
         let entries = list().or_else(|e| match e.kind() {
             // Not there yet, unless it is behind a link that leads nowhere. Without one, a disk may just have
@@ -142,6 +176,7 @@ impl Reader {
                     damaged_lines: None,
                     reason: e.to_string(),
                 });
+                self.missed.all |= self.files.is_empty();
                 return false;
             }
         };
@@ -155,11 +190,15 @@ impl Reader {
         self.logs.retain(|name, _| found.contains_key(name));
         self.files.retain(|name, _| found.contains_key(name));
         let mut changed = self.logs.len() != before;
+        let is_empty = found.is_empty();
         for (name, path) in found {
+            let was_read = self.files.get(&name).is_some_and(|log| log.stamp.is_some());
             let result = self.catch_up(&name, &path);
             let (damaged_lines, reason) = match result {
                 Ok(Caught { is_new, damaged }) => {
                     changed |= is_new;
+                    let missing = damaged.map_or(0, |(count, _)| count);
+                    self.has_regained |= self.missed.regains(&name, missing) || self.missed.all;
                     let Some((count, first)) = damaged else {
                         continue;
                     };
@@ -175,7 +214,12 @@ impl Reader {
                     self.files.remove(&name);
                     continue;
                 }
-                Err(e) => (None, e.to_string()),
+                Err(e) => {
+                    if !was_read {
+                        self.missed.regains(&name, u64::MAX);
+                    }
+                    (None, e.to_string())
+                }
             };
             self.gaps.push(Gap {
                 log: Some(format!("{name}.jsonl")),
@@ -183,6 +227,8 @@ impl Reader {
                 reason,
             });
         }
+        // What was in the folder has been read now, or is noted for each log.
+        self.missed.all &= is_empty;
         changed
     }
 
@@ -377,6 +423,92 @@ mod tests {
             fs::write(store.log("a"), &ask).unwrap();
             assert!(!reader.poll());
             assert_eq!((bottles(&reader).len(), reader.gaps().len()), (2, 0));
+        }
+    }
+
+    /// Whether each look regained something, after what happens before it.
+    #[test]
+    fn only_what_was_never_read_before_is_regained() {
+        let (_dir, store) = store();
+        let ask = line(&event("a", "1", Kind::NeedsYou));
+        let done = line(&event("a", "2", Kind::Finished));
+        let look = |reader: &mut Reader| {
+            let is_new = reader.poll();
+            (is_new, reader.gaps().len(), reader.has_regained())
+        };
+        // The folder is a file at first.
+        fs::create_dir_all(&store.home).unwrap();
+        fs::write(store.events(), "").unwrap();
+        let mut reader = store.reader();
+        assert_eq!(look(&mut reader), (false, 1, false));
+        assert_eq!(look(&mut reader), (false, 1, false));
+        // Once it is one, a log in it opens and cannot be read.
+        fs::remove_file(store.events()).unwrap();
+        fs::create_dir_all(store.log("a")).unwrap();
+        assert_eq!(look(&mut reader), (false, 1, false));
+        // A log that just appears is no gap that closes.
+        store.append(&event("b", "3", Kind::Finished)).unwrap();
+        assert_eq!(look(&mut reader), (true, 1, false));
+        fs::remove_dir(store.log("a")).unwrap();
+        fs::write(store.log("a"), &ask).unwrap();
+        assert_eq!(look(&mut reader), (true, 0, true));
+        assert_eq!(look(&mut reader), (false, 0, false));
+        // What was known of it is there while it cannot be read again, so only what is new comes after that.
+        fs::remove_file(store.log("a")).unwrap();
+        fs::create_dir(store.log("a")).unwrap();
+        assert_eq!(look(&mut reader), (false, 1, false));
+        fs::remove_dir(store.log("a")).unwrap();
+        fs::write(store.log("a"), format!("{ask}{done}")).unwrap();
+        assert_eq!(look(&mut reader), (true, 0, false));
+        // One of two damaged lines is repaired, and then the other.
+        let damaged = [format!("x\nx\n{ask}"), format!("{done}x\n{ask}")];
+        for (text, seen) in damaged.iter().zip([(true, 1, false), (true, 1, true)]) {
+            fs::write(store.log("a"), text).unwrap();
+            assert_eq!(look(&mut reader), seen);
+        }
+        fs::write(store.log("a"), format!("{done}{ask}")).unwrap();
+        assert_eq!(look(&mut reader), (false, 0, true));
+    }
+
+    /// As when somebody moves a log or a dead link away, and a sync brings the logs back.
+    #[cfg(unix)]
+    #[test]
+    fn what_a_gap_held_back_is_regained_also_if_it_was_gone_for_a_while() {
+        use std::os::unix::fs::symlink;
+        let ask = line(&event("a", "1", Kind::NeedsYou));
+        let hide: [fn(&Store); 4] = [
+            // The folder, and a log, behind a link that leads nowhere.
+            |store| symlink(store.home.join("nowhere"), store.events()).unwrap(),
+            |store| {
+                fs::create_dir(store.events()).unwrap();
+                symlink(store.home.join("nowhere"), store.log("a")).unwrap();
+            },
+            // One that opens and cannot be read, which any user can make.
+            |store| fs::create_dir_all(store.log("a")).unwrap(),
+            |store| {
+                fs::create_dir(store.events()).unwrap();
+                fs::write(store.log("a"), "garbage\n").unwrap();
+            },
+        ];
+        for (nth, hide) in hide.into_iter().enumerate() {
+            let (_dir, store) = store();
+            fs::create_dir_all(&store.home).unwrap();
+            hide(&store);
+            let mut reader = store.reader();
+            reader.poll();
+            assert_eq!(reader.gaps().len(), 1, "{nth}");
+            let events = store.events();
+            fs::rename(&events, store.home.join("away")).unwrap();
+            for _ in 0..2 {
+                reader.poll();
+                assert!(reader.gaps().is_empty() && !reader.has_regained(), "{nth}");
+            }
+            fs::create_dir(&events).unwrap();
+            // An empty folder says nothing yet.
+            assert!(!reader.poll() && !reader.has_regained(), "{nth}");
+            fs::write(store.log("a"), &ask).unwrap();
+            assert!(reader.poll() && reader.has_regained(), "{nth}");
+            assert!(!reader.poll() && !reader.has_regained(), "{nth}");
         }
     }
 
