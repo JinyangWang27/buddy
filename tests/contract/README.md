@@ -4,17 +4,19 @@ What the real binary wrote, one JSON object per line. `tests/contract.rs` runs i
 
 | File | What it holds |
 | --- | --- |
-| `stream.jsonl` | `buddy frames`, from before there is a data directory until a log is damaged, with every type of message but the three below |
+| `stream.jsonl` | `buddy frames`, from before there is a data directory until a log is damaged, with every type of message but the three below. At the end, a note shows with a bottle. |
+| `stream-from.jsonl` | `buddy frames --from` for a session that has finished and has notes, and then goes on |
 | `stream-own-pet.jsonl` | `buddy frames` with `notice`, `picture` and `show`: a pet that cannot be drawn, and then one that can |
 | `open.jsonl` | One answer of `buddy open` per line, in the order of the calls in `tests/contract.rs` |
 | `status.jsonl` | `buddy status --json` with no Buddy, with one that looks like the user's own pet, and with a pet that cannot be drawn and a damaged `form.json`, which `forms.why_not` explains and is `null` for the others |
 
-The folder `mod/` holds what only the tests of the mod need: whole scenes with real frames. They have no type of message that the files above lack, so the tests of the desktop pet do not read them.
+The folder `mod/` holds what only the tests of the mod need: whole scenes with real frames. They have no type of message and no field that the files above lack, so the tests of the desktop pet do not read them.
 
 | File | What it holds |
 | --- | --- |
 | `mod/calm.jsonl` | The start of `buddy frames` with two sessions that work |
 | `mod/waiting.jsonl` | The same with a session that waits, one that has finished and one that works. A second frame at the end has the arm in its other place. |
+| `mod/notes.jsonl` | With `--from`: this session has finished and another one waits, and both have a note |
 | `mod/hatched.jsonl` | The first one with a Buddy that has a name and a species of its own |
 | `mod/own-pet.jsonl` | The sessions of the second one with `--pet=block`, a pet of two pictures, until each was shown twice |
 | `mod/no-pet.jsonl` | The first one with `--pet=nobody`, a pet that is missing |
