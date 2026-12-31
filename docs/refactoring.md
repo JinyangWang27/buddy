@@ -24,31 +24,31 @@ The milestone put the modules of Buddy into groups by what they are for, and gav
 
 ### Faults that are still open
 
-The [review](architecture-review.md#faults-seen-on-the-way) found most of these, and the work on the phases the others. A move mends no fault, so each needs a `fix:` of its own, or a decision that it is meant so. They were compared with the code on 2026-12-31.
+The [review](architecture-review.md#faults-seen-on-the-way) found most of these, and the work on the phases the others. A move mends no fault, so each needs a `fix:` of its own, or a decision that it is meant so. They were compared with the code on 2026-12-31. Each one that is open has an issue, which is named at its end and is the place to go on with it.
 
 **What differs between the programs**
 
-- **A pixel with an alpha of exactly 16** counts as drawn in the CLI and for the icon of the desktop pet, which take 16 and more. For the mouse, `hit.rs` of the desktop pet takes only more than 16.
-- **A double click** is two clicks within 400 ms on the desktop pet, and within 500 ms in the mod.
-- **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it.
+- **A pixel with an alpha of exactly 16** counts as drawn in the CLI and for the icon of the desktop pet, which take 16 and more. For the mouse, `hit.rs` of the desktop pet takes only more than 16. [#124](https://github.com/JinyangWang27/buddy/issues/124)
+- **A double click** is two clicks within 400 ms on the desktop pet, and within 500 ms in the mod. [#125](https://github.com/JinyangWang27/buddy/issues/125)
+- **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it. [#126](https://github.com/JinyangWang27/buddy/issues/126)
 
 **The running views**
 
-- **The clock of the animation of `watch`** does not start over, as that of `frames` does after a day. It is among the [known debts](roadmap.md#known-debts).
-- **The level after a gap, not seen yet.** If the logs cannot be read when a view starts, it begins with level 1. Once they can be read, it may tell the real level as a new one.
-- **The end by the guard, not seen yet.** `watch` can wait 500 ms for the rest of what a terminal answers, and the guard ends it 400 ms after a signal. Then the messages on leaving would be missing.
+- **The clock of the animation of `watch`** does not start over, as that of `frames` does after a day. It is among the [known debts](roadmap.md#known-debts). [#127](https://github.com/JinyangWang27/buddy/issues/127)
+- **The level after a gap, not seen yet.** If the logs cannot be read when a view starts, it begins with level 1. Once they can be read, it may tell the real level as a new one. [#128](https://github.com/JinyangWang27/buddy/issues/128)
+- **The end by the guard, not seen yet.** `watch` can wait 500 ms for the rest of what a terminal answers, and the guard ends it 400 ms after a signal. Then the messages on leaving would be missing. [#129](https://github.com/JinyangWang27/buddy/issues/129)
 
 **Commands and files**
 
-- **Without a home directory and without `BUDDY_HOME`**, `line`, `level` and `status` fail, `open` answers that there is nothing, and `watch` without a terminal prints its line about the beach.
-- **`panes.json` and `waiting-plans.json` are read without a limit**, and `session-names.json` with one.
-- **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it.
-- **An event that is written without the lock of the log may get lost, seen only in a test.** The hook adds it again up to three times if the log does not hold it, but does not look again after the third time and reports no failure. To lose it that way, the log has to be replaced four times during this one write. Only `buddy sync restore`, which somebody runs by hand, replaces this device's log. A restore that is killed at one moment can lose such an event after a single replacement, which is among the [limits of decision 014](decisions/014-a-sent-log-only-grows.md#limits).
+- **Without a home directory and without `BUDDY_HOME`**, `line`, `level` and `status` fail, `open` answers that there is nothing, and `watch` without a terminal prints its line about the beach. [#130](https://github.com/JinyangWang27/buddy/issues/130)
+- **`panes.json` and `waiting-plans.json` are read without a limit**, and `session-names.json` with one. [#131](https://github.com/JinyangWang27/buddy/issues/131)
+- **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it. [#132](https://github.com/JinyangWang27/buddy/issues/132)
+- **An event that is written without the lock of the log may get lost, seen only in a test.** The hook adds it again up to three times if the log does not hold it, but does not look again after the third time and reports no failure. To lose it that way, the log has to be replaced four times during this one write. Only `buddy sync restore`, which somebody runs by hand, replaces this device's log. A restore that is killed at one moment can lose such an event after a single replacement, which is among the [limits of decision 014](decisions/014-a-sent-log-only-grows.md#limits). [#133](https://github.com/JinyangWang27/buddy/issues/133)
 
 **The desktop pet**
 
-- **A file that it replaces loses its permissions.** `settings.json` and `position.json` get those of any new file, also if somebody had closed them to others.
-- **A change of the settings may get lost, not seen yet.** When the stream starts again, the app reads the file before it takes the lock. A change from the menu in between is in the file, but does not count until the file is read again.
+- **A file that it replaces loses its permissions.** `settings.json` and `position.json` get those of any new file, also if somebody had closed them to others. [#134](https://github.com/JinyangWang27/buddy/issues/134)
+- **A change of the settings may get lost, not seen yet.** When the stream starts again, the app reads the file before it takes the lock. A change from the menu in between is in the file, but does not count until the file is read again. [#135](https://github.com/JinyangWang27/buddy/issues/135)
 
 **The tests**
 
@@ -56,15 +56,17 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
   - `many_events_at_once_survive_a_log_that_is_replaced_again_and_again` did not make the folder of the logs first, and replaced the log more often than an event can outlast.
   - `no_event_is_lost_whenever_it_comes_while_the_log_is_replaced` did not wait for a lock of which a program that another test starts holds a copy until it runs.
   - `another_size_and_another_pet_replace_the_images` waited for the first of the pet's two frames, where a busy machine may draw only the second.
-- **Two more tests of the images failed on a busy Mac, not traced yet.** That was before these changes, with the tests of the images eight times at once. In 160 runs after them, neither failed.
+- **Two more tests of the images failed on a busy Mac, not traced yet.** That was before these changes, with the tests of the images eight times at once. In 160 runs after them, neither failed. [#136](https://github.com/JinyangWang27/buddy/issues/136)
   - `a_terminal_that_can_gets_the_pet_as_an_image_and_nothing_stays_behind` failed in 3 of 48 runs, while it waited for the second frame. Probably that frame had come before the first one.
   - `signals_take_the_images_away` failed in 1 of 48 runs, because an image was not taken away. The guard of `watch` gives itself 100 ms to restore the terminal, and that may be too short on a busy machine. Then the fault would be in `watch` and not in the test.
-- **`desktop/tests/update.sh` can fail on the runner for macOS.** On 2026-12-30, it did so three times while it waited for the download of the new version. Two of these runs were repeated and passed.
-- **`a_jump_goes_to_the_tab_or_the_window_of_the_session` can fail on the runner for Windows.** On 2026-12-31, the first jump of the desktop pet's test took 5.8 s and was answered as failed. The run before it, of the same code, had passed. It is not traced yet.
-- **Nothing holds two of the paces:** that `frames` looks at the logs every 250 ms, and that a view checks at most every 500 ms whether a sync is due. With both twice as long, every test passes.
-- **Of what a click in the desktop pet's menu calls, in `actions.rs`, only the update is tried**, on a Mac. A test of the core holds which action belongs to each fixed item, but a new one can be left out of its list. Then it can be clicked and does nothing.
+- **`desktop/tests/update.sh` can fail on the runner for macOS.** On 2026-12-30, it did so three times while it waited for the download of the new version. Two of these runs were repeated and passed. [#137](https://github.com/JinyangWang27/buddy/issues/137)
+- **`a_jump_goes_to_the_tab_or_the_window_of_the_session` can fail on the runner for Windows.** On 2026-12-31, the first jump of the desktop pet's test took 5.8 s and was answered as failed. The run before it, of the same code, had passed. It is not traced yet. [#138](https://github.com/JinyangWang27/buddy/issues/138)
+- **Nothing holds two of the paces:** that `frames` looks at the logs every 250 ms, and that a view checks at most every 500 ms whether a sync is due. With both twice as long, every test passes. [#139](https://github.com/JinyangWang27/buddy/issues/139)
+- **Of what a click in the desktop pet's menu calls, in `actions.rs`, only the update is tried**, on a Mac. A test of the core holds which action belongs to each fixed item, but a new one can be left out of its list. Then it can be clicked and does nothing. [#140](https://github.com/JinyangWang27/buddy/issues/140)
 
 **One was fixed on the way.** A jump into Ghostty in Hyprland was reported as failed if its window got the focus in the same moment, although it had arrived.
+
+**Two more issues are open that this list does not hold.** Nobody has started the desktop pet on a real desktop since its parts moved, and [#141](https://github.com/JinyangWang27/buddy/issues/141) says what to try by hand. And the fix for Ghostty counts one more case as arrived that nobody has seen, [#142](https://github.com/JinyangWang27/buddy/issues/142).
 
 ## What it must not change
 
