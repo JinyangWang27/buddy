@@ -15,7 +15,7 @@ The file is yours. Open it with any editor. Buddy only ever adds to it.
 | --- | --- |
 | `buddy note TEXT…` | Adds one note. Several words are joined with a space, so quotes are needed only for what the shell would change. |
 | `buddy note --session ID TEXT…` | The same, for the Claude Code session with this ID. The mod will use it. |
-| `buddy note` with a pipe | Takes the text from stdin |
+| `buddy note` or `buddy note -` with a pipe | Takes the text from stdin |
 | `buddy note --done --session ID` | Planned: [ends all notes](#end-the-notes-of-a-session) of that session now. The Markdown file stays as it is. |
 | `buddy notes` | Prints where notes go. Changes nothing. |
 | `buddy notes --folder PATH` | Notes go into this folder on this device |
@@ -43,7 +43,7 @@ If neither the folder nor the name of that session is known, as before its first
 
 | Case | stderr | Exit code |
 | --- | --- | --- |
-| No text and stdin is a terminal, or the text is empty or only space | `buddy note: there is nothing to note` | 1 |
+| No text or only `-`, and stdin is a terminal, or the text is empty or only space | `buddy note: there is nothing to note` | 1 |
 | Longer than 8192 bytes | `buddy note: the note has 9001 bytes, and at most 8192 fit. Nothing was noted` | 1 |
 | Not UTF-8 | `buddy note: the note is not valid UTF-8. Nothing was noted` | 1 |
 | [The file cannot be written](#if-the-file-cannot-be-written) | The reason, and the text | 1 |
@@ -51,9 +51,18 @@ If neither the folder nor the name of that session is known, as before its first
 | An unknown option, or `--session` with something that is no UUID | The usage | 2 |
 
 - **If only the session could not be kept,** the note is in the file as always. So stdout says `Noted in Buddy.md.` and nothing about the session, stderr has the reason, and the exit code is 0.
-- **Stdin is read only if there is no text in the arguments and stdin is no terminal.** At a terminal, the command would seem to hang. With text in the arguments, stdin is left alone. No more than the limit and one byte are read. So the error for a longer text says `at least 8193 bytes` there. The limit is for the text as it was given, with the space around it.
+- **Stdin is read only if there is no text in the arguments, or `-` alone, and stdin is no terminal.** At a terminal, the command would seem to hang. With text in the arguments, stdin is left alone. No more than the limit and one byte are read. So the error for a longer text says `at least 8193 bytes` there. The limit is for the text as it was given, with the space around it.
 - **A note that is too long is refused and not cut.** A cut would lose text without a word.
-- **A text that begins with `-`** needs `--` in front, as in `buddy note -- -x is broken`. Without it, a misspelled option would become a note. After the first word, everything is text, also `--help`. So options come before the text.
+- **If the first word begins with `-` and is longer than that, it needs `--` in front.** Without it, a misspelled option would become a note. After the first word, everything is text, also `--help`. So options come before the text.
+
+  | Command | What it does |
+  | --- | --- |
+  | `buddy note -x is broken` | Notes nothing: the usage on stderr, and exit code 2 |
+  | `buddy note -- -x is broken` | Notes `-x is broken` |
+  | `buddy note "- buy milk"` | Notes nothing, also with exit code 2, because the quotes make it one word. Write `buddy note -- "- buy milk"`, or leave out the quotes. |
+  | `buddy note - buy milk` | Notes `- buy milk` |
+  | `buddy note -` | Takes the text from stdin, as without any text. So does `buddy note -- -`. |
+
 - **The text stays in the history of your shell,** as every command does. With a pipe or `/pet-note`, it does not.
 
 ### End the notes of a session
@@ -109,7 +118,7 @@ An entry is one item of a list, with the local time in 24 hours:
   - in the view
 ```
 
-- **A heading with the day** stands before the first note of a day, in English everywhere. To know whether it is there, Buddy reads the last 64 KiB of the file and compares the last such heading. Two notes at the same moment can both write it, which does no harm.
+- **A heading with the day** stands before the first note of a day, in English everywhere. To know whether it is there, Buddy reads the last 64 KiB of the file and compares the last such heading. Only one shaped like a day counts, so your own `#### Ideas` does not. Two notes at the same moment can both write it, which does no harm.
 - **Further lines** of a text are indented by two spaces. So they belong to the item, and a line such as `#### x` or `- [ ] x` in a text begins no new entry. Empty lines stay empty.
 - **`from`** and a last line name the session: its folder and [the name you gave it](agent-integration.md#name-your-sessions), if there is one. A note without a session, or of one about which nothing is known, has no such line.
 - **Markdown in a text stays as it is.** Line breaks of Windows become plain ones, and space around the whole text goes. A `?` stands for each other control character but a tab, so that `cat` shows the file safely.
@@ -119,7 +128,7 @@ An entry is one item of a list, with the local time in 24 hours:
 
 - **Buddy only appends, in one write, and never replaces the file,** because an editor may have it open. If the file does not end with a line break, the entry begins with one. Two notes at once do not mix.
 - **An editor with an old copy can overwrite a note.** If it had read the file before the note and saves its own text after it, the note is gone from the file. Buddy cannot see that. Many editors notice that a file has changed, and ask or load it again.
-- **If the disk is full,** a part of the entry can be in the file. The command fails then.
+- **If the disk is full,** a part of the entry can be in the file. The command fails then, and its error says `That part is in the file` instead of `Nothing was noted`, before the text.
 - **A file that Buddy creates is for you only.** One that is there keeps its permissions. It may be a link, because it is yours. What is no plain file in the end, such as a pipe, is refused.
 - **Before each note, Buddy resolves the links of the folder and of the file,** and refuses what then lies in the data directory, except in its default folder. A folder that has become a link to `events/` would otherwise get the note into what syncs. The command [fails and gives the text back](#if-the-file-cannot-be-written).
 
@@ -133,7 +142,7 @@ buddy note: cannot write "/home/you/vault/Chat.md": the folder is not there. Not
 check the lock file too
 ```
 
-It ends with 1, and nothing is kept for the session either. Buddy does not write to the default folder instead: notes would then lie in two places, and you would look in one. `/pet-note` shows the reason and the text too.
+It ends with 1, and nothing is kept for the session either. Buddy does not write to the default folder instead: notes would then lie in two places, and you would look in one. `/pet-note` shows the reason and the text too. The text comes back as it would have been [written](#the-file): without the space around it, with plain line breaks, and with a `?` for each other control character but a tab.
 
 ### With files.md
 
