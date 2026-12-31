@@ -55,17 +55,18 @@ pub(super) fn run(
         let _ = child.wait();
         return None;
     };
-    let mut ended = None;
     loop {
         match child.try_wait() {
             Ok(Some(status)) if !status.success() => return None,
-            Ok(Some(_))
-                if reader.is_finished()
-                    || ended.get_or_insert_with(Instant::now).elapsed() >= LEFT_OPEN =>
-            {
+            Ok(Some(_)) => {
+                // It did its work in time, so its answer counts also if the deadline passes now.
+                let left_open = Instant::now() + LEFT_OPEN;
+                while !reader.is_finished() && Instant::now() < left_open {
+                    thread::sleep(Duration::from_millis(5));
+                }
                 return Some(std::mem::take(&mut lock(&arrived)));
             }
-            Ok(_) if Instant::now() < deadline && !cancelled.load(Ordering::Relaxed) => {
+            Ok(None) if Instant::now() < deadline && !cancelled.load(Ordering::Relaxed) => {
                 thread::sleep(Duration::from_millis(10));
             }
             _ => {
@@ -124,8 +125,9 @@ mod tests {
     fn a_command_that_leaves_its_output_open_has_answered() {
         let start = Instant::now();
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", "echo done; /bin/sleep 10 &"]);
-        let deadline = start + Duration::from_secs(10);
+        // It ends before the deadline, and what holds its output is given up after that.
+        command.args(["-c", "echo done; /bin/sleep 10 & /bin/sleep 0.8"]);
+        let deadline = start + Duration::from_millis(1200);
         let output = run(command, deadline, &AtomicBool::new(false));
         assert_eq!(output.as_deref(), Some(&b"done\n"[..]));
         assert!(start.elapsed() < Duration::from_secs(5));

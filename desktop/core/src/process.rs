@@ -3,7 +3,7 @@
 
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,9 @@ pub struct Finished {
     pub stderr: Vec<u8>,
 }
 
+/// How long a start waits for another one. One can hang, as with a program on a disk that does not answer, and must not hold
+/// up the rest of the app, whose main thread starts programs too.
+const TURN: Duration = Duration::from_secs(1);
 /// Held while a program starts.
 static STARTING: Mutex<()> = Mutex::new(());
 
@@ -44,9 +47,18 @@ pub fn start(command: &mut Command) -> io::Result<Child> {
 }
 
 /// Does something during which no other program may start, such as writing one: on Linux, a program that is open for
-/// writing cannot run, and a child that starts in that moment holds it open a little longer.
+/// writing cannot run, and a child that starts in that moment holds it open a little longer. The work must not start one
+/// itself, which would wait for its own turn.
 pub fn while_nothing_starts<T>(work: impl FnOnce() -> T) -> T {
-    let _starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    let deadline = Instant::now() + TURN;
+    let _starting = loop {
+        match STARTING.try_lock() {
+            Ok(turn) => break Some(turn),
+            Err(TryLockError::Poisoned(failed)) => break Some(failed.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => break None,
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(1)),
+        }
+    };
     work()
 }
 
@@ -224,6 +236,29 @@ mod tests {
         let error = run(sh("sleep 10"), Duration::from_millis(100)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_program_starts_only_once_no_other_does_unless_that_one_hangs() {
+        let start_beside = |work: Duration| {
+            let (tell, begun) = std::sync::mpsc::channel();
+            thread::scope(|scope| {
+                scope.spawn(move || {
+                    while_nothing_starts(|| {
+                        tell.send(()).unwrap();
+                        thread::sleep(work);
+                    });
+                });
+                begun.recv().unwrap();
+                let asked = Instant::now();
+                let mut child = start(&mut sh("exit")).unwrap();
+                child.wait().unwrap();
+                asked.elapsed()
+            })
+        };
+        assert!(start_beside(Duration::from_millis(300)) >= Duration::from_millis(250));
+        let waited = start_beside(3 * TURN);
+        assert!(waited >= TURN && waited < 3 * TURN, "{waited:?}");
     }
 
     #[test]
