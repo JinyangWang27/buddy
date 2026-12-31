@@ -26,10 +26,6 @@ The milestone put the modules of Buddy into groups by what they are for, and gav
 
 The [review](architecture-review.md#faults-seen-on-the-way) found most of these, and the work on the phases the others. A move mends no fault, so each needs a `fix:` of its own, or a decision that it is meant so. They were compared with the code on 2026-12-31. Each one that is open has an issue, which is named at its end and is the place to go on with it.
 
-**What differs between the programs**
-
-- **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it. [#126](https://github.com/JinyangWang27/buddy/issues/126)
-
 **The running views**
 
 - **The clock of the animation of `watch`** does not start over, as that of `frames` does after a day. It is among the [known debts](roadmap.md#known-debts). [#127](https://github.com/JinyangWang27/buddy/issues/127)

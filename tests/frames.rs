@@ -1930,11 +1930,13 @@ fn a_running_stream_brings_the_notes_of_a_bottle_until_they_are_done() {
     assert_eq!(notes(&stream.state()), [None, None, None]);
 }
 
-/// Something else than Buddy may have written the file, and the desktop pet refuses a line that is too long.
+/// Something else than Buddy may have written the file, and a reader refuses a line that is too long.
 #[test]
 fn of_too_many_notes_only_the_last_two_hundred_count() {
-    /// `LONGEST_LINE` of the desktop pet.
-    const LONGEST_LINE: usize = 512 * 1024;
+    // What its readers take.
+    let shared = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contract/shared.json");
+    let shared: Value = serde_json::from_slice(&fs::read(shared).unwrap()).unwrap();
+    let longest = shared["longest_line"].as_u64().unwrap() as usize;
     let home = tempdir().unwrap();
     let home = home.path();
     fs::write(home.join("device-id"), DESK).unwrap();
@@ -1954,7 +1956,7 @@ fn of_too_many_notes_only_the_last_two_hundred_count() {
     let counts = bottles.iter().filter_map(|b| b["notes"].as_array());
     assert_eq!(counts.map(Vec::len).collect::<Vec<_>>(), [5; 40]);
     let length = state.to_string().len();
-    assert!(length < LONGEST_LINE / 2, "{length}");
+    assert!(length < longest / 2, "{length}");
 }
 
 /// Its bottle is left out, so the state itself has them.

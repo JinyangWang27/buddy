@@ -90,5 +90,22 @@ export const NO_ANSWER = [
 
 export const SHARED = {
   "visible_alpha": 16,
-  "double_click_ms": 500
+  "double_click_ms": 500,
+  "longest_line": 524288,
+  "largest_picture": { "width": 192, "height": 208 },
+  "most_picture_bytes": 50331648,
+  "most_bottles": 200,
+  "levels": {
+    "taken": [
+      { "level": 1, "xp": 0, "level_xp": 0, "next_level_xp": 100 },
+      { "level": 1, "xp": 99, "level_xp": 0, "next_level_xp": 100 },
+      { "level": 6, "xp": 1500, "level_xp": 1500, "next_level_xp": 2100 }
+    ],
+    "refused": [
+      { "level": 1, "xp": 100, "level_xp": 0, "next_level_xp": 100 },
+      { "level": 6, "xp": 1499, "level_xp": 1500, "next_level_xp": 2100 },
+      { "level": 6, "xp": 1500, "level_xp": 1500, "next_level_xp": 1500 },
+      { "level": 6, "xp": 1700, "level_xp": 2100, "next_level_xp": 1500 }
+    ]
+  }
 }

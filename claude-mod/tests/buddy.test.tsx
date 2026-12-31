@@ -1597,8 +1597,11 @@ describe('the level', () => {
   test('of the wrong shape is refused', () => {
     const good = JSON.parse(levelLine(6, 1610))
     expect(new Lines().push(`${JSON.stringify(good)}\n`)).toHaveLength(1)
-    for (const wrong of [{ level: '6' }, { xp: -1 }, { xp: 1499 }, { xp: 2100 }, { next_level_xp: null }, { rose: 1 }]) {
+    for (const wrong of [{ level: '6' }, { xp: -1 }, { next_level_xp: null }, { rose: 1 }, ...SHARED.levels.refused]) {
       expect(() => new Lines().push(`${JSON.stringify({ ...good, ...wrong })}\n`)).toThrow('wrong shape')
+    }
+    for (const level of SHARED.levels.taken) {
+      expect(new Lines().push(`${JSON.stringify({ ...good, ...level })}\n`)).toHaveLength(1)
     }
     for (const milestone of [5, { name: 'Growth' }]) {
       expect(() => new Lines().push(`${JSON.stringify({ ...good, milestone })}\n`)).toThrow('without a name')
@@ -2584,7 +2587,40 @@ describe('the stream', () => {
     for (const line of ['{"v":2,"type":"state"}\n', 'usage: buddy\n', WAITING[0]?.replace('"height":16', '"height":17')]) {
       expect(() => new Lines().push(String(line))).toThrow()
     }
-    expect(() => new Lines().push('x'.repeat(2_000_000))).toThrow('endless line')
+  })
+
+  test('ends at a line that is too long, however it arrives, and counts it in bytes', () => {
+    // These have two, three and four, five more than the units of the string.
+    const line = (more: number) => '{"v":1,"type":"notice","text":"ä─🦀"}'.padEnd(SHARED.longest_line + more - 5)
+    expect(new Lines().push(`${line(0)}\n`)).toEqual([{ type: 'notice', text: 'ä─🦀' }])
+    for (const output of [`${line(1)}\n`, line(1), 'x'.repeat(2_000_000)]) {
+      expect(() => new Lines().push(output)).toThrow('endless line')
+      const lines = new Lines()
+      expect(() => [output.slice(0, 1000), output.slice(1000)].map(part => lines.push(part))).toThrow('endless line')
+    }
+  })
+
+  test('has the limits that the desktop pet has', SLOW, () => {
+    const { width, height } = SHARED.largest_picture
+    const picture = (wide: number, high: number) => {
+      const pixels = btoa('\0'.repeat(wide * high * 4))
+      return (id: number) =>
+        `${JSON.stringify({ v: 1, type: 'picture', id, width: wide, height: high, pixels })}\n`
+    }
+    const largest = picture(width, height)
+    const lines = new Lines()
+    const most = Math.floor(SHARED.most_picture_bytes / (width * height * 4))
+    for (let id = 0; id < most; id++) expect(lines.push(largest(id))).toEqual([])
+    // Another one in the place of one of them takes no more.
+    expect(lines.push(largest(0))).toEqual([])
+    expect(() => lines.push(largest(most))).toThrow('too many pictures')
+    for (const tooLarge of [picture(width + 1, 1), picture(1, height + 1)]) {
+      expect(() => new Lines().push(tooLarge(0))).toThrow('too large')
+    }
+    const bottles = (count: number) => Array(count).fill({ urgent: false, at: 1, lines: [] })
+    const state = (count: number) => stateLine({ waiting: 0, working: 0, bottles: bottles(count) })
+    expect(new Lines().push(state(SHARED.most_bottles))).toHaveLength(1)
+    expect(() => new Lines().push(state(SHARED.most_bottles + 1))).toThrow('wrong shape')
   })
 
   test('sends a picture once and then names it', () => {

@@ -11,7 +11,8 @@ use crate::text;
 
 /// The version of the stream this app reads.
 pub const VERSION: u64 = 1;
-/// Longest line. The largest picture takes about 213,000 characters.
+/// Longest line, in bytes without its end. The largest picture takes about 213,000. `tests/contract/shared.json` holds it
+/// for the mod too.
 pub const LONGEST_LINE: usize = 512 * 1024;
 /// Largest picture, by the protocol. A frame of a species is 20 by 16.
 pub const WIDEST: u32 = 192;
@@ -275,14 +276,7 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             _ => return Err(Fault::Malformed("buddy")),
         }),
         "state" => Message::State(state(&fields)?),
-        "level" => Message::Level(Level {
-            level: fields.number("level", "level")?,
-            xp: fields.number("xp", "level")?,
-            level_xp: fields.number("level_xp", "level")?,
-            next_level_xp: fields.number("next_level_xp", "level")?,
-            rose: fields.flag("rose", "level")?,
-            milestone: fields.optional_name("milestone", "level")?,
-        }),
+        "level" => Message::Level(level(&fields)?),
         "form" => Message::Form(form(&fields)?),
         "sessions" => Message::Sessions(sessions(&fields)?),
         "desktop" => Message::Desktop(match object.get("on") {
@@ -372,6 +366,23 @@ fn image(fields: &Fields, kind: &'static str) -> Result<Image, Fault> {
         pixels: pixels.to_string(),
         alpha,
     })
+}
+
+/// The XP has to be in the level that the line names, as the mod wants it too.
+fn level(fields: &Fields) -> Result<Level, Fault> {
+    let level = Level {
+        level: fields.number("level", "level")?,
+        xp: fields.number("xp", "level")?,
+        level_xp: fields.number("level_xp", "level")?,
+        next_level_xp: fields.number("next_level_xp", "level")?,
+        rose: fields.flag("rose", "level")?,
+        milestone: fields.optional_name("milestone", "level")?,
+    };
+    if (level.level_xp..level.next_level_xp).contains(&level.xp) {
+        Ok(level)
+    } else {
+        Err(Fault::Malformed("level"))
+    }
 }
 
 fn state(fields: &Fields) -> Result<State, Fault> {

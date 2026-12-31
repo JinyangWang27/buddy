@@ -33,6 +33,9 @@ The mod also replays the answer without an ID in `open.jsonl`, and from `stream.
 | --- | --- | --- |
 | `visible_alpha` | The least alpha with which a pixel of the pet counts as drawn | The CLI in `src/appearance/alpha.rs`, the desktop pet for the mouse and the icon in `desktop/core/src/alpha.rs`, and its page in `desktop/ui/effects.js` |
 | `double_click_ms` | Two clicks that are closer than this many milliseconds are one | The desktop pet in `desktop/core/src/open.rs`, and the mod in `claude-mod/hooks/register.tsx` |
+| `longest_line` | The most bytes in a line of the stream, without its end. A reader ends the stream at a longer one. | The desktop pet in `desktop/core/src/stream/message.rs`, and the mod in `claude-mod/hooks/stream.ts`. The CLI is held to stay far below it in `tests/frames.rs`. |
+| `largest_picture`, `most_picture_bytes`, `most_bottles` | The largest picture, the most bytes of pixels that a reader keeps at once, and the most bottles in a `state` | The same two readers, the desktop pet also in `desktop/core/src/stream.rs` |
+| `levels` | Numbers of a `level` line that a reader takes, and some that it refuses because the XP is not in that level | The same two readers |
 
 Why each value is what it is says [decision 039](../../docs/decisions/039-what-the-programs-share.md).
 
