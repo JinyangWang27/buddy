@@ -394,7 +394,9 @@ function render() {
   // last, so of two at once it is the newer one.
   const evolution = risen.evolve(view.evolved, view.dragging, Date.now());
   if (evolution !== null) {
-    if (view.evolved?.burst) {
+    // The effects may have been turned off during the drag. Each form that a Buddy evolves to has some.
+    const { glow = 0, aura = 0, particles = 0 } = view.form ?? {};
+    if (view.evolved?.burst && glow + aura + particles > 0) {
       burst.begin(performance.now());
     }
     setTimeout(render, evolution + 50);

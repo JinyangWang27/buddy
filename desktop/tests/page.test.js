@@ -214,12 +214,12 @@ test("a change of the setting for less motion counts at once", async (t) => {
 test("each evolution plays its burst once, also while a session waits, in a nap and after a new stream", async (t) => {
   const page = await open(t);
   // One that was there before the page is none to play.
-  page.send({ form: STILL, evolved: evolved(1) });
+  page.send({ form: FORM, evolved: evolved(1) });
   assert.equal(page.pass(3000), 0);
   const states = [STATE, { ...STATE, waiting: 1 }, { ...STATE, napping: true }];
   for (const [i, state] of states.entries()) {
-    page.send({ form: STILL, evolved: evolved(1 + i), state });
-    const after = { form: STILL, evolved: evolved(2 + i), state };
+    page.send({ form: FORM, evolved: evolved(1 + i), state });
+    const after = { form: FORM, evolved: evolved(2 + i), state };
     page.send(after);
     assert.ok(page.pass(1400) > 30, `${i}`);
     // The same one comes with each view.
@@ -227,17 +227,17 @@ test("each evolution plays its burst once, also while a session waits, in a nap 
     page.send(after);
     assert.equal(page.pass(3000), 0, `${i}`);
   }
-  page.send({ generation: 2, form: STILL });
-  page.send({ generation: 2, form: STILL, evolved: evolved(5) });
+  page.send({ generation: 2, form: FORM });
+  page.send({ generation: 2, form: FORM, evolved: evolved(5) });
   assert.ok(page.pass(1400) > 30);
 });
 
 test("another evolution starts a new burst in the place of the one that plays", async (t) => {
   const page = await open(t);
-  page.send({ form: STILL });
-  page.send({ form: STILL, evolved: evolved(1) });
+  page.send({ form: FORM });
+  page.send({ form: FORM, evolved: evolved(1) });
   page.pass(1000);
-  page.send({ form: STILL, evolved: evolved(2) });
+  page.send({ form: FORM, evolved: evolved(2) });
   page.pass(1000);
   // The first one would be over by now.
   assert.ok(page.pass(400) > 8);
@@ -289,24 +289,56 @@ test("an evolution is named for ten seconds, with and without its burst", async 
   assert.equal(told(), "First Ascension");
   page.pass(200);
   assert.equal(told(), null);
-  // It comes after a drag, with its burst.
-  const next = { form: STILL, evolved: evolved(2, true, "Second Ascension") };
+  // It comes after a drag, with its burst. With less motion that is one picture that goes again, and the drag itself
+  // draws nothing.
+  page.reduce(true);
+  page.send({ form: FORM });
+  const next = { form: FORM, evolved: evolved(2, true, "Second Ascension") };
   page.send({ ...next, dragging: true });
   assert.equal(page.pass(3000), 0);
   assert.equal(told(), null);
   page.send(next);
-  assert.ok(page.pass(1000) > 20);
+  assert.equal(page.pass(1400), 0);
+  assert.equal(page.pass(200), 1);
   assert.equal(told(), "Second Ascension");
   page.pass(10000);
   // Its form is gone when the pet is dropped. Once it is back, nothing is made up for.
-  const late = { form: STILL, evolved: evolved(3) };
+  const late = { form: FORM, evolved: evolved(3) };
   page.send({ ...late, dragging: true });
-  page.send({ form: STILL, dragging: true });
-  page.send({ form: STILL });
+  page.send({ form: FORM, dragging: true });
+  page.send({ form: FORM });
   page.pass(1000);
   page.send(late);
   assert.equal(page.pass(3000), 0);
   assert.equal(told(), null);
+});
+
+test("an evolution during a drag has no burst at the drop if the effects were turned off meanwhile", async (t) => {
+  const page = await open(t);
+  page.send({ form: FORM });
+  const next = { form: FORM, evolved: evolved(1, true, "First Ascension") };
+  page.send({ ...next, dragging: true });
+  page.send({ ...next, form: STILL, dragging: true });
+  const before = page.effects();
+  page.send({ ...next, form: STILL });
+  assert.equal(page.pass(3000), 0);
+  assert.equal(page.effects(), before);
+  assert.deepEqual([page.rise.hidden, page.rise.textContent], [false, "First Ascension"]);
+  // Turned on again, they bring no burst that is over.
+  page.send(next);
+  assert.equal(page.pass(3000), 0);
+});
+
+test("the star is drawn anew for another scale of the display", async (t) => {
+  const page = await open(t);
+  page.send({ form: STILL, ready: true });
+  const [side, drawn] = [page.star.width, page.effects()];
+  globalThis.window.devicePixelRatio = 1.25;
+  page.send({ form: STILL, ready: true });
+  assert.equal(page.effects(), drawn + 1);
+  assert.notEqual(page.star.width, side);
+  // 34 physical pixels.
+  assert.equal(page.star.style.width, "27.2px");
 });
 
 test("the star is drawn once for its colors, and neither the window nor the mouse knows of it", async (t) => {
