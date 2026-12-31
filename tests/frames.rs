@@ -43,6 +43,7 @@ fn frames(home: &Path, args: &[&str]) -> Command {
         .arg("frames")
         .args(args)
         .env("BUDDY_HOME", home)
+        .env("HOME", home)
         .stdin(Stdio::null());
     command
 }
@@ -546,9 +547,14 @@ fn only_a_rise_that_crosses_a_milestone_names_it() {
 /// Puts a log of another device with that many turns into the data directory as a whole. No more than 300 turns of a
 /// device count on a day.
 fn arrive(home: &Path, device: &str, turns: u64) {
+    arrive_after(home, device, turns, 20_000);
+}
+
+/// The same with a last turn that ended that many milliseconds ago.
+fn arrive_after(home: &Path, device: &str, turns: u64, ago: u64) {
     let elsewhere = tempdir().unwrap();
     for n in 0..turns {
-        let (session, at) = (format!("s{n}"), now() - 20_000 - n / 290 * 86_400_000);
+        let (session, at) = (format!("s{n}"), now() - ago - n / 290 * 86_400_000);
         record(elsewhere.path(), device, &session, "working", at - 20_000);
         record(elsewhere.path(), device, &session, "finished", at);
     }
@@ -680,6 +686,66 @@ fn a_burst_is_asked_for_once_at_a_milestone_and_never_while_a_session_waits_or_w
     assert_eq!(told(&Stream::start(home, &[])), (20, false, false));
 }
 
+#[test]
+fn a_milestone_that_comes_in_a_nap_brings_no_burst() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let old = 11 * 60_000;
+    arrive_after(home, "a", 90, old);
+    let stream = Stream::start(home, &[]);
+    assert_eq!(stream.level()["level"], 4);
+    assert_eq!(stream.state()["napping"], true);
+    arrive_after(home, "b", 10, old);
+    let level = stream.level();
+    assert_eq!(level["milestone"], "Growth");
+    assert_eq!(level.get("burst"), None);
+    // Nor once it is awake.
+    turn(home, "own", "s0");
+    let level = stream.level();
+    assert_eq!((&level["level"], level.get("burst")), (&json!(5), None));
+}
+
+/// What a session or a nap keeps from the reader has to end before the burst comes, or it would show none.
+#[test]
+fn what_ends_a_wait_or_a_nap_and_crosses_a_milestone_is_told_before_the_burst() {
+    let start = |ago: u64, kind: Option<&str>| {
+        let home = tempdir().unwrap();
+        // One turn less than level 5 takes.
+        arrive_after(home.path(), "a", 99, ago);
+        if let Some(kind) = kind {
+            record(home.path(), "own", "ask", kind, now() - 60_000);
+        }
+        let stream = Stream::start(home.path(), &[]);
+        assert_eq!(stream.level()["level"], 4);
+        let state = stream.state();
+        (home, stream, state)
+    };
+    // The last state before the level with the burst.
+    let state_at_burst = |stream: &Stream| {
+        let mut state = None;
+        loop {
+            let message =
+                stream.wait_for("a level", |m| m["type"] == "state" || m["type"] == "level");
+            if message["type"] == "level" {
+                assert_eq!(message["burst"], true, "{message}");
+                return state.expect("the state came after the level");
+            }
+            state = Some(message);
+        }
+    };
+
+    let (home, stream, state) = start(20_000, Some("needs_you"));
+    assert_eq!(state["waiting"], 1);
+    record(home.path(), "own", "ask", "working", now());
+    assert_eq!(state_at_burst(&stream)["waiting"], 0);
+
+    let (home, stream, state) = start(11 * 60_000, None);
+    assert_eq!(state["napping"], true);
+    // A turn arrives as a whole, and wakes it.
+    arrive(home.path(), "b", 1);
+    assert_eq!(state_at_burst(&stream).get("napping"), None);
+}
+
 /// Puts the log of a device with this hatch into the data directory, as a sync does.
 fn hatch(home: &Path, device: &str, at: u64, name: &str, species: &str) {
     let events = home.join("events");
@@ -742,7 +808,9 @@ fn the_switch_of_the_desktop_pet_comes_before_the_state_and_changes_a_running_st
     let is_switch = |m: &Value| m["type"] == "desktop";
     let turn = |way: &str| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.args(["desktop", way]).env("BUDDY_HOME", home);
+        command
+            .args(["desktop", way])
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
         let output = {
             let _alone = alone();
             command.output().unwrap()
@@ -940,7 +1008,9 @@ fn a_rename_changes_the_name_in_a_running_stream() {
     assert_eq!(stream.wait_for("a name", is_name), named(json!("Momo")));
     for name in ["Kiki", "Momo"] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.args(["rename", name]).env("BUDDY_HOME", home);
+        command
+            .args(["rename", name])
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
         let output = {
             let _alone = alone();
             command.output().unwrap()
@@ -1024,7 +1094,9 @@ fn without_a_choice_the_only_readable_pet_is_sent() {
 /// Runs `buddy look`, as the user does while views are open.
 fn look(home: &Path, choice: &str) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-    command.args(["look", choice]).env("BUDDY_HOME", home);
+    command
+        .args(["look", choice])
+        .envs([("BUDDY_HOME", home), ("HOME", home)]);
     let output = {
         let _alone = alone();
         command.output().unwrap()
@@ -1319,7 +1391,9 @@ fn a_failure_is_told_in_words_with_the_name_of_the_command() {
         while writer.write(&[b' '; 512]).is_ok() {}
         while writer.write(b" ").is_ok() {}
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.arg(name).env("BUDDY_HOME", home.path());
+        command
+            .arg(name)
+            .envs([("BUDDY_HOME", home.path()), ("HOME", home.path())]);
         command.stdin(Stdio::null()).stderr(Stdio::piped());
         let child = command.stdout(writer).spawn().unwrap();
         drop(alone);
@@ -1339,6 +1413,7 @@ fn the_stream_ends_with_its_parent_although_stdout_stays_open() {
         .args(["-c", "\"$0\" frames & read -r _"])
         .arg(env!("CARGO_BIN_EXE_buddy"))
         .env("BUDDY_HOME", home.path())
+        .env("HOME", home.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

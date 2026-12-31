@@ -62,6 +62,17 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
     let (mut rises, mut last_xp) = (Rises::default(), None);
+    let mut tell_level = |session: &Session, mood| -> io::Result<()> {
+        let progress = &session.progress;
+        if last_xp == Some(progress.xp) {
+            return Ok(());
+        }
+        last_xp = Some(progress.xp);
+        let rise = rises.see(progress.level);
+        // A milestone that comes while only the glow is left has none, also not later.
+        let bursts = session.effects.is_on && !matches!(mood, Mood::Waiting | Mood::Napping);
+        send(&level(progress, rise.as_ref(), bursts))
+    };
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
     for tick in 0_u32.. {
@@ -126,13 +137,9 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
                 last_form = form;
             }
         }
-        let progress = &session.progress;
-        if tick % POLL == 0 && last_xp != Some(progress.xp) {
-            let rise = rises.see(progress.level);
-            // A milestone that comes while only the glow is left has none, also not later.
-            let bursts = session.effects.is_on && !matches!(mood, Mood::Waiting | Mood::Napping);
-            send(&level(progress, rise.as_ref(), bursts))?;
-            last_xp = Some(progress.xp);
+        let is_start = last_news.is_none();
+        if is_start {
+            tell_level(&session, mood)?;
         }
         if tick % POLL == 0 {
             // A desktop pet that is off never shows, not even for a moment. What was said holds until something
@@ -161,6 +168,11 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             if news != last_news {
                 news.iter().try_for_each(send)?;
                 last_news = news;
+            }
+            // From then on after it. What brings a level, such as an answer, can also end a wait or a nap, and a reader
+            // that still knew of that would show no burst.
+            if !is_start {
+                tell_level(&session, mood)?;
             }
         }
         // Always sleep and only then look, so nothing about stdout can make this loop spin.

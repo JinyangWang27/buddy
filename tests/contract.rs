@@ -287,7 +287,7 @@ fn the_stream_says_what_the_file_holds() {
         + &event(OWN, &id(1), "s1", "finished", at)
         + &event(OWN, &id(2), "s2", "working", began);
     put(&log(OWN), &own);
-    stream.read_to("state");
+    stream.read_to("level");
     // On another one a session waits. The ID of the other bottle is none that Buddy makes.
     let other = event(OTHER, &id(3), "s3", "needs_you", at)
         + &event(OTHER, "strange", "s4", "finished", at);
@@ -300,7 +300,7 @@ fn the_stream_says_what_the_file_holds() {
     // The session goes on, and the next milestone comes with a new form and a burst.
     let other = other + &event(OTHER, &id(5), "s3", "working", began);
     put(&log(OTHER), &other);
-    stream.read_to("state");
+    stream.read_to("level");
     put(&log("more"), &many_turns("more", 400));
     stream.read_to("level");
     fs::write(home.join("form.json"), "{\"effects\":false}").unwrap();
