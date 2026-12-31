@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::base::names::is_id;
 use crate::companion::evolution::{Evolution, Step};
-use crate::companion::form::{Color, Effects};
+use crate::companion::form::{Color, Effects, Form};
 use crate::companion::progression::{Progress, Rise};
 use crate::events::{Event, OwnDevice, State};
 use crate::view::beach;
@@ -232,12 +232,17 @@ pub(super) struct Moment {
     pub(super) bursts: bool,
 }
 
-pub(super) fn form(evolution: &Evolution, effects: &Effects, moment: Option<Moment>) -> Message {
-    let form = evolution.form();
+/// What is ready follows from the form that the Buddy has, not from the one that is drawn.
+pub(super) fn form(
+    drawn_form: &Form,
+    evolution: &Evolution,
+    effects: &Effects,
+    moment: Option<Moment>,
+) -> Message {
     let hex = |[r, g, b]: Color| format!("#{r:02x}{g:02x}{b:02x}");
     Message::Form {
-        key: form.key,
-        title: form.title,
+        key: drawn_form.key,
+        title: drawn_form.title,
         glow: effects.glow,
         aura: effects.aura,
         particles: effects.particles,

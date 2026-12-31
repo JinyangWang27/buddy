@@ -303,7 +303,7 @@ impl Watch {
         let arrival = self.last_read.map(|_| t);
         self.last_read = Some(Instant::now());
         self.look_at_pet();
-        self.session.look_at_effects();
+        self.session.look_at_form();
         let is_new = self.session.catch_up();
         // The tide takes the castle at midnight, without any news.
         if let Some(logs) = self.session.logs()
@@ -370,9 +370,9 @@ impl Watch {
         }
     }
 
-    /// What the form of the Buddy draws around whoever stands there.
+    /// What the form that is drawn has around whoever stands there.
     fn effects(&self) -> Effects {
-        if !self.session.effects.is_on {
+        if !self.session.shown.has_effects {
             return Effects::default();
         }
         let facts = &self.session.facts;
@@ -382,7 +382,7 @@ impl Watch {
             // Never, as in `run`.
             (Drawn::Own(_), None) => return Effects::default(),
         };
-        facts.evolution.form().effects(color)
+        self.session.drawn_form().effects(color)
     }
 
     fn press(&mut self, press: Press, t: f32) {
@@ -895,6 +895,16 @@ mod tests {
         // For a view that opens now, all of it is where it starts.
         let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
         assert_eq!(told(&mut later, 0.0), (false, None));
+
+        // The name shows around a chosen form too.
+        store.set_form(br#"{"form":"evolved"}"#).unwrap();
+        // Level 30 starts at 43500 XP.
+        worked(&watch, 1910..4360);
+        look(&mut watch, 40.0);
+        evolves(&store, true, "ascended");
+        let ascended = Some(News::Evolution("First Ascension"));
+        assert_eq!(told(&mut watch, 41.0), (false, ascended));
+        assert_eq!(watch.session.drawn_form().key, "evolved");
     }
 
     #[test]
@@ -943,6 +953,12 @@ mod tests {
             assert_eq!(look(&mut watch, 1.0).effects, Effects::default());
             store().forget_form().unwrap();
             assert_eq!(look(&mut watch, 2.0).effects, evolved);
+            // A chosen form takes the place of the one that the Buddy has.
+            store().set_form(br#"{"form":"legendary"}"#).unwrap();
+            let legendary = Form::at(100).effects(color);
+            assert_eq!(look(&mut watch, 3.0).effects, legendary);
+            store().forget_form().unwrap();
+            assert_eq!(look(&mut watch, 4.0).effects, evolved);
         }
     }
 }

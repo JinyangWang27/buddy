@@ -71,6 +71,7 @@ impl Item {
         Ok(match entry {
             Entry::Separator => Self::Separator(PredefinedMenuItem::separator(app)?),
             Entry::Text(_) => Self::Plain(MenuItem::new(app, "", false, None::<&str>)?),
+            Entry::Held(_) => Self::Marked(CheckMenuItem::new(app, "", false, true, None::<&str>)?),
             Entry::Choice { choice, mark, .. } => match mark {
                 None => Self::Plain(MenuItem::with_id(app, choice.id(), "", true, None::<&str>)?),
                 Some(mark) => Self::Marked(CheckMenuItem::with_id(
@@ -101,6 +102,9 @@ impl Item {
             (Self::Marked(item), Entry::Choice { text, mark, .. }) => {
                 let _ = item.set_text(label(text));
                 let _ = item.set_checked(*mark == Some(true));
+            }
+            (Self::Marked(item), Entry::Held(text)) => {
+                let _ = item.set_text(label(text));
             }
             _ => {}
         }

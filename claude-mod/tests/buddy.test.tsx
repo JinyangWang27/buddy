@@ -1803,6 +1803,10 @@ describe('an evolution', () => {
     latest().write(formLine('evolved', 'Evolved', { ...ready('Awakening'), milestone: 'Evolution', burst: true }))
     await clock.settle()
     await shows('Evolution ✦', 'Evolution ✦', 'Evolved', true)
+    // The user chose a form for this device. It stays, and the evolution has its name all the same.
+    latest().write(formLine('evolved', 'Evolved', { milestone: 'Awakening', burst: true }))
+    await clock.settle()
+    await shows('Awakening', 'Awakening', 'Evolved', true)
   })
 
   test('is named only for as long as it is so, and the newer text wins', SLOW, async ($, on) => {

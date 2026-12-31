@@ -65,7 +65,16 @@ pub struct Evolved {
     #[serde(skip)]
     key: String,
     pub milestone: String,
+    /// Whether its burst is to play when the page hears of it. The page holds one back during a drag, and the effects
+    /// may be turned off meanwhile. `buddy` does not say that, but then what was around the pet is gone.
     pub burst: bool,
+    /// Whether it came with a burst.
+    #[serde(skip)]
+    asked_for_burst: bool,
+    /// Whether it came with anything around the pet. The first form has nothing there, and one that the user chose
+    /// may be that.
+    #[serde(skip)]
+    had_effects: bool,
 }
 
 /// What changed with a line.
@@ -230,6 +239,7 @@ impl Stream {
             }
             Message::Level(level) => self.level = Some(level),
             Message::Form(form) => {
+                let has_effects = form.glow + form.aura + form.particles > 0;
                 // One without a milestone takes nothing back.
                 if let Some(milestone) = form.milestone.clone() {
                     self.evolutions += 1;
@@ -238,7 +248,13 @@ impl Stream {
                         key: form.key.clone(),
                         milestone,
                         burst: form.burst,
+                        asked_for_burst: form.burst,
+                        had_effects: has_effects,
                     });
+                } else if let Some(last) = &mut self.evolved
+                    && last.key == form.key
+                {
+                    last.burst = last.asked_for_burst && (has_effects || !last.had_effects);
                 }
                 self.form = Some(form);
             }
@@ -401,7 +417,13 @@ mod tests {
         assert!(stream.take(EVOLVED.as_bytes()).view);
         assert_eq!(of(&stream), first);
         // The effects are turned off, or another level makes something ready: it stays the same one.
-        stream.take(FORM.replace(r#""glow":2"#, r#""glow":0"#).as_bytes());
+        let off = |line: &str| {
+            let line = line.replace(r#""glow":2"#, r#""glow":0"#);
+            line.replace(r#""aura":1"#, r#""aura":0"#)
+        };
+        stream.take(off(FORM).as_bytes());
+        assert_eq!(of(&stream), Some((1, "First Ascension".to_string(), false)));
+        stream.take(FORM.as_bytes());
         assert_eq!(of(&stream), first);
         // The form falls with a log that is gone, and comes back.
         let fallen = FORM.replace(r#""key":"ascended""#, r#""key":"awakened""#);
@@ -415,6 +437,12 @@ mod tests {
             .replace(r#","burst":true"#, "");
         stream.take(next.as_bytes());
         assert_eq!(of(&stream), Some((2, "First Ascension".into(), false)));
+        // Around a chosen form that has no effects, the burst plays all the same, also after something else is ready.
+        let mut bare = Stream::new(1, Instant::now());
+        for line in [off(FORM), off(EVOLVED), off(FORM)] {
+            bare.take(line.as_bytes());
+        }
+        assert_eq!(of(&bare), first);
         // A stream that starts anew has none, and its first one is not taken for one that was there.
         let mut third = stream.next(2, Instant::now()).next(3, Instant::now());
         assert_eq!(of(&third), None);
