@@ -206,8 +206,8 @@ fn shadow(x: f32, y: f32, picture: &Picture, view: View) -> Option<(Rgb, f32)> {
     is_shadow.then_some((view.light.shadow, 1.0))
 }
 
-/// Which pixels whoever stands there fills, without a shadow and without the "z"s of a nap. An image fills the same ones
-/// as the pet in blocks.
+/// Which pixels whoever stands there fills, without a shadow and without the "z"s of a nap. An image fills the same
+/// ones as the pet in blocks.
 pub(super) fn silhouette(view: View) -> Silhouette {
     let (scale, _) = stance(view.w, view.h);
     let (left, width, height) = own_room(view.w, view.h, view.quiet);
