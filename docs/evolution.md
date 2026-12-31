@@ -151,12 +151,28 @@ The mark is there with the effects off too, in a nap and while a session waits, 
 
 **Implemented.**
 
-- **The star** stands at the top left corner of the picture of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. It has four points and is about 13 points wide beside a small pet and about 26 beside one of medium size or larger, by whole pixels at every scale of the display. It is in the main color of the form with an edge in its pale tint, and around that a line in a dark shade of the main color. The tint shows on a dark background and the shade on a light one, also for `glint`, whose main color is nearly white. It does not move or blink, also while the pet jumps, and clicks go through it. It covers neither the number nor a text. While the pet is gray, the star is too.
+- **The star** stands at the top left of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. [Where both stand exactly](#where-the-star-and-the-number-stand) follows from the look. It has four points and is about 13 points wide beside a small pet and about 26 beside one of medium size or larger, by whole pixels at every scale of the display. It is in the main color of the form with an edge in its pale tint, and around that a line in a dark shade of the main color. The tint shows on a dark background and the shade on a light one, also for `glint`, whose main color is nearly white. It does not move or blink, also while the pet jumps, and clicks go through it. It covers neither the number nor a text. While the pet is gray, the star is too.
 - **`Begin <milestone>`** is the first item of the menu, such as `Begin Evolution` or `Begin First Ascension`, and is there only while an evolution is ready. It names the next one, by the `milestone` in [`ready`](#in-the-stream), so the app needs no list of names, and passes the `key` from there to `buddy evolve`. While the menu is open at the pointer, the item keeps its name and its key, and does not go. If the command fails, the pet says why, as in `buddy evolve did not work: Evolution is not the next evolution: Levey is now Evolved`.
 - **A click while a burst still plays** does the next step. The new burst takes the place of the old one.
 - **While the pet is hidden, the item is gray,** because nobody would see the moment. That holds for `Hide` and for `buddy desktop off`. It is also gray while the pet is, because no stream would tell of the evolution then. `buddy evolve` works all the same.
 - **A click on the pet stays what it is.** It opens the most urgent bottle.
 - **With an older `buddy`,** there is no star and no item.
+
+#### Where the star and the number stand
+
+Beside a usual evolved look, which fills the first 16 of the 20 columns of its picture from the top row on, they stand at the upper corners of the picture. **Beside a smaller species, they move in** by as much as it is smaller at rest: the star down and to the right, the number down and to the left. So they are as close to an infant as to any other look.
+
+| Look | How far they move in, in pixels of the species |
+| --- | --- |
+| Infants | 3 to 8 down. The star 2 or 3 to the right, and beside `dragon`, whose tail is there, not at all. The number 2 or 3 to the left. |
+| Evolved | At most 1: beside `ember` each to its side, and beside `glint` and `pebble` down |
+| Ascended | 0 |
+
+- **They never move out,** so the window stays as large as it was, and they are clear of the texts above and below the pet.
+- **They follow the look at rest,** and not what the pet does. A wave, a nap or a jump does not move them.
+- **They move once for a new look,** as soon as the stream has said how it looks at rest. That is right after its first picture and its `form`, in the same moment. Until then, they stay where they were. They also stay while the stream starts anew.
+- **Beside a pet of your own, they stay at the corners of its picture,** also if it has [a sheet for its form](#a-sheet-for-a-form). It can have any shape, and other poses may fill what is empty at rest, so there is no usual look to measure it by.
+- **With an older `buddy`** that does not say how the pet looks at rest, they stay there too.
 
 ### Play it again
 
@@ -476,7 +492,7 @@ Measured on 2026-12-31 on macOS, with 80 columns and 24 rows at noon, over 22 se
 | An aura or particles, beside a species | 4 |
 | The same beside a pet of your own | 10 |
 | A burst, while it plays | 30 |
-| [The star](#on-the-desktop) | None. It is drawn once for its colors. |
+| [The star](#on-the-desktop) | None. It is drawn once for its colors, and only moved for another look. |
 | Any, while the system says that nobody sees the window | None |
 
 Working out the strongest effects took 0.04 ms for a picture beside a species and 0.6 ms beside a pet of your own, and 1 ms with a burst. That was measured on 2026-12-31 in Node.js on a Mac mini with Apple M6, with an ellipse in place of the pet, as the average of 500 pictures. It leaves out reading the pet from its canvas and drawing the result, so **what the app takes of the processor is [not measured](#to-be-tried).**
@@ -555,5 +571,6 @@ If a form was chosen for this device, `buddy status` names it: ``Drawn in the fo
 - Whether the effects of `buddy watch` look good at night. By day, they were looked at in one real terminal, for each species. At night, only drawn pictures were.
 - Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest
+- Whether the star and the number of sessions stand well beside an infant in the running app. So far, only a picture of the page was looked at.
 - Whether the star on the desktop is noticed, and can be told from a light and a dark desktop at the small size. So far, only pictures that a script drew on white and dark gray were looked at.
 - The item and the submenu `Form` in the menu of the desktop pet, and the burst in the running app

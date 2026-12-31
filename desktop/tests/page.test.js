@@ -28,6 +28,7 @@ const VIEW = {
   news: null,
   form: null,
   ready: false,
+  inset: { left: 0, top: 0, right: 0 },
   evolved: null,
   state: STATE,
   line: null,
@@ -398,6 +399,84 @@ test("the star is drawn once for its colors, and neither the window nor the mous
   page.send({ form: { ...STILL, colors }, ready: true, size: 64 });
   assert.equal(page.effects(), 3);
   assert.ok(parseFloat(page.star.style.width) < parseFloat(placed.width));
+});
+
+/** How far the marks move in beside the infant, the evolved and the ascended look of each species. The core gets the
+ * same from the real stream, see `core/tests/frames.rs`. */
+const INSETS = {
+  sprout: [[3, 3, 3], [0, 0, 0], [0, 0, 0]],
+  ripple: [[3, 6, 3], [0, 0, 0], [0, 0, 0]],
+  ember: [[3, 6, 3], [1, 0, 1], [0, 0, 0]],
+  glint: [[2, 5, 2], [0, 1, 0], [0, 0, 0]],
+  pebble: [[2, 8, 2], [0, 1, 0], [0, 0, 0]],
+  dragon: [[0, 5, 3], [0, 0, 0], [0, 0, 0]],
+};
+
+test("the star and the number stand beside an infant, and about where they were beside the other looks", async (t) => {
+  const page = await open(t);
+  const waits = { ...STATE, waiting: 128 };
+  const moved = (node) => node.style.translate.split(" ").map(parseFloat);
+  for (const size of [64, 96, 128]) {
+    for (const ratio of [1, 1.25, 1.5, 1.75, 2, 2.5, 3]) {
+      globalThis.window.devicePixelRatio = ratio;
+      // The window, and all that the page tells about it but where the number is.
+      const outer = () => JSON.stringify({ ...page.layouts.at(-1).layout, rects: null });
+      page.send({ form: STILL, ready: true, state: waits, size });
+      const usual = outer();
+      const width = parseFloat(page.pet.style.width);
+      const pixel = width / FRAME.width;
+      const star = parseFloat(page.star.style.width);
+      const [x, y] = [parseFloat(page.star.style.left), parseFloat(page.star.style.top)];
+      for (const [species, looks] of Object.entries(INSETS)) {
+        for (const [i, [left, top, right]] of looks.entries()) {
+          const place = `${species} ${i} at ${size}, ${ratio}`;
+          page.send({ form: STILL, ready: true, state: waits, size, inset: { left, top, right } });
+          const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${place}: ${a} ${b}`);
+          const [across, down] = moved(page.star);
+          const [back, under] = moved(page.badge);
+          // As far from the corners of what is drawn as from those of a usual look.
+          near(across, left * pixel);
+          near(back, -right * pixel);
+          near(down, top * pixel);
+          near(under, down);
+          for (const length of [across, back, down]) {
+            near(length * ratio, Math.round(length * ratio));
+          }
+          if (i > 0) {
+            assert.ok(Math.max(across, -back, down) <= pixel + 1e-9, place);
+          }
+          // Three digits are 32 wide, 10 of it beyond the picture, see `style.css`.
+          const number = { left: width + 10 - 32 + back, bottom: -6 + 18 + under };
+          assert.ok(x + star + across < number.left, `${place}: ${x + star + across} ${number.left}`);
+          // Both end above the feet, so they are clear of the line, and none is higher or farther out than before.
+          assert.ok(Math.max(y + star + down, number.bottom) < size, place);
+          assert.ok(across >= 0 && back <= 0 && down >= 0, place);
+          assert.equal(outer(), usual, place);
+        }
+      }
+    }
+  }
+});
+
+test("another look moves the marks once and draws nothing anew", async (t) => {
+  const page = await open(t);
+  const inset = { left: 3, top: 6, right: 3 };
+  page.send({ form: STILL, ready: true, inset });
+  const drawn = page.effects();
+  const place = page.star.style.translate;
+  assert.equal(place, "18px 36px");
+  // Not by what the pet does.
+  page.send({ form: STILL, ready: true, inset, state: { ...STATE, waiting: 1 } });
+  page.pass(5000);
+  assert.equal(page.star.style.translate, place);
+  page.send({ form: STILL, ready: true });
+  assert.equal(page.star.style.translate, "0px 0px");
+  assert.equal(page.badge.style.translate, "0px 0px");
+  assert.equal(page.effects(), drawn);
+  // Also in a drag, in which its picture changes too.
+  page.send({ form: STILL, ready: true, inset, dragging: true });
+  assert.equal(page.star.style.translate, place);
+  assert.equal(page.badge.style.translate, "-18px 36px");
 });
 
 test("a click on the pet opens a bottle, also while an evolution is ready", async (t) => {

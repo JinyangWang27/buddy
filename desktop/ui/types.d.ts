@@ -72,6 +72,9 @@ export interface View {
   form: Form | null;
   /** An evolution is ready. */
   ready: boolean;
+  /** How far the star and the number of sessions move in from their usual places, in pixels of a species. All are 0 for
+   * another pet, and with a `buddy` that does not say how the pet looks at rest. */
+  inset: { left: number; top: number; right: number };
   /** The last evolution that the user did on this device, while its form shows. Each has a higher number than the one
    * before. */
   evolved: { number: number; milestone: string; burst: boolean } | null;
