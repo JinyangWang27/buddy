@@ -17,12 +17,12 @@ By decision 035, a Buddy takes its next form as soon as its level is there, and 
 
 Earlier on the same day, the owner had said "visual effects go to the app from now on", which [decision 035](035-forms-by-level.md#who-decided) records and which stays.
 
-**Worked out by the assistant on the owner's behalf from these on the same day, and the owner may overrule any of it:** everything else on this page and in the specification. That includes the event and its fields, one step for each call, that a reader checks the level, the texts, the mark, what `--json` and the stream hold, that the burst plays also while a session waits, that only the device of the click has the moment, Growth without a burst, how an evolution is played again, and the order of the slices.
+**Worked out by the assistant on the owner's behalf from these on the same day, and the owner may overrule any of it:** everything else on this page and in the specification. That includes the event and its fields, one step for each call, the name of the menu item, that a reader checks the level, the texts, the mark, what `--json` and the stream hold, that the burst plays also while a session waits, that only the device of the click has the moment, Growth without a burst, how an evolution is played again, and the order of the slices.
 
 ## Decision
 
 - **A level makes an evolution ready, and nothing else changes by itself.** No view draws another form or plays anything because a level was reached. The [sizes](033-sizes-by-level.md) of the desktop pet still unlock by level alone.
-- **`buddy evolve` does one step,** and so does the item in the menu of the desktop pet, which runs it. With several ready, each is a moment of its own.
+- **`buddy evolve` does one step,** and so does the item in the menu of the desktop pet, which runs it. With several ready, each is a moment of its own. The item is named after the milestone, as in `Begin First Ascension`.
 - **It writes one event, `evolved`,** with the ID of the Buddy and the key of the form, like a rename or a change of species. Once for each Buddy means that all devices have to know, and the logs are the only thing that they share.
 - **The form is the highest one that has such an event and whose level is reached.** So it still follows from the logs alone, in any read order, and nothing else is stored. Two devices that evolve before they sync have the same evolution, because an event that is there twice counts once.
 - **The reader checks the level, and not only the command.** For [another species](011-identity-from-the-event-logs.md#later-changes), it is the other way round. There, a reader that checks could turn a Buddy back into its first species after an update or before a sync, although its user has made that choice for good. A form is a step on the way of the level. Decision 035 already lets it fall with the level, and it comes back without a loss. In return, an event that was written by hand shows no form above the level.
@@ -50,6 +50,7 @@ The mark, `buddy level` and `buddy status` say what to do. The name, the species
 - **To count the milestones of before as done,** without a word. Nobody with a Buddy today would then see these evolutions, and their level earned them.
 - **A click on the pet as the trigger.** That click opens the most urgent bottle, which is what the pet is for. An evolution that takes its place, even once, would delay a session that waits.
 - **One call for all that are ready.** The user would see only the last one.
+- **A menu item named after the form,** as `Evolve to` and its title. The first would be "Evolve to Evolved".
 - **An animation in the terminal.** Visual effects go to the desktop, as the owner decided.
 - **To ask before it,** as `buddy species` does. That uses up something, and this does not.
 - **To choose the new form for the device as well,** if another one was chosen there. The choice of a form stays until the user changes it, and `buddy evolve` says how.

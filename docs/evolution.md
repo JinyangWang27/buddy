@@ -51,7 +51,7 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 | 75 | Third Ascension | `ascended-3` | Ascended III | ascended |
 | 100 | Legendary Ascension | `legendary` | Legendary | ascended |
 
-- **The milestone names the evolution,** in the [moments](#the-breakthrough) and where it says what is ready. The title names the form, in menus and in `buddy level`. **A key never changes,** because events and files hold it. No form may be called `latest`, which has [a meaning of its own](#choose-a-form).
+- **The milestone names the evolution,** in the [moments](#the-breakthrough), in the [menu item](#on-the-desktop) that starts it, and where it says what is ready. The title names the form, in the list of forms and in `buddy level`. **A key never changes,** because events and files hold it. No form may be called `latest`, which has [a meaning of its own](#choose-a-form).
 - **Growth has no form,** so there is nothing to evolve. At level 5, the pet on the desktop grows to its medium size, as it does today.
 - **The [sizes and the other species](progression.md#what-a-level-unlocks) stay at their levels,** and need no evolution.
 - **No view shows another form first.** The first picture of `buddy watch` and of `buddy frames` is of the right form, also for a pet with [sheets for its forms](#a-sheet-for-a-form).
@@ -72,7 +72,7 @@ So each form is one of three: the Buddy has evolved to it, it is ready, or it is
 
 ### Evolve
 
-`buddy evolve` takes **one step:** the next form that is ready, in the order of the levels. `Evolve to <title>` in the [menu of the desktop pet](#on-the-desktop) runs the same command. If several are ready, each needs a call or a click of its own.
+`buddy evolve` takes **one step:** the next form that is ready, in the order of the levels. `Begin <milestone>` in the [menu of the desktop pet](#on-the-desktop) runs the same command. If several are ready, each needs a call or a click of its own.
 
 ```text
 First Ascension: Levey is now Ascended
@@ -86,7 +86,7 @@ The second line is there only if another one is ready. `buddy evolve --json` wri
 | `v` | Version of the answer, currently 1 |
 | `form`, `title` | The key and the title of the form that the Buddy has now |
 | `milestone` | The name of the evolution, such as `First Ascension` |
-| `ready` | The keys of the forms that are still ready, in the order of the levels. Empty if there is none. |
+| `ready` | The forms that are still ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. Empty if there is none. |
 
 - **With nothing ready, it fails** with exit code 1, writes no event, and says on stderr what comes next: `nothing to evolve: Evolution is ready at level 10`. After the last form, that is `nothing to evolve: Legendary Ascension was the last`. With `--json`, stdout stays empty.
 - **It does not ask first.** Whoever calls it wants the form, and it takes nothing away.
@@ -137,7 +137,7 @@ The mark is there with the effects off too, in a nap and while a session waits, 
 ### On the desktop
 
 - **The star** stands at the top left corner of the picture of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. It is a few pixels wide, in the main color of the form with an edge in its pale tint, so that it shows on a light and on a dark background. It does not move or blink, and clicks go through it. While the pet is gray, the star is too.
-- **`Evolve to <title>`** is the first item of the menu, and is there only while an evolution is ready. While the menu is open at the pointer, it stays as it is. If the command fails, the pet says why.
+- **`Begin <milestone>`** is the first item of the menu, such as `Begin Evolution` or `Begin First Ascension`, and is there only while an evolution is ready. It names the next one, by the `milestone` in [`ready`](#in-the-stream), so the app needs no list of names. While the menu is open at the pointer, it stays as it is. If the command fails, the pet says why.
 - **While the pet is hidden, the item is gray,** because nobody would see the moment. `buddy evolve` works all the same.
 - **A click on the pet stays what it is.** It opens the most urgent bottle.
 - **With an older `buddy`,** there is no star and no item.
@@ -176,7 +176,7 @@ The looks and colors of the earlier forms come from `buddy`, and the app keeps n
 | Field | Meaning |
 | --- | --- |
 | `all` | Every form in the order of the levels, each with `key`, `title`, `level` and `reached`, which is `true` if the level is there. Planned beside them: `evolved`, which is `true` for the form that the Buddy has and all below it, and `milestone`, the name of its evolution, or `null` for `hatchling`. |
-| `ready` | Planned. The keys of the forms that are ready, in the order of the levels. The first is the next one. |
+| `ready` | Planned. The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. The first is the next one. Empty if there is none. |
 | `chosen` | Planned. The key of the chosen form, or `null` without a choice |
 | `drawn` | The key of the form that views draw. Today that of the level, and planned the form that the Buddy has, or the chosen one. |
 | `effects` | `false` after `buddy look --effects off`, else `true` |
@@ -354,7 +354,7 @@ The [stream](integration-reference.md#the-stream) stays at version 1. **Implemen
 | `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off, and the colors stay. |
 | `rim`, `halo` | The color of the glow in the first step around the pet, and beyond it. They differ only as Legendary. |
 | `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
-| `ready` | Planned. The forms that are ready, in the order of the levels, each with `key` and `title`. The first is for the menu item. Left out if there is none. |
+| `ready` | Planned. The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution, such as `{"key":"ascended","title":"Ascended","milestone":"First Ascension"}`. The first is for the menu item. Left out if there is none. |
 | `milestone` | Planned. The name of the evolution, such as `First Ascension`, for the text of [the moment](#the-breakthrough). Only in the message that an evolution on this device brings, otherwise left out. |
 | `burst` | Planned. `true` if the burst is to play, once and from now on. Only together with `milestone`, and left out with the effects off. |
 
@@ -469,7 +469,7 @@ Level 30 · Awakened
 Ready: First Ascension, with buddy evolve
 ```
 
-If several are ready, it names the next one and how many there are besides: `Ready: Evolution and 2 more, with buddy evolve`. `buddy status` has the same line. `buddy level --json` gets `ready`, the keys of all that are ready, in the order of the levels, and an empty list if there is none. It is a list and not only the next one, so that a program can say how many there are. It is the same as `ready` in the [`forms`](#choose-a-form) of `buddy status --json`.
+If several are ready, it names the next one and how many there are besides: `Ready: Evolution and 2 more, with buddy evolve`. `buddy status` has the same line. `buddy level --json` gets `ready`, a list of all that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. It is empty if there is none. It is a list and not only the next one, so that a program can say how many there are. It is the same as `ready` in the [`forms`](#choose-a-form) of `buddy status --json`.
 
 Once a form can be chosen, `buddy status` names it.
 

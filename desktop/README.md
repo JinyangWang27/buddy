@@ -229,7 +229,7 @@ From level 10 on, the pet has a glow around it, and later wisps and motes that r
 - **Beyond the pale rim, there is a faint shade of the color of the form,** so that the glow shows on a light background too. `buddy watch` has none, and Legendary needs none.
 - **At each milestone, a burst** goes out from the pet. Only the pet on the desktop has it.
 - **While a session waits, or the pet naps,** only the glow is left.
-- **Planned:** the burst will no longer play by itself. A level makes an evolution ready, a small still star beside the pet says so, and `Evolve to …` in the menu [starts it](../docs/evolution.md#on-the-desktop). A click on the pet stays what it is. None of this is there yet.
+- **Planned:** the burst will no longer play by itself. A level makes an evolution ready, a small still star beside the pet says so, and an item in the menu, such as `Begin First Ascension`, [starts it](../docs/evolution.md#on-the-desktop). A click on the pet stays what it is. None of this is there yet.
 - **With an older `buddy`,** there are none, and the item is gray.
 
 ## On and off
