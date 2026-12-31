@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::Settings;
 use crate::stream::Level;
 
 /// Its name in the settings must stay, or whoever has it loses it.
@@ -48,14 +49,17 @@ pub struct News {
 }
 
 impl News {
-    /// Takes the level of now, with what it has just unlocked. It is asked with every line of the stream, of which only
-    /// the first after a rise unlocks anything. So what is kept of a rise stays until the next one.
-    pub fn follow(kept: &mut Option<Self>, level: &Level, rewards: &[Reward]) {
+    /// Takes the level of now, unlocks in the settings what it has, and says whether any of that is new. It is asked
+    /// with every line of the stream, of which only the first after a rise unlocks anything. So what is kept of a rise
+    /// stays until the next one.
+    pub fn follow(kept: &mut Option<Self>, level: &Level, settings: &mut Settings) -> bool {
+        let new = settings.reach(level.level);
         let is_kept = kept.as_ref().is_some_and(|news| news.level == level.level);
         // What a view finds at its start is no news.
         if level.rose && !is_kept {
-            *kept = Self::new(level.level, level.milestone.as_deref(), rewards);
+            *kept = Self::new(level.level, level.milestone.as_deref(), &new);
         }
+        !new.is_empty()
     }
 
     /// `None` if there is neither.
@@ -76,7 +80,12 @@ impl News {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
+    use crate::place::Sides;
+    use crate::stream::Stream;
+    use crate::view::{Facts, Texts, view};
 
     #[test]
     fn the_news_name_all_that_was_unlocked() {
@@ -93,32 +102,78 @@ mod tests {
         );
     }
 
+    /// The pet of a stream whose level rises, as the app has it.
+    struct Pet {
+        stream: Stream,
+        settings: Settings,
+        kept: Option<News>,
+    }
+
+    impl Pet {
+        fn new() -> Self {
+            let settings = Settings {
+                unlocked: Some(Vec::new()),
+                ..Settings::default()
+            };
+            Self {
+                stream: Stream::new(1, Instant::now()),
+                settings,
+                kept: None,
+            }
+        }
+
+        /// Takes a `level` line with this after the numbers. Whether it unlocked anything, and what the page is told.
+        fn take(&mut self, level: u64, rose: &str) -> (bool, Option<String>) {
+            let start = 50 * level * (level - 1);
+            let next = start + 100 * level;
+            let numbers = format!(
+                r#""level":{level},"xp":{start},"level_xp":{start},"next_level_xp":{next}"#
+            );
+            let line = format!(r#"{{"v":1,"type":"level",{numbers},{rose}}}"#);
+            assert!(self.stream.take(line.as_bytes()).view, "{line}");
+            self.follow()
+        }
+
+        fn follow(&mut self) -> (bool, Option<String>) {
+            let level = self.stream.level.clone().unwrap();
+            let is_new = News::follow(&mut self.kept, &level, &mut self.settings);
+            let view = view(&Facts {
+                stream: &self.stream,
+                news: self.kept.as_ref(),
+                texts: Texts::default(),
+                sides: Sides::default(),
+                canvas: None,
+                is_dragged: false,
+                resizing: None,
+                pet_height: self.settings.pet_height(),
+            });
+            (is_new, view.news)
+        }
+    }
+
     #[test]
-    fn news_stay_until_the_next_rise() {
-        let level = |level, rose, milestone: Option<&str>| Level {
-            level,
-            xp: 0,
-            level_xp: 0,
-            next_level_xp: 1,
-            rose,
-            milestone: milestone.map(Into::into),
-        };
-        let mut kept = None;
-        let mut follow = |level: Level, rewards: &[Reward]| {
-            News::follow(&mut kept, &level, rewards);
-            kept.as_ref().map(|news| news.text.clone())
-        };
-        // At the start, whatever that unlocks.
-        assert_eq!(follow(level(4, false, None), &[Reward::MediumSize]), None);
+    fn the_page_is_told_the_milestone_of_a_rise() {
+        let mut pet = Pet::new();
+        // At the start it is no news, whatever that unlocks.
+        assert_eq!(pet.take(4, r#""rose":false"#), (false, None));
         let growth = Some("Growth · medium size unlocked".to_string());
-        let rise = level(5, true, Some("Growth"));
-        assert_eq!(follow(rise.clone(), &[Reward::MediumSize]), growth);
+        let rise = r#""rose":true,"milestone":"Growth""#;
+        assert_eq!(pet.take(5, rise), (true, growth.clone()));
+        assert!(pet.settings.has(Reward::MediumSize));
         // The next picture, and then more XP, which says nothing of a milestone.
-        assert_eq!(follow(rise, &[]), growth);
-        assert_eq!(follow(level(5, false, None), &[]), growth);
-        assert_eq!(follow(level(6, true, None), &[]), None);
-        let ascended = level(30, true, Some("First Ascension"));
-        assert_eq!(follow(ascended, &[]).as_deref(), Some("First Ascension"));
+        assert_eq!(pet.follow(), (false, growth.clone()));
+        assert_eq!(pet.take(5, r#""rose":false"#), (false, growth));
+        assert_eq!(pet.take(6, r#""rose":true"#), (false, None));
+    }
+
+    #[test]
+    fn a_milestone_that_unlocks_nothing_reaches_the_page_too() {
+        let mut pet = Pet::new();
+        assert_eq!(pet.take(29, r#""rose":false"#), (true, None));
+        let ascended = Some("First Ascension".to_string());
+        let rise = r#""rose":true,"milestone":"First Ascension""#;
+        assert_eq!(pet.take(30, rise), (false, ascended.clone()));
+        assert_eq!(pet.follow(), (false, ascended));
     }
 
     #[test]
