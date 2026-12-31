@@ -106,8 +106,7 @@ Seven levels are milestones with a name, and all but the first bring a [form](ev
 
 **Of what a form looks like, only the effects are there:** the glow, the aura and the particles, in `buddy watch` and on the desktop, and on the desktop a burst at each milestone. The looks of the species are planned. [Evolution](evolution.md) is the specification.
 
-**It is planned that a level no longer changes the form by itself.** It will only make an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve` or in the menu of the desktop pet. Then the burst plays, and no longer at the level. Growth brings no form and has no burst then. The first table above stays: the sizes unlock by level alone.
-
+**It is planned that a level alone brings no new form.** It will only make an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve` or in the menu of the desktop pet. Then the burst plays, and no longer at the level. Growth brings no form and has no burst then. The first table above stays: the sizes unlock by level alone.
 
 | Level | Milestone | Implemented, on the desktop with a burst at each | Planned, once the user has evolved the Buddy |
 | --- | --- | --- | --- |

@@ -196,7 +196,7 @@ A past day with 1 to 99 finished turns leaves a scallop, and one with 100 or mor
 | Mastery | Buddy ID, source and skill ID | A successful execution contributes at most once. |
 | Execution | Unique execution ID | Only internal accounting retries reuse the ID. A new invocation gets a new ID. |
 | Workspace | Device-local reference | Resolve the workspace per request, never from the last active session. |
-| Form | Buddy ID and the key of the form | The highest one with an [`evolved`](#the-event-of-an-evolution) event of this Buddy whose level is reached, else `hatchling`. Only the user starts an evolution. Never stored apart from the logs, and never a permission. Today, it follows from the level alone. |
+| Form | Buddy ID and the key of the form | Today, it follows from the level alone. Planned: the lower of the form of the level and the highest one with an [`evolved`](#the-event-of-an-evolution) event of this Buddy, else `hatchling`. Only the user starts an evolution. Never stored apart from the logs, and never a permission. |
 
 ### The event of an evolution
 
@@ -210,7 +210,8 @@ A past day with 1 to 99 finished turns leaves a scallop, and one with 100 or mor
 | `form` | A new field: the key of the [form](evolution.md#the-forms), such as `ascended-2`. It has 1 to 32 lowercase letters, digits and hyphens. |
 
 - **It has no `name`, `species` or `bottle`,** leaves no bottle and earns no [XP](progression.md#what-earns-xp).
-- **It counts if** its `buddy` is the one of the Buddy that counts, its `form` is one that this version knows, and the level of that form is reached. Otherwise it counts for nothing, and is no [gap](#what-cannot-be-read). It counts from the moment on when all three hold, for example after an update.
+- **It counts if** its `buddy` is the one of the Buddy that counts and its `form` is one that this version knows. Otherwise it counts for nothing, and is no [gap](#what-cannot-be-read). After an update that knows the form, it counts.
+- **It stands for its form and every form below,** and shows none above the level. It [waits for the level](evolution.md#once-for-each-buddy) then.
 - **There twice, it counts once,** also under two event IDs and in two logs.
 - **The schema version stays 1.** Older versions skip the kind, and their sync takes the line in and sends it on unchanged, as with [the kinds before it](decisions/011-identity-from-the-event-logs.md#versions-that-do-not-know-it). That is to be tried with a build of the version before.
 
