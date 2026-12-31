@@ -1,5 +1,5 @@
-//! Runs the real binary to check `buddy evolve`, and what `buddy level` and `buddy status` say of evolutions, in
-//! temporary data directories.
+//! Runs the real binary to check `buddy evolve`, `buddy look --form`, and what `buddy level` and `buddy status` say of
+//! evolutions and forms, in temporary data directories.
 
 use std::fs;
 use std::path::Path;
@@ -455,4 +455,240 @@ fn two_devices_that_both_evolve_have_one_evolution() {
         assert_eq!(level["form"], "evolved");
         assert_eq!(keys(&level["ready"]), ["awakened", "ascended"]);
     }
+}
+
+/// Every file in a folder and below, with what it holds.
+fn files(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        match path.is_dir() {
+            true => files.extend(self::files(&path)),
+            false => files.push((path.display().to_string(), fs::read(&path).unwrap())),
+        }
+    }
+    files.sort();
+    files
+}
+
+/// The key of the chosen form, that of the one that is drawn, and that of the one that the Buddy has.
+fn shown(home: &Path) -> [Value; 3] {
+    let forms = json_of(home, &["status", "--json"])["forms"].clone();
+    let level = json_of(home, &["level", "--json"]);
+    [&forms["chosen"], &forms["drawn"], &level["form"]].map(Value::clone)
+}
+
+/// `buddy look --form` fails with exit code 1 and this line alone, and no file is written, changed or removed.
+fn refuses(home: &Path, key: &str, why: &str) {
+    let before = files(home);
+    let output = run(home, &["look", "--form", key]);
+    assert_eq!(output.status.code(), Some(1), "{key}");
+    assert_eq!(output.stdout, b"", "{key}");
+    let errors = String::from_utf8(output.stderr).unwrap();
+    let stays = "The form on this device stays as it was";
+    assert_eq!(errors, format!("buddy look: {why}. {stays}\n"), "{key}");
+    assert_eq!(files(home), before, "{key}");
+}
+
+#[test]
+fn a_form_can_be_chosen_only_if_the_buddy_has_evolved_to_it_and_its_level_is_there() {
+    let work = hatched() + &earned(LEVEL_30);
+    let home = home(&(work.clone() + &evolved("e", BUDDY, "evolved")));
+    let home = home.path();
+    let unknown = "no form has this key. There are hatchling, evolved, awakened, ascended, ascended-2, ascended-3, \
+                   legendary, and latest for the one that the Buddy has";
+    let refuse_all = || {
+        for (key, title) in [("awakened", "Awakened"), ("ascended", "Ascended")] {
+            let why =
+                "is ready, but the Buddy has not evolved to it yet. Do that with `buddy evolve`";
+            refuses(home, key, &format!("{title} {why}"));
+        }
+        for (key, why) in [
+            ("ascended-2", "Ascended II needs level 50"),
+            ("ascended-3", "Ascended III needs level 75"),
+            ("legendary", "Legendary needs level 100"),
+        ] {
+            refuses(home, key, why);
+        }
+        for strange in ["", "Evolved", "Latest", "n\u{1b}o", "--reset"] {
+            // In one argument, so that nothing is taken for an option.
+            let output = run(home, &["look", &format!("--form={strange}")]);
+            assert_eq!(output.status.code(), Some(1), "{strange}");
+            let errors = String::from_utf8(output.stderr).unwrap();
+            assert!(
+                errors.starts_with(&format!("buddy look: {unknown}. ")),
+                "{errors}"
+            );
+        }
+    };
+    refuse_all();
+    assert!(!home.join("form.json").exists());
+    assert_eq!(ok(home, &["look"]).lines().count(), 1);
+    for (key, title) in [("hatchling", "Hatchling"), ("evolved", "Evolved")] {
+        let said = format!("This device shows the form {title}.");
+        assert_eq!(
+            ok(home, &["look", "--form", key]),
+            format!("{said} Every open view follows.\n")
+        );
+        assert!(ok(home, &["look"]).ends_with(&format!("\n{said}\n")));
+        let status = ok(home, &["status"]);
+        let line = format!("\nDrawn in the form {title}, which `buddy look` chose\n");
+        assert!(status.ends_with(&line), "{status}");
+        assert_eq!(shown(home), [key, key, "evolved"]);
+    }
+    // One that was chosen before stays, byte for byte.
+    refuse_all();
+
+    // Evolved to it, but the level is gone. What cannot be read could have held it.
+    let far = evolved("e", BUDDY, "ascended");
+    put(home, &(hatched() + &earned(LEVEL_10) + &far));
+    refuses(home, "ascended", "Ascended needs level 30");
+    let damaged = home.join("events/damaged.jsonl");
+    fs::write(&damaged, "no event\n").unwrap();
+    let output = run(home, &["look", "--form=ascended"]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(errors.lines().count(), 1, "{errors}");
+    let start = "buddy look: Ascended needs level 30. Not all could be read: ";
+    assert!(
+        errors.starts_with(start) && errors.contains("damaged.jsonl"),
+        "{errors}"
+    );
+    // Enough is known for this one.
+    ok(home, &["look", "--form=hatchling"]);
+}
+
+#[test]
+fn without_a_buddy_only_the_first_form_can_be_chosen() {
+    let empty = tempdir().unwrap();
+    refuses(empty.path(), "evolved", "Evolved needs level 10");
+    let home = home(&earned(LEVEL_10));
+    let why = "there is no Buddy yet, hatch one with `buddy hatch [NAME]`";
+    refuses(home.path(), "evolved", why);
+    ok(home.path(), &["look", "--form=hatchling"]);
+}
+
+#[test]
+fn a_chosen_form_stays_until_another_choice_and_belongs_to_this_device_alone() {
+    let work = |xp: u64| hatched() + &earned(xp) + &evolved("e", BUDDY, "awakened");
+    let (here, there) = (home(&work(LEVEL_30)), home(&work(LEVEL_30)));
+    let (home, there) = (here.path(), there.path());
+    ok(home, &["look", "--species=dragon"]);
+    let look = fs::read(home.join("look.json")).unwrap();
+    let before = logs(home);
+    ok(home, &["look", "--form=awakened"]);
+    assert_eq!(fs::read(home.join("look.json")).unwrap(), look);
+    let form = home.join("form.json");
+    let kept = || fs::read_to_string(&form).unwrap();
+    assert_eq!(kept(), r#"{"form":"awakened"}"#);
+    assert_eq!(shown(home), ["awakened"; 3]);
+    // Another data directory with the same logs has a choice of its own.
+    assert_eq!(
+        shown(there),
+        [json!(null), json!("awakened"), json!("awakened")]
+    );
+    ok(there, &["look", "--form=evolved"]);
+    assert_eq!(shown(there), ["evolved", "evolved", "awakened"]);
+    assert_eq!(shown(home), ["awakened"; 3]);
+
+    // The level falls below it, and comes back.
+    put(home, &work(LEVEL_10));
+    assert_eq!(shown(home), ["awakened", "awakened", "evolved"]);
+    assert!(ok(home, &["level"]).starts_with("Level 10 · Evolved\n"));
+    put(home, &work(LEVEL_30));
+    // No other look changes it, and neither do the effects.
+    for choice in ["--species=ember", "--hatched", "--reset", "--effects=off"] {
+        ok(home, &["look", choice]);
+        assert_eq!(shown(home), ["awakened"; 3], "{choice}");
+    }
+    assert_eq!(kept(), r#"{"form":"awakened","effects":false}"#);
+    ok(home, &["look", "--form=latest"]);
+    assert_eq!(kept(), r#"{"effects":false}"#);
+    ok(home, &["look", "--form=evolved"]);
+    ok(home, &["look", "--effects=on"]);
+    assert_eq!(kept(), r#"{"form":"evolved"}"#);
+    for _ in 0..2 {
+        let said = "This device shows the form that the Buddy has. Every open view follows.\n";
+        assert_eq!(ok(home, &["look", "--form", "latest"]), said);
+        assert!(!form.exists());
+    }
+    assert_eq!(
+        shown(home),
+        [json!(null), json!("awakened"), json!("awakened")]
+    );
+    assert_eq!(logs(home), before);
+}
+
+#[test]
+fn an_evolution_leaves_the_chosen_form_and_says_so() {
+    let home = home(&(hatched() + &earned(LEVEL_30)));
+    let home = home.path();
+    ok(home, &["look", "--form=hatchling"]);
+    assert_eq!(
+        ok(home, &["evolve"]),
+        "Evolution: Momo is now Evolved\nReady: Awakening and 1 more, with buddy evolve\n\
+         This device shows the form Hatchling. See the new one with `buddy look --form latest`\n"
+    );
+    assert_eq!(shown(home), ["hatchling", "hatchling", "evolved"]);
+    let answer = ok(home, &["evolve", "--json"]);
+    let forms = "\"form\":{\"key\":\"awakened\",\"title\":\"Awakened\"},\
+                 \"drawn\":{\"key\":\"hatchling\",\"title\":\"Hatchling\"},\"ready\":[";
+    assert!(answer.contains(forms), "{answer}");
+    ok(home, &["look", "--form=latest"]);
+    assert_eq!(
+        shown(home),
+        [json!(null), json!("awakened"), json!("awakened")]
+    );
+    // Without another form there is nothing to say, as in the answers of the other tests.
+    let answer = json_of(home, &["evolve", "--json"]);
+    assert_eq!(answer.get("drawn"), None);
+}
+
+/// It was checked when it was chosen, so a file that somebody wrote counts as it is.
+#[test]
+fn a_form_file_is_not_checked_again_but_has_to_name_a_form() {
+    let home = home(&(hatched() + &earned(LEVEL_10)));
+    let home = home.path();
+    let form = home.join("form.json");
+    fs::write(&form, r#"{"form":"legendary"}"#).unwrap();
+    assert_eq!(shown(home), ["legendary", "legendary", "hatchling"]);
+
+    let damaged = "form.json not used: it is damaged, or a newer version of Buddy wrote it";
+    fs::write(&form, r#"{"form":"mythic-9","effects":false}"#).unwrap();
+    assert_eq!(
+        shown(home),
+        [json!(null), json!("hatchling"), json!("hatchling")]
+    );
+    let forms = json_of(home, &["status", "--json"])["forms"].clone();
+    assert_eq!(
+        (&forms["effects"], &forms["why_not"]),
+        (&json!(true), &json!(damaged))
+    );
+    let status = ok(home, &["status"]);
+    assert!(status.ends_with(&format!("\n{damaged}\n")), "{status}");
+    ok(home, &["look", "--form=hatchling"]);
+    assert_eq!(
+        fs::read_to_string(&form).unwrap(),
+        r#"{"form":"hatchling","effects":false}"#
+    );
+}
+
+#[test]
+fn a_form_goes_with_no_other_option_and_no_view_takes_one() {
+    let home = home(&(hatched() + &earned(LEVEL_10) + &evolved("e", BUDDY, "evolved")));
+    let home = home.path();
+    let before = files(home);
+    for args in [
+        &["look", "--form"][..],
+        &["look", "--form=evolved", "--effects=off"],
+        &["look", "--form=evolved", "--species=ember"],
+        &["look", "--form=latest", "--reset"],
+        &["watch", "--form=evolved"],
+        &["frames", "--form=evolved"],
+    ] {
+        let output = run(home, args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert_eq!(output.stdout, b"", "{args:?}");
+    }
+    assert_eq!(files(home), before);
 }

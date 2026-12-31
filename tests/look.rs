@@ -354,7 +354,7 @@ fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
         assert!(!ok(home, &["status"]).contains("form.json"));
         assert_eq!(status(home)["forms"]["why_not"], json!(null));
     }
-    // What a later version adds stays.
+    // A chosen form stays.
     fs::write(&form, r#"{"form":"evolved","effects":false}"#).unwrap();
     ok(home, &["look", "--effects=on"]);
     assert_eq!(fs::read_to_string(&form).unwrap(), r#"{"form":"evolved"}"#);
