@@ -232,7 +232,6 @@ mod tests {
             next_level_xp: 600,
             rose: true,
             milestone: None,
-            can_evolve: true,
         }
     }
 
@@ -290,7 +289,6 @@ mod tests {
         let news = News {
             level: 5,
             milestone: None,
-            can_evolve: false,
             unlocked: Some("medium size unlocked".into()),
         };
         let shown = |stream: &Stream| {
@@ -449,7 +447,6 @@ mod tests {
         let news = News {
             level: 5,
             milestone: None,
-            can_evolve: false,
             unlocked: Some("medium size unlocked".into()),
         };
         let hint = "a \"hint\"".to_string();

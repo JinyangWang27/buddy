@@ -209,6 +209,12 @@ fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
         why,
         "buddy evolve did not work: Evolution is not the next evolution: Momo is now Evolved"
     );
+    // Nor does a key that looks like an option.
+    let why = evolve::evolve("--json", &buddy, &env).unwrap_err();
+    assert!(
+        why.starts_with("buddy evolve did not work: no form has this key"),
+        "{why}"
+    );
     assert_eq!(logs(), before);
 
     // With the effects off, the name comes alone.

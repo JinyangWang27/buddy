@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use buddy_desktop_core::icon;
-use buddy_desktop_core::menu::{Action, Choice, Entry, Fixed, Submenu as Wanted};
+use buddy_desktop_core::menu::{self, Action, Choice, Entry, Fixed, Submenu as Wanted, Turn};
 use buddy_desktop_core::shell;
 use buddy_desktop_core::shortcut::CAN_TAKE;
 use buddy_desktop_core::sizes;
@@ -293,26 +293,26 @@ pub fn follow(app: &AppHandle) {
     }
 }
 
-/// Has the menu begin with the next evolution, if there is one. An item stands for one evolution for good, so that a
-/// click never asks for another one than it named.
+/// Has the menu begin with the next evolution, if there is one.
 fn follow_begin(
     app: &AppHandle,
     menu: &Menu<Wry>,
     shown: &mut Option<(Choice, MenuItem<Wry>)>,
     wanted: Option<&Action>,
 ) {
-    let is_same = shown.as_ref().map(|(choice, _)| choice) == wanted.map(|wanted| &wanted.choice);
-    if !is_same {
-        if !may_change(app) {
-            return;
+    let now = shown.as_ref().map(|(choice, _)| choice);
+    match menu::turn(now, wanted, may_change(app)) {
+        Turn::Wait => return,
+        Turn::Keep => {}
+        Turn::Replace => {
+            if let Some((_, item)) = shown.take() {
+                let _ = menu.remove(&item);
+            }
+            *shown = wanted.and_then(|wanted| {
+                let item = new_action(app, menu, wanted, 0).ok()?;
+                Some((wanted.choice.clone(), item))
+            });
         }
-        if let Some((_, item)) = shown.take() {
-            let _ = menu.remove(&item);
-        }
-        *shown = wanted.and_then(|wanted| {
-            let item = new_action(app, menu, wanted, 0).ok()?;
-            Some((wanted.choice.clone(), item))
-        });
     }
     if let (Some((_, item)), Some(wanted)) = (shown, wanted) {
         let _ = item.set_text(label(&wanted.text));

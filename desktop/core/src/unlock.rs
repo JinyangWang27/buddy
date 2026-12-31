@@ -46,8 +46,6 @@ impl Reward {
 pub struct News {
     pub level: u64,
     pub milestone: Option<String>,
-    /// The evolution of that milestone was ready then.
-    pub can_evolve: bool,
     pub unlocked: Option<String>,
 }
 
@@ -72,7 +70,6 @@ impl News {
         (level.milestone.is_some() || unlocked.is_some()).then(|| Self {
             level: level.level,
             milestone: level.milestone.clone(),
-            can_evolve: level.can_evolve,
             unlocked,
         })
     }
@@ -81,7 +78,7 @@ impl News {
     /// have done this one meanwhile.
     pub fn text(&self, ready: &[Evolution]) -> String {
         let milestone = self.milestone.as_ref().map(|name| {
-            let is_ready = self.can_evolve && ready.iter().any(|next| next.milestone == *name);
+            let is_ready = ready.iter().any(|next| next.milestone == *name);
             format!("{name}{}", if is_ready { " ready" } else { "" })
         });
         let parts: Vec<_> = milestone.into_iter().chain(self.unlocked.clone()).collect();
@@ -106,7 +103,6 @@ mod tests {
             next_level_xp: 5500,
             rose: true,
             milestone: milestone.map(Into::into),
-            can_evolve: false,
         }
     }
 

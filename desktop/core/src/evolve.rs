@@ -11,7 +11,10 @@ use crate::process;
 /// this gives no error. The error says why for the user.
 pub fn evolve(key: &str, buddy: &Path, env: &[(OsString, OsString)]) -> Result<(), String> {
     let mut command = Command::new(buddy);
-    command.args(["evolve", key]).envs(env.iter().cloned());
+    // A key is never an option, whatever a later `buddy` calls its forms.
+    command
+        .args(["evolve", "--", key])
+        .envs(env.iter().cloned());
     process::carry_out(
         command,
         "buddy evolve",

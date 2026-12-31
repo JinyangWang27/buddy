@@ -278,6 +278,28 @@ pub fn known_name(facts: &Facts) -> Option<String> {
     facts.stream.name().or_else(of_status)
 }
 
+/// What becomes of the item at the very top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Turn {
+    /// It stands for the same evolution, or there is none as before. Only its text and whether it is gray may differ.
+    Keep,
+    /// It goes, and one for what is wanted comes, if anything is.
+    Replace,
+    /// The menu is open, so it stays as it is until that closes.
+    Wait,
+}
+
+/// An item stands for one evolution for good, so that a click never asks for another one than it named.
+pub fn turn(shown: Option<&Choice>, wanted: Option<&Action>, may_change: bool) -> Turn {
+    if shown == wanted.map(|wanted| &wanted.choice) {
+        Turn::Keep
+    } else if may_change {
+        Turn::Replace
+    } else {
+        Turn::Wait
+    }
+}
+
 /// Gray while nobody would see the moment: the pet does not show, or no stream runs that would tell of it.
 fn begin(facts: &Facts) -> Option<Action> {
     let next = facts.stream.form()?.ready.first()?;
@@ -610,6 +632,34 @@ mod tests {
         assert_eq!(begin(&ended, None, true), second(false));
         stream.take(form("owl", &[]).as_bytes());
         assert_eq!(begin(&stream, None, true), None);
+    }
+
+    #[test]
+    fn the_item_at_the_top_never_becomes_another_evolution_nor_moves_in_an_open_menu() {
+        let action = |key: &str, is_enabled| Action {
+            choice: Choice::Evolve(key.into()),
+            text: format!("Begin {key}"),
+            is_enabled,
+        };
+        let moth = action("moth", true);
+        let shown = Some(&moth.choice);
+        for may_change in [true, false] {
+            // Gray or not, it is the same one.
+            assert_eq!(turn(shown, Some(&moth), may_change), Turn::Keep);
+            let gray = action("moth", false);
+            assert_eq!(turn(shown, Some(&gray), may_change), Turn::Keep);
+            assert_eq!(turn(None, None, may_change), Turn::Keep);
+            // The next one, the end of them and the first.
+            let owl = action("owl", true);
+            for (shown, wanted) in [(shown, Some(&owl)), (shown, None), (None, Some(&owl))] {
+                let expected = if may_change {
+                    Turn::Replace
+                } else {
+                    Turn::Wait
+                };
+                assert_eq!(turn(shown, wanted, may_change), expected);
+            }
+        }
     }
 
     #[test]

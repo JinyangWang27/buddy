@@ -104,7 +104,7 @@ fn written(message: &Message) -> Value {
         Message::Level(level) => object(json!({
             "type": "level", "level": level.level, "xp": level.xp, "level_xp": level.level_xp,
             "next_level_xp": level.next_level_xp, "rose": level.rose,
-            "milestone": level.milestone, "can_evolve": flag(level.can_evolve),
+            "milestone": level.milestone,
         })),
         Message::Form(form) => {
             let hex = |[r, g, b]: Color| format!("#{r:02x}{g:02x}{b:02x}");
@@ -161,6 +161,11 @@ fn every_line_of_the_stream_is_understood() {
                 );
                 seen.extend(form.burst.then(|| "form with burst".into()));
             }
+            if let Message::Level(_) = message {
+                // `ready` of the form says the same, also later.
+                let can_evolve = line.as_object_mut().unwrap().remove("can_evolve");
+                seen.extend(can_evolve.map(|_| "level that can evolve".into()));
+            }
             same(&place, written(&message), &line);
             // What the CLI can leave out or say in several ways has to be in the files in each of them.
             let kind = line["type"].as_str().unwrap();
@@ -169,7 +174,7 @@ fn every_line_of_the_stream_is_understood() {
                 Message::Buddy(name) => format!("{kind} {}", name.is_some()),
                 Message::Level(level) => {
                     let milestone = level.milestone.is_some();
-                    format!("{kind} {} {milestone} {}", level.rose, level.can_evolve)
+                    format!("{kind} {} {milestone}", level.rose)
                 }
                 Message::Form(form) => format!("{kind} {}", form.glow > 0),
                 Message::Notice(text) => format!("{kind} {}", !text.is_empty()),
@@ -210,10 +215,10 @@ fn every_line_of_the_stream_is_understood() {
         "form with ready",
         "frame",
         "incomplete",
-        "level false false false",
-        "level true false false",
-        "level true true false",
-        "level true true true",
+        "level false false",
+        "level that can evolve",
+        "level true false",
+        "level true true",
         "napping",
         "notice false",
         "notice true",

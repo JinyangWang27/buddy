@@ -157,9 +157,6 @@ pub struct Level {
     /// The name of the milestone that this rise crossed. The page gets it as part of the news.
     #[serde(skip)]
     pub milestone: Option<String>,
-    /// The evolution of that milestone is ready. `false` also with a CLI that does not tell it yet.
-    #[serde(skip)]
-    pub can_evolve: bool,
 }
 
 /// Red, green and blue.
@@ -176,6 +173,9 @@ pub struct Evolution {
     /// The name of the evolution, such as `First Ascension`.
     pub milestone: String,
 }
+
+/// Longest key of a form, by the event `evolved`.
+const LONGEST_KEY: usize = 32;
 
 /// What there is around the pet: how strong each effect is, from 0 to 3, and in which colors. Beside it, what is ready
 /// and what the user has just evolved. All of it comes from the stream alone, and this app has no list of the forms.
@@ -281,7 +281,6 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             next_level_xp: fields.number("next_level_xp", "level")?,
             rose: fields.flag("rose", "level")?,
             milestone: fields.optional_name("milestone", "level")?,
-            can_evolve: fields.optional_flag("can_evolve", "level")?,
         }),
         "form" => Message::Form(form(&fields)?),
         "sessions" => Message::Sessions(sessions(&fields)?),
@@ -424,13 +423,10 @@ fn form(fields: &Fields) -> Result<Form, Fault> {
         .iter()
         .map(|text| color(text.as_str()?))
         .collect();
-    let ready = match fields.0.get("ready") {
-        None => Vec::new(),
-        Some(list) => {
-            let list = list.as_array().ok_or_else(bad)?.iter().map(evolution);
-            list.collect::<Option<_>>().ok_or_else(bad)?
-        }
-    };
+    // A later CLI may say it in another way. The pet goes on without the star and the item of the menu then. What comes
+    // after an entry that cannot be read is not the next evolution, so it does not count either.
+    let ready = fields.0.get("ready").and_then(Value::as_array);
+    let ready = ready.into_iter().flatten().map_while(evolution).collect();
     Ok(Form {
         key: fields.text("key", "form")?.into(),
         glow: strength("glow")?,
@@ -447,11 +443,10 @@ fn form(fields: &Fields) -> Result<Form, Fault> {
     })
 }
 
-/// The key is an argument of a command, so it must be no option.
+/// `None` if it cannot be offered.
 fn evolution(entry: &Value) -> Option<Evolution> {
     let key = entry.get("key")?.as_str()?;
-    let is_plain = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-';
-    if key.is_empty() || key.starts_with('-') || !key.bytes().all(is_plain) {
+    if !(1..=LONGEST_KEY).contains(&key.chars().count()) {
         return None;
     }
     Some(Evolution {
@@ -587,18 +582,13 @@ pub(super) mod tests {
         ));
         // One from before the milestones has none, and what a newer one adds is left alone.
         let milestone = |more: &str| match parse(level.replace("true}", more).as_bytes()) {
-            Ok(Message::Level(level)) => (level.milestone, level.can_evolve),
+            Ok(Message::Level(level)) => level.milestone,
             other => panic!("{other:?}"),
         };
-        assert_eq!(milestone("true}"), (None, false));
-        assert_eq!(milestone(r#"true,"milestone":null}"#), (None, false));
-        let ascended = Some("First Ascension".to_string());
+        assert_eq!(milestone("true}"), None);
+        assert_eq!(milestone(r#"true,"milestone":null}"#), None);
         let named = r#"true,"milestone":"First Ascension\u001b","can_evolve":true,"sound":"gong"}"#;
-        assert_eq!(milestone(named), (ascended.clone(), true));
-        assert_eq!(
-            milestone(&named.replace(r#""can_evolve":true,"#, "")),
-            (ascended, false)
-        );
+        assert_eq!(milestone(named).as_deref(), Some("First Ascension"));
         let form = Form {
             key: "ascended".into(),
             glow: 2,
@@ -665,6 +655,45 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn what_is_ready_ends_before_the_first_entry_that_cannot_be_read() {
+        let keys = |line: &str| match parse(line.as_bytes()) {
+            Ok(Message::Form(form)) => {
+                assert_eq!((form.glow, form.burst), (2, true), "{line}");
+                let ready = form.ready.into_iter().map(|next| next.key);
+                ready.collect::<Vec<_>>()
+            }
+            other => panic!("{other:?}"),
+        };
+        let [second, third] = ["ascended-2", "ascended-3"];
+        assert_eq!(keys(EVOLVED), [second, third]);
+        // A later CLI may have other keys, up to the length that an event has.
+        for key in ["--json", "Äther 2", &"x".repeat(32)] {
+            assert_eq!(keys(&EVOLVED.replace(second, key)), [key, third]);
+        }
+        for bad in ["", &"x".repeat(33)] {
+            assert!(keys(&EVOLVED.replace(second, bad)).is_empty());
+            assert_eq!(keys(&EVOLVED.replace(third, bad)), [second]);
+        }
+        let entry = r#"{"key":"ascended-3","title":"Ascended III","milestone":"Third Ascension"}"#;
+        for bad in [
+            "null",
+            "7",
+            r#"{"key":7,"milestone":"Third Ascension"}"#,
+            r#"{"milestone":"Third Ascension"}"#,
+            r#"{"key":"ascended-3"}"#,
+        ] {
+            assert_eq!(keys(&EVOLVED.replace(entry, bad)), [second], "{bad}");
+        }
+        // It is none at all.
+        let start = EVOLVED.find(r#""ready":["#).unwrap();
+        let end = EVOLVED.find(r#","milestone":"First"#).unwrap();
+        for other in ["null", "{}", "true", r#""ascended-2""#, "[]"] {
+            let line = EVOLVED.replace(&EVOLVED[start..end], &format!(r#""ready":{other}"#));
+            assert!(keys(&line).is_empty(), "{line}");
+        }
+    }
+
+    #[test]
     fn the_sessions_are_counted_as_by_buddy_line() {
         let mut state = State::default();
         assert_eq!(state.counts(), "nothing waiting");
@@ -703,7 +732,6 @@ pub(super) mod tests {
                 next_level_xp,
                 rose: false,
                 milestone: None,
-                can_evolve: false,
             }
             .text()
         };
@@ -764,22 +792,11 @@ pub(super) mod tests {
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
             (level_with(r#""milestone":5"#), "level"),
             (level_with(r#""milestone":{"name":"Growth"}"#), "level"),
-            (level_with(r#""can_evolve":1"#), "level"),
             (EVOLVED.replace(r#""burst":true"#, r#""burst":1"#), "form"),
             (
                 EVOLVED.replace(r#""key":"ascended","#, r#""key":1,"#),
                 "form",
             ),
-            // No option and no other text may become an argument.
-            (EVOLVED.replace("ascended-2", "--json"), "form"),
-            (EVOLVED.replace("ascended-2", "a b"), "form"),
-            (EVOLVED.replace("ascended-2", ""), "form"),
-            (EVOLVED.replace(r#""key":"ascended-3","#, ""), "form"),
-            (
-                EVOLVED.replace(r#","milestone":"Third Ascension""#, ""),
-                "form",
-            ),
-            (FORM.replace(r#""glow""#, r#""ready":{},"glow""#), "form"),
             (FORM.replace(r#""glow":2"#, r#""glow":-1"#), "form"),
             (FORM.replace(r#""aura":1,"#, ""), "form"),
             (FORM.replace("#daf0e7", "daf0e7"), "form"),
