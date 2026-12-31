@@ -484,6 +484,65 @@ fn the_level_is_sent_at_the_start_and_when_xp_changes_and_a_rise_once() {
     assert_eq!(later.level(), message(4, 615, 600, 1000, false));
 }
 
+#[test]
+fn only_a_rise_that_crosses_a_milestone_names_it() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let events = home.join("events");
+    let elsewhere = tempdir().unwrap();
+    let today = now();
+    // Logs of other devices, which arrive as a whole. No more than 300 turns of a device count on a day.
+    let arrive = |device: &str, turns: u64| {
+        for n in 0..turns {
+            let (session, at) = (format!("s{n}"), today - n / 290 * 86_400_000);
+            record(elsewhere.path(), device, &session, "working", at - 20_000);
+            record(elsewhere.path(), device, &session, "finished", at);
+        }
+        let (draft, log) = (
+            events.join(format!(".{device}.new")),
+            events.join(format!("{device}.jsonl")),
+        );
+        let from = elsewhere.path().join(format!("events/{device}.jsonl"));
+        fs::copy(from, &draft).unwrap();
+        fs::rename(draft, log).unwrap();
+    };
+    let told = |stream: &Stream| {
+        let message = stream.level();
+        let milestone = message.get("milestone").cloned();
+        // It is a name or left out.
+        assert_ne!(milestone, Some(Value::Null));
+        (
+            message["level"].as_u64().unwrap(),
+            message["rose"] == true,
+            milestone.map(|name| name.as_str().unwrap().to_owned()),
+        )
+    };
+    fs::create_dir(&events).unwrap();
+    arrive("a", 90);
+    let stream = Stream::start(home, &[]);
+    assert_eq!(told(&stream), (4, false, None));
+    // Levels 5 and 10 at once.
+    arrive("b", 580);
+    assert_eq!(told(&stream), (12, true, Some("Evolution".into())));
+
+    // More in the same level, and then a level without a milestone.
+    turn(home, "own", "s0");
+    assert_eq!(told(&stream), (12, false, None));
+    arrive("c", 110);
+    assert_eq!(told(&stream), (13, true, None));
+
+    // What was lost and comes back is no news.
+    let log = events.join("b.jsonl");
+    let kept = elsewhere.path().join("kept");
+    fs::rename(&log, &kept).unwrap();
+    assert_eq!(told(&stream), (6, false, None));
+    fs::rename(&kept, &log).unwrap();
+    assert_eq!(told(&stream), (13, false, None));
+
+    // For a new stream, that is where it starts.
+    assert_eq!(told(&Stream::start(home, &[])), (13, false, None));
+}
+
 /// Puts the log of a device with this hatch into the data directory, as a sync does.
 fn hatch(home: &Path, device: &str, at: u64, name: &str, species: &str) {
     let events = home.join("events");
