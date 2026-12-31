@@ -52,7 +52,7 @@ export async function endNotes($: EngineInterface, stage: Stage, args: string): 
   if (stage.program !== null && session === null) {
     return 'No note was ended: Claude Code did not give the ID of this session.'
   }
-  return tell($, stage, 'note --done', [`--session=${session}`], {
+  return tell($, stage, 'note --done', ['note', '--done', `--session=${session}`], {
     undone: 'No note was ended',
     unsure: 'your notes may still be there',
   })

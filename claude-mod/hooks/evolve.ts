@@ -11,7 +11,7 @@ const USAGE = 'Type /pet-evolve alone. It does the next evolution that is ready.
 export async function evolve($: EngineInterface, stage: Stage, args: string): Promise<string> {
   // Whoever names a form may want another one than the next, and a step cannot be taken back.
   if (args.trim() !== '') return USAGE
-  return tell($, stage, 'evolve', [], {
+  return tell($, stage, 'evolve', ['evolve'], {
     undone: 'Nothing evolved',
     unsure: 'your Buddy may not have evolved',
   })

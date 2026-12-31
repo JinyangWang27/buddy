@@ -11,18 +11,19 @@ export const LIMIT = 10_000
 /** What to say if it did nothing, and what to add if nobody knows. */
 type Words = { undone: string; unsure: string }
 
+/** `command` is what to call it in the answer, and `args` are what the program gets. */
 export async function tell(
   $: EngineInterface,
   { program, pet }: Stage,
   command: string,
-  options: string[],
+  args: string[],
   { undone, unsure }: Words,
 ): Promise<string> {
   // Only the program that sends the stream, as for `buddy open`.
   if (program === null) return `${undone}: ${summary(pet).text}.`
   let result
   try {
-    result = await $.process.run([program, ...command.split(' '), ...options], { timeoutMs: LIMIT })
+    result = await $.process.run([program, ...args], { timeoutMs: LIMIT })
   } catch {
     return `\`buddy ${command}\` did not answer, so ${unsure}.`
   }
