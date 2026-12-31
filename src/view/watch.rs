@@ -24,7 +24,7 @@ use crate::base::stdio::{hung_up, print};
 use crate::base::text::cut;
 use crate::base::time;
 use crate::companion::evolution::Step;
-use crate::companion::form::{self, Effects, FORMS};
+use crate::companion::form::{self, Effects};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
@@ -57,14 +57,15 @@ const MOMENT: f32 = 10.0;
 
 /// `species` and `pet` are what the user asked for, see `choose`. `only_blocks` keeps the view from using images.
 pub fn run(species: Option<Species>, pet: Option<&str>, only_blocks: bool) -> io::Result<()> {
+    let store = Store::open()?;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return print(&report(species, pet));
+        return print(&report(&store, species, pet));
     }
     // Leave through the loop when killed, so the terminal is restored.
     let stop = cancelled_by_signals()?;
 
     let start = Instant::now();
-    let session = Session::new(Store::from_env(), Wish::new(pet, species), None);
+    let session = Session::new(store, Wish::new(pet, species), None);
     let mut watch = Watch::new(session);
     let helpers = Arc::clone(&watch.helpers);
     let (guarded, asked) = (Arc::clone(&helpers), Arc::clone(&stop));
@@ -196,17 +197,13 @@ fn is_quit(key: KeyEvent) -> bool {
 }
 
 /// Plain text for scripts and terminals without a live view. It opens nothing.
-fn report(species: Option<Species>, pet: Option<&str>) -> String {
+fn report(store: &Store, species: Option<Species>, pet: Option<&str>) -> String {
     let calm = |name: &str| format!("{name} is enjoying the sunshine on the beach.\n");
-    // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret.
-    let Some(store) = Store::from_env() else {
-        explain(choose(None, pet, species, &FORMS[0]).why);
-        return calm(DEFAULT_NAME);
-    };
     let mut reader = store.reader();
     reader.poll();
-    let form = drawn_with(&store, reader.logs());
-    explain(choose(Some(&store), pet, species, form).why);
+    // Nothing is drawn here, but a pet that is chosen in vain should not stay a secret.
+    let form = drawn_with(store, reader.logs());
+    explain(choose(store, pet, species, form).why);
     tell_gaps("watch", reader.gaps());
     let logs = reader.logs();
     let own = store.own_device();
@@ -315,10 +312,8 @@ impl Watch {
         let is_new = self.session.catch_up();
         self.look_at_pet();
         // The tide takes the castle at midnight, without any news.
-        if let Some(logs) = self.session.logs()
-            && (is_new || self.counted != self.clock.days)
-        {
-            self.journal = Journal::fold(logs, &self.clock.days);
+        if is_new || self.counted != self.clock.days {
+            self.journal = Journal::fold(self.session.logs(), &self.clock.days);
             self.counted = self.clock.days;
         }
         // Both at once end with the level, as in the stream.
@@ -406,12 +401,8 @@ impl Watch {
     fn open(&mut self, reading: bool, t: f32) {
         let now = time::now();
         let previous = self.shown.as_deref().filter(|_| reading);
-        let opened = match self.session.store().zip(self.session.logs()) {
-            Some((store, logs)) => {
-                open::open(store, logs, self.session.state.next(now, previous), now)
-            }
-            None => Ok(None),
-        };
+        let next = self.session.state.next(now, previous);
+        let opened = open::open(self.session.store(), self.session.logs(), next, now);
         let lines = match &opened {
             Ok(Some(opened)) => {
                 let lines = match opened.place {
@@ -444,12 +435,8 @@ impl Watch {
     /// `shown` is the text on screen.
     fn open_finished(&mut self, shown: Option<(Vec<String>, f32)>, t: f32) {
         let now = time::now();
-        let opened = match self.session.store() {
-            Some(store) => {
-                open::open_finished(store, &self.session.state, now).map(|opened| opened.len())
-            }
-            None => Ok(0),
-        };
+        let opened = open::open_finished(self.session.store(), &self.session.state, now);
+        let opened = opened.map(|opened| opened.len());
         let lines = match opened {
             Err(e) => vec![format!("could not open the bottles: {e}")],
             // It may say how many this key has just opened.
@@ -560,7 +547,7 @@ mod tests {
     use tempfile::tempdir;
 
     /// A view that was asked for nothing.
-    fn watch_of(store: Option<Store>) -> Watch {
+    fn watch_of(store: Store) -> Watch {
         Watch::new(Session::new(store, Wish::default(), None))
     }
 
@@ -580,7 +567,7 @@ mod tests {
             project: "buddy".into(),
             kind,
         };
-        watch.session.store().unwrap().append(&event).unwrap();
+        watch.session.store().append(&event).unwrap();
     }
 
     /// Looks at the logs at `t`, however soon after the last time.
@@ -627,7 +614,7 @@ mod tests {
     #[test]
     fn the_logs_are_looked_at_at_once_and_then_only_after_a_pause() {
         let dir = tempdir().unwrap();
-        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Store::at(dir.path().join("home")));
         record(&watch, 0, Kind::NeedsYou);
         watch.look_out(0.0);
         assert_eq!(watch.scene(0.0).bottles.len(), 1);
@@ -644,7 +631,7 @@ mod tests {
     #[test]
     fn a_second_press_leaves_the_text_about_the_first() {
         let dir = tempdir().unwrap();
-        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Store::at(dir.path().join("home")));
         for session in 0..3 {
             record(&watch, session, Kind::Finished);
         }
@@ -661,7 +648,7 @@ mod tests {
     #[test]
     fn every_working_session_has_a_boat_that_stays_in_its_place() {
         let dir = tempdir().unwrap();
-        let store = || Some(Store::at(dir.path().join("home")));
+        let store = || Store::at(dir.path().join("home"));
         let mut watch = watch_of(store());
         assert_eq!(boats(&mut watch, 5), (BTreeMap::new(), 0));
         let mut before = BTreeMap::new();
@@ -732,7 +719,7 @@ mod tests {
     #[test]
     fn the_castle_is_gone_at_midnight_without_any_news() {
         let dir = tempdir().unwrap();
-        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Store::at(dir.path().join("home")));
         // Whenever this runs, the last moment of one day.
         const DAY: u64 = 24 * 60 * 60_000;
         let now = 20_000 * DAY - 1;
@@ -758,7 +745,7 @@ mod tests {
     #[test]
     fn a_new_level_is_announced_for_a_moment_beside_a_session_that_waits() {
         let dir = tempdir().unwrap();
-        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Store::at(dir.path().join("home")));
         for session in 0..10 {
             turn(&watch, session);
         }
@@ -786,7 +773,7 @@ mod tests {
     #[test]
     fn a_milestone_is_named_for_ten_seconds_and_only_when_it_is_crossed() {
         let dir = tempdir().unwrap();
-        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Store::at(dir.path().join("home")));
         let rise = |watch: &mut Watch, turns: std::ops::Range<usize>, t| {
             turns.for_each(|session| turn(watch, session));
             let level = look(watch, t).level.unwrap();
@@ -806,7 +793,7 @@ mod tests {
         // Another level has a moment without a name.
         assert_eq!(rise(&mut watch, 101..150, 20.0), (6, true, None));
         // For a view that opens now, all of it is where it starts.
-        let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut later = watch_of(Store::at(dir.path().join("home")));
         assert_eq!(rise(&mut later, 0..0, 0.0), (6, false, None));
     }
 
@@ -864,7 +851,7 @@ mod tests {
         let store = Store::at(dir.path().join("home"));
         hatches(&store);
         store.set_form(br#"{"effects":false}"#).unwrap();
-        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut watch = watch_of(Store::at(dir.path().join("home")));
         let told = |watch: &mut Watch, t| {
             let level = look(watch, t).level.unwrap();
             (level.is_ready, level.news)
@@ -905,7 +892,7 @@ mod tests {
         assert_eq!(told(&mut watch, 21.0), (false, rise("Awakening", false)));
         assert_eq!(told(&mut watch, 30.0), (false, None));
         // For a view that opens now, all of it is where it starts.
-        let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
+        let mut later = watch_of(Store::at(dir.path().join("home")));
         assert_eq!(told(&mut later, 0.0), (false, None));
 
         // The name shows around a chosen form too.
@@ -926,7 +913,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let store = || Store::at(dir.path().join("home"));
         // Level 10 starts at 4500 XP. It alone brings no effects.
-        let mut first = watch_of(Some(store()));
+        let mut first = watch_of(store());
         hatches(&store());
         worked(&first, 0..460);
         assert_eq!(look(&mut first, 0.0).effects.glow, 0);
@@ -956,7 +943,7 @@ mod tests {
             // The only pet is the look without a choice.
             (Wish::default(), own),
         ] {
-            let mut watch = Watch::new(Session::new(Some(store()), wish, None));
+            let mut watch = Watch::new(Session::new(store(), wish, None));
             // Before the first look, nothing is known of the form.
             assert_eq!(watch.scene(0.0).effects.glow, 0);
             let evolved = Form::at(10).effects(color);

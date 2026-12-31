@@ -179,7 +179,7 @@ pub fn status(json: bool) -> io::Result<bool> {
     let own = store.own_device();
     let shown = Shown::of(&store);
     let form = shown.clone().unwrap_or_default().drawn(&facts.evolution);
-    let choice = choose(Some(&store), None, None, form);
+    let choice = choose(&store, None, None, form);
     let held_back = sync::held_back(&store);
     let rewritten = witness::findings(&store);
     if !json {

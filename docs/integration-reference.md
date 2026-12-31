@@ -585,7 +585,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
 - If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
-- If the bottle cannot be opened, nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
+- If the bottle cannot be opened, or if there is [no place for the data](domain-model.md#without-a-place-for-the-data), nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
 - SIGINT, SIGTERM and SIGHUP stop a jump that is still running.
 - Two calls at the same moment may both open the same bottle. Both then show it and go to the same pane, and the second `opened` event changes nothing.
 

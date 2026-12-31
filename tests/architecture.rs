@@ -87,6 +87,8 @@ const MACRO_USE: &str =
 const UNMARKED: &str = "is named like a file of tests, but its module is not declared under a `#[cfg(test)]`. Add \
      that, or give the module another name.";
 
+const HOME: &str = "asks the system for the home directory. Take `base::home::home_dir`, which says when there is none.";
+
 #[test]
 fn every_file_can_be_read() {
     let mut problems = Vec::new();
@@ -320,6 +322,10 @@ fn sources() -> Vec<Source> {
     let modules: BTreeSet<String> = texts.keys().map(|file| owner(file)).collect();
     let read_one = |(file, code): (&PathBuf, &String)| {
         let Found { paths, mut refused } = read(code, depth(file), &modules);
+        // Not in tests, which `code` leaves out.
+        if file != Path::new("base/home.rs") && code.contains("env::home_dir") {
+            refused.push(HOME);
+        }
         if module(file).iter().any(|name| name == "tests") {
             refused.push(UNMARKED);
         }

@@ -114,7 +114,7 @@ impl Choice {
     }
 
     /// The pet with this ID. If it cannot be read, a species stands in for it, and never another pet.
-    fn of_pet(store: Option<&Store>, id: &str, form: &Form) -> Self {
+    fn of_pet(store: &Store, id: &str, form: &Form) -> Self {
         load(store, id, form).map_or_else(Self::missed, |loaded| Self::loaded(id, loaded))
     }
 
@@ -140,18 +140,13 @@ impl Choice {
 /// `pet` and `species` are what the user asked this view for. A pet by its ID comes first, then a species. Without
 /// either, the look of this device decides. Without one too, the only readable pet in the data directory is drawn,
 /// and with none or several a species. A pet comes with the sheet for `form`, the one that is drawn.
-pub fn choose(
-    store: Option<&Store>,
-    pet: Option<&str>,
-    species: Option<Species>,
-    form: &Form,
-) -> Choice {
-    let look = store.map_or(Ok(None), DeviceLook::of);
+pub fn choose(store: &Store, pet: Option<&str>, species: Option<Species>, form: &Form) -> Choice {
+    let look = DeviceLook::of(store);
     decide(store, pet, species, look, form)
 }
 
 fn decide(
-    store: Option<&Store>,
+    store: &Store,
     pet: Option<&str>,
     species: Option<Species>,
     look: Result<Option<DeviceLook>, String>,
@@ -176,9 +171,9 @@ fn decide(
 }
 
 /// The only pet in the data directory that can be read.
-fn only_pet(store: Option<&Store>, form: &Form) -> Choice {
+fn only_pet(store: &Store, form: &Form) -> Choice {
     let mut choice = Choice::default();
-    for id in store.map(Store::pets).unwrap_or_default() {
+    for id in store.pets() {
         match load(store, &id, form) {
             Ok(_) if choice.own.is_some() => {
                 let why = "no pet of your own shown: there are several, choose one with `buddy look --pet`";
@@ -231,7 +226,7 @@ impl Wish {
     /// What to draw from now on in this form, or `None` if that is what it was. The first time there is always
     /// something. It reads one small file, and another one if the form changed. It reads a sheet only if the look
     /// changed or the form has another one.
-    pub fn look(&mut self, store: Option<&Store>, form: &'static Form) -> Option<Choice> {
+    pub fn look(&mut self, store: &Store, form: &'static Form) -> Option<Choice> {
         let is_new_look = !self.is_settled && self.sees_new_look(store);
         if !is_new_look {
             if self.form == Some(form) {
@@ -256,7 +251,7 @@ impl Wish {
             Some(Err(why)) => Err(io::Error::other(why)),
             seen => Ok(seen.and_then(Result::ok).flatten()),
         };
-        let look = store.map_or(Ok(None), |store| DeviceLook::parse(store, look));
+        let look = DeviceLook::parse(store, look);
         // A new form is no reason for another pet, also if one has been added meanwhile.
         let shown = self.own.take().filter(|_| !is_new_look);
         let pet = shown.map(|own| own.id).or_else(|| self.pet.clone());
@@ -272,8 +267,8 @@ impl Wish {
     }
 
     /// Remembers what the look of this device says now, if that is news.
-    fn sees_new_look(&mut self, store: Option<&Store>) -> bool {
-        let file = store.map_or(Ok(None), Store::look);
+    fn sees_new_look(&mut self, store: &Store) -> bool {
+        let file = store.look();
         match (&file, &self.seen) {
             (Ok(file), Some(Ok(seen))) if file == seen => false,
             // It may be back soon, for example on a disk that is away.
@@ -288,30 +283,19 @@ impl Wish {
 
 /// The file with the sheet that a pet has for this form, and the form it was made for, unless it is the main one.
 /// `None` if its `pet.json` cannot be read.
-fn sheet_for(
-    store: Option<&Store>,
-    id: &str,
-    form: &Form,
-) -> Option<(String, Option<&'static Form>)> {
+fn sheet_for(store: &Store, id: &str, form: &Form) -> Option<(String, Option<&'static Form>)> {
     let manifest = Manifest::read(reader(store, id)).ok()?;
     Some(manifest.sheet(form))
 }
 
 /// Reads the files of a pet.
-fn reader(store: Option<&Store>, id: &str) -> impl ReadFile {
-    move |name: &str, longest: u64| match store {
-        Some(store) => store.pet_file(id, name, longest),
-        None => Err("is missing".into()),
-    }
+fn reader(store: &Store, id: &str) -> impl ReadFile {
+    move |name: &str, longest: u64| store.pet_file(id, name, longest)
 }
 
 /// A pet from the data directory as it is drawn in this form, or one line that says why the species appears instead.
 /// With the pet comes a line if it has its main sheet because that of the form cannot be drawn.
-pub(super) fn load(
-    store: Option<&Store>,
-    id: &str,
-    form: &Form,
-) -> Result<(Pet, Option<String>), String> {
+pub(super) fn load(store: &Store, id: &str, form: &Form) -> Result<(Pet, Option<String>), String> {
     if !sheet::is_id(id) {
         return Err("pet not shown: an ID has only letters, digits, - and _, at most 64".into());
     }
@@ -402,7 +386,7 @@ mod tests {
     fn a_view_is_told_once_of_each_change_and_keeps_what_it_has_while_nobody_can_tell() {
         let dir = tempdir().unwrap();
         let here = Store::at(dir.path().join("home"));
-        let store = Some(&here);
+        let store = &here;
         let set = |look: &str| here.set_look(look.as_bytes()).unwrap();
         let mut wish = Wish::new(None, None);
         let mut explicit = Wish::new(None, Some(Species::Ember));
@@ -470,7 +454,7 @@ mod tests {
     fn a_new_form_reads_a_pet_again_only_for_another_sheet_and_waits_for_a_pet_json_that_is_away() {
         let dir = tempdir().unwrap();
         let here = Store::at(dir.path().join("home"));
-        let store = Some(&here);
+        let store = &here;
         let manifest = br#"{"spritesheetPath":"main.png","forms":{"evolved":"evolved.png"}}"#;
         // Without its main sheet, it is drawn in no form, also in one with a good sheet.
         let files = [

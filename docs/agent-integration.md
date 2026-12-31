@@ -102,7 +102,7 @@ This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copi
 
 - The file is `hooks/buddy.json` in `COPILOT_HOME`, or in `~/.copilot` if that is not set. It is Buddy's own, so nothing of yours is in it.
 - Copilot runs the hooks without asking you to trust them.
-- It does not work on Windows yet.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
 
 Restart the sessions that are open. The reference has [what each event means](integration-reference.md#copilot-cli-hook) and [the entries to paste by hand](integration-reference.md#copilot-hooks-by-hand).
 
@@ -133,7 +133,7 @@ This is for [Qwen Code](https://github.com/QwenLM/qwen-code), the program `qwen`
 
 - The file is `settings.json` in `QWEN_HOME`, or in `~/.qwen` if that is not set. An app that you open from the Dock or a menu does not see a `QWEN_HOME` from the profile of your shell. If you have one, connect the app with `buddy connect qwen --file ~/.qwen/settings.json` too. Qwen Code can also take the variable from an `.env` file, which Buddy does not read.
 - Qwen Code runs the hooks of this file without asking you to trust them. It asks for those of a project, where `--file` can put them.
-- It does not work on Windows yet.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
 - It was tried with version 0.34.0. By its page about hooks, an older Qwen Code takes the timeout of five seconds for milliseconds and may stop the hooks, so update it first.
 
 Restart the sessions that are open, and quit and open the desktop app. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app to the front](#other-terminals-on-a-mac) for its sessions, and you look for the session yourself. The reference has [what each event means](integration-reference.md#qwen-code-hook) and [the entries to paste by hand](integration-reference.md#qwen-hooks-by-hand). [Tried live](tried-live.md#hooks) says what was seen working.
@@ -160,7 +160,7 @@ buddy connect workbuddy
 - **Nobody has tried WorkBuddy with Buddy yet,** and `buddy connect workbuddy` says so before it asks. CodeBuddy Code was [tried](tried-live.md#hooks), also without a terminal, as an app runs it. That WorkBuddy runs the hooks in the folder below comes from [a report of a user](https://cloud.tencent.com/developer/article/2713175) and from the program, which names that folder. Please [say how it went](https://github.com/JinyangWang27/buddy/issues), also if your Buddy does not wave when WorkBuddy waits for you.
 - The file is `settings.json` in `CODEBUDDY_CONFIG_DIR`, or in `~/.codebuddy` if that is not set. For WorkBuddy, it is that in `WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`.
 - CodeBuddy Code runs the hooks of this file without asking you to trust them. It only asks once whether you trust a folder.
-- They do not work on Windows yet.
+- `buddy connect` refuses them on Windows, and [says why](architecture.md#windows).
 
 Restart the sessions of CodeBuddy Code that are open. Quit WorkBuddy and open it again, because closing its window is not enough. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring WorkBuddy to the front](#other-terminals-on-a-mac), and you look for the session yourself. The reference has [what each event means](integration-reference.md#codebuddy-code-and-workbuddy-hook) and [the entries to paste by hand](integration-reference.md#codebuddy-hooks-by-hand).
 
@@ -186,7 +186,7 @@ QwenWork is a desktop app of Alibaba Cloud for office work. It is not [Qwen Code
 - **Nobody has tried it yet,** and `buddy connect qwenwork` says so before it asks. The entries follow [the page of its maker about hooks](https://www.alibabacloud.com/help/en/qwenwork/hooks), as of December 2026. Please [say how it went](https://github.com/JinyangWang27/buddy/issues).
 - The file is `~/.qwenwork/settings.json`, as in the international edition.
 - **The Chinese edition may not work.** It [keeps its skills in `~/.qwenworkcn`](https://help.aliyun.com/zh/qwenwork/skills), and no page says whether it reads hooks of yours at all. If you have it, you can try `buddy connect qwenwork --file ~/.qwenworkcn/settings.json`, and `buddy disconnect` with the same `--file` to undo it.
-- It does not work on Windows yet.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
 - Companies can also set [hooks for QwenWork in its administration](https://help.aliyun.com/zh/qwenwork/hooks). Buddy has nothing to do with those.
 
 Quit QwenWork and open it again, because it reads the hooks only when it starts. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring it to the front](#other-terminals-on-a-mac). The reference has [what each event means](integration-reference.md#qwenwork-hook) and [the entries to paste by hand](integration-reference.md#qwenwork-hooks-by-hand).

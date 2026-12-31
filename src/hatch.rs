@@ -393,7 +393,7 @@ fn present(store: &Store) -> io::Result<Option<String>> {
 
 /// What this device draws, for the words about it. They name no form, and a pet that can be drawn can be in each.
 fn choice(store: &Store) -> Choice {
-    choose(Some(store), None, None, &FORMS[0])
+    choose(store, None, None, &FORMS[0])
 }
 
 fn already_here(store: &Store, buddy: &Buddy) -> String {
