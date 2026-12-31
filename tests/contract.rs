@@ -310,7 +310,44 @@ fn the_stream_says_what_the_file_holds() {
     stream.read_to("still");
     put(&log("damaged"), "no event\n");
     stream.read_to("state");
+    // A note was taken for this session before its turn ended.
+    let notes = json!([noted("s1", at - 1, "check the lock file too")]);
+    put(&home.join("session-notes.json"), &notes.to_string());
+    stream.read_to("state");
     check("stream.jsonl", &stream.fixed(began));
+}
+
+/// What is kept of a note for a session.
+fn noted(session: &str, at: u64, text: &str) -> Value {
+    json!({"host": "claude", "session": session, "at": at, "text": text})
+}
+
+/// Seen from inside a session whose turn has ended: its own bottle is left out, and its notes are in the state.
+#[test]
+fn the_stream_of_a_session_says_what_the_file_holds() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    let began = now();
+    let at = began - AGE;
+    fs::create_dir(home.join("events")).unwrap();
+    fs::write(home.join("device-id"), OWN).unwrap();
+    fs::write(home.join("device-name"), "desk").unwrap();
+    let own =
+        event(OWN, &id(1), &id(9), "finished", at) + &event(OWN, &id(2), "s2", "finished", at);
+    let log = home.join(format!("events/{OWN}.jsonl"));
+    put(&log, &own);
+    let notes = json!([
+        noted(&id(9), at - 3, "ask about the flag"),
+        noted(&id(9), at - 2, "check the lock file too"),
+        noted("s2", at - 1, "look at the log"),
+    ]);
+    put(&home.join("session-notes.json"), &notes.to_string());
+    let mut stream = Stream::start(home, &[&format!("--from={}", id(9))]);
+    stream.read_to("state");
+    // It goes on.
+    put(&log, &(own + &event(OWN, &id(3), &id(9), "working", began)));
+    stream.read_to("state");
+    check("stream-from.jsonl", &stream.fixed(began));
 }
 
 #[test]
@@ -604,6 +641,30 @@ fn the_mod_replays_a_species_that_waves() {
     ]);
     fix_times(&mut lines, began);
     check("mod/waiting.jsonl", &lines);
+}
+
+/// Seen from inside a session that has finished, beside one that waits. Both have notes.
+#[test]
+fn the_mod_replays_notes() {
+    let began = now();
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    fs::create_dir(home.join("events")).unwrap();
+    fs::write(home.join("device-id"), OWN).unwrap();
+    fs::write(home.join("device-name"), "desk").unwrap();
+    let log = event(OWN, &id(1), &id(9), "finished", began - minutes(7))
+        + &event(OWN, &id(2), "s2", "needs_you", began - minutes(2));
+    fs::write(home.join(format!("events/{OWN}.jsonl")), log).unwrap();
+    let before = began - minutes(8);
+    let notes = json!([
+        noted(&id(9), before, "ask about the flag"),
+        noted("s2", before, "check the lock file too"),
+    ]);
+    fs::write(home.join("session-notes.json"), notes.to_string()).unwrap();
+    let stream = Stream::start(home, &[&format!("--from={}", id(9))]);
+    let mut lines = stream.with_poses(&[|frame, still| waves(frame, still) && is_hand_out(frame)]);
+    fix_times(&mut lines, began);
+    check("mod/notes.jsonl", &lines);
 }
 
 #[test]
