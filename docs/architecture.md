@@ -252,7 +252,7 @@ Introduce a trait where substitution or testing needs one. There are three, `Tra
 
 ## Data directory
 
-`BUDDY_HOME` if set. Otherwise `~/Library/Application Support/buddy` on macOS, `%LOCALAPPDATA%\buddy` on Windows, and `$XDG_DATA_HOME/buddy` or `~/.local/share/buddy` elsewhere.
+`BUDDY_HOME` if set. Otherwise `~/Library/Application Support/buddy` on macOS, `%LOCALAPPDATA%\buddy` on Windows, and `$XDG_DATA_HOME/buddy` or `~/.local/share/buddy` elsewhere. If neither these variables nor the system name a folder, [every command that needs it fails](domain-model.md#without-a-place-for-the-data).
 
 It may be a link, and so may `events/`. If such a link leads nowhere, for example to a disk that is not connected, that is [a gap](domain-model.md#what-cannot-be-read) and not an empty history, and nothing is created in the place it leads to.
 
@@ -307,6 +307,8 @@ An append is a single write to a file opened in append mode, so lines from concu
 
 `panes.json` is replaced as a whole, so readers never see a part. A damaged file counts as empty. The same goes for `session-names.json`, `session-notes.json` and `waiting-plans.json`. But a `session-notes.json` that is too long or no plain file [is never replaced](notes.md#files). Hooks never touch `rewritten-logs.json`, of which only [the damaged entries](progression.md#what-is-stored-in-addition) are left out.
 
+**Only the logs and copies of them are read whole, however large they are.** Every other file here has a limit, so one that has grown or is something else altogether costs no command much memory. For what Buddy writes by itself, which is `device-id`, `panes.json`, `rewritten-logs.json`, `session-names.json`, `sync.json`, `sync-status.json`, `usage.json` and `waiting-plans.json`, it is 2 MiB, more than any of them can need. A longer one counts as damaged. For what you chose or wrote, the limit follows from what the file can hold. If `form.json`, `look.json`, `notes.json`, `recipes.json` or `session-notes.json` is longer, a command that needs it says so and does not replace it by itself. A longer `device-name` holds no name.
+
 A hook writes its event first and then the pane, so nothing about the pane delays the event or costs it. Only that a plan waits is noted before the event, so that the hook of a tool that ends at the same moment knows it. If that fails, the event is written all the same.
 
 - `panes.lock` covers reading `panes.json`, a look at what this device's log has gained since the hook wrote its event, and replacing the file if the pane is another one. That takes a few milliseconds, and some ten on a slow machine. A hook whose pane is on record already takes the lock too, because an older hook may be about to replace the file. Hooks that run at once queue up for it.
@@ -323,8 +325,10 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | Hook, event log, locks, hatch, level | Tested in CI |
 | Sync with git | Tested in CI, also that a hook does not wait for it. A command that is given up ends, but not what it started, such as git's helper for https. That needs a job object. |
 | `buddy connect claude` | Tested in CI through Git Bash. Without Git for Windows, Claude Code uses PowerShell, where the entries fail. That needs entries without a shell. |
-| `buddy connect codex` | Refuses. It needs a command for the shell that Codex uses there. |
-| `buddy connect` for the other agents | Refuses. Nobody has tried it there. |
+| `buddy connect codex` | Refuses. It runs hooks there in another shell, and the entries of Buddy are for a Unix one. By its [source](https://github.com/openai/codex/blob/main/codex-rs/hooks/src/engine/command_runner.rs), that is `cmd.exe`, unless `COMSPEC` names another. Its [page about hooks](https://learn.chatgpt.com/docs/hooks) has `commandWindows` for a command there. |
+| `buddy connect copilot` | Refuses. It runs hooks there in another shell, and the entries of Buddy are for a Unix one. By its [reference of hooks](https://docs.github.com/en/copilot/reference/hooks-reference), `bash` is for Unix, and `powershell` has the command for Windows. |
+| `buddy connect codebuddy`, `buddy connect workbuddy` | Refuses. Nobody has tried it there. By the [page about hooks](https://www.workbuddy.ai/docs/cli/hooks), CodeBuddy Code runs them only in Git Bash, so the entries may work as they are. |
+| `buddy connect qwen`, `buddy connect qwenwork` | Refuses. Nobody has tried it there. The [page of Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) does not say which shell runs a hook there by itself, and that of [QwenWork](https://www.alibabacloud.com/help/en/qwenwork/hooks) says nothing about Windows. |
 | `buddy frames` | Tested in CI only that it starts and ends with its reader. It does not notice the end of its parent. |
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |

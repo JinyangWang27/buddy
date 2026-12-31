@@ -56,7 +56,7 @@ pub fn run(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> i
 
 fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io::Result<()> {
     let parent = background::parent();
-    let mut session = Session::new(Store::from_env(), Wish::new(pet, species), from);
+    let mut session = Session::new(Store::open()?, Wish::new(pet, species), from);
     let (mut choice, mut figure) = (Choice::default(), Figure::NEW);
     let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
@@ -148,7 +148,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         if tick % POLL == 0 {
             // A desktop pet that is off never shows, not even for a moment. What was said holds until something
             // else is known.
-            let known = session.store().and_then(Store::known_desktop_choice);
+            let known = session.store().known_desktop_choice();
             let on = known.or(last_desktop.flatten());
             if last_desktop != Some(on) {
                 send(&Message::Desktop { on })?;
@@ -160,7 +160,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         still.iter().try_for_each(send)?;
         if tick % POLL == 0 {
             // The user may rename the device at any time.
-            let own = session.store().and_then(Store::own_device);
+            let own = session.store().own_device();
             // Before the state, after which a reader draws.
             let sessions = Some(sessions(&session.state, now, own.as_ref()));
             if sessions != last_sessions {
