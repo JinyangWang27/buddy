@@ -559,7 +559,9 @@ impl<'a> Marked<'a> {
 
     /// Gives the title as it is now this mark.
     fn put(&self, mark: &str) -> Option<()> {
+        let from = Instant::now();
         let now = self.console.title()?;
+        let read = from.elapsed();
         let is_new = !self.is_on(&now);
         let title = unmarked(now);
         // With the mark, a longer one could not be read again, and the mark would stay.
@@ -567,6 +569,7 @@ impl<'a> Marked<'a> {
             return None;
         }
         self.console.set_title(&format!("{title}{mark}"))?;
+        trace(&format!("keeper: {title:?} {} read {read:?} all {:?} new {is_new}", if mark == self.marks[0] { "A" } else { "B" }, from.elapsed()));
         if is_new {
             *self.last() = (title, Instant::now());
         }

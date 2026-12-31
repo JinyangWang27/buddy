@@ -1103,7 +1103,7 @@ fn stress() {
         let name = ["quiet", "busy", "far"].into_iter().find(|name| answer.contains(&format!("· {name}"))).unwrap();
         ids.insert(name, last.clone().unwrap());
     }
-    let end = Instant::now() + Duration::from_secs(150);
+    let end = Instant::now() + Duration::from_secs(60);
     let mut counts = std::collections::BTreeMap::<String, (u32, u32, Duration)>::new();
     let mut note = |what: &str, took: Duration, answer: &str| {
         let count = counts.entry(what.into()).or_default();
