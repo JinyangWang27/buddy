@@ -23,8 +23,10 @@ const TICK: Duration = Duration::from_millis(50);
 /// How long the loop may take to leave after a signal, before the guard does it in its place. A wait of the loop may
 /// be longer than that: `leave` does the same for both, so nothing is lost.
 const GRACE: Duration = Duration::from_millis(400);
-/// How long the guard may take to restore a terminal that might be frozen.
-const RESTORE: Duration = Duration::from_millis(100);
+/// How long the guard gives the terminal to take all that is left to write. One that needs longer counts as frozen, and
+/// the process ends without it. It has to be long enough for a busy machine, and only a terminal that hardly reads ever
+/// takes all of it.
+const RESTORE: Duration = Duration::from_secs(2);
 
 /// Ends the process when the loop cannot. Crossterm reads a closed terminal forever, waits for the
 /// rest of an incomplete key without a limit, and a frozen pane blocks drawing.

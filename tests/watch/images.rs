@@ -1,7 +1,8 @@
 //! The pet as an image, in a terminal that can show one.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, Command};
 use std::sync::mpsc::Receiver;
@@ -49,37 +50,57 @@ pub fn watch_for_images(
 
 #[test]
 fn a_terminal_that_can_gets_the_pet_as_an_image_and_nothing_stays_behind() {
-    let home = tempdir().unwrap();
-    let home = home.path();
-    install(home, "mine", "sheet.png", &block_sheet(200));
-    let (mut child, tty, mut master) = watch_for_images(home, &[], &[], (80, 24));
-    let output = read_in_background(master.try_clone().unwrap());
-    assert!(wait_for(&output, QUESTION));
-    // Until there is an answer, it is drawn in blocks.
-    let blocks = code(color(0, 0, 200), false);
-    assert!(wait_for(&output, &blocks));
-    master.write_all(YES).unwrap();
-    assert!(wait_for(&output, SENT));
-    assert!(wait_for(&output, PLACED));
-    // The second frame is sent once, replaces the first one, and goes again. The first one is not sent again.
-    assert!(wait_for(&output, b"\x1b_Ga=t,i=1651860481,"));
-    assert!(wait_for(
-        &output,
-        b"\x1b_Ga=d,d=i,i=1651860480,p=1,q=2\x1b\\"
-    ));
-    assert!(wait_for(&output, b"\x1b_Ga=p,i=1651860480,p=1,"));
-    assert!(wait_for(
-        &output,
-        b"\x1b_Ga=d,d=i,i=1651860481,p=1,q=2\x1b\\"
-    ));
-    master.write_all(b"q").unwrap();
-    assert!(wait(&mut child).success());
-    let rest = String::from_utf8(read_to_end(&output, tty)).unwrap();
-    let blocks = String::from_utf8(blocks).unwrap();
-    assert!(!rest.contains(&blocks), "blocks under the image");
-    let forgotten = rest.find(str::from_utf8(FORGOTTEN).unwrap());
-    assert!(forgotten.is_some());
-    assert!(forgotten < rest.find("\x1b[?1049l"), "{rest:?}");
+    // The pet starts with its first frame, and shows the second one for the quarter of a second after that. A terminal
+    // that answers only then gets that one first, as on a busy machine.
+    for late in [0, 350] {
+        let home = tempdir().unwrap();
+        let home = home.path();
+        install(home, "mine", "sheet.png", &block_sheet(200));
+        let (mut child, tty, mut master) = watch_for_images(home, &[], &[], (80, 24));
+        let output = read_in_background(master.try_clone().unwrap());
+        assert!(wait_for(&output, QUESTION));
+        // Until there is an answer, it is drawn in blocks.
+        let blocks = [0, 1].map(|column| code(color(0, column, 200), false));
+        assert!(wait_for_any(&output, &blocks));
+        thread::sleep(Duration::from_millis(late));
+        master.write_all(YES).unwrap();
+        let mut seen = Vec::new();
+        read_until(&output, &mut seen, PLACED);
+        // From here on, there are only images.
+        let from = seen.len();
+        // The other frame is sent once, replaces this one, and goes again. This one is not sent again.
+        for _ in 0..2 {
+            read_until(&output, &mut seen, b"p=1,q=2\x1b\\");
+            seen.push(output.recv_timeout(LIMIT).unwrap());
+        }
+        let told = commands(&seen);
+        let (one, other) = (&told[0].1, &told[2].1);
+        assert_ne!(one, other);
+        let expected = [
+            ("send", one),
+            ("place", one),
+            ("send", other),
+            ("place", other),
+            ("remove", one),
+            ("place", one),
+            ("remove", other),
+        ];
+        assert!(
+            told.iter().map(|(what, id)| (*what, id)).eq(expected),
+            "{told:?}"
+        );
+        master.write_all(b"q").unwrap();
+        assert!(wait(&mut child).success());
+        seen.extend(read_to_end(&output, tty));
+        let rest = String::from_utf8_lossy(&seen[from..]).into_owned();
+        for blocks in &blocks {
+            let blocks = str::from_utf8(blocks).unwrap();
+            assert!(!rest.contains(blocks), "blocks under the image");
+        }
+        let (view, _) = rest.split_once("\x1b[?1049l").unwrap();
+        let view = [&seen[..from], view.as_bytes()].concat();
+        assert!(left_behind(&view).is_empty(), "{:?}", commands(&view));
+    }
 }
 
 #[test]
@@ -213,6 +234,48 @@ fn an_answer_that_comes_while_leaving_does_not_reach_the_shell() {
     assert_eq!(rustix::io::ioctl_fionread(&tty).unwrap(), 0);
 }
 
+/// The commands about pictures in what was written: what each does, and to which one. A picture that arrives in several
+/// parts is sent with the first.
+fn commands(output: &[u8]) -> Vec<(&'static str, String)> {
+    let output = String::from_utf8_lossy(output);
+    let commands = output.split("\x1b_G").skip(1);
+    let command = |command: &str| {
+        let what = [
+            ("a=t,", "send"),
+            ("a=p,", "place"),
+            ("a=d,d=i,", "remove"),
+            ("a=d,d=I,", "forget"),
+        ];
+        let is_it = |(start, _): &&(&str, _)| command.starts_with(start);
+        let (start, what) = what.iter().find(is_it)?;
+        let picture = command[start.len()..].strip_prefix("i=")?;
+        let digits = picture.find(|c: char| !c.is_ascii_digit())?;
+        Some((*what, picture[..digits].to_owned()))
+    };
+    commands.filter_map(command).collect()
+}
+
+/// The pictures that are still in the terminal after all of this.
+fn left_behind(output: &[u8]) -> BTreeSet<String> {
+    let mut left = BTreeSet::new();
+    for (what, picture) in commands(output) {
+        match what {
+            "forget" => left.remove(&picture),
+            _ => left.insert(picture),
+        };
+    }
+    left
+}
+
+/// Reads until this was written, and keeps all of it.
+fn read_until(output: &Receiver<u8>, seen: &mut Vec<u8>, wanted: &[u8]) {
+    let deadline = Instant::now() + LIMIT;
+    while !seen.ends_with(wanted) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        seen.push(output.recv_timeout(left).unwrap());
+    }
+}
+
 #[test]
 fn signals_take_the_images_away() {
     // The start of a key without its end keeps the loop from cleaning up itself.
@@ -228,7 +291,10 @@ fn signals_take_the_images_away() {
         let output = read_in_background(master.try_clone().unwrap());
         assert!(wait_for(&output, QUESTION));
         master.write_all(YES).unwrap();
-        assert!(wait_for(&output, PLACED));
+        // Whichever frame of the pet that is.
+        let mut seen = Vec::new();
+        read_until(&output, &mut seen, PLACED);
+        assert!(!left_behind(&seen).is_empty());
         if !keys.is_empty() {
             master.write_all(keys.as_bytes()).unwrap();
             // Time enough to read it.
@@ -236,19 +302,48 @@ fn signals_take_the_images_away() {
         }
         kill_process(Pid::from_child(&child), signal).unwrap();
         assert!(wait(&mut child).success());
-        let rest = read_to_end(&output, tty);
-        let is_forgotten = rest.windows(FORGOTTEN.len()).any(|part| part == FORGOTTEN);
-        assert!(is_forgotten, "{signal:?} {keys:?}");
+        seen.extend(read_to_end(&output, tty));
+        let left = left_behind(&seen);
+        assert!(left.is_empty(), "{signal:?} {keys:?}: {left:?}");
     }
 }
 
-/// Reads until this was written, and keeps all of it.
-fn read_until(output: &Receiver<u8>, seen: &mut Vec<u8>, wanted: &[u8]) {
-    let deadline = Instant::now() + LIMIT;
-    while !seen.ends_with(wanted) {
-        let left = deadline.saturating_duration_since(Instant::now());
-        seen.push(output.recv_timeout(left).unwrap());
-    }
+/// How a terminal looks that a busy machine lets wait: it takes nothing for a while, and then goes on.
+#[test]
+fn a_terminal_that_is_slow_gets_all_that_belongs_to_the_end() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &block_sheet(200));
+    unreadable_log(home);
+    let (mut child, tty, master) = watch_for_images(home, &[], &[], (200, 60));
+    let mut seen = Vec::new();
+    let mut read_until = |wanted: &[u8]| {
+        let mut chunk = [0; 4096];
+        let deadline = Instant::now() + LIMIT;
+        while !seen.windows(wanted.len()).any(|part| part == wanted) {
+            // The beach never stops, so there is always something to read.
+            assert!(Instant::now() < deadline);
+            let count = (&master).read(&mut chunk).unwrap();
+            seen.extend(&chunk[..count]);
+        }
+    };
+    read_until(QUESTION);
+    (&master).write_all(YES).unwrap();
+    read_until(PLACED);
+    // The beach fills up what the terminal holds, and then the view waits in the middle of a frame.
+    thread::sleep(Duration::from_millis(500));
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    thread::sleep(Duration::from_millis(700));
+    let output = read_in_background(master);
+    assert!(wait(&mut child).success());
+    seen.extend(read_to_end(&output, tty));
+    let left = left_behind(&seen);
+    assert!(left.is_empty(), "{left:?}");
+    let end = String::from_utf8_lossy(&seen).into_owned();
+    let (_, end) = end.rsplit_once("\x1b[?1049l").expect("not restored");
+    assert_eq!(end.matches(UNREAD).count(), 1, "{end:?}");
+    // The frame that was stuck does not go on over the shell.
+    assert!(!end.contains("\x1b[38;2;"), "{end:?}");
 }
 
 /// What the view says of it once it has been left.
