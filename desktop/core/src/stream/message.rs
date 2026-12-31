@@ -148,6 +148,9 @@ pub struct Level {
     pub level_xp: u64,
     pub next_level_xp: u64,
     pub rose: bool,
+    /// The name of the milestone that this rise crossed. The page gets it as part of the news.
+    #[serde(skip)]
+    pub milestone: Option<String>,
 }
 
 /// Steps of the bar beside the level, as in `buddy watch` and the mod.
@@ -226,6 +229,9 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             level_xp: fields.number("level_xp", "level")?,
             next_level_xp: fields.number("next_level_xp", "level")?,
             rose: fields.flag("rose", "level")?,
+            milestone: fields
+                .optional_text("milestone", "level")?
+                .map(|name| text::clean(name, text::LONGEST_LINE)),
         }),
         "sessions" => Message::Sessions(sessions(&fields)?),
         "desktop" => Message::Desktop(match object.get("on") {
@@ -259,6 +265,13 @@ impl Fields<'_> {
             .get(name)
             .and_then(Value::as_bool)
             .ok_or(Fault::Malformed(kind))
+    }
+
+    /// `None` if it is left out.
+    fn optional_text(&self, name: &str, kind: &'static str) -> Result<Option<&str>, Fault> {
+        let value = self.0.get(name);
+        let text = value.map(|value| value.as_str().ok_or(Fault::Malformed(kind)));
+        text.transpose()
     }
 
     /// Left out means `false`.
@@ -436,6 +449,14 @@ pub(super) mod tests {
                 ..
             }))
         ));
+        // One from before the milestones has none, and what a newer one adds is left alone.
+        let milestone = |more: &str| match parse(level.replace("true}", more).as_bytes()) {
+            Ok(Message::Level(level)) => level.milestone,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(milestone("true}"), None);
+        let named = r#"true,"milestone":"First Ascension\u001b","burst":true}"#;
+        assert_eq!(milestone(named).as_deref(), Some("First Ascension"));
         let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","line":"a — waiting"},{"line":"b"}],"rest":2}"#;
         let visit = |id: Option<&str>, line: &str| Visit {
             id: id.map(Into::into),
@@ -500,6 +521,7 @@ pub(super) mod tests {
                 level_xp,
                 next_level_xp,
                 rose: false,
+                milestone: None,
             }
             .text()
         };
@@ -548,6 +570,10 @@ pub(super) mod tests {
             (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
             (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
+            (
+                r#"{"v":1,"type":"level","level":5,"xp":1000,"level_xp":1000,"next_level_xp":1500,"rose":true,"milestone":5}"#.into(),
+                "level",
+            ),
             (
                 r#"{"v":1,"type":"sessions","sessions":[{"line":1}],"rest":0}"#.into(),
                 "sessions",

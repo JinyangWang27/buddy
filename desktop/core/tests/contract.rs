@@ -91,10 +91,11 @@ fn written(message: &Message) -> Value {
             let sessions: Vec<_> = list.sessions.iter().map(visit).collect();
             json!({"type": "sessions", "sessions": sessions, "rest": list.rest})
         }
-        Message::Level(level) => json!({
+        Message::Level(level) => object(json!({
             "type": "level", "level": level.level, "xp": level.xp, "level_xp": level.level_xp,
             "next_level_xp": level.next_level_xp, "rose": level.rose,
-        }),
+            "milestone": level.milestone,
+        })),
         // The core reads every type there is. One that it shall skip gets an exception here.
         Message::Other => panic!("a type this app does not know. {HELP}"),
     }
@@ -123,7 +124,9 @@ fn every_line_of_the_stream_is_understood() {
             seen.insert(match &message {
                 Message::Desktop(on) => format!("{kind} {on:?}"),
                 Message::Buddy(name) => format!("{kind} {}", name.is_some()),
-                Message::Level(level) => format!("{kind} {}", level.rose),
+                Message::Level(level) => {
+                    format!("{kind} {} {}", level.rose, level.milestone.is_some())
+                }
                 Message::Notice(text) => format!("{kind} {}", !text.is_empty()),
                 _ => kind.into(),
             });
@@ -153,8 +156,9 @@ fn every_line_of_the_stream_is_understood() {
         "desktop Some(true)",
         "frame",
         "incomplete",
-        "level false",
-        "level true",
+        "level false false",
+        "level true false",
+        "level true true",
         "napping",
         "notice false",
         "notice true",
@@ -251,8 +255,8 @@ fn every_status_is_understood() {
         let status = status::parse(line.as_bytes()).unwrap_or_else(|| panic!("{place}. {HELP}"));
         let mut line: Value = serde_json::from_str(line).unwrap();
         let fields = line.as_object_mut().unwrap();
-        // The stream tells the level.
-        skip(fields, &["level", "xp"], &place);
+        // The stream tells the level. No menu has the forms yet.
+        skip(fields, &["level", "xp", "forms"], &place);
         if let Some(buddy) = fields["buddy"].as_object_mut() {
             skip(buddy, &["id", "hatched_at", "hatched_on"], &place);
             // What was chosen. `looks` says what is drawn, and only that counts.

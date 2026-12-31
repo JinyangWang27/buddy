@@ -10,6 +10,7 @@
 
 import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
+import { createRise } from "./rise.js";
 import { signalsOf } from "./signals.js";
 
 const tauri = window.__TAURI__;
@@ -18,9 +19,8 @@ const listen = tauri.event.listen;
 
 /** How far a press may move before it is a drag, in CSS pixels. */
 const DRAG = 4;
-/** How long the answer of a click and a level up stay. */
+/** How long the answer of a click stays. */
 const OPENED_FOR = 8000;
-const RISE_FOR = 10000;
 /** Most bottles in the bubble, and its widest line. */
 const MOST_BOTTLES = 5;
 const WIDEST = 244;
@@ -48,8 +48,7 @@ let pictures = new Map();
 let hovering = false;
 /** @type {{ outcome: Outcome, until: number } | null} */
 let opened = null;
-let risenUntil = 0;
-let lastLevel = 0;
+const risen = createRise();
 let lastWaiting = 0;
 let lastLayout = "";
 /** The height the pet aims for. It does not change during a drag, while the window keeps its size. */
@@ -310,12 +309,11 @@ function render() {
   // A new level is told after a drag, when there is room for the text.
   const level = view.level;
   if (level && !view.dragging) {
-    if (level.rose && level.level > lastLevel && lastLevel > 0) {
+    const time = risen.take(level, Date.now());
+    if (time !== null) {
       rises += 1;
-      risenUntil = Date.now() + RISE_FOR;
-      setTimeout(render, RISE_FOR + 50);
+      setTimeout(render, time + 50);
     }
-    lastLevel = Math.max(lastLevel, level.level);
   }
   followSignals();
   draw();
@@ -346,8 +344,9 @@ function render() {
   }
   lastWaiting = isStale ? lastWaiting : waiting;
 
-  rise.hidden = !(risenUntil > Date.now() && level);
-  rise.textContent = level ? [`Level ${level.level}`, view.news].filter(Boolean).join(" · ") : "";
+  const news = risen.text(level, view.news, Date.now());
+  rise.hidden = news === null;
+  rise.textContent = news;
 
   const content = bubbleText();
   bubble.hidden = !content;

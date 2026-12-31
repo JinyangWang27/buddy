@@ -99,7 +99,7 @@ pub fn change_settings(app: &AppHandle, change: impl Fn(&mut Settings)) {
     }
 }
 
-/// Unlocks what the level of the stream has, and does nothing if that is nothing new. A file that cannot be written has
+/// Keeps what there is to tell of a level that rose, and unlocks what it has, if that is anything new. A file that cannot be written has
 /// its own message once the user changes something.
 pub fn reach_level(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
@@ -109,12 +109,9 @@ pub fn reach_level(app: &AppHandle) {
             return;
         };
         let new = inner.settings.now.reach(level.level);
+        News::follow(&mut inner.settings.news, &level, &new);
         if new.is_empty() {
             return;
-        }
-        // What a view finds at its start is no news.
-        if level.rose {
-            inner.settings.news = News::new(level.level, &new);
         }
         level.level
     };
