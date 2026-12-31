@@ -13,7 +13,7 @@ use super::{Event, Kind, Logs, in_order};
 const LONGEST_KEPT: u64 = 7 * DAY;
 /// Notes that are kept for one session, and for all of them. The oldest go first.
 const OF_SESSION: usize = 5;
-const IN_ALL: usize = 200;
+pub const MOST_NOTES: usize = 200;
 /// Longest text of a note in characters.
 const LONGEST_TEXT: usize = 120;
 
@@ -65,7 +65,7 @@ pub fn keep(notes: &mut Vec<SessionNote>, note: SessionNote, now: u64) {
         !goes
     });
     notes.push(note);
-    notes.drain(..notes.len().saturating_sub(IN_ALL));
+    notes.drain(..notes.len().saturating_sub(MOST_NOTES));
 }
 
 /// The notes of the sessions of this device that no bottle has ended. One walk of the logs serves all of them, so a view

@@ -1664,6 +1664,33 @@ fn a_running_stream_brings_the_notes_of_a_bottle_until_they_are_done() {
     assert_eq!(notes(&stream.state()), [None, None, None]);
 }
 
+/// Something else than Buddy may have written the file, and the desktop pet refuses a line that is too long.
+#[test]
+fn of_too_many_notes_only_the_last_two_hundred_count() {
+    /// `LONGEST_LINE` of the desktop pet.
+    const LONGEST_LINE: usize = 512 * 1024;
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let at = now();
+    let sessions: Vec<_> = (0..200).map(|n| format!("s{n}")).collect();
+    for session in &sessions {
+        record(home, DESK, session, "finished", at);
+    }
+    let long = "🦀".repeat(120);
+    let five = |session| std::iter::repeat_n((session, at - 1, long.as_str()), 5);
+    let notes: Vec<_> = sessions.iter().flat_map(|s| five(s.as_str())).collect();
+    keep_notes(home, &notes);
+    let state = Stream::start(home, &[]).state();
+    let bottles = state["bottles"].as_array().unwrap();
+    assert_eq!(bottles.len(), 200);
+    // Those of the last forty sessions.
+    let counts = bottles.iter().filter_map(|b| b["notes"].as_array());
+    assert_eq!(counts.map(Vec::len).collect::<Vec<_>>(), [5; 40]);
+    let length = state.to_string().len();
+    assert!(length < LONGEST_LINE / 2, "{length}");
+}
+
 /// Its bottle is left out, so the state itself has them.
 #[test]
 fn a_session_sees_its_own_notes_after_its_turn_and_until_it_goes_on() {

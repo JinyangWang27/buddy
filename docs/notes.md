@@ -300,7 +300,7 @@ All are in the data directory. None ever leaves the device.
 | File | Content | Limits |
 | --- | --- | --- |
 | `notes.json` | The chosen folder and the name of the file. Missing if neither is chosen. | 16 KiB. Damaged, or longer: nothing is noted until it is replaced. |
-| `session-notes.json` | For each note: agent, session, time, first line | 1 MiB. **Content that cannot be read** as JSON of the known version counts as empty, an entry by itself, and the next note replaces it. **A file that is longer or no plain file,** such as a link, counts as empty for every reader too, but `buddy note` never replaces it. It [says each time](#take-a-note) that the note does not come back, and why. The way out is to delete the file by hand. |
+| `session-notes.json` | For each note: agent, session, time, first line | 1 MiB, and of more than 200 notes only the last 200 count. **Content that cannot be read** as JSON of the known version counts as empty, an entry by itself, and the next note replaces it. **A file that is longer or no plain file,** such as a link, counts as empty for every reader too, but `buddy note` never replaces it. It [says each time](#take-a-note) that the note does not come back, and why. The way out is to delete the file by hand. |
 | `session-notes.lock` | Empty, held while `session-notes.json` is replaced | |
 | `notes/Buddy.md` | The notes, if no folder is chosen | None. Buddy reads only its end. |
 

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::base::text::{ago, clean};
 use crate::base::time::MINUTE;
 
-pub use notes::{Notes, SessionNote, keep};
+pub use notes::{MOST_NOTES, Notes, SessionNote, keep};
 
 pub const SCHEMA: u32 = 1;
 
