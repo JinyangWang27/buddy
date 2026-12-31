@@ -346,7 +346,7 @@ ChatGPT and Codex should skip the keys that they do not know. That has to be tri
 - **What is transparent does not count.**
 - **It is that of the sheet that is drawn,** so a form with a sheet in other colors has another one.
 
-**`aura` in `pet.json` names another color,** as `#` and six hexadecimal digits, for every form. It is taken as it is, however dark or pale. Anything else counts as not there, and no command says so. As Legendary, the pet has the gold of all.
+**`aura` in `pet.json` names another color,** as `#` and six hexadecimal digits, for every form. It is taken as it is, however dark or pale, but one that is nearly white [gets darker on the desktop](#the-effects). Anything else counts as not there, and no command says so. As Legendary, the pet has the gold of all.
 
 ## The effects
 
@@ -376,7 +376,8 @@ A form is one row of numbers:
 - **The numbers and the names of the forms are defined once.** Other programs get the names through `buddy status --json`, and the numbers through the [stream](#in-the-stream), and keep no table of their own.
 - **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects), unless its `pet.json` names one. Legendary is gold for all.
 - **The glow is a light tint of that color,** four fifths of the way to white, for a pet of your own too. In the color itself, a rim beside a pet of the same color looks like more of the pet, and its edge like a blur. As Legendary, this tint of the gold is only the first step around the pet, and the glow beyond it is the gold itself.
-- **On the desktop, a pale glow has a faint shade of the main color of the form beyond its first step,** which fades out one step beyond the glow. There the pet can stand on anything, and on a light background the tint alone would hardly be seen. Two steps from the pet, the glow of `evolved` is then 45 or more apart from white and from black, for each species but `glint`, whose color is nearly white itself. Legendary has none, as its glow is gold there already, and neither has `buddy watch`.
+- **On the desktop, a pale glow has a faint shade of the main color of the form beyond its first step,** which fades out one step beyond the glow. There the pet can stand on anything, and on a light background the tint alone would hardly be seen. Two steps from the pet, the glow of `evolved` is then 45 or more apart from white and from black, for each species. Legendary has none, as its glow is gold there already, and neither has `buddy watch`.
+- **On the desktop, a color that is nearly white gets darker,** as that of `glint`, of a pet of your own without a strong hue, or of one whose `aura` is so pale. It keeps its hue, and gets only as dark as it takes to show on a white desktop: 160 apart from white where it is faint, as in the shade, and 75 where it is dense, as in a mote. The rim stays as it is, so the sparks of a burst, which have its color, hardly show on white beside `glint`. The colors of the other species and of Legendary are far enough from white and stay the same, and so does `buddy watch`.
 - **The first step around the pet belongs to the glow.** It is nearly opaque there and fades beyond. The wisps begin after it, so the outline stays clear. Only a mote, or a spark of the burst, may pass over it.
 - **The rim can be told from the edge of the pet.** Beside at least 90 percent of the edge of a species, the two colors are 45 or more apart, by day and at night. That is the straight distance in red, green and blue, in which black and white are 442 apart. What is closer is small, such as the pale belly of `sprout` between its feet. That holds for every form. For a pet of your own, this is not checked: one that is nearly white all over has a rim close to its own color.
 - **Where a form has two colors,** the second is a paler one of the same hue, halfway to white, also for the gold. Wisps are paler where they are dense, and motes are all pale.
@@ -510,7 +511,7 @@ Measured on 2026-12-31 on macOS, with 80 columns and 24 rows at noon, over 22 se
 | [The star](#on-the-desktop) | None. It is drawn once for its colors, and only moved for another look. |
 | Any, while the system says that nobody sees the window | None |
 
-Working out the strongest effects took 0.04 ms for a picture beside a species and 0.6 ms beside a pet of your own, and 1 ms with a burst. That was measured on 2026-12-31 in Node.js on a Mac mini with Apple M6, with an ellipse in place of the pet, as the average of 500 pictures. It leaves out reading the pet from its canvas and drawing the result, so **what the app takes of the processor is [not measured](#to-be-tried).**
+Working out the strongest effects took 0.04 ms for a picture beside a species and 0.6 ms beside a pet of your own, and 1 ms with a burst. That was measured on 2026-12-31 in Node.js on a Mac mini with Apple M6, with an ellipse in place of the pet, as the average of 500 pictures. It leaves out reading the pet from its canvas and drawing the result, so **what the app takes of the processor** is more: with the effects of `ascended-3` [7 percent of one core beside a species and 18 beside a pet of your own](tried-live.md#in-sway-with-a-mouse), without a graphics card.
 
 ## The breakthrough
 
@@ -583,9 +584,9 @@ If a form was chosen for this device, `buddy status` names it: ``Drawn in the fo
 
 - In a running Claude Code: how the mark and the names look in the band and the pane, on a terminal and in the desktop app, whether `/pet-evolve` typed during a turn runs after it, whether its answer stays out of what the model reads, and the way from the command to the name on screen. So far, only the test kit of Claude Code has drawn any of it, with a stand-in for `buddy evolve`.
 - Whether a pet with `forms` in its `pet.json` still works in ChatGPT and Codex
-- Whether the effects of `buddy watch` look good at night. By day, they were looked at in one real terminal, for each species. At night, only drawn pictures were.
-- Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
-- What the effects cost on the desktop, in time of the processor, with the pet at rest
-- Whether the star on the desktop is noticed, and can be told from a light and a dark desktop at the small size. So far, only pictures that a script drew on white and dark gray were looked at.
+- Whether the effects of `buddy watch` look good at night. By day, they were looked at in one real terminal, for each species. At night, only drawn pictures were, and the glow alone in a terminal.
+- What the effects cost on the desktop on a Mac, in time of the processor, with the pet at rest. [On Linux without a graphics card](tried-live.md#in-sway-with-a-mouse), it was measured.
+- The effects of the desktop pet on a light desktop of a Mac, at the small size, and with less motion. In Sway, [all of that was seen](tried-live.md#in-sway-with-a-mouse).
+- Whether the star on the desktop is noticed
 - `Play again` in the running app. So far, only tests have played it, with a stand-in for the browser.
-- The item, the submenu `Form` and the burst of the desktop pet on Windows and Linux. On macOS, [they were seen](tried-live.md#the-pet-on-the-desktop).
+- The item, the submenu `Form` and the burst of the desktop pet on Windows. On macOS and in Sway, [they were seen](tried-live.md#the-pet-on-the-desktop).

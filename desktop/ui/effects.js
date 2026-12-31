@@ -3,7 +3,7 @@
 // which colors comes from the stream, and the names of the forms play no part. They are worked out from the silhouette
 // of the pet, the time and those numbers alone, so each species and each pet of the user's own has them. Nothing here
 // knows the page, the clock or how the pet is drawn. `buddy watch` has neither the burst nor the shade beyond a pale
-// rim. The rest looks as there.
+// rim, and no color there gets darker for a light desktop. The rest looks as there.
 //
 // A step is a unit of `motion.js`, which is one pixel of a species.
 
@@ -26,6 +26,11 @@ const MOTE = 0.95;
 const FLASH = 0.9;
 /** The same for the shade beyond a pale rim. */
 const SHADE = 0.4;
+/** How far from white a color has to be to show on a light desktop, in red, green and blue together. That takes 45 on the
+ * screen. Two steps from the pet, the shade of the weakest glow has 0.28 of its color, so it takes 45 / 0.28. A mote is
+ * nearly opaque at its best and pale at the ends of its way, so it gets more than the 47 that its best would take. */
+const FAINT = 160;
+const CLEAR = 75;
 /** How far the rim goes, in steps: the first one, also around a corner. The halo is beyond. */
 const RIM = 1.5;
 /** Motes for each strength, and the seconds until one is at the top. */
@@ -137,7 +142,7 @@ export function layer(/** @type {Silhouette} */ silhouette, /** @type {Scene} */
     }
     cells[at + 3] = cells[at + 3] * (1 - opaque) + opaque;
   };
-  const [main, pale] = form.colors;
+  const [main, pale] = [shown(form.colors[0], FAINT), shown(form.colors[1], CLEAR)];
   // Far enough to tell the first step from what is beyond, also without a glow.
   const near = Math.max(form.glow, 1) + 2;
   // On a light desktop, a halo as pale as the rim is hardly seen. A halo of another color shows by itself.
@@ -305,9 +310,22 @@ function shapeOf(/** @type {Silhouette} */ { width, scale, filled }) {
   };
 }
 
-/** The color at this part of the way from one to the other. */
+/** The color itself, or a darker one of the same hue if it is closer to white than this. It is no darker than that
+ * takes, so that it shows on a dark desktop too.
+ * @returns {Color} */
+function shown(/** @type {Color} */ color, /** @type {number} */ least) {
+  let part = 1;
+  while (Math.hypot(...color.map((value) => 255 - part * value)) < least) {
+    part -= 0.01;
+  }
+  return mix([0, 0, 0], color, part);
+}
+
+/** The color at this part of the way from one to the other.
+ * @returns {Color} */
 function mix(/** @type {Color} */ from, /** @type {Color} */ to, /** @type {number} */ part) {
-  return from.map((value, i) => value + (to[i] - value) * part);
+  const at = (/** @type {0 | 1 | 2} */ i) => from[i] + (to[i] - from[i]) * part;
+  return [at(0), at(1), at(2)];
 }
 
 /** How far a burst has got on its way when this part of its time is over. It begins fast. */
