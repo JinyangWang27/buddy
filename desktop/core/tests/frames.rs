@@ -11,6 +11,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use buddy_desktop_core::evolve;
+use buddy_desktop_core::form;
 use buddy_desktop_core::icon::{self, Size};
 use buddy_desktop_core::locate::child_env;
 use buddy_desktop_core::look;
@@ -278,6 +279,71 @@ fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
         assert_eq!(effects(), Some(on));
         wait_for(glow);
     }
+    let _ = child.kill();
+    child.wait().unwrap();
+}
+
+#[test]
+fn a_chosen_form_reaches_the_stream_and_an_evolution_plays_around_it() {
+    let Some((buddy, _turn)) = buddy() else {
+        return;
+    };
+    let home = home();
+    // Enough for level 10.
+    let log = home.path().join("events/far.jsonl");
+    fs::write(log, far_log(500)).unwrap();
+    let env = child_env(None, None, Some(home.path()), None);
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+    let chosen = || {
+        let mut status = command(&buddy, home.path());
+        status.args(["status", "--json"]);
+        let finished = process::run(status, Duration::from_secs(10)).unwrap();
+        let status = status::parse(&finished.stdout).unwrap();
+        status.forms.unwrap().chosen
+    };
+    let choose = |key: &str| form::choose(key, &buddy, &env);
+    // What the menu said may be out of date.
+    let why = "buddy look did not work: Evolved is ready, but the Buddy has not evolved to it yet";
+    assert!(choose("evolved").unwrap_err().starts_with(why));
+    assert_eq!(chosen(), None);
+    choose("hatchling").unwrap();
+    assert_eq!(chosen().as_deref(), Some("hatchling"));
+
+    let mut child = command(&buddy, home.path())
+        .arg("frames")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut stream = Stream::new(1, Instant::now());
+    let mut buffer = Vec::new();
+    let mut wait_for = |stream: &mut Stream, wanted: &dyn Fn(&Stream) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !wanted(stream) {
+            assert!(Instant::now() < deadline, "{:?}", stream.form());
+            read_line(&mut reader, &mut buffer, LONGEST_LINE).unwrap();
+            stream.take(&buffer);
+        }
+    };
+    wait_for(&mut stream, &Stream::is_live);
+    evolve::evolve("evolved", &buddy, &env).unwrap();
+    wait_for(&mut stream, &|stream| stream.evolved().is_some());
+    let evolved = stream.evolved().unwrap();
+    assert_eq!(
+        (evolved.milestone.as_str(), evolved.burst),
+        ("Evolution", true)
+    );
+    let form = stream.form().unwrap();
+    assert_eq!((form.key.as_str(), form.glow), ("hatchling", 0));
+
+    choose(form::LATEST).unwrap();
+    assert_eq!(chosen(), None);
+    wait_for(&mut stream, &|stream| {
+        stream.form().unwrap().key == "evolved"
+    });
+    assert_eq!(stream.form().unwrap().glow, 1);
     let _ = child.kill();
     child.wait().unwrap();
 }

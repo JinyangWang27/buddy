@@ -325,12 +325,30 @@ fn every_status_is_understood() {
         let fields = line.as_object_mut().unwrap();
         // The stream tells the level.
         skip(fields, &["level", "xp"], &place);
-        // No menu has the forms themselves yet, and the stream tells what is ready.
+        // The stream brings the form that is drawn. `buddy status` in a terminal says why a file does not count.
         skip(
             fields["forms"].as_object_mut().unwrap(),
-            &["all", "ready", "drawn", "why_not"],
+            &["drawn", "why_not"],
             &place,
         );
+        // The menu only tells that an evolution is ready. The stream names it.
+        for ready in fields["forms"]["ready"].as_array_mut().unwrap() {
+            skip(
+                ready.as_object_mut().unwrap(),
+                &["title", "milestone"],
+                &place,
+            );
+        }
+        let forms = status.forms.as_ref();
+        let forms = forms.unwrap_or_else(|| panic!("{place}: no forms. {HELP}"));
+        let all = forms.all.iter().map(|form| {
+            json!({
+                "key": form.key, "title": form.title, "level": form.level, "reached": form.reached,
+                "evolved": form.evolved,
+            })
+        });
+        let ready = forms.all.iter().filter(|form| forms.is_ready(form));
+        let ready = ready.map(|form| json!({"key": form.key}));
         if let Some(buddy) = fields["buddy"].as_object_mut() {
             skip(buddy, &["id", "hatched_at", "hatched_on"], &place);
             // What was chosen. `looks` says what is drawn, and only that counts.
@@ -356,7 +374,10 @@ fn every_status_is_understood() {
             .then(|| json!({"drawn": status.drawn, "why_not": status.why_not}));
         let mut understood = object(json!({
             "looks": {"drawn": look(&looks.drawn), "species": species, "pets": pets},
-            "forms": {"effects": status.effects},
+            "forms": {
+                "all": all.collect::<Vec<_>>(), "ready": ready.collect::<Vec<_>>(), "chosen": forms.chosen,
+                "effects": status.effects,
+            },
             "usage": status.usage, "own_pet": own_pet, "data_directory": status.data_directory,
         }));
         let buddy = status.name.as_ref();
@@ -374,6 +395,7 @@ fn every_status_is_understood() {
             "No Buddy hatched yet, drawn as the sprout",
             "Drawn as your own pet mine",
             "Drawn as the ember",
+            "Drawn as your own pet mine",
             "Drawn as your own pet mine",
         ]
     );

@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use buddy_desktop_core::evolve;
+use buddy_desktop_core::form;
 use buddy_desktop_core::look::{self, Look};
 use buddy_desktop_core::menu::{Choice, Chosen, Fixed};
 use buddy_desktop_core::open::{Opener, Outcome};
@@ -79,6 +80,7 @@ fn choose(app: &AppHandle, choice: Choice) {
         Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
         Choice::Evolve(key) => begin_evolution(app, key),
         Choice::Look(look) => change_look(app, look),
+        Choice::Form(key) => change_form(app, key),
         Choice::Size(size) => change_size(app, |settings| settings.choose(size)),
         Choice::Resize => begin_resizing(app),
         Choice::Grow => change_size(app, |settings| settings.grow_by_level(!settings.grows)),
@@ -106,6 +108,11 @@ fn begin_evolution(app: &AppHandle, key: String) {
 /// Runs `buddy look`. The stream then brings the new pet, as to every view.
 fn change_look(app: &AppHandle, look: Look) {
     run_look(app, move |buddy, env| look.choose(buddy, env));
+}
+
+/// Runs `buddy look --form`. The stream brings the form, as to every view.
+fn change_form(app: &AppHandle, key: String) {
+    run_look(app, move |buddy, env| form::choose(&key, buddy, env));
 }
 
 /// Turns the effects around the pet off or on, for every view on this device.

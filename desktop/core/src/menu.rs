@@ -5,6 +5,7 @@
 //! stand further below, among the settings, and come from those alone. The items there that are always the same are the
 //! `Fixed` ones. Above all of it is `begin` while an evolution is ready.
 
+use crate::form::LATEST;
 use crate::hide::{self, Hiding};
 use crate::look::Look;
 use crate::remind::{self, After, CAN_REMIND};
@@ -92,6 +93,8 @@ pub enum Entry {
     Separator,
     /// Only tells something.
     Text(String),
+    /// The same with a mark: what holds now, although it could not be chosen now.
+    Held(String),
     Choice {
         choice: Choice,
         text: String,
@@ -105,7 +108,9 @@ impl Entry {
     /// user saw.
     pub fn is_same_item(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Separator, Self::Separator) | (Self::Text(_), Self::Text(_)) => true,
+            (Self::Separator, Self::Separator)
+            | (Self::Text(_), Self::Text(_))
+            | (Self::Held(_), Self::Held(_)) => true,
             (
                 Self::Choice {
                     choice: a, mark: x, ..
@@ -129,6 +134,8 @@ pub enum Choice {
     /// The evolution to the form with this key, if it still is the next one.
     Evolve(String),
     Look(Look),
+    /// The form with this key, or `LATEST`.
+    Form(String),
     Size(crate::size::Size),
     /// Any size, with the mouse.
     Resize,
@@ -151,6 +158,7 @@ impl Choice {
             Self::Evolve(key) => format!("evolve:{key}"),
             Self::Look(Look::Pet { id }) => format!("pet:{id}"),
             Self::Look(Look::Species { species }) => format!("species:{species}"),
+            Self::Form(key) => format!("form:{key}"),
             Self::Size(size) => format!("size:{}", size.title()),
             Self::Resize => "resize:".into(),
             Self::Grow => "grow:".into(),
@@ -170,6 +178,7 @@ impl Choice {
             "evolve" => Some(Self::Evolve(what)),
             "pet" => Some(Self::Look(Look::Pet { id: what })),
             "species" => Some(Self::Look(Look::Species { species: what })),
+            "form" => Some(Self::Form(what)),
             "size" => crate::size::Size::ALL
                 .into_iter()
                 .find(|size| size.title() == what)
@@ -264,9 +273,9 @@ const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished];
 
 /// From the top, below the actions.
 const SUBMENUS: &[fn(&Facts) -> Submenu] = if CAN_REMIND {
-    &[to_visit, looks, hide, remind]
+    &[to_visit, looks, forms, hide, remind]
 } else {
-    &[to_visit, looks, hide]
+    &[to_visit, looks, forms, hide]
 };
 
 /// Most sessions in the menu.
@@ -425,6 +434,41 @@ fn looks(facts: &Facts) -> Submenu {
     }
     Submenu {
         title: "Change pet",
+        entries,
+    }
+}
+
+/// The form that the Buddy has, and then every form there is, with a mark at what was chosen. One that cannot be chosen is
+/// gray and says why. None from an older `buddy`, which lets nobody choose.
+fn forms(facts: &Facts) -> Submenu {
+    let mut entries = Vec::new();
+    if let Some(forms) = facts.status.answer().and_then(|s| s.forms.as_ref()) {
+        entries.push(Entry::Choice {
+            choice: Choice::Form(LATEST.into()),
+            text: "Latest".into(),
+            mark: Some(forms.chosen.is_none()),
+        });
+        entries.push(Entry::Separator);
+        entries.extend(forms.all.iter().map(|form| {
+            let is_it = forms.chosen.as_ref() == Some(&form.key);
+            let text = match form.title.clone() {
+                title if !form.reached => format!("{title} (from level {})", form.level),
+                title if forms.is_ready(form) => format!("{title} (ready)"),
+                title => title,
+            };
+            match form.reached && form.evolved {
+                true => Entry::Choice {
+                    choice: Choice::Form(form.key.clone()),
+                    text,
+                    mark: Some(is_it),
+                },
+                false if is_it => Entry::Held(text),
+                false => Entry::Text(text),
+            }
+        }));
+    }
+    Submenu {
+        title: "Form",
         entries,
     }
 }
@@ -709,7 +753,7 @@ mod tests {
             .iter()
             .map(|entry| match entry {
                 Entry::Choice { text, mark, .. } => (text.as_str(), *mark),
-                Entry::Text(text) => (text.as_str(), None),
+                Entry::Text(text) | Entry::Held(text) => (text.as_str(), None),
                 Entry::Separator => ("-", None),
             })
             .collect();
@@ -721,6 +765,69 @@ mod tests {
         ];
         assert_eq!(told, expected);
         assert!(submenus(&stream, &answer(""))[1].entries.is_empty());
+    }
+
+    #[test]
+    fn the_forms_that_the_buddy_has_evolved_to_can_be_chosen_and_the_others_say_why_not() {
+        let stream = Stream::new(1, Instant::now());
+        let entries = |forms: &str| {
+            let answer = format!(r#"{{"v":1,"buddy":null,"forms":{forms}}}"#);
+            let status = Asked::Answer(status::parse(answer.as_bytes()).unwrap().into());
+            let submenu = submenus(&stream, &status)[2].clone();
+            assert_eq!(submenu.title, "Form");
+            submenu.entries
+        };
+        // Names that no form has, so that nothing can come from a list.
+        let form = |key: &str, level: u64, reached: bool, evolved: bool| {
+            format!(
+                r#"{{"key":"{key}","title":"The {key}","level":{level},"reached":{reached},"evolved":{evolved}}}"#
+            )
+        };
+        let all = [
+            form("egg", 1, true, true),
+            form("moth", 7, true, true),
+            form("owl", 13, true, false),
+            form("fox", 21, false, false),
+            form("elk", 34, false, true),
+            form("a\\nb", 1, true, true),
+        ];
+        let all = all.join(",");
+        let forms = |chosen: &str| {
+            format!(
+                r#"{{"all":[{all}],"ready":[{{"key":"owl"}}],"chosen":{chosen},"effects":true}}"#
+            )
+        };
+        let choice = |key: &str, text: &str, is_it| Entry::Choice {
+            choice: Choice::Form(key.into()),
+            text: text.into(),
+            mark: Some(is_it),
+        };
+        let gray = |text: &str| Entry::Text(text.into());
+        let expected = |marked: &str| {
+            vec![
+                choice("latest", "Latest", marked == "latest"),
+                Entry::Separator,
+                choice("egg", "The egg", marked == "egg"),
+                choice("moth", "The moth", marked == "moth"),
+                gray("The owl (ready)"),
+                gray("The fox (from level 21)"),
+                gray("The elk (from level 34)"),
+            ]
+        };
+        assert_eq!(entries(&forms("null")), expected("latest"));
+        assert_eq!(entries(&forms(r#""moth""#)), expected("moth"));
+        // It was chosen before the level fell, and has the mark although a click could not bring it.
+        let mut fallen = expected("elk");
+        fallen[6] = Entry::Held("The elk (from level 34)".into());
+        assert_eq!(entries(&forms(r#""elk""#)), fallen);
+        // Without a Buddy, a level is there and nothing is ready.
+        let nobody = forms("null").replace(r#"{"key":"owl"}"#, "");
+        assert_eq!(entries(&nobody)[4], gray("The owl"));
+        // An older `buddy` lets nobody choose.
+        let older = forms("null").replace(r#""chosen":null,"#, "");
+        assert_eq!(entries(&older), []);
+        assert_eq!(entries("[]"), []);
+        assert!(submenus(&stream, &Asked::NoAnswer)[2].entries.is_empty());
     }
 
     #[test]
@@ -760,7 +867,7 @@ mod tests {
                 is_on: true,
                 remind_after: After::default(),
             };
-            contents(&facts).submenus[2].entries.clone()
+            contents(&facts).submenus[3].entries.clone()
         };
         let time = |minutes, text: &str, mark| Entry::Choice {
             choice: Choice::Hide(minutes),
@@ -831,6 +938,7 @@ mod tests {
             Choice::Look(Look::Species {
                 species: "dragon".into(),
             }),
+            Choice::Form("ascended-2".into()),
             Choice::Size(crate::size::Size::Medium),
             Choice::Resize,
             Choice::Grow,
@@ -853,6 +961,9 @@ mod tests {
         assert!(now.is_same_item(&entry(&choices[0], "web — waiting · 2m ago")));
         assert!(!now.is_same_item(&entry(&choices[1], "web — waiting · 1m ago")));
         assert!(!now.is_same_item(&Entry::Text("web — waiting · 1m ago".into())));
+        let held = Entry::Held("Ascended".into());
+        assert!(held.is_same_item(&Entry::Held("Awakened".into())));
+        assert!(!held.is_same_item(&Entry::Text("Ascended".into())));
     }
     #[test]
     fn each_id_asks_for_one_thing() {
@@ -887,6 +998,8 @@ mod tests {
                     species: "dragon".into(),
                 }),
             ),
+            ("form:latest", Choice::Form("latest".into())),
+            ("form:ascended-2", Choice::Form("ascended-2".into())),
             ("size:Small", Choice::Size(crate::size::Size::Small)),
             ("size:Medium", Choice::Size(crate::size::Size::Medium)),
             ("size:Large", Choice::Size(crate::size::Size::Large)),
