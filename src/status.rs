@@ -79,6 +79,9 @@ struct Forms {
     drawn: &'static str,
     /// Whether there are effects around it.
     effects: bool,
+    /// One line that says why `form.json` does not count. Left out if it does or is not there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why_not: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -91,7 +94,7 @@ struct FormEntry {
 }
 
 impl Forms {
-    fn of(level: u64, effects: bool) -> Self {
+    fn of(level: u64, switch: Result<Switch, String>) -> Self {
         let entry = |form: &Form| FormEntry {
             key: form.key,
             title: form.title,
@@ -101,7 +104,8 @@ impl Forms {
         Self {
             all: FORMS.iter().map(entry).collect(),
             drawn: Form::at(level).key,
-            effects,
+            effects: switch.as_ref().copied().unwrap_or_default().is_on,
+            why_not: switch.err(),
         }
     }
 }
@@ -207,7 +211,7 @@ pub fn status(json: bool) -> io::Result<bool> {
         xp: progress.xp,
         look: DeviceLook::of(&store).ok().flatten(),
         looks,
-        forms: Forms::of(progress.level, effects.unwrap_or_default().is_on),
+        forms: Forms::of(progress.level, effects),
         usage: usage::known(&store, time::now()),
         own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
         lost_events: held_back.is_some(),

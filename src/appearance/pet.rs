@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::companion::form::Color;
 
-use super::effects::color_of;
+use super::hue::color_of;
 use super::mood::Mood;
 use super::nap::{self, NAP_COLOR, NAP_SCALE};
 

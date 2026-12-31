@@ -339,7 +339,11 @@ fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
     for again in ["on", "off"] {
         for text in ["{", r#"{"effects":"\u001b[2J"}"#, "[]"] {
             fs::write(&form, text).unwrap();
-            assert_eq!(status(home)["forms"]["effects"], true, "{text}");
+            let forms = &status(home)["forms"];
+            assert_eq!(
+                (&forms["effects"], &forms["why_not"]),
+                (&json!(true), &json!(damaged))
+            );
             let said = ok(home, &["status"]);
             assert!(said.ends_with(&format!("\n{damaged}\n")), "{said}");
             // It is not about the look.
@@ -348,7 +352,18 @@ fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
         ok(home, &["look", "--effects", again]);
         assert_eq!(form.exists(), again == "off");
         assert!(!ok(home, &["status"]).contains("form.json"));
+        assert_eq!(status(home)["forms"].get("why_not"), None);
     }
+    // What a later version adds stays.
+    fs::write(&form, r#"{"form":"evolved","effects":false}"#).unwrap();
+    ok(home, &["look", "--effects=on"]);
+    assert_eq!(fs::read_to_string(&form).unwrap(), r#"{"form":"evolved"}"#);
+    ok(home, &["look", "--effects=off"]);
+    assert_eq!(
+        fs::read_to_string(&form).unwrap(),
+        r#"{"form":"evolved","effects":false}"#
+    );
+
     fs::remove_file(&form).unwrap();
     fs::create_dir(&form).unwrap();
     let said = ok(home, &["status"]);
