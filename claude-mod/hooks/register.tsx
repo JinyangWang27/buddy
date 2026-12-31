@@ -1,4 +1,4 @@
-import type { Elements, EngineInterface, Register, RenderSurface } from 'claude-code'
+import type { CommandSpec, Elements, EngineInterface, Register, RenderSurface } from 'claude-code'
 
 import { bandSizes, cells, desktopBandSizes, desktopPaneSize, desktopSource, paneSize } from './cells'
 import { choice, readChoices, toggleBand, togglePicture, watchChoices } from './choices'
@@ -15,6 +15,7 @@ import {
   retitle,
 } from './follow'
 import type { Size } from './mosaic'
+import { takeNote } from './note'
 import { openNext } from './open'
 import type { Level, Picture } from './stream'
 import {
@@ -41,7 +42,7 @@ const DOUBLE_CLICK = 500
 /** Milliseconds an opened bottle's text stays, as in `buddy watch`. */
 const READING = 8000
 
-const COMMANDS = [
+const COMMANDS: CommandSpec[] = [
   { name: 'pet', description: 'Open your Buddy in a side pane' },
   { name: 'pet-band', description: 'Show or hide your Buddy above the prompt' },
   {
@@ -49,6 +50,8 @@ const COMMANDS = [
     description: "Show or hide your Buddy's picture above the prompt in terminals. The line of text stays.",
   },
   { name: 'pet-open', description: 'Open the most urgent bottle and go to its session' },
+  // A thought comes while a turn runs, and would be gone by its end.
+  { name: 'pet-note', description: 'Add the text you type behind it to your notes file', immediate: true },
 ]
 
 /**
@@ -142,6 +145,12 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'pet-open' }, async $ => ({
     text: await openNext($, stage),
     // Its words may come from another device, so they are not for the model.
+    isTextDisplayOnly: true,
+  }))
+
+  on('command.run', { command: 'pet-note' }, async ($, e) => ({
+    text: await takeNote($, stage, e.args),
+    // Claude Code keeps an answer in requests all the same if it was given during a turn.
     isTextDisplayOnly: true,
   }))
 
