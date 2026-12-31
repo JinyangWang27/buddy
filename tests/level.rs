@@ -13,6 +13,7 @@ fn level(home: &Path, args: &[&str]) -> String {
         .arg("level")
         .args(args)
         .env("BUDDY_HOME", home)
+        .env("HOME", home)
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -461,6 +462,7 @@ fn status(home: &TempDir) -> Value {
     let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
         .args(["status", "--json"])
         .env("BUDDY_HOME", home.path())
+        .env("HOME", home.path())
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -468,7 +470,8 @@ fn status(home: &TempDir) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// The milestones of `docs/evolution.md`: the level, its total, the name, and the key and the title of the form from there on.
+/// The milestones of `docs/evolution.md`: the level, its total, the name, and the key and the title of the form from
+/// there on.
 const MILESTONES: [(u64, u64, &str, &str, &str); 7] = [
     (5, 1000, "Growth", "hatchling", "Hatchling"),
     (10, 4500, "Evolution", "evolved", "Evolved"),
@@ -530,7 +533,10 @@ fn just_below_and_at_each_milestone_the_form_and_the_next_one_are_those_of_the_t
 
                 let forms = &status(&home)["forms"];
                 assert_eq!(forms["drawn"], key, "{level}");
-                let form = |(at, key, title): (u64, &str, &str)| json!({"key": key, "title": title, "level": at, "reached": at <= level});
+                let form = |(at, key, title): (u64, &str, &str)| {
+                    let reached = at <= level;
+                    json!({"key": key, "title": title, "level": at, "reached": reached})
+                };
                 // Growth has no form.
                 let others = MILESTONES[1..].iter();
                 let others = others.map(|(at, _, _, key, title)| (*at, *key, *title));
