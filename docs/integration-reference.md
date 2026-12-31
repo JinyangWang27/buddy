@@ -709,7 +709,7 @@ The commands fail if the switch cannot be read. A data directory that is not the
 
 The mod reads the stream, the answers of [`buddy open`](#open-from-a-program) and [`buddy note`](notes.md#take-a-note), what you type behind `/pet-note`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
 
-The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. It does not hold what was typed behind `/pet-note`. **The answer to a command that runs during a turn is in later requests,** and `/pet-note` can. That answer holds the note only if it may not have been written. [This was tried](notes.md#what-was-tried).
+The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. In a trial, it did not hold what was typed behind `/pet-note`. **The answer to a command that ran during a turn was in later requests,** and `/pet-note` can run then. Its answer holds the text only if the note may not have been written. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
 
 ### Lifecycle
 

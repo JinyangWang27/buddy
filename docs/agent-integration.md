@@ -554,7 +554,7 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 `/pet-note check the lock file` adds the text to [your notes file](notes.md), as `buddy note` does, with the folder and the name of the session if they are known. The answer says where it went.
 
 - **It also runs while Claude works.** The note is in the file at once, but Claude Code shows the answer only after the turn.
-- **Claude does not read the note,** and the transcript shows only `/pet-note`. There is one exception: if the note could not be written, the answer gives you the text back, and Claude reads that answer if you typed the command during a turn. [This was tried](notes.md#what-was-tried) in a terminal, not in the desktop app or VS Code.
+- **In a trial, the note was not sent to Claude,** and the transcript showed only `/pet-note`. There is one exception: whenever the note may not have been written, the answer gives you the text back, and Claude reads that answer if you typed the command during a turn. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model, and not the desktop app or VS Code.
 - `buddy notes` in a terminal says where notes go, and `buddy notes --folder PATH` chooses a folder.
 - The note does not come back with a bottle yet. That is [planned](notes.md#a-note-that-comes-back).
 

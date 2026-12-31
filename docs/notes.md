@@ -273,10 +273,10 @@ The tests of the desktop pet compare each recorded line with all that its core u
 
 - `/pet-note TEXT` runs `buddy note --session=ID` with the program of the stream, and passes the text on stdin. So a `-` at its start needs no care, and the text does not show in the list of processes.
 - **It is registered with `immediate`.** By the types, a command without it waits until the turn has ended, which is too late for a thought that comes meanwhile. With it, the command [runs at once](#what-was-tried), but its answer shows only after the turn.
-- **Its answer is meant for you only,** with `isTextDisplayOnly` as for `/pet-open`. That [does not hold for an answer in the middle of a turn](#what-was-tried). So the answer has the text of the note only if it could not be written.
+- **Its answer is meant for you only,** with `isTextDisplayOnly` as for `/pet-open`. That [does not hold for an answer in the middle of a turn](#what-was-tried). So the answer has the text only if the note may not have been written.
 - If the note is in the file but [could not be kept for the session](#take-a-note), the answer shows the reason from stderr too, although the exit code is 0.
 - Without a text, it says how it is used: `Type your note behind it, as in /pet-note check the lock file.`
-- If there is no program, or an older one that ends with exit code 2, the answer says that nothing was noted, and has the text.
+- If there is no program, or an older one that ends with exit code 2, the answer says that nothing was noted, and has the text. **No program also means that the stream is still starting, or has stopped and waits to start again,** which can take up to a minute. Then nothing runs, and the answer names that as the reason, as in `Nothing was noted: waking up.`
 - If the program fails, the answer has [its reason and the text](#if-the-file-cannot-be-written). If it gives no reason, or no answer within ten seconds, the answer has the text and says that the note may be missing, because nobody knows whether it was written.
 - If Claude Code gives no proper ID of the session, the note is taken without one.
 - **Planned: `/pet-note-done` runs `buddy note --done --session=ID`.** It is registered with `immediate`, and its answer is for you only, both as for `/pet-note`. It takes no arguments. With some, it ends nothing and says how it is used: `Type /pet-note-done alone. It ends all notes of this session.` If the command fails, the answer shows the reason. If the program is missing or older, it says that no note was ended.
@@ -296,7 +296,7 @@ The tests of the desktop pet compare each recorded line with all that its core u
 
 The command itself was then tried in the same way, with the built program and a temporary data directory. A note between two turns, one during a turn and one after `/clear` were in the file and in no request. Without the folder, the answer had the reason and the text. In all of this, a script typed.
 
-**So the model reads a note only if it could not be written during a turn,** because the answer then gives the text back. That is the price for not losing it. A field for the text in the side pane is not needed.
+**So in this trial, the model got the text of a note only from an answer that was given during a turn and held it.** The answer holds the text whenever the note may not have been written, also if it is in the file after all. That is the price for not losing it. A field for the text in the side pane is not needed.
 
 ## Files
 
