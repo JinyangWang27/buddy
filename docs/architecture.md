@@ -137,7 +137,7 @@ Of `terminal`, it needs only `Pane`, to keep the pane of each session.
 
 | Module | Layer | What it does |
 | --- | --- | --- |
-| `store` | infrastructure | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, and `panes` holds the pane record. Of these, it passes on `Reader`, `Gap`, `tell_gaps` and `KnownPane`. |
+| `store` | infrastructure | Data directory, device ID, names of the device and of sessions, sync setup, request and record, the switch of the desktop pet, files of a pet, and locks. Its part `log` writes and replaces the log files, `reader` follows them and tells the gaps, `panes` holds the pane record, and `notes` adds to [the file of the notes](notes.md#the-file) and keeps which one that is. Of these, it passes on `Reader`, `Gap`, `tell_gaps`, `KnownPane`, `NotesChoice` and `parse_file_name`. |
 
 ### `sync`
 
@@ -205,11 +205,12 @@ Only `main` uses this group. `watch` and `frames` run until they are left. They 
 
 | Module | Layer | What it does |
 | --- | --- | --- |
-| `view` | – | Only lists its parts. The commands are public: `watch`, `frames`, `open`, `line` and `desktop`. |
-| `view::clock` | domain | A time of day. Which one it is now comes from outside. |
-| `view::local_time` | infrastructure | The time of day and when the last days started, in [the time zone of this device](decisions/012-local-time.md). |
+| `view` | – | Only lists its parts. The commands are public: `watch`, `frames`, `open`, `line`, `note` and `desktop`. |
+| `view::clock` | domain | A time of day, and one with its date. Which one it is now comes from outside. |
+| `view::local_time` | infrastructure | The time of day, the date and when the last days started, in [the time zone of this device](decisions/012-local-time.md). |
 | `view::open` | application | Open the next bottle and find its pane, or open all finished ones, shared by `buddy watch` and `buddy open`. Also the JSON answer of `buddy open`. |
 | `view::line` | application | The command `buddy line`: the counts of the state in [one line](agent-integration.md#one-line-for-a-status-line). |
+| `view::note` | application | The commands `buddy note` and `buddy notes`: [add a note to a Markdown file](notes.md), and say or choose which one. Its part `entry` holds the form of an entry, a pure function of the text, the time and the end of the file. |
 | `view::desktop` | application | The commands of `buddy desktop`, [the switch of the desktop pet](integration-reference.md#the-switch-of-the-desktop-pet). |
 | `view::session` | application | What `view::watch` and `view::frames` both know of the logs: the state, the level, the Buddy and the gaps. In one step it takes over a new [look](agent-integration.md#one-look-for-every-view). In the other it starts a sync if one is due, looks at the logs, and folds them again if they changed. Also the rule that leaves out the finished bottle of the session that calls, which `view::open` uses too. |
 | `view::watch` | presentation | Terminal loop, keys and the plain text fallback. Its part `guard` restores the terminal when the loop cannot, `gallery` shows the pet as an image, and `places` keeps bottles and boats where they are. |
@@ -260,6 +261,8 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `log.lock` | Empty, held while an event is added to this device's log, and for a moment while [`buddy sync restore` replaces it](decisions/014-a-sent-log-only-grows.md#events-that-come-meanwhile) | Never |
 | `log-before-restore.jsonl` | This device's log as it was before the last [`buddy sync restore`](sync.md#a-log-that-lost-something) | Never |
 | `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one, and when. Missing if nothing is chosen. | Never |
+| `notes.json` | The folder and the name of the file that [`buddy notes`](notes.md#choose-the-folder) chose. Missing if neither is chosen. If it cannot be read, nothing is noted until it is replaced. | Never |
+| `notes/` | The [notes](notes.md#the-file), if no folder is chosen for them, in `Buddy.md` or the file that was chosen. Buddy only adds to it. | Never |
 | `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. For Terminal and iTerm2, also the IDs of two processes and when one of them was started. On macOS, the bundle ID and the name of the app for a session without a known pane. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
 | `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
@@ -284,7 +287,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 - At the usual place, the data directory itself is closed in the same way by the next event, and with it everything inside, also what is never written again. If `BUDDY_HOME` names a folder that exists, its permissions stay, because it may have other uses. So do those of a folder that the data directory or `events/` only links to.
 - Whoever gave others access on purpose loses it. Buddy cannot tell that from what an earlier version did.
 - Git creates the files in `sync/git/` by its own rules. The folder around them keeps others out.
-- `pets/` is yours, so Buddy leaves the permissions of what is there alone. What `buddy pet add` writes is for you only.
+- `pets/` and `notes/` are yours, so Buddy leaves the permissions of what is there alone. What `buddy pet add` and `buddy note` create is for you only.
 - On Windows, Buddy sets nothing. `%LOCALAPPDATA%` belongs to one user already. A folder elsewhere that `BUDDY_HOME` names has the access rules of the folder above it.
 
 Hooks, views, the mod and the sync all run `buddy` as the same user, so nothing else has to read these files.

@@ -249,6 +249,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. |
 | `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device |
 | `buddy desktop on`, `buddy desktop off` | Shows or hides [the pet on the desktop](desktop/README.md#on-and-off) while its app is open |
+| `buddy note TEXT` | Adds [a note](docs/notes.md) to a Markdown file on this device. `buddy notes` says where it is, and `buddy notes --folder PATH` sends notes to a folder of yours. |
 | `buddy sync` | [Sync](#on-several-devices) with your other devices. `buddy sync setup` begins it, and `buddy sync status` says when it last worked. |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
