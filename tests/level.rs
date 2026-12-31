@@ -559,14 +559,19 @@ fn just_below_and_at_each_milestone_the_form_and_the_next_one_are_those_of_the_t
 
                 let forms = &status(&home)["forms"];
                 assert_eq!(forms["drawn"], key, "{level}");
-                let form = |(at, key, title): (u64, &str, &str)| {
-                    let reached = at <= level;
-                    json!({"key": key, "title": title, "level": at, "reached": reached, "evolved": true})
+                let form = |(at, key, title, milestone): (u64, &str, &str, Option<&str>)| {
+                    json!({
+                        "key": key, "title": title, "milestone": milestone, "level": at, "reached": at <= level,
+                        "evolved": true,
+                    })
                 };
                 // Growth has no form.
                 let others = MILESTONES[1..].iter();
-                let others = others.map(|(at, _, _, key, title)| (*at, *key, *title));
-                let all = [(1, "hatchling", "Hatchling")].into_iter().chain(others);
+                let others =
+                    others.map(|(at, _, name, key, title)| (*at, *key, *title, Some(*name)));
+                let all = [(1, "hatchling", "Hatchling", None)]
+                    .into_iter()
+                    .chain(others);
                 assert_eq!(forms["all"], all.map(form).collect::<Value>(), "{level}");
                 assert_eq!(forms["effects"], true);
                 for none in ["chosen", "why_not"] {
