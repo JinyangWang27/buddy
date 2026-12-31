@@ -129,8 +129,8 @@ fn an_open_view_draws_a_species_as_the_form_that_it_has_and_goes_on_with_a_new_o
     let home = tempdir().unwrap();
     let home = home.path();
     look(home, &["--effects=off"]);
-    // In the second column at the feet of the sprout, an infant leaves the sand free, the evolved look has its skin, and
-    // the ascended one two shades of its leaves.
+    // In the second column at the feet of the sprout, an infant leaves the sand free, the evolved look has its skin,
+    // and the ascended one two shades of its leaves.
     const SKIN: [&str; 2] = ["38;2;142;208;128", "48;2;142;208;128"];
     const LEAVES: [&str; 2] = ["38;2;122;200;104", "48;2;70;160;80"];
     let (infant, evolved, ascended) = (None, Some(SKIN), Some(LEAVES));
