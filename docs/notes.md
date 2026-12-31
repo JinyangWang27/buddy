@@ -1,6 +1,6 @@
 # Notes
 
-**The first of the [slices](#slices) is implemented:** `buddy note`, also with `--session`, and `buddy notes`. So a note gets into the file. All else on this page is planned: `/pet-note`, `buddy note --done`, and that a note comes back. The [roadmap](roadmap.md#the-slices-of-notes) has its slices in short, and [decision 037](decisions/037-notes-that-come-back.md) the reasons and who decided what.
+**The first two of the [slices](#slices) are implemented:** `buddy note`, also with `--session`, `buddy notes`, and `/pet-note` in Claude Code. So a note gets into the file. All else on this page is planned: `buddy note --done`, `/pet-note-done`, and that a note comes back. The [roadmap](roadmap.md#the-slices-of-notes) has its slices in short, and [decision 037](decisions/037-notes-that-come-back.md) the reasons and who decided what.
 
 A thought comes while an agent works. Buddy takes it, and shows it again when the session it belongs to needs you. There are two steps:
 
@@ -14,14 +14,14 @@ The file is yours. Open it with any editor. Buddy only ever adds to it.
 | Command | Effect |
 | --- | --- |
 | `buddy note TEXT…` | Adds one note. Several words are joined with a space, so quotes are needed only for what the shell would change. |
-| `buddy note --session ID TEXT…` | The same, for the Claude Code session with this ID. The mod will use it. |
+| `buddy note --session ID TEXT…` | The same, for the Claude Code session with this ID. The mod uses it. |
 | `buddy note` or `buddy note -` with a pipe | Takes the text from stdin |
 | `buddy note --done --session ID` | Planned: [ends all notes](#end-the-notes-of-a-session) of that session now. The Markdown file stays as it is. |
 | `buddy notes` | Prints where notes go. Changes nothing. |
 | `buddy notes --folder PATH` | Notes go into this folder on this device |
 | `buddy notes --file NAME` | Notes go into the file with this name in that folder |
 | `buddy notes --reset` | Forgets both choices |
-| `/pet-note TEXT` | Planned: in Claude Code with the mod: the same as `buddy note`, for the session it is typed in |
+| `/pet-note TEXT` | In Claude Code with the mod: the same as `buddy note`, for the session it is typed in |
 | `/pet-note-done` | Planned: in Claude Code with the mod: ends all notes of the session it is typed in |
 
 `buddy note` has no subcommands, because `buddy note folder` is a note that says "folder". So the settings have a command of their own.
@@ -267,23 +267,36 @@ The tests of the desktop pet compare each recorded line with all that its core u
 
 ## In the mod
 
-Planned, with [the second slice](#slices) and the fourth.
+`/pet-note` is implemented, `/pet-note-done` is planned with [the fourth slice](#slices).
 
-**A command of a mod gets its arguments.** By the API types that Claude Code 2.1.358 writes, `command.run` has `args`, "everything after the name, as typed". The tests of the mod pass it already, always empty, and none of its commands reads it. It has not been tried with a text.
+**A command of a mod gets its arguments.** By the API types that Claude Code 2.1.358 writes, `command.run` has `args`, "everything after the name, as typed". [It does](#what-was-tried).
 
 - `/pet-note TEXT` runs `buddy note --session=ID` with the program of the stream, and passes the text on stdin. So a `-` at its start needs no care, and the text does not show in the list of processes.
-- **It is registered with `immediate`.** By the types, a command without it waits until the turn has ended, which is too late for a thought that comes meanwhile.
-- **Its answer is meant for you only,** with `isTextDisplayOnly` as for `/pet-open`. By the types, that may not hold for an answer in the middle of a turn. So the answer has the text of the note only if it could not be written.
+- **It is registered with `immediate`.** By the types, a command without it waits until the turn has ended, which is too late for a thought that comes meanwhile. With it, the command [runs at once](#what-was-tried), but its answer shows only after the turn.
+- **Its answer is meant for you only,** with `isTextDisplayOnly` as for `/pet-open`. That [does not hold for an answer in the middle of a turn](#what-was-tried). So the answer has the text only if the note may not have been written.
 - If the note is in the file but [could not be kept for the session](#take-a-note), the answer shows the reason from stderr too, although the exit code is 0.
 - Without a text, it says how it is used: `Type your note behind it, as in /pet-note check the lock file.`
-- If there is no program, or an older one that ends with exit code 2, the answer says that nothing was noted, and has the text.
-- **`/pet-note-done` runs `buddy note --done --session=ID`.** It is registered with `immediate`, and its answer is for you only, both as for `/pet-note`. It takes no arguments. With some, it ends nothing and says how it is used: `Type /pet-note-done alone. It ends all notes of this session.` If the command fails, the answer shows the reason. If the program is missing or older, it says that no note was ended.
-- The description of `/pet-note` and the [guide](agent-integration.md#inside-claude-code) name `/pet-note-done`.
+- If there is no program, or an older one that ends with exit code 2, the answer says that nothing was noted, and has the text. **No program also means that the stream is still starting, or has stopped and waits to start again,** which can take up to a minute. Then nothing runs, and the answer names that as the reason, as in `Nothing was noted: waking up.`
+- If the program fails, the answer has [its reason and the text](#if-the-file-cannot-be-written). If it gives no reason, or no answer within ten seconds, the answer has the text and says that the note may be missing, because nobody knows whether it was written.
+- If Claude Code gives no proper ID of the session, the note is taken without one.
+- **Planned: `/pet-note-done` runs `buddy note --done --session=ID`.** It is registered with `immediate`, and its answer is for you only, both as for `/pet-note`. It takes no arguments. With some, it ends nothing and says how it is used: `Type /pet-note-done alone. It ends all notes of this session.` If the command fails, the answer shows the reason. If the program is missing or older, it says that no note was ended.
+- The description of `/pet-note` in the list of commands says what it does. With the fourth slice, it and the [guide](agent-integration.md#take-a-note) also name `/pet-note-done`.
 
-**The model may still read the text.** The types do not say that the line you typed stays out of requests, and the transcript shows it with its arguments. Buddy sends the agent nothing, but it cannot take that line back. So this is tried first, with [a script in place of a model](../tests/payloads/README.md) that records the request. If the text is in it:
+### What was tried
 
-- The description of the command and the [guide](agent-integration.md#inside-claude-code) say so.
-- `/pet-note` without a text opens a field for it in the side pane. By the types, what is typed into an `Input` starts no turn, and it is no line of the transcript.
+**The model does not read a note that was taken.** This was tried on 2026-12-31 with Claude Code 2.1.358 in a terminal on macOS, before the command was built. The program was the real one, with settings of its own and without an account. [A script in place of a model](../tests/payloads/README.md) kept each request whole. The mod had a small `/pet-note`, registered as above, that passed its `args` to a script on stdin. Each note held a made-up word, and all requests were searched for it. The commands were typed through a pseudo-terminal in place of tmux, and the stand-in held back its answers for some seconds, so that a turn lasted. The scripts were made for this once and are not kept.
+
+| Question | What was seen |
+| --- | --- |
+| Is the text in a request? | No, neither after a note between two turns nor after one during a turn. The later requests hold the name of the command with an empty `<command-args>`. The same goes for the request of `/compact`, and for those after `/clear` and `--continue`. |
+| Is the answer in a request? | Not if it was given between two turns. **If it was given during a turn, all requests after that turn hold it,** also that of `/compact`, in spite of `isTextDisplayOnly`. |
+| Does `immediate` work? | Yes. The script had the text within a second, while the model still held back its answer, and the turn went on. The answer to the command showed only when the turn had ended. |
+| Does `args` hold the text? | Yes, byte for byte, also with quotes, a `-` at its start, and 30 pasted lines |
+| Where else is the text? | The transcript shows `/pet-note` without it. No file in the settings folder of Claude Code held it, except the transcript where an answer had repeated it. |
+
+The command itself was then tried in the same way, with the built program and a temporary data directory. A note between two turns, one during a turn and one after `/clear` were in the file and in no request. Without the folder, the answer had the reason and the text. In all of this, a script typed.
+
+**So in this trial, the model got the text of a note only from an answer that was given during a turn and held it.** The answer holds the text whenever the note may not have been written, also if it is in the file after all. That is the price for not losing it. A field for the text in the side pane is not needed.
 
 ## Files
 
@@ -320,7 +333,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 | Slice | Deliverable | Acceptance criteria, each held by a test |
 | --- | --- | --- |
 | 1. A note in a file (implemented) | `buddy note`, with `--session` and the line `from`, and `buddy notes` | Each case of [the command](#take-a-note) gives its exact text and exit code. A text with several lines, `#### x`, `- [ ] x`, a control character or `-` at its start gives the entry described here, and the pure function gives the same for the same time. The heading comes once a day, also after a file that does not end with a line break. What was in the file stays, byte for byte, and the file is never another one. Two notes at once are both there and whole. With a folder that is missing, a file that is not writable, a pipe in its place or a damaged `notes.json`, nothing is written and stderr has the text. The same holds for a folder or file that has become a link to `events/`. A folder that is not there, or leads into the data directory, is not chosen. With `--session`, the entry and the answer name the folder and the name of the session. One without any event is noted too, without the line `from`. The logs stay as they were, and no sync is requested. |
-| 2. `/pet-note` | The command in the mod | **First** it is tried what a request to the model holds after `/pet-note`, and that is written [here](#in-the-mod). The test of the mod sees `--session` with the ID, also the new one after `/clear`, and the text on stdin, also with quotes, line breaks and `-` at its start. The command is registered as `immediate`. A program that is missing, fails or is older gives an answer with the text. A person has typed it while a turn ran. |
+| 2. `/pet-note` (implemented) | The command in the mod | **First** it is tried what a request to the model holds after `/pet-note`, and that is written [here](#in-the-mod). The test of the mod sees `--session` with the ID, also the new one after `/clear`, and the text on stdin, also with quotes, line breaks and `-` at its start. The command is registered as `immediate`. A program that is missing, fails or is older gives an answer with the text. It was typed while a turn ran, [so far only by a script](#what-was-tried). |
 | 3. It comes back in the terminal | `session-notes.json`, `buddy note --done`, `notes` in `buddy open`, `buddy watch`, and the reading of an answer with `notes` in the core of the desktop pet | Each row of [the cases](#cases) is a test with made-up logs, and gives the same in any read order. What a row says about the band is tested with the next slice. The limits hold at their edges. A note shows with two requests of one turn and with its end. After the next prompt, it comes with the next bottle if the finished one was not opened, and with none if it was, here or in the log of another device whose clock is wrong. If the note cannot be kept for its session, stdout, stderr and the exit code are those of [the command](#take-a-note). A `session-notes.json` that is too long or a link stays as it is. Each case of [`--done`](#end-the-notes-of-a-session) gives its exact text and exit code. It leaves the notes of other sessions and the Markdown file as they were, also while another note is taken. `buddy open` and `buddy watch` leave `session-notes.json` as it was, byte for byte. `buddy watch` shows a note in 80 and in 40 columns. In a pipe, there is one line for each bottle. An answer without notes has the bytes it had before. |
 | 4. In the stream and the mod | `notes` in the stream, the lines in the band and the pane, `· 1 note`, the text of `/pet-open`, `/pet-note-done`, and the reading of both fields in the core of the desktop pet | The recorded lines hold both fields, and the tests of the desktop pet read them all. A stream without notes has the bytes it had before. The band shows the note of its own session after the turn, also once the bottle was opened elsewhere, and not while the session works. `/pet-note` shows the reason if a note does not come back. After `/pet-note-done`, the note is gone from the band. With an argument, it runs nothing. No bottle loses its line to a note. The mod and the desktop pet from before this slice read the new lines as they did the old ones. |
 | 5. The desktop pet | The note in the bubble | A click shows the note below the text of the bottle. A long note does not make the window larger. Reminders do not hold it. |
@@ -342,6 +355,6 @@ No editor, search, links, tags or folders. No list of notes in Buddy, and no com
 
 ## To be tried
 
-- What a request to the model holds after `/pet-note`
-- Whether `/pet-note` runs during a turn, in a terminal, the desktop app and VS Code
+- `/pet-note` during a turn, typed by a person and with a real model
+- Whether `/pet-note` runs during a turn in the desktop app and VS Code, and what a request holds after it there. In a terminal, [both were tried](#what-was-tried).
 - The file in files.md, and in Obsidian, while Buddy adds to it

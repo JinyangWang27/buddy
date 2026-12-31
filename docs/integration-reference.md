@@ -712,9 +712,9 @@ The commands fail if the switch cannot be read. A data directory that is not the
 
 ### What the mod reads
 
-The mod reads the stream, the answers of [`buddy open`](#open-from-a-program), the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
+The mod reads the stream, the answers of [`buddy open`](#open-from-a-program) and [`buddy note`](notes.md#take-a-note), what you type behind `/pet-note`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
 
-The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer.
+The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. In a trial, it did not hold what was typed behind `/pet-note`. **The answer to a command that ran during a turn was in later requests,** and `/pet-note` can run then. Its answer holds the text only if the note may not have been written. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
 
 ### Lifecycle
 
@@ -727,6 +727,7 @@ The model never sees the pet or the text of a bottle. After a command, its next 
 - With the picture hidden by `/pet-picture`, the child runs on, because the pane and the desktop app may need its pictures at any time. The band then gets no mosaic, no image and no repaint, and is redrawn only for news.
 - When repaints are refused because the drawing is off screen, the mod soon tries only one in eight. The same goes for finding out whether the terminal shows images.
 - `buddy open` runs only when asked, once at a time, with the program that sends the stream. The mod stops it after ten seconds.
+- `buddy note` runs once for each `/pet-note` with a text, with the same program and the same limit.
 
 ### Rows of a sprite sheet
 
@@ -756,7 +757,7 @@ The mod enlarges small pictures before [the app](agent-integration.md#the-deskto
 
 ### Commands
 
-The mod registers `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
+The mod registers `/pet`, `/pet-open`, `/pet-band`, `/pet-picture` and `/pet-note`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
 
 ## Planned
 
