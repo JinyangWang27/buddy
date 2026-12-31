@@ -9,7 +9,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::base::files::{create_private_dir, dead_link, for_user_only, read_plain_if_any};
-
 use crate::events::{SessionNote, keep};
 
 use super::{Store, entries, take_away};

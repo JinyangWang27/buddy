@@ -24,7 +24,8 @@ const LONGEST: usize = 8192;
 /// A session of which neither the folder nor the name is known.
 const NAMELESS: &str = "this session";
 
-/// Adds one note, and keeps it for the Claude Code session with this ID if there is one. `words` are those of the command line.
+/// Adds one note, and keeps it for the Claude Code session with this ID if there is one. `words` are those of the
+/// command line.
 pub fn take(words: &[OsString], session: Option<&str>) -> io::Result<()> {
     let text = entry::plain(&given(words)?);
     if text.is_empty() {
