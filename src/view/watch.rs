@@ -870,6 +870,17 @@ mod tests {
         evolves(&store, true, "evolved");
         let done = Some(News::Evolution("Evolution"));
         assert_eq!(told(&mut watch, 2.0), (false, done));
+        // The name goes with the form, here because the level falls, and is there again with it.
+        let log = dir.path().join("home/events/a.jsonl");
+        let whole = std::fs::read_to_string(&log).unwrap();
+        let work: Vec<_> = whole.split_inclusive('\n').collect();
+        std::fs::write(&log, work[40..].concat()).unwrap();
+        assert_eq!(told(&mut watch, 3.0), (false, None));
+        // Replaced as a whole, as by a sync.
+        let draft = dir.path().join("draft");
+        std::fs::write(&draft, whole).unwrap();
+        std::fs::rename(draft, &log).unwrap();
+        assert_eq!(told(&mut watch, 4.0), (false, done));
         assert_eq!(told(&mut watch, 11.9), (false, done));
         assert_eq!(told(&mut watch, 12.0), (false, None));
 

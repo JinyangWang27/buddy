@@ -146,6 +146,40 @@ fn a_change_of_species_reaches_every_device_and_the_first_one_counts() {
     );
 }
 
+#[test]
+fn two_devices_that_both_evolve_have_one_evolution_after_a_sync() {
+    let world = World::new();
+    let (a, b) = (world.device("a"), world.device("b"));
+    let status = |device: &Device| -> Value {
+        serde_json::from_str(&device.ok(&["status", "--json"])).unwrap()
+    };
+    a.ok(&["hatch", "Momo"]);
+    a.grow();
+    a.set_up();
+    b.set_up();
+    // On two devices before the next sync.
+    for device in [&a, &b] {
+        assert_eq!(status(device)["forms"]["drawn"], "hatchling");
+        device.ok(&["evolve"]);
+    }
+    for device in [&a, &b, &a, &b] {
+        device.ok(&["sync"]);
+    }
+    for device in [&a, &b] {
+        // Both events are there and are one evolution.
+        for log in [&a, &b] {
+            let events = device.events(&log.id());
+            let count = events.iter().filter(|e| e["kind"] == "evolved").count();
+            assert_eq!(count, 1);
+        }
+        let status = status(device);
+        assert_eq!(status["forms"]["drawn"], "evolved");
+        assert_eq!(status["forms"]["ready"].as_array().unwrap().len(), 0);
+        assert_eq!(status.get("rewritten_logs"), None);
+        assert_eq!(status.get("lost_events"), None);
+    }
+}
+
 /// The first change would count again once it is back, and a second one for nothing.
 #[test]
 fn a_change_of_species_that_got_lost_here_is_not_made_again() {
