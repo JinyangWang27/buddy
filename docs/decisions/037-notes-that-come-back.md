@@ -26,6 +26,7 @@ So Buddy does only what follows from these two. It takes the text with the sessi
 - **What a session gets back is the first line, kept on this device,** in a file with limits like that of [the names of sessions](../integration-reference.md#the-name-of-a-session).
 - **A note belongs to a session only with `--session`,** which `/pet-note` passes. From a plain terminal, it is a plain note.
 - **A note shows with every later bottle of its session.** It ends when a finished bottle of its session that is later than the note has been opened, and the session has worked again after that bottle. It also ends when it is seven days old or later notes have pushed it out. No reader changes a file when it shows something, because the logs hold what was opened. So the same logs and the same notes give the same picture in every reader on the device.
+- **The user can end the notes of a session,** with `/pet-note-done` or `buddy note --done`. It is a command and not a rule, because the events do not say who typed a prompt. So no rule can tell that the user has read the note in the session itself.
 - **The session itself shows its notes after the turn,** also after its bottle was opened, in a field of the stream, because it [leaves out its own finished bottle](../agent-integration.md#open-a-bottle).
 - **Notes have a field of their own** in the answer of `buddy open` and in the stream, which stays at version 1. `lines` holds versions of one text, so a note among them would be shown in place of the bottle or not at all.
 - **A note that cannot be written fails with its text,** and does not go to another folder.
@@ -50,7 +51,7 @@ So Buddy does only what follows from these two. It takes the text with the sessi
 - Buddy keeps text that the user wrote about their work, for the first time. It is on this device only, but [what is stored](../agent-integration.md#what-is-stored) has to say so.
 - An editor that saves an old copy can lose a note, and Buddy cannot prevent it.
 - A note can show several times, for example with each request for approval of one turn, also after the user has read it.
-- **Whoever stays in one session and opens no bottle sees a note after every turn,** for up to seven days or until five later notes. This can be seen and ends, and was chosen over a note that is lost without a word.
+- **Whoever stays in one session and opens no bottle sees a note after every turn,** until `/pet-note-done`, or for up to seven days or until five later notes. This was chosen over a note that is lost without a word.
 - A note can still end unseen, if its bottle was opened where notes do not show and the session goes on before the user is there. The file has it.
 - **Whether the model reads the text of `/pet-note` is not known.** Buddy sends it nothing, but Claude Code may put the typed line into the next request. That [is tried](../notes.md#in-the-mod) before the command is built.
 - The second step is for Claude Code only, and in practice for those who use the mod.
