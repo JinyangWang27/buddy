@@ -56,13 +56,8 @@ fn go_on(
     if !shared.lock().jump.clicks.take(Instant::now()) {
         return;
     }
-    let clicked = Arc::clone(&shared);
     // A click while the last jump still runs is one too many.
-    let _ = jump(app, move |opener, buddy, env| {
-        let outcome = open(opener, buddy, env);
-        clicked.lock().jump.clicks.answered(Instant::now());
-        outcome
-    });
+    let _ = jump(app, open);
 }
 
 /// Like `jump`, and says so if the last one still runs. A choice in the menu is never one click too many.

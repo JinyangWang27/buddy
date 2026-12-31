@@ -221,16 +221,14 @@ pub struct Clicks {
 }
 
 impl Clicks {
-    /// Takes a click. Whether it counts, and does not belong to the one before it or to the answer of that. The one before
-    /// may have been the second of a double click itself, so of clicks in quick succession only the first counts.
+    /// Takes a click. Whether it counts, and does not belong to the one before it. That one may have been the second of a
+    /// double click itself, so of clicks in quick succession only the first counts.
+    ///
+    /// When the last one was answered makes no difference, unlike in the mod: the answer is the terminal that comes, and
+    /// whoever sees it may want the next one at once.
     pub fn take(&mut self, now: Instant) -> bool {
         let last = self.last.replace(now);
         last.is_none_or(|last| now.duration_since(last) >= DOUBLE_CLICK)
-    }
-
-    /// The last click has its answer now. One right after it means the same bottle, because nobody has read that yet.
-    pub fn answered(&mut self, now: Instant) {
-        self.last = self.last.max(Some(now));
     }
 }
 
@@ -484,21 +482,6 @@ mod tests {
         assert!(parse(app.as_bytes()).unwrap().brought_the_terminal());
         let refused = r#"{"v":1,"type":"waiting","lines":[],"jump":"failed","raised":true,"terminal":"cmux"}"#;
         assert!(!parse(refused.as_bytes()).unwrap().brought_the_terminal());
-    }
-
-    #[test]
-    fn a_click_right_after_the_answer_means_the_same_bottle() {
-        let start = Instant::now();
-        let at = |ms| start + Duration::from_millis(ms);
-        let mut clicks = Clicks::default();
-        assert!(clicks.take(at(0)));
-        clicks.answered(at(2_000));
-        assert!(!clicks.take(at(2_499)));
-        // Another thread may have noted a later one meanwhile.
-        clicks.answered(at(2_100));
-        assert!(!clicks.take(at(2_998)));
-        assert!(!clicks.take(at(2_900)));
-        assert!(clicks.take(at(3_400)));
     }
 
     #[test]
