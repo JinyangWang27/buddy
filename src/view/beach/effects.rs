@@ -244,3 +244,379 @@ impl Shape {
         (at as i32 + first) as f32 / self.scale as f32
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use clap::ValueEnum;
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+
+    use crate::appearance::alpha::VISIBLE;
+    use crate::appearance::art;
+    use crate::appearance::mood::Mood;
+    use crate::appearance::nap;
+    use crate::appearance::sprite::Picture;
+    use crate::companion::form::{FORMS, color};
+    use crate::companion::species::Species;
+    use crate::view::clock::TimeOfDay;
+    use crate::view::daylight::Light;
+
+    use super::super::buddy::{feet, nap_place, own_corner, room};
+    use super::super::tests::{at_sea, bottles, minutes, rgb, shrunk, with_level};
+    use super::super::{Body, PIXELS, Scene, Spot, render};
+    use super::*;
+
+    const LEGENDARY: Effects = Effects {
+        glow: 3,
+        aura: 3,
+        particles: 3,
+        colors: [[255, 200, 60], [255, 227, 157]],
+    };
+    const BEACHES: [(u16, u16); 4] = [(80, 24), (81, 66), (100, 100), (200, 60)];
+
+    fn draw(body: Body, (w, h): (u16, u16), t: f32, scene: &Scene) -> (Buffer, Option<Spot>) {
+        let area = Rect::new(0, 0, w, h);
+        let mut buf = Buffer::empty(area);
+        let spot = render(area, &mut buf, t, body, scene);
+        (buf, spot)
+    }
+
+    /// The same moment without effects and with these.
+    fn both(
+        body: Body,
+        size: (u16, u16),
+        t: f32,
+        scene: &mut Scene,
+        effects: Effects,
+    ) -> [Buffer; 2] {
+        [Effects::default(), effects].map(|effects| {
+            scene.effects = effects;
+            draw(body, size, t, scene).0
+        })
+    }
+
+    fn at(buf: &Buffer, (x, y): (u16, u16)) -> Rgb {
+        let cell = &buf[(x, y / 2)];
+        rgb(if y % 2 == 0 { cell.fg } else { cell.bg })
+    }
+
+    /// The pixels in which two pictures of the same size differ.
+    fn changed(a: &Buffer, b: &Buffer) -> Vec<(u16, u16)> {
+        let area = a.area;
+        let all = (0..area.height * 2).flat_map(|y| (0..area.width).map(move |x| (x, y)));
+        all.filter(|&p| at(a, p) != at(b, p)).collect()
+    }
+
+    /// A silhouette from rows of text, on a canvas with this much empty space around it.
+    fn canvas(rows: &[&str], space: usize) -> Silhouette {
+        let width = rows[0].len() + 2 * space;
+        let empty = || std::iter::repeat_n(false, width * space);
+        let row = |row: &&str| {
+            let side = || std::iter::repeat_n(false, space);
+            let filled: Vec<bool> = row.bytes().map(|key| key == b'#').collect();
+            side().chain(filled).chain(side()).collect::<Vec<_>>()
+        };
+        Silhouette {
+            left: 30 - space as i32,
+            top: 30 - space as i32,
+            width,
+            filled: empty()
+                .chain(rows.iter().flat_map(row))
+                .chain(empty())
+                .collect(),
+            scale: 1,
+        }
+    }
+
+    #[test]
+    fn the_same_silhouette_time_and_numbers_give_the_same_picture() {
+        let rows = ["..##...", ".#####.", "#######", ".##.##."];
+        let picture = |rows: &[&str], space, effects: &Effects, t| {
+            let layer = Layer::new(effects, t, || canvas(rows, space));
+            let pixels = (0..80 * 80).map(|i| ((i % 80) as f32, (i / 80) as f32));
+            pixels
+                .map(|(x, y)| layer.over(x, y, [90.0; 3]))
+                .collect::<Vec<_>>()
+        };
+        for form in &FORMS {
+            let effects = form.effects([70, 176, 132]);
+            for t in [0.0, 0.3, 7.1, 60.0, 100_000.0] {
+                let first = picture(&rows, 0, &effects, t);
+                assert_eq!(first, picture(&rows, 0, &effects, t));
+                // How large the canvas of a pet is plays no part.
+                assert_eq!(first, picture(&rows, 9, &effects, t), "{} at {t}", form.key);
+                assert_eq!(first.iter().all(|c| *c == [90.0; 3]), form.level == 1);
+            }
+            // The glow holds still, and nothing else does.
+            let moves = picture(&rows, 0, &effects, 1.0) != picture(&rows, 0, &effects, 3.0);
+            assert_eq!(moves, effects.aura > 0, "{}", form.key);
+        }
+        let shown = |effects| picture(&rows, 0, &effects, 5.0);
+        let all = [
+            LEGENDARY,
+            Effects {
+                glow: 2,
+                ..LEGENDARY
+            },
+            Effects {
+                aura: 2,
+                ..LEGENDARY
+            },
+            Effects {
+                particles: 2,
+                ..LEGENDARY
+            },
+            Effects {
+                colors: [[70, 176, 132]; 2],
+                ..LEGENDARY
+            },
+        ]
+        .map(shown);
+        for (i, one) in all.iter().enumerate() {
+            assert!(!all[i + 1..].contains(one), "{i}");
+        }
+        assert_ne!(shown(LEGENDARY), picture(&rows[1..], 0, &LEGENDARY, 5.0));
+        assert_eq!(
+            picture(&["...", "..."], 0, &LEGENDARY, 5.0),
+            [[90.0; 3]; 80 * 80]
+        );
+    }
+
+    #[test]
+    fn a_species_and_a_pet_of_the_users_own_with_the_same_silhouette_get_the_same_effect() {
+        for (w, h) in BEACHES {
+            let area = Rect::new(0, 0, w, h);
+            let lowest = feet(f32::from(h) * 2.0) as u16;
+            for &species in Species::value_variants() {
+                let body = Body::Species(art::of(species));
+                for (t, mood) in [
+                    (0.4, Mood::Idle),
+                    (3.3, Mood::Working),
+                    (8.0, Mood::Waiting),
+                ] {
+                    let mut scene = Scene {
+                        mood,
+                        ..Scene::default()
+                    };
+                    let [bare, with] = both(body, (w, h), t, &mut scene, LEGENDARY);
+                    // Filled wherever the species is, in one color that no species has.
+                    let (width, height) = room(area);
+                    let blank = Picture {
+                        width,
+                        height,
+                        pixels: vec![[0; 4]; width * height],
+                    };
+                    let (left, top) = own_corner(&blank, f32::from(w), f32::from(h) * 2.0, false);
+                    let empty = draw(Body::Own(&blank), (w, h), t, &Scene::default()).0;
+                    let is_species = |i: usize| {
+                        let p = (
+                            left as u16 + (i % width) as u16,
+                            top as u16 + (i / width) as u16,
+                        );
+                        at(&bare, p) != at(&empty, p)
+                    };
+                    let pixel = |i| {
+                        if is_species(i) {
+                            [1, 2, 3, 255]
+                        } else {
+                            [0; 4]
+                        }
+                    };
+                    let twin = Picture {
+                        width,
+                        height,
+                        pixels: (0..width * height).map(pixel).collect(),
+                    };
+                    let twins = both(Body::Own(&twin), (w, h), t, &mut scene, LEGENDARY);
+                    let pixels = changed(&bare, &with);
+                    assert!(pixels.len() > 40, "{species:?}");
+                    assert_eq!(
+                        pixels,
+                        changed(&twins[0], &twins[1]),
+                        "{species:?} in {w}x{h} at {t}"
+                    );
+                    assert!(pixels.iter().all(|&p| at(&with, p) == at(&twins[1], p)));
+                    // Nothing is below the feet.
+                    assert!(pixels.iter().all(|p| p.1 <= lowest));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_pixel_of_the_pet_a_bottle_or_a_text_differs() {
+        // One with parts of it that can be seen through.
+        let mut dragon = nap::tests::dragon();
+        for (i, pixel) in dragon.iter_mut().enumerate() {
+            pixel[3] = if i % 192 < 96 {
+                pixel[3].min(120)
+            } else {
+                pixel[3]
+            };
+        }
+        for size in BEACHES {
+            let (w, h) = (f32::from(size.0), f32::from(size.1) * 2.0);
+            let own = shrunk(&dragon, (192, 208), room(Rect::new(0, 0, size.0, size.1)));
+            for (body, name) in [
+                (Body::Species(art::of(Species::Glint)), "glint"),
+                (Body::Species(art::of(Species::Dragon)), "dragon"),
+                (Body::Own(&own), "own"),
+                (Body::Image(&own), "image"),
+            ] {
+                for mood in [
+                    Mood::Idle,
+                    Mood::Waiting,
+                    Mood::Working,
+                    Mood::Review,
+                    Mood::Napping,
+                ] {
+                    let mut scene = bottles(5, None);
+                    scene.mood = mood;
+                    scene.level = with_level(mood == Mood::Review).level;
+                    scene.is_incomplete = mood == Mood::Idle;
+                    scene.boats = at_sea(vec![0], 3).boats;
+                    if mood == Mood::Working {
+                        scene.message = vec!["claude · web — finished".into()];
+                    }
+                    let nap =
+                        (mood == Mood::Napping).then(|| nap_place(body, w, h, false).unwrap());
+                    for t in [0.2, 2.9, 11.0] {
+                        let case = format!("{name} {mood:?} in {size:?} at {t}");
+                        let [bare, with] = both(body, size, t, &mut scene, LEGENDARY);
+                        let pixels = changed(&bare, &with);
+                        assert!(pixels.len() > 40, "{case}");
+                        for (bare, with) in bare.content.iter().zip(&with.content) {
+                            assert_eq!(bare.symbol(), with.symbol(), "{case}");
+                            assert!(bare.symbol() == PIXELS || bare == with, "{case}: {bare:?}");
+                        }
+                        // A bottle and a species look the same at any time, unlike all that is behind them.
+                        scene.time = TimeOfDay::from_minutes(0);
+                        scene.effects = Effects::default();
+                        let night = draw(body, size, t, &scene).0;
+                        scene.time = TimeOfDay::default();
+                        let (left, top) = own_corner(&own, w, h, false);
+                        let is_own = |(x, y): (u16, u16)| {
+                            let (x, y) = (x as usize - left as usize, y as usize - top as usize);
+                            own.pixels[y * own.width + x][3] >= VISIBLE
+                        };
+                        for p in pixels {
+                            let step = (t * 1000.0) as usize / nap::STEP as usize;
+                            let is_letter =
+                                nap.is_some_and(|nap| nap.is_drawn(p.0.into(), p.1.into(), step));
+                            assert!(!is_letter, "{case}: {p:?}");
+                            // One of the three boats lies in the sea to the right, behind the effects.
+                            assert!(
+                                at(&bare, p) != at(&night, p) || is_boat(at(&bare, p)),
+                                "{case}: {p:?}"
+                            );
+                            let inside = (left as u16..left as u16 + own.width as u16)
+                                .contains(&p.0)
+                                && (top as u16..top as u16 + own.height as u16).contains(&p.1);
+                            let is_pet = matches!(body, Body::Own(_)) && inside && is_own(p);
+                            assert!(!is_pet, "{case}: {p:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn is_boat(color: Rgb) -> bool {
+        [[255.0, 250.0, 240.0], [120.0, 72.0, 52.0]].contains(&color)
+    }
+
+    #[test]
+    fn an_image_and_all_that_is_in_front_of_it_stay_as_they_are() {
+        let own = shrunk(
+            &nap::tests::dragon(),
+            (192, 208),
+            room(Rect::new(0, 0, 80, 24)),
+        );
+        for mood in [Mood::Idle, Mood::Napping] {
+            let mut scene = Scene {
+                mood,
+                ..bottles(5, None)
+            };
+            let bare = draw(Body::Image(&own), (80, 24), 0.0, &scene).1.unwrap();
+            scene.effects = LEGENDARY;
+            let (image, spot) = draw(Body::Image(&own), (80, 24), 0.0, &scene);
+            assert_eq!(spot.as_ref(), Some(&bare));
+            // Away from the pet, and in every cell that is in front of it, the beach is the same as in blocks.
+            let blocks = draw(Body::Own(&own), (80, 24), 0.0, &scene).0;
+            for cell in image.area.positions() {
+                if !bare.cells.contains(cell) || bare.hidden.contains(&cell) {
+                    assert_eq!(image[cell], blocks[cell], "{cell}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn while_a_session_waits_or_the_pet_naps_only_the_glow_is_there() {
+        let glow = Effects {
+            aura: 0,
+            particles: 0,
+            ..LEGENDARY
+        };
+        for &species in Species::value_variants() {
+            let body = Body::Species(art::of(species));
+            for (mood, is_quiet) in [
+                (Mood::Idle, false),
+                (Mood::Working, false),
+                (Mood::Review, false),
+                (Mood::Waiting, true),
+                (Mood::Napping, true),
+            ] {
+                let mut scene = Scene {
+                    mood,
+                    ..Scene::default()
+                };
+                let [bare, with] = both(body, (80, 24), 5.0, &mut scene, LEGENDARY);
+                let [_, only] = both(body, (80, 24), 5.0, &mut scene, glow);
+                assert_ne!(bare, only, "{species:?} {mood:?}");
+                assert_eq!(with == only, is_quiet, "{species:?} {mood:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_quiet_pane_has_no_effects() {
+        let own = shrunk(&nap::tests::dragon(), (192, 208), (24, 20));
+        for (size, has_effects) in [
+            ((79, 24), false),
+            ((80, 23), false),
+            ((40, 10), false),
+            ((200, 23), false),
+            ((80, 24), true),
+        ] {
+            for body in [Body::Species(art::of(Species::Ember)), Body::Own(&own)] {
+                for mood in [Mood::Idle, Mood::Waiting, Mood::Napping] {
+                    let mut scene = Scene {
+                        mood,
+                        ..Scene::default()
+                    };
+                    let [bare, with] = both(body, size, 5.0, &mut scene, LEGENDARY);
+                    assert_eq!(bare != with, has_effects, "{size:?} {mood:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_color_can_be_told_from_what_is_behind_a_pet_at_any_time() {
+        let species = Species::value_variants()
+            .iter()
+            .map(|&s| (s.key(), color(s)));
+        for (name, color) in species.chain([("gold".into(), LEGENDARY.colors[0])]) {
+            let color = color.map(f32::from);
+            for minute in minutes() {
+                let light = Light::at(TimeOfDay::from_minutes(minute));
+                for behind in [light.sea[1], light.damp, light.sand] {
+                    let squares = color.iter().zip(behind).map(|(a, b)| (a - b).powi(2));
+                    let apart = squares.sum::<f32>().sqrt();
+                    assert!(apart > 40.0, "{name}: {apart} at {minute}, {behind:?}");
+                }
+            }
+        }
+    }
+}

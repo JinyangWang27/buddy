@@ -542,7 +542,8 @@ fn just_below_and_at_each_milestone_the_form_and_the_next_one_are_those_of_the_t
                 let others = others.map(|(at, _, _, key, title)| (*at, *key, *title));
                 let all = [(1, "hatchling", "Hatchling")].into_iter().chain(others);
                 assert_eq!(forms["all"], all.map(form).collect::<Value>(), "{level}");
-                assert_eq!(forms.as_object().unwrap().len(), 2);
+                assert_eq!(forms["effects"], true);
+                assert_eq!(forms.as_object().unwrap().len(), 3);
             }
         }
         before = (key, title);

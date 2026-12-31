@@ -279,3 +279,88 @@ fn something_else_in_place_of_the_file_is_told_by_name() {
     ok(home, &["look", "--hatched"]);
     assert_eq!(status(home)["look"], json!({"kind": "hatched"}));
 }
+
+#[test]
+fn the_effects_are_a_choice_of_their_own_that_no_look_changes() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let (look, form) = (home.join("look.json"), home.join("form.json"));
+    let effects = || status(home)["forms"]["effects"].clone();
+    let on = "The effects around the pet are on. Every open view follows.\n";
+    let off = "The effects around the pet are off on this device.";
+    assert_eq!(effects(), true);
+    // Without a choice there is nothing to keep.
+    assert_eq!(ok(home, &["look", "--effects", "on"]), on);
+    assert_eq!(fs::read_dir(home).unwrap().count(), 0);
+
+    ok(home, &["look", "--species=dragon"]);
+    let chosen = fs::read(&look).unwrap();
+    for _ in 0..2 {
+        let said = ok(home, &["look", "--effects", "off"]);
+        assert_eq!(said, format!("{off} Every open view follows.\n"));
+        assert_eq!(fs::read_to_string(&form).unwrap(), r#"{"effects":false}"#);
+    }
+    assert_eq!(fs::read(&look).unwrap(), chosen);
+    assert_eq!(effects(), false);
+    let dragon = "Buddy looks like the dragon on this device.";
+    assert_eq!(ok(home, &["look"]), format!("{dragon}\n{off}\n"));
+    // Neither another look nor none brings them back.
+    for choice in ["--species=ember", "--hatched", "--reset"] {
+        ok(home, &["look", choice]);
+        assert_eq!(effects(), false, "{choice}");
+    }
+    assert!(!look.exists());
+
+    ok(home, &["look", "--species=dragon"]);
+    let chosen = fs::read(&look).unwrap();
+    assert_eq!(ok(home, &["look", "--effects=on"]), on);
+    assert_eq!(effects(), true);
+    assert_eq!(fs::read(&look).unwrap(), chosen);
+    // No draft is left either.
+    let names = fs::read_dir(home).unwrap().map(|e| e.unwrap().file_name());
+    assert_eq!(names.collect::<Vec<_>>(), ["look.json"]);
+    for args in [
+        &["look", "--effects"][..],
+        &["look", "--effects=dim"],
+        &["look", "--effects=off", "--reset"],
+        &["look", "--effects=off", "--species=ember"],
+    ] {
+        assert_eq!(fails(home, args).0, Some(2), "{args:?}");
+    }
+    assert!(!form.exists());
+}
+
+#[test]
+fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let form = home.join("form.json");
+    let damaged = "form.json not used: it is damaged, or a newer version of Buddy wrote it";
+    for again in ["on", "off"] {
+        for text in ["{", r#"{"effects":"\u001b[2J"}"#, "[]"] {
+            fs::write(&form, text).unwrap();
+            assert_eq!(status(home)["forms"]["effects"], true, "{text}");
+            let said = ok(home, &["status"]);
+            assert!(said.ends_with(&format!("\n{damaged}\n")), "{said}");
+            // It is not about the look.
+            assert_eq!(ok(home, &["look"]), format!("{NONE}\n"));
+        }
+        ok(home, &["look", "--effects", again]);
+        assert_eq!(form.exists(), again == "off");
+        assert!(!ok(home, &["status"]).contains("form.json"));
+    }
+    fs::remove_file(&form).unwrap();
+    fs::create_dir(&form).unwrap();
+    let said = ok(home, &["status"]);
+    assert!(
+        said.ends_with("\nform.json not used: it is a link or no file\n"),
+        "{said}"
+    );
+    for choice in ["--effects=off", "--effects=on"] {
+        let (_, text) = fails(home, &["look", choice]);
+        assert!(
+            text.starts_with("buddy look: cannot replace form.json: "),
+            "{text}"
+        );
+    }
+}

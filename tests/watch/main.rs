@@ -9,6 +9,7 @@ mod sheet;
 mod terminal;
 
 mod desk;
+mod effects;
 mod enter;
 mod images;
 mod open;
