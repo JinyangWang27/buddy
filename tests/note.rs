@@ -13,6 +13,8 @@ use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
@@ -230,6 +232,10 @@ fn a_text_comes_from_the_arguments_or_from_a_pipe() {
     setup.notes(&[several], noted);
     assert_eq!(setup.pipe(&["note"], several.as_bytes()), said(noted));
     assert_eq!(setup.pipe(&["note"], b"-x is \"broken\"\n"), said(noted));
+    // A lone `-` is stdin too, and with more behind it a text.
+    assert_eq!(setup.pipe(&["note", "-"], b"piped\n"), said(noted));
+    assert_eq!(setup.pipe(&["note", "--", "-"], b"piped"), said(noted));
+    assert_eq!(setup.pipe(&["note", "-", "x"], b"b"), said(noted));
     // With a text in the arguments, stdin is left alone.
     assert_eq!(setup.pipe(&["note", "a"], b"b"), said(noted));
     assert_eq!(
@@ -238,11 +244,12 @@ fn a_text_comes_from_the_arguments_or_from_a_pipe() {
     );
     // An option is one only before the first word.
     setup.notes(&["--", "-x is", "broken"], noted);
+    setup.notes(&["--", "- buy milk"], noted);
     setup.notes(&["--", "--", "-x"], noted);
     setup.notes(&["use", "--help", "-x", "--session", "--", "too"], noted);
     setup.notes(&["folder"], noted);
     let expected = format!(
-        "DAY\n{entry}{entry}TIME -x is \"broken\"\nTIME a\nTIME -x is broken\nTIME -- -x\n\
+        "DAY\n{entry}{entry}TIME -x is \"broken\"\nTIME piped\nTIME piped\nTIME - x\nTIME a\nTIME -x is broken\nTIME - buy milk\nTIME -- -x\n\
          TIME use --help -x --session -- too\nTIME folder\n"
     );
     assert_eq!(read(&file), expected);
@@ -254,6 +261,7 @@ fn what_is_no_note_is_refused() {
     let nothing = failed("buddy note: there is nothing to note");
     assert_eq!(setup.run(&["note"]), nothing);
     assert_eq!(setup.run(&["note", ""]), nothing);
+    assert_eq!(setup.run(&["note", "-"]), nothing);
     assert_eq!(setup.run(&["note", " ", "\n\t"]), nothing);
     assert_eq!(setup.pipe(&["note"], b" \r\n"), nothing);
     let long = |length: &str| {
@@ -280,6 +288,8 @@ fn what_is_no_note_is_refused() {
     for args in [
         &["note", "--sesion", SESSION, "a"][..],
         &["note", "-x is broken"],
+        &["note", "-x", "is", "broken"],
+        &["note", "- buy milk"],
         &["note", "--done", "--session", SESSION],
         &["note", "--session", "1", "a"],
         &["note", "--session"],
@@ -304,13 +314,13 @@ fn what_is_no_note_is_refused() {
 #[test]
 fn it_does_not_wait_for_a_text_in_a_terminal() {
     let setup = Setup::new();
-    let (mut child, _tty, master) = terminal::spawn(setup.command(&["note"]), true);
-    let output = terminal::read_in_background(master);
-    assert!(terminal::wait_for(
-        &output,
-        b"buddy note: there is nothing to note\r\n"
-    ));
-    assert_eq!(child.wait().unwrap().code(), Some(1));
+    for args in [&["note"][..], &["note", "-"]] {
+        let (mut child, _tty, master) = terminal::spawn(setup.command(args), true);
+        let output = terminal::read_in_background(master);
+        let expected = b"buddy note: there is nothing to note\r\n";
+        assert!(terminal::wait_for(&output, expected), "{args:?}");
+        assert_eq!(child.wait().unwrap().code(), Some(1));
+    }
 }
 
 #[test]
@@ -362,32 +372,71 @@ fn what_was_in_the_file_stays_and_it_is_the_same_file() {
     }
 }
 
+/// The text comes last, so that all of them have started and write at nearly the same moment.
 #[test]
 fn notes_at_once_are_all_there_and_whole() {
-    const EACH: usize = 10;
+    const WRITERS: usize = 16;
     let setup = Setup::new();
     let file = setup.choose();
-    let text =
-        |writer: usize, n: usize| format!("{writer}-{n} {}\nend of {writer}-{n}", "x".repeat(3000));
-    thread::scope(|scope| {
-        for writer in 0..2 {
-            let (setup, text) = (&setup, &text);
-            scope.spawn(move || {
-                for n in 0..EACH {
-                    setup.notes(&[&text(writer, n)], "Noted in Chat.md.");
-                }
-            });
+    for round in 0..5 {
+        let _ = fs::remove_file(&file);
+        let texts: Vec<String> = (0..WRITERS)
+            .map(|n| format!("{round}-{n} {}\nend of {round}-{n}", "x".repeat(8000)))
+            .collect();
+        let mut children: Vec<_> = (0..WRITERS)
+            .map(|_| {
+                let mut command = setup.command(&["note"]);
+                command.stdin(Stdio::piped());
+                command.stdout(Stdio::piped()).stderr(Stdio::piped());
+                command.spawn().unwrap()
+            })
+            .collect();
+        let mut pipes: Vec<_> = children
+            .iter_mut()
+            .map(|child| child.stdin.take().unwrap())
+            .collect();
+        for (pipe, text) in pipes.iter_mut().zip(&texts) {
+            pipe.write_all(text.as_bytes()).unwrap();
         }
-    });
-    let read = read(&file);
-    let mut rest = read.clone();
-    for (writer, n) in (0..2).flat_map(|writer| (0..EACH).map(move |n| (writer, n))) {
-        let entry = format!("TIME {}\n", text(writer, n).replace('\n', "\n  "));
-        assert_eq!(rest.matches(&entry).count(), 1, "{writer}-{n}");
-        rest = rest.replace(&entry, "");
+        // Each of them reads until its pipe is closed.
+        drop(pipes);
+        for child in children {
+            let answer = self::texts(child.wait_with_output().unwrap());
+            assert_eq!(answer, said("Noted in Chat.md."));
+        }
+        let mut rest = read(&file);
+        for text in &texts {
+            let entry = format!("TIME {}\n", text.replace('\n', "\n  "));
+            assert_eq!(rest.matches(&entry).count(), 1, "{}", &text[..5]);
+            rest = rest.replace(&entry, "");
+        }
+        // Several may have seen a file without the heading, or, on some systems, an entry that was not whole yet.
+        assert!(rest.contains("DAY\n"));
+        let is_harmless = |line: &str| line == "DAY" || line.is_empty();
+        assert!(rest.lines().all(is_harmless), "{rest}");
     }
-    // Both may have seen a file without the heading.
-    assert!(rest == "DAY\n" || rest == "DAY\nDAY\n", "{rest}");
+}
+
+#[test]
+fn the_time_is_that_of_the_clock() {
+    let setup = Setup::new();
+    let minute = || Timestamp::now().as_second() / 60;
+    let before = minute();
+    let mut command = setup.command(&["note", "a"]);
+    let answer = texts(command.env("TZ", "UTC0").output().unwrap());
+    let after = minute();
+    assert_eq!(answer, said("Noted in Buddy.md."));
+    let text = fs::read_to_string(setup.path("home/notes/Buddy.md")).unwrap();
+    let written_in = |minute: i64| {
+        let time = Timestamp::from_second(minute * 60).unwrap();
+        let time = time.to_zoned_datetime(TimeZone::UTC);
+        time.strftime("#### %-d %B, %A\n- [ ] `%H:%M` a\n")
+            .to_string()
+    };
+    assert!(
+        (before..=after).any(|minute| text == written_in(minute)),
+        "{text}"
+    );
 }
 
 #[test]
