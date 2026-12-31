@@ -116,7 +116,7 @@ impl Layer {
         let sway = (way * TAU + part * 40.0).sin();
         let x = shape.middle + column * (shape.half_width + 4.0 * scale) + sway * scale;
         let y = shape.feet as f32 - way * (shape.tall + 6.0 * scale);
-        // Just before the top, rounding can make the sine a little less than 0, which has no root.
+        // `way` is below 1, so the sine is only negative for a time before 0, which no view has. It would have no root.
         let alpha = MOTE * (way * PI).sin().max(0.0).sqrt();
         let first = |at: f32| at.round() as i32;
         for (dx, dy) in (0..shape.scale).flat_map(|dy| (0..shape.scale).map(move |dx| (dx, dy))) {
@@ -384,6 +384,32 @@ mod tests {
     }
 
     #[test]
+    fn every_value_is_a_color_at_any_time_and_for_any_silhouette() {
+        let block = ["########"; 9];
+        for rows in [
+            &["....", "...."][..],
+            &["#"],
+            &["#...", "....", "...#"],
+            &block,
+        ] {
+            for form in &FORMS {
+                let effects = form.effects(color(Species::Sprout));
+                for effects in [effects, effects.quiet()] {
+                    let steps = (0..300).map(|step| step as f32 * 0.24);
+                    for t in steps.chain([6.999_999, 7.0, 86_399.9, 1e7]) {
+                        let layer = Layer::new(&effects, t, || canvas(rows, 2));
+                        for (sum, opaque) in &layer.pixels {
+                            let is_sound = (0.0..=1.0).contains(opaque)
+                                && sum.iter().all(|v| (0.0..=255.01 * opaque).contains(v));
+                            assert!(is_sound, "{} at {t}: {sum:?} {opaque}", form.key);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_species_and_a_pet_of_the_users_own_with_the_same_silhouette_get_the_same_effect() {
         for (w, h) in BEACHES {
             let area = Rect::new(0, 0, w, h);
@@ -559,8 +585,18 @@ mod tests {
             particles: 0,
             ..LEGENDARY
         };
-        for &species in Species::value_variants() {
-            let body = Body::Species(art::of(species));
+        let own = shrunk(
+            &nap::tests::dragon(),
+            (192, 208),
+            room(Rect::new(0, 0, 80, 24)),
+        );
+        let species = Species::value_variants()
+            .iter()
+            .map(|&s| Body::Species(art::of(s)));
+        for (i, body) in species
+            .chain([Body::Own(&own), Body::Image(&own)])
+            .enumerate()
+        {
             for (mood, is_quiet) in [
                 (Mood::Idle, false),
                 (Mood::Working, false),
@@ -574,15 +610,14 @@ mod tests {
                 };
                 let [bare, with] = both(body, (80, 24), 5.0, &mut scene, LEGENDARY);
                 let [_, only] = both(body, (80, 24), 5.0, &mut scene, glow);
-                assert_ne!(bare, only, "{species:?} {mood:?}");
-                assert_eq!(with == only, is_quiet, "{species:?} {mood:?}");
+                assert_ne!(bare, only, "{i} {mood:?}");
+                assert_eq!(with == only, is_quiet, "{i} {mood:?}");
             }
         }
     }
 
     #[test]
     fn a_quiet_pane_has_no_effects() {
-        let own = shrunk(&nap::tests::dragon(), (192, 208), (24, 20));
         for (size, has_effects) in [
             ((79, 24), false),
             ((80, 23), false),
@@ -590,7 +625,16 @@ mod tests {
             ((200, 23), false),
             ((80, 24), true),
         ] {
-            for body in [Body::Species(art::of(Species::Ember)), Body::Own(&own)] {
+            let own = shrunk(
+                &nap::tests::dragon(),
+                (192, 208),
+                room(Rect::new(0, 0, size.0, size.1)),
+            );
+            for body in [
+                Body::Species(art::of(Species::Ember)),
+                Body::Own(&own),
+                Body::Image(&own),
+            ] {
                 for mood in [Mood::Idle, Mood::Waiting, Mood::Napping] {
                     let mut scene = Scene {
                         mood,

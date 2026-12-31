@@ -117,6 +117,9 @@ impl<'a> Cell<'a> {
     }
 }
 
+/// How long an open view may take to follow. It should be about half a second, and the rest is for a busy machine.
+const FOLLOWS: Duration = Duration::from_secs(2);
+
 #[test]
 fn an_open_view_loses_its_effects_and_gets_them_back() {
     let home = tempdir().unwrap();
@@ -131,16 +134,16 @@ fn an_open_view_loses_its_effects_and_gets_them_back() {
         // On the sand just left of the pet, where nothing but the glow is ever drawn: only a change draws it again.
         let left = if args.contains(&"sprout") { 16 } else { 13 };
         let mut cell = Cell::new(&output, (left, 22));
-        let mut next = |what: &str| {
-            let colors = cell.next(Instant::now() + LIMIT);
+        let mut next = |what: &str, limit: Duration| {
+            let colors = cell.next(Instant::now() + limit);
             colors.unwrap_or_else(|| panic!("{args:?}: {what}"))
         };
-        let glow = next("never drew the cell");
+        let glow = next("never drew the cell", LIMIT);
         look(home, &["--effects=off"]);
-        let bare = next("kept its effects");
+        let bare = next("kept its effects", FOLLOWS);
         assert_ne!(bare, glow, "{args:?}");
         look(home, &["--effects=on"]);
-        assert_eq!(next("got no effects again"), glow, "{args:?}");
+        assert_eq!(next("got no effects again", FOLLOWS), glow, "{args:?}");
         master.write_all(b"q").unwrap();
         assert!(wait(&mut child).success());
     }
