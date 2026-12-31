@@ -24,10 +24,11 @@ def without_id(answers: list[str]) -> list[str]:
 
 
 def evolution(stream: list[str]) -> list[str]:
-    """An evolution gets ready with its level, and the user starts it. Then the effects are turned off."""
+    """An evolution gets ready with its level, and the user starts it, which also changes the pet at rest. Then the
+    effects are turned off."""
     types = [json.loads(line)["type"] for line in stream]
     start = next(i for i, line in enumerate(stream) if types[i] == "form" and "ready" in json.loads(line))
-    end = next(i for i in range(start, len(stream)) if types[i] not in ("form", "level"))
+    end = next(i for i in range(start, len(stream)) if types[i] not in ("form", "level", "still"))
     return stream[start:end]
 
 

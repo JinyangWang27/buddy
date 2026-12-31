@@ -61,6 +61,16 @@ Never add a pet you do not own to the repository, or anything made from it. Test
 
 Use isolated fixtures for integration tests. Include a reproducible example for terminal changes. An [adapter for an agent](docs/decisions/022-one-file-per-agent.md) comes with a [recording of the real program](tests/payloads/README.md), which needs no account. Call out migrations, permission changes and any checks you could not run in the PR.
 
+## The contact sheet
+
+After a change to how a species is drawn, look at every look in every pose. The command writes one PNG to the path you give, with an absolute path or one from the root of the repository. It checks nothing, so no other run of the tests includes it. Do not commit the picture.
+
+```sh
+BUDDY_CONTACT_SHEET=/tmp/contact-sheet.png cargo test --bin buddy contact_sheet -- --ignored
+```
+
+It shows each species in a row, with its infant, evolved and ascended look at eight times the size, awake, with open eyes, waving and napping, and all of them at their real size at the right end: first on a light background, then on a dark one. [What to look for](docs/evolution.md#the-size-of-the-pictures) is in the specification.
+
 ## What `buddy watch` writes
 
 For a change to what `buddy watch` draws, measure the bytes per second again. The command takes half a minute, prints [the table of the effects](docs/evolution.md#what-they-cost) and checks nothing, so no other run of the tests includes it. It makes its own logs and pet in temporary folders, and needs macOS or Linux.

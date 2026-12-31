@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use crate::marks::{self, Inset};
 use crate::switch::News;
 use crate::text;
 
@@ -54,6 +55,7 @@ struct Kept {
     image: Image,
     is_frame: bool,
     form: Option<Form>,
+    inset: Inset,
 }
 
 /// The last evolution that the user did on this device while the stream ran.
@@ -106,6 +108,8 @@ pub struct Stream {
     pub level: Option<Level>,
     /// `None` from a CLI that knows no effects around the pet yet.
     form: Option<Form>,
+    /// For the last pet at rest. `None` before the first one, which an older CLI never sends.
+    inset: Option<Inset>,
     evolved: Option<Evolved>,
     /// How many there were, those of the streams before this one included.
     evolutions: u64,
@@ -129,6 +133,7 @@ impl Stream {
             name: None,
             level: None,
             form: None,
+            inset: None,
             evolved: None,
             evolutions: 0,
             state: None,
@@ -145,6 +150,7 @@ impl Stream {
             image: image.clone(),
             is_frame: self.is_frame(),
             form: self.form().cloned(),
+            inset: self.inset(),
         });
         next.evolutions = self.evolutions;
         next
@@ -216,7 +222,14 @@ impl Stream {
                 self.shown = Some(Shown::Picture(id));
             }
             Message::Still(image) => {
+                let before = self.inset();
+                self.inset = Some(if self.is_frame() {
+                    marks::inset(&image)
+                } else {
+                    Inset::default()
+                });
                 return Ok(Change {
+                    view: self.inset() != before,
                     still: Some(image),
                     ..Change::default()
                 });
@@ -300,6 +313,20 @@ impl Stream {
         }
     }
 
+    /// How far the marks move in for that image. After another look, that of the last one stays until the pet at rest
+    /// has come, which is in the same moment. So they move once, and never to a place between. It also stays over a new
+    /// stream, until that has the pet at rest or has begun without it.
+    pub fn inset(&self) -> Inset {
+        if !self.is_frame() {
+            return Inset::default();
+        }
+        let has_begun = self.shown.is_some() && self.state.is_some();
+        let kept = self.kept.as_ref().filter(|_| !has_begun);
+        self.inset
+            .or(kept.map(|kept| kept.inset))
+            .unwrap_or_default()
+    }
+
     /// The last evolution, for as long as its form is the one that shows.
     pub fn evolved(&self) -> Option<&Evolved> {
         let form = self.form.as_ref()?;
@@ -330,6 +357,9 @@ pub(crate) fn form_line(key: &str, more: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
     use super::message::tests::{EVOLVED, FORM, STATE, frame, picture, still};
     use super::*;
 
@@ -511,6 +541,94 @@ mod tests {
         stream.take(STATE.as_bytes());
         assert!(!stream.is_live() && stream.image().is_none());
         assert_eq!(stream.take(frame().as_bytes()).still, None);
+    }
+
+    /// The pet at rest as a species that leaves this much room to the left, above and to the right of a usual one.
+    fn species([left, top, right]: [u32; 3]) -> String {
+        let is_in = |i: u32| (left..16 - right).contains(&(i % 20)) && i / 20 >= top;
+        let pixels: Vec<u8> = (0..320)
+            .flat_map(|i| [1, 2, 3, if is_in(i) { 255 } else { 0 }])
+            .collect();
+        let pixels = STANDARD.encode(pixels);
+        format!(r#"{{"v":1,"type":"still","width":20,"height":16,"pixels":"{pixels}"}}"#)
+    }
+
+    #[test]
+    fn the_marks_move_once_a_new_look_is_known_at_rest_and_stay_over_a_new_stream() {
+        let of = |stream: &Stream| {
+            let Inset { left, top, right } = stream.inset();
+            [left, top, right]
+        };
+        let (infant, evolved) = ([3, 6, 3], [0, 0, 0]);
+        let mut stream = Stream::new(1, Instant::now());
+        for line in [&frame(), FORM, &species(infant), STATE] {
+            stream.take(line.as_bytes());
+        }
+        assert_eq!(of(&stream), infant);
+        // An evolution: the new frame, its form and then the pet at rest, which the page hears of.
+        stream.take(frame().as_bytes());
+        stream.take(EVOLVED.as_bytes());
+        assert_eq!(of(&stream), infant);
+        assert!(stream.take(species(evolved).as_bytes()).view);
+        assert_eq!(of(&stream), evolved);
+        // The same place is no news.
+        assert!(!stream.take(species(evolved).as_bytes()).view);
+        stream.take(species(infant).as_bytes());
+
+        // They stay beside the gray pet, also over a start that fails, and until the next one is known at rest.
+        stream.end(Fault::Ended(None));
+        assert_eq!(of(&stream), infant);
+        let mut second = stream.next(2, Instant::now());
+        second.end(Fault::Slow);
+        let mut third = second.next(3, Instant::now());
+        assert_eq!(of(&third), infant);
+        third.take(frame().as_bytes());
+        third.take(FORM.as_bytes());
+        assert_eq!(of(&third), infant);
+        // An older `buddy` begins without it, and then they are at their usual places.
+        let mut older = third.next(4, Instant::now());
+        older.take(frame().as_bytes());
+        older.take(STATE.as_bytes());
+        assert_eq!(of(&older), [0; 3]);
+        third.take(species(evolved).as_bytes());
+        assert_eq!(of(&third), evolved);
+    }
+
+    #[test]
+    fn the_marks_keep_their_usual_places_beside_a_pet_of_the_users_own() {
+        let mut stream = Stream::new(1, Instant::now());
+        for line in [&frame(), &species([3, 6, 3]), STATE] {
+            stream.take(line.as_bytes());
+        }
+        // At once with its picture, and also once it is known at rest, or has another sheet.
+        stream.take(picture(0, 192, 208).as_bytes());
+        stream.take(br#"{"v":1,"type":"show","picture":0}"#);
+        assert_eq!(stream.inset(), Inset::default());
+        // It is small in its picture, so the measure of a species would move them.
+        let pixels: Vec<u8> = (0..192 * 208)
+            .flat_map(|i| {
+                [
+                    1,
+                    2,
+                    3,
+                    if i % 192 / 64 == 1 && i / 192 >= 104 {
+                        255
+                    } else {
+                        0
+                    },
+                ]
+            })
+            .collect();
+        let pixels = STANDARD.encode(pixels);
+        let small =
+            format!(r#"{{"v":1,"type":"still","width":192,"height":208,"pixels":"{pixels}"}}"#);
+        assert!(stream.take(small.as_bytes()).still.is_some());
+        assert_eq!(stream.inset(), Inset::default());
+        // Its own shape says nothing about a species that comes after it.
+        stream.take(frame().as_bytes());
+        assert_eq!(stream.inset(), Inset::default());
+        stream.take(species([3, 6, 3]).as_bytes());
+        assert_eq!(stream.inset().top, 6);
     }
 
     #[test]

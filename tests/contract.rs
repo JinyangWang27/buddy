@@ -641,9 +641,10 @@ fn waves(frame: &[Vec<u8>], still: &[Vec<u8>]) -> bool {
     frame[..TOP] == still[..TOP] && dark(frame) == dark(still)
 }
 
-/// Whether the hand is in the last column, the farther one of its two places.
+/// Whether the hand of an infant is in the farther one of its two places.
 fn is_hand_out(frame: &[Vec<u8>]) -> bool {
-    frame.iter().any(|row| row.ends_with(&[255]))
+    const FARTHER: usize = 16;
+    frame.iter().any(|row| row[FARTHER * 4 + 3] > 0)
 }
 
 #[test]

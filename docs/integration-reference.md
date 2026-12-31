@@ -635,7 +635,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `width`, `height` | At most 192 by 208. All pictures of a pet have the same size. After a [change of the look](#a-look-that-changes), those of another pet can have another one. |
 | | `pixels` | As in a frame, with any alpha |
 | `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
-| `still` | `width`, `height`, `pixels` | The pet at rest, whatever it does now, for an icon. It is like a frame, or like a picture for a pet of your own. Sent again when [another pet is drawn](#a-look-that-changes), or your own is chosen again. Only a desktop pet needs it. |
+| `still` | `width`, `height`, `pixels` | The pet at rest, whatever it does now. It is like a frame, or like a picture for a pet of your own. Sent again when [another pet is drawn](#a-look-that-changes), your own is chosen again, or another form gives a species [another look](evolution.md#the-art-of-the-species). Only a desktop pet needs it, for its icon and for [where its marks stand](evolution.md#where-the-star-and-the-number-stand). |
 | `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. It holds until the next one, and an empty text takes it back. |
 | `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
 | `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. |

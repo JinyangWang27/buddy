@@ -6,50 +6,15 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Receiver;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use serde_json::json;
 use tempfile::tempdir;
 
 use super::desk::{block_sheet, watch_sized};
 use super::images::{QUESTION, SENT, YES, watch_for_images};
+use crate::earned::{earn, earn_level, evolve};
 use crate::sheet::install;
 use crate::terminal::{LIMIT, read_in_background, wait};
-
-/// Made-up logs that hold this many XP, a multiple of 25, and a session that has just ended, so that the pet is awake
-/// and at rest. On each day, 100 requests end their turns. The Buddy has evolved to `form`.
-fn earn(home: &Path, xp: u64, form: &str) {
-    const DAY: u64 = 86_400_000;
-    let line = |id: &str, kind: &str, at: u64| {
-        let event = json!({
-            "v": 1, "id": id, "device": "elsewhere", "device_label": "desk", "at": at,
-            "host": "claude", "session": "s", "project": "p", "kind": kind,
-        });
-        format!("{event}\n")
-    };
-    let of_buddy = |id: &str, more: serde_json::Value| {
-        let mut event = json!({
-            "v": 1, "id": id, "device": "elsewhere", "device_label": "desk", "at": 1, "host": "", "session": "",
-            "project": "", "buddy": "00000000-0000-4000-8000-00000000000b",
-        });
-        let more = more.as_object().unwrap().clone();
-        event.as_object_mut().unwrap().extend(more);
-        format!("{event}\n")
-    };
-    let hatched = json!({"kind": "hatched", "name": "Momo", "species": "sprout"});
-    let evolved = json!({"kind": "evolved", "form": form});
-    let mut log = of_buddy("hatch", hatched) + &of_buddy("evolve", evolved);
-    for n in 0..xp / 25 {
-        let at = 15_000 * DAY + n / 100 * DAY + n % 100 * 60_000;
-        log += &line(&format!("{n}-asks"), "needs_you", at);
-        log += &line(&format!("{n}-ends"), "finished", at + 20_000);
-    }
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    log += &line("ended", "ended", now.as_millis() as u64);
-    let events = home.join("events");
-    fs::create_dir_all(&events).unwrap();
-    fs::write(events.join("elsewhere.jsonl"), log).unwrap();
-}
 
 fn look(home: &Path, args: &[&str]) {
     let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
@@ -165,6 +130,91 @@ fn an_open_view_loses_its_effects_and_gets_them_back() {
     }
 }
 
+/// Two colors of a cell of a species, or `None` for any others.
+type Look = Option<[&'static str; 2]>;
+
+// In the second column at the feet of the sprout, an infant leaves the sand free, the evolved look has its skin, and
+// the ascended one two shades of its leaves.
+const SKIN: [&str; 2] = ["38;2;142;208;128", "48;2;142;208;128"];
+const LEAVES: [&str; 2] = ["38;2;122;200;104", "48;2;70;160;80"];
+const INFANT: Look = None;
+const EVOLVED: Look = Some(SKIN);
+const ASCENDED: Look = Some(LEAVES);
+
+/// A view with these arguments opens with the first look, and goes on to the second one after the step.
+fn follow(home: &Path, args: &[&str], what: &str, first: Look, step: &dyn Fn(), second: Look) {
+    let check = |colors: [String; 2], wanted: Look| match wanted {
+        Some(wanted) => assert_eq!(colors, wanted, "{what}"),
+        None => assert!(colors != SKIN && colors != LEAVES, "{what}"),
+    };
+    let (mut child, _tty, mut master) = watch_sized(home, args, (80, 24));
+    let output = read_in_background(master.try_clone().unwrap());
+    let mut cell = Cell::new(&output, (18, 22));
+    let drawn = cell.next(Instant::now() + LIMIT);
+    check(drawn.unwrap_or_else(|| panic!("{what}: not drawn")), first);
+    step();
+    match cell.next(Instant::now() + FOLLOWS) {
+        Some(colors) => check(colors, second),
+        // Only what changes is drawn again.
+        None => assert_eq!(first, second, "{what}"),
+    }
+    master.write_all(b"q").unwrap();
+    assert!(wait(&mut child).success());
+}
+
+#[test]
+fn an_open_view_draws_a_species_as_the_form_that_it_has_and_goes_on_with_a_new_one_at_once() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    look(home, &["--effects=off"]);
+    // The species is that of the Buddy itself.
+    let follow = |what: &str, first, step: &dyn Fn(), second| {
+        follow(home, &[], what, first, step, second);
+    };
+    let reach = |level| move || earn_level(home, level, "hatchling");
+    reach(9)();
+    follow("a level alone", INFANT, &reach(30), INFANT);
+    follow("the first evolution", INFANT, &|| evolve(home), EVOLVED);
+    follow("the second", EVOLVED, &|| evolve(home), EVOLVED);
+    follow("the third", EVOLVED, &|| evolve(home), ASCENDED);
+    follow("a level that falls", ASCENDED, &reach(9), INFANT);
+    follow("a level that comes back", INFANT, &reach(30), ASCENDED);
+}
+
+#[test]
+fn an_open_view_draws_a_species_as_the_chosen_form_also_while_the_buddy_evolves() {
+    for args in [&[][..], &["--species=sprout"]] {
+        let home = tempdir().unwrap();
+        let home = home.path();
+        look(home, &["--effects=off"]);
+        earn_level(home, 30, "awakened");
+        let follow = |what: &str, first, step: &dyn Fn(), second| {
+            follow(
+                home,
+                args,
+                &format!("{args:?}: {what}"),
+                first,
+                step,
+                second,
+            );
+        };
+        let choose = |form: &'static str| move || look(home, &[form]);
+        let write = |form: &'static str| {
+            move || {
+                let text = format!(r#"{{"form":"{form}","effects":false}}"#);
+                fs::write(home.join("form.json"), text).unwrap();
+            }
+        };
+        follow("a choice", EVOLVED, &choose("--form=hatchling"), INFANT);
+        follow("an evolution", INFANT, &|| evolve(home), INFANT);
+        follow("no choice", INFANT, &choose("--form=latest"), ASCENDED);
+        // By hand, a form that the Buddy has not evolved to, and one that this version does not know.
+        earn_level(home, 9, "ascended");
+        follow("by hand", INFANT, &write("legendary"), ASCENDED);
+        follow("an unknown form", ASCENDED, &write("cosmic"), INFANT);
+    }
+}
+
 #[test]
 fn an_open_view_marks_what_is_ready_and_names_the_evolution() {
     for width in [40, 80] {
@@ -189,18 +239,7 @@ fn an_open_view_marks_what_is_ready_and_names_the_evolution() {
             }
         };
         wait_for("Lv 30 ✦");
-        let mut evolve = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        evolve
-            .arg("evolve")
-            .envs([("BUDDY_HOME", home), ("HOME", home)]);
-        assert!(
-            evolve
-                .stdin(Stdio::null())
-                .output()
-                .unwrap()
-                .status
-                .success()
-        );
+        evolve(home);
         wait_for("Awakening");
         master.write_all(b"q").unwrap();
         assert!(wait(&mut child).success());
