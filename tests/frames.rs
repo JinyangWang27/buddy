@@ -905,29 +905,25 @@ fn an_old_evolution_of_this_device_that_is_restored_has_no_moment() {
 fn another_buddy_starts_without_a_moment_and_then_has_its_own() {
     let home = with_buddy(LEVEL_20);
     let home = home.path();
-    // It has evolved further than the one that is there first.
+    // It has evolved less far than the one that is there first.
     const OLDER: &str = "00000000-0000-4000-8000-00000000000c";
     let stream = Stream::start(home, &[]);
     stream.form();
     evolve(home);
-    assert_eq!(
-        stream.form(),
-        told("evolved", &["awakened"], Some("Evolution"), true)
-    );
+    stream.form();
+    evolve(home);
+    let awakened = told("awakened", &[], Some("Awakening"), true);
+    assert_eq!(stream.form(), awakened);
     let hatched = json!({
         "v": 1, "id": "older", "device": "old", "device_label": "old", "at": 1, "host": "", "session": "",
         "project": "", "kind": "hatched", "buddy": OLDER, "name": "Old", "species": "ember",
     });
-    let theirs = evolved("old", "awakened", now()).replace("00000000000b", "00000000000c");
+    let theirs = evolved("old", "evolved", now()).replace("00000000000b", "00000000000c");
     put_log(home, "old", &format!("{hatched}\n{theirs}"));
-    assert_eq!(stream.form(), told("awakened", &[], None, false));
-    earn(home, LEVEL_30);
-    assert_eq!(stream.form(), told("awakened", &["ascended"], None, false));
+    let theirs = told("evolved", &["awakened"], None, false);
+    assert_eq!(stream.form(), theirs);
     evolve(home);
-    assert_eq!(
-        stream.form(),
-        told("ascended", &[], Some("First Ascension"), true)
-    );
+    assert_eq!(stream.form(), awakened);
 }
 
 #[test]

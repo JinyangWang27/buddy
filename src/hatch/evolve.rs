@@ -38,8 +38,8 @@ struct Title {
     title: &'static str,
 }
 
-/// Evolves the Buddy to the next form that is ready. With the key of a form, only if that is the next one. If it cannot,
-/// it fails and writes nothing.
+/// Evolves the Buddy to the next form that is ready. With the key of a form, only if that is the next one. If it
+/// cannot, it fails and writes nothing.
 pub fn evolve(wanted: Option<&str>, json: bool) -> io::Result<()> {
     let store = Store::open()?;
     let mut reader = store.reader();

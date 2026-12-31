@@ -1,5 +1,5 @@
-//! Which form a Buddy has, and which evolutions are ready. The level makes one ready, and the user starts it. That is an
-//! event in the logs, so nothing here is stored. This is the only place with the rule, and every view asks it.
+//! Which form a Buddy has, and which evolutions are ready. The level makes one ready, and the user starts it. That is
+//! an event in the logs, so nothing here is stored. This is the only place with the rule, and every view asks it.
 
 use serde::Serialize;
 

@@ -1,6 +1,6 @@
 //! The forms that a Buddy can take, and the milestones on the way. This is the only place that knows their names and
-//! levels. It is also the only one that knows how strong the effects of each form are, and in which colors. Which form a
-//! Buddy has is a matter of `evolution`.
+//! levels. It is also the only one that knows how strong the effects of each form are, and in which colors. Which form
+//! a Buddy has is a matter of `evolution`.
 
 use super::species::Species;
 

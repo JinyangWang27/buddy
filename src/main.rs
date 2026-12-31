@@ -118,8 +118,8 @@ enum Command {
         #[arg(long, requires = "species")]
         yes: bool,
     },
-    /// Take your Buddy to its next form, on all your devices, once its level has made that evolution ready. One step for
-    /// each call. It is only a look.
+    /// Take your Buddy to its next form, on all your devices, once its level has made that evolution ready. One step
+    /// for each call. It is only a look.
     Evolve {
         /// Only if this form is the next one, by its key, such as `ascended`.
         #[arg(value_name = "FORM")]

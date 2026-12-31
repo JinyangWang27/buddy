@@ -1,5 +1,5 @@
-//! The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy evolve`: bring the Buddy into the logs, give it
-//! another name or species, and take it to its next form.
+//! The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy evolve`: bring the Buddy into the logs, give
+//! it another name or species, and take it to its next form.
 
 mod evolve;
 
