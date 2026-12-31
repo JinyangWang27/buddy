@@ -430,7 +430,7 @@ fn a_sheet_for_a_form_is_copied_and_named_and_all_else_stays() {
     let manifest = r##"{"id":"cat", "scale":1.50, "spritesheetPath":"art.png", "aura":"#66ccff"}"##;
     install_cat(&home, "art.png", manifest);
     ok(&home, &["look", "--species=ember"]);
-    let folder = home.join("pets/cat");
+    let folder = home.join("pets").join("cat");
     let add = |key: &str, title: &str, sheet: Vec<u8>, copy: &str, forms: &str| {
         let file = place.download("new sheet", &sheet);
         let args = ["pet", "add", &file, "--id=cat", "--form", key];
@@ -522,7 +522,7 @@ fn a_file_that_is_there_is_replaced_by_a_sheet_for_a_form_only_after_a_yes() {
     let home = place.home();
     let file = place.download("new.png", &own_sheet(9));
     let args = ["pet", "add", &file, "--id=cat", "--form=evolved"];
-    let folder = home.join("pets/cat");
+    let folder = home.join("pets").join("cat");
     // Named by the form, and by nobody.
     for manifest in [
         r#"{"spritesheetPath":"art.png","forms":{"evolved":"evolved.png"}}"#,
@@ -584,7 +584,7 @@ fn a_sheet_for_a_form_never_replaces_the_main_one() {
         let home = place.home();
         let manifest = json!({ "spritesheetPath": main }).to_string();
         install_cat(&home, "evolved.png", &manifest);
-        let folder = home.join("pets/cat");
+        let folder = home.join("pets").join("cat");
         symlink("evolved.png", folder.join("link.png")).unwrap();
         let before = place.pet("cat");
         let file = place.download("new.png", &own_sheet(9));
@@ -630,7 +630,7 @@ fn a_new_main_sheet_keeps_the_forms_and_the_aura_and_a_folder_brings_none() {
     // A folder with forms of its own gives only its main sheet, to a new pet and to one that is there.
     let from = place.downloads();
     install(&from, "cat", "main.png", &own_sheet(7));
-    let folder = from.join("pets/cat");
+    let folder = from.join("pets").join("cat");
     fs::write(folder.join("other.png"), own_sheet(8)).unwrap();
     let other =
         r##"{"spritesheetPath":"main.png","forms":{"evolved":"other.png"},"aura":"#000000"}"##;
@@ -687,7 +687,7 @@ fn a_sheet_waits_for_another_one_that_is_added_and_then_changes_nothing() {
     let lock = fs::File::create(home.join("pets.lock")).unwrap();
     lock.lock().unwrap();
     let file = place.download("new.png", &own_sheet(9));
-    let folder = home.join("pets/cat");
+    let folder = home.join("pets").join("cat");
     let expected = format!(
         "buddy pet: cannot write the pet cat into {folder:?}: another `buddy pet add` is running\n"
     );
@@ -705,7 +705,7 @@ fn a_file_that_another_form_names_is_never_replaced() {
     let place = Place::new();
     let home = place.home();
     let file = place.download("new.png", &own_sheet(9));
-    let folder = home.join("pets/cat");
+    let folder = home.join("pets").join("cat");
     for (used, key, form) in [
         ("evolved.png", "ascended", Some("--form=evolved")),
         // One that only a later version knows.
