@@ -565,11 +565,20 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 
 The band shows the [level](progression.md) and a bar of the way to the next one, as `Lv 6 ▰▱▱▱▱▱▱▱`. The pane adds the XP, as `1610 XP, 490 more for level 7`.
 
-- In the band, it stands to the right of the button, or below the one line there is without bottles. The band never gets higher for it, and no bottle loses its line. If the row is too short, the bar goes first, then the level. The one-line form shows it before the button if there is room, a collapsed band does not.
-- In the pane, it takes the rows below the bottles and the button. If they need all of them, it is left out.
+- In the band, it stands to the right of the button, or below the one line there is without bottles. The band never gets higher for it, and no bottle loses its line. If the row is too short, the bar goes first, then [the mark of an evolution](#evolve-the-buddy), then the level. The one-line form shows it before the button if there is room, a collapsed band does not.
+- In the pane, it takes the rows below the bottles and the button, with the title of the [form](evolution.md#the-forms) as the last one, such as `Evolved`. If there are too few rows, the title goes first, then the XP, then the level.
 - On the desktop app, VS Code and mobile apps, the pane has a progress bar in place of the characters.
-- When the level rises, `Level 7!` stands in its place for ten seconds, in the color for success. At a [milestone](progression.md#a-form), it is `Level 30 · First Ascension`, and without room for the name `Level 30!`. Bottles and the waving pet stay as they are. See [the moment](progression.md#where-it-shows).
+- When the level rises, `Level 7!` stands in its place for ten seconds, in the color for success. At a [milestone](progression.md#a-form), it is `Level 30 · First Ascension ready`, and without room for the name `Level 30! ✦`. Where no evolution is ready, `ready` and `✦` are missing. Bottles and the waving pet stay as they are. See [the moment](progression.md#where-it-shows).
 - `/pet-band` hides it with the band. `/pet-picture` leaves it in the line of text.
+
+### Evolve the Buddy
+
+From level 10 on, some levels make [an evolution](evolution.md#ready-and-evolved) ready. It never comes by itself: you start it.
+
+- **A `✦` stands behind the level while one is ready,** as in `Lv 10 ✦ ▰▰▱▱▱▱▱▱`, in the band and the pane. It does not move.
+- **`/pet-evolve` does the next one,** as [`buddy evolve`](evolution.md#evolve) does, and answers with what that says, also why if nothing is ready. If several are ready, each takes a `/pet-evolve` of its own. It takes nothing behind it. Typed while Claude works, it runs after the turn.
+- **The name of the evolution stands in the place of the level for ten seconds,** such as `First Ascension`, in every open session on this device, also if you started it elsewhere on the device. The pane then has the title of the new form. No picture or effect plays here. Those are for the [desktop pet](../desktop/README.md).
+- **With a `buddy` from before evolutions,** there is no mark and no title, and `/pet-evolve` says that it did not work.
 
 ### Your own pet
 

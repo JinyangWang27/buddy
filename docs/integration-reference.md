@@ -717,7 +717,7 @@ The commands fail if the switch cannot be read. A data directory that is not the
 
 ### What the mod reads
 
-The mod reads the stream, the answers of [`buddy open`](#open-from-a-program) and [`buddy note`](notes.md#take-a-note), what you type behind `/pet-note` and `/pet-note-done`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
+The mod reads the stream, the answers of [`buddy open`](#open-from-a-program), [`buddy note`](notes.md#take-a-note) and [`buddy evolve`](evolution.md#evolve), what you type behind `/pet-note`, `/pet-note-done` and `/pet-evolve`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
 
 The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. In a trial, it did not hold what was typed behind `/pet-note`. **The answer to a command that ran during a turn was in later requests,** and `/pet-note` and `/pet-note-done` can run then. The answers of both hold the folder and the name of the session, if they are known. That of `/pet-note` also has the name of your notes file, and the text only if the note may not have been written. That of `/pet-note-done` also says how many notes it ended, and never holds their text. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
 
@@ -733,6 +733,8 @@ The model never sees the pet or the text of a bottle. After a command, its next 
 - When repaints are refused because the drawing is off screen, the mod soon tries only one in eight. The same goes for finding out whether the terminal shows images.
 - `buddy open` runs only when asked, once at a time, with the program that sends the stream. The mod stops it after ten seconds.
 - `buddy note` runs once for each `/pet-note` with a text, with the same program and the same limit, and once as `buddy note --done` for each `/pet-note-done` alone.
+- `buddy evolve` runs once for each `/pet-evolve` alone, without a key, with the same program and the same limit.
+- Of `form` in the stream, the mod reads `key`, `title`, `ready` and `milestone`, and draws nothing for the strengths, the colors and `burst`. It reads `ready` up to the first entry whose `key` or `milestone` it cannot read. A `form` without a key or a title is as none. Neither ends the stream. Whether the moment of a level says `ready` follows from `ready`, not from `can_evolve`, so that it goes once the evolution is done.
 
 ### Rows of a sprite sheet
 
@@ -762,7 +764,7 @@ The mod enlarges small pictures before [the app](agent-integration.md#the-deskto
 
 ### Commands
 
-The mod registers `/pet`, `/pet-open`, `/pet-band`, `/pet-picture`, `/pet-note` and `/pet-note-done`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
+The mod registers `/pet`, `/pet-open`, `/pet-band`, `/pet-picture`, `/pet-note`, `/pet-note-done` and `/pet-evolve`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
 
 ## Planned
 

@@ -133,7 +133,7 @@ A pet of your own gets the effects too. The XP, the levels and the rule set stay
 
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 
-**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. If that crosses a [milestone](#a-form), it names it, as in `Level 30 · First Ascension`, or says `Level 30!` where the name does not fit. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one: `Level 5 · Growth · medium size unlocked`. `buddy watch` also says what is [ready](evolution.md#how-a-user-learns-of-it), as in `Level 30 · First Ascension ready`, and a still `✦` stays behind the level until the user has evolved the Buddy. That is planned for the other views.
+**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. If that crosses a [milestone](#a-form), it names it, as in `Level 30 · First Ascension`, or says `Level 30!` where the name does not fit. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one: `Level 5 · Growth · medium size unlocked`. `buddy watch` also says what is [ready](evolution.md#how-a-user-learns-of-it), as in `Level 30 · First Ascension ready`, and a still `✦` stays behind the level until the user has evolved the Buddy. The mod does the same. That is planned for the pet on the desktop.
 
 - The first level a view sees is where it starts. Opening a view never celebrates.
 - Several levels at once, as after a sync, are one moment with the newest level, and the newest milestone among them.
