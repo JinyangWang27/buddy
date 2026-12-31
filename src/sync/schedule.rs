@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::base::background::{self, cancelled_by_signals, leave_terminal};
-use crate::base::time;
+use crate::base::time::{self, Pace};
 use crate::store::Store;
 
 use super::record::Status;
@@ -72,27 +72,40 @@ pub fn request(store: &Store) {
 }
 
 /// Keeps the logs of other devices fresh while a view runs.
-#[derive(Default)]
 pub struct Receiving {
-    looked: Option<Instant>,
+    looks: Pace,
+    /// When it last started a sync.
     asked: Option<Instant>,
+}
+
+impl Default for Receiving {
+    fn default() -> Self {
+        Self {
+            looks: Pace::every(LOOK),
+            asked: None,
+        }
+    }
 }
 
 impl Receiving {
     /// Starts a sync if the last one is too old. All views share its record, so they do not add up.
     /// Call this as often as you like. It never waits and never fails.
     pub fn keep_up(&mut self, store: &Store) {
-        if self.looked.is_some_and(|looked| looked.elapsed() < LOOK) {
-            return;
-        }
-        self.looked = Some(Instant::now());
-        // One that takes long is not asked for again and again.
-        if self.asked.is_none_or(|asked| asked.elapsed() >= INTERVAL)
-            && next_step(store) == Step::Run
-        {
-            self.asked = self.looked;
+        if self.is_due(Instant::now(), || next_step(store)) {
             start(store);
         }
+    }
+
+    /// Whether to start a sync now. `look` reads the record.
+    fn is_due(&mut self, now: Instant, look: impl FnOnce() -> Step) -> bool {
+        // One that takes long is not asked for again and again.
+        let may_ask = |asked| now.duration_since(asked) >= INTERVAL;
+        let is_due =
+            self.looks.is_due(now) && self.asked.is_none_or(may_ask) && look() == Step::Run;
+        if is_due {
+            self.asked = Some(now);
+        }
+        is_due
     }
 }
 
@@ -157,6 +170,8 @@ fn work(store: &Store, cancelled: &Arc<AtomicBool>) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Range;
+
     use super::*;
 
     const NOW: u64 = 1_800_000_000_000;
@@ -184,6 +199,37 @@ mod tests {
         }
         // The clock was set back since.
         assert_eq!(after(0, 0).step(false, NOW - 1), Step::Run);
+    }
+
+    /// Asks as a view does, every 50 ms within these times. Says when that looked at the record, which finds a sync due
+    /// or not, and when it started one, in milliseconds.
+    fn asked(
+        receiving: &mut Receiving,
+        start: Instant,
+        times: Range<u64>,
+        is_due: bool,
+    ) -> [Vec<u64>; 2] {
+        let (mut looked, mut started) = (Vec::new(), Vec::new());
+        for at in times.step_by(50) {
+            let look = || {
+                looked.push(at);
+                if is_due { Step::Run } else { Step::Nothing }
+            };
+            if receiving.is_due(start + Duration::from_millis(at), look) {
+                started.push(at);
+            }
+        }
+        [looked, started]
+    }
+
+    #[test]
+    fn a_view_looks_every_500_ms_whether_a_sync_is_due_and_not_while_one_may_run() {
+        let (mut receiving, start) = (Receiving::default(), Instant::now());
+        let looked = asked(&mut receiving, start, 0..1600, false);
+        assert_eq!(looked, [vec![0, 500, 1000, 1500], vec![]]);
+        // Once it has started one, it leaves that one its time.
+        let looked = asked(&mut receiving, start, 1600..32_600, true);
+        assert_eq!(looked, [vec![2000, 32_000], vec![2000, 32_000]]);
     }
 
     #[test]
