@@ -7,7 +7,7 @@
 
 /** How wide and high the star is about, how large one of its pixels, and where its left and top edges are from those of
  * the picture of the pet, all in CSS pixels. It stays within the room beside the pet, see `#root` in `style.css`. The
- * texts over the pet end above its top, and the small one also keeps out of their shadow, which would hide its point. */
+ * texts over the pet end above its top, and the small one also keeps out of their shadow, which would dim its tip. */
 const SMALL = { width: 13, pixel: 1, left: -10, top: -1 };
 const LARGE = { width: 26, pixel: 2, left: -14, top: -3 };
 /** The height of the pet from which on the star is large, that of the size `medium`. */
