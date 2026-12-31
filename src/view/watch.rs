@@ -540,6 +540,7 @@ mod tests {
     use super::*;
     use crate::appearance::sheet::tests::one_frame;
     use crate::base::names::new_id;
+    use crate::companion::form::Form;
     use crate::companion::journal::Shell;
     use crate::events::{Event, Kind, SCHEMA};
     use tempfile::tempdir;
@@ -577,7 +578,8 @@ mod tests {
 
     fn level(scene: &Scene) -> (u64, u64, bool) {
         let level = scene.level.as_ref().unwrap();
-        (level.number, level.steps, level.is_new)
+        let is_new = matches!(level.news, Some(News::Level { .. }));
+        (level.number, level.steps, is_new)
     }
 
     /// The session of each boat, by its slot.
@@ -774,7 +776,11 @@ mod tests {
         let rise = |watch: &mut Watch, turns: std::ops::Range<usize>, t| {
             turns.for_each(|session| turn(watch, session));
             let level = look(watch, t).level.unwrap();
-            (level.number, level.is_new, level.milestone)
+            let news = level.news.map(|news| match news {
+                News::Level { milestone, .. } => milestone,
+                News::Evolution(_) => panic!("nobody evolved"),
+            });
+            (level.number, news.is_some(), news.flatten())
         };
         assert_eq!(rise(&mut watch, 0..60, 0.0), (4, false, None));
         // Level 5 starts at 1000 XP, and level 10 at 4500.
@@ -790,20 +796,106 @@ mod tests {
         assert_eq!(rise(&mut later, 0..0, 0.0), (6, false, None));
     }
 
+    const BUDDY: &str = "00000000-0000-4000-8000-00000000000b";
+
+    /// Adds what happened to the Buddy to the log of this device, or of another one.
+    fn happens(store: &Store, is_here: bool, kind: Kind) {
+        let event = Event {
+            schema: SCHEMA,
+            id: new_id(),
+            device: match is_here {
+                true => store.device().unwrap(),
+                false => "elsewhere".into(),
+            },
+            device_label: "test".into(),
+            at: time::now(),
+            host: String::new(),
+            session: String::new(),
+            project: String::new(),
+            kind,
+        };
+        store.append(&event).unwrap();
+    }
+
+    fn hatches(store: &Store) {
+        let kind = Kind::Hatched {
+            buddy: BUDDY.into(),
+            name: "Momo".into(),
+            species: "ember".into(),
+        };
+        happens(store, true, kind);
+    }
+
+    fn evolves(store: &Store, is_here: bool, form: &str) {
+        let kind = Kind::Evolved {
+            buddy: BUDDY.into(),
+            form: form.into(),
+        };
+        happens(store, is_here, kind);
+    }
+
+    /// Turns of 10 XP each in the days before. A device has a limit for each day.
+    fn worked(watch: &Watch, turns: std::ops::Range<usize>) {
+        for session in turns {
+            let ago = (2 + session as u64 / 230) * 24 * 60 * 60_000;
+            let at = time::now() - ago;
+            record_at(watch, session, Kind::Working, at - 20_000);
+            record_at(watch, session, Kind::Finished, at);
+        }
+    }
+
     #[test]
-    fn the_effects_are_those_of_the_level_and_the_pet_until_they_are_turned_off() {
+    fn an_evolution_is_marked_while_it_is_ready_and_named_for_ten_seconds() {
+        let dir = tempdir().unwrap();
+        let store = Store::at(dir.path().join("home"));
+        hatches(&store);
+        store.set_form(br#"{"effects":false}"#).unwrap();
+        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let told = |watch: &mut Watch, t| {
+            let level = look(watch, t).level.unwrap();
+            (level.is_ready, level.news)
+        };
+        let rise = |name, can_evolve| {
+            Some(News::Level {
+                milestone: Some(name),
+                can_evolve,
+            })
+        };
+        // Level 9, then 10, which starts at 4500 XP.
+        worked(&watch, 0..440);
+        assert_eq!(told(&mut watch, 0.0), (false, None));
+        worked(&watch, 440..460);
+        assert_eq!(told(&mut watch, 1.0), (true, rise("Evolution", true)));
+        // The newer text wins, also with the effects off.
+        evolves(&store, true, "evolved");
+        let done = Some(News::Evolution("Evolution"));
+        assert_eq!(told(&mut watch, 2.0), (false, done));
+        assert_eq!(told(&mut watch, 11.9), (false, done));
+        assert_eq!(told(&mut watch, 12.0), (false, None));
+
+        // Level 20 starts at 19000 XP. Another device evolves the Buddy, which is no moment here.
+        worked(&watch, 460..1910);
+        assert_eq!(told(&mut watch, 20.0), (true, rise("Awakening", true)));
+        evolves(&store, false, "awakened");
+        assert_eq!(told(&mut watch, 21.0), (false, rise("Awakening", false)));
+        assert_eq!(told(&mut watch, 30.0), (false, None));
+        // For a view that opens now, all of it is where it starts.
+        let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
+        assert_eq!(told(&mut later, 0.0), (false, None));
+    }
+
+    #[test]
+    fn the_effects_are_those_of_the_form_and_the_pet_until_they_are_turned_off() {
         // An open view shows a change after one look at the files and one picture.
         const { assert!(POLL.as_millis() as u64 + PAUSES[0] < 500) };
         let dir = tempdir().unwrap();
         let store = || Store::at(dir.path().join("home"));
-        // Level 10 starts at 4500 XP. Each of these turns brings 10, and a device has a limit for each day.
-        let first = watch_of(Some(store()));
-        for session in 0..460 {
-            let ago = (2 + session as u64 / 230) * 24 * 60 * 60_000;
-            let at = time::now() - ago;
-            record_at(&first, session, Kind::Working, at - 20_000);
-            record_at(&first, session, Kind::Finished, at);
-        }
+        // Level 10 starts at 4500 XP. It alone brings no effects.
+        let mut first = watch_of(Some(store()));
+        hatches(&store());
+        worked(&first, 0..460);
+        assert_eq!(look(&mut first, 0.0).effects.glow, 0);
+        evolves(&store(), true, "evolved");
         let blue = [[40, 90, 220, 255]; 192 * 208];
         let sheet = one_frame(&blue);
         let mut file = Vec::new();
@@ -830,7 +922,7 @@ mod tests {
             (Wish::default(), own),
         ] {
             let mut watch = Watch::new(Session::new(Some(store()), wish, None));
-            // Before the first look, nothing is known of the level.
+            // Before the first look, nothing is known of the form.
             assert_eq!(watch.scene(0.0).effects.glow, 0);
             let evolved = Form::at(10).effects(color);
             assert_eq!(look(&mut watch, 0.0).effects, evolved);
