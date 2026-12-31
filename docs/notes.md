@@ -131,7 +131,7 @@ An entry is one item of a list, with the local time in 24 hours:
 - **An editor with an old copy can overwrite a note.** If it had read the file before the note and saves its own text after it, the note is gone from the file. Buddy cannot see that. Many editors notice that a file has changed, and ask or load it again.
 - **If the disk is full,** a part of the entry can be in the file. The command fails then, and its error says `That part is in the file` instead of `Nothing was noted`, before the text.
 - **A file that Buddy creates is for you only.** One that is there keeps its permissions. It may be a link, because it is yours. What is no plain file in the end, such as a pipe, is refused.
-- **Before each note, Buddy resolves the links of the folder and of the file,** and refuses what then lies in the data directory, except in its default folder. A folder that has become a link to `events/` would otherwise get the note into what syncs. The command [fails and gives the text back](#if-the-file-cannot-be-written).
+- **Before each note, Buddy resolves the links of the folder and of the file,** and refuses what then lies in the data directory, except in its default folder. A folder that has become a link to `events/` would otherwise get the note into what syncs. The check goes by the path, so [it does not notice everything](#limits). The command [fails and gives the text back](#if-the-file-cannot-be-written).
 
 ### If the file cannot be written
 
@@ -328,6 +328,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 ## Limits
 
 - [An editor with an old copy](#how-it-is-written) can overwrite a note. So can [the bot of files.md](#with-filesmd), if a note comes between its reading and its writing.
+- **[Where a note goes](#how-it-is-written) is checked by the path,** so a notes file that is a hard link to a log, or a folder that is swapped in the moment of the write, is not noticed. Both need somebody who can already write in your folders, and who could write to the logs as well.
 - **A note can come again after you have read it.** If you go back to a session without opening its bottle, or never leave it, the note shows after every turn, because the session itself [cannot open its own finished bottle](agent-integration.md#open-a-bottle). `/pet-note-done` ends it. This was chosen over losing a note without a word.
 - **A note can still end unseen** if its finished bottle was opened where the note did not show, and the session then goes on before you are there. The bottle can be opened on another device, by an older desktop pet or mod, or with all the others at once. The session can go on by a prompt that nobody typed, or by a subagent in the background that [works on after the turn](integration-reference.md#subagents). The note is in the file.
 - If nobody has opened the bottle, such a subagent ends nothing: the bottle goes, and the note comes with the next one.
