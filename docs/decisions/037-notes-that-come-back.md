@@ -25,8 +25,8 @@ So Buddy does only what follows from these two. It takes the text with the sessi
 - **An entry has the form that files.md reads as its own,** by [its source](../notes.md#with-filesmd). It is a plain list for any other program. With the file name `Chat.md`, notes show up in the chat of files.md.
 - **What a session gets back is the first line, kept on this device,** in a file with limits like that of [the names of sessions](../integration-reference.md#the-name-of-a-session).
 - **A note belongs to a session only with `--session`,** which `/pet-note` passes. From a plain terminal, it is a plain note.
-- **A note shows with every later bottle of its session, until the session has finished and gone on.** It also ends after seven days, or when later notes push it out. No reader changes a file when it shows something. So the same logs and the same notes give the same picture in every reader on the device.
-- **The session itself shows its notes after the turn,** in a field of the stream, because it [leaves out its own finished bottle](../agent-integration.md#open-a-bottle).
+- **A note shows with every later bottle of its session.** It ends when a finished bottle of its session that is later than the note has been opened, and the session has worked again after that bottle. It also ends when it is seven days old or later notes have pushed it out. No reader changes a file when it shows something, because the logs hold what was opened. So the same logs and the same notes give the same picture in every reader on the device.
+- **The session itself shows its notes after the turn,** also after its bottle was opened, in a field of the stream, because it [leaves out its own finished bottle](../agent-integration.md#open-a-bottle).
 - **Notes have a field of their own** in the answer of `buddy open` and in the stream, which stays at version 1. `lines` holds versions of one text, so a note among them would be shown in place of the bottle or not at all.
 - **A note that cannot be written fails with its text,** and does not go to another folder.
 - **No event, no sync, no XP.**
@@ -41,15 +41,17 @@ So Buddy does only what follows from these two. It takes the text with the sessi
 - **A file for each note.** It suits Obsidian, but needs names and folders, and thoughts of one line would become many files.
 - **To replace the file, with the newest note at the top.** It would undo what an editor saves at the same moment.
 - **Finding the session from the pane of a terminal.** It would seldom apply, because an agent holds its terminal and a shell beside it is another pane. It needs a lookup from the pane to the session that does not exist, and on Windows the look for the pane leaves the console for good, so the command could not answer. Most sessions of Codex would get plain notes anyway, because their pane is only [inferred](../agent-integration.md#the-pane-of-a-codex-session).
-- **A note ends when its bottle is opened.** A mod or a desktop pet from before this feature would open the bottle and take the note away unseen. An option by which a reader says that it shows notes could prevent that, but is more than the feature is worth.
-- **To have the hook end a note at the next prompt.** It could tell a prompt from the work of a subagent, which the log cannot. But a hook has little time, and one of Codex would then wait longer than [its timeout of five seconds](../architecture.md#data-directory) allows.
+- **A note ends as soon as its bottle is opened.** You then arrive in the session, and the note would be gone before you could read it there. A mod or a desktop pet from before this feature would open the bottle and end the note unseen. An option by which a reader says that it shows notes could prevent that, but is more than the feature is worth.
+- **A note ends as soon as the session has finished and worked again.** Not every prompt is typed: by its API types, Claude Code also has [prompts that a machine made](../progression.md#what-the-logs-can-tell), and the events do not say who sent one. A note would then end with nobody there.
+- **To have the hook end a note at the next prompt.** It could tell a prompt from the work of a subagent, which the log cannot. But it does not surely know who sent it, and a hook has little time, and one of Codex would then wait longer than [its timeout of five seconds](../architecture.md#data-directory) allows.
 
 ## Consequences
 
 - Buddy keeps text that the user wrote about their work, for the first time. It is on this device only, but [what is stored](../agent-integration.md#what-is-stored) has to say so.
 - An editor that saves an old copy can lose a note, and Buddy cannot prevent it.
 - A note can show several times, for example with each request for approval of one turn, also after the user has read it.
-- A note that was due can end without having been seen, if the user goes on in the session and looks at no view. With the mod, the session itself shows it, so this is rare. The file has it.
+- **Whoever stays in one session and opens no bottle sees a note after every turn,** for up to seven days or until five later notes. This can be seen and ends, and was chosen over a note that is lost without a word.
+- A note can still end unseen, if its bottle was opened where notes do not show and the session goes on before the user is there. The file has it.
 - **Whether the model reads the text of `/pet-note` is not known.** Buddy sends it nothing, but Claude Code may put the typed line into the next request. That [is tried](../notes.md#in-the-mod) before the command is built.
 - The second step is for Claude Code only, and in practice for those who use the mod.
 - The contract between the three programs gets optional fields for notes, which older readers skip.
