@@ -5,8 +5,9 @@
 #
 # A bar of the desktop gets the menu over D-Bus and tells of a click in the same way, so this needs neither a bar nor a
 # mouse. After each click, something outside the app has to be so: a file, the answer of `buddy`, a program that was
-# started, or what the pet tells the compositor. In the end, every item that could be clicked at the start has to be
-# among those that were tried here. So a new one fails this until somebody says what it does.
+# started, or what the pet tells the compositor. In the end, every item that could be clicked at any time has to be among
+# those that were tried here. So a new one fails this until somebody says what it does. `Any size…` shows only on the
+# page, so it is clicked and nothing is looked at. Linux has no item for the key.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 
@@ -114,9 +115,11 @@ has_menu() {
 number() { menu | grep --extended-regexp "^[0-9]+ item $1\$" | cut --delimiter ' ' --fields 1 | grep .; }
 tried=()
 # click PATTERN: once it is there.
+press() { ask "$app" "$item" com.canonical.dbusmenu.Event "$(number "$1" | head -n 1)" clicked '<0>' 0; }
 click() {
     until_so "no item: $1" number "$1"
-    ask "$app" "$item" com.canonical.dbusmenu.Event "$(number "$1" | head -n 1)" clicked '<0>' 0 > /dev/null
+    menu >> "$work/seen"
+    until_so "no answer to the click: $1" press "$1"
     tried+=("$1")
 }
 
@@ -134,13 +137,12 @@ export DBUS_SESSION_BUS_ADDRESS
 until_so "no menu" has_menu
 until_so "the session is not in the menu" number '.*asks.*'
 until_so "the pets are not in the menu" number Dragon
-menu > "$work/first"
 
-click 'Begin .*'
+click 'Begin Evolution'
 until_so "no evolution" grep --quiet '"kind":"evolved"' -r "$BUDDY_HOME/events"
-click '.*asks.*'
+click 'claude · asks · .* — waiting for you · .*'
 until_so "the bottle is not open" opened 1
-click 'Open all .*'
+click 'Open all [0-9]+ finished'
 until_so "the finished bottles are not open" opened 3
 click Dragon
 until_so "another pet is drawn" status_says '"drawn":{"kind":"species","species":"dragon"}'
@@ -154,6 +156,7 @@ click Small
 until_so "another size" is_set '"size":"small"'
 click 'Grow with the level'
 until_so "it does not grow" is_set '"size":"large"'
+click 'Any size…'
 click 'After 2 minutes'
 until_so "another time" is_set '"remind_after":2'
 click 'Read BUDDY_HOME from your shell'
@@ -176,7 +179,7 @@ until_so "it is still hidden" surfaces 'get_layer_surface(.*"buddy-pet")' 4
 click 'Show on this device'
 until_so "the switch is on" desktop_is off
 until_so "it still shows" surfaces 'layer_surface_v1[#@][0-9]*.destroy()' 4
-click 'Show on this device .*'
+click 'Show on this device \(turned off now\)'
 until_so "the switch is off" desktop_is on
 until_so "it does not show" surfaces 'get_layer_surface(.*"buddy-pet")' 6
 echo "== The pet goes and comes"
@@ -193,10 +196,10 @@ until_so "it still runs" sh -c "! kill -0 $session"
 session=
 echo "== It starts anew, looks for updates and quits"
 
-# `Any size` shows only on the page. The others are of a kind that was tried.
-tried+=('Any size…' Glint Sprout Ripple Ember Pebble Latest Medium Large Never 'After (5|15) minutes' 'For (1 hour|2 hours)'
-    '.* (one|two) .*')
-left=$(grep --extended-regexp '^[0-9]+ item ' "$work/first" | cut --delimiter ' ' --fields 3- |
+# These are of a kind that was tried.
+tried+=('Begin Awakening' Glint Sprout Ripple Ember Pebble Latest Evolved Medium Large Never 'After (5|15) minutes'
+    'For (1 hour|2 hours)' 'claude · (one|two) · .* — finished · .*')
+left=$(grep --extended-regexp '^[0-9]+ item ' "$work/seen" | cut --delimiter ' ' --fields 3- | sort --unique |
     grep --extended-regexp --invert-match --line-regexp "$(IFS='|'; echo "${tried[*]}")" || true)
 [ -z "$left" ] || { echo "FAILED: nobody tried these items of the menu: $left" >&2; exit 1; }
-echo "Every item of the menu does something"
+echo "Every item was clicked, and all but one kind that shows only on the page did what it says"

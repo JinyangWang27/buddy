@@ -141,6 +141,7 @@ macro_rules! named {
                 }
             }
 
+            #[deny(unreachable_patterns)]
             fn named(name: &str) -> Option<Self> {
                 match name {
                     $($name => Some(Self::$variant),)*
@@ -212,7 +213,10 @@ impl Choice {
             Self::Show => (Kind::Show, String::new()),
             Self::Remind(minutes) => (Kind::Remind, minutes.to_string()),
         };
-        format!("{}:{what}", kind.name())
+        let id = format!("{}:{what}", kind.name());
+        // Otherwise a click would ask for something else, as with the `Kind` of another one.
+        debug_assert_eq!(Self::of(&id).as_ref(), Some(self), "{id}");
+        id
     }
 
     /// `None` for an item that is no choice.

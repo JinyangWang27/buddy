@@ -4,6 +4,9 @@
 //! The pet is one more reader of `buddy frames`, like the mod in Claude Code. Animation, the state of the sessions
 //! and which pet is drawn stay in the CLI. Nothing here reads the event logs.
 
+#[macro_use]
+mod listed;
+
 pub mod aim;
 pub mod alpha;
 pub mod backoff;

@@ -453,7 +453,7 @@ No module uses another one in a circle. **Nothing is called on the window, the m
 
 ### Add a reward for a level
 
-Add one variant to `Reward` in `core/src/unlock.rs`, also to its list `ALL`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
+Add one variant to `Reward` in `core/src/unlock.rs`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
 
 ### Change an effect
 

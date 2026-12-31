@@ -28,7 +28,10 @@ use crate::{platform, shortcut, status, tray, update};
 /// Does what the user chose in the menu, at the icon or at the pointer.
 pub fn on_menu(app: &AppHandle, event: MenuEvent) {
     let shared = app.state::<Arc<Shared>>();
-    let Some(chosen) = Chosen::of(event.id.as_ref()) else {
+    let id = event.id.as_ref();
+    let Some(chosen) = Chosen::of(id) else {
+        // Every item that can be clicked has its ID from `Fixed` or `Choice`.
+        debug_assert!(false, "an item of the menu asks for nothing: {id}");
         return;
     };
     match chosen {
