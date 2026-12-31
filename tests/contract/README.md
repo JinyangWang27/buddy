@@ -4,9 +4,11 @@ What the real binary wrote, one JSON object per line. `tests/contract.rs` runs i
 
 | File | What it holds |
 | --- | --- |
-| `stream.jsonl` | `buddy frames`, from before there is a data directory until a log is damaged, with every type of message but the three below. At the end, a note shows with a bottle. |
+| `stream.jsonl` | `buddy frames`, from before there is a data directory until a log is damaged, with every type of message but the three of `stream-own-pet.jsonl`. At the end, a note shows with a bottle. |
 | `stream-from.jsonl` | `buddy frames --from` for a session that has finished and has notes, and then goes on |
 | `stream-own-pet.jsonl` | `buddy frames` with `notice`, `picture` and `show`: a pet that cannot be drawn, and then one that can |
+| `again.jsonl` | `buddy frames --again` for a species whose look changes with the evolution |
+| `again-own-pet.jsonl` | The same for a pet of the user's own that has one sheet, with the effects off |
 | `open.jsonl` | One answer of `buddy open` per line, in the order of the calls in `tests/contract.rs` |
 | `status.jsonl` | `buddy status --json` with no Buddy, with one that looks like the user's own pet, with a pet that cannot be drawn and a damaged `form.json`, which `forms.why_not` explains and is `null` for the others, with a Buddy that has evolved once and can do so again, and with the same one while another form is chosen |
 
