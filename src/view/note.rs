@@ -1,10 +1,11 @@
 //! The commands `buddy note`, which adds a note to a Markdown file, and `buddy notes`, which says and sets where that is.
-//! Nothing here writes an event or asks for a sync.
+//! With `--session`, a note is also kept for that session, so that it comes back with its bottles. Nothing here writes
+//! an event or asks for a sync.
 
 mod entry;
 
 use std::ffi::{OsStr, OsString};
-use std::io::{self, ErrorKind, IsTerminal, Read};
+use std::io::{self, ErrorKind, IsTerminal, Read, Write};
 use std::path::PathBuf;
 
 use clap::Args;
@@ -13,30 +14,74 @@ use crate::agent::Agent;
 use crate::base::stdio::say;
 use crate::base::text::clean;
 use crate::base::time;
+use crate::events::{SessionNote, lasting};
 use crate::store::{NotesChoice, Store, parse_file_name};
 
 use super::local_time::moment;
 
 /// Longest text of a note in bytes, as it was given.
 const LONGEST: usize = 8192;
+/// A session of which neither the folder nor the name is known.
+const NAMELESS: &str = "this session";
 
-/// Adds one note, for the Claude Code session with this ID if there is one. `words` are those of the command line.
+/// Adds one note, and keeps it for the Claude Code session with this ID if there is one. `words` are those of the command line.
 pub fn take(words: &[OsString], session: Option<&str>) -> io::Result<()> {
     let text = entry::plain(&given(words)?);
     if text.is_empty() {
         return Err(nothing());
     }
-    let (file, place) = write(&text, session).map_err(|e| {
-        let what = match e.kind() {
-            // The disk is full.
-            ErrorKind::WriteZero => "That part is in the file",
-            _ => "Nothing was noted",
-        };
-        io::Error::other(format!("{e}. {what}. The text was:\n{text}"))
-    })?;
-    let session = session.map(|_| place.as_deref().unwrap_or("this session"));
-    let end = session.map(|name| format!(" for {name}"));
-    say(&format!("Noted in {file}{}.", end.unwrap_or_default()))
+    let store = Store::open().map_err(|e| not_noted(&e, &text))?;
+    let place = session.and_then(|session| place(&store, session));
+    let now = time::now();
+    let file = write(&store, &text, place.as_deref(), now).map_err(|e| not_noted(&e, &text))?;
+    let kept = session.map(|session| {
+        let note = SessionNote::new(Agent::WITH_MOD.name(), session, now, &text);
+        store.keep_session_note(note, now)
+    });
+    let end = match kept {
+        Some(Ok(())) => format!(
+            " It comes back with the next bottle of {}.",
+            place.as_deref().unwrap_or(NAMELESS)
+        ),
+        // The note is in the file all the same, so this is no failure.
+        Some(Err(e)) => {
+            let why = "it does not come back with its session";
+            let _ = writeln!(io::stderr(), "buddy note: {why}: {e}");
+            String::new()
+        }
+        None => String::new(),
+    };
+    say(&format!("Noted in {file}.{end}"))
+}
+
+fn not_noted(e: &io::Error, text: &str) -> io::Error {
+    let what = match e.kind() {
+        // The disk is full.
+        ErrorKind::WriteZero => "That part is in the file",
+        _ => "Nothing was noted",
+    };
+    io::Error::other(format!("{e}. {what}. The text was:\n{text}"))
+}
+
+/// Ends all notes of the Claude Code session with this ID. The Markdown file stays as it is.
+pub fn end_all(session: &str) -> io::Result<()> {
+    let store = Store::open()?;
+    let host = Agent::WITH_MOD.name();
+    let notes = store.take_session_notes(host, session)?;
+    let mut reader = store.reader();
+    reader.poll();
+    // Without an ID, this device has no event that could have ended one.
+    let device = store.known_device().unwrap_or_default();
+    let of = (host, session);
+    let count = lasting(&notes, reader.logs(), &device, of, time::now()).len();
+    let place = place(&store, session);
+    let name = place.as_deref().unwrap_or(NAMELESS);
+    say(&match count {
+        0 if place.is_none() => "This session has no notes.".into(),
+        0 => format!("{name} has no notes."),
+        1 => format!("1 note of {name} is done. It stays in your file."),
+        _ => format!("{count} notes of {name} are done. They stay in your file."),
+    })
 }
 
 fn nothing() -> io::Error {
@@ -70,16 +115,12 @@ fn given(words: &[OsString]) -> io::Result<String> {
         .map_err(|_| io::Error::other("the note is not valid UTF-8. Nothing was noted"))
 }
 
-/// Returns the name of the file, and what the session is called if anything is known of it.
-fn write(text: &str, session: Option<&str>) -> io::Result<(String, Option<String>)> {
-    let store = Store::open()?;
+/// Adds the text to the file and returns the name of that.
+fn write(store: &Store, text: &str, place: Option<&str>, now: u64) -> io::Result<String> {
     let choice = store.notes_choice().map_err(choose_again)?;
-    let place = session.and_then(|session| place(&store, session));
-    let now = moment(time::now());
-    store.add_note(&choice, |end| {
-        entry::entry(text, place.as_deref(), now, end)
-    })?;
-    Ok((clean(choice.file_name()), place))
+    let now = moment(now);
+    store.add_note(&choice, |end| entry::entry(text, place, now, end))?;
+    Ok(clean(choice.file_name()))
 }
 
 /// The folder of a Claude Code session of this device and the name that the user gave it, as in the text of its bottle.

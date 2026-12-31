@@ -20,13 +20,14 @@ use crate::appearance::mood::Mood;
 use crate::appearance::sprite::Sprite;
 use crate::base::background::cancelled_by_signals;
 use crate::base::stdio::{hung_up, print};
+use crate::base::text::cut;
 use crate::base::time;
 use crate::companion::form::{self, Effects, Form};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
 use crate::companion::progression::{Rise, Rises};
 use crate::companion::species::Species;
-use crate::events::State;
+use crate::events::{Event, State, with_bottle};
 use crate::store::{Store, tell_gaps};
 
 use super::beach::{self, Body, LEVEL_STEPS, Level, Scene};
@@ -47,6 +48,8 @@ const PAUSES: [u64; 3] = [100, 250, 125];
 const POLL: Duration = Duration::from_millis(250);
 /// Seconds an opened bottle's text stays when no key is pressed.
 const READING: f32 = 8.0;
+/// Fewer characters of a note than this say too little.
+const LEAST_OF_NOTE: usize = 20;
 /// Seconds a new level is announced.
 const MOMENT: f32 = 10.0;
 
@@ -194,26 +197,29 @@ fn is_quit(key: KeyEvent) -> bool {
 
 /// Plain text for scripts and terminals without a live view. It opens nothing.
 fn report() -> String {
-    let (mut state, mut own) = (State::default(), None);
-    let mut name = DEFAULT_NAME.to_string();
-    if let Some(store) = Store::from_env() {
-        let mut reader = store.reader();
-        reader.poll();
-        tell_gaps("watch", reader.gaps());
-        state = State::fold(reader.logs());
-        own = store.own_device();
-        if let Some(buddy) = Buddy::find(reader.logs()) {
-            name = buddy.shown_name();
-        }
-    }
+    let calm = |name: &str| format!("{name} is enjoying the sunshine on the beach.\n");
+    let Some(store) = Store::from_env() else {
+        return calm(DEFAULT_NAME);
+    };
+    let mut reader = store.reader();
+    reader.poll();
+    tell_gaps("watch", reader.gaps());
+    let logs = reader.logs();
+    let (own, notes) = (store.own_device(), store.session_notes());
     let now = time::now();
-    let lines: String = state
-        .bottles(now)
-        .iter()
-        .map(|bottle| bottle.lines(now, own.as_ref())[0].clone() + "\n")
-        .collect();
+    let line = |bottle: &Event| {
+        let own = own.as_ref();
+        let mut line = bottle.lines(now, own).swap_remove(0);
+        let notes = own.map(|own| with_bottle(&notes, logs, &own.id, bottle, now));
+        if let Some((note, more)) = notes.as_deref().and_then(<[String]>::split_first) {
+            line += &format!(" · note: {note}{}", and_more(more.len()));
+        }
+        line + "\n"
+    };
+    let state = State::fold(logs);
+    let lines: String = state.bottles(now).into_iter().map(line).collect();
     if lines.is_empty() {
-        return format!("{name} is enjoying the sunshine on the beach.\n");
+        return calm(&Buddy::find(logs).map_or(DEFAULT_NAME.into(), |buddy| buddy.shown_name()));
     }
     lines
 }
@@ -365,15 +371,20 @@ impl Watch {
     fn open(&mut self, reading: bool, t: f32) {
         let now = time::now();
         let previous = self.shown.as_deref().filter(|_| reading);
-        let opened = match self.session.store() {
-            Some(store) => open::open(store, self.session.state.next(now, previous), now),
+        let opened = match self.session.store().zip(self.session.logs()) {
+            Some((store, logs)) => {
+                open::open(store, logs, self.session.state.next(now, previous), now)
+            }
             None => Ok(None),
         };
         let lines = match &opened {
-            Ok(Some(opened)) => match opened.place {
-                Place::Pane { inferred: true, .. } => with_guess(&opened.lines),
-                _ => opened.lines.clone(),
-            },
+            Ok(Some(opened)) => {
+                let lines = match opened.place {
+                    Place::Pane { inferred: true, .. } => with_guess(&opened.lines),
+                    _ => opened.lines.clone(),
+                };
+                with_notes(lines, &opened.notes)
+            }
             Err(e) => vec![format!("could not open the bottle: {e}")],
             Ok(None) if reading => return,
             // The bottle may be in what is missing.
@@ -450,6 +461,31 @@ fn but_unread(nothing: &str) -> Vec<String> {
 fn with_guess(lines: &[String]) -> Vec<String> {
     let both = |line: &String| [format!("{line} · guessed pane"), line.clone()];
     lines.iter().flat_map(both).collect()
+}
+
+/// Says after each version of a bottle's text what the first of its notes says, and how many more there are. Where the
+/// shortest version has no room for all of that, the note is cut, and where too little of it would be left, it is left
+/// out: then the versions follow as they were.
+fn with_notes(lines: Vec<String>, notes: &[String]) -> Vec<String> {
+    let shortest = lines.iter().min_by_key(|line| line.chars().count());
+    let (Some((note, more)), Some(shortest)) = (notes.split_first(), shortest) else {
+        return lines;
+    };
+    let more = and_more(more.len());
+    let whole = lines.iter().map(|line| format!("{line} · {note}{more}"));
+    // One character more, for the mark at the end.
+    let parts = (LEAST_OF_NOTE + 1..note.chars().count()).rev();
+    let parts = parts.map(|longest| format!("{shortest} · {}{more}", cut(note, longest)));
+    let all = whole.chain(parts).chain(lines.iter().cloned());
+    all.collect()
+}
+
+/// What follows the first of several notes.
+fn and_more(count: usize) -> String {
+    match count {
+        0 => String::new(),
+        _ => format!(" · +{count} more"),
+    }
 }
 
 /// The time of day and the days, looked up once a minute.
