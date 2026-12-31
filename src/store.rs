@@ -581,8 +581,8 @@ impl Store {
         }
     }
 
-    /// Held from reading the `pet.json` of a pet until it is replaced, so that of two sheets that are added at once both
-    /// are named. Views only read, and need no lock.
+    /// Held from reading the `pet.json` of a pet until it is replaced, so that of two sheets that are added at once
+    /// both are named. Views only read, and need no lock.
     pub fn lock_pets(&self) -> io::Result<File> {
         self.prepare_home()?;
         let busy = "another `buddy pet add` is running";
