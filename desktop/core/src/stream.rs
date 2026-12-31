@@ -65,11 +65,11 @@ pub struct Evolved {
     #[serde(skip)]
     key: String,
     pub milestone: String,
-    /// Whether its burst is to play when the page hears of it. The page holds one back during a drag, and the effects may
-    /// be turned off meanwhile. `buddy` does not say that, but then what was around the pet is gone.
+    /// Whether its burst is to play when the page hears of it. The page holds one back during a drag, and the effects
+    /// may be turned off meanwhile. `buddy` does not say that, but then what was around the pet is gone.
     pub burst: bool,
-    /// Whether it came with a burst, and with anything around the pet. The first form has nothing there, and one that the
-    /// user chose may be that.
+    /// Whether it came with a burst, and with anything around the pet. The first form has nothing there, and one that
+    /// the user chose may be that.
     #[serde(skip)]
     came_with: (bool, bool),
 }

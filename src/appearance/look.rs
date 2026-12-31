@@ -38,8 +38,8 @@ pub struct Request {
     /// desktop pet draw them. The look stays as it is, and `--reset` changes nothing about them.
     #[arg(long, value_enum)]
     effects: Option<OnOff>,
-    /// A form that your Buddy has evolved to, by its key, such as `evolved`, whichever pet is drawn. `latest` is the one
-    /// that it has, as without a choice. The look and `--reset` change nothing about it.
+    /// A form that your Buddy has evolved to, by its key, such as `evolved`, whichever pet is drawn. `latest` is the
+    /// one that it has, as without a choice. The look and `--reset` change nothing about it.
     // Checked later, because a key that no form has is no usage error, as for `buddy evolve`.
     #[arg(long, value_name = "KEY")]
     form: Option<String>,

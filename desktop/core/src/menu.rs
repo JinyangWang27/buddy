@@ -438,8 +438,8 @@ fn looks(facts: &Facts) -> Submenu {
     }
 }
 
-/// The form that the Buddy has, and then every form there is, with a mark at what was chosen. One that cannot be chosen is
-/// gray and says why. None from an older `buddy`, which lets nobody choose.
+/// The form that the Buddy has, and then every form there is, with a mark at what was chosen. One that cannot be chosen
+/// is gray and says why. None from an older `buddy`, which lets nobody choose.
 fn forms(facts: &Facts) -> Submenu {
     let mut entries = Vec::new();
     if let Some(forms) = facts.status.answer().and_then(|s| s.forms.as_ref()) {

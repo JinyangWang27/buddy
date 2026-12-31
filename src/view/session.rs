@@ -67,8 +67,8 @@ impl Session {
         self.wish.look(self.store.as_ref())
     }
 
-    /// Takes over which form `buddy look` chose and whether it wants effects, also for a view that was asked for a pet or
-    /// a species of its own. It reads one small file.
+    /// Takes over which form `buddy look` chose and whether it wants effects, also for a view that was asked for a pet
+    /// or a species of its own. It reads one small file.
     pub fn look_at_form(&mut self) {
         if let Some(store) = &self.store {
             self.shown.follow(store);
