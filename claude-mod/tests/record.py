@@ -23,6 +23,15 @@ def without_id(answers: list[str]) -> list[str]:
     return [line for line in answers if json.loads(line)["type"] == "opened" and "id" not in json.loads(line)]
 
 
+def evolution(stream: list[str]) -> list[str]:
+    """An evolution gets ready with its level, and the user starts it, which also changes the pet at rest. Then the
+    effects are turned off."""
+    types = [json.loads(line)["type"] for line in stream]
+    start = next(i for i, line in enumerate(stream) if types[i] == "form" and "ready" in json.loads(line))
+    end = next(i for i in range(start, len(stream)) if types[i] not in ("form", "level", "still"))
+    return stream[start:end]
+
+
 def recording() -> str:
     text = "// Output of `buddy frames` and `buddy open`, written by record.py from tests/contract/. Do not edit.\n"
     for name, output in {
@@ -32,6 +41,7 @@ def recording() -> str:
         "NOTES": lines("mod/notes.jsonl"),
         # A Buddy with a name and a species of its own.
         "HATCHED": lines("mod/hatched.jsonl"),
+        "EVOLUTION": evolution(lines("stream.jsonl")),
         # A pet of the user's own: two pictures, each shown twice.
         "OWN_PET": lines("mod/own-pet.jsonl"),
         # A pet that is not there: the notice, then the species.

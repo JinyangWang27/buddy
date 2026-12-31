@@ -5,7 +5,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import { bandSizes, cells, desktopBandSizes, desktopSource, fit, paneSize } from '../hooks/cells'
 import { parse } from '../hooks/open'
 import { Lines, type Picture } from '../hooks/stream'
-import { ANSWERS, CALM, HATCHED, NOTES, NO_ANSWER, NO_PET, ODD_ANSWER, OWN_PET, WAITING } from './recorded'
+import { ANSWERS, CALM, EVOLUTION, HATCHED, NOTES, NO_ANSWER, NO_PET, ODD_ANSWER, OWN_PET, WAITING } from './recorded'
 
 const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
 const SCROLL = { offset: 0, bodyRows: 30 }
@@ -163,10 +163,18 @@ function recorded(line: string | undefined): Pixel[][] {
 
 type Drawing = { findAll: (query: { type: string }) => Promise<FoundElement[]> }
 
-/** The lines of text the mod drew, except those about the level. */
+/** The lines of text the mod drew, except those about the level and the form. */
 const textsOf = async (ui: Drawing) =>
-  (await ui.findAll({ type: 'Text' })).filter(({ text }) => text !== ENGINE && !isAboutLevel(text))
-const isAboutLevel = (text: string) => /^(Lv \d|Level \d|\d+ XP,)/.test(text)
+  (await ui.findAll({ type: 'Text' })).filter(
+    ({ text }) => text !== ENGINE && !isAboutLevel(text) && !TITLES.includes(text),
+  )
+/** The name of an evolution stands in the place of the level. */
+const isAboutLevel = (text: string) =>
+  /^(Lv \d|Level \d|\d+ XP,|(Evolution|Awakening|First Ascension)( ✦)?$)/.test(text)
+const TITLES = ['Hatchling', 'Evolved', 'Awakened', 'Ascended']
+/** The title of the form, where the mod wrote it. */
+const titlesOf = async (ui: Drawing) =>
+  (await ui.findAll({ type: 'Text' })).map(({ text }) => text).filter(text => TITLES.includes(text))
 /** What the mod wrote about the level. */
 const levelsOf = async (ui: Drawing) =>
   (await ui.findAll({ type: 'Text' })).filter(({ text }) => isAboutLevel(text)).map(({ text }) => text)
@@ -180,8 +188,15 @@ const levelLine = (level: number, xp: number, rose = false, milestone?: string) 
   const message = { v: 1, type: 'level', level, xp, level_xp: start, next_level_xp: next, rose, milestone }
   return `${JSON.stringify(message)}\n`
 }
+/** What a program from before there were forms sends. */
+const withoutForm = (lines: string[]) => lines.filter(line => !line.includes('"type":"form"'))
 /** What a program from before there were levels sends. */
-const withoutLevel = (lines: string[]) => lines.filter(line => !line.includes('"type":"level"'))
+const withoutLevel = (lines: string[]) => withoutForm(lines).filter(line => !line.includes('"type":"level"'))
+const formLine = (key: string, title: string, more: object = {}) =>
+  `${JSON.stringify({ v: 1, type: 'form', key, title, glow: 0, ...more })}\n`
+const ready = (...milestones: string[]) => ({
+  ready: milestones.map((milestone, n) => ({ key: `form-${n}`, title: `Form ${n}`, milestone })),
+})
 const bottle = (n: number, urgent: boolean) => ({ urgent, at: 0, lines: [`long line of bottle ${n}`, `b${n}`] })
 
 describe('the band', () => {
@@ -1566,7 +1581,6 @@ describe('the level', () => {
       const line = JSON.stringify({ ...JSON.parse(levelLine(6, 1610, true)), ...more })
       expect(new Lines().push(`${line}\n`)).toEqual(plain)
     }
-    expect(new Lines().push('{"v":1,"type":"form","key":"evolved","glow":1}\n')).toEqual([])
   })
 
   test('is hidden with the band, also while it is news', SLOW, async ($, on) => {
@@ -1589,6 +1603,370 @@ describe('the level', () => {
     for (const milestone of [5, { name: 'Growth' }]) {
       expect(() => new Lines().push(`${JSON.stringify({ ...good, milestone })}\n`)).toThrow('without a name')
     }
+  })
+})
+
+describe('an evolution', () => {
+  const [GETS_READY = '', RISES = '', EVOLVES = '', STILL = '', EFFECTS_OFF = ''] = EVOLUTION
+  const FIRST = 'First Ascension'
+  const LEVEL = levelLine(30, 43_500)
+  const BAR = '▱▱▱▱▱▱▱▱'
+  /** A band of which the text gets this many columns beside the button. The pet takes 22 and the button 9. */
+  const bandWith = (room: number) => ({ ...BAND, props: { ...BAND.props, bodyColumns: 31 + room } })
+
+  test('gets ready with its level and is named when it is done, as recorded', SLOW, async ($, on) => {
+    const { clock, latest, blits } = engine(on)
+    let redraws = 0
+    on('ui.invalidate', (_, e, next) => {
+      redraws++
+      return next(e)
+    })
+    await $.session.start(START)
+    latest().write(...WAITING)
+    await clock.settle()
+    const band = await $.ui.mount(BAND)
+    const pane = await $.ui.mount(PANE)
+    const XP = '5015 XP, 485 more for level 11'
+    /** What both say of the level, whether that is news, and the form. The bottles and the button stay. */
+    const says = async (level: string, isNews: boolean, title: string) => {
+      expect(await levelsOf(band)).toEqual([level])
+      expect(await levelsOf(pane)).toEqual([level, XP])
+      const look = isNews ? { color: 'success', bold: true } : { dimColor: true }
+      for (const ui of [band, pane]) {
+        expect((await ui.find({ type: 'Text', text: level }))?.props).toMatchObject(look)
+        expect(await wordsOf(ui)).toEqual([ASK, DONE])
+        expect(await ui.findAll({ type: 'Button' })).toHaveLength(1)
+      }
+      expect(await titlesOf(band)).toEqual([])
+      expect(await titlesOf(pane)).toEqual([title])
+    }
+
+    latest().write(GETS_READY, RISES)
+    await clock.settle()
+    await says('Level 10 · Evolution ready', true, 'Hatchling')
+    await clock.advance(9_999)
+    await says('Level 10 · Evolution ready', true, 'Hatchling')
+    await clock.advance(1)
+    await says('Lv 10 ✦ ▰▰▰▰▱▱▱▱', false, 'Hatchling')
+
+    // The mark stays, and nothing about it moves.
+    ;[redraws, blits.length] = [0, 0]
+    await clock.advance(60_000)
+    await says('Lv 10 ✦ ▰▰▰▰▱▱▱▱', false, 'Hatchling')
+    expect([redraws, blits.length]).toEqual([0, 0])
+
+    latest().write(EVOLVES, STILL)
+    await clock.settle()
+    await says('Evolution', true, 'Evolved')
+    await clock.advance(4_000)
+    // This `form` has no name, and does not take the last one back.
+    latest().write(EFFECTS_OFF)
+    await clock.settle()
+    await clock.advance(5_999)
+    await says('Evolution', true, 'Evolved')
+    await clock.advance(1)
+    await says('Lv 10 ▰▰▰▰▱▱▱▱', false, 'Evolved')
+    // Drawn anew when the name comes and when it goes, and no picture in between.
+    expect([redraws, blits.length]).toEqual([2, 0])
+    await pane.unmount()
+    await band.unmount()
+  })
+
+  test('is told as far as there is room: the bar goes first, then the mark, then the level', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...WAITING, formLine('evolved', 'Evolved', ready('Awakening', FIRST)), levelLine(29, 43_499))
+    await clock.settle()
+    const shows = async (cases: (readonly [number, string | null, boolean])[]) => {
+      for (const [room, wanted, isNews] of cases) {
+        const ui = await $.ui.mount(bandWith(room))
+        expect([room, ...(await levelsOf(ui))]).toEqual(wanted === null ? [room] : [room, wanted])
+        if (wanted) expect((await ui.find({ type: 'Text', text: wanted }))?.props.bold === true).toBe(isNews)
+        // The bottles keep their lines and the button its place.
+        expect(await wordsOf(ui)).toHaveLength(2)
+        expect(await ui.findAll({ type: 'Button' })).toHaveLength(1)
+        await ui.unmount()
+      }
+    }
+    latest().write(levelLine(30, 43_500, true, FIRST))
+    await clock.settle()
+    await shows([
+      [32, `Level 30 · ${FIRST} ready`, true],
+      [31, 'Level 30! ✦', true],
+      [11, 'Level 30! ✦', true],
+      [10, 'Level 30!', true],
+      [8, 'Lv 30 ✦', true],
+      [6, 'Lv 30', true],
+      [4, null, false],
+    ])
+    await clock.advance(10_000)
+    await shows([
+      [16, `Lv 30 ✦ ${BAR}`, false],
+      [15, 'Lv 30 ✦', false],
+      [7, 'Lv 30 ✦', false],
+      [6, 'Lv 30', false],
+      [4, null, false],
+    ])
+    // Without room for the name, the level stays.
+    latest().write(formLine('ascended', 'Ascended', { ...ready('Second Ascension'), milestone: FIRST, burst: true }))
+    await clock.settle()
+    await shows([
+      [17, `${FIRST} ✦`, true],
+      [16, FIRST, true],
+      [15, FIRST, true],
+      [14, 'Lv 30 ✦', false],
+      [6, 'Lv 30', false],
+    ])
+  })
+
+  test('takes nothing from the news, at any size of the band and the pane', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    const bottles = Array.from({ length: 5 }, (_, n) => ({ ...bottle(n, true), notes: [`note ${n}`] }))
+    const news = stateLine({ waiting: 5, working: 1, bottles, notes: ['own'] })
+    // A long name, which gives way to the news in the one line.
+    latest().write(...withoutForm(WAITING), '{"v":1,"type":"buddy","name":"Maximiliane"}\n', news, LEVEL)
+    await clock.settle()
+    const sites = [
+      ...[8, 9, 20, 40, 55].map(room => bandWith(room)),
+      ...[30, 45, 60, 70, 90].map(bodyColumns => ({ ...BAND, props: { ...BAND.props, maxRows: 7, bodyColumns } })),
+      ...[12, 14, 16, 18, 20, 22, 24, 30].map(bodyRows => ({
+        ...PANE,
+        props: { ...PANE.props, scroll: { offset: 0, bodyRows } },
+      })),
+    ]
+    const drawings = async () => {
+      const all = []
+      for (const site of sites) {
+        const ui = await $.ui.mount(site)
+        const pet = (await ui.find({ type: 'Raster' }))?.props
+        all.push([await wordsOf(ui), pet?.columns, pet?.rows, (await ui.findAll({ type: 'Button' })).length])
+        await ui.unmount()
+      }
+      return all
+    }
+    const before = await drawings()
+    for (const lines of [
+      [formLine('evolved', 'Evolved', ready('Awakening', FIRST))],
+      [formLine('awakened', 'Awakened', { ...ready(FIRST), milestone: 'Awakening', burst: true })],
+      [levelLine(31, 46_500, true, FIRST)],
+    ]) {
+      latest().write(...lines)
+      await clock.settle()
+      expect(await drawings()).toEqual(before)
+    }
+  })
+
+  test('names the form in the pane below the XP, if a row is left', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...WAITING, formLine('ascended', 'Ascended'), LEVEL)
+    await clock.settle()
+    // The pet takes 8 rows and a blank one, the bottles and the button three.
+    for (const [bodyColumns, bodyRows, levels, titles] of [
+      [60, 14, 2, ['Ascended']],
+      [60, 13, 2, []],
+      [32, 15, 2, ['Ascended']],
+      [32, 14, 2, []],
+      [32, 13, 1, []],
+    ] as const) {
+      const props = { ...PANE.props, bodyColumns, scroll: { offset: 0, bodyRows } }
+      const ui = await $.ui.mount({ ...PANE, props })
+      expect(await levelsOf(ui)).toHaveLength(levels)
+      expect(await titlesOf(ui)).toEqual([...titles])
+      await ui.unmount()
+    }
+  })
+
+  test('shows on every other surface: the mark, the names and the title', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...WAITING, formLine('hatchling', 'Hatchling', ready('Evolution', 'Awakening')), LEVEL)
+    await clock.settle()
+    const shows = async (band: string, pane: string, title: string, isNews: boolean) => {
+      for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
+        const line = await $.ui.mount({ ...BAND, surface })
+        expect(await levelsOf(line)).toEqual([band])
+        await line.unmount()
+        const side = await $.ui.mount({ ...PANE, surface })
+        expect(await titlesOf(side)).toEqual([title])
+        if (surface === 'mobile') {
+          const { label, color } = (await side.find({ type: 'Progress' }))?.props ?? {}
+          expect([label, color]).toEqual([pane, isNews ? 'success' : undefined])
+        } else {
+          expect(await side.find({ type: 'Text', text: `${pane} 43500 XP, 3000 more for level 31` })).toBeDefined()
+        }
+        await side.unmount()
+      }
+    }
+    await shows(`Lv 30 ✦ ${BAR}`, 'Level 30 ✦', 'Hatchling', false)
+    latest().write(formLine('evolved', 'Evolved', { ...ready('Awakening'), milestone: 'Evolution', burst: true }))
+    await clock.settle()
+    await shows('Evolution ✦', 'Evolution ✦', 'Evolved', true)
+  })
+
+  test('is named only for as long as it is so, and the newer text wins', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...WAITING, formLine('hatchling', 'Hatchling'), levelLine(9, 4_499))
+    await clock.settle()
+    const ui = await $.ui.mount(BAND)
+    const after = async (...lines: string[]) => {
+      latest().write(...lines)
+      await clock.settle()
+      return (await levelsOf(ui))[0]
+    }
+    // Another device does the evolution within the ten seconds, which has no name here.
+    expect(await after(formLine('hatchling', 'Hatchling', ready('Evolution')), levelLine(10, 4_500, true, 'Evolution')))
+      .toBe('Level 10 · Evolution ready')
+    expect(await after(formLine('evolved', 'Evolved'))).toBe('Level 10 · Evolution')
+    await clock.advance(10_000)
+    expect(await after(formLine('awakened', 'Awakened'))).toBe(`Lv 10 ${BAR}`)
+
+    // A form that falls takes the name with it, and brings it back in time.
+    const evolves = formLine('ascended', 'Ascended', { milestone: FIRST, burst: true })
+    expect(await after(evolves)).toBe(FIRST)
+    expect(await after(formLine('hatchling', 'Hatchling'))).toBe(`Lv 10 ${BAR}`)
+    expect(await after(formLine('ascended', 'Ascended'))).toBe(FIRST)
+    // Growth has nothing to be ready, and a level that comes with an evolution is the newer one.
+    expect(await after(evolves, levelLine(11, 5_500, true, 'Growth'))).toBe('Level 11 · Growth')
+    // What is ready is another one than the level names.
+    expect(await after(formLine('hatchling', 'Hatchling', ready('Evolution')))).toBe('Level 11 · Growth ✦')
+    await clock.advance(5_000)
+    // The next one has ten seconds of its own.
+    expect(await after(formLine('evolved', 'Evolved', { ...ready(FIRST), milestone: 'Evolution' }))).toBe('Evolution ✦')
+    await clock.advance(9_999)
+    expect(await levelsOf(ui)).toEqual(['Evolution ✦'])
+    await clock.advance(1)
+    expect(await levelsOf(ui)).toEqual([`Lv 11 ✦ ${BAR}`])
+    await ui.unmount()
+  })
+
+  test('is not known to a program from before it, and the rest goes on', SLOW, async ($, on) => {
+    const { clock, latest } = engine(on)
+    await $.session.start(START)
+    latest().write(...withoutForm(WAITING), levelLine(29, 43_499))
+    await clock.settle()
+    const band = await $.ui.mount(BAND)
+    const pane = await $.ui.mount(PANE)
+    const shows = async (level: string, titles: string[]) => {
+      expect(await levelsOf(band)).toEqual([level])
+      expect(await levelsOf(pane)).toEqual([level, '43500 XP, 3000 more for level 31'])
+      expect(await titlesOf(pane)).toEqual(titles)
+      for (const ui of [band, pane]) expect(await wordsOf(ui)).toEqual([ASK, DONE])
+    }
+    latest().write(levelLine(30, 43_500, true, FIRST))
+    await clock.settle()
+    await shows(`Level 30 · ${FIRST}`, [])
+    await clock.advance(10_000)
+    await shows(`Lv 30 ${BAR}`, [])
+    // One between the two has forms, and nothing that is ready.
+    latest().write(formLine('ascended', 'Ascended'))
+    await clock.settle()
+    await shows(`Lv 30 ${BAR}`, ['Ascended'])
+    await pane.unmount()
+    await band.unmount()
+  })
+
+  test('is read as far as this version can, and never ends the stream', () => {
+    const read = (more: object) => new Lines().push(formLine('evolved', 'Evolved', more))
+    const form = (ready: string[], milestone: string | null = null) => [
+      { type: 'form', form: { key: 'evolved', title: 'Evolved', ready }, milestone },
+    ]
+    expect(read({})).toEqual(form([]))
+    expect(read({ milestone: 'First\u001b Ascension', burst: true, later: [1] })).toEqual(form([], FIRST))
+    for (const milestone of [null, 5, {}, '']) expect(read({ milestone })).toEqual(form([]))
+
+    const one = { key: 'awakened', milestone: 'Awakening' }
+    const two = { key: 'ascended', milestone: 'First\u001b Ascension' }
+    expect(read({ ready: [one, { ...two, later: 1 }] })).toEqual(form(['Awakening', FIRST]))
+    for (const key of ['--json', 'Äther 2', '🐉'.repeat(32)]) {
+      expect(read({ ready: [{ ...one, key }, two] })).toEqual(form(['Awakening', FIRST]))
+    }
+    // The list ends before the first one that cannot be read.
+    const { key, milestone } = one
+    const keys = ['', 'x'.repeat(33), 7].map(key => ({ key, milestone }))
+    // Nothing is left of the last three names.
+    const names = [undefined, null, '', ' ', '\u001b'].map(milestone => ({ key, milestone }))
+    for (const bad of [null, 7, 'x', [], ...keys, { milestone }, ...names]) {
+      expect(read({ ready: [bad, two] })).toEqual(form([]))
+      expect(read({ ready: [two, bad, one] })).toEqual(form([FIRST]))
+    }
+    for (const ready of [null, {}, true, 'awakened', 0, []]) expect(read({ ready })).toEqual(form([]))
+    // Without a key or a title it is as with a program from before.
+    for (const more of [{ key: undefined }, { key: 7 }, { title: undefined }, { title: null }, { title: '\u001b' }]) {
+      expect(read({ ...more, ready: [one] })).toEqual([{ type: 'form', form: null, milestone: null }])
+    }
+  })
+})
+
+describe('/pet-evolve', () => {
+  type Answer = { exitCode: number; stdout?: string; stderr?: string } | Error
+
+  /** A live pet, and a `buddy evolve` that gives these answers. */
+  async function desk($: Engine, on: On, answers: Answer[]) {
+    const world = engine(on)
+    const runs: { argv: readonly string[]; timeoutMs?: number }[] = []
+    on('process.run', (_, e) => {
+      runs.push({ argv: e.argv, timeoutMs: e.init?.timeoutMs })
+      const answer = answers.shift() ?? new Error('no answer left')
+      if (answer instanceof Error) throw answer
+      return { value: { stdout: '', stderr: '', ...answer, isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    await $.session.start(START)
+    world.latest().write(...CALM)
+    await world.clock.settle()
+    const evolve = (args = '') =>
+      $.command.run({
+        command: 'pet-evolve',
+        args,
+        origin: { kind: 'composer' },
+        presentation: { isFullscreen: true, columns: 100 },
+      })
+    return { ...world, runs, evolve }
+  }
+
+  test('does one step each time and says what `buddy evolve` says', SLOW, async ($, on) => {
+    const first = 'Evolution: Momo is now Evolved\nReady: Awakening, with buddy evolve'
+    const second = 'Awakening: Momo is now Awakened'
+    const unread = 'buddy evolve: desk.jsonl cannot be read'
+    const { runs, evolve } = await desk($, on, [
+      { exitCode: 0, stdout: `${first}\n` },
+      { exitCode: 0, stdout: `${second}\n`, stderr: `${unread}\n` },
+    ])
+    expect(await evolve()).toMatchObject({ text: first, isTextDisplayOnly: true })
+    expect((await evolve(' ')).text).toBe(`${second}\n${unread}`)
+    // Without a key, so each does the next one.
+    expect(runs).toEqual([1, 2].map(() => ({ argv: ['buddy', 'evolve'], timeoutMs: 10_000 })))
+  })
+
+  test('says why nothing evolved', SLOW, async ($, on) => {
+    const reason = 'buddy evolve: nothing to evolve: Evolution is ready at level 10'
+    const answers: [Answer, string][] = [
+      [{ exitCode: 1, stderr: `${reason}\n` }, reason],
+      [{ exitCode: 1 }, '`buddy evolve` failed, so your Buddy may not have evolved.'],
+      [
+        { exitCode: 2, stderr: "error: unrecognized subcommand 'evolve'\n" },
+        'Nothing evolved: `buddy evolve` did not work (is buddy up to date?).',
+      ],
+      [new Error('timed out'), '`buddy evolve` did not answer, so your Buddy may not have evolved.'],
+    ]
+    const { clock, latest, runs, evolve } = await desk($, on, answers.map(([answer]) => answer))
+    for (const [, told] of answers) expect(await evolve()).toMatchObject({ text: told, isTextDisplayOnly: true })
+    latest().exit(1)
+    await clock.settle()
+    expect((await evolve()).text).toBe(
+      'Nothing evolved: `buddy frames` stopped, trying again (is buddy up to date?).',
+    )
+    expect(runs).toHaveLength(answers.length)
+  })
+
+  test('with something behind it runs nothing', SLOW, async ($, on) => {
+    const { runs, evolve } = await desk($, on, [])
+    for (const args of ['ascended', '--json', ' twice ']) {
+      expect((await evolve(args)).text).toBe('Type /pet-evolve alone. It does the next evolution that is ready.')
+    }
+    expect(runs).toEqual([])
   })
 })
 
@@ -2175,7 +2553,7 @@ describe('the stream', () => {
   test('may be cut anywhere', () => {
     const output = [...CALM, ...WAITING].join('')
     const whole = new Lines().push(output)
-    expect(whole).toHaveLength(7)
+    expect(whole).toHaveLength(9)
     for (const size of [1, 2, 7, 1000, 1709]) {
       const lines = new Lines()
       const messages = []
@@ -2501,7 +2879,7 @@ describe('the program', () => {
 })
 
 describe('the commands', () => {
-  const ALL = ['pet', 'pet-band', 'pet-picture', 'pet-open', 'pet-note', 'pet-note-done']
+  const ALL = ['pet', 'pet-band', 'pet-picture', 'pet-open', 'pet-note', 'pet-note-done', 'pet-evolve']
 
   for (const refused of [[], ['pet'], ['pet-band', 'pet-open'], ALL]) {
     test(`stand alone when these are refused: ${refused.join(', ') || 'none'}`, SLOW, async ($, on) => {

@@ -23,7 +23,7 @@ The folder `mod/` holds what only the tests of the mod need: whole scenes with r
 | `mod/answers.jsonl` | `buddy open` twice, with one session that waits |
 | `mod/no-answer.jsonl` | `buddy open` with nothing to open |
 
-The mod also replays the answer without an ID in `open.jsonl`.
+The mod also replays the answer without an ID in `open.jsonl`, and from `stream.jsonl` the lines about an evolution that gets ready and is done.
 
 **Do not edit them by hand.** After a change that is meant, write them anew and look at the difference:
 
