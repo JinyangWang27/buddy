@@ -449,9 +449,11 @@ fn evolution(entry: &Value) -> Option<Evolution> {
     if !(1..=LONGEST_KEY).contains(&key.chars().count()) {
         return None;
     }
-    Some(Evolution {
+    // The item of the menu needs a name.
+    let milestone = text::clean(entry.get("milestone")?.as_str()?, text::LONGEST_LINE);
+    (!milestone.is_empty()).then(|| Evolution {
         key: key.into(),
-        milestone: text::clean(entry.get("milestone")?.as_str()?, text::LONGEST_LINE),
+        milestone,
     })
 }
 
@@ -681,6 +683,10 @@ pub(super) mod tests {
             r#"{"key":7,"milestone":"Third Ascension"}"#,
             r#"{"milestone":"Third Ascension"}"#,
             r#"{"key":"ascended-3"}"#,
+            // Nothing is left of the name, which the item of the menu needs.
+            r#"{"key":"ascended-3","milestone":""}"#,
+            r#"{"key":"ascended-3","milestone":" "}"#,
+            r#"{"key":"ascended-3","milestone":"\u001b"}"#,
         ] {
             assert_eq!(keys(&EVOLVED.replace(entry, bad)), [second], "{bad}");
         }
