@@ -79,8 +79,7 @@ struct Forms {
     drawn: &'static str,
     /// Whether there are effects around it.
     effects: bool,
-    /// One line that says why `form.json` does not count. Left out if it does or is not there.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// One line that says why `form.json` does not count. `None` if it does or is not there.
     why_not: Option<String>,
 }
 
