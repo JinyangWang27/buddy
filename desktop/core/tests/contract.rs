@@ -256,7 +256,9 @@ fn every_answer_of_buddy_open_is_understood() {
         seen.insert(format!("{kind} {}", shown.jump));
         seen.extend((!shown.notes.is_empty()).then(|| format!("{kind} with notes")));
         // What the bubble says about each jump, so that none falls through to a text for another.
-        let note = open::outcome(&answer).note.unwrap_or_default();
+        let outcome = open::outcome(&answer);
+        assert_eq!(outcome.notes, shown.notes, "{place}");
+        let note = outcome.note.unwrap_or_default();
         let expected = match (shown.jump.as_str(), &shown.app) {
             ("done", _) if shown.inferred => "guessed pane",
             // The pet belongs to no session, so it never gets `here`.

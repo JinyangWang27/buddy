@@ -171,7 +171,8 @@ pub enum Telling {
 
 impl Telling {
     /// While the pet is not there, as after a choice in the menu at the icon, a window says it, but only what the user
-    /// would not see by itself: a note, with the most complete line above it.
+    /// would not see by itself: a note about the jump, with the most complete line above it. What the user noted for the
+    /// session is not in it.
     pub fn of(outcome: Outcome, is_visible: bool) -> Self {
         if is_visible {
             return Self::Bubble(outcome);
@@ -464,6 +465,7 @@ mod tests {
     fn a_hidden_pet_tells_by_a_window_only_what_the_user_would_not_see() {
         let outcome = |lines: &[&str], note: Option<&str>, is_there| Outcome {
             lines: lines.iter().map(|line| (*line).into()).collect(),
+            notes: vec!["only in the bubble".into()],
             note: note.map(Into::into),
             xp: 5,
             is_there,
