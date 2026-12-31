@@ -1,15 +1,15 @@
 # Evolution
 
-A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve` or in the menu of the desktop pet. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
+A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a and 4b are implemented, and no release has them yet. Slice 4c brings evolving by hand to the mod:
+**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3 and 4a to 4c are implemented, and no release has them yet:
 
 | | Implemented | Planned |
 | --- | --- | --- |
 | The form of a Buddy | The one it has [evolved](#ready-and-evolved) to, in every view and command | — |
-| Starting an evolution | [`buddy evolve`](#evolve), and the item in the menu of [the desktop pet](#on-the-desktop) | `/pet-evolve` in Claude Code |
-| At the level of a milestone | `buddy watch` and the desktop pet say what is ready and show [the mark](#how-a-user-learns-of-it) | The mod does too. It only names the milestone today. |
-| The moment of an evolution | `buddy watch` and the desktop pet name it, and that pet plays the burst | The mod names it. Today, it shows nothing of it. |
+| Starting an evolution | [`buddy evolve`](#evolve), the item in the menu of [the desktop pet](#on-the-desktop), and `/pet-evolve` in Claude Code | — |
+| At the level of a milestone | `buddy watch`, the desktop pet and the mod say what is ready and show [the mark](#how-a-user-learns-of-it) | — |
+| The moment of an evolution | `buddy watch`, the desktop pet and the mod name it, and the desktop pet plays the burst | [`Play again`](#play-it-again) |
 
 Also implemented are the names of the forms and milestones, [the effects](#the-effects) in `buddy watch` and on the desktop, and [`buddy look --effects`](#choose-a-form) with the check mark `Effects`. All else is planned, and each part below says so. There is no new art and no choice of a form yet.
 
@@ -78,7 +78,7 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 
 ### Evolve
 
-`buddy evolve` takes **one step:** the next form that is ready, in the order of the levels. `Begin <milestone>` in the [menu of the desktop pet](#on-the-desktop) runs the same command. It is planned that `/pet-evolve` in Claude Code does too. If several are ready, each needs a call or a click of its own.
+`buddy evolve` takes **one step:** the next form that is ready, in the order of the levels. `Begin <milestone>` in the [menu of the desktop pet](#on-the-desktop) and `/pet-evolve` in Claude Code run the same command. If several are ready, each needs a call or a click of its own.
 
 ```text
 First Ascension: Levey is now Ascended
@@ -102,6 +102,7 @@ The second line is there only if another one is ready. If there are several, it 
 - **Each failure** ends with exit code 1, writes no event and has one line on stderr. With `--json`, stdout stays empty.
 - **It does not ask first.** Whoever calls it wants the form, and it takes nothing away.
 - **It fails like [`buddy rename`](domain-model.md#the-buddy)** if there is no Buddy or part of the logs cannot be read. Afterwards it reads the logs again, and says so if the Buddy has another form than the one it evolved to, for example because an older hatch has arrived: `First Ascension is recorded, but Momo is now Hatchling`. If a log cannot be read any more by then, the command succeeds and says that the event [is recorded but may not count](domain-model.md#interrupted-writes). In `--json`, `form` and `ready` are `null` then. The line on stderr that names what cannot be read is there with and without `--json`.
+- **`/pet-evolve` takes no key,** and answers with what `buddy evolve` says, also with the reason if it fails. Typed twice, it does two steps. With something behind it, it does nothing and says how it is used: `Type /pet-evolve alone. It does the next evolution that is ready.`
 - **It earns no XP** and makes no bottle. Like any event, it ends a [nap](domain-model.md#napping).
 
 ### Once for each Buddy
@@ -138,16 +139,15 @@ An evolution is one event of the kind [`evolved`](domain-model.md#the-event-of-a
 
 ### How a user learns of it
 
-Quietly, and never with an animation. In `buddy watch`, on the desktop and in the commands, this is implemented:
+Quietly, and never with an animation. In `buddy watch`, on the desktop, in Claude Code and in the commands, this is implemented:
 
 - **The moment of the level** says so for ten seconds: [`Level 30 · First Ascension ready`](#the-breakthrough).
 - **A mark stays while an evolution is ready.** On the desktop, it is [a small star](#on-the-desktop), and the menu of the pet has the item. In `buddy watch`, it is a `✦` behind the level: `Lv 30 ✦`. Where there is no room for the level, there is none for the mark. In the narrowest panes, first the space between the mark and the bar goes, and then the bar.
 - **The mark stands behind the texts of the moments too,** as in `Level 31! ✦` or `Evolution ✦`. It is left out where the text says `ready` itself, and where the name of an evolution fits only without it.
 - **`buddy level` and `buddy status`** have [a line](#where-forms-show-in-commands).
+- **In Claude Code,** the band and the pane have the same texts and the same `✦` behind the level. If the row is too short, the bar goes first, then the mark, and then the level. No bottle and no note loses its line for any of it, and the name of the Buddy gets no shorter.
 
 The mark is there with the effects off too, in a nap and while a session waits, because it is information and no effect. One mark stands for any number of evolutions.
-
-**Planned:** in Claude Code, the mark is a `✦` behind the level too.
 
 ### On the desktop
 
@@ -352,7 +352,7 @@ Both views that draw them are implemented.
 | --- | --- |
 | `buddy watch` | The glow, the aura and the particles, and no burst. In the half blocks of the beach, behind the pet, and in front of the boats and the scenery. Bottles and all that is written stay in front. If the pet is [an image](decisions/030-images-in-the-live-view.md#how-it-is-drawn), they show through its transparent parts, because the cells below do. |
 | The pet on the desktop | Behind the pet, in the room around it in which it also jumps and leans. The window has the same size as without effects. What reaches beyond it is left out, also while the pet jumps, and fades just before. Beside a species, its wisps and motes are whole pixels of it, and beside a pet of your own they are smooth. |
-| Inside Claude Code | None. The mod will show the art of the form and name the form in text. |
+| Inside Claude Code | None. The pane has the title of the form in text. The mod will also show the art of the form. |
 
 - **Nothing is drawn below the feet.**
 - **The "z"s of a nap have no rim in `buddy watch`,** and stay in front of the effects.
@@ -467,25 +467,23 @@ There are two moments. The first tells of the level, and the second is the evolu
 
 When that happens while a view is open, the [moment of the level](progression.md#where-it-shows) names the milestone for ten seconds. The level brings a text and [the mark](#how-a-user-learns-of-it), and no new form.
 
-**In `buddy watch` and on the desktop, the text says what is ready:** `Level 30 · First Ascension ready`. Growth is `Level 5 · Growth`, and a milestone whose form the Buddy has evolved to already is named without `ready`. If another device's evolution arrives within the ten seconds, `ready` goes.
+**In `buddy watch` and on the desktop, the text says what is ready:** `Level 30 · First Ascension ready`. Growth is `Level 5 · Growth`, and a milestone whose form the Buddy has evolved to already is named without `ready`. If another device's evolution arrives within the ten seconds, `ready` goes. The band and the pane of the mod say the same.
 
 - **The rules of the moment stay.** The first level that a view sees is where it starts. Several levels at once are one moment, with the newest milestone among them. A level that was lost and comes back is no news.
 - **Another level within the ten seconds has a moment of its own** in the place of the first one. If it crosses no milestone, no name is left.
-- **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no milestone shows at 40 columns, beside a species `Level 5 · Growth` needs 43, `Level 30 · First Ascension ready` 66 and `Level 100 · Legendary Ascension ready` 73, and the full beach has room for all. In the band of the mod, the name goes before the level does.
+- **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no milestone shows at 40 columns, beside a species `Level 5 · Growth` needs 43, `Level 30 · First Ascension ready` 66 and `Level 100 · Legendary Ascension ready` 73, and the full beach has room for all. In the band of the mod, the name goes before the level does: `Level 30! ✦`.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked` or `Level 10 · Evolution ready · large size unlocked`. It also jumps, as for [every new level](../desktop/README.md#what-it-does).
-
-**Planned:** the mod says `ready` too. Until then, it names the milestone without it.
 
 ### When the user evolves the Buddy
 
-All but the mod is implemented.
+**Implemented,** but for the new look, which comes with [the new art](#the-art-of-the-species).
 
 | View | What it shows |
 | --- | --- |
 | The pet on the desktop | The new form, at once, with the burst around it, and the name for ten seconds: `First Ascension` |
 | `buddy watch` | The new form, at once, and the name for ten seconds in the place of the level. No animation, because [effects go to the desktop](decisions/035-forms-by-level.md#who-decided). In a pane without room for the name, only the form changes, and the level stays where it was. At 40 columns, `Evolution` and `Awakening` fit. |
 | `buddy evolve` | [Its lines](#evolve) |
-| Inside Claude Code | The name for ten seconds in the place of the level, and the title of the new form in the pane. Once there is [new art](#the-art-of-the-species), also the new look. `/pet-evolve` answers with the lines of `buddy evolve`. |
+| Inside Claude Code | The name for ten seconds in the place of the level, and the title of the new form in the pane, below the level and the XP. Nothing moves for it. Without room for the name, the level stays. Once there is [new art](#the-art-of-the-species), also the new look. `/pet-evolve` answers with the lines of `buddy evolve`. |
 
 - **It plays also while a session waits or the pet naps,** because the user asked for it. The bottles, the number and the wave stay as they are.
 - **With the effects off,** the form changes and the name shows, without the burst. With reduced motion, there is [the still flash](#when-they-are-quiet).
@@ -529,6 +527,7 @@ Once a form can be chosen, `buddy status` names it.
 
 ## To be tried
 
+- In a running Claude Code: how the mark and the names look in the band and the pane, on a terminal and in the desktop app, whether `/pet-evolve` typed during a turn runs after it, whether its answer stays out of what the model reads, and the way from the command to the name on screen. So far, only the test kit of Claude Code has drawn any of it, with a stand-in for `buddy evolve`.
 - Whether a pet with `forms` in its `pet.json` still works in ChatGPT and Codex
 - Whether the effects of `buddy watch` look good at night. By day, they were looked at in one real terminal, for each species. At night, only drawn pictures were.
 - Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
