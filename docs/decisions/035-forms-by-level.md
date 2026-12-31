@@ -18,9 +18,20 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - that the identity, XP, skills and sync stay as they are,
 - that no level gates anything that is needed for work.
 
-**The owner, on 2026-12-31:** visual effects go to the desktop pet from now on. `buddy watch` keeps the glow, the aura and the particles that it has, and gets no burst and no further effects. The mod draws none. A window with a real canvas draws them better and with less code than half blocks. The terminal view stays the one that works in every pane and over SSH.
+**The owner, on 2026-12-31:** "visual effects go to the app from now on". Before that, the owner had agreed that `buddy watch` stays as the view for work, with the effects that it has and no more, that the burst is on the desktop only, and that the mod draws no effects.
 
-**On the owner's behalf on 2026-12-30, and the owner may overrule it:** everything else on this page and in the specification. That includes the table of forms and effects, Growth without a form of its own, a form that follows the level down, a file of its own for the choice and the effects, the looks of version 0.6.0 as the evolved form, pictures of one size for all forms, and the order of the slices.
+**On the owner's behalf, and the owner may overrule it:** everything else on this page and in the specification.
+
+On 2026-12-30, that was the table of forms and effects, Growth without a form of its own, a form that follows the level down, a file of its own for the choice and the effects, the looks of version 0.6.0 as the evolved form, pictures of one size for all forms, and the order of the slices.
+
+On 2026-12-31, while the first three slices were built, these were added:
+
+- the glow as a pale tint of the color, with the first step around the pet left to it,
+- how the color of a pet of the user's own is found, and which color each species has,
+- what a `form.json` that makes no sense does,
+- no burst in a nap, and none later for one that was cut short,
+- the order of `form`, `state` and `level` in the stream,
+- on the desktop, the shade beyond a pale rim, a still flash with reduced motion, and only the glow around a gray pet.
 
 ## Decision
 
@@ -30,6 +41,7 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - **The user may choose a form for a device,** in a file of its own, `form.json`, which also holds whether the effects are on. It is no part of the identity and never leaves the device, as [decision 021](021-one-look-per-device.md) says of the look. The level is checked when the user chooses and not when the form is shown, as for [another species](011-identity-from-the-event-logs.md#later-changes).
 - **The six looks of version 0.6.0 become the evolved form, unchanged.** An infant and an ascended look are drawn for each species. All have pictures of the same size.
 - **An effect is worked out from the silhouette, the time and the numbers of the form only.** So it is the same for a species and for any sheet. The numbers are defined once, and each view that draws effects gets them and does so in its own medium.
+- **New effects are drawn on the desktop only.** A canvas draws them better and with less code than half blocks. `buddy watch` stays the view that works in every pane and over SSH, and the mod needs only the pictures that all views share. These reasons were put to the owner, who agreed.
 - **A session that waits stays the loudest thing.** While one does, only a still glow is left.
 - **It is only a look.** No command, skill or permission depends on a form, and neither does the line [`all_sizes`](../../desktop/README.md#the-size). A script that farms XP reaches level 100 in about eleven weeks, and gains a golden Buddy. The limits of rule set 2 cap what it earns, and nothing stops it, which [decision 016](016-honest-xp.md) accepts.
 

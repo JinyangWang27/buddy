@@ -226,6 +226,7 @@ The pet draws what `buddy frames` draws without `--pet` and `--species`, so it i
 From level 10 on, the pet has a glow around it, and later wisps and motes that rise. They grow with its [form](../docs/evolution.md#the-forms), and the stream says how strong they are and in which colors. They look as in `buddy watch`, for your own pet too, and are drawn behind it in the room in which it also jumps.
 
 - **`Effects` in the menu** turns them off and on. It runs [`buddy look --effects`](../docs/agent-integration.md#one-look-for-every-view), so `buddy watch` follows, and the app keeps no setting of its own. After you did that in a terminal, the mark follows within a minute, or when the cursor comes onto the pet.
+- **Beyond the pale rim, there is a faint shade of the color of the form,** so that the glow shows on a light background too. `buddy watch` has none, and Legendary needs none.
 - **At each milestone, a burst** goes out from the pet. Only the pet on the desktop has it.
 - **While a session waits, or the pet naps,** only the glow is left.
 - **With an older `buddy`,** there are none, and the item is gray.
@@ -435,7 +436,7 @@ Add one variant to `Reward` in `core/src/unlock.rs`, also to its list `ALL`, wit
 
 ### Change an effect
 
-`ui/effects.js` draws them from a silhouette, the time, and the numbers and colors in `form`, and decides when there is something to draw. It has no list of forms or colors, and none may come there: a new form is a change of the CLI alone. The page only takes the silhouette from what it has drawn and puts the result behind it. `buddy watch` has the formulas of the glow, the aura and the particles in `src/view/beach/effects.rs`. No test compares the two. The burst is only here, and so is every effect to come, by [decision 035](../docs/decisions/035-forms-by-level.md#who-decided).
+`ui/effects.js` draws them from a silhouette, the time, and the numbers and colors in `form`, and decides when there is something to draw. It has no list of forms or colors, and none may come there: a new form is a change of the CLI alone. The page only takes the silhouette from what it has drawn and puts the result behind it. `buddy watch` has the formulas of the glow, the aura and the particles in `src/view/beach/effects.rs`. No test compares the two. The burst and the shade beyond a pale rim are only here, and so is every effect to come, by [decision 035](../docs/decisions/035-forms-by-level.md#who-decided).
 
 ### Add a motion
 

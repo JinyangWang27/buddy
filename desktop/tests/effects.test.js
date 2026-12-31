@@ -90,6 +90,35 @@ test("the glow is the rim beside the pet and the halo beyond, and does not move"
   assert.deepEqual(layer(pet(ROWS), scene({ glow: 2 }, 5)), glow);
 });
 
+test("beyond a pale rim, a shade shows on light and on dark, and a halo of another color has none", () => {
+  // The rim and the main color of the species but `glint`, whose metal is nearly white itself.
+  const species = [
+    [[221, 242, 220], [84, 190, 76]],
+    [[216, 231, 254], [58, 134, 246]],
+    [[255, 228, 212], [255, 118, 36]],
+    [[247, 233, 212], [212, 142, 40]],
+    [[218, 240, 231], [70, 176, 132]],
+  ];
+  for (const scale of [1, 4]) {
+    // Beside the widest row, whose first cell is the fourth: right beside it, and two and three steps away.
+    const [beside, beyond, over] = [4 * scale - 1, 2 * scale, scale].map((x) => 6 * scale * 16 * scale + x);
+    for (const [rim, main] of species) {
+      const pale = { glow: 1, rim, halo: rim, colors: [main, main] };
+      const picture = layer(pet(ROWS, scale), scene(pale));
+      for (const behind of [0, 255]) {
+        const alpha = picture[4 * beyond + 3] / 255;
+        const apart = colorOf(picture, beyond).map((value) => (value - behind) * alpha);
+        assert.ok(Math.hypot(...apart) > 45, `${main} on ${behind}: ${Math.hypot(...apart)}`);
+      }
+      // The first step stays the rim.
+      assert.deepEqual(colorOf(picture, beside), rim);
+      assert.equal(picture[4 * over + 3], 0);
+      const other = layer(pet(ROWS, scale), scene({ ...pale, halo: main }));
+      assert.equal(other[4 * beyond + 3], 0);
+    }
+  }
+});
+
 test("nothing is drawn below the feet, inside of the pet or without a pet", () => {
   for (const scale of [1, 4]) {
     for (const rows of [ROWS, JUMP]) {

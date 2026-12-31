@@ -89,7 +89,13 @@ async function open(t, { reduced = false } = {}) {
     createElement: node,
     addEventListener: (name, handler) => (events[name] = handler),
   };
-  const matchMedia = () => ({ matches: reduced, addEventListener() {} });
+  /** @type {Record<string, { matches: boolean, change: () => void }>} */
+  const media = {};
+  const matchMedia = (query) => {
+    const found = { matches: query.includes("reduced-motion") && reduced, change() {} };
+    media[query] = found;
+    return Object.assign(found, { addEventListener: (_name, handler) => (found.change = handler) });
+  };
   const window = {
     devicePixelRatio: 2,
     addEventListener() {},
@@ -119,6 +125,11 @@ async function open(t, { reduced = false } = {}) {
     pet: elements.pet,
     document,
     events,
+    reduce: (matches) => {
+      const setting = media["(prefers-reduced-motion: reduce)"];
+      setting.matches = matches;
+      setting.change();
+    },
     send: (view) => listeners.view({ payload: { ...VIEW, ...view } }),
     pass: (time) => {
       const before = effects;
@@ -167,6 +178,40 @@ test("a glow is drawn once, and what moves only as often as it changes", async (
   // Nor without a pet to surround.
   page.send({ form: MOVES, image: null });
   assert.equal(page.pass(5000), 0);
+});
+
+test("many views do not make what moves draw more often", async (t) => {
+  const page = await open(t);
+  for (let i = 0; i < 20; i++) {
+    page.send({ form: MOVES });
+    page.pass(10);
+  }
+  const pictures = page.pass(5000);
+  assert.ok(pictures >= 18 && pictures <= 21, `${pictures}`);
+});
+
+test("a change of the setting for less motion counts at once", async (t) => {
+  const page = await open(t);
+  page.send({ form: MOVES });
+  assert.ok(page.pass(1000) > 2);
+  page.reduce(true);
+  assert.equal(page.pass(5000), 0);
+  page.reduce(false);
+  assert.ok(page.pass(1000) > 2);
+});
+
+test("an answer that crosses a milestone brings a burst that plays", async (t) => {
+  const page = await open(t);
+  const quiet = [{ ...STATE, waiting: 1 }, { ...STATE, napping: true }];
+  for (const [i, state] of quiet.entries()) {
+    const before = { form: STILL, level: rise(9 + i, false) };
+    page.send({ ...before, state });
+    // As the stream sends them: the state, and then the level.
+    page.send(before);
+    page.send({ form: STILL, level: rise(10 + i, true) });
+    assert.ok(page.pass(500) > 10, `${i}`);
+    page.pass(3000);
+  }
 });
 
 test("a burst plays once at a milestone, and neither at the start nor at another level", async (t) => {

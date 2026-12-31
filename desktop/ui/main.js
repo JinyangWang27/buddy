@@ -73,6 +73,7 @@ let rises = 0;
 let signals = null;
 /** What the user set for all apps. */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+reduced.addEventListener("change", render);
 /** Where a pose is put together. */
 const bench = document.createElement("canvas");
 /** Where the effects around it are, one pixel for each of their cells. */

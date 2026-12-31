@@ -190,6 +190,7 @@ A form is one row of numbers:
 - **The numbers and the names of the forms are defined once.** Other programs get the names through `buddy status --json`, and the numbers through the [stream](#in-the-stream), and keep no table of their own.
 - **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
 - **The glow is a light tint of that color,** four fifths of the way to white, for a pet of your own too. In the color itself, a rim beside a pet of the same color looks like more of the pet, and its edge like a blur. As Legendary, this tint of the gold is only the first step around the pet, and the glow beyond it is the gold itself.
+- **On the desktop, a pale glow has a faint shade of the main color of the form beyond its first step,** which fades out one step beyond the glow. There the pet can stand on anything, and on a light background the tint alone would hardly be seen. Two steps from the pet, the glow of `evolved` is then 45 or more apart from white and from black, for each species but `glint`, whose color is nearly white itself. Legendary has none, as its glow is gold there already, and neither has `buddy watch`.
 - **The first step around the pet belongs to the glow.** It is nearly opaque there and fades beyond. The wisps begin after it, so the outline stays clear. Only a mote, or a spark of the burst, may pass over it.
 - **The rim can be told from the edge of the pet.** Beside at least 90 percent of the edge of a species, the two colors are 45 or more apart, by day and at night. That is the straight distance in red, green and blue, in which black and white are 442 apart. What is closer is small, such as the pale belly of `sprout` between its feet. That holds for every form. For a pet of your own, this is not checked: one that is nearly white all over has a rim close to its own color.
 - **Where a form has two colors,** the second is a paler one of the same hue, halfway to white, also for the gold. Wisps are paler where they are dense, and motes are all pale.
@@ -256,7 +257,9 @@ All of it is implemented. A setting for less motion is not known to a terminal, 
 | `rim`, `halo` | The color of the glow in the first step around the pet, and beyond it. They differ only as Legendary. |
 | `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
 
-- **It is sent only when it changes,** and before the first `state`. A new one comes before the `level` that brings it, so that the burst has its colors. The reader draws what moves, so the effects cost nothing more in the stream.
+- **It is sent only when it changes,** and before the first `state`. A new one comes before the `level` that brings it, so that the burst has its colors.
+- **After the start, a `state` comes before the `level` of the same moment.** The answer that ends a wait can cross a milestone, and so can what wakes the Buddy. A reader knows then that nothing is quiet any more when it is told to play the burst.
+- **Nothing moves in the stream.** The reader draws what moves, so the effects cost nothing more in the stream.
 - **It tells of no breakthrough.** With a [chosen form](#choose-a-form), nothing about it will change at a milestone, and Growth has no form.
 
 **Implemented: the field `milestone`** in the type [`level`](integration-reference.md#the-stream), which tells of a rise, **and the field `burst`** beside it.
@@ -347,5 +350,5 @@ The other lines stay. At level 100 and above, there is no next milestone, and it
 
 - Whether a pet with `forms` in its `pet.json` still works in ChatGPT and Codex
 - Whether the effects look good in a real terminal, at night and at noon. So far, only drawn pictures of `buddy watch` were looked at.
-- Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at.
+- Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest

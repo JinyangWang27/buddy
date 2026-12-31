@@ -656,7 +656,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `rim`, `halo` | The color of the glow right beside the pet, and beyond, as `#` and six hexadecimal digits |
 | | `colors` | Those of the aura and the particles, always two |
 
-The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. A `form` comes before the `level` that brings it. The number fields of `level` have the names that `buddy level --json` uses.
+The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. After that, a `state` comes before a `level` of the same moment. A `form` comes before the `level` that brings it. The number fields of `level` have the names that `buddy level --json` uses.
 
 Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 

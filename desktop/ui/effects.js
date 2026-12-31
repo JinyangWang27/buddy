@@ -2,7 +2,8 @@
 // The effects around the pet: a still glow, wisps, motes and the burst of a milestone. How strong they are and in which
 // colors comes from the stream, and the names of the forms play no part. They are worked out from the silhouette of the
 // pet, the time and those numbers alone, so each species and each pet of the user's own has them. Nothing here knows
-// the page, the clock or how the pet is drawn. All but the burst look as in `buddy watch`, which has none.
+// the page, the clock or how the pet is drawn. `buddy watch` has neither the burst
+// nor the shade beyond a pale rim. The rest looks as there.
 //
 // A step is a unit of `motion.js`, which is one pixel of a species.
 
@@ -23,6 +24,8 @@ const GLOW = 0.92;
 const WISP = 0.9;
 const MOTE = 0.95;
 const FLASH = 0.9;
+/** The same for the shade beyond a pale rim. */
+const SHADE = 0.4;
 /** How far the rim goes, in steps: the first one, also around a corner. The halo is beyond. */
 const RIM = 1.5;
 /** Motes for each strength, and the seconds until one is at the top. */
@@ -131,7 +134,9 @@ export function layer(/** @type {Silhouette} */ silhouette, /** @type {Scene} */
   };
   const [main, pale] = form.colors;
   // Far enough to tell the first step from what is beyond, also without a glow.
-  const near = Math.max(form.glow, 1) + 1;
+  const near = Math.max(form.glow, 1) + 2;
+  // On a light desktop, a halo as pale as the rim is hardly seen. A halo of another color shows by itself.
+  const isPale = form.halo.every((value, i) => value === form.rim[i]);
   for (let y = 0; y <= feet; y++) {
     for (let x = 0; x < width; x++) {
       // The pet covers a cell at its edge only in part, so the glow begins below it.
@@ -157,6 +162,10 @@ export function layer(/** @type {Silhouette} */ silhouette, /** @type {Scene} */
       if (form.glow > 0) {
         const fade = 1 - Math.max(away - 1, 0) / form.glow;
         add(at, away < RIM ? form.rim : form.halo, GLOW * Math.sqrt(Math.max(fade, 0)));
+        if (isPale && away >= RIM) {
+          // One step farther than the halo.
+          add(at, main, SHADE * Math.sqrt(Math.max(1 - (away - 1) / (form.glow + 1), 0)));
+        }
       }
     }
   }

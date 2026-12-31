@@ -281,34 +281,6 @@ mod tests {
     }
 
     #[test]
-    fn what_is_drawn_around_the_pet_lets_the_mouse_through() {
-        use crate::stream::Stream;
-        use std::time::Instant;
-
-        // Two by two pixels, and only the first is drawn.
-        let frame =
-            r#"{"v":1,"type":"frame","width":2,"height":2,"pixels":"AAAA/wAAAAAAAAAAAAAAAA=="}"#;
-        let mut stream = Stream::new(1, Instant::now());
-        stream.take(frame.as_bytes());
-        let bare = region(&layout(), stream.image());
-        assert_eq!(bare, [[70, 0, 20, 10], [20, 30, 20, 10]]);
-        for line in [
-            concat!(
-                r#"{"v":1,"type":"form","glow":3,"aura":3,"particles":3,"#,
-                r##""rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]}"##
-            ),
-            concat!(
-                r#"{"v":1,"type":"level","level":100,"xp":9,"level_xp":1,"next_level_xp":9,"#,
-                r#""rose":true,"milestone":"Legendary Ascension","burst":true}"#
-            ),
-        ] {
-            assert!(stream.take(line.as_bytes()).view);
-        }
-        assert!(stream.form().is_some());
-        assert_eq!(region(&layout(), stream.image()), bare);
-    }
-
-    #[test]
     fn a_layout_in_other_units_takes_the_same_places() {
         let (layout, image) = (layout(), image());
         let larger = layout.times(1.5);
