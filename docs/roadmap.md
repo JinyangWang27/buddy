@@ -81,7 +81,7 @@ The first three, 4a to 4c, 5 and 7 are implemented, and in no release yet. Of 5,
 - Of slice 2: the effects in `buddy watch` are those of that form.
 - Of slice 3: `burst` moves from `level` to `form` and comes only when the user evolves the Buddy, then also while a session waits or in a nap. Growth has none. Slice 4b has the desktop pet play it.
 
-**The art of slice 5 will be a change that everybody with a species sees.** A species is then an infant until its first evolution, at any level.
+**The art of slice 5 is a change that everybody with a species sees.** A species is now an infant until its first evolution, at any level.
 
 **The first slices were written before the [restructuring of the code](refactoring.md), which is done.** For this reason, they are given by what can be observed, and name no part of the code.
 

@@ -202,7 +202,7 @@ With more than one, the item says how many, as in `Open all 8 finished`. It is g
 
 ## Change the pet
 
-The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in `buddy watch`. A species has [three looks](../docs/evolution.md#the-art-of-the-species), by the form that the Buddy has evolved to. `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
+The pet draws what `buddy frames` draws without `--pet` and `--species`, so it is the same as in `buddy watch`. A species has [three looks](../docs/evolution.md#the-art-of-the-species), by the form that is drawn: the one that the Buddy has evolved to, or [the one that you chose](../docs/evolution.md#choose-a-form). `Change pet` in the menu lists the species and [your own pets](../docs/agent-integration.md#your-own-pet), with a mark at the one that is drawn. It runs [`buddy look`](../docs/agent-integration.md#one-look-for-every-view), so **every view on this device changes with it**, and the pet keeps no choice of its own. If your own pet cannot be read, the pet says why, and nothing changes.
 
 - To go back to no choice at all, run `buddy look --reset` in a terminal.
 - With several pets of your own and none chosen, the menu says why it draws the species instead.
