@@ -449,7 +449,7 @@ mod tests {
 
     use super::*;
     use crate::status;
-    use crate::stream::Fault;
+    use crate::stream::{Fault, form_line};
 
     fn told(stream: &Stream, status: &Asked) -> Vec<String> {
         contents(&Facts {
@@ -576,9 +576,7 @@ mod tests {
                 [] => String::new(),
                 ready => format!(r#","ready":[{}]"#, ready.join(",")),
             };
-            format!(
-                r##"{{"v":1,"type":"form","key":"{key}","title":"","glow":0,"aura":0,"particles":0,"rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]{ready}}}"##
-            )
+            form_line(key, &ready)
         };
         let item = |key: &str, text: &str, is_enabled| {
             Some(Action {

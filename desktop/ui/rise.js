@@ -1,5 +1,6 @@
 // @ts-check
-// How long a new level and an evolution are told, and in which words. The newer of the two takes the place of the other.
+// How long a new level and an evolution are told, and in which words. The newer of the two takes the place of the
+// other.
 
 /** @typedef {import("./types").Level} Level */
 /** @typedef {import("./types").View} View */
@@ -7,8 +8,8 @@
 /** In milliseconds, as in `buddy watch`. */
 const RISE_FOR = 10000;
 
-/** Knows the levels and the evolutions that a page has seen. What the first view has is where it starts, and is no news.
- * What begins to be told is so for the milliseconds that `take` and `evolve` return, and else they return null. */
+/** Knows the levels and the evolutions that a page has seen. What the first view has is where it starts, and is no
+ * news. What begins to be told is so for the milliseconds that `take` and `evolve` return, and else they return null. */
 export function createRise() {
   let last = 0;
   /** The number of the last evolution. @type {number | null} */

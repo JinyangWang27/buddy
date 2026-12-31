@@ -95,7 +95,7 @@ mod tests {
 
     use super::*;
     use crate::place::Sides;
-    use crate::stream::Stream;
+    use crate::stream::{Stream, form_line};
     use crate::view::{Facts, Texts, view};
 
     fn level(milestone: Option<&str>) -> Level {
@@ -201,23 +201,18 @@ mod tests {
 
     #[test]
     fn a_milestone_is_ready_until_it_is_evolved() {
-        let form = |key: &str, ready: &str| {
-            format!(
-                r##"{{"v":1,"type":"form","key":"{key}","title":"","glow":0,"aura":0,"particles":0,"rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]{ready}}}"##
-            )
-        };
         let mut pet = Pet::new();
         pet.take(9, r#""rose":false"#);
         let frame = r#"{"v":1,"type":"frame","width":1,"height":1,"pixels":"AAAAAA=="}"#;
         pet.stream.take(frame.as_bytes());
         // As the stream sends them: the form comes before the level.
         let ready = r#","ready":[{"key":"evolved","title":"Evolved","milestone":"Evolution"}]"#;
-        pet.stream.take(form("hatchling", ready).as_bytes());
+        pet.stream.take(form_line("hatchling", ready).as_bytes());
         let rise = r#""rose":true,"milestone":"Evolution","can_evolve":true"#;
         let text = Some("Evolution ready · large size unlocked".to_string());
         assert_eq!(pet.take(10, rise), (true, text));
         // Another device's evolution arrives.
-        pet.stream.take(form("evolved", "").as_bytes());
+        pet.stream.take(form_line("evolved", "").as_bytes());
         let text = Some("Evolution · large size unlocked".to_string());
         assert_eq!(pet.follow(), (false, text));
 

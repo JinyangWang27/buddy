@@ -22,8 +22,8 @@ const SHAPE = [
 ];
 /** How many of its pixels it is wide and high. */
 export const SIDE = SHAPE.length;
-/** Where its top left corner is, from that of the picture of the pet, in CSS pixels. A pixel of the star has one too. It
- * stays below the texts over the pet, and within the room beside it, see `#root` in `style.css`. */
+/** Where its top left corner is, from that of the picture of the pet, in CSS pixels. A pixel of the star is one wide.
+ * It stays below the texts over the pet, and within the room beside it, see `#root` in `style.css`. */
 export const SPOT = { left: -10, top: -3 };
 /** What is left of the main color in the shade. */
 const DARK = 0.35;

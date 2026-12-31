@@ -293,8 +293,8 @@ pub fn follow(app: &AppHandle) {
     }
 }
 
-/// Has the menu begin with the next evolution, if there is one. An item stands for one evolution for good, so that a click
-/// never asks for another one than it named.
+/// Has the menu begin with the next evolution, if there is one. An item stands for one evolution for good, so that a
+/// click never asks for another one than it named.
 fn follow_begin(
     app: &AppHandle,
     menu: &Menu<Wry>,

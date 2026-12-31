@@ -304,6 +304,14 @@ impl Stream {
     }
 }
 
+/// A `form` line without effects, with this after the colors, such as what is ready.
+#[cfg(test)]
+pub(crate) fn form_line(key: &str, more: &str) -> String {
+    let start = format!(r#"{{"v":1,"type":"form","key":"{key}","title":"","glow":0,"aura":0"#);
+    let colors = r##""rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]"##;
+    format!(r#"{start},"particles":0,{colors}{more}}}"#)
+}
+
 #[cfg(test)]
 mod tests {
     use super::message::tests::{EVOLVED, FORM, STATE, frame, picture, still};

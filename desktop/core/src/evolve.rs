@@ -7,8 +7,8 @@ use std::process::Command;
 
 use crate::process;
 
-/// Evolves the Buddy to the form with this key. `buddy` refuses it if that is not the next one any more. It holds if this
-/// gives no error. The error says why for the user.
+/// Evolves the Buddy to the form with this key. `buddy` refuses it if that is not the next one any more. It holds if
+/// this gives no error. The error says why for the user.
 pub fn evolve(key: &str, buddy: &Path, env: &[(OsString, OsString)]) -> Result<(), String> {
     let mut command = Command::new(buddy);
     command.args(["evolve", key]).envs(env.iter().cloned());

@@ -200,7 +200,7 @@ mod tests {
 
     use super::*;
     use crate::place::{Across, Upright};
-    use crate::stream::{Bottle, Fault, Image};
+    use crate::stream::{Bottle, Fault, Image, form_line};
 
     fn image() -> Image {
         Image {
@@ -312,11 +312,7 @@ mod tests {
 
     #[test]
     fn the_star_is_there_while_an_evolution_is_ready_also_beside_a_gray_pet() {
-        let form = |more: &str| {
-            format!(
-                r##"{{"v":1,"type":"form","key":"hatchling","title":"","glow":0,"aura":0,"particles":0,"rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]{more}}}"##
-            )
-        };
+        let form = |more: &str| form_line("hatchling", more);
         let mut stream = Stream::new(1, Instant::now());
         stream.shown = Some(Shown::Frame(image()));
         let ready = |stream: &Stream| view(&facts(stream)).ready;
