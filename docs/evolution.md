@@ -216,6 +216,24 @@ All forms of a species have pictures of the same size as in version 0.6.0, 20 by
 
 A person looks at a contact sheet before the looks are released. It is one picture with every species, art form and pose, on a light and on a dark background, at the real size and enlarged.
 
+### Sheets of higher resolution
+
+**Planned, as the last of the [slices](roadmap.md#the-slices-of-forms).** A species may also come with sprite sheets, one for each of its three art forms, with [the cells and rows of a pet of your own](agent-integration.md#the-files-of-a-pet). **The small looks above stay,** and both exist side by side:
+
+| Where | What is drawn of a species with sheets |
+| --- | --- |
+| The pet on the desktop | The sheet |
+| `buddy watch`, in a terminal that [shows images](decisions/030-images-in-the-live-view.md) | The sheet |
+| `buddy watch` in blocks, and the band of the mod | The small look. A sheet that is shrunk to a pane [loses its face](decisions/030-images-in-the-live-view.md). |
+
+- **The form picks the sheet** as for [a pet of your own](#a-sheet-for-a-form): that of the highest art form at or below the drawn one that has a sheet. If there is none, the small look is drawn.
+- **A species without sheets is drawn from its small look everywhere,** as before. So sheets can come one species at a time. A sheet that cannot be drawn leaves the small look too.
+- **The effects go around what is drawn,** so around the sheet where that shows. The species keeps its [color](#the-effects).
+- **In the stream, a reader gets the small frames unless it asks for the sheets.** So a mod or a desktop pet from before sees no change.
+- **The sheets are Buddy's own,** and hold nothing with a licence of its own. Each is made with a tool that makes images, following [the prompt for a pet](make-a-pet.md), and a person looks at it before it ships.
+
+**Open:** which tool the art comes from, how much the sheets add to the program and its packages, whether the pictures in the stream for the desktop grow, and whether an infant and an ascended sheet can be kept consistent with the evolved one.
+
 ## A pet of your own
 
 **It takes part as it is,** with the same forms, the same moments and the same effects. That is implemented, and it will evolve by hand in the same way.

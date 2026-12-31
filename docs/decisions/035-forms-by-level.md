@@ -22,6 +22,8 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 
 **The owner, on 2026-12-31:** "agree. visual effects go to the app from now on". That answered a recommendation of the assistant of the same day: `buddy watch` stays as the view for work, with the effects that it has and no more, the burst is on the desktop only, and the mod draws no effects.
 
+On the same day, the owner asked whether the default pets could have a better resolution. The assistant recommended to ship the looks of 20 by 16 pixels now, and to add [sheets of higher resolution](../evolution.md#sheets-of-higher-resolution) for the species as a later slice. The owner wrote: "good suggestions thanks. yes put that later slice on the roadmap". The small looks stay, so a species still [needs no files](#what-was-not-chosen) to be drawn.
+
 **On the owner's behalf, and the owner may overrule it:** everything else on this page and in the specification.
 
 On 2026-12-30, that was the table of forms and effects, Growth without a form of its own, a form that follows the level down, a file of its own for the choice and the effects, the looks of version 0.6.0 as the evolved form, pictures of one size for all forms, and the order of the slices.
