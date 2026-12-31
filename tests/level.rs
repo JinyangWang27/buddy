@@ -573,7 +573,8 @@ fn just_below_and_at_each_milestone_the_form_and_the_next_one_are_those_of_the_t
                     assert_eq!(forms.get(none), Some(&Value::Null), "{none}");
                 }
                 assert_eq!(forms["ready"], json!([]));
-                assert_eq!(forms.as_object().unwrap().len(), 6);
+                assert_eq!(forms["is_chosen_unknown"], false);
+                assert_eq!(forms.as_object().unwrap().len(), 7);
 
                 // The level alone brings no form, and makes ready what it has reached.
                 fs::write(home.path().join("events/c.jsonl"), hatched()).unwrap();

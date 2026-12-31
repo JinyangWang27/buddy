@@ -653,20 +653,25 @@ fn a_form_file_is_not_checked_again_but_has_to_name_a_form() {
     fs::write(&form, r#"{"form":"legendary"}"#).unwrap();
     assert_eq!(shown(home), ["legendary", "legendary", "hatchling"]);
 
-    let damaged = "form.json not used: it is damaged, or a newer version of Buddy wrote it";
-    fs::write(&form, r#"{"form":"mythic-9","effects":false}"#).unwrap();
+    // One that a later version may know. The effects keep what was chosen for them.
+    let later = r#"{"form":"mythic-9","effects":false}"#;
+    fs::write(&form, later).unwrap();
     assert_eq!(
         shown(home),
         [json!(null), json!("hatchling"), json!("hatchling")]
     );
-    let forms = json_of(home, &["status", "--json"])["forms"].clone();
-    assert_eq!(
-        (&forms["effects"], &forms["why_not"]),
-        (&json!(true), &json!(damaged))
-    );
+    let says = || {
+        let forms = json_of(home, &["status", "--json"])["forms"].clone();
+        ["effects", "is_chosen_unknown", "why_not"].map(|name| forms[name].clone())
+    };
+    assert_eq!(says(), [json!(false), json!(true), json!(null)]);
     let status = ok(home, &["status"]);
-    assert!(status.ends_with(&format!("\n{damaged}\n")), "{status}");
+    let line = "\nThe chosen form is not known to this version of Buddy\n";
+    assert!(status.ends_with(line), "{status}");
+    ok(home, &["look", "--effects=off"]);
+    assert_eq!(fs::read_to_string(&form).unwrap(), later);
     ok(home, &["look", "--form=hatchling"]);
+    assert_eq!(says(), [json!(false), json!(false), json!(null)]);
     assert_eq!(
         fs::read_to_string(&form).unwrap(),
         r#"{"form":"hatchling","effects":false}"#

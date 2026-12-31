@@ -21,6 +21,8 @@ pub struct Shown {
     pub has_effects: bool,
     /// The form that the user chose for this device.
     pub chosen: Option<&'static Form>,
+    /// The file names a form that this version does not know, for example from a later one. Then none is chosen.
+    pub is_unknown: bool,
 }
 
 impl Default for Shown {
@@ -29,6 +31,7 @@ impl Default for Shown {
         Self {
             has_effects: true,
             chosen: None,
+            is_unknown: false,
         }
     }
 }
@@ -68,14 +71,11 @@ impl Fields {
         })
     }
 
-    /// The chosen form.
-    fn form(&self) -> Result<Option<&'static Form>, Refused> {
-        let Some(value) = self.get(FORM) else {
-            return Ok(None);
-        };
-        let key: Option<String> = serde_json::from_str(value.get()).ok();
-        let form = key.and_then(|key| Form::from_key(&key));
-        form.map(Some).ok_or_else(Refused::damaged)
+    /// The key of the chosen form, which this version may not know.
+    fn form(&self) -> Result<Option<String>, Refused> {
+        let value = self.get(FORM);
+        let key = value.map(|value| serde_json::from_str(value.get()));
+        key.transpose().map_err(|_| Refused::damaged())
     }
 
     fn take_out(&mut self, name: &str) {
@@ -146,9 +146,12 @@ impl Shown {
 
     fn read(store: &Store) -> Result<Self, Refused> {
         let fields = fields(store)?;
+        let key = fields.form()?;
+        let chosen = key.as_deref().and_then(Form::from_key);
         Ok(Self {
             has_effects: fields.effects()?,
-            chosen: fields.form()?,
+            chosen,
+            is_unknown: key.is_some() && chosen.is_none(),
         })
     }
 
@@ -172,6 +175,11 @@ impl Shown {
     /// sense, because the file would not count with it. Without any field left, there is no file.
     /// Fails and leaves the file alone if it would get too long to be read.
     fn keep(store: &Store, name: &str, value: Option<Box<RawValue>>) -> io::Result<()> {
+        if value.is_none() && matches!(store.form(), Ok(None)) {
+            // Nothing to take out, so not even the lock is left behind.
+            return store.forget_form();
+        }
+        let _lock = store.lock_form()?;
         let mut fields = match fields(store) {
             Ok(fields) => fields,
             // What it says could get lost.
@@ -216,6 +224,7 @@ mod tests {
     const OFF: Shown = Shown {
         has_effects: false,
         chosen: None,
+        is_unknown: false,
     };
 
     fn turn(store: &Store, are_on: bool) -> io::Result<()> {
@@ -232,20 +241,26 @@ mod tests {
         let evolved = Form::from_key("evolved");
         assert!(evolved.is_some());
         for (text, says) in [
-            (r#"{"effects":false}"#, Some((false, None))),
+            (r#"{"effects":false}"#, Some((false, None, false))),
             (
                 r#"{"form":"evolved","effects":false}"#,
-                Some((false, evolved)),
+                Some((false, evolved, false)),
             ),
-            (r#"{"form":"evolved"}"#, Some((true, evolved))),
-            (r#"{"effects":true}"#, Some((true, None))),
+            (r#"{"form":"evolved"}"#, Some((true, evolved, false))),
+            (r#"{"effects":true}"#, Some((true, None, false))),
+            // No form of this version, which says nothing about the effects.
+            (
+                r#"{"form":"mythic-9","effects":false}"#,
+                Some((false, None, true)),
+            ),
+            (r#"{"form":"latest"}"#, Some((true, None, true))),
+            (r#"{"form":"Evolved"}"#, Some((true, None, true))),
             (r#"{"effects":"off"}"#, None),
             (r#"{"effects":null}"#, None),
             // One that makes no sense takes the other with it.
             (r#"{"form":"evolved","effects":"off"}"#, None),
-            (r#"{"form":"mythic-9","effects":false}"#, None),
-            (r#"{"form":"latest"}"#, None),
-            (r#"{"form":"Evolved"}"#, None),
+            (r#"{"form":"mythic-9","effects":"off"}"#, None),
+            (r#"{"form":9,"effects":false}"#, None),
             (r#"{"form":null}"#, None),
             (r#"{"form":["evolved"]}"#, None),
             ("[false]", None),
@@ -259,9 +274,10 @@ mod tests {
             assert_eq!(open, OFF);
             store.set_form(text.as_bytes()).unwrap();
             open.follow(&store);
-            let expected = says.map(|(has_effects, chosen)| Shown {
+            let expected = says.map(|(has_effects, chosen, is_unknown)| Shown {
                 has_effects,
                 chosen,
+                is_unknown,
             });
             assert_eq!(open, expected.unwrap_or_default(), "{text}");
             match expected {
@@ -282,6 +298,7 @@ mod tests {
         let ascended = Form::from_key("ascended");
         type Choose<'a> = &'a dyn Fn(&Store) -> io::Result<()>;
         let off: Choose = &|store| turn(store, false);
+        let on: Choose = &|store| turn(store, true);
         let choose: Choose = &|store| Shown::keep_form(store, ascended);
         let latest: Choose = &|store| Shown::keep_form(store, None);
         for (before, choice, after) in [
@@ -298,9 +315,30 @@ mod tests {
             ),
             (r#"{"form":"evolved","a":1}"#, latest, Some(r#"{"a":1}"#)),
             (r#"{"form":"evolved"}"#, latest, None),
-            // The other field makes no sense.
+            // A form that this version does not know stays until another choice of a form.
             (
                 r#"{"form":"mythic-9","a":1}"#,
+                off,
+                Some(r#"{"form":"mythic-9","a":1,"effects":false}"#),
+            ),
+            (
+                r#"{"form":"mythic-9","effects":false}"#,
+                on,
+                Some(r#"{"form":"mythic-9"}"#),
+            ),
+            (
+                r#"{"form":"mythic-9","effects":false}"#,
+                choose,
+                Some(r#"{"form":"ascended","effects":false}"#),
+            ),
+            (
+                r#"{"form":"mythic-9","effects":false}"#,
+                latest,
+                Some(r#"{"effects":false}"#),
+            ),
+            // The other field makes no sense.
+            (
+                r#"{"form":9,"a":1}"#,
                 off,
                 Some(r#"{"a":1,"effects":false}"#),
             ),

@@ -325,10 +325,11 @@ fn every_status_is_understood() {
         let fields = line.as_object_mut().unwrap();
         // The stream tells the level.
         skip(fields, &["level", "xp"], &place);
-        // The stream brings the form that is drawn. `buddy status` in a terminal says why a file does not count.
+        // The stream brings the form that is drawn. `buddy status` in a terminal says why a file
+        // does not count, and that a form is not known.
         skip(
             fields["forms"].as_object_mut().unwrap(),
-            &["drawn", "why_not"],
+            &["is_chosen_unknown", "drawn", "why_not"],
             &place,
         );
         // The menu only tells that an evolution is ready. The stream names it.

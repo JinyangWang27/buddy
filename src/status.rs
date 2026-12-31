@@ -80,6 +80,8 @@ struct Forms {
     ready: Vec<Step>,
     /// The key of the one that `buddy look` chose. `None` without a choice.
     chosen: Option<&'static str>,
+    /// Whether `form.json` names one that this version does not know. Then `chosen` is `None`.
+    is_chosen_unknown: bool,
     /// The key of the one that the views draw: the chosen one, else the one that the Buddy has.
     drawn: &'static str,
     /// Whether there are effects around it.
@@ -116,6 +118,7 @@ impl Forms {
             all: FORMS.iter().map(entry).collect(),
             ready: evolution.ready(),
             chosen: shown.chosen.map(|form| form.key),
+            is_chosen_unknown: shown.is_unknown,
             drawn: shown.drawn(evolution).key,
             effects: shown.has_effects,
             why_not,
@@ -192,6 +195,10 @@ pub fn status(json: bool) -> io::Result<bool> {
             now,
         );
         let form = match shown {
+            // Without its key, which may hold anything.
+            Ok(shown) if shown.is_unknown => {
+                Some("\nThe chosen form is not known to this version of Buddy".into())
+            }
             Ok(shown) => shown.chosen.map(|form| {
                 let title = form.title;
                 format!("\nDrawn in the form {title}, which `buddy look` chose")
