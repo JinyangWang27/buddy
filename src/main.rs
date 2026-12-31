@@ -91,6 +91,10 @@ enum Command {
         /// The Claude Code session that shows the stream. Its own finished bottle is left out.
         #[arg(long, value_name = "ID", value_parser = id)]
         from: Option<String>,
+        /// Instead of the stream, write what a desktop pet needs to play an evolution again, and end: the look before the
+        /// one to the form with this key, and the look after it. Only if the Buddy has got that far.
+        #[arg(long, value_name = "FORM", conflicts_with_all = ["Wish", "from"])]
+        again: Option<String>,
     },
     /// Hatch your Buddy. If there is one already, here or on a device that has synced, it stays as it is.
     Hatch {
@@ -407,7 +411,14 @@ fn main() {
         Command::Hook { args } => hook::run(args.first().map(String::as_str)),
         #[cfg(windows)]
         Command::FindConsole { process, born, tab } => console::find(process, born, tab),
-        Command::Frames { wish, from } => {
+        Command::Frames {
+            again: Some(form), ..
+        } => finish("frames", frames::again(&form)),
+        Command::Frames {
+            wish,
+            from,
+            again: None,
+        } => {
             let result = frames::run(wish.species, wish.pet.as_deref(), from.as_deref());
             finish("frames", result);
         }

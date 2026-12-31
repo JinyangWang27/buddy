@@ -680,6 +680,25 @@ A look that cannot be drawn at the start is told like a pet that `--pet` names: 
 - After either, a `still` shows the new pet at rest. It is no picture that `show` can name.
 - A `notice` comes before them if the new pet cannot be drawn, and an empty one if there was one that no longer holds. Versions of the mod from before this show an empty line for it in the terminal, and no pet in the desktop app, until the stream starts again. Where such a version draws images, a species that follows a pet can also stand still for a few seconds first.
 
+#### An evolution that is played again
+
+`buddy frames --again KEY` is no stream. It writes the evolution to the form with this key, for a program that [plays it once more](evolution.md#play-it-again), and ends:
+
+```text
+{"v":1,"type":"frame", …}
+{"v":1,"type":"form","key":"hatchling", …}
+{"v":1,"type":"frame", …}
+{"v":1,"type":"form","key":"evolved", …,"milestone":"Evolution","burst":true}
+```
+
+- **Two looks, each with its `form`:** first the one before the evolution, then the one after it. The picture before a `form` is the pet at rest in that form. It is a `frame` for a species, and a `picture` for a pet of your own, which no `show` follows. If both look the same, it comes only once.
+- **The fields are those of the stream.** Only the second `form` has `milestone`, and `burst` unless the effects are off. The strengths are 0 then in both.
+- **The pet is the one that views draw** without `--species` and `--pet`. The command goes with none of the options of the stream. The [chosen form](evolution.md#choose-a-form) plays no part.
+- **It fails** with exit code 1, one line on stderr and nothing on stdout if no evolution has this key, or if the Buddy has not evolved to that form or its level is gone: `buddy frames: Awakening cannot be played again: the Buddy is now Evolved`. An older `buddy` ends with exit code 2.
+- **It writes no file** and starts no sync.
+
+Which evolutions there are says `forms` in [`buddy status --json`](evolution.md#choose-a-form): those with a `milestone` for which `reached` and `evolved` are both `true`.
+
 ### The switch of the desktop pet
 
 A desktop pet is a window that shows Buddy outside the terminal. [Its app](../desktop/README.md) relies on the switch and on the message about it.

@@ -2,17 +2,20 @@
 // The page of the pet. It draws what the backend sends and keeps nothing else but the pictures of the current
 // stream. After a reload it asks for everything again with `ready`.
 
+/** @typedef {import("./types").Again} Again */
+/** @typedef {import("./types").Look} Look */
 /** @typedef {import("./types").View} View */
 /** @typedef {import("./types").Picture} Picture */
 /** @typedef {import("./types").Outcome} Outcome */
 /** @typedef {import("./types").Rect} Rect */
 /** @typedef {import("./types").Signals} Signals */
 
+import { BEFORE, createAgain } from "./again.js";
 import { createBurst, layer, plan, silhouette } from "./effects.js";
 import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
 import { noteLine } from "./notes.js";
-import { createRise } from "./rise.js";
+import { RISE_FOR, createRise } from "./rise.js";
 import { signalsOf } from "./signals.js";
 import { placed, star } from "./star.js";
 
@@ -48,7 +51,11 @@ const canvas = /** @type {HTMLCanvasElement} */ (element("canvas"));
 const measure = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
 measure.font = "12px system-ui, -apple-system, sans-serif";
 
-/** @type {View | null} */
+/** What the backend sent last.
+ * @type {View | null} */
+let sent = null;
+/** What to draw: the same, but for the look of an evolution that is played again.
+ * @type {View | null} */
 let view = null;
 let generation = -1;
 /** @type {Map<number, HTMLCanvasElement>} */
@@ -58,6 +65,7 @@ let hovering = false;
 let opened = null;
 const risen = createRise();
 const burst = createBurst();
+const again = createAgain();
 let lastWaiting = 0;
 let lastLayout = "";
 /** The height the pet aims for. It does not change during a drag, while the window keeps its size. */
@@ -115,14 +123,46 @@ function fitting(/** @type {string[]} */ lines) {
   return lines.find(fits) ?? lines[lines.length - 1] ?? "";
 }
 
-/** Takes the picture of a new view. */
-function look() {
-  const image = view?.image;
+/** The picture of a view.
+ * @returns {typeof source} */
+function pictureOf(/** @type {View["image"] | undefined} */ image) {
   if (image?.kind === "frame") {
-    source = { picture: decode(image.width, image.height, image.pixels), sharp: image.sharp };
+    return { picture: decode(image.width, image.height, image.pixels), sharp: image.sharp };
+  }
+  const picture = image && pictures.get(image.id);
+  return picture ? { picture, sharp: false } : null;
+}
+
+/** Takes what the backend sent last, or the look of an evolution that is played again, and draws it. */
+function look() {
+  const step = again.at(Date.now());
+  if (sent && step) {
+    const { source: picture, form, inset } = step.look;
+    view = { ...sent, form, inset };
+    source = picture;
   } else {
-    const picture = image && pictures.get(image.id);
-    source = picture ? { picture, sharp: false } : null;
+    view = sent;
+    source = pictureOf(sent?.image);
+  }
+  if (step?.turns) {
+    risen.name(step.turns.milestone, Date.now());
+    if (step.turns.burst) {
+      burst.begin(performance.now());
+    }
+    setTimeout(look, RISE_FOR + 50);
+  }
+  render();
+}
+
+/** Plays an evolution once more, in the place of all that a moment before it still says or plays. */
+function playAgain(/** @type {Again} */ evolution) {
+  const taken = (/** @type {Look} */ { image, form, inset }) => ({ source: pictureOf(image), form, inset });
+  const looks = () => ({ before: taken(evolution.before), after: taken(evolution.after) });
+  if (again.begin(evolution, looks, sent, Date.now())) {
+    risen.again();
+    burst.end();
+    setTimeout(look, BEFORE + 10);
+    look();
   }
 }
 
@@ -657,17 +697,22 @@ const listeningView = listen("view", (/** @type {{ payload: View }} */ event) =>
     return;
   }
   follow(event.payload.generation);
-  if (event.payload.room && !view?.room) {
+  if (event.payload.room && !sent?.room) {
     // What to do now comes before the answer of an earlier click.
     opened = null;
   }
-  view = event.payload;
-  if (!view.dragging || !size) {
-    size = view.size;
+  sent = event.payload;
+  if (!sent.dragging || !size) {
+    size = sent.size;
+  }
+  if (again.follow(sent)) {
+    risen.forget();
+    burst.end();
   }
   look();
-  render();
 });
+
+const listeningAgain = listen("again", (/** @type {{ payload: Again }} */ event) => playAgain(event.payload));
 
 const listeningHover = listen("hover", (/** @type {{ payload: boolean }} */ event) => {
   hovering = event.payload;
@@ -686,4 +731,4 @@ const listeningOpened = listen("opened", (/** @type {{ payload: Outcome }} */ ev
 
 // Everything again, also after a reload of the page. The listeners are registered first, or what `ready` sends
 // would get lost.
-Promise.all([listeningPicture, listeningView, listeningHover, listeningOpened]).then(() => invoke("ready"));
+Promise.all([listeningPicture, listeningView, listeningAgain, listeningHover, listeningOpened]).then(() => invoke("ready"));

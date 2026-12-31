@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use buddy_desktop_core::again;
 use buddy_desktop_core::look::Look;
 use buddy_desktop_core::open::{self, Answer};
 use buddy_desktop_core::status;
@@ -233,6 +234,34 @@ fn every_line_of_the_stream_is_understood() {
 }
 
 #[test]
+fn an_evolution_that_is_played_again_is_understood() {
+    for (name, pictures, sharp) in [("again.jsonl", 2, true), ("again-own-pet.jsonl", 1, false)] {
+        let lines = lines(name);
+        let again = again::read(lines.join("\n").as_bytes());
+        let again = again.unwrap_or_else(|| panic!("{name}. {HELP}"));
+        assert_eq!(again.milestone, "Evolution");
+        // The effects are on in the first one only.
+        assert_eq!(again.burst, sharp);
+        let glows = [&again.before, &again.after].map(|look| look.form.glow);
+        assert_eq!(glows, [0, u64::from(sharp)]);
+
+        let messages: Vec<Value> = (lines.iter())
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let sent = messages.iter().filter(|line| line["type"] != "form");
+        let sent: Vec<_> = sent.map(|line| &line["pixels"]).collect();
+        assert_eq!(sent.len(), pictures, "{name}");
+        let shown = serde_json::to_value(&again).unwrap();
+        for (look, pixels) in [("before", sent[0]), ("after", sent[pictures - 1])] {
+            let image = &shown[look]["image"];
+            assert_eq!((&image["pixels"], &image["sharp"]), (pixels, &json!(sharp)));
+        }
+        // The marks stand close to the infant, and at their usual places beside a pet of the user's own.
+        assert_eq!(again.before.inset.top > 0, sharp);
+    }
+}
+
+#[test]
 fn every_answer_of_buddy_open_is_understood() {
     let mut seen = BTreeSet::new();
     for (i, line) in lines("open.jsonl").iter().enumerate() {
@@ -344,8 +373,8 @@ fn every_status_is_understood() {
         let forms = forms.unwrap_or_else(|| panic!("{place}: no forms. {HELP}"));
         let all = forms.all.iter().map(|form| {
             json!({
-                "key": form.key, "title": form.title, "level": form.level, "reached": form.reached,
-                "evolved": form.evolved,
+                "key": form.key, "title": form.title, "milestone": form.milestone, "level": form.level,
+                "reached": form.reached, "evolved": form.evolved,
             })
         });
         let ready = forms.all.iter().filter(|form| forms.is_ready(form));
@@ -411,6 +440,8 @@ fn no_file_is_left_unread() {
         .collect();
     names.sort();
     let read = [
+        "again-own-pet.jsonl",
+        "again.jsonl",
         "open.jsonl",
         "status.jsonl",
         "stream-from.jsonl",
