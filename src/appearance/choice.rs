@@ -207,8 +207,16 @@ pub struct Wish {
     is_settled: bool,
     /// The form of the last choice.
     form: Option<&'static Form>,
-    /// The ID of the user's own pet that is drawn, and the file with the sheet that its form asks for.
-    own: Option<(String, String)>,
+    own: Option<OwnSheet>,
+}
+
+/// Which sheet of the user's own pet is drawn.
+struct OwnSheet {
+    id: String,
+    /// The file that the form asked for.
+    asked: String,
+    /// That one could not be drawn, so it is the main one.
+    is_main_instead: bool,
 }
 
 impl Wish {
@@ -229,12 +237,18 @@ impl Wish {
             if self.form == Some(form) {
                 return None;
             }
-            if let Some((id, sheet)) = &self.own {
-                // Without its `pet.json`, it stays as it is, and the next look tries again.
-                if sheet_for(store, id, form)? == *sheet {
-                    self.form = Some(form);
-                    return None;
+            let is_same = match &self.own {
+                // A species has no sheets, and a pet that could not be drawn cannot be in any form.
+                None => true,
+                Some(own) => {
+                    // Without its `pet.json`, it stays as it is, and the next look tries again.
+                    let (sheet, of) = sheet_for(store, &own.id, form)?;
+                    sheet == own.asked || own.is_main_instead && of.is_none()
                 }
+            };
+            if is_same {
+                self.form = Some(form);
+                return None;
             }
         }
         self.form = Some(form);
@@ -245,11 +259,15 @@ impl Wish {
         let look = store.map_or(Ok(None), |store| DeviceLook::parse(store, look));
         // A new form is no reason for another pet, also if one has been added meanwhile.
         let shown = self.own.take().filter(|_| !is_new_look);
-        let pet = shown.map(|(id, _)| id).or_else(|| self.pet.clone());
+        let pet = shown.map(|own| own.id).or_else(|| self.pet.clone());
         let choice = decide(store, pet.as_deref(), self.species, look, form);
         self.is_settled = self.species.is_some() || self.pet.is_some() && choice.own.is_some();
-        let sheet = |id: &String| Some((id.clone(), sheet_for(store, id, form)?));
-        self.own = choice.own.as_ref().and_then(sheet);
+        self.own = choice.own.clone().map(|id| OwnSheet {
+            // If nobody can tell just now, any other form reads the pet again.
+            asked: sheet_for(store, &id, form).unwrap_or_default().0,
+            is_main_instead: choice.why.is_some(),
+            id,
+        });
         Some(choice)
     }
 
@@ -268,10 +286,15 @@ impl Wish {
     }
 }
 
-/// The file with the sheet that a pet has for this form. `None` if its `pet.json` cannot be read.
-fn sheet_for(store: Option<&Store>, id: &str, form: &Form) -> Option<String> {
+/// The file with the sheet that a pet has for this form, and the form it was made for, unless it is the main one.
+/// `None` if its `pet.json` cannot be read.
+fn sheet_for(
+    store: Option<&Store>,
+    id: &str,
+    form: &Form,
+) -> Option<(String, Option<&'static Form>)> {
     let manifest = Manifest::read(reader(store, id)).ok()?;
-    Some(manifest.sheet(form).0)
+    Some(manifest.sheet(form))
 }
 
 /// Reads the files of a pet.
@@ -449,22 +472,25 @@ mod tests {
         let here = Store::at(dir.path().join("home"));
         let store = Some(&here);
         let manifest = br#"{"spritesheetPath":"main.png","forms":{"evolved":"evolved.png"}}"#;
-        // Neither sheet can be drawn, so a species does. Then another form may have a sheet that can.
-        let files = [("main.png", vec![0]), ("pet.json", manifest.to_vec())];
+        // Without its main sheet, it is drawn in no form, also in one with a good sheet.
+        let files = [
+            ("main.png", vec![0]),
+            ("evolved.png", good_sheet()),
+            ("pet.json", manifest.to_vec()),
+        ];
         here.put_pet("mine", &files).unwrap();
         let [hatchling, evolved, awakened, ..] = &FORMS;
         let mut wish = Wish::new(Some("mine"), None);
         let choice = wish.look(store, hatchling).unwrap();
         assert!(choice.own.is_none() && choice.is_asked);
-        here.put_pet("mine", &[("evolved.png", good_sheet())])
-            .unwrap();
-        assert!(wish.look(store, hatchling).is_none());
-        let choice = wish.look(store, evolved).unwrap();
-        assert!(choice.pet.is_some() && choice.why.is_none());
+        assert!(wish.look(store, evolved).is_none());
+        assert!(choose(store, Some("mine"), None, evolved).own.is_none());
 
+        here.put_pet("mine", &[("main.png", good_sheet())]).unwrap();
+        let mut wish = Wish::new(Some("mine"), None);
+        assert!(wish.look(store, evolved).unwrap().why.is_none());
         // The next form has the same one.
         assert!(wish.look(store, awakened).is_none());
-        here.put_pet("mine", &[("main.png", good_sheet())]).unwrap();
         let (file, away) = (
             here.pet_folder("mine").join("pet.json"),
             dir.path().join("away"),
@@ -490,6 +516,14 @@ mod tests {
             open.look(store, evolved).unwrap().own.as_deref(),
             Some("mine")
         );
+
+        // The main sheet stands in for one that is broken. To a form that has the main one, that is no change.
+        here.put_pet("mine", &[("evolved.png", vec![0])]).unwrap();
+        let mut broken = Wish::new(Some("mine"), None);
+        assert!(broken.look(store, evolved).unwrap().why.is_some());
+        for form in [hatchling, evolved, awakened] {
+            assert!(broken.look(store, form).is_none());
+        }
     }
 
     fn good_sheet() -> Vec<u8> {

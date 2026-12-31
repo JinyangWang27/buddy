@@ -84,6 +84,20 @@ impl Manifest {
         is_named.then(|| text_in(&forms, form.key).unwrap_or_default())
     }
 
+    /// The files that a new sheet for this form may not replace, or a new main one without a form, and what each is.
+    pub(super) fn in_use_beside(&self, form: Option<&Form>) -> Vec<(String, &'static str)> {
+        let forms = self.forms();
+        // What is said of the first form counts for nothing.
+        let own = [Some(FORMS[0].key), form.map(|form| form.key)];
+        let others = forms.iter().filter(|(key, _)| !own.contains(&Some(key)));
+        let others = others.filter_map(|(_, name)| {
+            let name = serde_json::from_str(name.get()).ok()?;
+            Some((name, "the sheet for another form"))
+        });
+        let main = form.map(|_| (self.main.clone(), "the main sheet"));
+        main.into_iter().chain(others).collect()
+    }
+
     /// The color that the effects have in place of that of the pet. `None` if it is no color.
     fn aura(&self) -> Option<Color> {
         let text = text_in(&self.fields, AURA)?;
@@ -114,19 +128,22 @@ pub(super) fn highest<T>(drawn: &Form, of: impl Fn(&'static Form) -> Option<T>) 
     forms.find_map(of)
 }
 
-/// Reads a pet as it is drawn in a form, or says in a few words why that is impossible. No other sheet is read. If the
-/// one of the form cannot be drawn, the main one takes its place, and the text says why.
+/// Reads a pet as it is drawn in a form, or says in a few words why that is impossible. The main sheet is the pet, so
+/// without that it is not drawn in any form. If the sheet of the form cannot be drawn, the main one takes its place,
+/// and the text says why. No other sheet is read, and only the one to draw is kept.
 pub(super) fn load(read: impl ReadFile, drawn: &Form) -> Result<(Pet, Option<String>), String> {
     let manifest = Manifest::read(&read)?;
     let pet = |name: &str| parse(&read_sheet(&read, name)?);
-    let (name, form) = manifest.sheet(drawn);
-    let (mut pet, why) = match (pet(&name), form) {
-        (Ok(found), _) => (found, None),
-        (Err(why), None) => return Err(why),
-        (Err(why), Some(form)) => {
-            let why = format!("for the form {} not used: {why}", form.title);
-            (pet(&manifest.main)?, Some(why))
-        }
+    let main = pet(&manifest.main)?;
+    let (mut pet, why) = match manifest.sheet(drawn) {
+        (_, None) => (main, None),
+        (name, Some(form)) => match pet(&name) {
+            Ok(pet) => (pet, None),
+            Err(why) => {
+                let why = format!("for the form {} not used: {why}", form.title);
+                (main, Some(why))
+            }
+        },
     };
     pet.aura = manifest.aura();
     Ok((pet, why))

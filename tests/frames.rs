@@ -2377,6 +2377,51 @@ fn a_sheet_that_cannot_be_read_leaves_the_main_one_and_status_says_why() {
 }
 
 #[test]
+fn the_main_sheet_and_not_that_of_a_lower_form_stands_in_for_a_broken_one() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    fs::write(home.join("pets/mine/b.png"), "no picture").unwrap();
+    for (form, color, is_broken) in [("awakened", FIRST, false), ("ascended", MAIN, true)] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        assert_eq!(color_in(&Stream::start(home, &[]).next()), color, "{form}");
+        let own = status(home).1;
+        assert_eq!(own["drawn"], "mine");
+        let why = "sheet of pet mine for the form Ascended not used: its sprite sheet is damaged, \
+                   or neither PNG nor WebP";
+        assert_eq!(
+            own["why_not"],
+            if is_broken { json!(why) } else { json!(null) }
+        );
+    }
+}
+
+#[test]
+fn a_pet_whose_main_sheet_cannot_be_drawn_is_drawn_in_no_form() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    look(home, "--pet=mine");
+    fs::write(home.join("pets/mine/main.png"), "no picture").unwrap();
+    let why = "pet mine not shown: its sprite sheet is damaged, or neither PNG nor WebP";
+    for form in ["hatchling", "evolved", "ascended"] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for args in [&[][..], &["--pet=mine"]] {
+            let stream = Stream::start(home, args);
+            let notice = json!({"v": 1, "type": "notice", "text": why});
+            assert_eq!(stream.next(), notice, "{form}");
+            assert_eq!(species_in(&stream.next()), "sprout", "{form}");
+        }
+        let (text, own) = status(home);
+        assert_eq!(own, json!({"drawn": null, "why_not": why}), "{form}");
+        assert!(
+            text.contains(&format!("\nDrawn as a species: {why}\n")),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn an_aura_takes_the_place_of_the_color_of_the_pet_and_what_is_no_color_changes_nothing() {
     let home = tempdir().unwrap();
     let home = home.path();

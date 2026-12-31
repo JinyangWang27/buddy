@@ -6,11 +6,11 @@ mod evolve;
 use std::io;
 
 use crate::appearance::choice::{Choice, choose, title};
-use crate::appearance::form::drawn_with;
 use crate::base::names::new_id;
 use crate::base::stdio::{self, say};
 use crate::base::text::{clean, days_ago};
 use crate::base::time;
+use crate::companion::form::FORMS;
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::companion::species::Species;
@@ -79,10 +79,10 @@ fn after_hatch(
         );
     };
     if buddy.hatched.id != id {
-        let here = already_here(store, reader.logs(), &buddy);
+        let here = already_here(store, &buddy);
         return format!("{here} The new hatch counts for nothing.");
     }
-    let choice = choice(store, reader.logs());
+    let choice = choice(store);
     let species = asked.unwrap_or_default().key();
     let title = title(name, &species, &choice);
     format!("{title} has hatched.{}", drawn(&choice, &species, asked))
@@ -309,9 +309,9 @@ fn change<C: Change>(
 ) -> io::Result<()> {
     let store = Store::open()?;
     let same = || say(&format!("{} Nothing was changed.", change.already()));
+    let choice = choice(&store);
     let mut reader = store.reader();
     read_to_decide(&store, &mut reader)?;
-    let choice = choice(&store, reader.logs());
     let Some(buddy) = due(change, &store, reader.logs())? else {
         return same();
     };
@@ -388,18 +388,18 @@ fn read_to_decide(store: &Store, reader: &mut Reader) -> io::Result<()> {
 fn present(store: &Store) -> io::Result<Option<String>> {
     let mut reader = store.reader();
     read_to_decide(store, &mut reader)?;
-    Ok(Buddy::find(reader.logs()).map(|buddy| already_here(store, reader.logs(), &buddy)))
+    Ok(Buddy::find(reader.logs()).map(|buddy| already_here(store, &buddy)))
 }
 
-/// What this device draws, for the words about it.
-fn choice(store: &Store, logs: &Logs) -> Choice {
-    choose(Some(store), None, None, drawn_with(store, logs))
+/// What this device draws, for the words about it. They name no form, and a pet that can be drawn can be in each.
+fn choice(store: &Store) -> Choice {
+    choose(Some(store), None, None, &FORMS[0])
 }
 
-fn already_here(store: &Store, logs: &Logs, buddy: &Buddy) -> String {
+fn already_here(store: &Store, buddy: &Buddy) -> String {
     format!(
         "{} is already here, {}.",
-        title(buddy.name, buddy.species, &choice(store, logs)),
+        title(buddy.name, buddy.species, &choice(store)),
         hatched(buddy.hatched, store.own_device().as_ref(), time::now())
     )
 }
@@ -454,7 +454,7 @@ mod tests {
             name: "New".into(),
         };
         let (born, named) = (line("1", 1, hatch), line("2", 2, rename));
-        let choice = choice(&store, &Logs::default());
+        let choice = choice(&store);
         let renamed = |reader: &Reader| after_change(reader, BUDDY, &Name("New"), "Done.", &choice);
         let transformed =
             |reader: &Reader| after_change(reader, BUDDY, &Species::Dragon, "Done.", &choice);
