@@ -627,6 +627,16 @@ mod tests {
     }
 
     #[test]
+    fn a_breath_in_a_nap_lifts_the_chest_and_not_what_sits_on_the_head() {
+        for (name, art) in art::tests::all() {
+            let sizes = moments().map(|t| filled(&portrait(t, art, Mood::Napping)).len());
+            let (low, high) = (sizes.clone().min().unwrap(), sizes.max().unwrap());
+            // One more row, which is wider than any tip.
+            assert!(high - low >= 6, "{name}: {low} {high}");
+        }
+    }
+
+    #[test]
     fn a_nap_moves_on_the_full_beach_and_stands_still_in_a_quiet_pane() {
         for (name, art) in art::tests::all() {
             let nap = |w, h, t| frame_in(art, w, h, t, &napping_scene());

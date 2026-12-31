@@ -98,7 +98,7 @@ pub const RIPPLE: Art = Art {
         "....DDDDDDDD....",
     ],
     nap: &[
-        ".......GG.......",
+        ".......TT.......",
         ".....GGGGGG.....",
         "...GCGGGGGGGG...",
         "...GKKKGGKKKG...",
