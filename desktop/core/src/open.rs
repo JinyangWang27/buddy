@@ -19,8 +19,9 @@ use crate::text;
 pub const PATIENCE: Duration = Duration::from_secs(15);
 /// How long the last answer counts for `--after`.
 pub const AGAIN: Duration = Duration::from_secs(60);
-/// Two clicks closer than this are one, so that a double click opens one bottle, as in the mod.
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+/// Two clicks closer than this are one, so that a double click opens one bottle. `tests/contract/shared.json` holds it for
+/// the mod too.
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// The exit code of a wrong option. A `buddy` from before `--raise` answers with it.
 const USAGE: i32 = 2;
 
@@ -472,12 +473,12 @@ mod tests {
     }
 
     #[test]
-    fn two_clicks_within_less_than_400_ms_are_one() {
+    fn two_clicks_within_less_than_half_a_second_are_one() {
         let last = Instant::now();
         let after = |ms| is_double_click(Some(last), last + Duration::from_millis(ms));
         assert!(after(0));
-        assert!(after(399));
-        assert!(!after(400));
+        assert!(after(499));
+        assert!(!after(500));
         assert!(!after(5_000));
         // The first click of all is none.
         assert!(!is_double_click(None, last));

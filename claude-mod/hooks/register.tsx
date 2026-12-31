@@ -40,7 +40,7 @@ const MIN_TEXT = 12
 const GAP = 2
 /** Columns of the button and the gap after it. */
 const BUTTON = '[ Open ] '.length
-/** Presses of the button closer together than this are one. */
+/** Presses of the button closer together than this are one, as on the desktop pet. tests/contract/shared.json holds both. */
 const DOUBLE_CLICK = 500
 /** Milliseconds an opened bottle's text stays, as in `buddy watch`. */
 const READING = 8000

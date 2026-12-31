@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use buddy_desktop_core::alpha::is_visible;
 use buddy_desktop_core::look::Look;
@@ -414,6 +414,12 @@ fn a_pixel_counts_as_drawn_from_the_shared_alpha_on() {
     for alpha in 0..=u8::MAX {
         assert_eq!(is_visible(alpha), alpha >= least, "{alpha}");
     }
+}
+
+#[test]
+fn a_double_click_is_as_long_as_in_the_mod() {
+    let shared = shared()["double_click_ms"].as_u64().unwrap();
+    assert_eq!(open::DOUBLE_CLICK, Duration::from_millis(shared));
 }
 
 #[test]

@@ -32,10 +32,13 @@ The mod also replays the answer without an ID in `open.jsonl`, and from `stream.
 | Field | What it says | Who is held to it |
 | --- | --- | --- |
 | `visible_alpha` | The least alpha with which a pixel of the pet counts as drawn | The CLI in `src/appearance/alpha.rs`, the desktop pet for the mouse and the icon in `desktop/core/src/alpha.rs`, and its page in `desktop/ui/effects.js` |
+| `double_click_ms` | Two clicks that are closer than this many milliseconds are one | The desktop pet in `desktop/core/src/open.rs`, and the mod in `claude-mod/hooks/register.tsx` |
 
 Why each value is what it is says [decision 039](../../docs/decisions/039-what-the-programs-share.md).
 
 ## Writing the recorded files
+
+The mod reads `shared.json` through the same recording, so write that anew after a change of it too.
 
 **Do not edit them by hand.** After a change that is meant, write them anew and look at the difference:
 

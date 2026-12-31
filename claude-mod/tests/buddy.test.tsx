@@ -5,7 +5,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import { bandSizes, cells, desktopBandSizes, desktopSource, fit, paneSize } from '../hooks/cells'
 import { parse } from '../hooks/open'
 import { Lines, type Picture } from '../hooks/stream'
-import { ANSWERS, CALM, EVOLUTION, HATCHED, NOTES, NO_ANSWER, NO_PET, ODD_ANSWER, OWN_PET, WAITING } from './recorded'
+import { ANSWERS, CALM, EVOLUTION, HATCHED, NOTES, NO_ANSWER, NO_PET, ODD_ANSWER, OWN_PET, SHARED, WAITING } from './recorded'
 
 const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
 const SCROLL = { offset: 0, bodyRows: 30 }
@@ -2054,11 +2054,11 @@ describe('opening', () => {
     const { clock, runs, toasts } = await desk($, on, [says(OPENED), says(OPENED)])
     const ui = await $.ui.mount(BAND)
     await ui.press({ key: 'open' })
-    await clock.advance(499)
+    await clock.advance(SHARED.double_click_ms - 1)
     await ui.press({ key: 'open' })
     expect(runs).toHaveLength(1)
     expect(toasts).toHaveLength(1)
-    await clock.advance(500)
+    await clock.advance(SHARED.double_click_ms)
     await ui.press({ key: 'open' })
     expect(runs).toHaveLength(2)
     await ui.unmount()

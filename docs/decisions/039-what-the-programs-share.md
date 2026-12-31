@@ -18,6 +18,7 @@ The CLI, the desktop pet and the mod share no code. [Recorded lines](../../tests
 | What | Before | Now | Why |
 | --- | --- | --- | --- |
 | The least alpha of a pixel that counts as drawn | 16 in the CLI and for the icon, 17 for the mouse and the effects of the page | 16 | What is seen as part of the pet should not let a click through. The CLI cuts sheets by this value, so it decides what the pet is. |
+| How close two clicks are one | 400 ms on the desktop pet, 500 ms in the mod | 500 ms | [The desktop pet's page](../../desktop/README.md#a-key-for-the-next-session) says half a second. That is also the usual time of Windows and macOS for a double click, and a slow one should not open two bottles. |
 
 ## What was not chosen
 

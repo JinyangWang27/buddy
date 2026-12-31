@@ -1,3 +1,4 @@
 {
-  "visible_alpha": 16
+  "visible_alpha": 16,
+  "double_click_ms": 500
 }

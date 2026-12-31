@@ -32,7 +32,7 @@ def evolution(stream: list[str]) -> list[str]:
 
 
 def recording() -> str:
-    text = "// Output of `buddy frames` and `buddy open`, written by record.py from tests/contract/. Do not edit.\n"
+    text = "// Output of `buddy frames` and `buddy open`, and SHARED, written by record.py from tests/contract/. Do not edit.\n"
     for name, output in {
         "CALM": lines("mod/calm.jsonl"),
         "WAITING": lines("mod/waiting.jsonl"),
@@ -52,7 +52,9 @@ def recording() -> str:
     }.items():
         strings = "".join(f"  {json.dumps(line, ensure_ascii=False)},\n" for line in output)
         text += f"\nexport const {name} = [\n{strings}]\n"
-    return text
+    # What the mod has as values and rules of its own, as other programs do.
+    shared = CONTRACT.joinpath("shared.json").read_text(encoding="utf-8").strip()
+    return f"{text}\nexport const SHARED = {shared}\n"
 
 
 def main() -> None:
