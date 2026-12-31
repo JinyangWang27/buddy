@@ -2,6 +2,8 @@
 
 use uuid::Uuid;
 
+use super::text::cut;
+
 /// Longest name of a device or a Buddy in characters.
 const LONGEST_NAME: usize = 32;
 
@@ -28,13 +30,7 @@ pub fn is_canonical_id(text: &str) -> bool {
 /// What the user calls a session, short enough for a line of text. `None` if nothing is left of it. An agent may take
 /// any title, so a long one is cut and not refused.
 pub fn short_name(text: &str) -> Option<String> {
-    let text = text.trim();
-    let mut name: String = text.chars().take(LONGEST_NAME).collect();
-    if text.chars().count() > LONGEST_NAME {
-        name.pop();
-        name.truncate(name.trim_end().len());
-        name.push('…');
-    }
+    let name = cut(text.trim(), LONGEST_NAME);
     (!name.is_empty()).then_some(name)
 }
 

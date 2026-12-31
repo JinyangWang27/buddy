@@ -249,7 +249,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. `--effects off` turns off [the effects](docs/evolution.md#the-effects) that `buddy watch` and the desktop pet draw around it from level 10 on. |
 | `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device |
 | `buddy desktop on`, `buddy desktop off` | Shows or hides [the pet on the desktop](desktop/README.md#on-and-off) while its app is open |
-| `buddy note TEXT` | Adds [a note](docs/notes.md) to a Markdown file on this device. `buddy notes` says where it is, and `buddy notes --folder PATH` sends notes to a folder of yours. |
+| `buddy note TEXT` | Adds [a note](docs/notes.md) to a Markdown file on this device. `buddy notes` says where it is, and `buddy notes --folder PATH` sends notes to a folder of yours. With `--session ID`, the note [comes back](docs/notes.md#a-note-that-comes-back) with the next bottle of that Claude Code session. |
 | `buddy sync` | [Sync](#on-several-devices) with your other devices. `buddy sync setup` begins it, and `buddy sync status` says when it last worked. |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
@@ -259,7 +259,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 
 `buddy learn` shows you a command and asks you, in a terminal. After you agree, `buddy run` starts that command with all your rights, and not in a sandbox.
 
-In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet-note TEXT` adds a note to the same file as `buddy note`, also while Claude works, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
+In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet-note TEXT` adds a note to the same file as `buddy note`, also while Claude works, and `buddy watch` shows it again with the next bottle of that session, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
 
 ### On several devices
 

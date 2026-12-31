@@ -1,6 +1,6 @@
 # 037 — Notes that come back with their session
 
-**Status** Proposed. The first of its [slices](../notes.md#slices) is implemented. [Notes](../notes.md) is the specification.
+**Status** Proposed. The first three of its [slices](../notes.md#slices) are implemented. [Notes](../notes.md) is the specification.
 
 A thought often comes while an agent works: something to tell it once it has finished, or something to look at later. Today it is lost, or it interrupts the session.
 
