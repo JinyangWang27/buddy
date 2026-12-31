@@ -484,6 +484,10 @@ mod tests {
             Kind::Finished,
             Kind::Ended,
             Kind::Opened { bottle: "1".into() },
+            Kind::Evolved {
+                buddy: "b".into(),
+                form: "evolved".into(),
+            },
         ] {
             let news = event("b", "t", "2", later, kind.clone());
             assert!(
