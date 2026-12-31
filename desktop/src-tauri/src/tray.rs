@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use buddy_desktop_core::icon;
-use buddy_desktop_core::menu::{Action, Entry, Fixed, Submenu as Wanted};
+use buddy_desktop_core::menu::{Action, Choice, Entry, Fixed, Submenu as Wanted};
 use buddy_desktop_core::shell;
 use buddy_desktop_core::shortcut::CAN_TAKE;
 use buddy_desktop_core::sizes;
@@ -48,6 +48,8 @@ pub struct Menus {
 /// What follows the state.
 #[derive(Default)]
 struct Follows {
+    /// The next evolution, and what a click on it asks for.
+    begin: Option<(Choice, MenuItem<Wry>)>,
     lines: Vec<MenuItem<Wry>>,
     actions: Vec<MenuItem<Wry>>,
     groups: Vec<Group>,
@@ -248,12 +250,15 @@ pub fn follow(app: &AppHandle) {
     let _ = menus.effects.set_enabled(contents.effects.is_some());
     let mut follows = lock(&menus.follows);
     let Follows {
+        begin,
         lines,
         actions,
         groups,
     } = &mut *follows;
+    follow_begin(app, &menus.menu, begin, contents.begin.as_ref());
+    let first = usize::from(begin.is_some());
     if lines.len() != contents.lines.len() && may_change(app) {
-        let _ = resize(app, &menus.menu, lines, contents.lines.len());
+        let _ = resize(app, &menus.menu, lines, first, contents.lines.len());
     }
     if lines.len() == contents.lines.len() {
         for (item, text) in lines.iter().zip(&contents.lines) {
@@ -262,7 +267,7 @@ pub fn follow(app: &AppHandle) {
     }
     // Below the lines and a separator come the actions and then the submenus, in this order. Each is put in only the
     // first time.
-    let top = lines.len() + 1;
+    let top = first + lines.len() + 1;
     for (at, wanted) in contents.actions.iter().enumerate() {
         if at == actions.len() {
             let Ok(item) = new_action(app, &menus.menu, wanted, top + at) else {
@@ -288,6 +293,33 @@ pub fn follow(app: &AppHandle) {
     }
 }
 
+/// Has the menu begin with the next evolution, if there is one. An item stands for one evolution for good, so that a click
+/// never asks for another one than it named.
+fn follow_begin(
+    app: &AppHandle,
+    menu: &Menu<Wry>,
+    shown: &mut Option<(Choice, MenuItem<Wry>)>,
+    wanted: Option<&Action>,
+) {
+    let is_same = shown.as_ref().map(|(choice, _)| choice) == wanted.map(|wanted| &wanted.choice);
+    if !is_same {
+        if !may_change(app) {
+            return;
+        }
+        if let Some((_, item)) = shown.take() {
+            let _ = menu.remove(&item);
+        }
+        *shown = wanted.and_then(|wanted| {
+            let item = new_action(app, menu, wanted, 0).ok()?;
+            Some((wanted.choice.clone(), item))
+        });
+    }
+    if let (Some((_, item)), Some(wanted)) = (shown, wanted) {
+        let _ = item.set_text(label(&wanted.text));
+        let _ = item.set_enabled(wanted.is_enabled);
+    }
+}
+
 fn new_action(
     app: &AppHandle,
     menu: &Menu<Wry>,
@@ -299,16 +331,17 @@ fn new_action(
     Ok(item)
 }
 
-/// Has the menu begin with that many lines.
+/// Has the menu have that many lines, from `first` on.
 fn resize(
     app: &AppHandle,
     menu: &Menu<Wry>,
     items: &mut Vec<MenuItem<Wry>>,
+    first: usize,
     wanted: usize,
 ) -> tauri::Result<()> {
     while items.len() < wanted {
         let item = MenuItem::new(app, "", false, None::<&str>)?;
-        menu.insert(&item, items.len())?;
+        menu.insert(&item, first + items.len())?;
         items.push(item);
     }
     while items.len() > wanted

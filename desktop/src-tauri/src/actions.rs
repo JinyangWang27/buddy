@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 
+use buddy_desktop_core::evolve;
 use buddy_desktop_core::look::{self, Look};
 use buddy_desktop_core::menu::{Choice, Chosen, Fixed};
 use buddy_desktop_core::open::{Opener, Outcome};
@@ -76,6 +77,7 @@ fn choose(app: &AppHandle, choice: Choice) {
             })
         }),
         Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
+        Choice::Evolve(key) => begin_evolution(app, key),
         Choice::Look(look) => change_look(app, look),
         Choice::Size(size) => change_size(app, |settings| settings.choose(size)),
         Choice::Resize => begin_resizing(app),
@@ -89,6 +91,16 @@ fn choose(app: &AppHandle, choice: Choice) {
             }
         }
     }
+}
+
+/// Runs `buddy evolve` for the form that the item stood for. All that follows comes with the stream, also the burst.
+fn begin_evolution(app: &AppHandle, key: String) {
+    let run = move |buddy: &Path, env: &[_]| evolve::evolve(&key, buddy, env);
+    run_buddy(app, run, |app, done| {
+        if let Err(why) = done {
+            tell(app, &why);
+        }
+    });
 }
 
 /// Runs `buddy look`. The stream then brings the new pet, as to every view.

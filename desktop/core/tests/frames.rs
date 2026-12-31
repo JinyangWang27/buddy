@@ -9,11 +9,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use buddy_desktop_core::evolve;
 use buddy_desktop_core::icon::{self, Size};
 use buddy_desktop_core::locate::child_env;
 use buddy_desktop_core::look;
+use buddy_desktop_core::menu::{self, Asked, Choice};
 use buddy_desktop_core::open::{Answer, Opener};
 use buddy_desktop_core::process;
+use buddy_desktop_core::remind::After;
 use buddy_desktop_core::status;
 use buddy_desktop_core::stream::{LONGEST_LINE, Read, Stream, read_line};
 
@@ -102,12 +105,9 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
     child.wait().unwrap();
 }
 
-#[test]
-fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
-    let Some(buddy) = buddy() else { return };
-    let home = home();
-    // Enough of a made-up log for level 10, and a Buddy that has evolved to the first form with an effect.
-    let turns = (0..500_u64).map(|n| {
+/// The log of another device with this many made-up turns of 10 XP each, and a Buddy called Momo.
+fn far_log(turns: u64) -> String {
+    let turns = (0..turns).map(|n| {
         let at = 1_700_000_000_000 + n * 300_000;
         let event = |kind: &str, at: u64| {
             format!(
@@ -117,16 +117,114 @@ fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
         };
         event("working", at) + &event("finished", at + 20_000)
     });
+    turns.collect::<String>()
+        + &of_far_buddy(r#""id":"hatch","kind":"hatched","name":"Momo","species":"ember""#)
+}
+
+/// An event about that Buddy in the same log.
+fn of_far_buddy(more: &str) -> String {
+    format!(
+        "{{\"v\":1,\"device\":\"far\",\"device_label\":\"far\",\"at\":1,\"host\":\"\",\"session\":\"\",\
+         \"project\":\"\",\"buddy\":\"00000000-0000-4000-8000-0000000000ff\",{more}}}\n"
+    )
+}
+
+#[test]
+fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
+    let Some(buddy) = buddy() else { return };
+    // One session waits all the time, which takes nothing from the moment.
+    let home = home();
     let log = home.path().join("events/far.jsonl");
-    let of_buddy = |more: &str| {
-        format!(
-            "{{\"v\":1,\"device\":\"far\",\"device_label\":\"far\",\"at\":1,\"host\":\"\",\"session\":\"\",\
-             \"project\":\"\",\"buddy\":\"00000000-0000-4000-8000-0000000000ff\",{more}}}\n"
-        )
+    // Level 30, with three evolutions ready.
+    fs::write(&log, far_log(4350)).unwrap();
+    let env = child_env(None, None, Some(home.path()), None);
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+
+    let mut child = command(&buddy, home.path())
+        .arg("frames")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut stream = Stream::new(1, Instant::now());
+    let mut buffer = Vec::new();
+    // Reads on until the item has this text, or is gone, and gives the key that a click on it passes.
+    let mut wait_for = |stream: &mut Stream, text: Option<&str>| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let facts = menu::Facts {
+                stream,
+                status: &Asked::NotYet,
+                hiding: None,
+                is_on: true,
+                remind_after: After::default(),
+            };
+            let begin = menu::contents(&facts).begin;
+            if stream.is_live() && begin.as_ref().map(|item| item.text.as_str()) == text {
+                return begin.map(|item| match item.choice {
+                    Choice::Evolve(key) if item.is_enabled => key,
+                    other => panic!("{other:?}"),
+                });
+            }
+            assert!(Instant::now() < deadline, "no {text:?}, but {begin:?}");
+            read_line(&mut reader, &mut buffer, LONGEST_LINE).unwrap();
+            stream.take(&buffer);
+        }
     };
-    let hatched = of_buddy(r#""id":"hatch","kind":"hatched","name":"Momo","species":"ember""#);
-    let evolved = of_buddy(r#""id":"evolve","kind":"evolved","form":"evolved""#);
-    fs::write(log, turns.collect::<String>() + &hatched + &evolved).unwrap();
+    let moment = |stream: &Stream| {
+        let evolved = stream.evolved()?;
+        Some((evolved.number, evolved.milestone.clone(), evolved.burst))
+    };
+
+    let first = wait_for(&mut stream, Some("Begin Evolution")).unwrap();
+    assert_eq!(moment(&stream), None);
+    evolve::evolve(&first, &buddy, &env).unwrap();
+    let second = wait_for(&mut stream, Some("Begin Awakening")).unwrap();
+    assert_eq!(moment(&stream), Some((1, "Evolution".into(), true)));
+    assert_eq!(stream.state.as_ref().unwrap().waiting, 1);
+
+    // An item that is out of date changes nothing and says why.
+    let logs = || {
+        let files = fs::read_dir(home.path().join("events")).unwrap();
+        let mut logs: Vec<_> = files
+            .map(|f| fs::read(f.unwrap().path()).unwrap())
+            .collect();
+        logs.sort();
+        logs
+    };
+    let before = logs();
+    let why = evolve::evolve(&first, &buddy, &env).unwrap_err();
+    assert_eq!(
+        why,
+        "buddy evolve did not work: Evolution is not the next evolution: Momo is now Evolved"
+    );
+    assert_eq!(logs(), before);
+
+    // With the effects off, the name comes alone.
+    look::turn_effects(false, &buddy, &env).unwrap();
+    evolve::evolve(&second, &buddy, &env).unwrap();
+    wait_for(&mut stream, Some("Begin First Ascension")).unwrap();
+    assert_eq!(moment(&stream), Some((2, "Awakening".into(), false)));
+
+    // The last one comes from the other device, without a moment. Then there is none left.
+    let evolved = of_far_buddy(r#""id":"evolve","kind":"evolved","form":"ascended""#);
+    fs::write(&log, fs::read_to_string(&log).unwrap() + &evolved).unwrap();
+    assert_eq!(wait_for(&mut stream, None), None);
+    assert_eq!(moment(&stream), None);
+    let _ = child.kill();
+    child.wait().unwrap();
+}
+
+#[test]
+fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
+    let Some(buddy) = buddy() else { return };
+    let home = home();
+    // Enough for level 10, and a Buddy that has evolved to the first form with an effect.
+    let evolved = of_far_buddy(r#""id":"evolve","kind":"evolved","form":"evolved""#);
+    let log = home.path().join("events/far.jsonl");
+    fs::write(log, far_log(500) + &evolved).unwrap();
     let env = child_env(None, None, Some(home.path()), None);
     let env = [env, vec![("HOME".into(), home.path().into())]].concat();
     let effects = || {

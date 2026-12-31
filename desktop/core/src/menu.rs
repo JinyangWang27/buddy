@@ -3,7 +3,7 @@
 //! into the menu, whatever it is. So a further line is one more entry in `LINES`, a further action one in `ACTIONS`, and a
 //! further submenu one in `SUBMENUS`, with its own kind of `Choice` if it offers something new. The [sizes](crate::sizes)
 //! stand further below, among the settings, and come from those alone. The items there that are always the same are the
-//! `Fixed` ones.
+//! `Fixed` ones. Above all of it is `begin` while an evolution is ready.
 
 use crate::hide::{self, Hiding};
 use crate::look::Look;
@@ -17,6 +17,8 @@ pub struct Facts<'a> {
     pub status: &'a Asked,
     /// While the pet is hidden for a while.
     pub hiding: Option<&'a Hiding>,
+    /// Whether `buddy desktop` lets the pet show.
+    pub is_on: bool,
     pub remind_after: After,
 }
 
@@ -46,6 +48,8 @@ impl Asked {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Contents {
+    /// The next evolution, at the very top. `None` while there is none.
+    pub begin: Option<Action>,
     pub lines: Vec<String>,
     /// Always as many, and in the same order.
     pub actions: Vec<Action>,
@@ -57,6 +61,7 @@ pub struct Contents {
 
 pub fn contents(facts: &Facts) -> Contents {
     Contents {
+        begin: begin(facts),
         lines: LINES.iter().filter_map(|line| line(facts)).collect(),
         actions: ACTIONS.iter().map(|action| action(facts)).collect(),
         submenus: SUBMENUS.iter().map(|submenu| submenu(facts)).collect(),
@@ -67,7 +72,7 @@ pub fn contents(facts: &Facts) -> Contents {
 /// An item that does something at once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
-    /// Always the same one.
+    /// Always the same one, but for `Contents::begin`.
     pub choice: Choice,
     pub text: String,
     /// Gray otherwise.
@@ -121,6 +126,8 @@ pub enum Choice {
     Session(String),
     /// Every finished bottle.
     OpenFinished,
+    /// The evolution to the form with this key, if it still is the next one.
+    Evolve(String),
     Look(Look),
     Size(crate::size::Size),
     /// Any size, with the mouse.
@@ -141,6 +148,7 @@ impl Choice {
         match self {
             Self::Session(id) => format!("session:{id}"),
             Self::OpenFinished => "open-finished:".into(),
+            Self::Evolve(key) => format!("evolve:{key}"),
             Self::Look(Look::Pet { id }) => format!("pet:{id}"),
             Self::Look(Look::Species { species }) => format!("species:{species}"),
             Self::Size(size) => format!("size:{}", size.title()),
@@ -159,6 +167,7 @@ impl Choice {
         match kind {
             "session" => Some(Self::Session(what)),
             "open-finished" => Some(Self::OpenFinished),
+            "evolve" => Some(Self::Evolve(what)),
             "pet" => Some(Self::Look(Look::Pet { id: what })),
             "species" => Some(Self::Look(Look::Species { species: what })),
             "size" => crate::size::Size::ALL
@@ -267,6 +276,16 @@ const MOST_SESSIONS: usize = 5;
 pub fn known_name(facts: &Facts) -> Option<String> {
     let of_status = || facts.status.answer()?.name.clone();
     facts.stream.name().or_else(of_status)
+}
+
+/// Gray while nobody would see the moment: the pet does not show, or no stream runs that would tell of it.
+fn begin(facts: &Facts) -> Option<Action> {
+    let next = facts.stream.form()?.ready.first()?;
+    Some(Action {
+        choice: Choice::Evolve(next.key.clone()),
+        text: format!("Begin {}", next.milestone),
+        is_enabled: live(facts).is_some() && facts.hiding.is_none() && facts.is_on,
+    })
 }
 
 fn name(facts: &Facts) -> Option<String> {
@@ -437,6 +456,7 @@ mod tests {
             stream,
             status,
             hiding: None,
+            is_on: true,
             remind_after: After::default(),
         })
         .lines
@@ -447,6 +467,7 @@ mod tests {
             stream,
             status,
             hiding: None,
+            is_on: true,
             remind_after: After::default(),
         })
         .submenus
@@ -506,6 +527,7 @@ mod tests {
                 stream,
                 status: &Asked::NotYet,
                 hiding: None,
+                is_on: true,
                 remind_after: After::default(),
             };
             let [action] = contents(&facts).actions.try_into().unwrap();
@@ -530,6 +552,66 @@ mod tests {
         }
         stream.end(Fault::Ended(None));
         assert_eq!(action(&stream), ("Open all finished".into(), false));
+    }
+
+    #[test]
+    fn the_next_evolution_can_begin_only_while_it_is_ready_and_the_pet_shows() {
+        let begin = |stream: &Stream, hiding: Option<&Hiding>, is_on| {
+            let facts = Facts {
+                stream,
+                status: &Asked::NotYet,
+                hiding,
+                is_on,
+                remind_after: After::default(),
+            };
+            contents(&facts).begin
+        };
+        // Names that no form has, so that nothing can come from a list.
+        let form = |key: &str, ready: &[(&str, &str)]| {
+            let entry = |(key, name): &(&str, &str)| {
+                format!(r#"{{"key":"{key}","title":"","milestone":"{name}"}}"#)
+            };
+            let ready: Vec<_> = ready.iter().map(entry).collect();
+            let ready = match ready.as_slice() {
+                [] => String::new(),
+                ready => format!(r#","ready":[{}]"#, ready.join(",")),
+            };
+            format!(
+                r##"{{"v":1,"type":"form","key":"{key}","title":"","glow":0,"aura":0,"particles":0,"rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]{ready}}}"##
+            )
+        };
+        let item = |key: &str, text: &str, is_enabled| {
+            Some(Action {
+                choice: Choice::Evolve(key.into()),
+                text: text.into(),
+                is_enabled,
+            })
+        };
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FRAME.as_bytes());
+        stream.take(STATE.as_bytes());
+        // An older `buddy` sends no form, or none that says what is ready.
+        assert_eq!(begin(&stream, None, true), None);
+        stream.take(form("egg", &[]).as_bytes());
+        assert_eq!(begin(&stream, None, true), None);
+
+        stream.take(form("egg", &[("moth", "First Flight"), ("owl", "Nightfall")]).as_bytes());
+        let first = |is_enabled| item("moth", "Begin First Flight", is_enabled);
+        assert_eq!(begin(&stream, None, true), first(true));
+        // Hidden for a while, or off.
+        let hiding = Hiding::new(30, (Instant::now(), SystemTime::now()));
+        assert_eq!(begin(&stream, Some(&hiding), true), first(false));
+        assert_eq!(begin(&stream, None, false), first(false));
+        // One step on, the next one. After the last, none.
+        stream.take(form("moth", &[("owl", "Nightfall")]).as_bytes());
+        let second = |is_enabled| item("owl", "Begin Nightfall", is_enabled);
+        assert_eq!(begin(&stream, None, true), second(true));
+        // The pet is gray, and so is the item.
+        let mut ended = stream.next(2, Instant::now());
+        ended.end(Fault::Ended(None));
+        assert_eq!(begin(&ended, None, true), second(false));
+        stream.take(form("owl", &[]).as_bytes());
+        assert_eq!(begin(&stream, None, true), None);
     }
 
     #[test]
@@ -601,6 +683,7 @@ mod tests {
                 stream: &stream,
                 status,
                 hiding: None,
+                is_on: true,
                 remind_after: After::default(),
             })
             .effects
@@ -626,6 +709,7 @@ mod tests {
                 stream: &stream,
                 status: &Asked::NotYet,
                 hiding,
+                is_on: true,
                 remind_after: After::default(),
             };
             contents(&facts).submenus[2].entries.clone()
@@ -668,6 +752,7 @@ mod tests {
                 stream: &stream,
                 status: &Asked::NotYet,
                 hiding: None,
+                is_on: true,
                 remind_after: After(after),
             };
             let entries = remind(&facts).entries;
@@ -691,6 +776,7 @@ mod tests {
         let choices = [
             Choice::Session("e1".into()),
             Choice::OpenFinished,
+            Choice::Evolve("ascended-2".into()),
             Choice::Look(Look::Pet {
                 id: "dragon".into(),
             }),
@@ -745,6 +831,7 @@ mod tests {
             ("session:quit", Choice::Session("quit".into())),
             ("session:hide:30", Choice::Session("hide:30".into())),
             ("open-finished:", Choice::OpenFinished),
+            ("evolve:ascended-2", Choice::Evolve("ascended-2".into())),
             ("pet:quit", Choice::Look(Look::Pet { id: "quit".into() })),
             (
                 "species:dragon",

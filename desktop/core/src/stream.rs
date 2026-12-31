@@ -10,6 +10,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 use crate::switch::News;
 use crate::text;
 
@@ -18,8 +20,8 @@ mod message;
 
 pub use lines::{Read, read_line};
 pub use message::{
-    Bottle, Color, Fault, Form, HIGHEST, Image, LONGEST_LINE, Level, MOST_BOTTLES, Message,
-    Sessions, State, VERSION, Visit, WIDEST, parse,
+    Bottle, Color, Evolution, Fault, Form, HIGHEST, Image, LONGEST_LINE, Level, MOST_BOTTLES,
+    Message, Sessions, State, VERSION, Visit, WIDEST, parse,
 };
 
 /// Most bytes of decoded pictures kept at once: a sprite sheet of 17 rows and 8 columns and the nap, at about 160 KB
@@ -54,6 +56,18 @@ struct Kept {
     form: Option<Form>,
 }
 
+/// The last evolution that the user did on this device while the stream ran.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Evolved {
+    /// Another one for each, also after the stream has started anew, so that the page plays each once.
+    pub number: u64,
+    /// Its form.
+    #[serde(skip)]
+    key: String,
+    pub milestone: String,
+    pub burst: bool,
+}
+
 /// What changed with a line.
 #[derive(Debug, Default, PartialEq)]
 pub struct Change {
@@ -83,6 +97,9 @@ pub struct Stream {
     pub level: Option<Level>,
     /// `None` from a CLI that knows no effects around the pet yet.
     form: Option<Form>,
+    evolved: Option<Evolved>,
+    /// How many there were, those of the streams before this one included.
+    evolutions: u64,
     pub state: Option<State>,
     /// `None` from a CLI that does not list them yet.
     pub sessions: Option<Sessions>,
@@ -103,6 +120,8 @@ impl Stream {
             name: None,
             level: None,
             form: None,
+            evolved: None,
+            evolutions: 0,
             state: None,
             sessions: None,
             knows_switch: false,
@@ -118,6 +137,7 @@ impl Stream {
             is_frame: self.is_frame(),
             form: self.form().cloned(),
         });
+        next.evolutions = self.evolutions;
         next
     }
 
@@ -209,7 +229,19 @@ impl Stream {
                 });
             }
             Message::Level(level) => self.level = Some(level),
-            Message::Form(form) => self.form = Some(form),
+            Message::Form(form) => {
+                // One without a milestone takes nothing back.
+                if let Some(milestone) = form.milestone.clone() {
+                    self.evolutions += 1;
+                    self.evolved = Some(Evolved {
+                        number: self.evolutions,
+                        key: form.key.clone(),
+                        milestone,
+                        burst: form.burst,
+                    });
+                }
+                self.form = Some(form);
+            }
             Message::Sessions(sessions) => self.sessions = Some(sessions),
             Message::Other => return Ok(Change::default()),
         }
@@ -252,6 +284,12 @@ impl Stream {
         }
     }
 
+    /// The last evolution, for as long as its form is the one that shows.
+    pub fn evolved(&self) -> Option<&Evolved> {
+        let form = self.form.as_ref()?;
+        self.evolved.as_ref().filter(|last| last.key == form.key)
+    }
+
     /// Whether the image is a frame of a species, whose pixels stay square, and no picture of the user's own pet.
     pub fn is_frame(&self) -> bool {
         match &self.shown {
@@ -268,7 +306,7 @@ impl Stream {
 
 #[cfg(test)]
 mod tests {
-    use super::message::tests::{FORM, STATE, frame, picture, still};
+    use super::message::tests::{EVOLVED, FORM, STATE, frame, picture, still};
     use super::*;
 
     #[test]
@@ -340,6 +378,40 @@ mod tests {
                 .image()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn each_evolution_is_a_new_one_and_counts_while_its_form_shows() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FORM.as_bytes());
+        assert_eq!(stream.evolved(), None);
+        let of = |stream: &Stream| {
+            let evolved = stream.evolved()?;
+            Some((evolved.number, evolved.milestone.clone(), evolved.burst))
+        };
+        let first = Some((1, "First Ascension".to_string(), true));
+        assert!(stream.take(EVOLVED.as_bytes()).view);
+        assert_eq!(of(&stream), first);
+        // The effects are turned off, or another level makes something ready: it stays the same one.
+        stream.take(FORM.replace(r#""glow":2"#, r#""glow":0"#).as_bytes());
+        assert_eq!(of(&stream), first);
+        // The form falls with a log that is gone, and comes back.
+        let fallen = FORM.replace(r#""key":"ascended""#, r#""key":"awakened""#);
+        stream.take(fallen.as_bytes());
+        assert_eq!(of(&stream), None);
+        stream.take(FORM.as_bytes());
+        assert_eq!(of(&stream), first);
+        // With the effects off, there is a name and no burst.
+        let next = EVOLVED
+            .replace(r#""key":"ascended","#, r#""key":"ascended-2","#)
+            .replace(r#","burst":true"#, "");
+        stream.take(next.as_bytes());
+        assert_eq!(of(&stream), Some((2, "First Ascension".into(), false)));
+        // A stream that starts anew has none, and its first one is not taken for one that was there.
+        let mut third = stream.next(2, Instant::now()).next(3, Instant::now());
+        assert_eq!(of(&third), None);
+        third.take(EVOLVED.as_bytes());
+        assert_eq!(of(&third).unwrap().0, 3);
     }
 
     #[test]

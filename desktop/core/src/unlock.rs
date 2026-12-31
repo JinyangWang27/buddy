@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
-use crate::stream::Level;
+use crate::stream::{Evolution, Level};
 
 /// Its name in the settings must stay, or whoever has it loses it.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -45,7 +45,10 @@ impl Reward {
 #[derive(Clone, Debug, PartialEq)]
 pub struct News {
     pub level: u64,
-    pub text: String,
+    pub milestone: Option<String>,
+    /// The evolution of that milestone was ready then.
+    pub can_evolve: bool,
+    pub unlocked: Option<String>,
 }
 
 impl News {
@@ -57,24 +60,32 @@ impl News {
         let is_kept = kept.as_ref().is_some_and(|news| news.level == level.level);
         // What a view finds at its start is no news.
         if level.rose && !is_kept {
-            *kept = Self::new(level.level, level.milestone.as_deref(), &new);
+            *kept = Self::new(level, &new);
         }
         !new.is_empty()
     }
 
     /// `None` if there is neither.
-    fn new(level: u64, milestone: Option<&str>, rewards: &[Reward]) -> Option<Self> {
+    fn new(level: &Level, rewards: &[Reward]) -> Option<Self> {
         let names: Vec<_> = rewards.iter().map(|reward| reward.name()).collect();
         let unlocked = (!names.is_empty()).then(|| format!("{} unlocked", names.join(" and ")));
-        let parts: Vec<_> = milestone
-            .map(Into::into)
-            .into_iter()
-            .chain(unlocked)
-            .collect();
-        (!parts.is_empty()).then(|| Self {
-            level,
-            text: parts.join(" · "),
+        (level.milestone.is_some() || unlocked.is_some()).then(|| Self {
+            level: level.level,
+            milestone: level.milestone.clone(),
+            can_evolve: level.can_evolve,
+            unlocked,
         })
+    }
+
+    /// As in `Evolution ready · large size unlocked`. `ready` are the evolutions that are ready now: another device may
+    /// have done this one meanwhile.
+    pub fn text(&self, ready: &[Evolution]) -> String {
+        let milestone = self.milestone.as_ref().map(|name| {
+            let is_ready = self.can_evolve && ready.iter().any(|next| next.milestone == *name);
+            format!("{name}{}", if is_ready { " ready" } else { "" })
+        });
+        let parts: Vec<_> = milestone.into_iter().chain(self.unlocked.clone()).collect();
+        parts.join(" · ")
     }
 }
 
@@ -87,9 +98,21 @@ mod tests {
     use crate::stream::Stream;
     use crate::view::{Facts, Texts, view};
 
+    fn level(milestone: Option<&str>) -> Level {
+        Level {
+            level: 10,
+            xp: 4500,
+            level_xp: 4500,
+            next_level_xp: 5500,
+            rose: true,
+            milestone: milestone.map(Into::into),
+            can_evolve: false,
+        }
+    }
+
     #[test]
     fn the_news_name_all_that_was_unlocked() {
-        let text = |rewards: &[Reward]| News::new(10, None, rewards).map(|news| news.text);
+        let text = |rewards: &[Reward]| News::new(&level(None), rewards).map(|news| news.text(&[]));
         assert_eq!(text(&[]), None);
         assert_eq!(
             text(&[Reward::LargeSize]).as_deref(),
@@ -177,9 +200,39 @@ mod tests {
     }
 
     #[test]
+    fn a_milestone_is_ready_until_it_is_evolved() {
+        let form = |key: &str, ready: &str| {
+            format!(
+                r##"{{"v":1,"type":"form","key":"{key}","title":"","glow":0,"aura":0,"particles":0,"rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]{ready}}}"##
+            )
+        };
+        let mut pet = Pet::new();
+        pet.take(9, r#""rose":false"#);
+        let frame = r#"{"v":1,"type":"frame","width":1,"height":1,"pixels":"AAAAAA=="}"#;
+        pet.stream.take(frame.as_bytes());
+        // As the stream sends them: the form comes before the level.
+        let ready = r#","ready":[{"key":"evolved","title":"Evolved","milestone":"Evolution"}]"#;
+        pet.stream.take(form("hatchling", ready).as_bytes());
+        let rise = r#""rose":true,"milestone":"Evolution","can_evolve":true"#;
+        let text = Some("Evolution ready · large size unlocked".to_string());
+        assert_eq!(pet.take(10, rise), (true, text));
+        // Another device's evolution arrives.
+        pet.stream.take(form("evolved", "").as_bytes());
+        let text = Some("Evolution · large size unlocked".to_string());
+        assert_eq!(pet.follow(), (false, text));
+
+        // A form that the Buddy has evolved to already.
+        let mut pet = Pet::new();
+        pet.take(29, r#""rose":false"#);
+        let rise = r#""rose":true,"milestone":"First Ascension""#;
+        assert_eq!(pet.take(30, rise).1.as_deref(), Some("First Ascension"));
+    }
+
+    #[test]
     fn a_milestone_is_named_before_what_was_unlocked() {
-        let text =
-            |name, rewards: &[Reward]| News::new(5, Some(name), rewards).map(|news| news.text);
+        let text = |name, rewards: &[Reward]| {
+            News::new(&level(Some(name)), rewards).map(|news| news.text(&[]))
+        };
         assert_eq!(
             text("Growth", &[Reward::MediumSize]).as_deref(),
             Some("Growth · medium size unlocked")
