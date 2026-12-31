@@ -1,4 +1,5 @@
-//! What the pet looks like, chosen from the menu with `buddy look`, so that every view on this device follows.
+//! What the pet looks like and whether there are effects around it, chosen from the menu with `buddy look`, so that
+//! every view on this device follows.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -52,6 +53,20 @@ impl Look {
             "This buddy does not know that pet. Update it.",
         )
     }
+}
+
+/// Runs `buddy look --effects on` or `off`. It holds if this gives no error. The error says why for the user.
+pub fn turn_effects(on: bool, buddy: &Path, env: &[(OsString, OsString)]) -> Result<(), String> {
+    let word = if on { "on" } else { "off" };
+    let mut command = Command::new(buddy);
+    command
+        .args(["look", "--effects", word])
+        .envs(env.iter().cloned());
+    process::carry_out(
+        command,
+        "buddy look",
+        "This buddy is older than the switch of the effects. Update it.",
+    )
 }
 
 /// What `buddy status --json` offers.
@@ -108,6 +123,7 @@ mod tests {
 [ "$BUDDY_HOME" = /data ] || exit 9
 case "$1 $2" in
 "look --species=dragon"|"look --pet=-x") exit 0 ;;
+"look --effects") [ "$3" = off ] && exit 0; [ "$3" = on ] && echo "buddy look: disk full" >&2; exit 1 ;;
 "look --pet=torn") echo "buddy look: pet torn not shown" >&2; exit 1 ;;
 esac
 exit 2
@@ -127,5 +143,10 @@ exit 2
             Err("buddy look did not work: pet torn not shown".into())
         );
         assert!(species("unicorn").unwrap_err().contains("Update it"));
+        assert_eq!(turn_effects(false, &buddy, &env), Ok(()));
+        assert_eq!(
+            turn_effects(true, &buddy, &env),
+            Err("buddy look did not work: disk full".into())
+        );
     }
 }

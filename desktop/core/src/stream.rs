@@ -18,8 +18,8 @@ mod message;
 
 pub use lines::{Read, read_line};
 pub use message::{
-    Bottle, Fault, HIGHEST, Image, LONGEST_LINE, Level, MOST_BOTTLES, Message, Sessions, State,
-    VERSION, Visit, WIDEST, parse,
+    Bottle, Color, Fault, Form, HIGHEST, Image, LONGEST_LINE, Level, MOST_BOTTLES, Message,
+    Sessions, State, VERSION, Visit, WIDEST, parse,
 };
 
 /// Most bytes of decoded pictures kept at once: a sprite sheet of 17 rows and 8 columns and the nap, at about 160 KB
@@ -46,11 +46,12 @@ pub enum Shown {
     Picture(u64),
 }
 
-/// The last picture of a stream that ended.
+/// The last picture of a stream that ended, and what was around it.
 #[derive(Clone, Debug, PartialEq)]
 struct Kept {
     image: Image,
     is_frame: bool,
+    form: Option<Form>,
 }
 
 /// What changed with a line.
@@ -80,6 +81,8 @@ pub struct Stream {
     /// `None` before the first `buddy` line, which does not come before a Buddy has hatched.
     pub name: Option<Option<String>>,
     pub level: Option<Level>,
+    /// `None` from a CLI that knows no effects around the pet yet.
+    form: Option<Form>,
     pub state: Option<State>,
     /// `None` from a CLI that does not list them yet.
     pub sessions: Option<Sessions>,
@@ -99,6 +102,7 @@ impl Stream {
             notice: None,
             name: None,
             level: None,
+            form: None,
             state: None,
             sessions: None,
             knows_switch: false,
@@ -112,6 +116,7 @@ impl Stream {
         next.kept = self.image().map(|image| Kept {
             image: image.clone(),
             is_frame: self.is_frame(),
+            form: self.form().cloned(),
         });
         next
     }
@@ -204,6 +209,7 @@ impl Stream {
                 });
             }
             Message::Level(level) => self.level = Some(level),
+            Message::Form(form) => self.form = Some(form),
             Message::Sessions(sessions) => self.sessions = Some(sessions),
             Message::Other => return Ok(Change::default()),
         }
@@ -238,6 +244,14 @@ impl Stream {
         }
     }
 
+    /// What there is around that image.
+    pub fn form(&self) -> Option<&Form> {
+        match &self.shown {
+            Some(_) => self.form.as_ref(),
+            None => self.kept.as_ref()?.form.as_ref(),
+        }
+    }
+
     /// Whether the image is a frame of a species, whose pixels stay square, and no picture of the user's own pet.
     pub fn is_frame(&self) -> bool {
         match &self.shown {
@@ -254,7 +268,7 @@ impl Stream {
 
 #[cfg(test)]
 mod tests {
-    use super::message::tests::{STATE, frame, picture, still};
+    use super::message::tests::{FORM, STATE, frame, picture, still};
     use super::*;
 
     #[test]
@@ -296,6 +310,7 @@ mod tests {
         let mut first = Stream::new(1, Instant::now());
         first.take(picture(0, 40, 50).as_bytes());
         first.take(br#"{"v":1,"type":"show","picture":0}"#);
+        first.take(FORM.as_bytes());
         first.take(STATE.as_bytes());
         first.end(Fault::Ended(None));
         // Also over starts that fail.
@@ -304,6 +319,9 @@ mod tests {
         let mut third = second.next(3, Instant::now());
         assert_eq!(third.image().unwrap().height, 50);
         assert!(!third.is_frame());
+        // With what was around it.
+        assert_eq!(third.form(), first.form());
+        assert!(third.form().is_some());
         // Nothing else is kept, and the picture does not count as one of its own.
         assert_eq!(
             (&third.state, &third.name, third.pictures.len()),
@@ -313,6 +331,8 @@ mod tests {
         assert!(!third.is_live());
         third.take(frame().as_bytes());
         assert!(third.is_live() && third.is_frame());
+        // This one comes from an older CLI.
+        assert_eq!(third.form(), None);
         assert_eq!(third.image().unwrap().height, 16);
         assert!(
             Stream::new(1, Instant::now())

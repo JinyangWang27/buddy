@@ -38,6 +38,7 @@ pub struct Menus {
     pub menu: Menu<Wry>,
     follows: Mutex<Follows>,
     switch: CheckMenuItem<Wry>,
+    effects: CheckMenuItem<Wry>,
     sizes: Mutex<Group>,
     autostart: CheckMenuItem<Wry>,
     shortcut: CheckMenuItem<Wry>,
@@ -129,6 +130,9 @@ pub fn build(
     };
     // `show_sizes` fills it.
     let sizes = Group::new(app, "Size")?;
+    // `follow` sets it, once `buddy status` has told how it is.
+    let effects = check(Fixed::Effects, "Effects", false)?;
+    effects.set_enabled(false)?;
     let switch = check(Fixed::Switch, ON, true)?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = check(Fixed::Autostart, "Open at login", is_enabled)?;
@@ -146,6 +150,7 @@ pub fn build(
         &[
             &separator()?,
             &sizes.menu,
+            &effects,
             &switch,
             &autostart,
             &shortcut,
@@ -184,6 +189,7 @@ pub fn build(
         menu,
         follows: Mutex::default(),
         switch,
+        effects,
         sizes: Mutex::new(sizes),
         autostart,
         shortcut,
@@ -238,6 +244,8 @@ pub fn follow(app: &AppHandle) {
     show_sizes(app);
     let menus = app.state::<Menus>();
     let contents = app.state::<Arc<Shared>>().lock().page.shown_menu.clone();
+    let _ = menus.effects.set_checked(contents.effects == Some(true));
+    let _ = menus.effects.set_enabled(contents.effects.is_some());
     let mut follows = lock(&menus.follows);
     let Follows {
         lines,

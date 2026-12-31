@@ -51,6 +51,8 @@ pub struct Contents {
     pub actions: Vec<Action>,
     /// Always as many, and in the same order.
     pub submenus: Vec<Submenu>,
+    /// The mark at `Fixed::Effects`. `None` if nobody knows, and then there is nothing to change.
+    pub effects: Option<bool>,
 }
 
 pub fn contents(facts: &Facts) -> Contents {
@@ -58,6 +60,7 @@ pub fn contents(facts: &Facts) -> Contents {
         lines: LINES.iter().filter_map(|line| line(facts)).collect(),
         actions: ACTIONS.iter().map(|action| action(facts)).collect(),
         submenus: SUBMENUS.iter().map(|submenu| submenu(facts)).collect(),
+        effects: facts.status.answer().and_then(|status| status.effects),
     }
 }
 
@@ -177,6 +180,8 @@ impl Choice {
 pub enum Fixed {
     /// `buddy desktop on` or `off`, the other way than now.
     Switch,
+    /// `buddy look --effects on` or `off`, the other way than now.
+    Effects,
     /// Whether the app opens at login, the other way than now.
     Autostart,
     /// Whether the key for the next session is on, the other way than now.
@@ -194,8 +199,9 @@ pub enum Fixed {
 }
 
 impl Fixed {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Switch,
+        Self::Effects,
         Self::Autostart,
         Self::Shortcut,
         Self::ShellHome,
@@ -209,6 +215,7 @@ impl Fixed {
     pub fn id(self) -> &'static str {
         match self {
             Self::Switch => "switch",
+            Self::Effects => "effects",
             Self::Autostart => "autostart",
             Self::Shortcut => "shortcut",
             Self::ShellHome => "shell-home",
@@ -587,6 +594,31 @@ mod tests {
     }
 
     #[test]
+    fn the_effects_have_a_mark_by_the_switch_of_the_cli_and_none_without_one() {
+        let stream = Stream::new(1, Instant::now());
+        let effects = |status: &Asked| {
+            contents(&Facts {
+                stream: &stream,
+                status,
+                hiding: None,
+                remind_after: After::default(),
+            })
+            .effects
+        };
+        let answer = |more: &str| {
+            let answer = format!(r#"{{"v":1,"buddy":null{more}}}"#);
+            Asked::Answer(status::parse(answer.as_bytes()).unwrap().into())
+        };
+        for on in [true, false] {
+            let forms = format!(r#","forms":{{"effects":{on}}}"#);
+            assert_eq!(effects(&answer(&forms)), Some(on));
+        }
+        assert_eq!(effects(&answer("")), None);
+        assert_eq!(effects(&Asked::NotYet), None);
+        assert_eq!(effects(&Asked::NoAnswer), None);
+    }
+
+    #[test]
     fn a_hidden_pet_can_be_shown_and_the_time_that_runs_has_a_mark() {
         let stream = Stream::new(1, Instant::now());
         let entries = |hiding: Option<&Hiding>| {
@@ -693,6 +725,7 @@ mod tests {
         // Written out, because the app does what these say.
         for (id, fixed) in [
             ("switch", Fixed::Switch),
+            ("effects", Fixed::Effects),
             ("autostart", Fixed::Autostart),
             ("shortcut", Fixed::Shortcut),
             ("shell-home", Fixed::ShellHome),

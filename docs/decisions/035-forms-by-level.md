@@ -1,6 +1,6 @@
 # 035 — A Buddy takes another form with its level
 
-**Status** Accepted. The names of the forms and the milestones, the effects in `buddy watch` and the three looks of each species are implemented, the rest is planned. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
+**Status** Accepted. The names of the forms and the milestones and the effects in `buddy watch` and on the desktop, there with the burst, and the three looks of each species are implemented, the rest is planned. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
 
 After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as it did on its first day. From now on, the level gives it a form. A species is drawn in three art forms, every pet gets effects that grow with the form, and the user may show any form that was reached.
 
@@ -18,7 +18,20 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - that the identity, XP, skills and sync stay as they are,
 - that no level gates anything that is needed for work.
 
-**On the owner's behalf on the same day, and the owner may overrule it:** everything else on this page and in the specification. That includes the table of forms and effects, Growth without a form of its own, a form that follows the level down, a file of its own for the choice and the effects, the looks of version 0.6.0 as the evolved form, pictures of one size for all forms, no effects in the mod at first, and the order of the slices.
+**The owner, on 2026-12-31:** "agree. visual effects go to the app from now on". That answered a recommendation of the assistant of the same day: `buddy watch` stays as the view for work, with the effects that it has and no more, the burst is on the desktop only, and the mod draws no effects.
+
+**On the owner's behalf, and the owner may overrule it:** everything else on this page and in the specification.
+
+On 2026-12-30, that was the table of forms and effects, Growth without a form of its own, a form that follows the level down, a file of its own for the choice and the effects, the looks of version 0.6.0 as the evolved form, pictures of one size for all forms, and the order of the slices.
+
+On 2026-12-31, while the first three slices were built, these were added:
+
+- the glow as a pale tint of the color, with the first step around the pet left to it,
+- how the color of a pet of the user's own is found, and which color each species has,
+- what a `form.json` that makes no sense does,
+- no burst in a nap, and none later for one that was cut short,
+- the order of `form`, `state` and `level` in the stream,
+- on the desktop, the shade beyond a pale rim, a still flash with reduced motion, and only the glow around a gray pet.
 
 ## Decision
 
@@ -27,7 +40,8 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - **A Buddy shows the form of its level, also if the level falls.** [Decision 033](033-sizes-by-level.md) keeps the sizes on the device instead, because the pet on the desktop needs a size before it knows the level. The form comes with the pictures, which are worked out from the logs, so there is no moment with another form that a record would have to bridge.
 - **The user may choose a form for a device,** in a file of its own, `form.json`, which also holds whether the effects are on. It is no part of the identity and never leaves the device, as [decision 021](021-one-look-per-device.md) says of the look. The level is checked when the user chooses and not when the form is shown, as for [another species](011-identity-from-the-event-logs.md#later-changes).
 - **The six looks of version 0.6.0 become the evolved form, unchanged.** An infant and an ascended look are drawn for each species. All have pictures of the same size.
-- **An effect is worked out from the silhouette, the time and the numbers of the form only.** So it is the same for a species and for any sheet. The numbers are defined once, and each view gets them and draws the effects in its own medium.
+- **An effect is worked out from the silhouette, the time and the numbers of the form only.** So it is the same for a species and for any sheet. The numbers are defined once, and each view that draws effects gets them and does so in its own medium.
+- **New effects are drawn on the desktop only.** A canvas draws them better and with less code than half blocks. `buddy watch` stays the view that works in every pane and over SSH, and the mod needs only the pictures that all views share. The assistant gave these reasons with its recommendation on 2026-12-31, and the owner agreed to it.
 - **A session that waits stays the loudest thing.** While one does, only a still glow is left.
 - **It is only a look.** No command, skill or permission depends on a form, and neither does the line [`all_sizes`](../../desktop/README.md#the-size). A script that farms XP reaches level 100 in about eleven weeks, and gains a golden Buddy. The limits of rule set 2 cap what it earns, and nothing stops it, which [decision 016](016-honest-xp.md) accepts.
 

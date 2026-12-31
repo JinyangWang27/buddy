@@ -624,7 +624,7 @@ On Windows, the jump brings the window to the front too, also if it fails becaus
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `form`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
@@ -650,8 +650,13 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 | | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
+| | `burst` | `true` if the [burst](evolution.md#the-breakthrough) of that milestone is to play, once and from now on. Otherwise left out: also while a session waits, while the Buddy naps and with the effects off. It does not come later, and the next `level` without it does not end a burst. |
+| `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn |
+| | `glow`, `aura`, `particles` | How strong each [effect](evolution.md#the-effects) around the pet is, from 0 to 3. All are 0 while they are [off](agent-integration.md#one-look-for-every-view). The reader draws what moves, and [when it is quiet](evolution.md#when-they-are-quiet) only the glow. |
+| | `rim`, `halo` | The color of the glow right beside the pet, and beyond, as `#` and six hexadecimal digits |
+| | `colors` | Those of the aura and the particles, always two |
 
-The first `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
+The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. After that, a `state` comes before a `level` of the same moment. A `form` comes before the `level` that brings it. The number fields of `level` have the names that `buddy level --json` uses.
 
 Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
@@ -663,7 +668,7 @@ Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and 
 
 A look that cannot be drawn at the start is told like a pet that `--pet` names: the first line is a `notice`.
 
-`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes.
+`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes but the colors in `form`.
 
 - For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back, or is chosen again, is sent again.
 - For a species, a `frame` follows.
@@ -707,9 +712,9 @@ The commands fail if the switch cannot be read. A data directory that is not the
 
 ### What the mod reads
 
-The mod reads the stream, the answers of [`buddy open`](#open-from-a-program), the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
+The mod reads the stream, the answers of [`buddy open`](#open-from-a-program) and [`buddy note`](notes.md#take-a-note), what you type behind `/pet-note`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
 
-The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer.
+The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. In a trial, it did not hold what was typed behind `/pet-note`. **The answer to a command that ran during a turn was in later requests,** and `/pet-note` can run then. Its answer holds the text only if the note may not have been written. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
 
 ### Lifecycle
 
@@ -722,6 +727,7 @@ The model never sees the pet or the text of a bottle. After a command, its next 
 - With the picture hidden by `/pet-picture`, the child runs on, because the pane and the desktop app may need its pictures at any time. The band then gets no mosaic, no image and no repaint, and is redrawn only for news.
 - When repaints are refused because the drawing is off screen, the mod soon tries only one in eight. The same goes for finding out whether the terminal shows images.
 - `buddy open` runs only when asked, once at a time, with the program that sends the stream. The mod stops it after ten seconds.
+- `buddy note` runs once for each `/pet-note` with a text, with the same program and the same limit.
 
 ### Rows of a sprite sheet
 
@@ -751,7 +757,7 @@ The mod enlarges small pictures before [the app](agent-integration.md#the-deskto
 
 ### Commands
 
-The mod registers `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
+The mod registers `/pet`, `/pet-open`, `/pet-band`, `/pet-picture` and `/pet-note`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
 
 ## Planned
 

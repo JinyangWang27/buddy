@@ -210,7 +210,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - Which [plans of Copilot CLI](integration-reference.md#copilot-cli-hook) waited for you: the IDs of the last 200 such events, and nothing of the plan
 - Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
-- The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` the folder and the name of that session.
+- The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` or `/pet-note` the folder and the name of that session.
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
@@ -549,6 +549,15 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 - With every bottle opened, it goes to a session that still waits. Used again within a minute, it moves on to the next one.
 - A single bottle cannot be chosen yet.
 
+### Take a note
+
+`/pet-note check the lock file` adds the text to [your notes file](notes.md), as `buddy note` does, with the folder and the name of the session if they are known. The answer says where it went.
+
+- **It also runs while Claude works.** The note is in the file at once, but Claude Code shows the answer only after the turn.
+- **In a trial, the note was not sent to Claude,** and the transcript showed only `/pet-note`. There is one exception: whenever the note may not have been written, the answer gives you the text back, and Claude reads that answer if you typed the command during a turn. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model, and not the desktop app or VS Code.
+- `buddy notes` in a terminal says where notes go, and `buddy notes --folder PATH` chooses a folder.
+- The note does not come back with a bottle yet. That is [planned](notes.md#a-note-that-comes-back).
+
 ### The level
 
 The band shows the [level](progression.md) and a bar of the way to the next one, as `Lv 6 ▰▱▱▱▱▱▱▱`. The pane adds the XP, as `1610 XP, 490 more for level 7`.
@@ -587,7 +596,7 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 | `buddy look --reset` | What they drew before the first `buddy look`: points 4 and 5 above |
 | `buddy look` | Changes nothing and prints the choice |
 
-`buddy look --effects off` and `on` are about [the effects around the pet](evolution.md#the-effects) and not about the look. They hold for whatever is drawn, also in a view with a choice of its own, and no command above changes them. So far, only `buddy watch` draws effects.
+`buddy look --effects off` and `on` are about [the effects around the pet](evolution.md#the-effects) and not about the look. They hold for whatever is drawn, also in a view with a choice of its own, and no command above changes them. `buddy watch` and the pet on the desktop draw effects, only the latter with a burst at a milestone, and `Effects` in the menu of that pet runs these commands.
 
 - **It is only a look.** The name, the species of the Buddy, the level and the other devices stay as they are. `buddy status` then leaves the species out of the name and says ``Drawn as the dragon, which `buddy look` chose``.
 - Views that are open follow within about half a second, and so do Claude Code sessions. They also read a pet again if you choose the same one again, so do that after you have changed its files. Those that a version from before `buddy look` started have to be started again.

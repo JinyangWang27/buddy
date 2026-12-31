@@ -8,7 +8,7 @@ use crate::appearance::art;
 use crate::appearance::choice::Drawn;
 use crate::appearance::mood::Mood;
 use crate::appearance::pet::{Pet, Play};
-use crate::companion::form::ArtForm;
+use crate::companion::form::{self, ArtForm, Color};
 use crate::companion::species::Species;
 use crate::view::beach;
 
@@ -31,6 +31,16 @@ impl Figure {
         pixels: None,
         still: None,
     };
+
+    /// That of the effects around it.
+    pub(super) fn color(&self, drawn: Drawn) -> Color {
+        match (self, drawn) {
+            (Self::Pet(player), _) => player.color,
+            (Self::Species { .. }, Drawn::Species(species)) => form::color(species),
+            // Never, as in `still`.
+            (Self::Species { .. }, Drawn::Own(_)) => form::color(Species::default()),
+        }
+    }
 
     /// The pet at rest, unless the reader has it.
     pub(super) fn still(&mut self, drawn: Drawn, form: ArtForm) -> Option<Message> {
@@ -59,6 +69,7 @@ impl Figure {
 /// Plays the pictures of a pet and remembers what the reader has.
 pub(super) struct Player {
     pet: Pet,
+    color: Color,
     play: Play,
     shown: Option<usize>,
     sent: Vec<bool>,
@@ -74,6 +85,7 @@ impl Player {
             shown: None,
             sent: vec![false; pet.pictures.len()],
             still: Some(pet.at_rest().to_vec()),
+            color: pet.color(),
             pet,
         }
     }

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use buddy_desktop_core::icon::{self, Size};
 use buddy_desktop_core::locate::child_env;
+use buddy_desktop_core::look;
 use buddy_desktop_core::open::{Answer, Opener};
 use buddy_desktop_core::process;
 use buddy_desktop_core::status;
@@ -98,6 +99,63 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
     assert_eq!(list.sessions[0].line, state.bottles[0].lines[0]);
     // Closing its output ends it, as when the app quits.
     drop(reader);
+    let _ = child.kill();
+    child.wait().unwrap();
+}
+
+#[test]
+fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
+    let Some(buddy) = buddy() else { return };
+    let home = home();
+    // Enough of a made-up log for level 10, the first with an effect.
+    let turns = (0..500_u64).map(|n| {
+        let at = 1_700_000_000_000 + n * 300_000;
+        let event = |kind: &str, at: u64| {
+            format!(
+                "{{\"v\":1,\"id\":\"{kind}-{n}\",\"device\":\"far\",\"device_label\":\"far\",\"at\":{at},\
+                 \"host\":\"claude\",\"session\":\"s{n}\",\"project\":\"web\",\"kind\":\"{kind}\"}}\n"
+            )
+        };
+        event("working", at) + &event("finished", at + 20_000)
+    });
+    let log = home.path().join("events/far.jsonl");
+    fs::write(log, turns.collect::<String>()).unwrap();
+    let env = child_env(None, None, Some(home.path()), None);
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+    let effects = || {
+        let mut status = command(&buddy, home.path());
+        status.args(["status", "--json"]);
+        let finished = process::run(status, Duration::from_secs(10)).unwrap();
+        status::parse(&finished.stdout).unwrap().effects
+    };
+
+    let mut child = command(&buddy, home.path())
+        .arg("frames")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut stream = Stream::new(1, Instant::now());
+    let mut buffer = Vec::new();
+    let mut wait_for = |glow| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while stream.form().map(|form| form.glow) != Some(glow) {
+            assert!(Instant::now() < deadline, "no glow {glow}");
+            read_line(&mut reader, &mut buffer, LONGEST_LINE).unwrap();
+            stream.take(&buffer);
+        }
+    };
+    wait_for(1);
+    assert_eq!(effects(), Some(true));
+    for (on, glow) in [(false, 0), (true, 1)] {
+        look::turn_effects(on, &buddy, &env).unwrap();
+        // It is that of the data directory, which `buddy watch` reads too, and not one of the app.
+        assert_eq!(home.path().join("form.json").exists(), !on);
+        assert_eq!(effects(), Some(on));
+        wait_for(glow);
+    }
     let _ = child.kill();
     child.wait().unwrap();
 }

@@ -7,6 +7,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
 use crate::base::names::is_id;
+use crate::companion::form::{Color, Effects, Form};
 use crate::companion::progression::{Progress, Rise};
 use crate::events::{Event, OwnDevice, State};
 use crate::view::beach;
@@ -84,6 +85,21 @@ pub(super) enum Message {
         /// How many there are besides.
         rest: usize,
     },
+    /// The form that is drawn, and what there is around the pet. The reader draws what moves of it.
+    Form {
+        key: &'static str,
+        title: &'static str,
+        /// From 0 to 3, and 0 while the effects are off.
+        glow: u8,
+        aura: u8,
+        particles: u8,
+        /// The color of the glow right beside the pet, as `#` and six hexadecimal digits.
+        rim: String,
+        /// That of the glow beyond.
+        halo: String,
+        /// Those of the aura and the particles.
+        colors: [String; 2],
+    },
     /// How far the Buddy has come. The names of the numbers are those of `buddy level --json`.
     Level {
         level: u64,
@@ -97,6 +113,9 @@ pub(super) enum Message {
         /// The name of the newest milestone that this rise crossed. Left out otherwise.
         #[serde(skip_serializing_if = "Option::is_none")]
         milestone: Option<&'static str>,
+        /// The burst is to play. Left out otherwise.
+        #[serde(skip_serializing_if = "Not::not")]
+        burst: bool,
     },
 }
 
@@ -184,7 +203,22 @@ pub(super) fn sessions(state: &State, now: u64, own: Option<&OwnDevice>) -> Mess
     }
 }
 
-pub(super) fn level(progress: &Progress, rise: Option<&Rise>) -> Message {
+pub(super) fn form(form: &Form, effects: &Effects) -> Message {
+    let hex = |[r, g, b]: Color| format!("#{r:02x}{g:02x}{b:02x}");
+    Message::Form {
+        key: form.key,
+        title: form.title,
+        glow: effects.glow,
+        aura: effects.aura,
+        particles: effects.particles,
+        rim: hex(effects.rim),
+        halo: hex(effects.halo),
+        colors: effects.colors.map(hex),
+    }
+}
+
+/// `bursts` tells whether a milestone may have its burst now.
+pub(super) fn level(progress: &Progress, rise: Option<&Rise>, bursts: bool) -> Message {
     Message::Level {
         level: progress.level,
         xp: progress.xp,
@@ -192,5 +226,6 @@ pub(super) fn level(progress: &Progress, rise: Option<&Rise>) -> Message {
         next_level_xp: progress.next_level_xp,
         rose: rise.is_some(),
         milestone: rise.and_then(|rise| rise.milestone),
+        burst: bursts && rise.is_some_and(|rise| rise.milestone.is_some()),
     }
 }

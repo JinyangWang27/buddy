@@ -151,6 +151,28 @@ pub struct Level {
     /// The name of the milestone that this rise crossed. The page gets it as part of the news.
     #[serde(skip)]
     pub milestone: Option<String>,
+    /// The burst of that milestone is to play. `false` also with a CLI that does not tell it yet.
+    pub burst: bool,
+}
+
+/// Red, green and blue.
+pub type Color = [u8; 3];
+
+/// How strong each effect around the pet can be, by the protocol.
+const STRONGEST: u64 = 3;
+
+/// What there is around the pet: how strong each effect is, from 0 to 3, and in which colors. It comes from the stream
+/// alone, and which form it belongs to is no concern of this app.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Form {
+    pub glow: u64,
+    pub aura: u64,
+    pub particles: u64,
+    /// The color of the glow right beside the pet, and that beyond.
+    pub rim: Color,
+    pub halo: Color,
+    /// Those of the aura and the particles.
+    pub colors: [Color; 2],
 }
 
 /// Steps of the bar beside the level, as in `buddy watch` and the mod.
@@ -188,6 +210,7 @@ pub enum Message {
     Buddy(Option<String>),
     State(State),
     Level(Level),
+    Form(Form),
     Sessions(Sessions),
     /// Whether the pet may show on this device. `None` if the CLI cannot know.
     Desktop(Option<bool>),
@@ -232,7 +255,9 @@ pub fn parse(line: &[u8]) -> Result<Message, Fault> {
             milestone: fields
                 .optional_text("milestone", "level")?
                 .map(|name| text::clean(name, text::LONGEST_LINE)),
+            burst: fields.optional_flag("burst", "level")?,
         }),
+        "form" => Message::Form(form(&fields)?),
         "sessions" => Message::Sessions(sessions(&fields)?),
         "desktop" => Message::Desktop(match object.get("on") {
             Some(Value::Null) => None,
@@ -361,6 +386,38 @@ fn state(fields: &Fields) -> Result<State, Fault> {
     })
 }
 
+/// A strength that only a newer CLI knows counts as the strongest.
+fn form(fields: &Fields) -> Result<Form, Fault> {
+    let bad = || Fault::Malformed("form");
+    let strength = |name| Ok(fields.number(name, "form")?.min(STRONGEST));
+    let colors = fields.0.get("colors").and_then(Value::as_array);
+    let colors: Option<Vec<Color>> = colors
+        .ok_or_else(bad)?
+        .iter()
+        .map(|text| color(text.as_str()?))
+        .collect();
+    Ok(Form {
+        glow: strength("glow")?,
+        aura: strength("aura")?,
+        particles: strength("particles")?,
+        rim: color(fields.text("rim", "form")?).ok_or_else(bad)?,
+        halo: color(fields.text("halo", "form")?).ok_or_else(bad)?,
+        colors: colors
+            .and_then(|colors| colors.try_into().ok())
+            .ok_or_else(bad)?,
+    })
+}
+
+/// A color as `#` and six hexadecimal digits.
+fn color(text: &str) -> Option<Color> {
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        return None;
+    }
+    let [_, r, g, b] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
+    Some([r, g, b])
+}
+
 fn sessions(fields: &Fields) -> Result<Sessions, Fault> {
     let bad = || Fault::Malformed("sessions");
     let sessions = fields.0.get("sessions").and_then(Value::as_array);
@@ -405,6 +462,11 @@ pub(super) mod tests {
     pub(in crate::stream) fn still(width: u32, height: u32) -> String {
         picture(0, width, height).replace(r#""picture""#, r#""still""#)
     }
+
+    pub(in crate::stream) const FORM: &str = concat!(
+        r#"{"v":1,"type":"form","key":"ascended","title":"Ascended","glow":2,"aura":1,"particles":0,"#,
+        r##""rim":"#daf0e7","halo":"#DAF0E7","colors":["#46b084","#0001ff"]}"##
+    );
 
     pub(in crate::stream) const STATE: &str = r#"{"v":1,"type":"state","waiting":1,"working":2,"bottles":[{"urgent":true,"at":5,"lines":["a · b — waiting for you","b — waiting"]}]}"#;
 
@@ -452,13 +514,33 @@ pub(super) mod tests {
         ));
         // One from before the milestones has none, and what a newer one adds is left alone.
         let milestone = |more: &str| match parse(level.replace("true}", more).as_bytes()) {
-            Ok(Message::Level(level)) => level.milestone,
+            Ok(Message::Level(level)) => (level.milestone, level.burst),
             other => panic!("{other:?}"),
         };
-        assert_eq!(milestone("true}"), None);
-        assert_eq!(milestone(r#"true,"milestone":null}"#), None);
-        let named = r#"true,"milestone":"First Ascension\u001b","burst":true}"#;
-        assert_eq!(milestone(named).as_deref(), Some("First Ascension"));
+        assert_eq!(milestone("true}"), (None, false));
+        assert_eq!(milestone(r#"true,"milestone":null}"#), (None, false));
+        let ascended = Some("First Ascension".to_string());
+        let named = r#"true,"milestone":"First Ascension\u001b","burst":true,"sound":"gong"}"#;
+        assert_eq!(milestone(named), (ascended.clone(), true));
+        assert_eq!(
+            milestone(&named.replace(r#""burst":true,"#, "")),
+            (ascended, false)
+        );
+        let form = Form {
+            glow: 2,
+            aura: 1,
+            particles: 0,
+            rim: [218, 240, 231],
+            halo: [218, 240, 231],
+            colors: [[70, 176, 132], [0, 1, 255]],
+        };
+        assert_eq!(parse(FORM.as_bytes()), Ok(Message::Form(form.clone())));
+        // One stronger than this app can draw.
+        let stronger = FORM.replace(r#""glow":2"#, r#""glow":7"#);
+        assert_eq!(
+            parse(stronger.as_bytes()),
+            Ok(Message::Form(Form { glow: 3, ..form }))
+        );
         let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","line":"a — waiting"},{"line":"b"}],"rest":2}"#;
         let visit = |id: Option<&str>, line: &str| Visit {
             id: id.map(Into::into),
@@ -524,6 +606,7 @@ pub(super) mod tests {
                 next_level_xp,
                 rose: false,
                 milestone: None,
+                burst: false,
             }
             .text()
         };
@@ -579,6 +662,13 @@ pub(super) mod tests {
             (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
             (level_with(r#""milestone":5"#), "level"),
             (level_with(r#""milestone":{"name":"Growth"}"#), "level"),
+            (level_with(r#""burst":1"#), "level"),
+            (FORM.replace(r#""glow":2"#, r#""glow":-1"#), "form"),
+            (FORM.replace(r#""aura":1,"#, ""), "form"),
+            (FORM.replace("#daf0e7", "daf0e7"), "form"),
+            (FORM.replace("#daf0e7", "#daf0é"), "form"),
+            (FORM.replace("#0001ff", "#+001ff"), "form"),
+            (FORM.replace(r##","#0001ff""##, ""), "form"),
             (
                 r#"{"v":1,"type":"sessions","sessions":[{"line":1}],"rest":0}"#.into(),
                 "sessions",

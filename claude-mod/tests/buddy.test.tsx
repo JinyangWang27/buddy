@@ -94,9 +94,12 @@ function engine(on: On, { installed = () => true, stored = {}, refused = [] }: W
   const [children, blits, tried]: [Child[], Blit[], string[]] = [[], [], []]
   const screen = { deny: undefined as string | undefined, showsImages: false }
   const commands: string[] = []
+  /** Those that run at once, also during a turn. */
+  const immediate: string[] = []
   on('command.register', (_, e) => {
     if (refused.includes(e.name)) return { deny: 'the name of a built-in command' }
     commands.push(e.name)
+    if (e.immediate) immediate.push(e.name)
     return { value: { command: e.name } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -125,7 +128,7 @@ function engine(on: On, { installed = () => true, stored = {}, refused = [] }: W
     if (child === undefined) throw new Error('nothing was started')
     return child
   }
-  return { commands, clock, children, blits, tried, screen, saved, disk, latest }
+  return { commands, immediate, clock, children, blits, tried, screen, saved, disk, latest }
 }
 
 type Pixel = number | null
@@ -1635,6 +1638,125 @@ describe('opening', () => {
   })
 })
 
+describe('a note', () => {
+  const SESSION = '00000000-0000-4000-8000-0000000000aa'
+  const NEXT = '00000000-0000-4000-8000-0000000000bb'
+  const NOTED = 'Noted in Buddy.md for web · login.'
+  type Answer = { exitCode: number; stdout?: string; stderr?: string } | Error
+
+  /** A pet, live unless the stream sends other lines, and a `buddy note` that gives these answers. */
+  async function desk($: Engine, on: On, answers: Answer[], lines = CALM) {
+    const world = engine(on)
+    const runs: { argv: readonly string[]; stdin?: string; timeoutMs?: number }[] = []
+    const now = { session: SESSION }
+    on('session.id', () => ({ value: now.session }))
+    on('session.load', () => {
+      now.session = NEXT
+      return { skip: 'not in a test' }
+    })
+    on('process.run', (_, e) => {
+      runs.push({ argv: e.argv, stdin: e.init?.stdin, timeoutMs: e.init?.timeoutMs })
+      const answer = answers.shift() ?? new Error('no answer left')
+      if (answer instanceof Error) throw answer
+      return { value: { stdout: '', stderr: '', ...answer, isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    await $.session.start(START)
+    world.latest().write(...lines)
+    await world.clock.settle()
+    const note = (args: string) =>
+      $.command.run({
+        command: 'pet-note',
+        args,
+        origin: { kind: 'composer' },
+        presentation: { isFullscreen: true, columns: 100 },
+      })
+    return { ...world, runs, now, note }
+  }
+
+  test('goes to the program of the stream on stdin, exactly as typed', SLOW, async ($, on) => {
+    const texts = ['check the lock file', '-x is "broken"', "- one 'line'\n\n  #### $HOME `x`\r\n", '--help', '  two  spaces ']
+    const { runs, note } = await desk($, on, texts.map(() => ({ exitCode: 0, stdout: `${NOTED}\n` })))
+    for (const text of texts) {
+      // The answer leaves out the text, because the model reads it if it comes during a turn.
+      expect(await note(text)).toMatchObject({ text: NOTED, isTextDisplayOnly: true })
+    }
+    const argv = ['buddy', 'note', `--session=${SESSION}`]
+    expect(runs).toEqual(texts.map(stdin => ({ argv, stdin, timeoutMs: 10_000 })))
+  })
+
+  test('belongs to the new session after /clear', SLOW, async ($, on) => {
+    const { runs, now, note } = await desk($, on, [{ exitCode: 0 }, { exitCode: 0 }, { exitCode: 0 }])
+    await note('before')
+    await $.session.load({})
+    await note('after')
+    now.session = '--help'
+    await note('of a session without a proper ID')
+    expect(runs.map(({ argv }) => argv.slice(2))).toEqual([[`--session=${SESSION}`], [`--session=${NEXT}`], []])
+  })
+
+  test('without a text says how it is used, and runs nothing', SLOW, async ($, on) => {
+    const { runs, note } = await desk($, on, [])
+    for (const text of ['', ' \n ']) {
+      expect((await note(text)).text).toBe('Type your note behind it, as in /pet-note check the lock file.')
+    }
+    expect(runs).toEqual([])
+  })
+
+  test('that may not be in the file is given back with the reason', SLOW, async ($, on) => {
+    const text = '- one\n"two"'
+    const written = `buddy note: cannot write "/vault/Chat.md": the folder is not there. Nothing was noted. The text was:\n${text}`
+    const long = 'buddy note: the note has 9001 bytes, and at most 8192 fit. Nothing was noted'
+    const answers: [Answer, string][] = [
+      [{ exitCode: 1, stderr: `${written}\n` }, written],
+      // This reason comes without the text.
+      [{ exitCode: 1, stderr: `${long}\n` }, `${long}. The text was:\n${text}`],
+      [{ exitCode: 1 }, `\`buddy note\` failed, so your note may be missing. The text was:\n${text}`],
+      [
+        { exitCode: 2, stderr: "error: unrecognized subcommand 'note'\n" },
+        `Nothing was noted: \`buddy note\` did not work (is buddy up to date?). The text was:\n${text}`,
+      ],
+      [new Error('timed out'), `\`buddy note\` did not answer, so your note may be missing. The text was:\n${text}`],
+    ]
+    const { note, runs } = await desk($, on, answers.map(([answer]) => answer))
+    for (const [, told] of answers) expect(await note(text)).toMatchObject({ text: told, isTextDisplayOnly: true })
+    expect(runs).toHaveLength(answers.length)
+  })
+
+  test('without a program is given back, and nothing runs', SLOW, async ($, on) => {
+    const { clock } = engine(on, { installed: () => false })
+    await $.session.start(START)
+    await clock.settle()
+    const { text } = await $.command.run({
+      command: 'pet-note',
+      args: '-x is broken',
+      origin: { kind: 'composer' },
+      presentation: { isFullscreen: true, columns: 100 },
+    })
+    expect(text).toBe(
+      'Nothing was noted: buddy not found, install it or set its path in /config. The text was:\n-x is broken',
+    )
+  })
+
+  test('while the stream starts or has stopped is given back, and nothing runs', SLOW, async ($, on) => {
+    const { clock, latest, runs, note } = await desk($, on, [], [])
+    expect((await note('- one')).text).toBe('Nothing was noted: waking up. The text was:\n- one')
+    latest().write(...CALM)
+    await clock.settle()
+    latest().exit(1)
+    await clock.settle()
+    expect((await note('- two')).text).toBe(
+      'Nothing was noted: `buddy frames` stopped, trying again (is buddy up to date?). The text was:\n- two',
+    )
+    expect(runs).toEqual([])
+  })
+
+  test('that was taken with a warning is told with it', SLOW, async ($, on) => {
+    const warning = 'buddy note: it does not come back with its session: the disk is full'
+    const { note } = await desk($, on, [{ exitCode: 0, stdout: 'Noted in Buddy.md.\n', stderr: `${warning}\n` }])
+    expect((await note('one')).text).toBe(`Noted in Buddy.md.\n${warning}`)
+  })
+})
+
 describe('a pet of the user\'s own', () => {
   const OPTIONS = { ...SLOW, options: { pet: ' block ' } }
   /** The pictures in recorded lines, in the order they are shown. */
@@ -2193,7 +2315,7 @@ describe('the program', () => {
 })
 
 describe('the commands', () => {
-  const ALL = ['pet', 'pet-band', 'pet-picture', 'pet-open']
+  const ALL = ['pet', 'pet-band', 'pet-picture', 'pet-open', 'pet-note']
 
   for (const refused of [[], ['pet'], ['pet-band', 'pet-open'], ALL]) {
     test(`stand alone when these are refused: ${refused.join(', ') || 'none'}`, SLOW, async ($, on) => {
@@ -2211,6 +2333,12 @@ describe('the commands', () => {
       expect(children).toHaveLength(1)
     })
   }
+
+  test('wait for the end of a turn, except the one for a note', SLOW, async ($, on) => {
+    const { immediate } = engine(on)
+    await $.session.start(START)
+    expect(immediate).toEqual(['pet-note'])
+  })
 
   test('that are refused where nobody looks are not told', SLOW, async ($, on) => {
     const { commands } = engine(on, { refused: ['pet'] })

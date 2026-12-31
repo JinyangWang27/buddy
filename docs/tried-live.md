@@ -59,9 +59,10 @@ What was seen working in real programs, and what was not, up to version 0.5.0 an
 | --- | --- |
 | Terminal | Tested with Claude Code 2.1.357. A pet of your own was seen as a picture in cmux, far finer than the mosaic. In Rex, this version draws no images. |
 | Terminal, with the dragon, 2026-12-26: Claude Code 2.1.358 in Rex on macOS | The mod was loaded from the checkout with `--plugin-dir`, with a temporary data directory. The events were made up and written with `buddy hook claude` from a second shell. The band drew the dragon and it waved. Beside it stood the lines of two bottles, the button, and "Level 2!" and then the level. The button was not pressed, and no jump was made. The [pictures](images/README.md#captured-in-claude-code) are from this trial. |
+| `/pet-note` in a terminal, 2026-12-31: Claude Code 2.1.358 on macOS 27.2.1, without an account | Works. The program was the real one, but a script typed and [another answered in place of a model](../tests/payloads/README.md). A note between two turns, one during a turn and one after `/clear` were in the file and in no request. The answer to the one during the turn showed only after it. The answer to one during a turn is in later requests. [The whole trial](notes.md#what-was-tried) says more. |
 | Desktop app, the band | The picture, the line, the level and the button stand in one row. A pet of your own of 178×194 pixels is sharp at six rows. |
 | Desktop app, not looked at | A species since the mod enlarges small pictures, the pane with its progress bar, pressing the button, and whether the picture changes without flicker |
-| VS Code and mobile apps | The progress bar in the pane and pressing the button have not been tried. |
+| VS Code and mobile apps | The progress bar in the pane, pressing the button and `/pet-note` have not been tried. |
 | Updating the mod with `claude plugin` | Works with Claude Code 2.1.358 |
 
 ## One line

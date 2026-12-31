@@ -27,6 +27,8 @@ pub struct Status {
     pub why_not: Option<String>,
     /// What the pet can look like. `None` from a CLI that does not report it yet, or in a way this app does not know.
     pub looks: Option<Looks>,
+    /// Whether there are effects around the pet. `None` from a CLI that has no switch for them yet.
+    pub effects: Option<bool>,
     /// The line about the limits of Claude Code. `None` if the CLI knows nothing about them.
     pub usage: Option<String>,
     /// `None` from a CLI that does not report it yet.
@@ -39,6 +41,7 @@ struct Answer {
     buddy: Option<Identity>,
     own_pet: Option<OwnPet>,
     looks: Option<Value>,
+    forms: Option<Value>,
     usage: Option<Value>,
     data_directory: Option<PathBuf>,
 }
@@ -83,6 +86,7 @@ pub fn parse(answer: &[u8]) -> Option<Status> {
         looks: answer
             .looks
             .and_then(|looks| serde_json::from_value(looks).ok()),
+        effects: answer.forms.and_then(|forms| forms["effects"].as_bool()),
         usage: answer
             .usage
             .as_ref()
@@ -235,6 +239,16 @@ mod tests {
             status.data_directory.as_deref(),
             Some(Path::new("/Users/pat/Library/Application Support/buddy"))
         );
+        assert_eq!(status.effects, None);
+        let effects = |forms: &str| {
+            let answer = format!(r#"{{"v":1,"buddy":null,"forms":{forms}}}"#);
+            parse(answer.as_bytes()).unwrap().effects
+        };
+        assert_eq!(effects(r#"{"all":[],"effects":false}"#), Some(false));
+        assert_eq!(effects(r#"{"effects":true}"#), Some(true));
+        // One that this app cannot read costs nothing but the switch.
+        assert_eq!(effects(r#"{"effects":"dim"}"#), None);
+        assert_eq!(effects("[]"), None);
         // An older CLI says nothing about the data directory.
         let older = parse(br#"{"v":1,"buddy":null,"level":1,"xp":0}"#).unwrap();
         assert_eq!(older, Status::default());

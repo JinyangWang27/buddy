@@ -288,7 +288,7 @@ fn status_frames_and_watch_agree_on_what_is_drawn() {
             false => &["frame"],
         };
         let name: &[&str] = if hatched.is_some() { &["buddy"] } else { &[] };
-        let rest = ["level", "desktop", "still", "sessions", "state"];
+        let rest = ["form", "level", "desktop", "still", "sessions", "state"];
         assert_eq!(types(&messages), [figure, name, &rest].concat(), "{case:?}");
         for message in &messages {
             match message["type"].as_str().unwrap() {
