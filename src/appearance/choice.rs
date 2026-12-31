@@ -442,4 +442,65 @@ mod tests {
         assert!(choice.why.is_none() && !choice.is_asked);
         assert!(explicit.look(store, &FORMS[0]).is_none());
     }
+
+    #[test]
+    fn a_new_form_reads_a_pet_again_only_for_another_sheet_and_waits_for_a_pet_json_that_is_away() {
+        let dir = tempdir().unwrap();
+        let here = Store::at(dir.path().join("home"));
+        let store = Some(&here);
+        let manifest = br#"{"spritesheetPath":"main.png","forms":{"evolved":"evolved.png"}}"#;
+        // Neither sheet can be drawn, so a species does. Then another form may have a sheet that can.
+        let files = [("main.png", vec![0]), ("pet.json", manifest.to_vec())];
+        here.put_pet("mine", &files).unwrap();
+        let [hatchling, evolved, awakened, ..] = &FORMS;
+        let mut wish = Wish::new(Some("mine"), None);
+        let choice = wish.look(store, hatchling).unwrap();
+        assert!(choice.own.is_none() && choice.is_asked);
+        here.put_pet("mine", &[("evolved.png", good_sheet())])
+            .unwrap();
+        assert!(wish.look(store, hatchling).is_none());
+        let choice = wish.look(store, evolved).unwrap();
+        assert!(choice.pet.is_some() && choice.why.is_none());
+
+        // The next form has the same one.
+        assert!(wish.look(store, awakened).is_none());
+        here.put_pet("mine", &[("main.png", good_sheet())]).unwrap();
+        let (file, away) = (
+            here.pet_folder("mine").join("pet.json"),
+            dir.path().join("away"),
+        );
+        fs::rename(&file, &away).unwrap();
+        for _ in 0..2 {
+            assert!(wish.look(store, hatchling).is_none());
+        }
+        fs::rename(&away, &file).unwrap();
+        assert!(wish.look(store, hatchling).unwrap().pet.is_some());
+        assert!(wish.look(store, hatchling).is_none());
+
+        // The only pet stays when the form changes, also if there is another one by then.
+        let mut open = Wish::new(None, None);
+        assert_eq!(
+            open.look(store, hatchling).unwrap().own.as_deref(),
+            Some("mine")
+        );
+        let other = br#"{"spritesheetPath":"main.png"}"#.to_vec();
+        here.put_pet("other", &[("main.png", good_sheet()), ("pet.json", other)])
+            .unwrap();
+        assert_eq!(
+            open.look(store, evolved).unwrap().own.as_deref(),
+            Some("mine")
+        );
+    }
+
+    fn good_sheet() -> Vec<u8> {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, 8 * 192, 9 * 208);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut writer = encoder.write_header().unwrap();
+        writer
+            .write_image_data(&sheet::tests::sheet(&[1; 9]))
+            .unwrap();
+        writer.finish().unwrap();
+        file
+    }
 }

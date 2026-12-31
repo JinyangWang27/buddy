@@ -545,6 +545,9 @@ impl Clock {
 }
 
 #[cfg(test)]
+mod memory;
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 

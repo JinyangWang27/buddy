@@ -413,3 +413,244 @@ fn a_file_that_is_a_link_is_replaced_itself_and_only_the_user_can_read_the_files
     );
     assert!(!away.exists());
 }
+
+/// Puts a pet named `cat` in place, with this `pet.json`.
+fn install_cat(home: &Path, main: &str, manifest: &str) {
+    install(home, "cat", main, &own_sheet(1));
+    fs::write(home.join("pets/cat/pet.json"), manifest).unwrap();
+}
+
+const LATER: &str = "which your Buddy does not have yet.\n";
+
+#[test]
+fn a_sheet_for_a_form_is_copied_and_named_and_all_else_stays() {
+    let place = Place::new();
+    let home = place.home();
+    // One made by hand, with fields that Buddy does not use.
+    let manifest = r##"{"id":"cat", "scale":1.50, "spritesheetPath":"art.png", "aura":"#66ccff"}"##;
+    install_cat(&home, "art.png", manifest);
+    ok(&home, &["look", "--species=ember"]);
+    let folder = home.join("pets/cat");
+    let add = |key: &str, title: &str, sheet: Vec<u8>, copy: &str, forms: &str| {
+        let file = place.download("new sheet", &sheet);
+        let args = ["pet", "add", &file, "--id=cat", "--form", key];
+        let ending = format!("It shows from the form {title} on, {LATER}{}", shown("cat"));
+        let expected =
+            format!("Your own pet cat has a sheet for the form {title} now, in {folder:?}.\n");
+        assert_eq!(ok(&home, &args), expected + &ending);
+        assert_eq!(fs::read(folder.join(copy)).unwrap(), sheet);
+        assert_eq!(fs::read(&file).unwrap(), sheet);
+        let text = fs::read_to_string(folder.join("pet.json")).unwrap();
+        let fields = r##""id":"cat","scale":1.50,"spritesheetPath":"art.png","aura":"#66ccff""##;
+        assert_eq!(text, format!("{{{fields},\"forms\":{{{forms}}}}}\n"));
+        assert_eq!(drawn(&home), "cat");
+        // Once more is no change, and no question.
+        let before = place.pet("cat");
+        let expected =
+            format!("Your own pet cat has this sheet for the form {title} already.\n{ending}");
+        assert_eq!(ok(&home, &args), expected);
+        assert_eq!(place.pet("cat"), before);
+    };
+    // What the file holds counts, and not how it is called.
+    add(
+        "ascended",
+        "Ascended",
+        webp(2),
+        "ascended.webp",
+        r#""ascended":"ascended.webp""#,
+    );
+    add(
+        "evolved",
+        "Evolved",
+        own_sheet(3),
+        "evolved.png",
+        r#""ascended":"ascended.webp","evolved":"evolved.png""#,
+    );
+    assert_eq!(fs::read(folder.join("art.png")).unwrap(), own_sheet(1));
+    assert_eq!(place.pet("cat").len(), 4);
+    assert!(!home.join("events").exists());
+}
+
+#[test]
+fn a_sheet_for_a_form_needs_a_pet_and_a_form_that_can_have_one() {
+    let place = Place::new();
+    let home = place.home();
+    let file = place.download("evolved.png", &own_sheet(9));
+    let add = |id: &str, form: &str| fails(&home, &["pet", "add", &file, "--yes", id, form]);
+    let ending = "Only a pet that is there can get a sheet for a form. No sheet was added\n";
+    let (said, errors) = add("--id=cat", "--form=evolved");
+    let expected = format!("buddy pet: pet cat not shown: pet.json is missing. {ending}");
+    assert_eq!((said, errors), (String::new(), expected));
+    let keys = "Those with a sheet of their own are evolved, awakened, ascended, ascended-2, ascended-3, legendary\n";
+    for (form, why) in [
+        ("--form=mythic\u{1b}[2J", "no form has this key"),
+        ("--form=latest", "no form has this key"),
+        (
+            "--form=hatchling",
+            "a hatchling always has the main sheet, which is added without `--form`",
+        ),
+    ] {
+        let expected = format!("buddy pet: {why}. {keys}");
+        assert_eq!(add("--id=cat", form), (String::new(), expected));
+    }
+    // Which pet it is for has to be said.
+    let output = run(&home, &["pet", "add", &file, "--form=evolved"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!home.exists());
+
+    // Nor is there one while its main sheet cannot be drawn.
+    install(&home, "cat", "art.png", b"no picture");
+    let before = place.pet("cat");
+    let (_, errors) = add("--id=cat", "--form=evolved");
+    assert!(errors.contains("its sprite sheet is damaged") && errors.ends_with(ending));
+    // A sheet has to pass the same checks as a main one.
+    install(&home, "cat", "art.png", &own_sheet(1));
+    let file = place.download("text.png", b"no picture");
+    let (_, errors) = fails(&home, &["pet", "add", &file, "--id=cat", "--form=evolved"]);
+    let expected = format!(
+        "buddy pet: {file:?} is no pet: its sprite sheet is damaged, or neither PNG nor WebP. {}",
+        LAYOUT.replace("No pet", "No sheet")
+    );
+    assert_eq!(errors, expected);
+    assert_eq!(place.pet("cat").len(), before.len());
+    assert!(!home.join("look.json").exists());
+}
+
+#[test]
+fn a_file_that_is_there_is_replaced_by_a_sheet_for_a_form_only_after_a_yes() {
+    let place = Place::new();
+    let home = place.home();
+    let file = place.download("new.png", &own_sheet(9));
+    let args = ["pet", "add", &file, "--id=cat", "--form=evolved"];
+    let folder = home.join("pets/cat");
+    // Named by the form, and by nobody.
+    for manifest in [
+        r#"{"spritesheetPath":"art.png","forms":{"evolved":"evolved.png"}}"#,
+        r#"{"spritesheetPath":"art.png"}"#,
+    ] {
+        install_cat(&home, "art.png", manifest);
+        fs::write(folder.join("evolved.png"), own_sheet(5)).unwrap();
+        let before = place.pet("cat");
+        let (said, errors) = fails(&home, &args);
+        assert_eq!(
+            said,
+            format!("There is a file evolved.png already, in {folder:?}.\n")
+        );
+        let expected = "buddy pet: nothing was changed, because there is no terminal to ask in.";
+        assert!(errors.starts_with(expected), "{errors}");
+        assert_eq!(place.pet("cat"), before);
+        assert!(!home.join("look.json").exists());
+    }
+    ok(&home, &[&args[..], &["--yes"]].concat());
+    let manifest = r#"{"spritesheetPath":"art.png","forms":{"evolved":"evolved.png"}}"#;
+    let files = [
+        ("art.png".into(), own_sheet(1)),
+        ("evolved.png".into(), own_sheet(9)),
+        ("pet.json".into(), format!("{manifest}\n").into_bytes()),
+    ];
+    assert_eq!(place.pet("cat"), files);
+}
+
+#[cfg(unix)]
+#[test]
+fn only_a_yes_replaces_the_sheet_of_a_form() {
+    use std::io::Write;
+
+    for (keys, is_replaced) in [("y\n", true), ("\n", false)] {
+        let place = Place::new();
+        let home = place.home();
+        install(&home, "cat", "art.png", &own_sheet(1));
+        fs::write(home.join("pets/cat/evolved.png"), own_sheet(5)).unwrap();
+        let before = place.pet("cat");
+        let file = place.download("new.png", &own_sheet(9));
+        let args = ["pet", "add", &file, "--id=cat", "--form=evolved"];
+        let (mut child, tty, mut master, output) =
+            terminal::spawn_asking(command(&home, &args), (100, 20));
+        assert!(terminal::wait_for_question(&output, &tty), "no question");
+        master.write_all(keys.as_bytes()).unwrap();
+        assert!(terminal::wait(&mut child).success());
+        assert_eq!(place.pet("cat") != before, is_replaced, "{keys:?}");
+        assert_eq!(home.join("look.json").exists(), is_replaced, "{keys:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sheet_for_a_form_never_replaces_the_main_one() {
+    use std::os::unix::fs::symlink;
+
+    for main in ["evolved.png", "./evolved.png", "link.png"] {
+        let place = Place::new();
+        let home = place.home();
+        let manifest = json!({ "spritesheetPath": main }).to_string();
+        install_cat(&home, "evolved.png", &manifest);
+        let folder = home.join("pets/cat");
+        symlink("evolved.png", folder.join("link.png")).unwrap();
+        let before = place.pet("cat");
+        let file = place.download("new.png", &own_sheet(9));
+        for yes in [&[][..], &["--yes"]] {
+            let args = ["pet", "add", &file, "--id=cat", "--form=evolved"];
+            let (said, errors) = fails(&home, &[&args[..], yes].concat());
+            let expected = format!(
+                "buddy pet: evolved.png in {folder:?} is the main sheet of the pet cat, which is never replaced this \
+                 way. Give that file another name, also in its pet.json. No sheet was added\n"
+            );
+            assert_eq!((said, errors), (String::new(), expected), "{main}");
+            assert_eq!(place.pet("cat"), before, "{main}");
+        }
+        // The other format has another name.
+        let file = place.download("new.webp", &webp(9));
+        ok(&home, &["pet", "add", &file, "--id=cat", "--form=evolved"]);
+        assert_eq!(fs::read(folder.join("evolved.png")).unwrap(), own_sheet(1));
+    }
+}
+
+#[test]
+fn a_new_main_sheet_keeps_the_forms_and_the_aura_and_a_folder_brings_none() {
+    let place = Place::new();
+    let home = place.home();
+    let kept = r##""forms":{"evolved":"evolved.png", "later":[1.50]},"aura":"#66ccff""##;
+    let manifest = format!(r#"{{"aura":"red","id":"cat","spritesheetPath":"art.png",{kept}}}"#);
+    install_cat(&home, "art.png", &manifest);
+    fs::write(home.join("pets/cat/evolved.png"), own_sheet(5)).unwrap();
+    let file = place.download("cat.png", &own_sheet(9));
+    ok(&home, &["pet", "add", &file, "--yes"]);
+    let expected = format!("{{\"spritesheetPath\":\"spritesheet.png\",{kept}}}\n");
+    assert!(
+        place
+            .pet("cat")
+            .contains(&("pet.json".into(), expected.clone().into()))
+    );
+    assert!(
+        place
+            .pet("cat")
+            .contains(&("evolved.png".into(), own_sheet(5)))
+    );
+
+    // A folder with forms of its own gives only its main sheet, to a new pet and to one that is there.
+    let from = place.downloads();
+    install(&from, "cat", "main.png", &own_sheet(7));
+    let folder = from.join("pets/cat");
+    fs::write(folder.join("other.png"), own_sheet(8)).unwrap();
+    let other =
+        r##"{"spritesheetPath":"main.png","forms":{"evolved":"other.png"},"aura":"#000000"}"##;
+    fs::write(folder.join("pet.json"), other).unwrap();
+    let folder = folder.to_str().unwrap();
+    ok(&home, &["pet", "add", folder, "--yes"]);
+    assert!(
+        place
+            .pet("cat")
+            .contains(&("pet.json".into(), expected.into()))
+    );
+    assert!(
+        place
+            .pet("cat")
+            .contains(&("spritesheet.png".into(), own_sheet(7)))
+    );
+    ok(&home, &["pet", "add", folder, "--id=new"]);
+    let files = [
+        self::manifest("spritesheet.png"),
+        ("spritesheet.png".into(), own_sheet(7)),
+    ];
+    assert_eq!(place.pet("new"), files);
+}
