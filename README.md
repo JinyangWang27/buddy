@@ -246,7 +246,8 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy status`, `buddy level` | Who your Buddy is, and how it earns XP |
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy species SPECIES` | Another species, on all your devices. This works only once, from level 10 on, and asks first. Without `SPECIES`, it says whether your Buddy can still change. |
-| `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. `--effects off` turns off [the effects](docs/evolution.md#the-effects) that `buddy watch` and the desktop pet draw around it from level 10 on. |
+| `buddy evolve` | Starts the next [evolution](docs/evolution.md#evolve) of your Buddy, once its level has made it ready: at levels 10, 20, 30, 50, 75 and 100. `buddy level` says what is ready. |
+| `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. `--effects off` turns off [the effects](docs/evolution.md#the-effects) that `buddy watch` and the desktop pet draw around it once it has evolved. |
 | `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device |
 | `buddy desktop on`, `buddy desktop off` | Shows or hides [the pet on the desktop](desktop/README.md#on-and-off) while its app is open |
 | `buddy note TEXT` | Adds [a note](docs/notes.md) to a Markdown file on this device. `buddy notes` says where it is, and `buddy notes --folder PATH` sends notes to a folder of yours. With `--session ID`, the note [comes back](docs/notes.md#a-note-that-comes-back) with the next bottle of that Claude Code session. |

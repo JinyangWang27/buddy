@@ -106,7 +106,7 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
 fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
     let Some(buddy) = buddy() else { return };
     let home = home();
-    // Enough of a made-up log for level 10, the first with an effect.
+    // Enough of a made-up log for level 10, and a Buddy that has evolved to the first form with an effect.
     let turns = (0..500_u64).map(|n| {
         let at = 1_700_000_000_000 + n * 300_000;
         let event = |kind: &str, at: u64| {
@@ -118,7 +118,15 @@ fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
         event("working", at) + &event("finished", at + 20_000)
     });
     let log = home.path().join("events/far.jsonl");
-    fs::write(log, turns.collect::<String>()).unwrap();
+    let of_buddy = |more: &str| {
+        format!(
+            "{{\"v\":1,\"device\":\"far\",\"device_label\":\"far\",\"at\":1,\"host\":\"\",\"session\":\"\",\
+             \"project\":\"\",\"buddy\":\"00000000-0000-4000-8000-0000000000ff\",{more}}}\n"
+        )
+    };
+    let hatched = of_buddy(r#""id":"hatch","kind":"hatched","name":"Momo","species":"ember""#);
+    let evolved = of_buddy(r#""id":"evolve","kind":"evolved","form":"evolved""#);
+    fs::write(log, turns.collect::<String>() + &hatched + &evolved).unwrap();
     let env = child_env(None, None, Some(home.path()), None);
     let env = [env, vec![("HOME".into(), home.path().into())]].concat();
     let effects = || {

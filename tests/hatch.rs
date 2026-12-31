@@ -760,7 +760,8 @@ fn a_command_that_waits_in_vain_says_what_runs_and_names_no_file() {
     fs::write(unfinished.path().join("device-id"), A).unwrap();
     let log = unfinished.path().join(format!("events/{A}.jsonl"));
     fs::write(log, momo.to_string()).unwrap();
-    let hatch = "another `buddy hatch`, `buddy rename` or `buddy species` is running";
+    let hatch =
+        "another `buddy hatch`, `buddy rename`, `buddy species` or `buddy evolve` is running";
     thread::scope(|scope| {
         for (home, lock, args, text) in [
             (&none, "hatch.lock", &["hatch", "Kiki"][..], hatch),

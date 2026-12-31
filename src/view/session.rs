@@ -3,7 +3,9 @@
 use crate::agent::Agent;
 use crate::appearance::choice::{Choice, Wish};
 use crate::appearance::effects::Switch;
+use crate::base::time;
 use crate::companion::Facts;
+use crate::companion::evolution::{Moments, Step};
 use crate::companion::identity::Buddy;
 use crate::companion::progression::Progress;
 use crate::events::{Logs, Notes, SessionNote, State};
@@ -25,6 +27,9 @@ pub struct Session {
     pub progress: Progress,
     /// What the logs say about the Buddy. It can arrive or change with a sync.
     pub facts: Facts,
+    moments: Moments,
+    /// The evolution with which the user has just changed the form on this device, if the last `catch_up` found one.
+    pub evolved: Option<Step>,
     /// Whether to draw effects, as `look_at_effects` found it last.
     pub effects: Switch,
     /// The name of the Buddy, `None` if there is none.
@@ -47,6 +52,8 @@ impl Session {
             state: State::default(),
             progress: Progress::default(),
             facts: Facts::default(),
+            moments: Moments::since(time::now()),
+            evolved: None,
             effects: Switch::default(),
             name: None,
             kept: Vec::new(),
@@ -73,6 +80,7 @@ impl Session {
         let Some((store, reader)) = self.store.as_ref().zip(self.reader.as_mut()) else {
             return false;
         };
+        self.evolved = None;
         self.receiving.keep_up(store);
         if !reader.poll() {
             return false;
@@ -82,6 +90,9 @@ impl Session {
         self.state = state_for(store, logs, self.from.as_deref());
         self.progress = Progress::fold(logs);
         self.facts = Facts::of(buddy.as_ref(), &self.progress);
+        let own = store.known_device().and_then(|device| logs.get(&device));
+        let own = own.map_or(&[][..], Vec::as_slice);
+        self.evolved = (self.moments).see(buddy.as_ref(), &self.facts.evolution, own);
         self.name = buddy.as_ref().map(Buddy::shown_name);
         true
     }

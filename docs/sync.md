@@ -246,7 +246,7 @@ Buddy remembers which copy of its log it sent last, or found and could go on fro
 buddy sync: the repository's copy of this device's log is not the one that was sent from here last: 1 event with other content, 1 only there. Possible causes: this data directory came from a backup, a second computer uses the same device ID, or somebody changed the branch device/<ID>. `buddy sync restore` takes over the repository's version, `buddy sync keep` replaces it with the log here. Both show the difference and ask first. Which one is right: …
 ```
 
-`buddy sync status`, `buddy status`, `buddy hatch`, `buddy rename` and `buddy species` say the same, and `buddy status --json` has [the numbers](domain-model.md#the-buddy). What to do depends on the cause:
+`buddy sync status`, `buddy status`, `buddy hatch`, `buddy rename`, `buddy species` and `buddy evolve` say the same, and `buddy status --json` has [the numbers](domain-model.md#the-buddy). What to do depends on the cause:
 
 - **The data directory came from a backup.** The copy is newer and right. Run `buddy sync restore`.
 - **A second computer has the same `device-id`**, because its data directory was copied. A restore gives this one the events of both, and then the other one is told the same. So let one of them [start over](recovery.md#start-over). Neither overwrites the other until then.

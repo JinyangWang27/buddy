@@ -28,10 +28,22 @@ pub struct Level {
     pub number: u64,
     /// How many of `LEVEL_STEPS` are done.
     pub steps: u64,
-    /// It was reached a moment ago.
-    pub is_new: bool,
-    /// The milestone that it crossed, while it is new.
-    pub milestone: Option<&'static str>,
+    /// An evolution is ready.
+    pub is_ready: bool,
+    /// What happened a moment ago, in the place of the level.
+    pub news: Option<News>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum News {
+    /// The level was reached, and may have crossed a milestone.
+    Level {
+        milestone: Option<&'static str>,
+        /// The evolution of that milestone is ready.
+        can_evolve: bool,
+    },
+    /// The user did the evolution with this name.
+    Evolution(&'static str),
 }
 
 /// Writes the level into the right end of the sky, below the row of the message. Neither the Buddy nor a
@@ -40,25 +52,40 @@ pub(super) fn write_level(area: Rect, buf: &mut Buffer, level: &Level, view: Vie
     if !has_sky(area) {
         return;
     }
-    if level.is_new {
+    let number = level.number;
+    let mark = if level.is_ready { " ✦" } else { "" };
+    // The shortest one of a new level fits everywhere. Without room for the name of an evolution, the level stays.
+    let texts = match level.news {
+        None => Vec::new(),
+        Some(News::Level {
+            milestone,
+            can_evolve,
+        }) => {
+            let ready = if can_evolve { " ready" } else { "" };
+            let named = milestone.map(|name| format!(" Level {number} · {name}{ready} "));
+            let short = format!(" Level {number}!{mark} ");
+            named.into_iter().chain([short]).collect()
+        }
+        Some(News::Evolution(name)) => vec![format!(" {name}{mark} "), format!(" {name} ")],
+    };
+    let room = f32::from(area.width) - 1.0 - right_end(view);
+    let fits = |text: &&String| Span::raw(text.as_str()).width() as f32 <= room;
+    if let Some(text) = texts.iter().find(fits) {
         let style = Style::new()
             .fg(color(PALE))
             .bg(color([176.0, 38.0, 120.0]))
             .bold();
-        let named = level
-            .milestone
-            .map(|name| format!(" Level {} · {name} ", level.number));
-        let room = f32::from(area.width) - 1.0 - right_end(view);
-        let text = named
-            .filter(|text| Span::raw(text).width() as f32 <= room)
-            .unwrap_or_else(|| format!(" Level {}! ", level.number));
-        write_right(area, buf, 1, &text, style);
+        write_right(area, buf, 1, text, style);
         return;
     }
     let steps: String = (0..LEVEL_STEPS)
         .map(|step| if step < level.steps { '▰' } else { '▱' })
         .collect();
-    write_in_sky(area, buf, 1, &format!("Lv {} {steps}", level.number), view);
+    let level = format!("Lv {number}{mark}");
+    let texts = [format!("{level} {steps}"), level.clone() + &steps, level];
+    if let Some(text) = texts.iter().find(fits) {
+        write_in_sky(area, buf, 1, text, view);
+    }
 }
 
 /// Whether there is room for text in the right end of the sky.
@@ -240,8 +267,11 @@ mod tests {
                     scene.level = Some(Level {
                         number,
                         steps: 0,
-                        is_new: step % 2 == 0,
-                        milestone: None,
+                        is_ready: step % 4 > 1,
+                        news: (step % 2 == 0).then_some(News::Level {
+                            milestone: None,
+                            can_evolve: false,
+                        }),
                     });
                     let buf = frame_with(species, w, h, t, &scene);
                     assert_eq!(row(&buf, 0), format!(" {message} "));
@@ -287,9 +317,83 @@ mod tests {
         Some(Level {
             number,
             steps: 0,
-            is_new: true,
-            milestone: Some(milestone),
+            is_ready: false,
+            news: Some(News::Level {
+                milestone: Some(milestone),
+                can_evolve: false,
+            }),
         })
+    }
+
+    /// The row of the level, without the beach before it.
+    fn told(level: Level, w: u16, h: u16) -> String {
+        let scene = Scene {
+            level: Some(level),
+            ..Scene::default()
+        };
+        let buf = frame_with(Species::Sprout, w, h, 0.0, &scene);
+        let row = row(&buf, h - drawn(buf.area).height + 1);
+        row.trim_matches('▀').into()
+    }
+
+    #[test]
+    fn a_mark_stands_behind_the_level_while_an_evolution_is_ready() {
+        let level = |number, is_ready, news| Level {
+            number,
+            steps: 2,
+            is_ready,
+            news,
+        };
+        let plain = News::Level {
+            milestone: None,
+            can_evolve: false,
+        };
+        // In the narrowest pane, the space before the bar goes first, and then the bar.
+        for (w, h, two, three) in [
+            (40, 10, "Lv 30 ✦▰▰▱▱▱▱▱▱", "Lv 100 ✦"),
+            (50, 10, "Lv 30 ✦ ▰▰▱▱▱▱▱▱", "Lv 100 ✦ ▰▰▱▱▱▱▱▱"),
+            (80, 24, "Lv 30 ✦ ▰▰▱▱▱▱▱▱", "Lv 100 ✦ ▰▰▱▱▱▱▱▱"),
+        ] {
+            assert_eq!(told(level(30, false, None), w, h), "Lv 30 ▰▰▱▱▱▱▱▱");
+            assert_eq!(told(level(100, false, None), w, h), "Lv 100 ▰▰▱▱▱▱▱▱");
+            assert_eq!(told(level(30, true, None), w, h), two);
+            assert_eq!(told(level(100, true, None), w, h), three);
+            assert_eq!(told(level(31, true, Some(plain)), w, h), " Level 31! ✦ ");
+        }
+        // Where there is no room for the level, there is none for the mark.
+        for (w, h) in [(39, 10), (200, 9)] {
+            assert_eq!(told(level(30, true, None), w, h), "");
+        }
+    }
+
+    #[test]
+    fn what_is_ready_and_what_was_done_are_told_where_that_fits_beside_the_buddy() {
+        let ready = News::Level {
+            milestone: Some("First Ascension"),
+            can_evolve: true,
+        };
+        let done = News::Evolution("First Ascension");
+        let rest = "Lv 30 ▰▰▱▱▱▱▱▱";
+        for (news, is_ready, w, h, wanted) in [
+            (ready, true, 80, 24, " Level 30 · First Ascension ready "),
+            (ready, true, 70, 10, " Level 30 · First Ascension ready "),
+            (ready, true, 60, 10, " Level 30! ✦ "),
+            (ready, true, 40, 10, " Level 30! ✦ "),
+            (done, false, 80, 24, " First Ascension "),
+            (done, true, 80, 24, " First Ascension ✦ "),
+            (done, false, 60, 10, " First Ascension "),
+            // Without room for the name, the level stays.
+            (done, false, 40, 10, rest),
+            (News::Evolution("Evolution"), true, 40, 10, " Evolution ✦ "),
+        ] {
+            let level = Level {
+                number: 30,
+                steps: 2,
+                is_ready,
+                news: Some(news),
+            };
+            assert_eq!(told(level, w, h), wanted, "{news:?} in {w}x{h}");
+        }
     }
 
     #[test]
@@ -379,12 +483,38 @@ mod tests {
                     surge: 0.0,
                     around: &Layer::default(),
                 };
-                for (number, name) in [
-                    (5, "Growth"),
-                    (30, "First Ascension"),
-                    (100, "Legendary Ascension"),
+                let rise = |name, can_evolve| {
+                    Some(News::Level {
+                        milestone: Some(name),
+                        can_evolve,
+                    })
+                };
+                let done = |name| Some(News::Evolution(name));
+                // The last ones have the mark too.
+                for (number, name, news) in [
+                    (5, "Growth", rise("Growth", false)),
+                    (
+                        100,
+                        "Legendary Ascension",
+                        rise("Legendary Ascension", true),
+                    ),
+                    (30, "First Ascension", rise("First Ascension", true)),
+                    (10, "Evolution", done("Evolution")),
+                    (100, "Legendary Ascension", done("Legendary Ascension")),
+                    (100, "Lv 100 ✦", None),
                 ] {
-                    scene.level = risen_to(number, name);
+                    scene.level = Some(Level {
+                        number,
+                        steps: 0,
+                        is_ready: !matches!(
+                            news,
+                            Some(News::Level {
+                                can_evolve: false,
+                                ..
+                            })
+                        ),
+                        news,
+                    });
                     let buf = draw(&scene);
                     named += usize::from(row(&buf, strip.y + 1).contains(name));
                     for cell in area.positions().filter(|cell| buf[*cell] != bare[*cell]) {

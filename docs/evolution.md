@@ -2,16 +2,16 @@
 
 A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve` or in the menu of the desktop pet. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**This page describes the target. Today, the form still follows the level by itself.** The first three of the [slices](roadmap.md#the-slices-of-forms) are implemented, and no release has them yet. They were built before the owner decided on 2026-12-31 that the user starts an evolution. Slices 4a, 4b and 4c change them:
+**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3 and 4a are implemented, and no release has them yet. Slices 4b and 4c bring evolving by hand to the desktop pet and the mod:
 
-| | Today, with slices 1 to 3 | Planned |
+| | Implemented | Planned |
 | --- | --- | --- |
-| The form of a Buddy | That of its level, at once | The one it has [evolved](#ready-and-evolved) to |
-| At the level of a milestone | The new effects show, and the desktop pet plays the burst by itself | A text and a mark say that the evolution is ready. The form stays. |
-| The burst | At every milestone, also Growth, but not while a session waits or in a nap | When the user evolves the Buddy, also then. Growth has none. |
-| `buddy evolve`, the mark, the menu item | Not there | [There](#evolve) |
+| The form of a Buddy | The one it has [evolved](#ready-and-evolved) to, in every view and command | — |
+| Starting an evolution | [`buddy evolve`](#evolve) | The item in the menu of the desktop pet, and `/pet-evolve` in Claude Code |
+| At the level of a milestone | `buddy watch` says what is ready and shows [the mark](#how-a-user-learns-of-it) | The desktop pet and the mod do too. They only name the milestone today. |
+| The moment of an evolution | `buddy watch` names it, and [the stream](#in-the-stream) tells of it and asks for the burst | The desktop pet plays the burst and names it, and the mod names it. Today, that pet only takes over the new effects, the mod shows nothing of it, and **no burst plays.** |
 
-What stays as it is implemented: the names of the forms and milestones, [the effects](#the-effects) in `buddy watch` and on the desktop, and [`buddy look --effects`](#choose-a-form) with the check mark `Effects`. All else is planned, and each part below says so. There is no new art and no choice of a form yet.
+Also implemented are the names of the forms and milestones, [the effects](#the-effects) in `buddy watch` and on the desktop, and [`buddy look --effects`](#choose-a-form) with the check mark `Effects`. All else is planned, and each part below says so. There is no new art and no choice of a form yet.
 
 [Decision 035](decisions/035-forms-by-level.md) has the reasons for the forms, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) those for evolving by hand, with who decided what. This page describes behavior and contracts and names no part of the code.
 
@@ -58,53 +58,50 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 - **Growth has no form.** At level 5, the pet on the desktop grows to its medium size, as it does today.
 - **The [sizes and the other species](progression.md#what-a-level-unlocks) stay at their levels.**
 - **No view shows another form first.** The first picture of `buddy watch` and of `buddy frames` is of the right form.
-- **The form follows from the level alone** and is not stored. If the level falls, the form falls too.
+- **The form is the one that the user has [evolved the Buddy to](#ready-and-evolved),** as far as its level allows.
+- **The milestone also names the evolution,** where a command or a view says what is ready.
+- **Growth brings nothing to evolve,** and the sizes and the other species need no evolution.
+- **Events hold the keys.** No form may be called `latest`, which will have [a meaning of its own](#choose-a-form).
 
-**Planned:**
-
-- The form is the one that the user has [evolved the Buddy to](#ready-and-evolved).
-- The milestone also names the evolution, in the [menu item](#on-the-desktop) that starts it and where it says what is ready.
-- Events and files hold the keys. No form may be called `latest`, which has [a meaning of its own](#choose-a-form).
-- Growth brings nothing to evolve, and the sizes and the other species need no evolution.
-- The first picture is of the right form also for a pet with [sheets for its forms](#a-sheet-for-a-form).
+**Planned:** the milestone names the [menu item](#on-the-desktop) too, files hold the keys as well, and the first picture is of the right form also for a pet with [sheets for its forms](#a-sheet-for-a-form).
 
 ## Ready and evolved
 
-**Planned.** Nothing in this part is there yet.
+**Implemented,** but for what the parts below call planned.
 
 - **A form is reached** once the Buddy has its level.
 - **The Buddy has evolved to a form** if there is an [`evolved`](#once-for-each-buddy) event for it or for a higher form. So an event counts for its form and for every form below.
 - **The form that the Buddy has** is the lower of two: the form of its level, and the highest one that it has evolved to. Without any event, it is `hatchling`.
-- **An evolution is ready** if its form is reached and the Buddy has not evolved to it.
+- **An evolution is ready** if its form is reached and the Buddy has not evolved to it. Without a Buddy, there is nobody to evolve: the form is `hatchling`, and nothing is ready at any level.
 
 **A level alone brings no new form.** Without an event that covers the form, reaching its level changes no form and starts no burst. A form that the Buddy had evolved to comes back with its level, without a text of its own and without a burst.
 
 ### Evolve
 
-`buddy evolve` takes **one step:** the next form that is ready, in the order of the levels. `Begin <milestone>` in the [menu of the desktop pet](#on-the-desktop) and `/pet-evolve` in Claude Code run the same command. If several are ready, each needs a call or a click of its own.
+`buddy evolve` takes **one step:** the next form that is ready, in the order of the levels. It is planned that `Begin <milestone>` in the [menu of the desktop pet](#on-the-desktop) and `/pet-evolve` in Claude Code run the same command. If several are ready, each needs a call or a click of its own.
 
 ```text
 First Ascension: Levey is now Ascended
 Ready: Second Ascension, with buddy evolve
 ```
 
-The second line is there only if another one is ready. `buddy evolve --json` writes one JSON object to stdout:
+The second line is there only if another one is ready. If there are several, it is [that of `buddy level`](#where-forms-show-in-commands). `buddy evolve --json` writes one JSON object to stdout:
 
 | Field | Meaning |
 | --- | --- |
 | `v` | Version of the answer, currently 1 |
 | `evolved` | The step that was done: the `key` and `title` of its form, and the `milestone` that names it |
 | `form` | The form that the Buddy has now, with `key` and `title`. It is that of `evolved`, unless something else, such as an older hatch, has arrived in the logs meanwhile. |
-| `drawn` | Only if this device shows another form, because [one was chosen](#choose-a-form): its `key` and `title` |
+| `drawn` | Planned. Only if this device shows another form, because [one was chosen](#choose-a-form): its `key` and `title` |
 | `ready` | The forms that are still ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. Empty if there is none. |
 
 - **With nothing ready, it fails** and names the lowest form that the Buddy has neither reached nor evolved to: `nothing to evolve: Evolution is ready at level 10`. With the evolutions up to level 30 done, that is `nothing to evolve: Second Ascension is ready at level 50`, also if the level has fallen since. If there is no such form, it is `nothing to evolve: Levey has had every evolution`.
-- **`buddy evolve FORM` does the step only if it is the next one ready,** with the key of its form, as in `buddy evolve ascended`. Otherwise it fails and says what the form is now: `First Ascension is not the next evolution: Levey is now Ascended`. The desktop pet passes the key of the form that its menu item stands for. So a menu that is out of date, or a double click, never does another step than the one it names.
+- **`buddy evolve FORM` does the step only if it is the next one ready,** with the key of its form, as in `buddy evolve ascended`. Otherwise it fails and says what the form is now: `First Ascension is not the next evolution: Levey is now Ascended`. That is also what it says if nothing is ready. `hatchling` has no milestone and is named by its key. A `FORM` that is not the key of a form is refused before anything else, without repeating it: `no form has this key. Those to evolve to are evolved, awakened, ascended, ascended-2, ascended-3, legendary`. The desktop pet will pass the key of the form that its menu item stands for. So a menu that is out of date, or a double click, will never do another step than the one it names.
 - **Two calls at once take turns,** like all commands that write an event of a Buddy. The second one sees the step of the first. It does the next step if one is ready, and otherwise fails.
 - **If the log cannot be written, it fails** and nothing has changed, as with `buddy rename`.
 - **Each failure** ends with exit code 1, writes no event and has one line on stderr. With `--json`, stdout stays empty.
 - **It does not ask first.** Whoever calls it wants the form, and it takes nothing away.
-- **It fails like [`buddy rename`](domain-model.md#the-buddy)** if there is no Buddy or part of the logs cannot be read. Afterwards it reads the logs again, and says so if the Buddy has another form than the one it evolved to, for example because an older hatch has arrived. If a log cannot be read any more by then, the command succeeds and says that the event [is recorded but may not count](domain-model.md#interrupted-writes). In `--json`, `form` and `ready` are `null` then.
+- **It fails like [`buddy rename`](domain-model.md#the-buddy)** if there is no Buddy or part of the logs cannot be read. Afterwards it reads the logs again, and says so if the Buddy has another form than the one it evolved to, for example because an older hatch has arrived: `First Ascension is recorded, but Momo is now Hatchling`. If a log cannot be read any more by then, the command succeeds and says that the event [is recorded but may not count](domain-model.md#interrupted-writes). In `--json`, `form` and `ready` are `null` then. The line on stderr that names what cannot be read is there with and without `--json`.
 - **It earns no XP** and makes no bottle. Like any event, it ends a [nap](domain-model.md#napping).
 
 ### Once for each Buddy
@@ -131,7 +128,7 @@ An evolution is one event of the kind [`evolved`](domain-model.md#the-event-of-a
 | The same at level 50 | `ascended` | `ascended-2` |
 | Level 30, `evolved` for another Buddy ID, or for a key that Buddy does not know | `hatchling` | `evolved`, `awakened`, `ascended` |
 
-**A Buddy from before this arrives** has no such event. So it starts as a hatchling, with every evolution up to its level ready, and its user plays them one by one. Right after the update, that user sees this:
+**A Buddy from before this** has no such event. So it starts as a hatchling, with every evolution up to its level ready, and its user plays them one by one. Right after the update, that user sees this:
 
 - **The effects are gone** from `buddy watch` and the desktop pet until the first evolution. No release had them, so only those who built Buddy themselves lose any.
 - **Once there is [new art](#the-art-of-the-species),** a species is an infant until its first evolution. That is a change for everybody with a species, whatever the level.
@@ -141,16 +138,20 @@ An evolution is one event of the kind [`evolved`](domain-model.md#the-event-of-a
 
 ### How a user learns of it
 
-Quietly, and never with an animation:
+Quietly, and never with an animation. In `buddy watch` and the commands, this is implemented:
 
 - **The moment of the level** says so for ten seconds: [`Level 30 · First Ascension ready`](#the-breakthrough).
-- **A mark stays while an evolution is ready.** In `buddy watch`, it is a `✦` behind the level: `Lv 30 ✦`. Where there is no room for the level, there is none for the mark. On the desktop, it is [a small star](#on-the-desktop).
-- **The menu of the desktop pet** has the item.
+- **A mark stays while an evolution is ready.** In `buddy watch`, it is a `✦` behind the level: `Lv 30 ✦`. Where there is no room for the level, there is none for the mark. In the narrowest panes, first the space between the mark and the bar goes, and then the bar.
+- **The mark stands behind the texts of the moments too,** as in `Level 31! ✦` or `Evolution ✦`. It is left out where the text says `ready` itself, and where the name of an evolution fits only without it.
 - **`buddy level` and `buddy status`** have [a line](#where-forms-show-in-commands).
 
-The mark is there with the effects off too, in a nap and while a session waits, because it is information and no effect. One mark stands for any number of evolutions. In Claude Code, it is a `✦` behind the level too.
+The mark is there with the effects off too, in a nap and while a session waits, because it is information and no effect. One mark stands for any number of evolutions.
+
+**Planned:** on the desktop, the mark is [a small star](#on-the-desktop), and the menu of the pet has the item. In Claude Code, it is a `✦` behind the level too.
 
 ### On the desktop
+
+**Planned.**
 
 - **The star** stands at the top left corner of the picture of the pet, because the [number of sessions](../desktop/README.md#what-it-does) is at the top right. It is a few pixels wide, in the main color of the form with an edge in its pale tint, so that it shows on a light and on a dark background. It does not move or blink, and clicks go through it. While the pet is gray, the star is too.
 - **`Begin <milestone>`** is the first item of the menu, such as `Begin Evolution` or `Begin First Ascension`, and is there only while an evolution is ready. It names the next one, by the `milestone` in [`ready`](#in-the-stream), so the app needs no list of names, and passes the `key` from there to `buddy evolve`. While the menu is open at the pointer, it stays as it is. If the command fails, the pet says why.
@@ -188,14 +189,14 @@ The looks and colors of the earlier forms come from `buddy`, and the app keeps n
 - **A Buddy from before this feature** ignores the file, and shows what it always did.
 - **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level.
 
-`buddy status --json` has a field `forms` for the menu of the desktop pet. `all`, `drawn`, `effects` and `why_not` are there:
+`buddy status --json` has a field `forms` for the menu of the desktop pet. All but what is called planned is there:
 
 | Field | Meaning |
 | --- | --- |
-| `all` | Every form in the order of the levels, each with `key`, `title`, `level` and `reached`, which is `true` if the level is there. Planned beside them: `evolved`, which is `true` if the Buddy has [evolved to it](#ready-and-evolved), also while its level is not there, and always for `hatchling`. And `milestone`, the name of its evolution, or `null` for `hatchling`, which comes with [`Play again`](#play-it-again). |
-| `ready` | Planned. The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. The first is the next one. Empty if there is none. |
+| `all` | Every form in the order of the levels, each with `key`, `title`, `level`, `reached`, which is `true` if the level is there, and `evolved`, which is `true` if the Buddy has [evolved to it](#ready-and-evolved), also while its level is not there, and always for `hatchling`. Planned beside them: `milestone`, the name of its evolution, or `null` for `hatchling`, which comes with [`Play again`](#play-it-again). |
+| `ready` | The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. The first is the next one. Empty if there is none. |
 | `chosen` | Planned. The key of the chosen form, or `null` without a choice |
-| `drawn` | The key of the form that views draw. Today that of the level, and planned the form that the Buddy has, or the chosen one. |
+| `drawn` | The key of the form that views draw: the one that the Buddy has. Planned: or the chosen one. |
 | `effects` | `false` after `buddy look --effects off`, else `true` |
 | `why_not` | One line that says why `form.json` does not count, or `null` if it does or is not there |
 
@@ -255,7 +256,7 @@ A person looks at a contact sheet before the looks are released. It is one pictu
 
 ## A pet of your own
 
-**It takes part as it is,** with the same forms, the same moments and the same effects. That is implemented, and it will evolve by hand in the same way.
+**It takes part as it is,** with the same forms, the same moments and the same effects. That is implemented, and it evolves in the same way.
 
 ### A sheet for a form
 
@@ -297,14 +298,14 @@ ChatGPT and Codex should skip the keys that they do not know. That has to be tri
 
 ## The effects
 
-There are three, each with a strength from 0 to 3, and one moment. All are implemented: the three in `buddy watch` and on the desktop, the burst only on the desktop. The numbers, the colors and how they look stay when evolving by hand comes. Only [when the burst plays](#the-breakthrough) changes. **Visual effects go to the desktop pet from now on,** as [the owner decided](decisions/035-forms-by-level.md#who-decided). What `buddy watch` draws is final, and the mod draws none.
+There are three, each with a strength from 0 to 3, and one moment. The three are implemented in `buddy watch` and on the desktop, for the form that the Buddy has. The burst is only for the desktop, which can draw it, but does not yet read [the message that asks for it](#in-the-stream). So until slice 4b, no burst plays. **Visual effects go to the desktop pet from now on,** as [the owner decided](decisions/035-forms-by-level.md#who-decided). What `buddy watch` draws is final, and the mod draws none.
 
 | Effect | What it is |
 | --- | --- |
 | `glow` | A still rim of light around the silhouette |
 | `aura` | Slow wisps that rise around it |
 | `particles` | A few motes that rise |
-| `burst` | Light that moves away from the silhouette and dims, with a few sparks. Only on the desktop, for a second and a half: today at a milestone, and planned when the user [evolves](#evolve) the Buddy |
+| `burst` | Light that moves away from the silhouette and dims, with a few sparks. Only on the desktop, for a second and a half, when the user [evolves](#evolve) the Buddy. Planned with slice 4b |
 
 A form is one row of numbers:
 
@@ -329,7 +330,7 @@ A form is one row of numbers:
 - **Where a form has two colors,** the second is a paler one of the same hue, halfway to white, also for the gold. Wisps are paler where they are dense, and motes are all pale.
 - **An effect does not depend on what it surrounds.** It is worked out from the silhouette of the pet, the time, and the numbers and colors of the form only. It never changes a pixel of the pet. So a species and any pet of your own with the same silhouette have the same effect if they are given the same colors, and a new form or a new pet needs no new kind of effect.
 - **The same silhouette, time and numbers give the same picture,** also for what looks random. For the burst, that is the time since it began.
-- **The burst has the colors of the form,** the tint of the glow at its front and the main color behind it. The one that Growth has today has them too, although the form has no other effect.
+- **The burst has the colors of the form,** the tint of the glow at its front and the main color behind it.
 
 | Species | Color of its effects | Aura and particles | Glow |
 | --- | --- | --- | --- |
@@ -361,25 +362,25 @@ Both views that draw them are implemented.
 
 ### When they are quiet
 
-The table is what is implemented. A setting for less motion is not known to a terminal, so only the desktop follows it, and `buddy look --effects off` is there for `buddy watch`.
+A setting for less motion is not known to a terminal, so only the desktop follows it, and `buddy look --effects off` is there for `buddy watch`.
 
 | When | What is left |
 | --- | --- |
-| A session waits | The glow, and today no burst |
-| The pet naps | The glow, and today no burst |
+| A session waits | The glow |
+| The pet naps | The glow |
 | The pet on the desktop is gray, because the stream has ended or starts anew | The glow, gray too |
 | The user gives the pet on the desktop [another size](../desktop/README.md#the-size) | As with reduced motion |
 | `buddy watch` in a quiet pane, below 80 columns or 24 rows | Nothing |
 | The system is set to reduce motion, on the desktop | The glow, and in place of the burst a still flash for as long |
 | `buddy look --effects off` | Nothing, and no burst |
 
-**Planned:** a session that waits and a nap no longer keep the burst from playing, because the user has asked for it. A session that starts to wait does not cut it short either. The pet waves and shows the number at once, as always. The wisps and motes stay quiet as in the table.
+**A session that waits and a nap do not keep the burst from playing,** because the user has asked for it. The stream asks for it then too. With slice 4b, a session that starts to wait does not cut it short either. The pet waves and shows the number at once, as always. The wisps and motes stay quiet as in the table.
 
-**A burst that is cut short does not go on later.** Today, that happens when a session starts to wait while it plays, and in any case when the pet turns gray. `--effects off` does not cut it short: the stream does not tell why the strengths are 0, so it plays to its end.
+**A burst that is cut short does not go on later.** That happens when the pet turns gray. `--effects off` does not cut it short: the stream does not tell why the strengths are 0, so it plays to its end.
 
 ### In the stream
 
-The [stream](integration-reference.md#the-stream) stays at version 1. **Implemented: the type `form`,** which describes what is drawn:
+The [stream](integration-reference.md#the-stream) stays at version 1. All of it is implemented but for what follows a chosen form and the new art. **The type `form`** describes what is drawn:
 
 ```json
 {"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"rim":"#daf0e7","halo":"#daf0e7","colors":["#46b084","#a2d7c1"]}
@@ -387,37 +388,39 @@ The [stream](integration-reference.md#the-stream) stays at version 1. **Implemen
 
 | Field | Meaning |
 | --- | --- |
-| `key`, `title` | Those of the form that is drawn. Today that is the form of the level, and planned the one that the Buddy has, or [the chosen one](#choose-a-form). |
+| `key`, `title` | Those of the form that is drawn: the one that the Buddy has. Planned: or [the chosen one](#choose-a-form). |
 | `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off, and the colors stay. |
 | `rim`, `halo` | The color of the glow in the first step around the pet, and beyond it. They differ only as Legendary. |
 | `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
-| `ready` | Planned. The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution, such as `{"key":"ascended","title":"Ascended","milestone":"First Ascension"}`. The first is the next one, for the menu item. Left out if there is none. |
-| `milestone` | Planned. The name of the evolution, such as `First Ascension`, for the text of [the moment](#the-breakthrough). Only in the message that an evolution on this device brings, otherwise left out. |
-| `burst` | Planned. `true` if the burst is to play, once and from now on. Only together with `milestone`, and left out with the effects off. |
+| `ready` | The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution, such as `{"key":"ascended","title":"Ascended","milestone":"First Ascension"}`. The first is the next one, for the menu item. Left out if there is none. |
+| `milestone` | The name of the evolution, such as `First Ascension`, for the text of [the moment](#the-breakthrough). Only in the message that an evolution on this device brings, otherwise left out. |
+| `burst` | `true` if the burst is to play, once and from now on. Only together with `milestone`, and left out with the effects off. |
 
 - **It is sent only when it changes,** and before the first `state`. A new one comes before the `level` of the same moment.
 - **Nothing moves in the stream.** The reader draws what moves, so the effects cost nothing more in the stream.
 
-**Planned: which message has `milestone`.** An evolution on this device is an `evolved` event that is in the log of this device, was written since the stream began, and gives the Buddy a higher form than any that it had before in this stream. So `buddy evolve` in a terminal also plays on a desktop pet that is open on the same device.
+**Which message has `milestone`.** An evolution on this device is an `evolved` event that is in the log of this device, was written since the stream began, and gives the Buddy a higher form than any that it had before in this stream. So `buddy evolve` in a terminal will also play on a desktop pet that is open on the same device.
+
+"Since the stream began" goes by the time in the event and the clock of the device, so an old event that comes back with a restored log is no moment. If the clock was set back after the stream began, an evolution may miss its moment.
 
 - **Without `milestone` and `burst`** come the first `form` of a stream, one that changed with a sync from another device, and one that comes back with a level or a restored log. The new form is then drawn without a word.
 - **If another Buddy counts from now on,** because an earlier hatch has arrived, its first `form` is like the first one of a stream. It has neither, and only its own forms are compared from then on.
 - **Several evolutions between two looks at the logs** are one message with the last, and one burst.
-- **A stream that starts anew right after a click** has not seen the evolution happen, so its moment is lost. [`Play again`](#play-it-again) is the way to see it.
-- **With a chosen form,** the message is sent all the same, although the form that is drawn stays.
+- **A stream that starts anew right after a click** has not seen the evolution happen, so its moment is lost. [`Play again`](#play-it-again) will be the way to see it.
+- **With a chosen form** (planned), the message is sent all the same, although the form that is drawn stays.
 - **Nothing takes them back.** No message follows only because they are over, and the next `form` without them ends neither the text nor the burst.
 
-**In the type [`level`](integration-reference.md#the-stream)**, which tells of a rise, `milestone` and `burst` are implemented, and `can_evolve` is planned:
+**The type [`level`](integration-reference.md#the-stream)** tells of a rise:
 
 | Field | Meaning |
 | --- | --- |
 | `milestone` | The name of the milestone, such as `First Ascension`. Only if `rose` is `true` and a milestone was crossed, otherwise left out. |
-| `can_evolve` | Planned. `true` if the evolution of that milestone is ready now. Only together with `milestone`, and otherwise left out: also for Growth, and for a form that the Buddy has evolved to already. |
-| `burst` | Today `true` if the burst is to play. Only together with `milestone`, and otherwise left out: also while a session waits, while the Buddy naps and with the effects off. **It is to be removed,** as no release had it. |
+| `can_evolve` | `true` if the evolution of that milestone is ready now. Only together with `milestone`, and otherwise left out: also for Growth, and for a form that the Buddy has evolved to already. |
 
 - **The first `level` of a stream has no `milestone`,** because it is never a rise.
-- **The next message, about more XP in the same level, leaves it out,** as it says `false` for `rose`. That does not end the moment, and today it does not end the burst either.
-- **After the start, a `state` comes before the `level` of the same moment.** Today, a reader needs that for the burst: the answer that ends a wait can cross a milestone, and so can what wakes the Buddy.
+- **The next message, about more XP in the same level, leaves it out,** as it says `false` for `rose`. That does not end the moment.
+- **It never has a `burst`.** Builds of slices 1 to 3 sent one there, and no release did.
+- **After the start, a `state` comes before the `level` of the same moment.** A `form` comes before both. So with an evolution and a new level between two looks at the logs, the level is the newer text.
 - **`buddy` decides whether the burst plays.** A reader plays it when it is told to, and needs no rule of its own for when. How it looks with reduced motion is [up to the reader](#when-they-are-quiet).
 - **Older readers skip the types and fields that they do not know,** and show no effects, or no mark. A newer reader with an older `buddy` names no milestone and draws neither.
 
@@ -450,7 +453,7 @@ Measured on 2026-12-31 on macOS, with 80 columns and 24 rows at noon, over 22 se
 | No effect, or only the glow | None. They come with the pictures of the pet. |
 | An aura or particles, beside a species | 4 |
 | The same beside a pet of your own | 10 |
-| A burst | 30 |
+| A burst, once it plays | 30 |
 | Any, while the system says that nobody sees the window | None |
 
 Working out the strongest effects took 0.04 ms for a picture beside a species and 0.6 ms beside a pet of your own, and 1 ms with a burst. That was measured on 2026-12-31 in Node.js on a Mac mini with Apple M6, with an ellipse in place of the pet, as the average of 500 pictures. It leaves out reading the pet from its canvas and drawing the result, so **what the app takes of the processor is [not measured](#to-be-tried).**
@@ -461,32 +464,33 @@ There are two moments. The first tells of the level, and the second is the evolu
 
 ### When the level crosses a milestone
 
-**Implemented:** when that happens while a view is open, the [moment of the level](progression.md#where-it-shows) names the milestone for ten seconds: `Level 30 · First Ascension`.
+When that happens while a view is open, the [moment of the level](progression.md#where-it-shows) names the milestone for ten seconds. The level brings a text and [the mark](#how-a-user-learns-of-it), and no new form.
+
+**In `buddy watch`, the text says what is ready:** `Level 30 · First Ascension ready`. Growth is `Level 5 · Growth`, and a milestone whose form the Buddy has evolved to already is named without `ready`. If another device's evolution arrives within the ten seconds, `ready` goes.
 
 - **The rules of the moment stay.** The first level that a view sees is where it starts. Several levels at once are one moment, with the newest milestone among them. A level that was lost and comes back is no news.
 - **Another level within the ten seconds has a moment of its own** in the place of the first one. If it crosses no milestone, no name is left.
-- **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no name shows at 40 columns, `Level 5 · Growth` needs about 43, `Level 30 · First Ascension` about 58, and the full beach has room for all. In the band of the mod, the name goes before the level does.
+- **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no milestone shows at 40 columns, beside a species `Level 5 · Growth` needs 43, `Level 30 · First Ascension ready` 66 and `Level 100 · Legendary Ascension ready` 73, and the full beach has room for all. In the band of the mod, the name goes before the level does.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked`.
 
-**Implemented today, and to be removed:** the effects of the new form are drawn at once, and on the desktop the burst plays around them, also for Growth. Another level does not end it, and another milestone starts a new one. While a session waits or the pet naps, there is no burst, also not later.
-
-**Planned:** the level brings a text and [the mark](#how-a-user-learns-of-it), and no new form. The text says what is ready: `Level 30 · First Ascension ready`, and with a size `Level 10 · Evolution ready · large size unlocked`. It needs six columns more, and where it does not fit, it is `Level 30!`. Growth stays `Level 5 · Growth`, and a milestone whose form the Buddy has evolved to already is named without `ready`. The jump of the desktop pet stays too, as it has one for [every new level](../desktop/README.md#what-it-does).
+**Planned:** the desktop pet and the mod say `ready` too, the first one with a size as in `Level 10 · Evolution ready · large size unlocked`. Until then, they name the milestone without it. The jump of the desktop pet stays, as it has one for [every new level](../desktop/README.md#what-it-does).
 
 ### When the user evolves the Buddy
 
-**Planned:**
+`buddy watch` and `buddy evolve` are implemented. The desktop pet takes over the new form today, and its burst and the name are planned, like all of the mod.
 
 | View | What it shows |
 | --- | --- |
 | The pet on the desktop | The new form, at once, with the burst around it, and the name for ten seconds: `First Ascension` |
-| `buddy watch` | The new form, at once, and the name for ten seconds in the place of the level. No animation, because [effects go to the desktop](decisions/035-forms-by-level.md#who-decided). In a pane without room for the name, only the form changes. |
+| `buddy watch` | The new form, at once, and the name for ten seconds in the place of the level. No animation, because [effects go to the desktop](decisions/035-forms-by-level.md#who-decided). In a pane without room for the name, only the form changes, and the level stays where it was. At 40 columns, `Evolution` and `Awakening` fit. |
 | `buddy evolve` | [Its lines](#evolve) |
 | Inside Claude Code | The name for ten seconds in the place of the level, and the title of the new form in the pane. Once there is [new art](#the-art-of-the-species), also the new look. `/pet-evolve` answers with the lines of `buddy evolve`. |
 
 - **It plays also while a session waits or the pet naps,** because the user asked for it. The bottles, the number and the wave stay as they are.
 - **With the effects off,** the form changes and the name shows, without the burst. With reduced motion, there is [the still flash](#when-they-are-quiet).
 - **Another evolution starts a new burst** and takes the place of the name. So the name is that of the form that shows.
-- **The newer text wins** between an evolution and a level.
+- **The newer text wins** between an evolution and a level. If both come between two looks at the logs, it is that of the level.
+- **If the form falls or changes** within the ten seconds, for example with a log that is gone, the name goes. If the form is back in time, so is the name.
 - **Only the device where the user evolved the Buddy has the moment.** Others get the form with the next sync, without a burst and a name. A view that opens later shows the form and has no moment.
 
 ## Where forms show in commands
@@ -501,14 +505,14 @@ Level 12 · Evolved
 
 The other lines stay. At level 100 and above, there is no next milestone, and its line is missing. `buddy level --json` has `form`, the key, and `next_milestone` with its `name`, its `level` and `xp`, the total at which it starts, or `null`.
 
-**Today, the form is that of the level. Planned:** it is the one that the Buddy has, whatever this device [shows](#choose-a-form). The next milestone goes on following the level. While an evolution is ready, there is one more line below that of the form:
+The form is the one that the Buddy has, whatever this device [shows](#choose-a-form). The next milestone follows the level. While an evolution is ready, there is one more line below that of the form:
 
 ```text
 Level 30 · Awakened
 Ready: First Ascension, with buddy evolve
 ```
 
-If several are ready, it names the next one and how many there are besides: `Ready: Evolution and 2 more, with buddy evolve`. `buddy status` has the same line. `buddy level --json` gets `ready`, a list of all that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. It is empty if there is none. It is a list and not only the next one, so that a program can say how many there are. It is the same as `ready` in the [`forms`](#choose-a-form) of `buddy status --json`.
+If several are ready, it names the next one and how many there are besides: `Ready: Evolution and 2 more, with buddy evolve`. `buddy status` has the same line below that of the level. `buddy level --json` has `ready`, a list of all that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. It is empty if there is none. It is a list and not only the next one, so that a program can say how many there are. It is the same as `ready` in the [`forms`](#choose-a-form) of `buddy status --json`.
 
 Once a form can be chosen, `buddy status` names it.
 
@@ -518,9 +522,6 @@ Once a form can be chosen, `buddy status` names it.
 - Two devices can show different forms until both have the latest logs and the same version.
 - A pet of your own changes only its effects. Sheets for its forms are planned.
 - Whoever writes logs by hand can have [any level](progression.md#honest-xp), and so any form.
-
-**Planned, with evolving by hand:**
-
 - A device that gets an evolution by sync shows the new form without a word.
 - An evolution whose stream starts anew in the same moment is not shown.
 - An `evolved` event written by hand gives no form above the level.

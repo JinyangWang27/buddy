@@ -118,6 +118,16 @@ enum Command {
         #[arg(long, requires = "species")]
         yes: bool,
     },
+    /// Take your Buddy to its next form, on all your devices, once its level has made that evolution ready. One step
+    /// for each call. It is only a look.
+    Evolve {
+        /// Only if this form is the next one, by its key, such as `ascended`.
+        #[arg(value_name = "FORM")]
+        form: Option<String>,
+        /// Print one JSON object instead.
+        #[arg(long)]
+        json: bool,
+    },
     /// Choose what your Buddy looks like on this device, in every view at once. Without an option, print it.
     /// It stays the same Buddy, with its name and its level, and your other devices do not follow.
     Look(look::Request),
@@ -404,6 +414,7 @@ fn main() {
         Command::Hatch { name, species } => finish("hatch", hatch::hatch(&name, species)),
         Command::Rename { name } => finish("rename", hatch::rename(&name)),
         Command::Species { species, yes } => finish("species", hatch::species(species, yes)),
+        Command::Evolve { form, json } => finish("evolve", hatch::evolve(form.as_deref(), json)),
         Command::Look(request) => finish("look", look::run(&request)),
         Command::Pet { action } => finish("pet", pets::run(&action)),
         Command::Status { json } => finish("status", status::status(json).map(exit_unless)),

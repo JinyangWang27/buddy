@@ -413,7 +413,8 @@ impl Store {
     /// Held from looking for a Buddy until the new one, or what changes about it, is in the log.
     pub fn lock_hatch(&self) -> io::Result<File> {
         self.prepare_home()?;
-        let busy = "another `buddy hatch`, `buddy rename` or `buddy species` is running";
+        let busy =
+            "another `buddy hatch`, `buddy rename`, `buddy species` or `buddy evolve` is running";
         self.lock("hatch.lock", busy, HATCH_PATIENCE)
     }
 

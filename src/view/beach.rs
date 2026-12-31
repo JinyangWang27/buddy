@@ -34,7 +34,7 @@ use writing::{INCOMPLETE, has_sky, nap_ink, write_in_sky, write_level, write_mes
 pub use boats::{Boats, boat_room};
 pub use bottles::Bottle;
 pub use buddy::{PORTRAIT, portrait, room, still};
-pub use writing::{LEVEL_STEPS, Level};
+pub use writing::{LEVEL_STEPS, Level, News};
 
 /// What is written on the beach is dark or pale, whichever can be read better.
 const DARK: Rgb = [44.0, 62.0, 58.0];
