@@ -112,7 +112,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         }
         let progress = &session.progress;
         if tick % POLL == 0 && last_xp != Some(progress.xp) {
-            send(&level(progress, rises.see(progress.level)))?;
+            send(&level(progress, rises.see(progress.level).as_ref()))?;
             last_xp = Some(progress.xp);
         }
         if tick % POLL == 0 {

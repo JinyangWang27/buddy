@@ -10,6 +10,8 @@ use serde::Serialize;
 use crate::base::time::DAY;
 use crate::events::{Kind, Logs, ends_turn, in_order};
 
+use super::form::Milestone;
+
 // Rule set 2. All numbers of the rules are here. A change gives everyone another total, so it needs
 // another number.
 pub const RULES: u32 = 2;
@@ -191,7 +193,7 @@ fn level(xp: u64) -> u64 {
 }
 
 /// The total at which a level starts.
-fn start(level: u64) -> u64 {
+pub fn start(level: u64) -> u64 {
     (level * (level - 1) / 2).saturating_mul(XP_PER_LEVEL)
 }
 
@@ -248,6 +250,14 @@ impl Progress {
     }
 }
 
+/// A level that a running view has not seen before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rise {
+    pub level: u64,
+    /// The name of the newest milestone that was crossed.
+    pub milestone: Option<&'static str>,
+}
+
 /// Tells a running view when the level rose, so that it can say so for a moment.
 #[derive(Default)]
 pub struct Rises {
@@ -256,11 +266,13 @@ pub struct Rises {
 }
 
 impl Rises {
-    /// Takes the level of now and returns whether it is a new one. The first one never is.
-    pub fn see(&mut self, level: u64) -> bool {
-        let rose = self.highest.is_some_and(|highest| level > highest);
-        self.highest = self.highest.max(Some(level));
-        rose
+    /// Takes the level of now, and tells if it is a new one. The first one never is.
+    pub fn see(&mut self, level: u64) -> Option<Rise> {
+        let before = self.highest;
+        self.highest = before.max(Some(level));
+        let before = before.filter(|before| level > *before)?;
+        let milestone = Milestone::crossed(before, level).map(|milestone| milestone.name);
+        Some(Rise { level, milestone })
     }
 }
 
@@ -854,8 +866,29 @@ mod tests {
     #[test]
     fn only_a_level_above_all_before_it_is_a_rise() {
         let mut rises = Rises::default();
-        let seen = [6, 6, 7, 7, 10, 9, 10, 11].map(|level| rises.see(level));
+        let seen = [6, 6, 7, 7, 10, 9, 10, 11].map(|level| rises.see(level).is_some());
         assert_eq!(seen, [false, false, true, false, true, false, false, true]);
+    }
+
+    #[test]
+    fn a_rise_names_the_newest_milestone_that_it_crossed() {
+        let named = |levels: &[u64]| {
+            let mut rises = Rises::default();
+            let seen = levels.iter().map(|level| rises.see(*level));
+            let seen: Vec<_> = seen.map(|rise| rise.map(|rise| rise.milestone)).collect();
+            seen
+        };
+        // Where a view starts is no news, also right at a milestone.
+        assert_eq!(named(&[30, 31]), [None, Some(None)]);
+        let ascended = Some(Some("First Ascension"));
+        assert_eq!(named(&[29, 30, 30]), [None, ascended, None]);
+        // Several at once.
+        assert_eq!(named(&[4, 34]), [None, ascended]);
+        // One that was lost and comes back, also with a level more than before.
+        assert_eq!(
+            named(&[29, 30, 28, 30, 28, 31]),
+            [None, ascended, None, None, None, Some(None)]
+        );
     }
 
     #[test]

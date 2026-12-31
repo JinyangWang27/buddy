@@ -94,6 +94,7 @@ pub(super) fn with_level(is_new: bool) -> Scene {
             number: 6,
             steps: 2,
             is_new,
+            milestone: None,
         }),
         ..Scene::default()
     }

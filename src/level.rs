@@ -5,7 +5,8 @@ use std::io;
 use serde::Serialize;
 
 use crate::base::stdio::say;
-use crate::companion::progression::{NotCounted, Progress, RULES, SHORTEST_TURN_SECONDS};
+use crate::companion::form::{Form, Milestone};
+use crate::companion::progression::{NotCounted, Progress, RULES, SHORTEST_TURN_SECONDS, start};
 use crate::store::{Gap, Store, tell_gaps};
 
 /// The answer with `--json`.
@@ -17,6 +18,10 @@ struct Answer<'a> {
     xp: u64,
     level_xp: u64,
     next_level_xp: u64,
+    /// The key of the form of this level.
+    form: &'static str,
+    /// `null` once the last one is reached.
+    next_milestone: Option<Next>,
     finished: u64,
     answered: u64,
     opened: u64,
@@ -24,6 +29,24 @@ struct Answer<'a> {
     /// What could not be read. Left out if that is nothing.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     gaps: &'a [Gap],
+}
+
+#[derive(Serialize)]
+struct Next {
+    name: &'static str,
+    level: u64,
+    /// The total at which that level starts.
+    xp: u64,
+}
+
+impl Next {
+    fn after(level: u64) -> Option<Self> {
+        Milestone::after(level).map(|next| Self {
+            name: next.name,
+            level: next.level,
+            xp: start(next.level),
+        })
+    }
 }
 
 impl From<Progress> for Answer<'_> {
@@ -34,6 +57,8 @@ impl From<Progress> for Answer<'_> {
             xp: progress.xp,
             level_xp: progress.level_xp,
             next_level_xp: progress.next_level_xp,
+            form: Form::at(progress.level).key,
+            next_milestone: Next::after(progress.level),
             finished: progress.counts.finished,
             answered: progress.counts.answered,
             opened: progress.counts.opened,
@@ -67,10 +92,16 @@ fn describe(progress: &Progress) -> String {
     let Progress {
         counts, xp, level, ..
     } = progress;
+    let milestone = Next::after(*level).map(|next| {
+        let (more, name, level) = (next.xp - xp, next.name, next.level);
+        format!("{more} more for {name} at level {level}\n")
+    });
     let text = format!(
-        "Level {level}\n{xp} XP, {} more for level {}\n{} finished, {} answered, {} opened",
+        "Level {level} · {}\n{xp} XP, {} more for level {}\n{}{} finished, {} answered, {} opened",
+        Form::at(*level).title,
         progress.next_level_xp - xp,
         level + 1,
+        milestone.unwrap_or_default(),
         count(counts.finished, "turn"),
         count(counts.answered, "request"),
         count(counts.opened, "bottle"),

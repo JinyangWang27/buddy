@@ -23,7 +23,7 @@ use crate::base::stdio::{hung_up, print};
 use crate::base::time;
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
-use crate::companion::progression::Rises;
+use crate::companion::progression::{Rise, Rises};
 use crate::companion::species::Species;
 use crate::events::State;
 use crate::store::{Store, tell_gaps};
@@ -227,7 +227,7 @@ struct Watch {
     is_own_new: bool,
     rises: Rises,
     /// The level that was reached last and when that stops being news.
-    risen: Option<(u64, f32)>,
+    risen: Option<(Rise, f32)>,
     berths: Berths,
     moorings: Moorings,
     /// The text on screen and when it goes away.
@@ -294,9 +294,8 @@ impl Watch {
             self.journal = Journal::fold(logs, &self.clock.days);
             self.counted = self.clock.days;
         }
-        let level = self.session.progress.level;
-        if self.rises.see(level) {
-            self.risen = Some((level, t + MOMENT));
+        if let Some(rise) = self.rises.see(self.session.progress.level) {
+            self.risen = Some((rise, t + MOMENT));
         }
         self.berths
             .update(&self.session.state.bottles(time::now()), arrival);
@@ -313,6 +312,9 @@ impl Watch {
         let Session {
             state, progress, ..
         } = &self.session;
+        let rise = self
+            .risen
+            .filter(|(rise, until)| rise.level == progress.level && t < *until);
         Scene {
             time: self.clock.time,
             mood: Mood::of(state, now),
@@ -324,9 +326,8 @@ impl Watch {
             level: Some(Level {
                 number: progress.level,
                 steps: progress.steps(LEVEL_STEPS),
-                is_new: self
-                    .risen
-                    .is_some_and(|(level, until)| level == progress.level && t < until),
+                is_new: rise.is_some(),
+                milestone: rise.and_then(|(rise, _)| rise.milestone),
             }),
             is_incomplete: !self.session.gaps().is_empty(),
             boats: self.moorings.boats(),
@@ -685,5 +686,28 @@ mod tests {
         }
         assert_eq!(level(&look(&mut watch, 10.9)), (4, 1, true));
         assert_eq!(level(&look(&mut watch, 11.0)), (4, 1, false));
+    }
+
+    #[test]
+    fn a_milestone_is_named_for_ten_seconds_and_only_when_it_is_crossed() {
+        let dir = tempdir().unwrap();
+        let mut watch = watch_of(Some(Store::at(dir.path().join("home"))));
+        let rise = |watch: &mut Watch, turns: std::ops::Range<usize>, t| {
+            turns.for_each(|session| turn(watch, session));
+            let level = look(watch, t).level.unwrap();
+            (level.number, level.is_new, level.milestone)
+        };
+        assert_eq!(rise(&mut watch, 0..60, 0.0), (4, false, None));
+        // Level 5 starts at 1000 XP, and level 10 at 4500.
+        let growth = Some("Growth");
+        assert_eq!(rise(&mut watch, 60..100, 1.0), (5, true, growth));
+        // More XP in the same level does not end it.
+        assert_eq!(rise(&mut watch, 100..101, 10.9), (5, true, growth));
+        assert_eq!(rise(&mut watch, 0..0, 11.0), (5, false, None));
+        // Another level has a moment without a name.
+        assert_eq!(rise(&mut watch, 101..150, 20.0), (6, true, None));
+        // For a view that opens now, all of it is where it starts.
+        let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
+        assert_eq!(rise(&mut later, 0..0, 0.0), (6, false, None));
     }
 }
