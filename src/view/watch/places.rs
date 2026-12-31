@@ -1,16 +1,18 @@
 //! Where bottles lie and boats sail, so that each stays put while others come and go.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use crate::events::Event;
+use crate::view::animation;
 use crate::view::beach::{Boats, Bottle};
 
-/// Where each bottle lies and when it drifted in, so the others stay put as they come and go.
+/// Where each bottle lies and how long after the view began it drifted in, so the others stay put as they come and go.
 #[derive(Default)]
-pub(super) struct Berths(BTreeMap<String, (usize, Option<f32>)>);
+pub(super) struct Berths(BTreeMap<String, (usize, Option<Duration>)>);
 
 impl Berths {
-    pub(super) fn update(&mut self, bottles: &[&Event], arrival: Option<f32>) {
+    pub(super) fn update(&mut self, bottles: &[&Event], arrival: Option<Duration>) {
         self.0.retain(|id, _| bottles.iter().any(|b| b.id == *id));
         for bottle in bottles {
             if !self.0.contains_key(&bottle.id) {
@@ -21,7 +23,9 @@ impl Berths {
         }
     }
 
-    pub(super) fn bottles(&self, bottles: &[&Event]) -> Vec<Bottle> {
+    /// `elapsed` is how long after that it is now. When the animation starts over, a bottle that came before lies there
+    /// already, as at the start of the view.
+    pub(super) fn bottles(&self, bottles: &[&Event], elapsed: Duration) -> Vec<Bottle> {
         bottles
             .iter()
             .filter_map(|bottle| {
@@ -29,7 +33,7 @@ impl Berths {
                 Some(Bottle {
                     urgent: bottle.needs_you(),
                     slot,
-                    arrival,
+                    arrival: arrival.and_then(|at| animation::seconds_at(at, elapsed)),
                 })
             })
             .collect()

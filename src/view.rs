@@ -4,6 +4,7 @@
 //! Only `main` uses this group. `watch` and `frames` run until they are left. What both know of the logs is in `session`,
 //! and each has its own loop.
 
+mod animation;
 mod beach;
 mod clock;
 mod daylight;

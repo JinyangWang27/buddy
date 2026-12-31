@@ -32,12 +32,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 - **A double click** is two clicks within 400 ms on the desktop pet, and within 500 ms in the mod. [#125](https://github.com/JinyangWang27/buddy/issues/125)
 - **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it. [#126](https://github.com/JinyangWang27/buddy/issues/126)
 
-**The running views**
-
-- **The clock of the animation of `watch`** does not start over, as that of `frames` does after a day. It is among the [known debts](roadmap.md#known-debts). [#127](https://github.com/JinyangWang27/buddy/issues/127)
-- **The level after a gap, not seen yet.** If the logs cannot be read when a view starts, it begins with level 1. Once they can be read, it may tell the real level as a new one. [#128](https://github.com/JinyangWang27/buddy/issues/128)
-- **The end by the guard, not seen yet.** `watch` can wait 500 ms for the rest of what a terminal answers, and the guard ends it 400 ms after a signal. Then the messages on leaving would be missing. [#129](https://github.com/JinyangWang27/buddy/issues/129)
-
 **The desktop pet**
 
 - **A file that it replaces loses its permissions.** `settings.json` and `position.json` get those of any new file, also if somebody had closed them to others. [#134](https://github.com/JinyangWang27/buddy/issues/134)
@@ -45,13 +39,10 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 
 **The tests**
 
-- **Three tests that failed on a busy machine are steady since 2026-12-31.** The cause was in the tests each time:
+- **Five tests that failed on a busy machine are steady since 2026-12-31.** The cause was in the tests each time:
   - `many_events_at_once_survive_a_log_that_is_replaced_again_and_again` did not make the folder of the logs first, and replaced the log more often than an event can outlast.
   - `no_event_is_lost_whenever_it_comes_while_the_log_is_replaced` did not wait for a lock of which a program that another test starts holds a copy until it runs.
-  - `another_size_and_another_pet_replace_the_images` waited for the first of the pet's two frames, where a busy machine may draw only the second.
-- **Two more tests of the images failed on a busy Mac, not traced yet.** That was before these changes, with the tests of the images eight times at once. In 160 runs after them, neither failed. [#136](https://github.com/JinyangWang27/buddy/issues/136)
-  - `a_terminal_that_can_gets_the_pet_as_an_image_and_nothing_stays_behind` failed in 3 of 48 runs, while it waited for the second frame. Probably that frame had come before the first one.
-  - `signals_take_the_images_away` failed in 1 of 48 runs, because an image was not taken away. The guard of `watch` gives itself 100 ms to restore the terminal, and that may be too short on a busy machine. Then the fault would be in `watch` and not in the test.
+  - `another_size_and_another_pet_replace_the_images`, `a_terminal_that_can_gets_the_pet_as_an_image_and_nothing_stays_behind` and `signals_take_the_images_away` waited for the first of the pet's two frames, where a busy machine may draw only the second.
 - **`desktop/tests/update.sh` can fail on the runner for macOS.** On 2026-12-30, it did so three times while it waited for the download of the new version. Two of these runs were repeated and passed. [#137](https://github.com/JinyangWang27/buddy/issues/137)
 - **`a_jump_goes_to_the_tab_or_the_window_of_the_session` can fail on the runner for Windows.** On 2026-12-31, the first jump of the desktop pet's test took 5.8 s and was answered as failed. The run before it, of the same code, had passed. It is not traced yet. [#138](https://github.com/JinyangWang27/buddy/issues/138)
 - **Nothing holds two of the paces:** that `frames` looks at the logs every 250 ms, and that a view checks at most every 500 ms whether a sync is due. With both twice as long, every test passes. [#139](https://github.com/JinyangWang27/buddy/issues/139)

@@ -21,10 +21,10 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
-use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
 
+use super::animation;
 use super::beach;
 use super::session::Session;
 
@@ -34,8 +34,6 @@ use message::{Message, Moment, form, frame, level, news, send, sessions};
 const TICK: Duration = Duration::from_millis(125);
 /// Ticks between two looks at the event logs.
 const POLL: u32 = 2;
-/// The animation starts over after this many seconds, before `f32` gets too coarse for it.
-const LOOP: f64 = 86_400.0;
 
 /// `species` and `pet` are what the user asked for, see `choose`. `from` is the Claude Code session that shows
 /// the stream. Its own finished bottle is left out.
@@ -60,15 +58,15 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut choice, mut figure) = (Choice::default(), Figure::NEW);
     let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
-    let (mut rises, mut last_xp) = (Rises::default(), None);
+    let mut last_xp = None;
     let mut tell_level = |session: &Session| -> io::Result<()> {
         let progress = &session.progress;
         if last_xp == Some(progress.xp) {
             return Ok(());
         }
         last_xp = Some(progress.xp);
-        let rise = rises.see(progress.level);
-        send(&level(progress, rise.as_ref(), &session.facts.evolution))
+        let rise = session.rise.as_ref();
+        send(&level(progress, rise, &session.facts.evolution))
     };
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
@@ -102,7 +100,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
         let drawn = choice.drawn(&session.facts);
         match (&mut figure, drawn) {
             (Figure::Species { pixels: last, .. }, Drawn::Species(species)) => {
-                let t = (elapsed.as_secs_f64() % LOOP) as f32;
+                let t = animation::seconds(elapsed);
                 let art = art::of(species);
                 let pixels = beach::portrait(t, art, mood);
                 if last.as_ref() != Some(&pixels) {
