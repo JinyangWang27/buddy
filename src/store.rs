@@ -1,7 +1,8 @@
-//! The data directory: this device's identity, its settings, and the locks over them. The parts hold the event logs
-//! and the record of panes.
+//! The data directory: this device's identity, its settings, and the locks over them. The parts hold the event logs,
+//! the record of panes and the file of the notes.
 
 mod log;
+mod notes;
 mod panes;
 mod reader;
 
@@ -26,6 +27,7 @@ use crate::events::{Event, OwnDevice, SessionName};
 
 #[cfg(test)]
 pub use log::LONGEST_APPEND;
+pub use notes::{NotesChoice, parse_file_name};
 pub use panes::KnownPane;
 pub use reader::{Gap, Reader, tell_gaps};
 

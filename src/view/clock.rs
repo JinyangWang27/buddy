@@ -1,4 +1,5 @@
-//! The time on the wall. Which one it is now comes from outside, because it depends on the time zone.
+//! The time on the wall and the day on the calendar. Which one it is now comes from outside, because it depends on the
+//! time zone.
 
 /// Minutes in a day.
 const DAY: u16 = 24 * 60;
@@ -36,6 +37,18 @@ impl Default for TimeOfDay {
     fn default() -> Self {
         Self::NOON
     }
+}
+
+/// A day and a time on it, without the year.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Moment {
+    /// From 1.
+    pub day: u8,
+    /// From 0 for January.
+    pub month: usize,
+    /// From 0 for Monday.
+    pub weekday: usize,
+    pub time: TimeOfDay,
 }
 
 #[cfg(test)]
