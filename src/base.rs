@@ -4,6 +4,7 @@
 pub mod background;
 pub mod child;
 pub mod files;
+pub mod home;
 pub mod names;
 pub mod program;
 pub mod stdio;

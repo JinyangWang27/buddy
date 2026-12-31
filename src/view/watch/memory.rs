@@ -86,7 +86,7 @@ fn a_pet_with_sheets_for_its_forms_takes_a_view_no_more_memory_than_one_without(
     // What an open view holds in each form, one after the other, and the color of what it draws.
     let held = |pet: &str| {
         let before = HELD.get();
-        let session = Session::new(Some(store()), Wish::new(Some(pet), None), None);
+        let session = Session::new(store(), Wish::new(Some(pet), None), None);
         let mut watch = Watch::new(session);
         FORMS.each_ref().map(|form| {
             let choice = format!(r#"{{"form":"{}"}}"#, form.key);

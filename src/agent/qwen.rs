@@ -2,7 +2,7 @@
 
 use super::entries::{Entry, Layout};
 use super::like_claude::Payload;
-use super::{Adapter, PaneOf, Report, Settings, entry};
+use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry};
 use crate::events::Kind;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -32,9 +32,7 @@ pub const ADAPTER: Adapter = Adapter {
             entry("Stop"),
             entry("SessionEnd"),
         ],
-        not_on_windows: Some(
-            "Buddy has no entries for Qwen Code on Windows yet. Its own are for a Unix shell",
-        ),
+        not_on_windows: Some(NotOnWindows::Untried),
         cautions: |_, _| Vec::new(),
         reminder: None,
         next_steps: |_| {

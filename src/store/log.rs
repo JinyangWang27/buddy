@@ -24,6 +24,8 @@ const HOOK_PATIENCE: Duration = Duration::from_millis(200);
 /// For the test that adds up the waits of a hook.
 #[cfg(test)]
 pub const LONGEST_APPEND: Duration = HOOK_PATIENCE;
+/// How often an event that was written without the lock is added again before it counts as lost.
+const ADDITIONS: usize = 3;
 /// How long the replacement of this device's log waits for events that are being written.
 const REPLACE_PATIENCE: Duration = Duration::from_secs(5);
 
@@ -99,46 +101,77 @@ impl Store {
     }
 
     /// Adds a line for each of these events to the log of the device that wrote them all, in one write. Returns how
-    /// long the log was right before. If the disk is full, the first of them may count although this fails.
+    /// long the log was right before. Some of them may count although this fails: the first ones if the disk is full, and
+    /// any if the log was replaced again and again.
     pub fn append_all(&self, device: &str, events: &[Event]) -> io::Result<u64> {
         debug_assert!(events.iter().all(|event| event.device == device));
         self.prepare_events()?;
         // Shared with other events. It keeps `rebuild_log` from replacing the log meanwhile.
         let lock = self.lock_with("log.lock", "", HOOK_PATIENCE, File::try_lock_shared);
-        let mut log = self.open_log(device)?;
+        let log = self.open_log(device)?;
         let start = log.metadata()?.len();
+        let mut log = Some(log);
+        self.write_events(device, events, lock.is_ok(), |lines| {
+            // Later, another one may be in its place.
+            let mut log = log.take().map_or_else(|| self.open_log(device), Ok)?;
+            add_lines(&mut log, lines)
+        })?;
+        Ok(start)
+    }
+
+    /// Writes these events with `add`, which adds lines to the log of this device as it is then.
+    fn write_events(
+        &self,
+        device: &str,
+        events: &[Event],
+        has_lock: bool,
+        mut add: impl FnMut(&[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
         let mut lines = Vec::with_capacity(events.len());
         for event in events {
             let mut line = serde_json::to_vec(event)?;
             line.push(b'\n');
             lines.push(line);
         }
-        add_lines(&mut log, &lines.concat())?;
-        if lock.is_err() {
-            // The events are worth more than the lock, but may have gone into a log that was just replaced.
-            for (event, line) in events.iter().zip(&lines) {
-                self.ensure(event, line)?;
-            }
+        add(&lines.concat())?;
+        if has_lock {
+            return Ok(());
         }
-        Ok(start)
+        // The events are worth more than the lock, but may have gone into a log that was just replaced.
+        self.ensure(device, events.iter().zip(lines).collect(), add)
     }
 
-    /// Adds the line of an event that was written without the lock again if the log does not hold it.
-    /// `rebuild_log` looks into the old log once more after it has replaced it. So whichever of the two
-    /// comes last finds the event. If both do, it is there twice, and readers count it once.
-    fn ensure(&self, event: &Event, line: &[u8]) -> io::Result<()> {
-        for _ in 0..3 {
-            // It was written, and nothing says that it is lost.
-            let Ok(log) = self.read_log(&event.device) else {
+    /// Adds the lines of events that were written without the lock again, with `add`, as long as the log does not hold
+    /// them. `rebuild_log` looks into the old log once more after it has replaced it. So whichever of the two comes last
+    /// finds an event. If both do, it is there twice, and readers count it once.
+    ///
+    /// Each addition is looked for in turn, so this only succeeds if the log held every event at some time after it was
+    /// written, or if nobody can tell. It fails if the log is replaced each time.
+    fn ensure(
+        &self,
+        device: &str,
+        mut missing: Vec<(&Event, Vec<u8>)>,
+        mut add: impl FnMut(&[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
+        for additions_left in (0..=ADDITIONS).rev() {
+            // They were written, and nothing says that they are lost.
+            let Ok(log) = self.read_log(device) else {
                 return Ok(());
             };
-            let mut lines = log.rsplit(|&b| b == b'\n').filter_map(Event::parse);
-            if lines.any(|written| written.id == event.id) {
-                return Ok(());
+            for written in log.rsplit(|&b| b == b'\n').filter_map(Event::parse) {
+                missing.retain(|(event, _)| event.id != written.id);
+                if missing.is_empty() {
+                    return Ok(());
+                }
             }
-            add_lines(&mut self.open_log(&event.device)?, line)?;
+            if additions_left > 0 {
+                let lines: Vec<_> = missing.iter().map(|(_, line)| line.as_slice()).collect();
+                add(&lines.concat())?;
+            }
         }
-        Ok(())
+        let text =
+            "this device's log was replaced again and again, so what was just recorded may be lost";
+        Err(io::Error::other(text))
     }
 
     /// Closes the last line of this device's log if a write was interrupted right before its line break. The
@@ -415,6 +448,14 @@ mod tests {
     use super::super::tests::{event, line, store};
     use super::*;
 
+    /// What `append_all` does after it has written this event without the lock.
+    fn ensure(store: &Store, event: &Event) -> io::Result<()> {
+        let device = &event.device;
+        store.ensure(device, vec![(event, line(event).into())], |lines| {
+            add_lines(&mut store.open_log(device)?, lines)
+        })
+    }
+
     /// The IDs in a log, in its order, each as often as it is there.
     fn ids(store: &Store, device: &str) -> Vec<String> {
         let log = store.read_log(device).unwrap();
@@ -464,9 +505,9 @@ mod tests {
                             let late = event(&device, "late", Kind::Working);
                             let text = line(&late);
                             add_lines(slow.as_mut().unwrap(), text.as_bytes()).unwrap();
-                            store.ensure(&late, text.as_bytes()).unwrap();
+                            ensure(&store, &late).unwrap();
                             // Once is enough.
-                            store.ensure(&late, text.as_bytes()).unwrap();
+                            ensure(&store, &late).unwrap();
                         }
                     }
                     log.to_vec()
@@ -502,7 +543,7 @@ mod tests {
                             let text = line(&event);
                             let mut log = store.open_log(device).unwrap();
                             add_lines(&mut log, text.as_bytes()).unwrap();
-                            store.ensure(&event, text.as_bytes()).unwrap();
+                            ensure(store, &event).unwrap();
                         }
                         done.fetch_add(1, Ordering::Relaxed);
                     }
@@ -527,6 +568,46 @@ mod tests {
         });
         let ids: HashSet<String> = ids(&store, &device).into_iter().collect();
         assert_eq!(ids.len(), 200);
+    }
+
+    #[test]
+    fn an_event_without_the_lock_is_looked_for_after_each_time_it_was_written_and_a_loss_is_told() {
+        let events = ["1", "2", "3"].map(|id| event("a", id, Kind::Working));
+        let all = ["1", "2", "3"];
+        // How often the log is replaced right after something was added, and what the new one holds of the events.
+        for (replaced, kept, has_lock) in [
+            (0, 0, false),
+            (3, 0, false),
+            (4, 0, false),
+            (4, 1, false),
+            // With it, nothing can replace the log, so nobody looks.
+            (1, 0, true),
+        ] {
+            let (_dir, store) = store();
+            store.prepare_events().unwrap();
+            let mut added = Vec::new();
+            let result = store.write_events("a", &events, has_lock, |lines| {
+                add_lines(&mut store.open_log("a")?, lines)?;
+                added.push(ids(&store, "a"));
+                if added.len() <= replaced {
+                    let new: String = events[..kept].iter().map(line).collect();
+                    fs::write(store.log("a"), new)?;
+                }
+                Ok(())
+            });
+            let is_lost = replaced > ADDITIONS;
+            assert_eq!(result.is_err(), is_lost, "{replaced}");
+            // One that is there is not added again, and the others do not wait for it.
+            let times = if has_lock {
+                1
+            } else {
+                (replaced + 1).min(1 + ADDITIONS)
+            };
+            assert_eq!(added, vec![all; times]);
+            if is_lost {
+                assert_eq!(ids(&store, "a"), all[..kept]);
+            }
+        }
     }
 
     #[test]
@@ -582,7 +663,7 @@ mod tests {
         fs::create_dir_all(store.events()).unwrap();
         let spelled = text.replace("abc", "\\u0061bc");
         fs::write(store.log("a"), &spelled).unwrap();
-        store.ensure(&event, text.as_bytes()).unwrap();
+        ensure(&store, &event).unwrap();
         assert_eq!(store.read_log("a").unwrap(), spelled.as_bytes());
     }
 

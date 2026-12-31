@@ -16,9 +16,8 @@ use crate::sync::Receiving;
 /// What a running view knows. When it looks is up to the view, and so is what it does between the steps: first
 /// `look_at_form` and `catch_up`, which say which form is drawn, and then `new_choice`.
 pub struct Session {
-    /// `None` without a place for the data directory. Then there is nothing to know.
-    store: Option<Store>,
-    reader: Option<Reader>,
+    store: Store,
+    reader: Reader,
     receiving: Receiving,
     wish: Wish,
     /// The Claude Code session that shows the view.
@@ -46,9 +45,9 @@ pub struct Session {
 
 impl Session {
     /// Reads nothing yet.
-    pub fn new(store: Option<Store>, wish: Wish, from: Option<&str>) -> Self {
+    pub fn new(store: Store, wish: Wish, from: Option<&str>) -> Self {
         Self {
-            reader: store.as_ref().map(Store::reader),
+            reader: store.reader(),
             store,
             receiving: Receiving::default(),
             wish,
@@ -71,15 +70,13 @@ impl Session {
     /// always something.
     pub fn new_choice(&mut self) -> Option<Choice> {
         let form = self.drawn_form();
-        self.wish.look(self.store.as_ref(), form)
+        self.wish.look(&self.store, form)
     }
 
     /// Takes over which form `buddy look` chose and whether it wants effects, also for a view that was asked for a pet
     /// or a species of its own. It reads one small file.
     pub fn look_at_form(&mut self) {
-        if let Some(store) = &self.store {
-            self.shown.follow(store);
-        }
+        self.shown.follow(&self.store);
     }
 
     /// The form to draw, which may be another one than the Buddy has.
@@ -91,9 +88,7 @@ impl Session {
     /// What cannot be read any more stays as it was, and only `gaps` tells of it. A level that comes from what
     /// `has_regained` is where the view goes on from, and no rise.
     pub fn catch_up(&mut self) -> bool {
-        let Some((store, reader)) = self.store.as_ref().zip(self.reader.as_mut()) else {
-            return false;
-        };
+        let (store, reader) = (&self.store, &mut self.reader);
         self.evolved = None;
         self.receiving.keep_up(store);
         let is_new = reader.poll();
@@ -117,35 +112,32 @@ impl Session {
     /// Reads the notes of the sessions, and works out which have ended if they or the logs have changed. `are_logs_new`
     /// is what `catch_up` said right before.
     pub fn look_at_notes(&mut self, are_logs_new: bool) {
-        let Some((store, reader)) = self.store.as_ref().zip(self.reader.as_ref()) else {
-            return;
-        };
-        let kept = store.session_notes();
+        let kept = self.store.session_notes();
         if !are_logs_new && kept == self.kept {
             return;
         }
-        let device = store.known_device().unwrap_or_default();
-        self.notes = Notes::fold(kept.clone(), reader.logs(), &device);
+        let device = self.store.known_device().unwrap_or_default();
+        self.notes = Notes::fold(kept.clone(), self.reader.logs(), &device);
         self.kept = kept;
     }
 
-    pub fn store(&self) -> Option<&Store> {
-        self.store.as_ref()
+    pub fn store(&self) -> &Store {
+        &self.store
     }
 
-    pub fn logs(&self) -> Option<&Logs> {
-        self.reader.as_ref().map(Reader::logs)
+    pub fn logs(&self) -> &Logs {
+        self.reader.logs()
     }
 
     /// Whether the last `catch_up` read for the first time what a gap had held back. What that brings has been there
     /// before, so no view may show it as something that happens now.
     pub fn has_regained(&self) -> bool {
-        self.reader.as_ref().is_some_and(Reader::has_regained)
+        self.reader.has_regained()
     }
 
     /// What the last `catch_up` could not read.
     pub fn gaps(&self) -> &[Gap] {
-        self.reader.as_ref().map_or(&[], Reader::gaps)
+        self.reader.gaps()
     }
 }
 

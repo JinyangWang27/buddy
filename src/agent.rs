@@ -115,14 +115,36 @@ struct Settings {
     /// What else can stand among the lists of the events. Buddy leaves it alone.
     pub not_events: &'static [&'static str],
     pub entries: &'static [Entry],
-    /// Why Buddy cannot connect it on Windows, if so.
-    pub not_on_windows: Option<&'static str>,
+    /// Why Buddy does not connect it on Windows, if so. [Architecture](../docs/architecture.md#windows) says the same.
+    pub not_on_windows: Option<NotOnWindows>,
     /// What to know before agreeing. The second argument names the events in which hooks of others change places.
     pub cautions: fn(&[Change], &[String]) -> Vec<String>,
     /// What may still be missing although every entry is there.
     pub reminder: Option<&'static str>,
     /// What is left to the user after the change.
     pub next_steps: fn(&[Change]) -> Vec<&'static str>,
+}
+
+/// Why Buddy does not connect an agent on Windows.
+#[derive(Clone, Copy)]
+enum NotOnWindows {
+    /// It runs hooks there in another shell than on Unix. The entries need a command that this one understands.
+    AnotherShell,
+    /// Nobody has tried it there. The entries may work as they are, or not.
+    Untried,
+}
+
+impl NotOnWindows {
+    /// What `buddy connect` says about the agent with this title.
+    fn text(self, title: &str) -> String {
+        let why = match self {
+            Self::AnotherShell => {
+                "It runs hooks there in another shell, and the entries of Buddy are for a Unix one"
+            }
+            Self::Untried => "Nobody has tried it there",
+        };
+        format!("Buddy does not connect {title} on Windows yet. {why}")
+    }
 }
 
 impl Agent {
@@ -201,6 +223,30 @@ mod tests {
             Agent::names(),
             "claude, codex, copilot, qwen, codebuddy, workbuddy or qwenwork"
         );
+    }
+
+    /// The table is about each agent, and says what `buddy connect` says.
+    #[test]
+    fn the_docs_give_the_same_reason_for_each_agent_that_is_refused_on_windows() {
+        let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/architecture.md");
+        let docs = std::fs::read_to_string(docs).unwrap();
+        for agent in Agent::value_variants() {
+            let command = format!("`buddy connect {}`", agent.name());
+            let mut rows = docs
+                .lines()
+                .filter(|line| line.starts_with('|') && line.contains(&command));
+            let (Some(row), None) = (rows.next(), rows.next()) else {
+                panic!("not one row for {command}");
+            };
+            let adapter = agent.adapter();
+            let Some(why) = adapter.settings.not_on_windows else {
+                assert!(!row.contains("Refuses."), "{row}");
+                continue;
+            };
+            let text = why.text(adapter.title);
+            let (_, reason) = text.split_once(" yet. ").unwrap();
+            assert!(row.contains(&format!("| Refuses. {reason}.")), "{row}");
+        }
     }
 
     /// `buddy connect` warns of the others.

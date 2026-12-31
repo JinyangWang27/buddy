@@ -5,7 +5,7 @@ mod pane;
 use serde::Deserialize;
 
 use super::entries::{Change, Entry, Layout};
-use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
+use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry, only_removes};
 use crate::events::Kind;
 
 #[cfg(test)]
@@ -46,9 +46,9 @@ pub const ADAPTER: Adapter = Adapter {
                 ..entry("SessionEnd")
             },
         ],
-        not_on_windows: Some(
-            "Buddy has no entries for Codex on Windows yet. Its own are for a Unix shell",
-        ),
+        // By its source, it runs them with `cmd.exe` there. Its page about hooks has `commandWindows` for a command of
+        // their own.
+        not_on_windows: Some(NotOnWindows::AnotherShell),
         cautions,
         reminder: Some(
             "Buddy cannot see whether Codex trusts these hooks. If no events arrive, open /hooks in Codex and \
