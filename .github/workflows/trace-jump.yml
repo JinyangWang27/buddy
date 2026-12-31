@@ -21,6 +21,7 @@ jobs:
           git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
           git checkout --quiet FETCH_HEAD
       - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - run: cargo test --locked console
       - run: cargo build --release --locked
       - shell: bash
         run: |
@@ -51,8 +52,8 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        program: [old, new]
-        load: [0, 4]
+        program: [new]
+        load: [0, 2, 4]
         n: [1, 2]
     steps:
       - name: Check out
