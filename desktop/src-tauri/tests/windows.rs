@@ -1077,3 +1077,67 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     picture("jump-4-key");
     sessions.has_the_keyboard("later");
 }
+
+/// Not a test: counts how often a jump fails, one session at a time and with two jumps at once.
+#[test]
+fn stress() {
+    let Some((_, buddy, _desk)) = given() else {
+        return;
+    };
+    move_to((40, 40));
+    work::open();
+    let mut sessions = Sessions {
+        folder: tempfile::tempdir().unwrap(),
+        buddy: buddy.clone(),
+        names: Vec::new(),
+    };
+    let one = "wt -w buddy-one --pos 200,40 --size 60,10 new-tab";
+    let two = "wt -w buddy-two --pos 240,80 --size 60,10 new-tab";
+    sessions.open(one, "quiet", "web");
+    sessions.open(one, "busy", "web busy");
+    sessions.open(two, "far", "web");
+    let mut ids = std::collections::HashMap::new();
+    let mut last = None;
+    for _ in 0..3 {
+        let answer = sessions.jump(&mut last);
+        let name = ["quiet", "busy", "far"].into_iter().find(|name| answer.contains(&format!("· {name}"))).unwrap();
+        ids.insert(name, last.clone().unwrap());
+    }
+    let end = Instant::now() + Duration::from_secs(150);
+    let mut counts = std::collections::BTreeMap::<String, (u32, u32, Duration)>::new();
+    let mut note = |what: &str, took: Duration, answer: &str| {
+        let count = counts.entry(what.into()).or_default();
+        count.0 += 1;
+        if !answer.contains("\"jump\":\"done\"") {
+            count.1 += 1;
+            trace(&format!("FAILED {what}"));
+        }
+        count.2 = count.2.max(took);
+    };
+    let run = |id: &str| {
+        let start = Instant::now();
+        let answer = sessions.run(&["open", "--raise", "--id", id]);
+        (start.elapsed(), answer)
+    };
+    while Instant::now() < end {
+        for name in ["quiet", "busy", "far"] {
+            work::go_there();
+            trace(&format!("jump {name}"));
+            let (took, answer) = run(&ids[name]);
+            note(name, took, &answer);
+            work::go_there();
+            trace(&format!("two {name}"));
+            thread::scope(|scope| {
+                let both = [scope.spawn(|| run(&ids[name])), scope.spawn(|| run(&ids[name]))];
+                for one in both {
+                    let (took, answer) = one.join().unwrap();
+                    note(&format!("{name} twice"), took, &answer);
+                }
+            });
+        }
+    }
+    drop(note);
+    for (what, (all, failed, longest)) in counts {
+        eprintln!("COUNT {what}: {failed} of {all} failed, longest {longest:.1?}");
+    }
+}

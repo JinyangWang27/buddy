@@ -18,6 +18,7 @@ use std::os::windows::ffi::OsStringExt;
 use std::os::windows::process::CommandExt;
 use std::process::{self, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -75,10 +76,12 @@ const CONSOLE: &str = "ConsoleWindowClass";
 const FOR_CONSOLES: u16 = 3;
 /// Processes between a hook and the shell of its tab. There are a handful.
 const DEEPEST: usize = 64;
+/// How long the hidden command may take for everything. It has to end by itself, or its mark stays in the title: after
+/// `PATIENCE`, it is stopped. The rest of that is for its process to start.
+const FINDING: Duration = Duration::from_secs(4);
 /// How long the mark may take to show on the tab. Usually some ten milliseconds.
 const MARKED: Duration = Duration::from_millis(700);
-/// How long the title gets the mark again and again. An agent that works may change its title ten times a second, and
-/// the mark is gone then, often before it could show.
+/// How long to look for the mark in a title that goes on changing.
 const CHANGING: Duration = Duration::from_secs(3);
 /// How long the terminal may take to select a tab, and Windows to bring a window to the front.
 const SHOWN: Duration = Duration::from_millis(700);
@@ -343,9 +346,16 @@ fn bring_to_front(window: HWND, cancelled: &AtomicBool) -> bool {
 /// Looks until there is an answer, for a while.
 fn wait<T>(patience: Duration, look: impl Fn() -> Option<T>) -> Option<T> {
     let deadline = Instant::now() + patience;
+    wait_while(|| Instant::now() < deadline, look)
+}
+
+/// The same for as long as `may_come` says. A look can take longer than all the patience there is, and tells nothing of
+/// what came while it ran. So the last one begins only after that.
+fn wait_while<T>(may_come: impl Fn() -> bool, look: impl Fn() -> Option<T>) -> Option<T> {
     loop {
+        let is_last = !may_come();
         let found = look();
-        if found.is_some() || Instant::now() >= deadline {
+        if found.is_some() || is_last {
             return found;
         }
         thread::sleep(LOOK);
@@ -355,13 +365,14 @@ fn wait<T>(patience: Duration, look: impl Fn() -> Option<T>) -> Option<T> {
 /// The hidden command. Selects the tab if it is asked to, and prints the window and whether that shows the session.
 /// Prints nothing if there is no window.
 pub fn find(process: u32, born: u64, tab: bool) {
+    let deadline = Instant::now() + FINDING;
     let found = || {
         let console = Console::of(process)?;
         // Asked now that this process is in the console, so it is the one of that process and of no later one.
         let window = (self::born(process)? == born).then(|| console.window())??;
         let is_shown = match window {
             Window::Plain(_) => true,
-            Window::Tabs(window) => tab && show_tab(window, &console).is_some(),
+            Window::Tabs(window) => tab && show_tab(window, &console, deadline).is_some(),
         };
         Some((window.handle().0 as isize, is_shown))
     };
@@ -372,53 +383,27 @@ pub fn find(process: u32, born: u64, tab: bool) {
 
 /// Selects the tab of this console. `None` if none is certain to be it: its title is fixed, or the console is in a
 /// split without the focus, whose title does not show.
-fn show_tab(window: HWND, console: &Console) -> Option<()> {
-    let deadline = Instant::now() + CHANGING;
+fn show_tab(window: HWND, console: &Console, deadline: Instant) -> Option<()> {
+    // This alone can take three seconds. So it comes before the turn, and only `deadline` counts it.
     trace("find: start");
-    let tabs = Tabs::of(window);
-    trace(&format!("find: tabs {}", tabs.is_some()));
-    let tabs = tabs?;
-    let turn = Turn::at(console.handle()?, CHANGING);
-    trace(&format!("find: turn {}", turn.is_some()));
-    let _turn = turn?;
+    let tabs = Tabs::of(window)?;
+    trace("find: tabs");
+    let left = || deadline.saturating_duration_since(Instant::now());
+    let _turn = Turn::at(console.handle()?, left())?;
+    let end = Instant::now() + CHANGING.min(left());
     // Also with a single tab: it may be split, and only the mark tells that the session has the focus there.
-    while Instant::now() < deadline {
-        let marked = Marked::new(console)?;
-        trace(&format!("find: marked {:?}", marked.title));
-        let found = wait(MARKED, || {
-            let from = Instant::now();
-            let shown = tabs.with(&marked.mark);
-            let took = from.elapsed();
-            let there = marked.is_there();
-            let names: Vec<String> = tabs.all().unwrap_or_default().iter().map(|t| unsafe { t.CachedName() }.map(|n| {
-                let n = String::from_utf16_lossy(&n);
-                let plain: String = n.chars().filter(|c| !matches!(c, '\u{200b}' | '\u{200c}')).collect();
-                format!("{plain}{}", if plain.len() != n.len() { "*" } else { "" })
-            }).unwrap_or_default()).collect();
-            trace(&format!("find: look {took:?} shown {} there {there} {names:?}", shown.is_some()));
-            match shown {
-                None if !there => Some(None),
-                shown => shown.map(Some),
-            }
-        });
-        let Some(found) = found else {
-            trace("find: gave up on the mark");
-            return None;
-        };
-        drop(marked);
-        match found {
-            Some(Shown::On(tab)) => {
-                let selected = select(&tab);
-                trace(&format!("find: selected {}", selected.is_some()));
-                return selected;
-            }
-            Some(Shown::Alone) => return Some(()),
-            // The agent has set another title meanwhile.
-            None => {}
-        }
+    trace("find: turn");
+    let marked = Marked::new(console)?;
+    let looks = std::cell::Cell::new(0);
+    let may_show = || marked.age() < MARKED && Instant::now() < end;
+    let shown = marked.while_kept(|| wait_while(may_show, || { looks.set(looks.get() + 1); tabs.with(&marked.mark) }));
+    drop(marked);
+    trace(&format!("find: shown {} after {} looks", shown.is_some(), looks.get()));
+    let shown = shown?;
+    match shown {
+        Shown::On(tab) => select(&tab),
+        Shown::Alone => Some(()),
     }
-    trace("find: deadline");
-    None
 }
 
 fn select(tab: &IUIAutomationElement) -> Option<()> {
@@ -460,14 +445,18 @@ impl Tabs {
         // SAFETY: this process uses these objects on this thread only, and makes no window.
         unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
+            trace("tabs: initialized");
             let automation: IUIAutomation =
                 CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+            trace("tabs: created");
             let names = automation.CreateCacheRequest().ok()?;
             names.AddProperty(UIA_NamePropertyId).ok()?;
             let kind = VARIANT::from(UIA_TabItemControlTypeId.0);
+            let element = automation.ElementFromHandle(window);
+            trace(&format!("tabs: element {:?}", element.as_ref().err()));
             Some(Self {
                 window,
-                element: automation.ElementFromHandle(window).ok()?,
+                element: element.ok()?,
                 is_tab: automation
                     .CreatePropertyCondition(UIA_ControlTypePropertyId, &kind)
                     .ok()?,
@@ -543,26 +532,70 @@ impl Drop for Turn {
 /// The title of a console with a mark at its end, until this is dropped.
 struct Marked<'a> {
     console: &'a Console,
-    title: String,
     mark: String,
+    /// The title that got the mark last, without it, and when that was.
+    title: Mutex<(String, Instant)>,
 }
 
 impl<'a> Marked<'a> {
     fn new(console: &'a Console) -> Option<Self> {
-        let title = unmarked(console.title()?);
+        // The start tells this process from an earlier one with its number, whose mark may still be on another tab.
+        let own = process::id();
+        let mark = mark(own ^ born(own)? as u32);
+        let title = Mutex::new((console.title()?, Instant::now()));
+        let marked = Self {
+            console,
+            mark,
+            title,
+        };
+        marked.put()?;
+        Some(marked)
+    }
+
+    /// Marks the title as it is now.
+    fn put(&self) -> Option<()> {
+        let title = unmarked(self.console.title()?);
         // With the mark, a longer one could not be read again, and the mark would stay.
         if title.encode_utf16().count() > LONGEST {
             return None;
         }
-        // The start tells this process from an earlier one with its number, whose mark may still be on another tab.
-        let own = process::id();
-        let mark = mark(own ^ born(own)? as u32);
-        console.set_title(&format!("{title}{mark}"))?;
-        Some(Self {
-            console,
-            title,
-            mark,
+        self.console.set_title(&format!("{title}{}", self.mark))?;
+        *self.last() = (title, Instant::now());
+        Some(())
+    }
+
+    /// Puts the mark back at once whenever it is gone, for as long as `look` runs.
+    ///
+    /// An agent that works may change its title ten times a second. Windows Terminal does not show each title, but the
+    /// one that it finds each time it looks, and that can be right after each change. So a mark that comes back only
+    /// between two looks at the tabs may never show, however often it is put there.
+    fn while_kept<T>(&self, look: impl FnOnce() -> T) -> T {
+        let is_over = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let keep = || {
+                while !is_over.load(Ordering::Relaxed) {
+                    if !self.is_there() {
+                        // One that cannot get it now may be followed by one that can.
+                        let _ = self.put();
+                    }
+                    thread::sleep(LOOK);
+                }
+            };
+            // Without a thread to spare, the mark is there once, which is enough for an agent that is quiet.
+            let _ = thread::Builder::new().spawn_scoped(scope, keep);
+            let found = look();
+            is_over.store(true, Ordering::Relaxed);
+            found
         })
+    }
+
+    /// How long the title has not changed with the mark.
+    fn age(&self) -> Duration {
+        self.last().1.elapsed()
+    }
+
+    fn last(&self) -> MutexGuard<'_, (String, Instant)> {
+        self.title.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn is_there(&self) -> bool {
@@ -575,7 +608,7 @@ impl Drop for Marked<'_> {
     fn drop(&mut self) {
         // What the agent has set meanwhile stays.
         if self.is_there() {
-            let _ = self.console.set_title(&self.title);
+            let _ = self.console.set_title(&self.last().0);
         }
     }
 }

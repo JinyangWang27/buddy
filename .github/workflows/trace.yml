@@ -6,8 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trace
-  cancel-in-progress: true
+  group: trace-${{ github.sha }}
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -23,15 +22,21 @@ jobs:
           git checkout --quiet FETCH_HEAD
       - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
       - run: cargo build --release --locked
+      - shell: bash
+        run: |
+          mkdir build
+          cp target/release/buddy.exe build/buddy-new.exe
+          cp trace-old-console.rs src/terminal/console.rs
+          cargo build --release --locked
+          cp target/release/buddy.exe build/buddy-old.exe
       - working-directory: desktop
         run: cargo build --release -p buddy-desktop --locked
       - working-directory: desktop
         shell: bash
         run: |
           cargo test -p buddy-desktop --test windows --locked --no-run --message-format=json > "$RUNNER_TEMP/m.json"
-          mkdir ../build
           cp "$(grep '"name":"windows"' "$RUNNER_TEMP/m.json" | grep -o '"executable":"[^"]*"' | cut -d'"' -f4 | sed 's/\\\\/\//g')" ../build/windows-test.exe
-          cp ../target/release/buddy.exe target/release/buddy-desktop.exe ../build/
+          cp target/release/buddy-desktop.exe ../build/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows
@@ -45,8 +50,9 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
+        program: [old, new]
         load: [0, 4]
-        n: [1, 2, 3, 4]
+        n: [1, 2]
     steps:
       - name: Check out
         shell: bash
@@ -60,65 +66,14 @@ jobs:
           path: build
       - shell: bash
         env:
-          BUDDY_BIN: ${{ github.workspace }}\build\buddy.exe
+          BUDDY_BIN: ${{ github.workspace }}\build\buddy-${{ matrix.program }}.exe
           BUDDY_PET: ${{ github.workspace }}\build\buddy-desktop.exe
           LOAD: ${{ matrix.load }}
         run: |
           for i in $(seq "$LOAD"); do node -e 'const e=Date.now()+6e5;while(Date.now()<e);' & done
-          for round in 1 2 3 4 5; do
-            export BUDDY_TRACE="$(cygpath -w "$RUNNER_TEMP")\\trace-$round"
-            echo "== round $round"
-            if ./build/windows-test.exe a_jump --nocapture > out 2>&1; then echo "== PASSED in round $round"; else echo "== FAILED in round $round"; fi
-            grep -v '^$' out | cut -c1-400
-            cat "$RUNNER_TEMP/trace-$round" || true
-            taskkill //F //IM buddy-desktop.exe > /dev/null 2>&1 || true
-            sleep 3
-          done
+          export BUDDY_TRACE="$(cygpath -w "$RUNNER_TEMP")\\trace-0"
+          ./build/windows-test.exe a_jump --nocapture 2>&1 | grep 'panicked\|test result\|^[0-9.]*m*s ' | cut -c1-60
+          export BUDDY_TRACE="$(cygpath -w "$RUNNER_TEMP")\\trace-1"
+          ./build/windows-test.exe stress --nocapture 2>&1 | grep 'COUNT\|panicked\|test result' || true
+          for t in 0 1; do echo "== trace $t"; cat "$RUNNER_TEMP/trace-$t"; done
           kill $(jobs -p) 2> /dev/null || true
-  build-mac:
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out
-        shell: bash
-        run: |
-          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
-          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
-          git checkout --quiet FETCH_HEAD
-      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
-      - run: cargo build --locked
-      - working-directory: desktop/src-tauri
-        run: npx --yes @tauri-apps/cli@2.13.1 build --debug --bundles app -- --locked
-      - run: tar -cf mac.tar -C desktop/target/debug/bundle/macos Buddy.app -C "$PWD/target/debug" buddy
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: mac
-          path: mac.tar
-          retention-days: 1
-  update:
-    needs: build-mac
-    runs-on: macos-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        load: [0, 3]
-        n: [1, 2]
-    steps:
-      - name: Check out
-        shell: bash
-        run: |
-          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
-          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
-          git checkout --quiet FETCH_HEAD
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: mac
-      - env:
-          BUDDY_PICTURES: ${{ github.workspace }}/pictures
-          ROUNDS: 14
-        run: |
-          mkdir pictures built && tar -xf mac.tar -C built
-          for i in $(seq ${{ matrix.load }}); do (while :; do :; done) & done
-          bash desktop/tests/update.sh built/Buddy.app built/buddy
