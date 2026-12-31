@@ -1,0 +1,195 @@
+// The effects around the pet, without a page.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { BURST, createBurst, layer, plan, silhouette } from "../ui/effects.js";
+
+/** The Buddy is awake and nothing goes on. */
+const CALM = {
+  dragging: false,
+  waiting: false,
+  awake: true,
+  touched: false,
+  finished: 0,
+  rises: 0,
+  beats: 0,
+  reduced: false,
+};
+/** Colors that no two parts share. */
+const FORM = {
+  glow: 2,
+  aura: 2,
+  particles: 2,
+  rim: [250, 240, 230],
+  halo: [200, 0, 0],
+  colors: [
+    [0, 200, 0],
+    [0, 100, 250],
+  ],
+};
+const NONE = { ...FORM, glow: 0, aura: 0, particles: 0 };
+const PACE = 4;
+
+/** A silhouette of cells from rows of text, each cell this many wide and high. */
+function pet(rows, scale = 1) {
+  const cells = rows.flatMap((row) => Array(scale).fill([...row].flatMap((key) => Array(scale).fill(key === "#"))));
+  const pixels = Uint8ClampedArray.from(cells.flat().flatMap((filled) => [9, 9, 9, filled ? 255 : 0]));
+  return silhouette(pixels, rows[0].length * scale, scale);
+}
+
+/** With room as on the canvas: two units beside it and some above. */
+const ROWS = [
+  "................",
+  "................",
+  "................",
+  "......####......",
+  ".....######.....",
+  "....########....",
+  "....########....",
+  ".....##..##.....",
+];
+/** The same with the feet in the air. */
+const JUMP = [...ROWS.slice(1), ROWS[0]];
+
+const scene = (/** @type {object} */ form, time = 0, burst = null) => ({ form: { ...NONE, ...form }, time, burst });
+const drawn = (pixels) => [...Array(pixels.length / 4).keys()].filter((i) => pixels[4 * i + 3] > 0);
+const colorOf = (pixels, i) => [...pixels.slice(4 * i, 4 * i + 3)];
+
+test("the same silhouette, time, numbers and colors give the same picture", () => {
+  for (const scale of [1, 4]) {
+    for (const [time, burst] of [
+      [0, null],
+      [3.25, null],
+      [3.25, 0.4],
+    ]) {
+      const picture = () => layer(pet(ROWS, scale), scene(FORM, time, burst));
+      assert.deepEqual(picture(), picture());
+    }
+    // Each of them counts.
+    const first = layer(pet(ROWS, scale), scene(FORM, 3));
+    const other = (form, time = 3, burst = null, rows = ROWS) => layer(pet(rows, scale), scene(form, time, burst));
+    assert.notDeepEqual(other(FORM, 3.5), first);
+    assert.notDeepEqual(other(FORM, 3, 0.4), first);
+    assert.notDeepEqual(other(FORM, 3, null, JUMP), first);
+    for (const [key, value] of Object.entries({ glow: 1, aura: 1, particles: 1, rim: [1, 1, 1], halo: [1, 1, 1] })) {
+      assert.notDeepEqual(other({ ...FORM, [key]: value }), first, key);
+    }
+    assert.notDeepEqual(other({ ...FORM, colors: [FORM.colors[1], FORM.colors[0]] }), first);
+  }
+});
+
+test("the glow is the rim beside the pet and the halo beyond, and does not move", () => {
+  const glow = layer(pet(ROWS), scene({ glow: 2 }));
+  const at = (x, y) => y * 16 + x;
+  assert.deepEqual(colorOf(glow, at(3, 6)), FORM.rim);
+  assert.deepEqual(colorOf(glow, at(2, 6)), FORM.halo);
+  assert.ok(glow[4 * at(3, 6) + 3] > glow[4 * at(2, 6) + 3]);
+  // Two steps beyond the first one it is over.
+  assert.equal(glow[4 * at(0, 6) + 3], 0);
+  assert.deepEqual(layer(pet(ROWS), scene({ glow: 2 }, 5)), glow);
+});
+
+test("nothing is drawn below the feet, inside of the pet or without a pet", () => {
+  for (const scale of [1, 4]) {
+    for (const rows of [ROWS, JUMP]) {
+      const body = pet(rows, scale);
+      const feet = Math.floor(body.filled.lastIndexOf(1) / body.width);
+      for (const time of [0, 1.5, 6]) {
+        const cells = drawn(layer(body, scene(FORM, time, 0.4)));
+        assert.ok(cells.length > 20 * scale);
+        assert.ok(cells.every((i) => Math.floor(i / body.width) <= feet));
+        // The middle of the pet, with all its neighbors filled.
+        const [x, y] = [7 * scale, (feet + 1 - 2.5 * scale) | 0];
+        assert.ok(!cells.includes(y * body.width + x));
+      }
+    }
+    assert.equal(layer(pet(ROWS.map(() => ROWS[0]), scale), scene(FORM)), null);
+  }
+});
+
+test("what reaches the edge of the canvas fades before it", () => {
+  const scale = 4;
+  const body = pet(ROWS, scale);
+  for (let part = 0; part < 1; part += 0.05) {
+    const picture = layer(body, scene({ ...FORM, glow: 3, aura: 3, particles: 3 }, 20 * part, part));
+    for (const i of drawn(picture)) {
+      const [x, y] = [i % body.width, Math.floor(i / body.width)];
+      if (Math.min(x, body.width - 1 - x, y) === 0) {
+        assert.ok(picture[4 * i + 3] < 40, `${x} ${y}`);
+      }
+    }
+  }
+});
+
+test("a session that waits, a nap and a stream that does not run leave only the glow", () => {
+  const all = plan(FORM, CALM, 300, 1000, PACE);
+  assert.deepEqual(all?.scene.form, FORM);
+  assert.equal(all?.scene.burst, 300 / BURST);
+  for (const signals of [
+    { ...CALM, waiting: true },
+    { ...CALM, awake: false },
+  ]) {
+    assert.deepEqual(plan(FORM, signals, 300, 1000, PACE), {
+      scene: { form: { ...FORM, aura: 0, particles: 0 }, time: 0, burst: null },
+      pause: null,
+    });
+    // Without a glow, that is nothing.
+    assert.equal(plan({ ...FORM, glow: 0 }, signals, 300, 1000, PACE), null);
+  }
+  assert.equal(plan(NONE, CALM, null, 1000, PACE), null);
+  assert.equal(plan(null, CALM, 300, 1000, PACE), null);
+  // Growth has a burst and no form with effects.
+  assert.equal(plan(NONE, CALM, 300, 1000, PACE)?.scene.burst, 300 / BURST);
+});
+
+test("with less motion the glow stays and a burst is a still flash", () => {
+  const less = { ...CALM, reduced: true };
+  const at = (burst, now) => plan(FORM, less, burst, now, PACE);
+  assert.deepEqual(at(null, 1000), {
+    scene: { form: { ...FORM, aura: 0, particles: 0 }, time: 0, burst: null },
+    pause: null,
+  });
+  const first = at(0, 1000);
+  assert.ok(first?.scene.burst);
+  // The same picture until it is over, and nothing to draw before that.
+  assert.equal(first?.pause, BURST);
+  assert.deepEqual(at(700, 1700)?.scene, first?.scene);
+  assert.equal(at(700, 1700)?.pause, BURST - 700);
+});
+
+test("a picture is drawn again only once it differs", () => {
+  assert.equal(plan({ ...NONE, glow: 3 }, CALM, null, 1000, PACE)?.pause, null);
+  const at = (now) => plan(FORM, CALM, null, now, PACE);
+  assert.equal(at(1000)?.pause, 250);
+  assert.equal(at(1100)?.pause, 150);
+  assert.deepEqual(at(1100)?.scene, at(1000)?.scene);
+  assert.notDeepEqual(at(1250)?.scene, at(1100)?.scene);
+  // A burst moves faster.
+  assert.ok((plan(FORM, CALM, 100, 1000, PACE)?.pause ?? 99) < 50);
+});
+
+test("a burst plays once, dims, and is gone for good once a session waits", () => {
+  const burst = createBurst();
+  assert.equal(burst.ago(CALM, 0), null);
+  burst.begin(1000);
+  assert.equal(burst.ago(CALM, 1000), 0);
+  assert.equal(burst.ago(CALM, 2000), 1000);
+  assert.equal(burst.ago(CALM, 1000 + BURST), null);
+  assert.equal(burst.ago(CALM, 1100), null);
+  for (const signals of [
+    { ...CALM, waiting: true },
+    { ...CALM, awake: false },
+  ]) {
+    burst.begin(5000);
+    assert.equal(burst.ago(signals, 5100), null);
+    assert.equal(burst.ago(CALM, 5200), null);
+  }
+
+  const light = (part) => {
+    const pixels = layer(pet(ROWS), scene(NONE, 0, part));
+    return Math.max(...drawn(pixels).map((i) => pixels[4 * i + 3]), 0);
+  };
+  assert.ok(light(0) > 200);
+  assert.ok(light(0.95) < 60);
+});

@@ -21,6 +21,7 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
+use crate::companion::form::Form;
 use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
@@ -29,7 +30,7 @@ use super::beach;
 use super::session::Session;
 
 use figure::{Figure, Player};
-use message::{Message, frame, level, news, send, sessions};
+use message::{Message, form, frame, level, news, send, sessions};
 
 const TICK: Duration = Duration::from_millis(125);
 /// Ticks between two looks at the event logs.
@@ -62,7 +63,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let start = Instant::now();
     let (mut rises, mut last_xp) = (Rises::default(), None);
     let (mut mood, mut last_news) = (Mood::Idle, None);
-    let (mut last_desktop, mut last_sessions) = (None, None);
+    let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
     for tick in 0_u32.. {
         let now = time::now();
         if tick % POLL == 0
@@ -83,6 +84,7 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
             }
         }
         if tick % POLL == 0 {
+            session.look_at_effects();
             session.catch_up();
             mood = Mood::of(&session.state, now);
         }
@@ -104,15 +106,32 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
                 player.messages(mood, elapsed).iter().try_for_each(send)?;
             }
         }
-        // This, the level and the switch come before the first state, after which a reader draws.
+        // This, the form, the level and the switch come before the first state, after which a reader draws.
         if session.name != last_name {
             let name = session.name.clone();
             send(&Message::Buddy { name })?;
             last_name.clone_from(&session.name);
         }
+        if tick % POLL == 0 {
+            // Before the level, so that a burst has the colors of the new form.
+            let current = Form::at(session.facts.level);
+            let effects = current.effects(figure.color(drawn));
+            let effects = match session.effects.is_on {
+                true => effects,
+                false => effects.off(),
+            };
+            let form = Some(form(current, &effects));
+            if form != last_form {
+                form.iter().try_for_each(send)?;
+                last_form = form;
+            }
+        }
         let progress = &session.progress;
         if tick % POLL == 0 && last_xp != Some(progress.xp) {
-            send(&level(progress, rises.see(progress.level).as_ref()))?;
+            let rise = rises.see(progress.level);
+            // A milestone that comes while only the glow is left has none, also not later.
+            let bursts = session.effects.is_on && !matches!(mood, Mood::Waiting | Mood::Napping);
+            send(&level(progress, rise.as_ref(), bursts))?;
             last_xp = Some(progress.xp);
         }
         if tick % POLL == 0 {

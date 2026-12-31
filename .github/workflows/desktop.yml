@@ -118,10 +118,10 @@ jobs:
         if: matrix.os == 'macos-latest'
         working-directory: desktop
         run: npx --yes -p typescript@7.1.2 tsc -p .
-      - name: Test the motions of the page
+      - name: Test the page
         if: matrix.os == 'macos-latest'
         working-directory: desktop
-        run: node --test tests/motion.test.js
+        run: node --test tests/*.test.js
 
   # Checks the pet for Windows, tries it on the desktop of the runner and keeps an unsigned build to try on a PC. Nothing
   # here is a release, and nothing is signed.

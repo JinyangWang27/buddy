@@ -124,6 +124,27 @@ fn turns(device: &str, count: u64) -> String {
     (0..count).map(turn).collect()
 }
 
+/// Turns of several sessions and days, as only a hundred of a session count on a day.
+fn many_turns(device: &str, count: u64) -> String {
+    let turn = |i: u64| {
+        let (session, at) = (format!("{device}-{}", i / 100), LONG_AGO + i * 300_000);
+        event(
+            device,
+            &format!("{device}-begin-{i}"),
+            &session,
+            "working",
+            at,
+        ) + &event(
+            device,
+            &format!("{device}-end-{i}"),
+            &session,
+            "finished",
+            at + 20_000,
+        )
+    };
+    (0..count).map(turn).collect()
+}
+
 /// The sheet of a pet with a single frame of 8 by 8 pixels, the smallest that counts. Its first pixel is translucent.
 fn small_sheet() -> Vec<u8> {
     let (width, height) = sheet_size(9);
@@ -273,9 +294,17 @@ fn the_stream_says_what_the_file_holds() {
     put(&log(OTHER), &other);
     stream.read_to("state");
     // Work on a third one arrives, which crosses a milestone. Its first ten turns have the IDs of those above, so they
-    // count once.
+    // count once. As a session waits, there is no burst.
     put(&log("work"), &turns("work", 100));
     stream.read_to("level");
+    // The session goes on, and the next milestone comes with a new form and a burst.
+    let other = other + &event(OTHER, &id(5), "s3", "working", began);
+    put(&log(OTHER), &other);
+    stream.read_to("state");
+    put(&log("more"), &many_turns("more", 400));
+    stream.read_to("level");
+    fs::write(home.join("form.json"), "{\"effects\":false}").unwrap();
+    stream.read_to("form");
     // The Buddy is gone, and it looks like one that never hatched.
     fs::remove_file(log("elsewhere")).unwrap();
     stream.read_to("still");

@@ -624,7 +624,7 @@ On Windows, the jump brings the window to the front too, also if it fails becaus
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `form`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
@@ -650,8 +650,13 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
 | | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 | | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
+| | `burst` | `true` if the [burst](evolution.md#the-breakthrough) of that milestone is to play, once and from now on. Otherwise left out: also while a session waits, while the Buddy naps and with the effects off. It does not come later, and the next `level` without it does not end a burst. |
+| `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn |
+| | `glow`, `aura`, `particles` | How strong each [effect](evolution.md#the-effects) around the pet is, from 0 to 3. All are 0 while they are [off](agent-integration.md#one-look-for-every-view). The reader draws what moves, and [when it is quiet](evolution.md#when-they-are-quiet) only the glow. |
+| | `rim`, `halo` | The color of the glow right beside the pet, and beyond, as `#` and six hexadecimal digits |
+| | `colors` | Those of the aura and the particles, always two |
 
-The first `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
+The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. A `form` comes before the `level` that brings it. The number fields of `level` have the names that `buddy level --json` uses.
 
 Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
@@ -663,7 +668,7 @@ Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and 
 
 A look that cannot be drawn at the start is told like a pet that `--pet` names: the first line is a `notice`.
 
-`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes.
+`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes but the colors in `form`.
 
 - For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back, or is chosen again, is sent again.
 - For a species, a `frame` follows.

@@ -30,8 +30,8 @@ pub struct Request {
     /// No choice, as before the first `buddy look`: the only pet of your own, else the species of the hatched Buddy.
     #[arg(long)]
     reset: bool,
-    /// Whether there are effects around the pet, whichever that is. They grow with the form, and so far only `buddy
-    /// watch` draws them. The look stays as it is, and `--reset` changes nothing about them.
+    /// Whether there are effects around the pet, whichever that is. They grow with the form. `buddy watch` and the
+    /// desktop pet draw them. The look stays as it is, and `--reset` changes nothing about them.
     #[arg(long, value_enum)]
     effects: Option<OnOff>,
 }

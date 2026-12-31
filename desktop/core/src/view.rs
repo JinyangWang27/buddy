@@ -7,7 +7,7 @@ use crate::open::Outcome;
 use crate::place::{Canvas, Sides};
 use crate::resize::Resizing;
 use crate::size;
-use crate::stream::{Level, Phase, Shown, State, Stream};
+use crate::stream::{Form, Level, Phase, Shown, State, Stream};
 use crate::unlock::News;
 
 /// What the page draws. It keeps nothing itself but the pictures of the current stream.
@@ -21,6 +21,8 @@ pub struct View {
     pub level: Option<Level>,
     /// The milestone of this level and what it unlocked, if it rose to it.
     pub news: Option<String>,
+    /// What to draw around the pet.
+    pub form: Option<Form>,
     pub state: Option<State>,
     /// A line of text beside the pet.
     pub line: Option<String>,
@@ -143,6 +145,7 @@ pub fn view(facts: &Facts) -> View {
             .news
             .filter(|news| Some(news.level) == stream.level.as_ref().map(|level| level.level))
             .map(|news| news.text.clone()),
+        form: stream.form().cloned(),
         state: stream.state.clone(),
         line: facts.texts.first(stream.notice.as_ref()),
         sides: facts.sides,
@@ -222,6 +225,7 @@ mod tests {
             next_level_xp: 600,
             rose: true,
             milestone: None,
+            burst: true,
         }
     }
 
@@ -374,7 +378,7 @@ mod tests {
             serde_json::to_string(&empty).unwrap(),
             concat!(
                 r#"{"generation":3,"phase":"starting","reason":null,"image":null,"name":null,"level":null,"#,
-                r#""news":null,"state":null,"line":null,"#,
+                r#""news":null,"form":null,"state":null,"line":null,"#,
                 r#""sides":{"across":"middle","bubble":"above","line":"below"},"canvas":null,"#,
                 r#""dragging":false,"size":96,"room":null}"#
             )
@@ -398,6 +402,11 @@ mod tests {
             incomplete: true,
             napping: false,
         });
+        let form = concat!(
+            r#"{"v":1,"type":"form","key":"ascended","title":"Ascended","glow":2,"aura":1,"particles":0,"#,
+            r##""rim":"#010203","halo":"#040506","colors":["#070809","#0a0b0c"]}"##
+        );
+        assert!(stream.take(form.as_bytes()).view);
         stream.end(Fault::Version);
         let news = News {
             level: 5,
@@ -426,8 +435,10 @@ mod tests {
                 r#"{"generation":3,"phase":"stale","#,
                 r#""reason":"this version of buddy does not fit the app. Update both","#,
                 r#""image":{"kind":"picture","id":7},"name":"Levey","#,
-                r#""level":{"level":5,"xp":510,"level_xp":500,"next_level_xp":600,"rose":true},"#,
+                r#""level":{"level":5,"xp":510,"level_xp":500,"next_level_xp":600,"rose":true,"burst":true},"#,
                 r#""news":"medium size unlocked","#,
+                r#""form":{"glow":2,"aura":1,"particles":0,"rim":[1,2,3],"halo":[4,5,6],"#,
+                r#""colors":[[7,8,9],[10,11,12]]},"#,
                 r#""state":{"waiting":1,"finished":2,"working":3,"bottles":[{"urgent":true,"id":null,"#,
                 r#""here":true,"at":1000,"lines":["web — waiting"]}],"incomplete":true,"napping":false},"#,
                 r#""line":"a \"hint\"","sides":{"across":"middle","bubble":"above","line":"below"},"#,

@@ -1,6 +1,6 @@
 # 035 — A Buddy takes another form with its level
 
-**Status** Accepted. The names of the forms and the milestones and the effects in `buddy watch` are implemented, the rest is planned. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
+**Status** Accepted. The names of the forms and the milestones and the effects in `buddy watch` and on the desktop, there with the burst, are implemented, the rest is planned. Extends [decision 006](006-your-own-pet.md), [021](021-one-look-per-device.md) and [033](033-sizes-by-level.md).
 
 After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as it did on its first day. From now on, the level gives it a form. A species is drawn in three art forms, every pet gets effects that grow with the form, and the user may show any form that was reached.
 
@@ -18,7 +18,9 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - that the identity, XP, skills and sync stay as they are,
 - that no level gates anything that is needed for work.
 
-**On the owner's behalf on the same day, and the owner may overrule it:** everything else on this page and in the specification. That includes the table of forms and effects, Growth without a form of its own, a form that follows the level down, a file of its own for the choice and the effects, the looks of version 0.6.0 as the evolved form, pictures of one size for all forms, no effects in the mod at first, and the order of the slices.
+**The owner, on 2026-12-31:** visual effects go to the desktop pet from now on. `buddy watch` keeps the glow, the aura and the particles that it has, and gets no burst and no further effects. The mod draws none. A window with a real canvas draws them better and with less code than half blocks. The terminal view stays the one that works in every pane and over SSH.
+
+**On the owner's behalf on 2026-12-30, and the owner may overrule it:** everything else on this page and in the specification. That includes the table of forms and effects, Growth without a form of its own, a form that follows the level down, a file of its own for the choice and the effects, the looks of version 0.6.0 as the evolved form, pictures of one size for all forms, and the order of the slices.
 
 ## Decision
 
@@ -27,7 +29,7 @@ After level 20, a level unlocks nothing more, and the Buddy looks at level 60 as
 - **A Buddy shows the form of its level, also if the level falls.** [Decision 033](033-sizes-by-level.md) keeps the sizes on the device instead, because the pet on the desktop needs a size before it knows the level. The form comes with the pictures, which are worked out from the logs, so there is no moment with another form that a record would have to bridge.
 - **The user may choose a form for a device,** in a file of its own, `form.json`, which also holds whether the effects are on. It is no part of the identity and never leaves the device, as [decision 021](021-one-look-per-device.md) says of the look. The level is checked when the user chooses and not when the form is shown, as for [another species](011-identity-from-the-event-logs.md#later-changes).
 - **The six looks of version 0.6.0 become the evolved form, unchanged.** An infant and an ascended look are drawn for each species. All have pictures of the same size.
-- **An effect is worked out from the silhouette, the time and the numbers of the form only.** So it is the same for a species and for any sheet. The numbers are defined once, and each view gets them and draws the effects in its own medium.
+- **An effect is worked out from the silhouette, the time and the numbers of the form only.** So it is the same for a species and for any sheet. The numbers are defined once, and each view that draws effects gets them and does so in its own medium.
 - **A session that waits stays the loudest thing.** While one does, only a still glow is left.
 - **It is only a look.** No command, skill or permission depends on a form, and neither does the line [`all_sizes`](../../desktop/README.md#the-size). A script that farms XP reaches level 100 in about eleven weeks, and gains a golden Buddy. The limits of rule set 2 cap what it earns, and nothing stops it, which [decision 016](016-honest-xp.md) accepts.
 

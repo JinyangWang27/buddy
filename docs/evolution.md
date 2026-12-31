@@ -1,14 +1,14 @@
 # Evolution
 
-**The names and the effects in `buddy watch` are implemented, and no release has them yet.** They are the first two of the [slices](roadmap.md#the-slices-of-forms) of this stage:
+**The names and the effects are implemented, and no release has them yet.** They are the first three of the [slices](roadmap.md#the-slices-of-forms) of this stage:
 
 - [`buddy level`](#where-forms-show-in-commands) names the form of the level and the next milestone.
 - `buddy status --json` has [`forms`](#choose-a-form) with `all`, `drawn`, `effects` and `why_not`.
 - [The moment of the level](#the-breakthrough) names the milestone, and so does the field [`milestone`](#in-the-stream) in the stream.
+- [The effects](#the-effects) are drawn around the Buddy in `buddy watch` and on the desktop, and on the desktop also [the burst](#the-breakthrough) at a milestone. The desktop pet has their numbers and colors from [the stream](#in-the-stream).
+- [`buddy look --effects`](#choose-a-form) turns them off and on, and so does `Effects` in the menu of the desktop pet.
 
-- [The effects](#the-effects) are drawn around the Buddy in `buddy watch`, and [`buddy look --effects`](#choose-a-form) turns them off and on.
-
-**All else on this page is planned.** There is no new art, no burst, no choice of a form and no effect on the desktop yet. [Decision 035](decisions/035-forms-by-level.md) has the reasons and who decided what. This page describes behavior and contracts and names no part of the code.
+**All else on this page is planned.** There is no new art and no choice of a form yet. [Decision 035](decisions/035-forms-by-level.md) has the reasons and who decided what. This page describes behavior and contracts and names no part of the code.
 
 The [level](progression.md#level) that a Buddy has reached gives it a form. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form. You may show any form that was reached.
 
@@ -164,14 +164,14 @@ ChatGPT and Codex should skip the keys that they do not know. That has to be tri
 
 ## The effects
 
-There are three, each with a strength from 0 to 3, and one moment. The three are implemented in `buddy watch`. The burst is planned.
+There are three, each with a strength from 0 to 3, and one moment. All are implemented: the three in `buddy watch` and on the desktop, the burst only on the desktop. **Visual effects go to the desktop pet from now on,** as [the owner decided](decisions/035-forms-by-level.md#who-decided). What `buddy watch` draws is final, and the mod draws none.
 
 | Effect | What it is |
 | --- | --- |
 | `glow` | A still rim of light around the silhouette |
 | `aura` | Slow wisps that rise around it |
 | `particles` | A few motes that rise |
-| `burst` | Once at a [breakthrough](#the-breakthrough), for about a second and a half |
+| `burst` | Light that moves away from the silhouette and dims, with a few sparks. Only on the desktop, once at a [breakthrough](#the-breakthrough), for a second and a half |
 
 A form is one row of numbers:
 
@@ -185,16 +185,17 @@ A form is one row of numbers:
 | `ascended-3` | 3 | 3 | 2 | Two |
 | `legendary` | 3 | 3 | 3 | Two, gold |
 
-`Colors` are those of the aura and the particles. In `buddy watch`, a stronger glow and a stronger aura reach farther, and more particles are more motes: 4, 7 or 10. The numbers may still be tuned. None may fall from one form to the next.
+`Colors` are those of the aura and the particles. In both views, a stronger glow and a stronger aura reach farther, and more particles are more motes: 4, 7 or 10. The numbers may still be tuned. None may fall from one form to the next.
 
-- **The numbers and the names of the forms are defined once.** Other programs get the names through `buddy status --json`, and will get the numbers through the [stream](#in-the-stream), and keep no table of their own.
+- **The numbers and the names of the forms are defined once.** Other programs get the names through `buddy status --json`, and the numbers through the [stream](#in-the-stream), and keep no table of their own.
 - **The color** of a species is in the table below. For a pet of your own, it [comes from the pet](#the-color-of-its-effects). Legendary is gold for all.
 - **The glow is a light tint of that color,** four fifths of the way to white, for a pet of your own too. In the color itself, a rim beside a pet of the same color looks like more of the pet, and its edge like a blur. As Legendary, this tint of the gold is only the first step around the pet, and the glow beyond it is the gold itself.
-- **The first step around the pet belongs to the glow.** It is nearly opaque there and fades beyond. The wisps begin after it, so the outline stays clear. Only a mote may pass over it.
+- **The first step around the pet belongs to the glow.** It is nearly opaque there and fades beyond. The wisps begin after it, so the outline stays clear. Only a mote, or a spark of the burst, may pass over it.
 - **The rim can be told from the edge of the pet.** Beside at least 90 percent of the edge of a species, the two colors are 45 or more apart, by day and at night. That is the straight distance in red, green and blue, in which black and white are 442 apart. What is closer is small, such as the pale belly of `sprout` between its feet. That holds for every form. For a pet of your own, this is not checked: one that is nearly white all over has a rim close to its own color.
 - **Where a form has two colors,** the second is a paler one of the same hue, halfway to white, also for the gold. Wisps are paler where they are dense, and motes are all pale.
 - **An effect does not depend on what it surrounds.** It is worked out from the silhouette of the pet, the time, and the numbers and colors of the form only. It never changes a pixel of the pet. So a species and any pet of your own with the same silhouette have the same effect if they are given the same colors, and a new form or a new pet needs no new kind of effect.
-- **The same silhouette, time and numbers give the same picture,** also for what looks random.
+- **The same silhouette, time and numbers give the same picture,** also for what looks random. For the burst, that is the time since it began.
+- **The burst has the colors of the form,** the tint of the glow at its front and the main color behind it. The one of Growth has them too, although the form has no other effect.
 
 | Species | Color of its effects | Aura and particles | Glow |
 | --- | --- | --- | --- |
@@ -210,13 +211,13 @@ Each can be told from the sand and the sea behind the pet at any time of day.
 
 ### In each view
 
-`buddy watch` is implemented, and the pet on the desktop is planned.
+Both views that draw them are implemented.
 
 | View | How it draws them |
 | --- | --- |
-| `buddy watch` | In the half blocks of the beach, behind the pet, and in front of the boats and the scenery. Bottles and all that is written stay in front. If the pet is [an image](decisions/030-images-in-the-live-view.md#how-it-is-drawn), they show through its transparent parts, because the cells below do. |
-| The pet on the desktop | Behind the pet, in the room around it in which it also jumps and leans. The window has the same size as without effects. What reaches beyond it is cut off, also while the pet jumps. |
-| Inside Claude Code | None at first. The mod shows the art of the form and names the form in text. A third way to draw effects, in 20 by 8 cells, is not worth it yet. |
+| `buddy watch` | The glow, the aura and the particles, and no burst. In the half blocks of the beach, behind the pet, and in front of the boats and the scenery. Bottles and all that is written stay in front. If the pet is [an image](decisions/030-images-in-the-live-view.md#how-it-is-drawn), they show through its transparent parts, because the cells below do. |
+| The pet on the desktop | Behind the pet, in the room around it in which it also jumps and leans. The window has the same size as without effects. What reaches beyond it is left out, also while the pet jumps, and fades just before. Beside a species, its wisps and motes are whole pixels of it, and beside a pet of your own they are smooth. |
+| Inside Claude Code | None. The mod will show the art of the form and name the form in text. |
 
 - **Nothing is drawn below the feet.**
 - **The "z"s of a nap have no rim in `buddy watch`,** and stay in front of the effects.
@@ -226,19 +227,23 @@ Each can be told from the sand and the sea behind the pet at any time of day.
 
 ### When they are quiet
 
-What is said of `buddy watch` is implemented. A setting for less motion is not known to a terminal, so only the desktop will follow it, and `buddy look --effects off` is there for `buddy watch`.
+All of it is implemented. A setting for less motion is not known to a terminal, so only the desktop follows it, and `buddy look --effects off` is there for `buddy watch`.
 
 | When | What is left |
 | --- | --- |
 | A session waits | The glow, and no burst |
-| The pet naps | The glow |
+| The pet naps | The glow, and no burst |
+| The pet on the desktop is gray, because the stream has ended or starts anew | The glow, gray too |
+| The user gives the pet on the desktop [another size](../desktop/README.md#the-size) | As with reduced motion |
 | `buddy watch` in a quiet pane, below 80 columns or 24 rows | Nothing |
-| The system is set to reduce motion, on the desktop | The glow, and in place of the burst a still flash with the text |
+| The system is set to reduce motion, on the desktop | The glow, and in place of the burst a still flash for as long |
 | `buddy look --effects off` | Nothing, and no burst |
+
+**A burst that is cut short does not go on later,** as when a session starts to wait while it plays. `--effects off` does not cut it short: the stream does not tell why the strengths are 0, so it plays to its end.
 
 ### In the stream
 
-**Planned: a type `form`.** The [stream](integration-reference.md#the-stream) stays at version 1 and gets one more type, which describes what is drawn:
+**Implemented: the type `form`.** The [stream](integration-reference.md#the-stream) stays at version 1 and has one more type, which describes what is drawn:
 
 ```json
 {"v":1,"type":"form","key":"ascended-3","title":"Ascended III","glow":3,"aura":3,"particles":2,"rim":"#daf0e7","halo":"#daf0e7","colors":["#46b084","#a2d7c1"]}
@@ -247,32 +252,28 @@ What is said of `buddy watch` is implemented. A setting for less motion is not k
 | Field | Meaning |
 | --- | --- |
 | `key`, `title` | Those of the form that is drawn |
-| `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off. |
+| `glow`, `aura`, `particles` | The strengths. All are 0 while the effects are off, and the colors stay. |
 | `rim`, `halo` | The color of the glow in the first step around the pet, and beyond it. They differ only as Legendary. |
 | `colors` | Those of the aura and the particles, always two. They are equal in a form with one color. |
 
-- **It is sent only when it changes,** and before the first `state`. The reader draws what moves, so the effects cost nothing more in the stream.
-- **It tells of no breakthrough.** With a [chosen form](#choose-a-form), nothing about it changes at a milestone, and Growth has no form.
+- **It is sent only when it changes,** and before the first `state`. A new one comes before the `level` that brings it, so that the burst has its colors. The reader draws what moves, so the effects cost nothing more in the stream.
+- **It tells of no breakthrough.** With a [chosen form](#choose-a-form), nothing about it will change at a milestone, and Growth has no form.
 
-**Implemented: the field `milestone`** in the type [`level`](integration-reference.md#the-stream), which tells of a rise. **Planned: the field `burst`** beside it.
+**Implemented: the field `milestone`** in the type [`level`](integration-reference.md#the-stream), which tells of a rise, **and the field `burst`** beside it.
 
 | Field | Meaning |
 | --- | --- |
-| `milestone` | Implemented. The name of the milestone, such as `First Ascension`. Only if `rose` is `true` and a milestone was crossed, otherwise left out. |
-| `burst` | Planned. `true` if the burst is to play. Only together with `milestone`, and otherwise left out: also while a session waits and with the effects off. |
-
-What is implemented:
+| `milestone` | The name of the milestone, such as `First Ascension`. Only if `rose` is `true` and a milestone was crossed, otherwise left out. |
+| `burst` | `true` if the burst is to play. Only together with `milestone`, and otherwise left out: also while a session waits, while the Buddy naps and with the effects off. |
 
 - **The first `level` of a stream has no `milestone`,** because it is never a rise.
 - **The next message, about more XP in the same level, leaves it out,** as it says `false` for `rose`. That does not end the moment.
 - **Older readers skip the field.** A newer reader with an older `buddy` names no milestone.
-
-What is planned:
-
 - **`burst` is left out where `milestone` is.** The next message does not end the burst either.
 - **`buddy` decides whether the burst plays.** A reader plays it when it is told to, and needs no rule of its own for when. How it looks with reduced motion is [up to the reader](#when-they-are-quiet).
-- **`still` is sent again when the form changes the pet at rest,** so that the icon of the menu follows.
-- **Older readers skip `form` and `burst` too.** An older desktop pet or mod shows the new art, because frames are only pixels, and no effects. A newer one with an older `buddy` shows neither.
+- **Older readers skip `form` and `burst` too,** and show no effects. Neither does a newer one with an older `buddy`.
+
+**Planned, with the new art:** `still` is sent again when the form changes the pet at rest, so that the icon of the menu follows. An older desktop pet or mod shows that art too, because frames are only pixels.
 
 ### What they cost
 
@@ -294,6 +295,18 @@ Measured on 2026-12-31 on macOS, with 80 columns and 24 rows at noon, over 22 se
 - **To repeat it,** run the command in [the contribution checks](../CONTRIBUTING.md#what-buddy-watch-writes). It makes the logs and the pet itself.
 - **An image costs more here than blocks,** with and without effects. This pet hides much of the sea, and an image has the beach drawn behind it.
 
+**On the desktop,** a picture with effects is drawn only when it differs from the last one:
+
+| What there is | Pictures a second for the effects |
+| --- | --- |
+| No effect, or only the glow | None. They come with the pictures of the pet. |
+| An aura or particles, beside a species | 4 |
+| The same beside a pet of your own | 10 |
+| A burst | 30 |
+| Any, while the system says that nobody sees the window | None |
+
+Working out the strongest effects took 0.04 ms for a picture beside a species and 0.6 ms beside a pet of your own, and 1 ms with a burst. That was measured on 2026-12-31 in Node.js on a Mac mini with Apple M6, with an ellipse in place of the pet, as the average of 500 pictures. It leaves out reading the pet from its canvas and drawing the result, so **what the app takes of the processor is [not measured](#to-be-tried).**
+
 ## The breakthrough
 
 When the level crosses a milestone while a view is open, the [moment of the level](progression.md#where-it-shows) names it for ten seconds: `Level 30 · First Ascension`. That is implemented:
@@ -303,10 +316,11 @@ When the level crosses a milestone while a view is open, the [moment of the leve
 - **Where the name does not fit beside the Buddy, it is `Level 30!`** as for a level without a milestone. In `buddy watch`, the name may cover no part of the Buddy. So no name shows at 40 columns, `Level 5 · Growth` needs about 43, `Level 30 · First Ascension` about 58, and the full beach has room for all. In the band of the mod, the name goes before the level does.
 - **The pet on the desktop goes on naming the size,** as in `Level 5 · Growth · medium size unlocked`.
 
-What is drawn then is planned:
+What is drawn then is implemented as far as there are forms, which is in their effects:
 
-- **The new form is drawn at once,** and the burst plays around it. Growth will have a burst too, and no new form. So will a milestone while another form is [chosen](#choose-a-form).
-- **A session that waits comes first.** Then `buddy` will ask for no burst, also not later. The new form will be drawn all the same.
+- **The new form is drawn at once,** in every view. On the desktop, the burst plays around it, and `buddy watch` and the mod have none. Growth has a burst too, and no new form. So will a milestone while another form is [chosen](#choose-a-form).
+- **Another level does not end the burst,** although it ends the text. Another milestone starts a new one.
+- **A session that waits comes first.** Then there is no burst, also not later. The new form is drawn all the same. That holds for a nap too, as when the logs of another device bring the level.
 
 ## Where forms show in commands
 
@@ -333,5 +347,5 @@ The other lines stay. At level 100 and above, there is no next milestone, and it
 
 - Whether a pet with `forms` in its `pet.json` still works in ChatGPT and Codex
 - Whether the effects look good in a real terminal, at night and at noon. So far, only drawn pictures of `buddy watch` were looked at.
-- Whether they can be told from a light and a dark desktop
+- Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest
