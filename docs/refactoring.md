@@ -43,6 +43,7 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 - **Without a home directory and without `BUDDY_HOME`**, `line`, `level` and `status` fail, `open` answers that there is nothing, and `watch` without a terminal prints its line about the beach.
 - **`panes.json` and `waiting-plans.json` are read without a limit**, and `session-names.json` with one.
 - **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it.
+- **An event that is written without the lock of the log may get lost, seen only in a test.** The hook adds it again up to three times if the log does not hold it, but does not look again after the third time and reports no failure. To lose it that way, the log has to be replaced four times during this one write. Only `buddy sync restore`, which somebody runs by hand, replaces this device's log. A restore that is killed at one moment can lose such an event after a single replacement, which is among the [limits of decision 014](decisions/014-a-sent-log-only-grows.md#limits).
 
 **The desktop pet**
 
@@ -51,9 +52,15 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 
 **The tests**
 
-- **Two tests of the log store can fail on a busy machine:** `no_event_is_lost_whenever_it_comes_while_the_log_is_replaced` and `many_events_at_once_survive_a_log_that_is_replaced_again_and_again`. Each did so once in CI, on 2026-12-30.
-- **A test of the images in the live view can fail on a busy machine:** `another_size_and_another_pet_replace_the_images`. With the tests of the images eight times at once on a Mac, it did so in 12 of 48 runs.
+- **Three tests that failed on a busy machine are steady since 2026-12-31.** The cause was in the tests each time:
+  - `many_events_at_once_survive_a_log_that_is_replaced_again_and_again` did not make the folder of the logs first, and replaced the log more often than an event can outlast.
+  - `no_event_is_lost_whenever_it_comes_while_the_log_is_replaced` did not wait for a lock of which a program that another test starts holds a copy until it runs.
+  - `another_size_and_another_pet_replace_the_images` waited for the first of the pet's two frames, where a busy machine may draw only the second.
+- **Two more tests of the images failed on a busy Mac, not traced yet.** That was before these changes, with the tests of the images eight times at once. In 160 runs after them, neither failed.
+  - `a_terminal_that_can_gets_the_pet_as_an_image_and_nothing_stays_behind` failed in 3 of 48 runs, while it waited for the second frame. Probably that frame had come before the first one.
+  - `signals_take_the_images_away` failed in 1 of 48 runs, because an image was not taken away. The guard of `watch` gives itself 100 ms to restore the terminal, and that may be too short on a busy machine. Then the fault would be in `watch` and not in the test.
 - **`desktop/tests/update.sh` can fail on the runner for macOS.** On 2026-12-30, it did so three times while it waited for the download of the new version. Two of these runs were repeated and passed.
+- **`a_jump_goes_to_the_tab_or_the_window_of_the_session` can fail on the runner for Windows.** On 2026-12-31, the first jump of the desktop pet's test took 5.8 s and was answered as failed. The run before it, of the same code, had passed. It is not traced yet.
 - **Nothing holds two of the paces:** that `frames` looks at the logs every 250 ms, and that a view checks at most every 500 ms whether a sync is due. With both twice as long, every test passes.
 - **Of what a click in the desktop pet's menu calls, in `actions.rs`, only the update is tried**, on a Mac. A test of the core holds which action belongs to each fixed item, but a new one can be left out of its list. Then it can be clicked and does nothing.
 
