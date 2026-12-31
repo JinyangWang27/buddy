@@ -27,7 +27,7 @@ use crate::companion::evolution::Step;
 use crate::companion::form::{self, Effects, FORMS};
 use crate::companion::identity::{Buddy, DEFAULT_NAME};
 use crate::companion::journal::{Days, Journal};
-use crate::companion::progression::{Rise, Rises};
+use crate::companion::progression::Rise;
 use crate::companion::species::Species;
 use crate::events::{Event, Notes, State};
 use crate::store::{Store, tell_gaps};
@@ -245,7 +245,6 @@ struct Watch {
     own: Option<Sprite>,
     /// `own` is another one than in the frame before.
     is_own_new: bool,
-    rises: Rises,
     /// The level or the evolution that came last, and when that stops being news.
     told: Option<(Told, Duration)>,
     berths: Berths,
@@ -276,7 +275,6 @@ impl Watch {
             choice: Choice::default(),
             own: None,
             is_own_new: false,
-            rises: Rises::default(),
             told: None,
             berths: Berths::default(),
             moorings: Moorings::default(),
@@ -308,9 +306,7 @@ impl Watch {
         if self.last_read.is_some_and(|read| read.elapsed() < POLL) {
             return;
         }
-        // Bottles from before the view opened already lie on the sand.
-        let arrival = self.last_read.map(|_| elapsed);
-        self.last_read = Some(Instant::now());
+        let is_first = self.last_read.replace(Instant::now()).is_none();
         self.session.look_at_form();
         let is_new = self.session.catch_up();
         self.look_at_pet();
@@ -323,10 +319,12 @@ impl Watch {
         }
         // Both at once end with the level, as in the stream.
         let evolved = self.session.evolved.map(Told::Evolution);
-        let rise = self.rises.see(self.session.progress.level);
-        if let Some(told) = rise.map(Told::Rise).or(evolved) {
+        if let Some(told) = self.session.rise.map(Told::Rise).or(evolved) {
             self.told = Some((told, elapsed + MOMENT));
         }
+        // Bottles from before the view opened already lie on the sand, also those that a gap held back then.
+        let is_from_before = is_first || self.session.has_regained();
+        let arrival = (!is_from_before).then_some(elapsed);
         self.berths
             .update(&self.session.state.bottles(time::now()), arrival);
     }
@@ -818,6 +816,83 @@ mod tests {
         // For a view that opens now, all of it is where it starts.
         let mut later = watch_of(Some(Store::at(dir.path().join("home"))));
         assert_eq!(rise(&mut later, 0..0, 0.0), (6, false, None));
+    }
+
+    /// Everything that a gap held back when the view began was there before the view, whatever kept it from being read.
+    #[test]
+    fn what_a_gap_held_back_at_the_start_is_no_news() {
+        use std::fs;
+        type Change = fn(&std::path::Path);
+        // The folder is no folder, the log is no file, and one line is damaged.
+        let gaps: [(Change, Change); 3] = [
+            (
+                |events| {
+                    fs::rename(events, events.with_extension("away")).unwrap();
+                    fs::write(events, "").unwrap();
+                },
+                |events| {
+                    fs::remove_file(events).unwrap();
+                    fs::rename(events.with_extension("away"), events).unwrap();
+                },
+            ),
+            (
+                |events| {
+                    fs::rename(events.join("a.jsonl"), events.join("away")).unwrap();
+                    fs::create_dir(events.join("a.jsonl")).unwrap();
+                },
+                |events| {
+                    fs::remove_dir(events.join("a.jsonl")).unwrap();
+                    fs::rename(events.join("away"), events.join("a.jsonl")).unwrap();
+                },
+            ),
+            (
+                // Without a bracket, and so of another length: a file system can give two changes the same time.
+                |events| {
+                    let log = fs::read_to_string(events.join("a.jsonl")).unwrap();
+                    fs::write(events.join("a.jsonl"), log.replace('{', "")).unwrap();
+                },
+                |events| {
+                    let log = fs::read_to_string(events.join("a.jsonl")).unwrap();
+                    fs::write(events.join("a.jsonl"), log.replace("\"v\":", "{\"v\":")).unwrap();
+                },
+            ),
+        ];
+        for (nth, (hide, show)) in gaps.into_iter().enumerate() {
+            let dir = tempdir().unwrap();
+            let store = || Some(Store::at(dir.path().join("home")));
+            let events = dir.path().join("home/events");
+            let mut watch = watch_of(store());
+            for session in 0..10 {
+                turn(&watch, session);
+            }
+            hide(&events);
+            let scene = look(&mut watch, 0.0);
+            assert_eq!(
+                (level(&scene), scene.is_incomplete),
+                ((1, 0, false), true),
+                "{nth}"
+            );
+            assert!(look(&mut watch, 1.0).is_incomplete, "{nth}");
+            show(&events);
+            let scene = look(&mut watch, 2.0);
+            assert_eq!(level(&scene), (2, 0, false), "{nth}: told as a new level");
+            let is_there = scene.bottles.iter().all(|bottle| bottle.arrival.is_none());
+            assert!(is_there && scene.bottles.len() == 10, "{nth}: drifts in");
+            // From there on, there is news as always, also after a gap in what was known.
+            hide(&events);
+            assert_eq!(level(&look(&mut watch, 3.0)).0, 2 - u64::from(nth == 2));
+            show(&events);
+            for session in 10..30 {
+                turn(&watch, session);
+            }
+            let scene = look(&mut watch, 4.0);
+            let is_repaired = nth == 2;
+            assert_eq!(level(&scene), (3, 0, !is_repaired), "{nth}");
+            for session in 30..60 {
+                turn(&watch, session);
+            }
+            assert_eq!(level(&look(&mut watch, 5.0)), (4, 0, true), "{nth}");
+        }
     }
 
     /// The animation starts over after a day. Nothing that waits for its end may wait for another day then, or be over

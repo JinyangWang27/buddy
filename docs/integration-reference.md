@@ -650,7 +650,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `rest` | How many there are besides |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
-| | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
+| | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise, and neither is what comes from logs that [could not be read](domain-model.md#what-cannot-be-read) until then. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
 | | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
 | | `can_evolve` | `true` if the [evolution](evolution.md#ready-and-evolved) of that milestone is ready. Only together with `milestone`, otherwise left out: for Growth, for a form that the Buddy has evolved to already, and without a Buddy. |
 | `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn: the one that [`buddy look --form`](evolution.md#choose-a-form) chose, else the one that the Buddy has [evolved to](evolution.md#ready-and-evolved) |

@@ -258,7 +258,7 @@ pub struct Rise {
     pub milestone: Option<&'static Milestone>,
 }
 
-/// Tells a running view when the level rose, so that it can say so for a moment.
+/// Tells when the level rose while a view runs, so that the view can say so for a moment.
 #[derive(Default)]
 pub struct Rises {
     /// The highest level so far. A level that was lost and comes back is no news.

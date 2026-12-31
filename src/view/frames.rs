@@ -21,7 +21,6 @@ use crate::appearance::mood::Mood;
 use crate::base::background::{self, STOPPING};
 use crate::base::stdio::hung_up;
 use crate::base::time;
-use crate::companion::progression::Rises;
 use crate::companion::species::Species;
 use crate::store::Store;
 
@@ -59,15 +58,15 @@ fn stream(species: Option<Species>, pet: Option<&str>, from: Option<&str>) -> io
     let (mut choice, mut figure) = (Choice::default(), Figure::NEW);
     let (mut notice, mut last_name) = (String::new(), None);
     let start = Instant::now();
-    let (mut rises, mut last_xp) = (Rises::default(), None);
+    let mut last_xp = None;
     let mut tell_level = |session: &Session| -> io::Result<()> {
         let progress = &session.progress;
         if last_xp == Some(progress.xp) {
             return Ok(());
         }
         last_xp = Some(progress.xp);
-        let rise = rises.see(progress.level);
-        send(&level(progress, rise.as_ref(), &session.facts.evolution))
+        let rise = session.rise.as_ref();
+        send(&level(progress, rise, &session.facts.evolution))
     };
     let (mut mood, mut last_news) = (Mood::Idle, None);
     let (mut last_desktop, mut last_sessions, mut last_form) = (None, None, None);
