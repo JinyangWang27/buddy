@@ -506,7 +506,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_buddy_without_raise_is_asked_again_without_it() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let calls = dir.path().join("calls");
@@ -515,8 +514,7 @@ mod tests {
              echo '{{\"v\":1,\"type\":\"nothing\",\"working\":0}}'\n",
             calls.display()
         );
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, &script);
         let answer = Opener::default().open(&buddy, &[]).unwrap();
         assert_eq!(answer, Answer::Nothing { working: 0 });
         assert_eq!(
@@ -563,13 +561,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_buddy_that_cannot_open_all_is_told_and_opens_nothing_else() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let calls = dir.path().join("calls");
         let script = format!("#!/bin/sh\necho \"$*\" >>'{}'\nexit 2\n", calls.display());
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, &script);
         let outcome = Opener::default().open_finished(&buddy, &[]).unwrap();
         assert!(outcome.note.unwrap().contains("Update it"));
         assert_eq!(std::fs::read_to_string(calls).unwrap(), "open --finished\n");
@@ -578,7 +574,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_chosen_session_that_is_gone_opens_no_other() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let script = r#"#!/bin/sh
@@ -588,8 +583,7 @@ case "$*" in
 *) exit 2 ;;
 esac
 "#;
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, script);
         let mut opener = Opener::default();
         let outcome = opener.open_this("here", &buddy, &[]).unwrap();
         assert!(outcome.is_there);

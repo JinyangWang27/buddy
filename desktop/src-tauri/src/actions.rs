@@ -10,6 +10,7 @@ use buddy_desktop_core::form;
 use buddy_desktop_core::look::{self, Look};
 use buddy_desktop_core::menu::{Choice, Chosen, Fixed};
 use buddy_desktop_core::open::{Opener, Outcome};
+use buddy_desktop_core::process;
 use buddy_desktop_core::remind::After;
 use buddy_desktop_core::shell::{self, Found};
 use tauri::menu::MenuEvent;
@@ -174,5 +175,6 @@ fn edit_settings(app: &AppHandle) {
     let opener = ("notepad.exe", vec![file.as_os_str().to_owned()]);
     #[cfg(not(any(windows, target_os = "macos")))]
     let opener = ("xdg-open", vec![file.as_os_str().to_owned()]);
-    let _ = std::process::Command::new(opener.0).args(opener.1).spawn();
+    let mut command = std::process::Command::new(opener.0);
+    let _ = process::start(command.args(opener.1));
 }

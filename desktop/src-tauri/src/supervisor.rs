@@ -120,7 +120,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = match process::without_window(&mut command).spawn() {
+    let mut child = match process::start(&mut command) {
         Ok(child) => child,
         Err(e) => {
             fail(app, shared, generation, Fault::Unstartable(e.to_string()));

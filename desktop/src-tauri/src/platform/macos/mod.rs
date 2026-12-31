@@ -27,7 +27,7 @@ pub fn is_button_held(_window: &WebviewWindow) -> Option<bool> {
 }
 
 pub fn open_page(address: &str) {
-    let _ = Command::new("/usr/bin/open").arg(address).spawn();
+    let _ = process::start(Command::new("/usr/bin/open").arg(address));
 }
 
 pub fn copy(text: &str) -> bool {

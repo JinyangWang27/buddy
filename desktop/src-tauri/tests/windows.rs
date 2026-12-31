@@ -8,6 +8,10 @@
 //!
 //! The jump also needs Windows Terminal, Git for Windows and Node, and opens some terminals.
 #![cfg(windows)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "Windows gives a child only the pipes that are meant for it"
+)]
 
 use std::cell::RefCell;
 use std::env;

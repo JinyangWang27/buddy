@@ -186,14 +186,10 @@ mod tests {
 
     #[test]
     fn a_shell_is_asked_as_a_terminal_starts_it() {
-        use std::fs;
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
         let stand_in = |name: &str, script: &str| {
             let file = dir.path().join(name);
-            fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            process::write_script(&file, &format!("#!/bin/sh\n{script}\n"));
             ask(file.as_os_str())
         };
         // The options before `-c`, and what the shell is asked to run.
