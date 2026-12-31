@@ -9,7 +9,7 @@ mod reader;
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Write};
 use std::ops::Not;
 use std::path::{self, Path, PathBuf};
 use std::thread;
@@ -19,8 +19,8 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::base::files::{
-    Access, create_private, create_private_dir, dead_link, private_dir, read_if_any, read_inside,
-    read_plain_if_any, remove_if_any, replace_file,
+    Access, create_private, create_private_dir, dead_link, private_dir, read_inside,
+    read_plain_if_any, read_short_if_any, read_up_to_if_any, remove_if_any, replace_file,
 };
 use crate::base::names::{parse_name, short_name};
 use crate::events::{Event, OwnDevice, SessionName};
@@ -41,11 +41,9 @@ const LONGEST_SESSION: usize = 256;
 const LONGEST_NAME_FILE: u64 = 256;
 /// Longest file with the look of this device in bytes, and the one with its form. The ID of a pet has at most 64.
 const LONGEST_LOOK: u64 = 1024;
-/// The same for that with the limits of Claude Code.
-const LONGEST_USAGE: u64 = 64 * 1024;
-
-/// The same for that with the names of sessions, far more than `NAMES` of them need.
-const LONGEST_NAMES: u64 = 1024 * 1024;
+/// Longest file that `read_kept` reads whole. The largest of them is `panes.json`, whose 200 panes and 200 searches stay
+/// below 1.5 MiB even if every text in it is as long as it may be.
+const LONGEST_OWN: u64 = 2 * 1024 * 1024;
 
 /// How long a sync waits for another one, which may have started by itself.
 const SYNC_PATIENCE: Duration = Duration::from_secs(5);
@@ -60,6 +58,14 @@ const RECIPES_PATIENCE: Duration = Duration::from_secs(5);
 const FORM_PATIENCE: Duration = Duration::from_secs(1);
 /// The same for `buddy pet add`, which writes a sheet of up to 32 MB.
 const PETS_PATIENCE: Duration = Duration::from_secs(5);
+
+/// What could not come from Buddy counts as damaged, and is empty then.
+fn damaged_if_unfit(read: io::Result<Option<Vec<u8>>>) -> io::Result<Option<Vec<u8>>> {
+    match read {
+        Err(e) if e.kind() == ErrorKind::InvalidData => Ok(Some(Vec::new())),
+        result => result,
+    }
+}
 
 /// Whether the file of a switch is there. Only that counts, as for hooks and views, so nothing is read from it.
 fn is_there(switch: &Path) -> io::Result<bool> {
@@ -188,11 +194,22 @@ impl Store {
         self.home.join("session-names.json")
     }
 
-    /// Latest last. A damaged file counts as empty, and the next prompts fill it again. Views ask again and again, so
-    /// nothing here can block.
+    /// Reads a file that Buddy writes by itself and that its users have no reason to touch. Whatever could not come from
+    /// Buddy counts as damaged, so it is empty then: a file that is longer than any of these, of which no more than that
+    /// is read, and a folder or a pipe, which cannot block. What a damaged file means is up to the caller.
+    fn read_kept(&self, file: &Path) -> io::Result<Option<Vec<u8>>> {
+        damaged_if_unfit(read_short_if_any(file, LONGEST_OWN))
+    }
+
+    /// A list that hooks keep, the latest last. A damaged one counts as empty, and the next hooks fill it again. Views ask
+    /// again and again, so nothing here can block.
+    fn kept_list<T: DeserializeOwned>(&self, file: &Path) -> io::Result<Vec<T>> {
+        Ok(entries(&self.read_kept(file)?.unwrap_or_default()))
+    }
+
+    /// Latest last.
     fn session_names(&self) -> io::Result<Vec<SessionName>> {
-        let file = read_plain_if_any(&self.session_names_file(), LONGEST_NAMES)?;
-        Ok(entries(&file.unwrap_or_default()))
+        self.kept_list(&self.session_names_file())
     }
 
     /// Remembers what the user calls the session of this event, or forgets it if `title` is empty. It stays outside
@@ -232,12 +249,10 @@ impl Store {
         self.home.join("waiting-plans.json")
     }
 
-    /// The IDs of events, latest last. A file that is damaged or cannot be read counts as empty: then a plan waits like
-    /// any approval.
+    /// The IDs of events, latest last. A file that cannot be read counts as empty too: then a plan waits like any
+    /// approval.
     fn waiting_plans(&self) -> Vec<String> {
-        fs::read(self.waiting_plans_file())
-            .ok()
-            .and_then(|file| serde_json::from_slice(&file).ok())
+        self.kept_list(&self.waiting_plans_file())
             .unwrap_or_default()
     }
 
@@ -257,10 +272,13 @@ impl Store {
     }
 
     fn read_device(&self) -> io::Result<String> {
-        let id = fs::read_to_string(self.home.join("device-id"))?;
-        Uuid::parse_str(id.trim())
+        let id = self.read_kept(&self.home.join("device-id"))?;
+        let id = id.ok_or_else(|| io::Error::new(ErrorKind::NotFound, "there is no device-id"))?;
+        str::from_utf8(&id)
+            .ok()
+            .and_then(|id| Uuid::parse_str(id.trim()).ok())
             .map(|id| id.to_string())
-            .map_err(|_| io::Error::new(ErrorKind::InvalidData, "device-id is not a UUID"))
+            .ok_or_else(|| io::Error::new(ErrorKind::InvalidData, "device-id is not a UUID"))
     }
 
     fn name_file(&self) -> PathBuf {
@@ -270,17 +288,11 @@ impl Store {
     /// The name this device is shown under. Without a usable one from the user, it comes from the
     /// device ID and says nothing about the machine. Never fails, so that it cannot cost an event.
     pub fn device_name(&self, device: &str) -> String {
-        let path = self.name_file();
-        // Opening anything else than a file could block.
-        let text = path.is_file().then(|| {
-            let mut text = String::new();
-            // A longer file holds no name, and is not worth reading to its end.
-            let mut file = File::open(&path).ok()?.take(LONGEST_NAME_FILE + 1);
-            file.read_to_string(&mut text).ok()?;
-            (text.len() as u64 <= LONGEST_NAME_FILE).then_some(text)
-        });
-        text.flatten()
-            .and_then(|text| parse_name(&text).ok())
+        // A longer file holds no name.
+        let text = read_short_if_any(&self.name_file(), LONGEST_NAME_FILE);
+        text.ok()
+            .flatten()
+            .and_then(|text| parse_name(str::from_utf8(&text).ok()?).ok())
             .unwrap_or_else(|| {
                 let start: String = device.chars().take(4).collect();
                 format!("device-{start}")
@@ -297,9 +309,9 @@ impl Store {
         self.home.join("sync.json")
     }
 
-    /// What `set_sync_setup` kept, if anything.
+    /// What `set_sync_setup` kept, if anything. No view asks for it, so it may wait, as for a pipe in its place.
     pub fn sync_setup(&self) -> io::Result<Option<Vec<u8>>> {
-        read_if_any(&self.sync_file())
+        damaged_if_unfit(read_up_to_if_any(&self.sync_file(), LONGEST_OWN))
     }
 
     /// Whether `sync_setup` would find anything. Costs a hook one look at the disk.
@@ -336,7 +348,7 @@ impl Store {
 
     /// What `set_sync_status` kept, if anything.
     pub fn sync_status(&self) -> io::Result<Option<Vec<u8>>> {
-        read_if_any(&self.sync_status_file())
+        self.read_kept(&self.sync_status_file())
     }
 
     /// Remembers how the last syncs went.
@@ -354,7 +366,7 @@ impl Store {
 
     /// What `set_rewritten_logs` kept, if anything.
     pub fn rewritten_logs(&self) -> io::Result<Option<Vec<u8>>> {
-        read_if_any(&self.rewritten_logs_file())
+        self.read_kept(&self.rewritten_logs_file())
     }
 
     /// Remembers which logs of other devices changed their past. This does not depend on the setup of sync.
@@ -540,7 +552,7 @@ impl Store {
 
     /// What `set_usage` kept, if anything.
     pub fn usage(&self) -> io::Result<Option<Vec<u8>>> {
-        read_plain_if_any(&self.usage_file(), LONGEST_USAGE)
+        self.read_kept(&self.usage_file())
     }
 
     /// Remembers what Claude Code said about its limits. It stays outside `events/`.

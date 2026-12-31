@@ -41,7 +41,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 **Commands and files**
 
 - **Without a home directory and without `BUDDY_HOME`**, `line`, `level` and `status` fail, `open` answers that there is nothing, and `watch` without a terminal prints its line about the beach. [#130](https://github.com/JinyangWang27/buddy/issues/130)
-- **`panes.json` and `waiting-plans.json` are read without a limit**, and `session-names.json` with one. [#131](https://github.com/JinyangWang27/buddy/issues/131)
 - **On Windows, six agents are refused with the same reason**, that their entries are for a Unix shell. For five of them, [Architecture](architecture.md#windows) says that nobody has tried it. [#132](https://github.com/JinyangWang27/buddy/issues/132)
 - **An event that is written without the lock of the log may get lost, seen only in a test.** The hook adds it again up to three times if the log does not hold it, but does not look again after the third time and reports no failure. To lose it that way, the log has to be replaced four times during this one write. Only `buddy sync restore`, which somebody runs by hand, replaces this device's log. A restore that is killed at one moment can lose such an event after a single replacement, which is among the [limits of decision 014](decisions/014-a-sent-log-only-grows.md#limits). [#133](https://github.com/JinyangWang27/buddy/issues/133)
 

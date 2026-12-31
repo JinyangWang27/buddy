@@ -30,23 +30,38 @@ pub fn dead_link(path: &Path) -> Option<io::Error> {
 }
 
 /// What was not there is `None`. Behind a dead link, nobody knows whether it is there.
+///
+/// This reads all of it, however large it is. So it is only for the logs, which have no limit on purpose, and for the
+/// settings of an agent, which are the user's own. For every other file, one of the next three says how long it may be.
 pub fn read_if_any(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(content) => Ok(Some(content)),
-        Err(e) if e.kind() == ErrorKind::NotFound => dead_link(path).map_or(Ok(None), Err),
-        Err(e) => Err(e),
-    }
+    if_any(path, fs::read(path))
 }
 
-/// The same for a plain file of at most `longest` bytes. A link is refused, and so is anything else that is no file:
-/// opening a pipe could block for ever.
+/// The same for at most `longest` bytes. If there are more, the error is of the kind `InvalidData`, and no more than
+/// that was read. This follows a link and reads from whatever is there, so it can wait for the other end of a pipe.
+pub fn read_up_to_if_any(path: &Path, longest: u64) -> io::Result<Option<Vec<u8>>> {
+    let read = File::open(path).and_then(|file| read_up_to(file, longest));
+    if_any(path, read)
+}
+
+/// The same for a file. Anything else is refused with that kind of error too, so this never waits. A link is followed.
+pub fn read_short_if_any(path: &Path, longest: u64) -> io::Result<Option<Vec<u8>>> {
+    if_any(path, read_short(path, longest, true))
+}
+
+/// The same without following a link, which is refused like anything else that is no file.
 pub fn read_plain_if_any(path: &Path, longest: u64) -> io::Result<Option<Vec<u8>>> {
-    let no_file = || io::Error::other("it is a link or no file");
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.is_file() => {}
-        Ok(_) => return Err(no_file()),
-        Err(e) if e.kind() == ErrorKind::NotFound => return dead_link(path).map_or(Ok(None), Err),
-        Err(e) => return Err(e),
+    if_any(path, read_short(path, longest, false))
+}
+
+fn read_short(path: &Path, longest: u64, follows: bool) -> io::Result<Vec<u8>> {
+    let (metadata, what) = match follows {
+        true => (fs::metadata(path), "it is no file"),
+        false => (fs::symlink_metadata(path), "it is a link or no file"),
+    };
+    // Opening a pipe could block for ever.
+    if !metadata?.is_file() {
+        return Err(unfit(what));
     }
     let mut options = OpenOptions::new();
     options.read(true);
@@ -55,22 +70,38 @@ pub fn read_plain_if_any(path: &Path, longest: u64) -> io::Result<Option<Vec<u8>
         use std::os::unix::fs::OpenOptionsExt;
 
         use rustix::fs::OFlags;
-        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+        let mut flags = OFlags::NONBLOCK;
+        flags.set(OFlags::NOFOLLOW, !follows);
         options.custom_flags(flags.bits().cast_signed());
     }
     let file = options.open(path)?;
     // Something else may have taken its place meanwhile.
     if !file.metadata()?.is_file() {
-        return Err(no_file());
+        return Err(unfit(what));
     }
+    read_up_to(file, longest)
+}
+
+fn read_up_to(file: File, longest: u64) -> io::Result<Vec<u8>> {
     let mut content = Vec::new();
     file.take(longest + 1).read_to_end(&mut content)?;
     if content.len() as u64 > longest {
-        return Err(io::Error::other(format!(
-            "it is longer than {longest} bytes"
-        )));
+        return Err(unfit(&format!("it is longer than {longest} bytes")));
     }
-    Ok(Some(content))
+    Ok(content)
+}
+
+/// What is there cannot be the file that was looked for, and reading it again will not help.
+fn unfit(why: &str) -> io::Error {
+    io::Error::new(ErrorKind::InvalidData, why)
+}
+
+fn if_any(path: &Path, read: io::Result<Vec<u8>>) -> io::Result<Option<Vec<u8>>> {
+    match read {
+        Ok(content) => Ok(Some(content)),
+        Err(e) if e.kind() == ErrorKind::NotFound => dead_link(path).map_or(Ok(None), Err),
+        Err(e) => Err(e),
+    }
 }
 
 /// The content of a file, or in a few words why there is none. Links are followed.
@@ -238,6 +269,53 @@ mod tests {
             fs::remove_dir_all(&path).unwrap();
         }
         assert!(read_if_any(&path).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_file_that_is_too_long_or_none_at_all_is_told_from_one_that_cannot_be_read() {
+        let dir = tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        fs::write(path("file"), "1234").unwrap();
+        fs::create_dir(path("folder")).unwrap();
+        for read in [read_up_to_if_any, read_short_if_any, read_plain_if_any] {
+            assert_eq!(read(&path("file"), 4).unwrap().unwrap(), b"1234");
+            assert!(read(&path("missing"), 4).unwrap().is_none());
+            let error = read(&path("file"), 3).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::InvalidData);
+            assert_eq!(error.to_string(), "it is longer than 3 bytes");
+        }
+        for read in [read_short_if_any, read_plain_if_any] {
+            let error = read(&path("folder"), 4).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::InvalidData);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_followed_only_where_that_is_meant_and_a_pipe_never_blocks() {
+        use std::os::unix::fs::symlink;
+        use std::process::Command;
+
+        let dir = tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        fs::write(path("file"), "1234").unwrap();
+        symlink(path("file"), path("link")).unwrap();
+        symlink(path("missing"), path("dead")).unwrap();
+        let made = Command::new("mkfifo").arg(path("pipe")).status();
+        assert!(made.unwrap().success());
+        assert_eq!(
+            read_short_if_any(&path("link"), 4).unwrap().unwrap(),
+            b"1234"
+        );
+        assert!(read_short_if_any(&path("dead"), 4).is_err());
+        for refused in [
+            read_short_if_any(&path("pipe"), 4),
+            read_plain_if_any(&path("pipe"), 4),
+            read_plain_if_any(&path("link"), 4),
+            read_plain_if_any(&path("dead"), 4),
+        ] {
+            assert_eq!(refused.unwrap_err().kind(), ErrorKind::InvalidData);
+        }
     }
 
     #[cfg(unix)]
