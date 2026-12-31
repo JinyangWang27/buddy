@@ -14,7 +14,7 @@ set -euo pipefail
 fail() {
     echo "FAILED: $*" >&2
     screencapture -x "${BUDDY_PICTURES:-$work}/update-failed.png" || true
-    osascript -e 'tell application "System Events" to get value of static texts of window 1 of (first process whose name is "buddy-desktop")' >&2 || true
+    osascript -e 'tell application "System Events" to get value of static texts of windows of (first process whose name is "UserNotificationCenter")' >&2 || true
     # shellcheck disable=SC2009
     ps -wwaxo pid=,args= | grep -i buddy >&2 || true
     ls -lA "$HOME/Applications" >&2 || true
@@ -279,6 +279,9 @@ update() {
     "$work/hand" "$old" choose Update || fail "the pet does not ask whether to update"
 }
 version_of() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist"; }
+# The pet says that the new version is not there, and the user has read it. It would stay on the screen when the pet ends,
+# over the question of the next one.
+reads_why_not() { "$work/hand" "$old" choose OK || fail "the pet does not say that it was not updated"; }
 # With this argument, which only a start by the update has.
 runs_with() { pgrep -f "^$program $1\$" > /dev/null; }
 wait_for() {
@@ -308,6 +311,7 @@ echo "== A good release replaces both, and the pet comes back"
 release "$owner" "$new" /usr/bin/false
 update broken at_login
 wait_for runs_with --not-updated
+reads_why_not
 wait_for is_tidy
 [ "$("$own" --version)" = "buddy $new" ] || fail "buddy is not the new one, which an older pet can use"
 [ "$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')" = "$before" ] || fail "the app is not the old one"
@@ -319,9 +323,9 @@ refuses() {
     : > "$work/asked"
     update "$1" by_hand
     wait_for grep -q "GET /releases/download/.*/buddy-desktop-" "$work/asked"
-    sleep 5
-    wait_for is_tidy
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-after.png"
+    reads_why_not
+    wait_for is_tidy
     kill -0 "$old" 2> /dev/null || fail "the pet has ended"
     [ "$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')" = "$before" ] || fail "the app has changed"
     cmp "$buddy" "$own" || fail "buddy has changed"
