@@ -2,6 +2,7 @@ import type { CommandSpec, Elements, EngineInterface, Register, RenderSurface } 
 
 import { bandSizes, cells, desktopBandSizes, desktopPaneSize, desktopSource, paneSize } from './cells'
 import { choice, readChoices, toggleBand, togglePicture, watchChoices } from './choices'
+import { evolve } from './evolve'
 import {
   KEY,
   PANE,
@@ -17,16 +18,17 @@ import {
 import type { Size } from './mosaic'
 import { endNotes, takeNote } from './note'
 import { openNext } from './open'
-import type { Level, Picture } from './stream'
+import type { Picture } from './stream'
 import {
   LEAST_PREFIX,
   type Line,
   canOpen,
-  levelText,
+  fitting,
+  levelTexts,
   lines,
+  markOf,
   nameOf,
   prefix,
-  shortLevelText,
   shortSummary,
   summary,
   widthOf,
@@ -59,6 +61,7 @@ const COMMANDS: CommandSpec[] = [
     immediate: true,
   },
   { name: 'pet-note-done', description: 'End all notes of this session. They stay in your file.', immediate: true },
+  { name: 'pet-evolve', description: 'Evolve your Buddy by one step, if an evolution is ready' },
 ]
 
 /**
@@ -89,7 +92,7 @@ export const register: Register = (on, options) => {
     pet: { link: 'starting' },
     isMissingTold: false,
     picture: null,
-    risen: null,
+    told: null,
     program: null,
     session: null,
     restart: null,
@@ -163,6 +166,11 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'pet-note-done' }, async ($, e) => ({
     text: await endNotes($, stage, e.args),
+    isTextDisplayOnly: true,
+  }))
+
+  on('command.run', { command: 'pet-evolve' }, async ($, e) => ({
+    text: await evolve($, stage, e.args),
     isTextDisplayOnly: true,
   }))
 
@@ -261,8 +269,8 @@ export const register: Register = (on, options) => {
       const ui = $.ui.resolve(e)
       const { Box, Text, Progress } = ui
       const line = summary(now)
-      const level = now.link === 'live' ? now.level : null
-      const risen = risenTo(stage, level)
+      const { level, form } = now.link === 'live' ? now : { level: null, form: null }
+      const told = level && fitting(levelTexts(level, form, stage.told), e.props.bodyColumns)
       const sizeOf = (picture: Picture) => desktopPaneSize(picture, e.props.bodyColumns)
       const still = e.surface === 'desktop' && hasStill(stage) ? desktopPicture($, stage, sizeOf) : null
       return (
@@ -274,13 +282,14 @@ export const register: Register = (on, options) => {
             now.news.notes.map(note => <Text {...look({ text: note, isWaiting: false }, 'wrap')}>{`note: ${note}`}</Text>)}
           {level && (
             <Progress
-              label={risen ? levelText(level, risen, e.props.bodyColumns) : `Level ${level.level}`}
+              label={told?.isNews ? told.text : `Level ${level.level}${markOf(form)}`}
               value={level.xp - level.start}
               max={level.next - level.start}
               valueText={xpText(level)}
-              {...(risen && { color: NEWS })}
+              {...(told?.isNews && { color: NEWS })}
             />
           )}
+          {form && <Text {...levelLook(false)}>{form.title}</Text>}
           {canOpen(now) && button($, stage, ui)}
         </Box>
       )
@@ -332,36 +341,37 @@ function button($: EngineInterface, stage: Stage, { Button }: Elements[RenderSur
 /** Stands out from everything else the mod writes. */
 const NEWS = 'success'
 
-/** The news of this level, if it was reached a moment ago. */
-const risenTo = ({ risen }: Stage, level: Level | null) => (risen?.level === level?.level ? risen : null)
-
 const levelLook = (isNew: boolean) =>
   ({ wrap: 'truncate-end', ...(isNew ? { color: NEWS, bold: true } : { dimColor: true }) }) as const
 
 /** The level in one short piece, or nothing if it does not fit or is not known. */
 function levelPiece({ Box, Text }: Elements[RenderSurface], stage: Stage, columns: number) {
-  const level = stage.pet.link === 'live' ? stage.pet.level : null
-  const risen = risenTo(stage, level)
-  const text = level && shortLevelText(level, risen, columns)
-  if (!text) return null
+  const { pet, told } = stage
+  if (pet.link !== 'live' || pet.level === null) return null
+  const shown = fitting(levelTexts(pet.level, pet.form, told), columns)
+  if (!shown) return null
   return (
     <Box flexShrink={0}>
-      <Text {...levelLook(risen !== null)}>{text}</Text>
+      <Text {...levelLook(shown.isNews)}>{shown.text}</Text>
     </Box>
   )
 }
 
-/** The level and the XP, in one row or two. What does not fit into the rows is left out. */
+/** The level and the XP, in one row or two, and below them the form. What does not fit into the rows is left out. */
 function levelRows({ Box, Text }: Terminal, stage: Stage, columns: number, rows: number) {
-  const level = stage.pet.link === 'live' ? stage.pet.level : null
-  if (level === null || rows < 1) return null
-  const risen = risenTo(stage, level)
-  const [text, xp] = [levelText(level, risen, columns), xpText(level)]
+  const { pet, told } = stage
+  if (pet.link !== 'live' || pet.level === null || rows < 1) return null
+  const texts = levelTexts(pet.level, pet.form, told)
+  const { text, isNews } = fitting(texts, columns) ?? texts.at(-1)!
+  const xp = xpText(pet.level)
   const isOneRow = widthOf(text) + GAP + widthOf(xp) <= columns
   return (
-    <Box flexDirection={isOneRow ? 'row' : 'column'} gap={isOneRow ? GAP : 0}>
-      <Text {...levelLook(risen !== null)}>{text}</Text>
-      {(isOneRow || rows > 1) && <Text {...levelLook(false)}>{xp}</Text>}
+    <Box flexDirection="column">
+      <Box flexDirection={isOneRow ? 'row' : 'column'} gap={isOneRow ? GAP : 0}>
+        <Text {...levelLook(isNews)}>{text}</Text>
+        {(isOneRow || rows > 1) && <Text {...levelLook(false)}>{xp}</Text>}
+      </Box>
+      {pet.form && rows > (isOneRow ? 1 : 2) && <Text {...levelLook(false)}>{pet.form.title}</Text>}
     </Box>
   )
 }

@@ -32,6 +32,15 @@ export type Level = {
   next: number
 }
 
+/** The form that the Buddy has, as `buddy frames` sends it. Its effects are for other views. */
+export type Form = {
+  /** Only to tell one form from another. */
+  key: string
+  title: string
+  /** The names of the evolutions that are ready, the next one first. Empty also with versions from before it. */
+  ready: string[]
+}
+
 export type Picture = {
   width: number
   height: number
@@ -48,6 +57,11 @@ export type Message =
   | { type: 'state'; news: News }
   /** `rose` says that this level was reached just now, and `milestone` names the one that this crossed. */
   | { type: 'level'; level: Level; rose: boolean; milestone: string | null }
+  /**
+   * `milestone` names the evolution that brought this form, if the user started it on this device just now. The form is
+   * `null` if it cannot be read, and is then as with a version from before it.
+   */
+  | { type: 'form'; form: Form | null; milestone: string | null }
   /** What the Buddy is called, or `null` if there is none any more. */
   | { type: 'buddy'; name: string | null }
   /** Something the user should know. An empty text takes back the last one. */
@@ -112,11 +126,36 @@ export class Lines {
         if (milestone !== null && typeof milestone !== 'string') throw new Error('milestone without a name')
         return { type: 'level', level: { level, xp, start, next }, rose, milestone: milestone && plainName(milestone) }
       }
+      case 'form': {
+        // Never thrown for: the pet does without a title and a mark, as it did before there were forms.
+        const [key, title] = [message.key, nameIn(message.title)]
+        const form = typeof key === 'string' && title !== null ? { key, title, ready: readyIn(message.ready) } : null
+        return { type: 'form', form, milestone: nameIn(message.milestone) }
+      }
       default:
         return null
     }
   }
 }
+
+/** Characters in the key of a form, by the event `evolved`. */
+const LONGEST_KEY = 32
+
+/**
+ * The names of the evolutions that are ready. The list ends before the first entry that cannot be read, as in the
+ * desktop pet, because what follows is not the next one.
+ */
+function readyIn(value: unknown): string[] {
+  const names: string[] = []
+  for (const entry of Array.isArray(value) ? value : []) {
+    const { key, milestone } = (entry ?? {}) as Record<string, unknown>
+    if (typeof key !== 'string' || key === '' || [...key].length > LONGEST_KEY || typeof milestone !== 'string') break
+    names.push(plainName(milestone) ?? '')
+  }
+  return names
+}
+
+const nameIn = (value: unknown) => (typeof value === 'string' ? plainName(value) : null)
 
 /** Characters in a name, as in the program. */
 const LONGEST_NAME = 32

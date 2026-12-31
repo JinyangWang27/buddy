@@ -1,5 +1,5 @@
-import type { Pet, Risen } from './follow'
-import type { Level } from './stream'
+import type { Pet, Told } from './follow'
+import type { Form, Level } from './stream'
 
 export type Line = { text: string; isWaiting: boolean }
 
@@ -130,22 +130,33 @@ function bottleLines(pet: Pet & { link: 'live' }, columns: number, rows: number)
 /** Steps of the bar beside the level, as in `buddy watch`. */
 const STEPS = 8
 
+/** Stands behind the level while an evolution is ready. */
+export const markOf = (form: Form | null) => (form && form.ready.length > 0 ? ' ✦' : '')
+
+/** One way to write the level, or the news in its place. */
+export type LevelText = { text: string; isNews: boolean }
+
 /**
- * The level and a bar of the way to the next one, or the news that it was reached, with the milestone if that fits in
- * as many columns.
+ * The level with the mark and a bar of the way to the next one, from complete to shortest. Before these comes what was
+ * told a moment ago, for as long as it is still so. Without room for the name of an evolution, the level stays.
  */
-export function levelText({ level, xp, start, next }: Level, risen: Risen | null, columns: number): string {
-  const named = risen?.milestone && `Level ${level} · ${risen.milestone}`
-  if (named && widthOf(named) <= columns) return named
-  if (risen) return `Level ${level}!`
+export function levelTexts({ level, xp, start, next }: Level, form: Form | null, told: Told | null): LevelText[] {
+  const mark = markOf(form)
   const steps = Math.floor(((xp - start) * STEPS) / (next - start))
-  return `Lv ${level} ${'▰'.repeat(steps)}${'▱'.repeat(STEPS - steps)}`
+  const short = [`Lv ${level}${mark}`, `Lv ${level}`]
+  const calm = [`${short[0]} ${'▰'.repeat(steps)}${'▱'.repeat(STEPS - steps)}`, ...short]
+  const news: string[] = []
+  if (told && 'form' in told) {
+    if (told.form === form?.key) news.push(told.milestone + mark, told.milestone)
+  } else if (told?.level === level) {
+    const { milestone } = told
+    if (milestone) news.push(`Level ${level} · ${milestone}${form?.ready.includes(milestone) ? ' ready' : mark}`)
+    news.push(`Level ${level}!${mark}`, `Level ${level}!`, ...short)
+  }
+  return [...news.map(text => ({ text, isNews: true })), ...calm.map(text => ({ text, isNews: false }))]
 }
 
-/** The same, without the bar if there are too few columns for it, or `null`. */
-export function shortLevelText(level: Level, risen: Risen | null, columns: number): string | null {
-  const texts = [levelText(level, risen, columns), `Lv ${level.level}`]
-  return texts.find(text => widthOf(text) <= columns) ?? null
-}
+/** The first of them that fits. */
+export const fitting = (texts: LevelText[], columns: number) => texts.find(({ text }) => widthOf(text) <= columns)
 
 export const xpText = ({ level, xp, next }: Level) => `${xp} XP, ${next - xp} more for level ${level + 1}`

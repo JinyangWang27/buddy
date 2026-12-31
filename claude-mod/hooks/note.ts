@@ -3,11 +3,9 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Stage } from './follow'
+import { LIMIT, tell } from './run'
 import { sessionId } from './session'
 import { summary } from './text'
-
-/** `buddy note` only adds to a file. This is for a disk that hangs. */
-const LIMIT = 10_000
 
 const USAGE = 'Type your note behind it, as in /pet-note check the lock file.'
 
@@ -50,18 +48,12 @@ export async function takeNote($: EngineInterface, stage: Stage, text: string): 
 export async function endNotes($: EngineInterface, stage: Stage, args: string): Promise<string> {
   // Somebody who types a text may want to end one note, or to take one.
   if (args.trim() !== '') return DONE_USAGE
-  if (stage.program === null) return `No note was ended: ${summary(stage.pet).text}.`
   const session = await sessionId($)
-  if (session === null) return 'No note was ended: Claude Code did not give the ID of this session.'
-
-  let result
-  try {
-    result = await $.process.run([stage.program, 'note', '--done', `--session=${session}`], { timeoutMs: LIMIT })
-  } catch {
-    return '`buddy note --done` did not answer, so your notes may still be there.'
+  if (stage.program !== null && session === null) {
+    return 'No note was ended: Claude Code did not give the ID of this session.'
   }
-  if (result.exitCode === 0) return result.stdout.trim()
-  // An older program does not know the option.
-  if (result.exitCode === 2) return 'No note was ended: `buddy note --done` did not work (is buddy up to date?).'
-  return result.stderr.trim() || '`buddy note --done` failed, so your notes may still be there.'
+  return tell($, stage, 'note --done', [`--session=${session}`], {
+    undone: 'No note was ended',
+    unsure: 'your notes may still be there',
+  })
 }
