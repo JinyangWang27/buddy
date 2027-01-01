@@ -73,7 +73,7 @@ If neither the folder nor the name of that session is known, as before its first
 
 - **Enter saves, Shift+Enter begins a new line, and Esc closes the window.** `Save` and `Cancel` do the same as Enter and Esc. While an input method composes a word, both keys belong to it.
 - **The list has the Claude Code sessions of this device** that wait, work or have a finished bottle, each with what it does now, such as `web · login — waiting for you · 5m ago`. `Just the file` stands first and is chosen at first. [`buddy notes --sessions`](#list-the-sessions) says which they are and in which order.
-- **The window asks for them each time it opens, and never waits for them.** So the field takes the keyboard at once, and `For:` appears below it a moment later. It is left out if there is no session, because a list with one entry is no choice. It is also left out if nobody knows, as with a `buddy` that is older, fails or takes longer than ten seconds. You are not told of that, and plain notes work as always.
+- **The window asks for them each time it opens, and never waits for them.** So the field takes the keyboard at once, and `For:` appears below it a moment later. It also asks if you choose `Take a note…` again while the window shows, and the cursor, the text and the choice then stay as they are. It is left out if there is no session, because a list with one entry is no choice. It is also left out if nobody knows, as with a `buddy` that is older, fails or takes longer than ten seconds. You are not told of that, and plain notes work as always.
 - **The choice belongs to the draft.** It stays when you close the window or a note cannot be saved, and once it is saved, the next note is for `Just the file` again. If the chosen session is not in the new list, it stays chosen and is marked, as in `web · login — not active now`. Such a note is kept for it all the same, and [shows if the session goes on](#cases). If nobody knows the sessions, it stays without what it does.
 - **In the list, Enter saves nothing,** and Esc closes an open list before it closes the window. While the list has the keyboard, it stays as it is, and a newer one shows once you have left it.
 - **The app runs `buddy note` and passes the text on stdin,** with the same program and the same data directory as for all its commands. So the text does not show in the list of processes, and a `-` at its start needs no care. The session goes along as `--session=ID`, and the app refuses what is no UUID.
@@ -105,7 +105,7 @@ It is for programs that let the user choose a session, such as [the window of th
 | `v` | Version of the answer, currently 1 |
 | `sessions` | The sessions in their order, or an empty list |
 | `id` | The ID for `buddy note --session` |
-| `text` | The folder and [the name you gave it](agent-integration.md#name-your-sessions), each cut to 32 characters |
+| `text` | The folder and [the name you gave it](agent-integration.md#name-your-sessions), each cut to 32 characters with `…` at the end. The folder is that of the last event of the session, as in [the answer of `buddy note`](#take-a-note) and in the file. The text of its bottle can name another one, if the session has moved since. |
 | `state` | What it does now and since when, as text to show: `waiting for you · 5m ago`, `working for 12m`, or `working` in the first minute, or `finished · 2h ago` |
 
 - **Only sessions of Claude Code on this device are there,** because [only those have notes that come back](#limits), and only those whose ID `buddy note` takes.
@@ -113,7 +113,7 @@ It is for programs that let the user choose a session, such as [the window of th
 - **How long it works** counts from the first event after a prompt or an answer, and anew after ten minutes without an event. So the order stays while the sessions work on.
 - **At most 20 are there,** as in the list of [the stream](integration-reference.md#the-stream), because a longer one is of no use to choose from. So the bottles that finished longest ago are left out first.
 - **Two sessions in one folder** mostly differ in their state. If that is the same too, both get the start of their IDs, as in `web · 3f2a`, with as many characters as tell them apart, and four at least.
-- **It only reads,** writes nothing and asks for no sync. Without a data directory, the list is empty. If one log cannot be read, stderr says so and the rest is there. If none can be read, the command fails with 1. The other options of `buddy notes` cannot go with it.
+- **It only reads,** writes nothing and asks for no sync. Without a data directory, the list is empty. If the log of another device or only some lines of a log cannot be read, stderr says so and the rest is there. If the log of this device, the folder of the logs or the ID of this device cannot be read, the command fails with 1 and prints no list, because an empty one means that there is no session. The other options of `buddy notes` cannot go with it.
 
 ### End the notes of a session
 
@@ -398,7 +398,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 - What is typed in the window of the desktop pet and not saved is gone once the app ends: by `Quit Buddy`, by `Cmd+Q` in that window on a Mac, by an update, which ends the app and starts the new one, or by a crash. A crash of the page in the window loses it too. It is written nowhere, and the app does not ask. `Restart` in the menu keeps it, because that only starts `buddy frames` anew.
 - An agent can run `buddy note` like any other command, and Buddy cannot tell. Such a note looks like one of yours.
 - Only sessions of Claude Code have notes that come back. For other agents, notes are plain ones.
-- **The list in the desktop pet does not change while the window is open,** so what it says of a session can be out of date. That changes nothing about the note. A session that has finished and whose bottle you have opened is not in the list. `/pet-note` in that session works.
+- **The list in the desktop pet does not change by itself while the window is open,** so what it says of a session can be out of date. Choose `Take a note…` again for a new one. That changes nothing about the note. A session that has finished and whose bottle you have opened is not in the list. `/pet-note` in that session works.
 
 ## Not in scope
 
@@ -410,5 +410,5 @@ No editor, search, links, tags or folders. No list of notes in Buddy, and no com
 - Whether `/pet-note` runs during a turn in the desktop app and VS Code, and what a request holds after it there. In a terminal, [both were tried](#what-was-tried).
 - The note in the bubble of the desktop pet on a Mac: step 21 of [what to try there](../desktop/README.md#to-try-on-a-mac). In Sway, [it was seen](tried-live.md#in-sway-with-a-mouse).
 - [The window for a note](#from-the-desktop-pet) on all three systems, and above all where the keyboard goes: step 25 of [what to try on a Mac](../desktop/README.md#to-try-on-a-mac), and the last steps for [Windows](../desktop/README.md#to-try-on-windows) and [Linux](../desktop/README.md#to-try-on-linux)
-- The list `For:` in that window on all three systems: how it looks when it is open, and what its keys do
+- The list `For:` in that window on all three systems: how it looks when it is open, and what its keys do. On Windows, also that it is fresh at the second opening: step 9 of [what to try there](../desktop/README.md#to-try-on-windows).
 - The file in files.md, and in Obsidian, while Buddy adds to it

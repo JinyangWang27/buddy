@@ -6,6 +6,7 @@ use buddy_desktop_core::aim::{Drag, Hold};
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::note::sessions::Session;
 use buddy_desktop_core::place::Point;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use crate::jump::click;
@@ -128,10 +129,10 @@ pub fn menu(app: AppHandle, window: WebviewWindow, menus: tauri::State<'_, tray:
     });
 }
 
-/// The page of the window for a note has loaded.
+/// The page of the window for a note has loaded, and hears of each opening by this channel.
 #[tauri::command]
-pub fn note_ready(app: AppHandle) {
-    note::ready(&app);
+pub fn note_ready(app: AppHandle, opened: Channel<bool>) {
+    note::ready(&app, opened);
 }
 
 /// The sessions that a note can be taken for. `None` if nobody knows.

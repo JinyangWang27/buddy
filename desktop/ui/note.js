@@ -5,7 +5,7 @@
 // Nobody imports this. It makes the file a module for the tools too, which know it by its words alone.
 export {};
 
-const invoke = window.__TAURI__.core.invoke;
+const { invoke, Channel } = window.__TAURI__.core;
 
 const element = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const field = /** @type {HTMLTextAreaElement} */ (element("text"));
@@ -21,16 +21,25 @@ let sessions = [];
 /** An answer that the list does not show yet. Null if nobody knows the sessions. @type {NoteSession[] | null | undefined} */
 let answer;
 let isAsking = false;
+/** The window was opened, and nobody has asked since. */
+let isStale = false;
 let isSaving = false;
 
-/** Asks for the sessions, which takes a moment or fails. Nothing waits for it, and nobody is told if it fails. */
+/** Asks for the sessions, which takes a moment or fails. Nothing waits for it, and nobody is told if it fails. If the
+ * window is opened meanwhile, the answer is of before, so it asks once more and shows only what comes then. */
 async function ask() {
+  isStale = true;
   if (isAsking) {
     return;
   }
   isAsking = true;
-  answer = /** @type {NoteSession[] | null} */ (await invoke("note_sessions").catch(() => null));
+  let last;
+  while (isStale) {
+    isStale = false;
+    last = /** @type {NoteSession[] | null} */ (await invoke("note_sessions").catch(() => null));
+  }
   isAsking = false;
+  answer = last;
   update();
 }
 
@@ -130,14 +139,15 @@ element("form").addEventListener("submit", (event) => {
   void save();
 });
 element("cancel").addEventListener("click", hide);
-// Each time the window comes, the cursor is in the field, whatever had it when it went, and the sessions are asked for.
-document.addEventListener("visibilitychange", () => {
-  field.focus();
-  if (!document.hidden) {
-    void ask();
+
+// The user opens the window, the first time too. The app tells it, because not every web view does. If the window was
+// hidden, the cursor goes into the field, whatever had it then. If it shows already, the cursor stays where it is.
+const opened = new Channel((/** @type {boolean} */ wasHidden) => {
+  if (wasHidden) {
+    field.focus();
   }
+  void ask();
 });
 
 field.focus();
-void invoke("note_ready");
-void ask();
+void invoke("note_ready", { opened });

@@ -28,11 +28,18 @@ function select(self) {
   });
 }
 
-/** Loads the page anew. `answers` are those of `save_note`, each a promise. */
+/** Loads the page anew, and the app opens its window. `answers` are those of `save_note`, each a promise. */
 const open = (...answers) => openWith([], ...answers);
 
 /** The same with the answers of `note_sessions`. The last one is given again and again. */
 async function openWith(lists, ...answers) {
+  const page = await load(lists, ...answers);
+  await page.appOpens(true);
+  return page;
+}
+
+/** Loads the page in a window that is hidden. It stays visible for the page all the time, as on Windows. */
+async function load(lists, ...answers) {
   const calls = [];
   const sessions = [];
   const node = () => {
@@ -58,9 +65,14 @@ async function openWith(lists, ...answers) {
     getElementById: (id) => (elements[id] ??= node()),
     activeElement: null,
     hidden: false,
+    visibilityState: "visible",
   });
+  let opened;
   const invoke = async (name, args) => {
-    calls.push(args ? [name, args.text] : [name]);
+    calls.push(args?.text === undefined ? [name] : [name, args.text]);
+    if (name === "note_ready") {
+      opened = args.opened;
+    }
     if (name === "save_note") {
       sessions.push(args.session);
       return answers.shift();
@@ -70,7 +82,10 @@ async function openWith(lists, ...answers) {
   const Option = function (text, value) {
     Object.assign(this, { text, value });
   };
-  const window = { __TAURI__: { core: { invoke } } };
+  const Channel = function (onmessage) {
+    this.onmessage = onmessage;
+  };
+  const window = { __TAURI__: { core: { invoke, Channel } } };
   for (const [name, value] of Object.entries({ document, window, Option })) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   }
@@ -88,12 +103,10 @@ async function openWith(lists, ...answers) {
     /** The sessions that the notes were saved for. */
     sessions,
     asks: () => calls.filter(([name]) => name === "note_sessions").length,
-    /** The window is closed and opened again, with the answer of `buddy` already there. */
-    reopen: async () => {
-      for (const hidden of [true, false]) {
-        document.hidden = hidden;
-        document.on.visibilitychange();
-      }
+    /** The user chooses `Take a note…`. If the window is hidden, it shows then. What `buddy` can answer at once is
+     * there. */
+    appOpens: async (wasHidden) => {
+      opened.onmessage(wasHidden);
       await settled();
     },
     error: elements.error,
@@ -131,10 +144,12 @@ test("the window is asked for once the page is there, with the cursor in the fie
   const page = await open();
   assert.deepEqual(page.calls, [["note_ready"], ["note_sessions"]]);
   assert.equal(page.document.activeElement, page.field);
+  page.field.value = "a draft";
   // It is there again the next time, whatever had it before.
   page.elements.cancel.focus();
-  page.document.on.visibilitychange();
-  assert.equal(page.document.activeElement, page.field);
+  await page.appOpens(true);
+  assert.deepEqual([page.document.activeElement, page.field.value], [page.field, "a draft"]);
+  assert.equal(page.asks(), 2);
 });
 
 test("Enter saves the text as it is, and the field is empty once it is noted", async () => {
@@ -240,12 +255,61 @@ test("the list has the sessions of this moment, and a note is for the file alone
   assert.equal(page.row.hidden, false);
   assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m", "docs — finished · 1m ago"]);
   assert.equal(page.list.chosen, FILE);
-  await page.reopen();
+  await page.appOpens(true);
   assert.deepEqual(page.list.shown, [FILE, "web · login — waiting for you · just now"]);
   assert.equal(page.asks(), 2);
   page.field.value = "a";
   page.press("Enter");
   assert.deepEqual(page.sessions, [null]);
+});
+
+test("the page asks only once its window opens, once each time, and for nothing but the app to tell it", async () => {
+  // It may have loaded anew in a hidden window.
+  const page = await load([[login]]);
+  assert.equal(page.document.activeElement, page.field);
+  assert.equal(page.asks(), 0);
+  // A web view that does see it makes no second question of it.
+  page.document.on.visibilitychange?.();
+  await page.appOpens(true);
+  page.document.on.visibilitychange?.();
+  assert.equal(page.asks(), 1);
+  await page.appOpens(true);
+  assert.equal(page.asks(), 2);
+});
+
+test("the item chosen again while the window shows asks anew, and leaves the cursor and the choice", async () => {
+  const page = await openWith([[login, docs], [docs]]);
+  page.field.value = "a draft";
+  page.list.focus();
+  page.list.value = login.id;
+  await page.appOpens(false);
+  assert.equal(page.asks(), 2);
+  assert.deepEqual([page.document.activeElement, page.list.value, page.field.value], [page.list, login.id, "a draft"]);
+  // The list may be open, so it is as it was.
+  assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m", "docs — finished · 1m ago"]);
+  page.field.focus();
+  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago", "web · login — not active now"]);
+  assert.equal(page.list.value, login.id);
+});
+
+test("a window that is opened while the page asks gets an answer of after that", async () => {
+  const [first, second] = [later(), later()];
+  const page = await openWith([first.promise, second.promise]);
+  await page.appOpens(true);
+  await page.appOpens(true);
+  assert.equal(page.asks(), 1);
+  first.resolve([login]);
+  await settled();
+  // However often it was opened, it asks once more, and what came too early never shows.
+  assert.deepEqual([page.asks(), page.row.hidden], [2, true]);
+  page.elements.save.focus();
+  page.list.focus();
+  page.field.focus();
+  assert.equal(page.row.hidden, true);
+  second.resolve([docs]);
+  await settled();
+  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago"]);
+  assert.equal(page.asks(), 2);
 });
 
 test("the window waits for no list, and the keyboard stays in the field when one comes", async () => {
@@ -256,9 +320,6 @@ test("the window waits for no list, and the keyboard stays in the field when one
   page.press("Enter");
   await settled();
   assert.deepEqual([page.saved(), page.sessions, page.field.value], [["before"], [null], ""]);
-  // One that hangs is not asked again at each opening.
-  await page.reopen();
-  assert.equal(page.asks(), 1);
   page.field.value = "typing";
   list.resolve([login]);
   await settled();
@@ -300,18 +361,18 @@ test("a draft that was closed keeps its session, also one that is gone from the 
   page.field.value = "a draft";
   page.list.value = login.id;
   page.press("Escape");
-  await page.reopen();
+  await page.appOpens(true);
   assert.equal(page.list.chosen, "web · login — working for 5m");
-  await page.reopen();
+  await page.appOpens(true);
   assert.deepEqual(page.list.shown, [FILE, "docs — finished · 2m ago", "web · login — not active now"]);
   assert.equal(page.list.value, login.id);
   // It is still there, and is there only once, however often the list comes without it.
-  await page.reopen();
+  await page.appOpens(true);
   assert.deepEqual([page.list.shown, page.row.hidden], [[FILE, "web · login — not active now"], false]);
   // Now nobody knows what it does.
-  await page.reopen();
+  await page.appOpens(true);
   assert.deepEqual([page.list.shown, page.list.chosen, page.row.hidden], [[FILE, "web · login"], "web · login", false]);
-  await page.reopen();
+  await page.appOpens(true);
   assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m"]);
   page.press("Enter");
   assert.deepEqual(page.sessions, [login.id]);
@@ -320,16 +381,16 @@ test("a draft that was closed keeps its session, also one that is gone from the 
 test("a session that is gone leaves the list once the choice is another one", async () => {
   const page = await openWith([[login, docs], [docs]], undefined);
   page.list.value = login.id;
-  await page.reopen();
+  await page.appOpens(true);
   page.list.value = "";
-  await page.reopen();
+  await page.appOpens(true);
   assert.deepEqual([page.list.shown, page.list.chosen], [[FILE, "docs — finished · 1m ago"], FILE]);
 });
 
 test("a list that comes while the user is in the old one waits until they have left it", async () => {
   const list = later();
   const page = await openWith([[login], list.promise]);
-  await page.reopen();
+  await page.appOpens(true);
   page.list.focus();
   list.resolve([docs]);
   await settled();

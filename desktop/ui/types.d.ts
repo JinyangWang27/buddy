@@ -208,7 +208,11 @@ export interface Rect {
 declare global {
   interface Window {
     __TAURI__: {
-      core: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> };
+      core: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+        /** What the app sends to the page that gave it this with a command. */
+        Channel: new <T>(onmessage: (message: T) => void) => object;
+      };
       event: { listen<T>(event: string, handler: (event: { payload: T }) => void): Promise<() => void> };
     };
   }

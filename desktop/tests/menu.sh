@@ -146,8 +146,11 @@ click 'Open all [0-9]+ finished'
 until_so "the finished bottles are not open" opened 3
 click 'Take a note…'
 until_so "no window for a note" grep --quiet 'set_title("Take a note")' "$said"
-# Once more, while it is open.
+# Its page asks for the sessions at each opening, and only once. The item is chosen once more while the window is open.
+asked_for_sessions() { [ "$(grep --count --line-regexp 'notes --sessions' "$work/ran")" = "$1" ]; }
+until_so "nobody asked for the sessions" asked_for_sessions 1
 click 'Take a note…'
+until_so "nobody asked for the sessions again" asked_for_sessions 2
 click Dragon
 until_so "another pet is drawn" status_says '"drawn":{"kind":"species","species":"dragon"}'
 # The menu hears of what was evolved with the next answer of `buddy status`, which another pet asks for.
@@ -193,6 +196,7 @@ echo "== The pet goes and comes"
 
 # The pet is no such window.
 until_so "not one window for a note" surfaces 'get_toplevel(' 1
+asked_for_sessions 2 || fail "the sessions were asked for too often"
 until_so "no stream" frames
 before=$(frames)
 click Restart
