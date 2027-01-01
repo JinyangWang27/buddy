@@ -37,7 +37,7 @@ What was seen working in real programs, and what was not, up to version 0.5.0 an
 | Windows Terminal, not tried | Claude Code with an account, a PC with Windows 11, full screen, a tab that was moved to another window, a terminal that runs as administrator, another virtual desktop, a jump from `buddy watch` |
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
 | cmux, from the desktop pet, reported on 2026-12-29 | On its user's Mac, a click was refused and the pet said so. After Automation mode was turned on in cmux, it worked. The versions were not noted, nor whether cmux was restarted. |
-| cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
+| cmux, not tried | A surface behind a zoomed pane, which cmux may leave there and still report as done, by its source. A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. While a bell rang in another window three times a second, the jump ended at the right window or answered `failed`. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
 | Ghostty on Omarchy, 2026-12-27 | Its user reported from a real computer that a click on the desktop pet brought Ghostty back to the front. The version of Ghostty was not noted. |
 | Ghostty on Hyprland, not tried | A Ghostty that is known to be 1.4, the right one of several windows and tabs on a real computer, splits, windows under XWayland |
@@ -134,7 +134,7 @@ Built from the repository, and not from [a download](#install), but for the sign
 
 **On Linux, as an ordinary window** on a virtual screen, on 2026-12-29, with the code after 0.4.0 and made-up events: `Open all 8 finished` in the menu opened the bottles of eight finished sessions with one click and left the two that waited. After a click that earned something, the XP rose from the pet. Neither was tried on macOS yet.
 
-**A [reminder](../desktop/README.md#reminders)** came once in headless Sway on 2026-12-29, with made-up events and a stand-in for the notification service. A click that the stand-in made opened the bottle of that session. No real service on Linux has shown one yet.
+**A [reminder](../desktop/README.md#reminders)** came once in headless Sway on 2026-12-29, with made-up events and a stand-in for the notification service. A click that the stand-in made opened the bottle of that session. [Later](#in-sway-with-a-mouse), a real service showed one.
 
 On a Mac, its user tried it on 2026-12-30: macOS 27.2.1 with Apple silicon, an app built there, and real sessions of Claude Code in Rex.
 
@@ -179,6 +179,33 @@ Not seen or not tried there: the wave as it moves, several sessions that wait, t
 **On Omarchy**, on 2026-12-27, on a real computer, its user reported that only the pet shows, without a window around it. The [jump to Ghostty](#the-jump) was tried there just before, with a build in which the pet still was an ordinary window.
 
 Not reported from there: a click on the pet as it is now, the bubble, the menu, a drag, what it takes, the tray and suspend.
+
+### In Sway, with a mouse
+
+On 2026-12-31, with Sway 1.9 on Ubuntu 24.04, without a screen and without a graphics card, with a virtual mouse and made-up events. An agent drove it and looked at pictures of the screen. The code was that of `main` with [#169](https://github.com/JinyangWang27/buddy/pull/169), [#170](https://github.com/JinyangWang27/buddy/pull/170) and the darker shade of `glint`.
+
+| What | State |
+| --- | --- |
+| The menu at the pointer | Opens with a right click, closes by a choice and by a click elsewhere, and opens again. It stayed as it was while sessions began to work, finished and waited, and had the new ones once it was opened anew. Right after a drag, Sway passed on no click until the mouse had moved. |
+| An evolution | `Begin Evolution`, `Begin Awakening` and `Begin First Ascension` were each the first item in turn. The first one was seen with its burst and its name. After the last, the item and the star were gone. With another form chosen, the burst played around that one, which stayed. |
+| `Play again`, with the code of [#171](https://github.com/JinyangWang27/buddy/pull/171) | Offered three evolutions, the highest first. `Evolution` showed the infant for about a second, then the burst around the evolved look with its name, and about ten seconds later the pet was as before. |
+| The submenu `Form` | Offered the forms that the Buddy had. A chosen form whose level was gone was gray and kept its mark. A choice in a terminal while the menu was open showed once it was closed. |
+| The star | `glint` and `sprout` as infants at the small size: it could be told from white and from nearly black. |
+| `Any size…` | The pet got smaller with a pull down, kept its feet where they were and kept the size after the drop. No bottle was opened. |
+| A drag | To another place, into each corner, and onto a second screen. When that screen was turned off, the pet went to the other one, and back once it returned. There, both screens had the same name, so the pet took one for the other and did not go to the bottom right. With scale 2 it was sharp and stood where it was. |
+| [Notes](notes.md#where-it-shows) in the bubble | A short one, one of 120 characters and three at once each had one row, with the `…` inside the bubble and `+2 more` in view. With a jump that failed, it was the text, the note and then the gray line. In each corner of the screen, the pet was at the same place in 12 pictures in a row while the bubble opened. |
+| A click on the pet | Went to the right window of tmux in foot, twice |
+| A reminder | mako showed it, without the note of the session. A click on it opened the bottle. |
+| The effects | `glint`, `sprout` and a nearly white pet made for this, at the three sizes, on white and on nearly black, by day, and `glint` and `ripple` at night too: the glow could be told from both. A click on the effects reached the window behind, and one on the pet did not. `buddy look --effects off` and `on` changed the pet and an open `buddy watch` within a second. With less motion set in GTK while the app ran, the wisps stood still, and moved again without it. |
+
+What it took there of one core of an Intel Xeon with 2.3 GHz, at rest and with a release build, over 25 seconds. Without a graphics card, the processor draws everything, so this is more than on most computers:
+
+| Pet | Page and app together |
+| --- | --- |
+| An infant, without effects | 2.6% |
+| A species as `evolved`, with only the glow | 5.4% |
+| A species as `ascended-3`, with wisps and motes | 7.1% |
+| A pet of one's own as `ascended-3`, whose effects are drawn 10 times a second | 18% |
 
 ## Sync
 

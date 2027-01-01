@@ -100,14 +100,16 @@ test("the glow is the rim beside the pet and the halo beyond, and does not move"
 });
 
 test("beyond a pale rim, a shade shows on light and on dark, and a halo of another color has none", () => {
-  // The rim and the main color of the species but `glint`, whose metal is nearly white itself. They are copied
-  // from what the stream sends, so a change of a color there has to be made here too.
+  // The rim and the main color of the species, and last those of a white that a pet may name for itself. They are
+  // copied from what the stream sends, so a change of a color there has to be made here too.
   const species = [
+    [[251, 252, 255], [232, 240, 252]],
     [[221, 242, 220], [84, 190, 76]],
     [[216, 231, 254], [58, 134, 246]],
     [[255, 228, 212], [255, 118, 36]],
     [[247, 233, 212], [212, 142, 40]],
     [[218, 240, 231], [70, 176, 132]],
+    [[255, 255, 255], [255, 255, 255]],
   ];
   for (const scale of [1, 4]) {
     // Beside the widest row, whose first cell is the fourth: right beside it, and two and three steps away.
@@ -123,9 +125,61 @@ test("beyond a pale rim, a shade shows on light and on dark, and a halo of anoth
       // The first step stays the rim.
       assert.deepEqual(colorOf(picture, beside), rim);
       assert.equal(picture[4 * over + 3], 0);
-      const other = layer(pet(ROWS, scale), scene({ ...pale, halo: main }));
+      const other = layer(pet(ROWS, scale), scene({ ...pale, halo: [200, 0, 0] }));
       assert.equal(other[4 * beyond + 3], 0);
     }
+  }
+});
+
+test("the motes and the wisps of a color that is nearly white show on light and on dark", () => {
+  /** The strongest cell on this background. */
+  const seen = (colors, strengths, behind) => {
+    const picture = layer(pet(ROWS, 4), scene({ colors, ...strengths }, 3.25));
+    const apart = drawn(picture).map((i) =>
+      Math.hypot(...colorOf(picture, i).map((value) => ((value - behind) * picture[4 * i + 3]) / 255)),
+    );
+    return Math.max(...apart);
+  };
+  for (const strengths of [{ particles: 3 }, { aura: 3 }]) {
+    // The second is the paler one of the higher forms.
+    for (const second of [
+      [232, 240, 252],
+      [243, 247, 253],
+    ]) {
+      for (const behind of [0, 255]) {
+        const most = seen([[232, 240, 252], second], strengths, behind);
+        assert.ok(most > 45, `${Object.keys(strengths)} ${second} on ${behind}: ${most}`);
+      }
+    }
+  }
+});
+
+test("only a color that is nearly white gets darker, and keeps its hue", () => {
+  // Two steps from the pet, there is only the shade, in the main color.
+  const shade = (main) => {
+    const form = { glow: 1, rim: [9, 9, 9], halo: [9, 9, 9], colors: [main, main] };
+    return colorOf(layer(pet(ROWS), scene(form)), 6 * 16 + 2);
+  };
+  const motes = (color) => {
+    const picture = layer(pet(ROWS, 4), scene({ particles: 3, colors: [color, color] }, 3.25));
+    return [...new Set(drawn(picture).map((i) => String(colorOf(picture, i))))];
+  };
+  // The gold of a Legendary, which is the palest beside `glint`, and one that the prompt for a pet of one's own names.
+  for (const color of [
+    [255, 200, 60],
+    [102, 204, 255],
+  ]) {
+    assert.deepEqual(shade(color), color);
+  }
+  assert.deepEqual(motes([255, 227, 157]), ["255,227,157"]);
+  for (const color of [
+    [232, 240, 252],
+    [255, 240, 200],
+  ]) {
+    const darker = shade(color);
+    assert.ok(darker[0] < 200, String(darker));
+    const parts = darker.map((value, i) => value / color[i]);
+    assert.ok(Math.max(...parts) - Math.min(...parts) < 0.01, String(parts));
   }
 });
 
