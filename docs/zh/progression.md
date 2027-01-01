@@ -24,7 +24,7 @@ Buddy 看到的是事件，不是原因。所以计数很接近，但不精确�
 
 - 拒绝请求之后，会话同样会继续，所以被拒绝的请求也算已回应。
 - Codex 自己审查请求时，也算已回应，虽然没有问过任何人。Codex [不区分这些情况](agents.md#known-limits-of-codex)。
-- 中断 Codex、CodeBuddy Code 或 WorkBuddy 会记录 `ended`。这一轮得不到 XP，当时在等的请求也得不到。中断 Claude Code、Copilot CLI 或 Qwen Code 什么都不记录，所以当时在等的请求会在下一次发送提示词时算作已回应。
+- 中断 Codex、CodeBuddy Code、WorkBuddy 或 Hermes Agent 会记录 `ended`。这一轮得不到 XP，当时在等的请求也得不到。中断 Claude Code、Copilot CLI 或 Qwen Code 什么都不记录，所以当时在等的请求会在下一次发送提示词时算作已回应。
 - 连续几个请求，中间没有别的事件，只算一次回应。
 - 如果一轮结束后，有什么东西让会话继续，例如后台子智能体调用了工具，那么下一个 `finished` 算作另一轮。
 

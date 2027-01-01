@@ -75,7 +75,7 @@
 - 你已经关闭的应用不会重新启动。同一个应用有两份在运行时，由系统选择哪一份来到最前面，这一点没有试过。
 - tmux 在表里，所以它的会话有窗格，没有应用。外层的终端留在原处。
 - 只有桌面宠物会这样做。在 `buddy watch` 和 Claude Code 里，只显示文字。
-- 对 Codex 会话，只有 Codex 自己运行钩子时才有效，例如使用 `codex --no-daemon`。如果用的是共享服务器，Buddy 会去找[文件夹里唯一的 Codex](agents.md#the-pane-of-a-codex-session)，并且只找它的窗格。
+- 对 Codex 会话，只有 Codex 自己运行钩子时才有效，例如使用 `codex --no-daemon`。如果用的是共享服务器，Buddy 会去找[文件夹里唯一的 Codex](agents.md#the-pane-of-a-codex-session)，并且只找它的窗格。1.1 及以上版本的 [Hermes](agents.md#the-pane-of-a-hermes-session) 也是如此。
 
 ## 从外部跳转到 cmux
 

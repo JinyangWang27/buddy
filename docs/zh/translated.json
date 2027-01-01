@@ -6,13 +6,13 @@
     "install": "6d8ad2f1a16f",
     "1-install-the-program": "d0864fe06805",
     "2-hatch-your-buddy": "203043ad63fa",
-    "3-connect-your-agents": "8359254a55ca",
+    "3-connect-your-agents": "36989e5e7606",
     "4-watch-it": "fff3218b071d",
     "5-bring-it-into-claude-code": "637f5f556adf",
     "later": "2ec90140be9d"
   },
   "where-it-works": {
-    "where-it-works": "c09c9a293a48",
+    "where-it-works": "494d0608c651",
     "platforms": "9da951331873"
   },
   "features": {
@@ -46,7 +46,7 @@
     "on-windows": "0d853c25dd80"
   },
   "agents": {
-    "buddy-with-your-coding-agents": "13fc47c7b0a0",
+    "buddy-with-your-coding-agents": "b0800ba03a68",
     "connect-claude-code": "44482de1ae53",
     "set-it-up": "145c97396b53",
     "known-limits-of-claude-code": "7f79051b9df0",
@@ -64,6 +64,9 @@
     "known-limits-of-codebuddy-code-and-workbuddy": "677107a0df64",
     "connect-qwenwork": "fb172e552abc",
     "known-limits-of-qwenwork": "7bfba95041cd",
+    "connect-hermes-agent": "315f3b0bc4f2",
+    "the-pane-of-a-hermes-session": "67d70b04ed41",
+    "known-limits-of-hermes-agent": "59fdd557f56e",
     "what-is-stored": "5b8121281551",
     "several-sessions": "868257e6dde5",
     "name-your-sessions": "79e9b1dbc060"
@@ -87,7 +90,7 @@
     "terminal-and-iterm2": "b46c983a5441",
     "ghostty-on-hyprland": "8bac15117677",
     "windows-terminal": "fb46fed29c64",
-    "other-terminals-on-a-mac": "146fc176b66e",
+    "other-terminals-on-a-mac": "21fac685be83",
     "cmux-from-outside": "b62b0fb98d40"
   },
   "status-line": {
@@ -121,7 +124,7 @@
   },
   "progression": {
     "progression": "84e941e6628f",
-    "what-earns-xp": "4d7628f1e81e",
+    "what-earns-xp": "2e917bfef252",
     "rule-set-2": "5c27f36bff73",
     "level": "116c3b41112d",
     "what-a-level-unlocks": "2d395612eeb0",
@@ -174,21 +177,21 @@
   "recovery": {
     "recovery": "292f8b115ed1",
     "see-what-buddy-knows": "4dd364ba0f44",
-    "no-bottles-appear": "7244e845f99b",
+    "no-bottles-appear": "81a94871c74b",
     "a-log-cannot-be-read": "8790548bac6c",
     "the-id-of-this-device-is-gone": "33a6241fead3",
     "keep-the-log-as-it-is-here": "adfaca2281db",
     "sync-fails": "1c5a33c129b5",
     "another-command-is-running": "b02a7cbdb7b1",
     "a-recipe-does-not-run": "dcaa612c45b0",
-    "the-pet-inside-claude-code-is-only-a-line-of-text": "6f510bb951d7",
-    "a-new-feature-is-missing": "dce0d7256870",
-    "update": "2d00ac89d8ee",
+    "the-pet-inside-claude-code-is-only-a-line-of-text": "3bb64426b09d",
+    "a-new-feature-is-missing": "218e503ba7b1",
+    "update": "ee066efc1b05",
     "two-installs": "5eb7a7dd7141",
     "the-level-fell-after-an-update": "75e31436ce3c",
     "the-pet-is-small-after-an-update": "d72263f42e76",
     "start-over": "3501c2402672",
-    "remove-everything": "9c2f654707fa",
+    "remove-everything": "2ff829725ecf",
     "an-install-from-before-010": "4a301c9f0b96"
   }
 }

@@ -126,9 +126,15 @@ buddy connect workbuddy
 buddy connect qwenwork
 ```
 
+Hermes Agent，终端版和桌面应用都用它：
+
+```sh
+buddy connect hermes
+```
+
 每条命令都会列出要加进该智能体设置的钩子，并在写入之前询问 `[y/N]`。请回答 `y`，只按 Enter 不会改动任何东西。钩子是智能体在某件事发生时运行的命令。你的其他设置保持不变，原来的文件会留一份备份。详见[它会改动什么](agents.md#set-it-up)。
 
-**然后重启智能体**，因为已经打开的会话可能还没有用上钩子。Codex 还要求你信任这些钩子：下次启动时它会询问“Hooks need review”（钩子需要审查）。如果错过了，就在 Codex 的输入框里输入 `/hooks`。在你同意之前，Codex 会跳过这些钩子，[Buddy 无法替你同意](agents.md#add-the-codex-hooks)。
+**然后重启智能体**，因为已经打开的会话可能还没有用上钩子。Codex 还要求你信任这些钩子：下次启动时它会询问“Hooks need review”（钩子需要审查）。如果错过了，就在 Codex 的输入框里输入 `/hooks`。在你同意之前，Codex 会跳过这些钩子，[Buddy 无法替你同意](agents.md#add-the-codex-hooks)。你在终端里启动 `hermes` 时，Hermes 也会这样询问，[每个钩子问一次](agents.md#connect-hermes-agent)。
 
 *检查：* 再运行一次同样的命令。它会说“Buddy is already connected”（Buddy 已接入）。
 

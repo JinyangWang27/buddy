@@ -1,6 +1,6 @@
 # 把 Buddy 接入编程智能体
 
-本页介绍怎么接入 Claude Code、Codex、GitHub Copilot CLI、Qwen Code、CodeBuddy Code、WorkBuddy 和 QwenWork，怎么跳转到会话，以及 Claude Code 里的宠物能做什么。[README](install.md) 按顺序讲完整的安装步骤，出了问题看[故障恢复](recovery.md)。
+本页介绍怎么接入 Claude Code、Codex、GitHub Copilot CLI、Qwen Code、CodeBuddy Code、WorkBuddy、QwenWork 和 Hermes Agent，怎么跳转到会话，以及 Claude Code 里的宠物能做什么。[README](install.md) 按顺序讲完整的安装步骤，出了问题看[故障恢复](recovery.md)。
 
 格式、命令和具体规则见[集成参考](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md)。哪些在真实程序里验证过、哪些没有，见[实测记录](https://github.com/JinyangWang27/buddy/blob/main/docs/tried-live.md)。
 
@@ -196,6 +196,48 @@ QwenWork 是阿里云的桌面办公应用。它不是 [Qwen Code](#connect-qwen
 - 它的页面没有说清楚：提问、拒绝或中断一轮时会不会通知，关闭任务或退出应用时会话算不算结束。如果不会，遇到提问时 Buddy 就不招手。原来在等你的会话会让它一直招手，直到你的下一条提示词或状态[过期](https://github.com/JinyangWang27/buddy/blob/main/docs/domain-model.md#state)；原来在工作的会话会一直显示为忙碌，直到状态失效。
 - 你批准后，Buddy 会一直招手，直到工具运行完。
 - 子智能体做的事算作所属会话的工作，[后果和 Claude Code 里一样](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#subagents)。
+
+## 接入 Hermes Agent
+
+```sh
+buddy connect hermes
+```
+
+[Hermes Agent](https://hermesagent.com/docs/user-guide/features/hooks) 是 Nous Research 的开源智能体，有终端版，也有桌面应用。这个命令和 [`buddy connect claude`](#set-it-up) 一样：选项相同，也会先问你，备份方式也相同。`buddy disconnect hermes` 移除这些条目。不同之处：
+
+- 文件是 `HERMES_HOME` 里的 `config.yaml`；没有设置这个变量，就是 `~/.hermes` 里的。你的所有设置都在这个文件里，所以 Buddy 只替换其中 `hooks` 的那些行，其他每一行连同注释都保持原样。`hooks` 内部的注释会丢失，预览里会说明。无法这样改动的文件，Buddy [会拒绝处理](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#a-settings-file-in-yaml)。
+- **你必须在 Hermes 里允许这些条目**。在终端里启动 `hermes`，它会就七个条目各问一次“Allow this hook to run?”（允许运行这个钩子吗？）。请回答 `y`。**Buddy 不能替你做这一步，也绝不会写入你的回答**。`hermes hooks list` 会显示哪些已经允许。
+- 桌面应用和聊天应用没有可以询问你的终端。你还没有允许的条目，它们会直接跳过，不给任何提示。所以请先在终端里启动 `hermes`，再退出桌面应用并重新打开。
+- Hermes 的每个 profile（配置档案）都有自己的文件夹。接入时请用 `--file` 加上它的 `config.yaml` 的路径。
+- 在 Windows 上，`buddy connect` 会拒绝接入，并[说明原因](https://github.com/JinyangWang27/buddy/blob/main/docs/architecture.md#windows)。
+- **试过的是 Linux 上的 1.1.2 和 0.19.0 版本**，[没有账号](https://github.com/JinyangWang27/buddy/blob/main/docs/tried-live.md#hooks)：1.1.2 试了终端里的两种界面，也按编辑器运行它的方式试过。桌面应用和 Mac 还没有人试过。请[告诉我们结果如何](https://github.com/JinyangWang27/buddy/issues)。在 0.19.0 里，`hermes --tui` 完全不运行钩子。
+
+**只有你在自己电脑上键入内容的会话才算**：终端里的、桌面应用里的和编辑器里的。Hermes 还可以在 Telegram 等聊天应用里回答，也可以按计划定时工作。那些会话不会留下漂流瓶，因为电脑前没有人在等它们，它们也得不到 XP。
+
+### Hermes 会话的窗格
+
+要[跳转](jump.md)到会话，Buddy 必须知道它在哪个窗格。从 1.1 版本起，Hermes 在一个后台进程（它的 gateway）里运行所有会话，而钩子从这个进程那里既得不到会话的文件夹，也得不到会话的终端。**所以 Buddy 会查找 Hermes 在哪个终端里显示哪个会话**，并把窗格标记为推断得来。同一个文件夹里有多个会话也没有问题。你会遇到这些情况：
+
+- **桌面应用或编辑器里的会话叫作 `unknown`**，而不是你的项目名，而且没有窗格。在 Buddy 查找的地方，Hermes 都没有写明它的文件夹。
+- **用过 `/branch` 之后，新会话也是 `unknown`；用过 `/resume` 之后，会话没有窗格**。Hermes 不会记下这两种操作。用 `/resume` 时，会保留 Buddy 已经知道的项目。等你重新启动 `hermes`，两者就都正确了。
+- 在 `hermes --tui` 里，如果接着用一个接入 Buddy 之前就有的会话，它会是 `unknown`，但有窗格。
+- 如果你在 Hermes 里把 `session.terminal_continue` 设为 `false`，它就什么都不记录，所以 `hermes` 的每个会话都显示为 `unknown`，也没有窗格。`hermes --tui` 的会话仍然能找到。
+- **跳转只在 tmux、Rex 和 cmux 里可用**。在其他所有终端里，打开漂流瓶只显示文字，点击宠物也[不会把任何应用带到最前面](jump.md#other-terminals-on-a-mac)。Hermes 网页里的会话也是如此。
+- 用过 `/resume` 之后，**窗格可能是错的**：如果会话之前所在的终端里还运行着 `hermes`，而且它的记录仍然指向这个会话，得到的就是那个终端的窗格。
+
+参考文档里有 [Buddy 怎么查找](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#how-the-pane-of-a-hermes-session-is-found)、[每个事件的含义](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#hermes-hook)和[可以手动粘贴的条目](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#hermes-hooks-by-hand)。
+
+### Hermes Agent 的已知限制
+
+在这些限制里，子智能体、中断的一轮、批准、压缩对话和脚本这几项是[实际看到的](https://github.com/JinyangWang27/buddy/blob/main/docs/tried-live.md#hooks)。其余的依据是 Hermes 的页面和源码。
+
+- 你批准或拒绝后，Buddy 会立刻停止招手，不会等到工具运行完。
+- **如果更新后 `buddy` 换了位置**，`buddy connect hermes` 会改掉路径，Hermes 会就每个条目重新询问你。
+- 子智能体不会留下漂流瓶。子智能体需要问你才能做的事，Hermes 会自行拒绝。后台的子智能体做完后，Hermes 会自己接着进行你的会话，这会多算一个完成的轮次。
+- 如果用 `approvals.mode: smart` 让模型决定是否批准，Buddy 不会为这些请求招手。
+- 你中断的一轮不会留下漂流瓶。
+- 在 0.19.0 版本里，Hermes 压缩很长的对话时，会话会换一个 ID。之前已完成的漂流瓶会留着，和下一轮的漂流瓶并存。1.1 版本会保留原来的 ID。
+- `hermes chat -q` 和终端里的会话一样算数。为脚本准备的 `hermes -z` 不算。从 1.1 版本起，Buddy 靠发出提示词的程序来判断这一点。所以，如果当时正好有这样的脚本在运行，那么用过 `/branch` 之后的一轮也不算；用 `/resume` 回到某个会话，而 Buddy 不知道这个会话开着，之后的一轮同样不算。
 
 ## 存储了什么
 

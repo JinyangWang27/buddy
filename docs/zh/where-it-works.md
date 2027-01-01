@@ -9,6 +9,7 @@
 | CodeBuddy Code | [`buddy connect codebuddy`](agents.md#connect-codebuddy-code-and-workbuddy)。只在 Linux 上、[没有账号的情况下](https://github.com/JinyangWang27/buddy/blob/main/docs/tried-live.md#hooks)试过。 |
 | WorkBuddy | [`buddy connect workbuddy`](agents.md#connect-codebuddy-code-and-workbuddy)。还没有人试过。 |
 | QwenWork | [`buddy connect qwenwork`](agents.md#connect-qwenwork)。还没有人试过。 |
+| Hermes Agent | [`buddy connect hermes`](agents.md#connect-hermes-agent)，还要在 Hermes 里允许这些钩子运行。用 1.1.2 版本在 Linux 的终端里[试过](https://github.com/JinyangWang27/buddy/blob/main/docs/tried-live.md#hooks)，没有账号。 |
 
 `buddy watch` 可以在任何支持 24 位色的终端里运行，任何终端里的会话都会送来漂流瓶。跳转到会话则只在这些终端里可用：
 
@@ -25,6 +26,8 @@
 在 Mac 上，点击[桌面宠物](desktop.md)也能把其他终端带到最前面，比如 Wave 或 VS Code 的终端。但 Buddy 无法在那里选中标签页，所以宠物会报出会话的名字，[由你自己去找](jump.md#other-terminals-on-a-mac)。
 
 对于 Codex 会话，Buddy 通常认定[会话文件夹里唯一的那个 Codex](agents.md#the-pane-of-a-codex-session) 所在的窗格。如果一个文件夹里有两个 Codex，就只显示文字。在 Ghostty 里，只有不使用共享服务器的 Codex 才有对应的窗格。
+
+对于 1.1 及以上版本的 Hermes 会话，跳转只在 tmux、Rex 和 cmux 里可用。在桌面应用里、在编辑器里，以及用过 `/branch` 之后，Hermes 不会透露会话的文件夹，所以会话名里显示的是 [`unknown`](agents.md#the-pane-of-a-hermes-session)，而不是你的项目。
 
 **同一个文件夹里的多个会话**看上去都一样，除非你给它们起名字。在 Claude Code 里输入 `/rename login`，等你发出下一条提示词，宠物就会把这个会话叫作 [`claude · web · login`](agents.md#name-your-sessions)。
 

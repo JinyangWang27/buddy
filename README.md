@@ -235,6 +235,8 @@ On a Mac, a click on the [pet on the desktop](desktop/README.md) also brings any
 
 For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears. In Ghostty, only a Codex that runs without its shared server has a pane.
 
+For a Hermes session from version 1.1 on, the jump works only in tmux, Rex and cmux. In the desktop app, in an editor and after `/branch`, Hermes does not tell its folder, so the session is called [`unknown`](docs/agent-integration.md#the-pane-of-a-hermes-session) in place of your project.
+
 **Several sessions in one folder** look alike until you name them. In Claude Code, type `/rename login`, and with your next prompt the pet calls the session [`claude · web · login`](docs/agent-integration.md#name-your-sessions).
 
 ### Platforms

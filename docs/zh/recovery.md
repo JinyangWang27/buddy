@@ -29,7 +29,7 @@ Buddy 知道的一切都在它的数据目录里：
 按顺序逐项检查：
 
 1. **钩子装好了吗？** 运行 `buddy connect claude`，或换成[你的智能体的名字](where-it-works.md)。它应该回答“Buddy is already connected”（Buddy 已经接好）。每个 Claude Code 配置目录都需要自己的条目，见 [`CLAUDE_CONFIG_DIR`](agents.md#set-it-up)。
-2. **Codex 信任这些钩子吗？** 在 Codex 里打开 `/hooks`。Buddy [看不到这一点](agents.md#add-the-codex-hooks)，而在你信任之前，Codex 会跳过这些钩子，不给任何提示。
+2. **你允许这些钩子运行了吗？** 在你允许之前，Codex 和 Hermes 会跳过它们，而 Buddy 看不到你有没有允许。在 Codex 里，打开 `/hooks` 并[信任它们](agents.md#add-the-codex-hooks)。对于 Hermes，`hermes hooks list` 会显示哪些已经允许。在终端里启动 `hermes`，就可以[允许其余的](agents.md#connect-hermes-agent)。
 3. **会话是不是之前就开着？** 重启它。
 4. **等得够久吗？** Claude Code 请求权限时，要等你大约六秒没有输入，才会通知 Buddy。
 5. **Buddy 本身能正常工作吗？** 手动给它发一份数据：
@@ -39,7 +39,7 @@ Buddy 知道的一切都在它的数据目录里：
    buddy watch | cat
    ```
 
-   应该会出现一行带 `test` 的内容。如果钩子输出的是错误，那就是原因。`buddy connect` 写入的条目会隐藏这类错误，以免干扰会话，Buddy 也不会留下记录。这次测试会算作一个已完成的轮次，而且没有命令可以撤销。不想动自己的数据，就在单独的目录里试：
+   应该会出现一行带 `test` 的内容。如果钩子输出的是错误，那就是原因。`buddy connect` 写入的条目会隐藏这类错误，以免干扰会话，只有写给 Hermes 的条目不会隐藏。Buddy 不会留下这些错误的记录。这次测试会算作一个已完成的轮次，而且没有命令可以撤销。不想动自己的数据，就在单独的目录里试：
 
    ```sh
    (export BUDDY_HOME="$(mktemp -d)"
@@ -47,7 +47,7 @@ Buddy 知道的一切都在它的数据目录里：
    buddy watch | cat)
    ```
 
-**没有会话在等你，Buddy 却在招手**。轮次被中断或请求被拒绝之后，有些智能体不会通知任何钩子。下一条提示词或会话结束会清除这个状态，否则它会在 12 小时后停止。各智能体的限制见：[Claude Code](agents.md#known-limits-of-claude-code)、[Codex](agents.md#known-limits-of-codex)、[Copilot CLI](agents.md#known-limits-of-copilot-cli)、[Qwen Code](agents.md#known-limits-of-qwen-code)、[CodeBuddy Code 和 WorkBuddy](agents.md#known-limits-of-codebuddy-code-and-workbuddy)、[QwenWork](agents.md#known-limits-of-qwenwork)。
+**没有会话在等你，Buddy 却在招手**。轮次被中断或请求被拒绝之后，有些智能体不会通知任何钩子。下一条提示词或会话结束会清除这个状态，否则它会在 12 小时后停止。各智能体的限制见：[Claude Code](agents.md#known-limits-of-claude-code)、[Codex](agents.md#known-limits-of-codex)、[Copilot CLI](agents.md#known-limits-of-copilot-cli)、[Qwen Code](agents.md#known-limits-of-qwen-code)、[CodeBuddy Code 和 WorkBuddy](agents.md#known-limits-of-codebuddy-code-and-workbuddy)、[QwenWork](agents.md#known-limits-of-qwenwork)、[Hermes Agent](agents.md#known-limits-of-hermes-agent)。
 
 **漂流瓶打开了，窗格却没有出现**。[跳转指南](jump.md)写明了每种终端需要什么。Rex 需要 Remote Control。如果从 cmux 外面跳转，cmux 需要 Automation 模式。Terminal 需要[一项 macOS 权限](jump.md#terminal-and-iterm2)。如果 Buddy 无法在某个终端里跳转，桌面宠物就[只能把那个终端的应用](jump.md#other-terminals-on-a-mac)带到最前面，而且仅限 Mac。更新 Buddy 之后，要等会话的下一个事件到来，这个功能才会生效。
 
@@ -219,7 +219,7 @@ VS Code 和移动应用始终只显示一行文字。
 | 显示的内容 | 含义 |
 | --- | --- |
 | `Claude Code refused these commands of Buddy: …`（Claude Code 拒绝了 Buddy 的这些命令） | Claude Code 自己有同名的命令。宠物和 Buddy 的其他命令都能用。 |
-| `Went to a guessed pane, which can be the wrong one.`（跳到了猜测的窗格，可能不对），以及 `buddy watch` 中漂流瓶文字后面的 ` · guessed pane`（猜测的窗格） | 这是一个 Codex 会话，Buddy 选的是[该会话文件夹里唯一的 Codex 进程所在的窗格](agents.md#the-pane-of-a-codex-session)。 |
+| `Went to a guessed pane, which can be the wrong one.`（跳到了猜测的窗格，可能不对），以及 `buddy watch` 中漂流瓶文字后面的 ` · guessed pane`（猜测的窗格） | 这是一个 Codex 或 Hermes 会话。对 Codex，Buddy 选的是[会话所在文件夹里唯一那个 Codex 进程的窗格](agents.md#the-pane-of-a-codex-session)；对 Hermes，选的是[按 Hermes 自己的记录正在显示该会话的终端的窗格](agents.md#the-pane-of-a-hermes-session)。 |
 | `Rex did not bring its pane to the front. Is Remote Control on in its settings?`（Rex 没有把窗格带到最前面。它的设置里打开 Remote Control 了吗？） | 看看[每种终端需要什么](jump.md)。如果窗格是猜测的，这行会说 `the guessed pane`。 |
 | `Its terminal did not bring the pane to the front.`（终端没有把窗格带到最前面） | 同上。Terminal 需要[一项 macOS 权限](jump.md#terminal-and-iterm2)。也可能是标签页已经关闭。 |
 
@@ -228,7 +228,7 @@ VS Code 和移动应用始终只显示一行文字。
 你的 shell 或钩子启动的 `buddy`，可能不是你以为的那个。
 
 1. `which -a buddy` 会列出 `PATH` 上的每一个，以第一个为准。`cargo install --list` 会告诉你 cargo 安装的那个来自哪里。
-2. `buddy connect claude` 以及其他各智能体的同类命令，会显示钩子运行的是不是另一个路径上的程序，并询问是否要改过来。改完之后，Codex 会要求你重新信任它的钩子。
+2. `buddy connect claude` 以及其他各智能体的同类命令，会显示钩子运行的是不是另一个路径上的程序，并询问是否要改过来。改完之后，Codex 会要求你重新信任它的钩子，Hermes 会就每个钩子重新询问你。
 3. 已经在运行的程序仍是旧的。关闭 `buddy watch` 再重新打开，并重启装了 mod 的 Claude Code 会话。
 
 ## 更新
@@ -249,7 +249,7 @@ claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-然后重启打开的会话和 `buddy watch`。由 0.5.0 及更早版本打开的[窄条](https://github.com/JinyangWang27/buddy/blob/main/docs/agent-integration.md#the-strip)，会在它的会话结束后关闭，也可以按 `q` 关闭。你的数据不受影响。如果程序的路径变了，再运行一次 `buddy connect`。**在 Linux 上用 Homebrew 时，每次升级之后都要这样做**，因为钩子里写的是某个版本的文件夹。在你这样做之前，一旦 Homebrew 删除了旧版本，钩子就什么都不做。在 macOS 上，钩子里写的是 Homebrew 一直保留的链接。
+然后重启打开的会话和 `buddy watch`。由 0.5.0 及更早版本打开的[窄条](https://github.com/JinyangWang27/buddy/blob/main/docs/agent-integration.md#the-strip)，会在它的会话结束后关闭，也可以按 `q` 关闭。你的数据不受影响。如果程序的路径变了，再运行一次 `buddy connect`。**在 Linux 上用 Homebrew 时，每次升级之后都要这样做**，因为钩子里写的是某个版本的文件夹。在你这样做之前，一旦 Homebrew 删除了旧版本，钩子就什么都不做。钩子改动之后，Codex 和 Hermes 会重新询问你。在 macOS 上，钩子里写的是 Homebrew 一直保留的链接。
 
 **[桌面宠物](desktop.md#install)**：不管当初是怎么安装的，都用 `npx buddy-pet@latest` 更新。Homebrew 和 cargo 不会更新它。从 0.6.0 起，在 Mac 上点一下它菜单里的 [`Check for updates…`](desktop.md#updates)（检查更新）就能更新，`~/.local/bin` 里如果有 `buddy`，也会一起更新。在 Linux 和 Windows 上，这个菜单项会给出要运行的命令。没有 Node.js 的话，用[手动安装的命令](desktop.md#without-nodejs)，换成新版本。
 
@@ -302,6 +302,7 @@ Buddy 只孵化一次。从 10 级起，它可以[变成另一个物种](https:/
    buddy disconnect codebuddy
    buddy disconnect workbuddy
    buddy disconnect qwenwork
+   buddy disconnect hermes
    ```
 
    如果你把 `buddy line` 或 `buddy usage` 放进了 Claude Code 的状态栏，请自己从它的 `settings.json` 的 `statusLine` 里去掉。程序没了以后，`buddy usage --tee | ` 会让后面的命令得不到输入。
@@ -328,9 +329,9 @@ Buddy 只孵化一次。从 10 级起，它可以[变成另一个物种](https:/
 
    用 npx 安装的，运行 `npx buddy-pet@latest remove`，它也会完成第 1 步。用 Homebrew 安装的，先运行 `brew uninstall buddy`，再运行 `brew untap JinyangWang27/buddy`。手动安装的，运行 `sudo rm /usr/local/bin/buddy`。
 
-第 1 步要在最后一步之前做。如果程序已经没了，就手动删除这些条目：命令里运行的程序叫 `buddy`，后面跟着 `hook` 和智能体的名字，比如 `hook claude`，末尾可能有 `2>/dev/null || true`，也可能没有。如果路径里有空格或其他特殊字符，路径会加引号，比如 `'/My Tools/buddy' hook claude 2>/dev/null || true`。由 `buddy connect` 写入的条目留着也没有害处，因为程序不存在时它们会直接忽略。
+第 1 步要在最后一步之前做。如果程序已经没了，就手动删除这些条目：命令里运行的程序叫 `buddy`，后面跟着 `hook` 和智能体的名字，比如 `hook claude`，末尾可能有 `2>/dev/null || true`，也可能没有。如果路径里有空格或其他特殊字符，路径会加引号，比如 `'/My Tools/buddy' hook claude 2>/dev/null || true`。由 `buddy connect` 写入的条目留着也没有害处，因为程序不存在时它们会直接忽略。Hermes 只会往它的日志里写一行。
 
-会留下的有：设置文件旁边的备份 `settings.json.buddy-backup`、`hooks.json.buddy-backup` 和 `buddy.json.buddy-backup`，Copilot 的 `hooks/buddy.json`（里面已没有任何钩子），以及 Codex 的 `config.toml` 里你信任过这些条目的记录。
+会留下的有：设置文件旁边的备份 `settings.json.buddy-backup`、`hooks.json.buddy-backup`、`buddy.json.buddy-backup` 和 `config.yaml.buddy-backup`，Copilot 的 `hooks/buddy.json`（里面已没有任何钩子），Codex 的 `config.toml` 里你信任过这些条目的记录，以及 Hermes 的 `shell-hooks-allowlist.json` 里你允许过这些条目的记录。
 
 ## 0.1.0 之前的安装
 
