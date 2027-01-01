@@ -1,4 +1,4 @@
-//! What the page asks for: the commands that it can call.
+//! What the pages ask for: the commands that they can call. Which page may call which is in `permissions/pages.toml`.
 
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use crate::jump::click;
 use crate::present::{self, publish};
 use crate::settings::end_pull;
 use crate::state::{PET, Shared};
-use crate::{desk, platform, pointer, tray};
+use crate::{desk, note, platform, pointer, tray};
 
 /// The page has (re)loaded: it gets the whole state again, the pictures first.
 #[tauri::command]
@@ -125,4 +125,21 @@ pub fn menu(app: AppHandle, window: WebviewWindow, menus: tauri::State<'_, tray:
             let _ = window.popup_menu(&menus.menu);
         });
     });
+}
+
+/// The page of the window for a note has loaded.
+#[tauri::command]
+pub fn note_ready(app: AppHandle) {
+    note::ready(&app);
+}
+
+/// Adds this text to the user's notes. The error is the reason for the page to show.
+#[tauri::command]
+pub async fn save_note(app: AppHandle, text: String) -> Result<(), String> {
+    note::save(&app, text).await
+}
+
+#[tauri::command]
+pub fn close_note(app: AppHandle) {
+    note::close(&app);
 }

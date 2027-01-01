@@ -144,6 +144,10 @@ click 'claude · asks · .* — waiting for you · .*'
 until_so "the bottle is not open" opened 1
 click 'Open all [0-9]+ finished'
 until_so "the finished bottles are not open" opened 3
+click 'Take a note…'
+until_so "no window for a note" grep --quiet 'set_title("Take a note")' "$said"
+# Once more, while it is open.
+click 'Take a note…'
 click Dragon
 until_so "another pet is drawn" status_says '"drawn":{"kind":"species","species":"dragon"}'
 # The menu hears of what was evolved with the next answer of `buddy status`, which another pet asks for.
@@ -187,6 +191,8 @@ until_so "the switch is off" desktop_is on
 until_so "it does not show" surfaces 'get_layer_surface(.*"buddy-pet")' 6
 echo "== The pet goes and comes"
 
+# The pet is no such window.
+until_so "not one window for a note" surfaces 'get_toplevel(' 1
 until_so "no stream" frames
 before=$(frames)
 click Restart

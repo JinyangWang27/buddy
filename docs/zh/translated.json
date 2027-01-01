@@ -18,7 +18,7 @@
   "features": {
     "what-else-it-does": "512ab2723487",
     "commands": "9e3dfbed3435",
-    "notes": "9a2d038d5cf4",
+    "notes": "b7e1adb049b5",
     "on-several-devices": "a192a968914d",
     "your-own-pet": "1b47baa879eb",
     "levels-and-days": "bafe985078d6",
@@ -29,18 +29,19 @@
     "install": "4f8b55b2f861",
     "without-nodejs": "a909f20b6920",
     "remove-it": "2f395ab3b033",
-    "what-it-does": "b7a8a87f83b4",
+    "what-it-does": "c48a1bd250a2",
     "reminders": "360bf5f504c2",
     "go-to-a-session": "91d60ac162e7",
     "a-key-for-the-next-session": "df0ad5ea3301",
     "open-all-finished-bottles": "179a924eb9f3",
+    "take-a-note": "235ca1f1ae30",
     "change-the-pet": "0f87edae540d",
     "the-size": "b8b999037d25",
     "evolve-the-buddy": "a4b1ec376527",
     "the-effects": "27ae2e22cb5c",
     "on-and-off": "05eb7a1df26a",
     "updates": "2cd0cd14b681",
-    "on-linux": "8f95999bde43",
+    "on-linux": "a5d09b91583f",
     "settings": "d3afbf953d60",
     "the-jump-from-the-desktop": "83060af9b9f0",
     "on-windows": "0d853c25dd80"
@@ -133,9 +134,10 @@
     "the-command": "237a8ac28f0c"
   },
   "notes": {
-    "notes": "0346a75bf79b",
-    "commands": "8b5988b87cb2",
-    "take-a-note": "a5e743723ffc",
+    "notes": "299cac82992a",
+    "commands": "eb7dfc381e92",
+    "take-a-note": "ecd57095f913",
+    "from-the-desktop-pet": "cf8cfcd71958",
     "end-the-notes-of-a-session": "fa802d90b3e1",
     "choose-the-folder": "3946d535517d",
     "the-file": "5bebe5472a4c",
@@ -146,7 +148,7 @@
     "a-note-that-comes-back": "9a894dae5eff",
     "where-it-shows": "67a9c7169d4f",
     "in-buddy-open": "9baac5245ed2",
-    "limits": "604858c2b219"
+    "limits": "bdde1238c9f4"
   },
   "sync": {
     "sync": "4f9960a338d6",

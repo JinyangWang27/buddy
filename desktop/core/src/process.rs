@@ -12,11 +12,11 @@ use crate::text;
 /// Most bytes of an answer that are read. One answer of `buddy open` or `buddy status` is far less.
 const LARGEST: u64 = 1024 * 1024;
 /// How long a command that changes something may take.
-const PATIENCE: Duration = Duration::from_secs(10);
+pub const PATIENCE: Duration = Duration::from_secs(10);
 /// How long a pipe may stay open after the command itself has ended.
 const LEFT_OPEN: Duration = Duration::from_millis(500);
 /// The exit code for a command or an option that is not known. An older `buddy` answers with it.
-const USAGE: i32 = 2;
+pub const USAGE: i32 = 2;
 
 /// What a command printed, and its exit code. `None` if it was killed or ended by a signal.
 #[derive(Debug, PartialEq)]
@@ -83,13 +83,28 @@ pub fn end_with_the_app(child: &Child) {
     let _ = child;
 }
 
-/// Runs the command without input and waits for it, for `patience` at most.
-pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
+/// Runs the command without input and waits for it, for `patience` at most. Then it is ended, and the error is `TimedOut`.
+pub fn run(command: Command, patience: Duration) -> io::Result<Finished> {
+    run_with(command, None, patience)
+}
+
+/// The same for a command that reads this text from its stdin, and then the end of it.
+pub fn run_fed(command: Command, text: &str, patience: Duration) -> io::Result<Finished> {
+    run_with(command, Some(text), patience)
+}
+
+fn run_with(mut command: Command, input: Option<&str>, patience: Duration) -> io::Result<Finished> {
     command
-        .stdin(Stdio::null())
+        .stdin(input.map_or_else(Stdio::null, |_| Stdio::piped()))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = start(&mut command)?;
+    if let (Some(mut stdin), Some(input)) = (child.stdin.take(), input) {
+        let input = input.to_owned();
+        // Beside the rest: a command that reads late, or writes much before it reads, would otherwise hold this up. One
+        // that ends without reading it all may do so, and what it says counts. The pipe closes with the thread.
+        thread::spawn(move || stdin.write_all(input.as_bytes()));
+    }
     let stdout = child.stdout.take().map(read_along);
     let stderr = child.stderr.take().map(read_along);
     let deadline = Instant::now() + patience;
@@ -137,19 +152,8 @@ pub fn answer(command: Command, name: &str, too_old: &str) -> Result<Vec<u8>, St
 }
 
 /// Hands a short text to a command that reads it, such as one for the clipboard. Whether it took it.
-pub fn feed(mut command: Command, text: &str) -> bool {
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    start(&mut command).is_ok_and(|mut child| {
-        // Closed right after, so that the command knows that this was all.
-        let is_written = child
-            .stdin
-            .take()
-            .is_some_and(|mut stdin| stdin.write_all(text.as_bytes()).is_ok());
-        child.wait().is_ok_and(|status| status.success()) && is_written
-    })
+pub fn feed(command: Command, text: &str) -> bool {
+    run_fed(command, text, PATIENCE).is_ok_and(|finished| finished.code == Some(0))
 }
 
 /// What a pipe gives while the command runs.
@@ -211,6 +215,37 @@ mod tests {
         assert!(feed(sh("[ \"$(cat)\" = 'npx it' ]"), "npx it"));
         assert!(!feed(sh("cat; exit 1"), "npx it"));
         assert!(!feed(Command::new("/no/such/command"), "npx it"));
+    }
+
+    #[test]
+    fn a_text_arrives_whole_whenever_the_command_reads_it() {
+        // More than a pipe holds.
+        let text = "é\n".repeat(200_000);
+        let echo = |script: &str| run_fed(sh(script), &text, Duration::from_secs(20)).unwrap();
+        assert!(echo("cat").stdout == text.as_bytes());
+        // It writes more than a pipe holds before it reads.
+        let late = "head -c 300000 /dev/zero; sleep 0.2; wc -c";
+        let stdout = echo(late).stdout;
+        let count = String::from_utf8_lossy(&stdout[300_000..]);
+        assert_eq!(count.trim(), text.len().to_string());
+    }
+
+    #[test]
+    fn a_command_may_end_before_it_has_read_the_text() {
+        let text = "x".repeat(1_000_000);
+        let script = "echo unknown >&2; exit 2";
+        let finished = run_fed(sh(script), &text, Duration::from_secs(5)).unwrap();
+        assert_eq!(finished.code, Some(2));
+        assert_eq!(finished.stderr, b"unknown\n");
+    }
+
+    #[test]
+    fn a_command_that_never_reads_the_text_is_given_up() {
+        let text = "x".repeat(1_000_000);
+        let start = Instant::now();
+        let error = run_fed(sh("sleep 10"), &text, Duration::from_millis(100)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

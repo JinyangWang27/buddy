@@ -286,7 +286,7 @@ In Claude Code with [the mod](docs/agent-integration.md#inside-claude-code), the
 
 A thought comes while an agent works. Type `/pet-note check the lock file too` in Claude Code, and it goes into a Markdown file on this device. When that session next needs you or has finished, the note shows again on this device: beside its bottle in Claude Code, and in `buddy watch` and on the desktop once you open that bottle.
 
-`buddy note TEXT` adds one from any terminal, which only goes into the file. The file is yours: open it with any editor, or [choose another folder](docs/notes.md#choose-the-folder) for it. `buddy sync` never sends notes. Read more about [notes](docs/notes.md).
+`buddy note TEXT` adds one from any terminal, and [`Take a note…`](desktop/README.md#take-a-note) in the menu of the pet on the desktop from any app. Both only go into the file. The file is yours: open it with any editor, or [choose another folder](docs/notes.md#choose-the-folder) for it. `buddy sync` never sends notes. Read more about [notes](docs/notes.md).
 
 ### On several devices
 

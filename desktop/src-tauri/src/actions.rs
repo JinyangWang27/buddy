@@ -24,7 +24,7 @@ use crate::settings::{begin_resizing, change_settings, change_size};
 use crate::showing::{hide, opened, turn};
 use crate::state::Shared;
 use crate::threads::{on_main, run_buddy};
-use crate::{page, platform, shortcut, status, tray, update};
+use crate::{note, page, platform, shortcut, status, tray, update};
 
 /// Does what the user chose in the menu, at the icon or at the pointer.
 pub fn on_menu(app: &AppHandle, event: MenuEvent) {
@@ -83,6 +83,7 @@ fn choose(app: &AppHandle, choice: Choice) {
             })
         }),
         Choice::OpenFinished => jump_by_choice(app, Opener::open_finished),
+        Choice::Note => note::open(app),
         Choice::Evolve(key) => begin_evolution(app, key),
         Choice::Again(key) => play_again(app, key),
         Choice::Look(look) => change_look(app, look),

@@ -24,8 +24,10 @@ use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::{Question, Switch};
 use buddy_desktop_core::update::{Step, Version};
 
-/// The label of the one window, as in `tauri.conf.json`.
+/// The labels of the two windows, as in `tauri.conf.json`. That of the pet is there from the start and always. The one
+/// for a note is made when it is first wanted, and then stays too.
 pub const PET: &str = "pet";
+pub const NOTE: &str = "note";
 
 /// Everything the threads share, behind one lock.
 ///
@@ -44,6 +46,8 @@ pub struct Shared {
     pub is_publishing: AtomicBool,
     /// The menu is open at the pointer.
     pub has_menu: AtomicBool,
+    /// The user has asked for the window for a note, and it has not shown since. Until it is there, it is being made.
+    pub is_note_wanted: AtomicBool,
 }
 
 /// The state itself, by feature.
@@ -235,6 +239,7 @@ impl Shared {
             spot_file,
             is_publishing: AtomicBool::new(false),
             has_menu: AtomicBool::new(false),
+            is_note_wanted: AtomicBool::new(false),
         }
     }
 

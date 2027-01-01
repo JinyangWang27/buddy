@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "note",
+  "description": "What the page of the window for a note may do: call its own commands.",
+  "windows": ["note"],
+  "permissions": [
+    "note-page"
+  ]
+}

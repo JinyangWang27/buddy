@@ -4,6 +4,7 @@
   "description": "What the page of the pet may do: listen to the backend and call its commands.",
   "windows": ["pet"],
   "permissions": [
-    "core:event:default"
+    "core:event:default",
+    "pet-page"
   ]
 }

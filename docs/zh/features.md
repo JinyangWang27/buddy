@@ -37,7 +37,7 @@
 
 智能体还在工作，你忽然想到一件事。在 Claude Code 里输入 `/pet-note check the lock file too`，它就会写进这台设备上的一个 Markdown 文件。等这个会话下次需要你或完成时，笔记会在这台设备上再次出现：在 Claude Code 里，它显示在漂流瓶旁边；在 `buddy watch` 里和桌面上，要等你打开那只漂流瓶才会显示。
 
-`buddy note TEXT` 可以从任何终端添加笔记，这种笔记只写进文件。文件是你的：可以用任何编辑器打开，也可以[换一个文件夹](notes.md#choose-the-folder)存放。`buddy sync` 从不发送笔记。详见[笔记](notes.md)。
+`buddy note TEXT` 可以从任何终端添加笔记；桌面宠物菜单里的 [`Take a note…`](desktop.md#take-a-note)（记笔记）可以从任何应用添加。这两种笔记都只写进文件。文件是你的：可以用任何编辑器打开，也可以[换一个文件夹](notes.md#choose-the-folder)存放。`buddy sync` 从不发送笔记。详见[笔记](notes.md)。
 
 ## 多台设备
 

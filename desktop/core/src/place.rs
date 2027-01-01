@@ -92,6 +92,10 @@ fn nearest(screens: &[Screen], point: Point) -> Option<&Screen> {
         .min_by(|a, b| beyond(&a.bounds, point).total_cmp(&beyond(&b.bounds, point)))
 }
 
+fn main(screens: &[Screen]) -> Option<&Screen> {
+    (screens.iter().find(|screen| screen.is_main)).or(screens.first())
+}
+
 /// Between the two, or in the middle if there is no room between them.
 fn between(value: f64, least: f64, most: f64) -> f64 {
     if least > most {
@@ -119,10 +123,7 @@ pub fn stand(spot: Option<&Spot>, pet: Point, screens: &[Screen]) -> Option<Poin
         let at = (screen.bounds.x + spot.at.0, screen.bounds.y + spot.at.1);
         return Some(keep_on(&screen.work, at, pet));
     }
-    let main = screens
-        .iter()
-        .find(|screen| screen.is_main)
-        .or(screens.first())?;
+    let main = main(screens)?;
     let corner = (
         main.work.x + main.work.width - MARGIN - SIDE - pet.0 / 2.0,
         main.work.y + main.work.height - MARGIN - BOTTOM,
@@ -197,6 +198,44 @@ pub(crate) fn corner(stand: Point, layout: &Layout, screens: &[Screen]) -> Point
         onto(x, layout.width, work.x, work.width),
         onto(y, layout.height - SPARE, work.y, work.height),
     )
+}
+
+/// A pet that shows: where it stands, and its size.
+#[derive(Clone, Copy, Debug)]
+pub struct Standing {
+    pub at: Point,
+    pub size: Point,
+}
+
+/// The top left of an ordinary window of this size, whole on the screen and in whole points. It opens beside the pet, on
+/// the side with more room and level with its feet, and without a pet in the upper half of the main screen. `None`
+/// without any screen.
+pub fn beside((width, height): Point, pet: Option<Standing>, screens: &[Screen]) -> Option<Point> {
+    let (work, x, y) = if let Some(Standing { at, size }) = pet {
+        let work = &screen_under(at, size, screens)?.work;
+        let away = size.0 / 2.0 + MARGIN;
+        let is_left = at.0 - work.x > work.x + work.width - at.0;
+        let x = if is_left {
+            at.0 - away - width
+        } else {
+            at.0 + away
+        };
+        (work, x, at.1 - height)
+    } else {
+        let work = &main(screens)?.work;
+        (
+            work,
+            work.x + (work.width - width) / 2.0,
+            work.y + (work.height - height) / 3.0,
+        )
+    };
+    // One that is larger than the screen keeps its upper left corner there, with the title and the text.
+    let onto =
+        |at: f64, size: f64, start: f64, room: f64| at.min(start + room - size).max(start).round();
+    Some((
+        onto(x, width, work.x, work.width),
+        onto(y, height, work.y, work.height),
+    ))
 }
 
 /// A window with room for every text on every side of the pet, for a system on which a window that changes its size
@@ -600,6 +639,39 @@ mod tests {
         let name = |at| screen_under(at, PET, &screens).unwrap().name.clone();
         assert_eq!(name((1500.0, 500.0)).as_deref(), Some("built-in"));
         assert_eq!(name((1520.0, 500.0)).as_deref(), Some("external"));
+    }
+
+    #[test]
+    fn a_window_beside_the_pet_is_whole_on_its_screen_and_leaves_the_pet_free() {
+        let screens = desk();
+        let size = (400.0, 238.0);
+        for x in (-200..3700).step_by(50) {
+            for y in (-300..1300).step_by(50) {
+                let spot = dropped((f64::from(x), f64::from(y)), &bare(), &screens).unwrap();
+                let at = stand(Some(&spot), PET, &screens).unwrap();
+                let standing = Standing { at, size: PET };
+                let window = beside(size, Some(standing), &screens).unwrap();
+                let work = &screen_under(at, PET, &screens).unwrap().work;
+                assert!(window.0 >= work.x && window.0 + size.0 <= work.x + work.width);
+                assert!(window.1 >= work.y && window.1 + size.1 <= work.y + work.height);
+                let half = PET.0 / 2.0;
+                let is_free = window.0 + size.0 < at.0 - half || window.0 > at.0 + half;
+                assert!(is_free, "{x} {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_window_without_a_pet_opens_on_the_main_screen() {
+        let screens = desk();
+        let main = &screens[0].work;
+        let (x, y) = beside((400.0, 238.0), None, &screens).unwrap();
+        assert_eq!(x, main.x + (main.width - 400.0) / 2.0);
+        assert!(y > main.y && y + 238.0 < main.y + main.height / 2.0 + 238.0 / 2.0);
+        // One that is larger than the screen shows its upper left corner.
+        let large = beside((5000.0, 5000.0), None, &screens);
+        assert_eq!(large, Some((main.x, main.y)));
+        assert_eq!(beside((400.0, 238.0), None, &[]), None);
     }
 
     #[test]

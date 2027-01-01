@@ -17,6 +17,7 @@ use buddy_desktop_core::locate::child_env;
 use buddy_desktop_core::look;
 use buddy_desktop_core::marks::Inset;
 use buddy_desktop_core::menu::{self, Asked, Choice};
+use buddy_desktop_core::note;
 use buddy_desktop_core::open::{Answer, Opener};
 use buddy_desktop_core::process;
 use buddy_desktop_core::remind::After;
@@ -415,6 +416,59 @@ fn a_chosen_form_reaches_the_stream_and_an_evolution_plays_around_it() {
     assert_eq!(stream.form().unwrap().glow, 1);
     let _ = child.kill();
     child.wait().unwrap();
+}
+
+#[test]
+fn a_note_is_in_the_file_as_it_was_typed_and_nothing_else_changes() {
+    let Some(buddy) = buddy() else {
+        return;
+    };
+    let home = home();
+    let env = child_env(None, None, Some(home.path()), None);
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+    let take = |text: &str| note::take(text, &buddy, &env);
+    let logs = || {
+        let files = fs::read_dir(home.path().join("events")).unwrap();
+        let mut logs: Vec<_> = files
+            .map(|f| fs::read(f.unwrap().path()).unwrap())
+            .collect();
+        logs.sort();
+        logs
+    };
+    let before = logs();
+
+    for text in ["--help", "- it's \"broken\" $HOME\n\nin 两行"] {
+        let noted = take(text).unwrap();
+        assert_eq!(noted.told, "Noted in Buddy.md.");
+        assert!(!noted.has_warning);
+    }
+    let file = home.path().join("notes/Buddy.md");
+    let notes = fs::read_to_string(&file).unwrap();
+    assert!(notes.contains("` --help\n"), "{notes}");
+    assert!(
+        notes.contains("` - it's \"broken\" $HOME\n\n  in 两行\n"),
+        "{notes}"
+    );
+    // A plain note, which comes back with no session.
+    assert!(!home.path().join("session-notes.json").exists());
+
+    // What it refuses, it says itself, and without the text.
+    let long = "x".repeat(8193);
+    assert_eq!(
+        take(&long).unwrap_err(),
+        "the note has at least 8193 bytes, and at most 8192 fit. Nothing was noted"
+    );
+    assert_eq!(take(" \n").unwrap_err(), "there is nothing to note");
+    assert_eq!(fs::read_to_string(&file).unwrap(), notes);
+    fs::remove_dir_all(home.path().join("notes")).unwrap();
+    fs::write(home.path().join("notes"), "no folder").unwrap();
+    let why = take("one\ntwo words").unwrap_err();
+    assert!(why.contains("Nothing was noted"), "{why}");
+    assert!(
+        !why.contains("two words") && !why.contains("The text was"),
+        "{why}"
+    );
+    assert_eq!(logs(), before);
 }
 
 #[test]

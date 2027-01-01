@@ -151,7 +151,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. If you took [a note for that session](../docs/notes.md#a-note-that-comes-back), it shows below the text of the bottle, as `note: check the lock file too`, in one line within the bubble's greatest width. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | [The next evolution](#evolve-the-buddy), if one is ready. Then the name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [form](#evolve-the-buddy), [play again](#evolve-the-buddy), [hide](#on-and-off), [remind me](#reminders), the size, [effects](#the-effects), [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), [read `BUDDY_HOME` from your shell](#settings), the settings, [check for updates](#updates), restart and quit. |
+| Menu | [The next evolution](#evolve-the-buddy), if one is ready. Then the name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [take a note](#take-a-note), [go to session](#go-to-a-session), [change pet](#change-the-pet), [form](#evolve-the-buddy), [play again](#evolve-the-buddy), [hide](#on-and-off), [remind me](#reminders), the size, [effects](#the-effects), [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), [read `BUDDY_HOME` from your shell](#settings), the settings, [check for updates](#updates), restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch, the XP of a click shows without rising, and of the effects only the glow is left. In place of the burst, there is a still flash. The pet still waves.
 
@@ -199,6 +199,18 @@ While the menu is open at the pointer, the list stays as it is. The one at the i
 `Open all finished` in the menu opens the bottle of every session that has finished, on all your devices, with `buddy open --finished`. It goes to no session, and the pet says how many it opened, unless it is hidden, and lets the XP of all of them rise as one sum. Sessions that wait for you keep their bottles, so that you miss none of them. There is no way back, but a bottle is only the news: its session stays as it is.
 
 With more than one, the item says how many, as in `Open all 8 finished`. It is gray while no session has finished. With a `buddy` that cannot do it yet, the pet asks for an update and nothing is opened.
+
+## Take a note
+
+`Take a note…` in the menu opens a small window with a field. What you type there goes into [your notes file](../docs/notes.md), with `buddy note`. It belongs to no session, so it shows nowhere else. To choose a session there comes next.
+
+- **Enter saves, Shift+Enter begins a new line, and Esc closes the window.** Then you are back in the app that you were in before.
+- **The window opens beside the pet,** or on the main screen while the pet is hidden or off. Choose the item again to bring it to the front. There is never a second one.
+- **Once it is saved,** the window closes and the pet says so. While the pet is hidden or off, the window only closes.
+- **If the note cannot be saved,** the window stays with your text and says why.
+- **If you close it without saving,** your text is there again the next time, until Buddy quits. On a Mac, `Cmd+Q` in the window does that too, and the pet goes with it. An update and a crash also lose the text, as it is kept nowhere else. `Restart` in the menu keeps it.
+
+The pet itself never takes the keyboard. Only this window does. [Notes](../docs/notes.md#from-the-desktop-pet) has the details.
 
 ## Change the pet
 
@@ -277,7 +289,8 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 
 - **The menu** opens with a right click on the pet. It is also in the tray, if your bar has one. Hyprland itself has none. If the pet is hidden, start the app again to get it back. While the menu is open, the pet stands still.
 - **The main screen** is the first one that the compositor names, because Wayland knows no main one. The pet stands there until you drag it, and while its own screen is gone. Room for your bar is not left free.
-- **A click never takes the keyboard** from the window you type in.
+- **A click never takes the keyboard** from the window you type in. Only the window for [a note](#take-a-note) does.
+- **The window for a note** opens where the compositor puts it, because Wayland lets no app place its windows. Hyprland probably tiles it like any other, which nobody has tried yet. A rule of yours for the title `Take a note` can let it float.
 - **On an empty workspace, a drag reaches only about 200 points to the side at a time.** With no window there, Hyprland ends it at the edge of the pet's own surface. The pet stays where it got to, so drag it again.
 - **The pet shows above a window in full screen.** Hyprland cannot pass such a window straight to the screen while the pet is on that monitor, which matters for games. `Hide` in the menu helps.
 - **`Open at login`** writes `~/.config/autostart/Buddy.desktop`. Hyprland alone does not read that folder. If your session does not either, start the app with `--at-login` from Hyprland's configuration, for example with `exec-once = ~/.local/bin/buddy-desktop --at-login`.
@@ -344,6 +357,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 6. A drag while a program that runs as administrator is in front, such as the Task Manager.
 7. The jump with Claude Code itself: two sessions in tabs of one window, whose titles change, one in a second window, and one in a split. A click brings the right tab to the front, and typing goes there.
 8. The menu in the notification area: hide, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
+9. [`Take a note…`](#take-a-note), from the pet and from the notification area, with another app in front: the window comes to the front beside the pet, and typing goes into it at once. After Enter, Esc, `Cancel` and the button that closes it, the keyboard is back in the app from before. With an input method, such as Pinyin: Enter and Esc go to it while it composes. Two screens with different scales.
 
 ## To try on a Mac
 
@@ -373,6 +387,16 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 22. [An evolution](#evolve-the-buddy), with [a level to try things with](#a-level-to-try-things-with): whether the star is noticed, and can be told from a light and a dark desktop at each size. Beside the infant of each species, at each size: whether the star and the number of sessions stand close to it, cover neither its face nor its raised hand, whether the `+15 XP` after a click can be read beside a small one, where it may pass partly under the number, and move to their places together with the new look of the first evolution, also in a drag. A click on the star, which must reach the window behind. `Begin …` in the menu at the pointer and in the menu bar, once for each that is ready: it is at the top, a click plays the burst, and the next name takes its place until none is left. A second click while the burst still plays. The same with `buddy evolve` in a terminal, with a session that waits, with the effects off, and with reduced motion. While the pet is hidden or `buddy desktop off` holds, the item is gray. With the menu open at the pointer while `buddy evolve` runs in a terminal, a click on the item that is out of date: the pet says why.
 23. `Form` in the menu, at the pointer and in the menu bar, with [a level to try things with](#a-level-to-try-things-with): the mark, what is gray and why, and that the pet and an open `buddy watch` follow a click at once. An evolution with `Hatchling` chosen, once with the pet dragged meanwhile: the burst plays, and then the pet has no effects. With the menu open at the pointer while `buddy look --form` runs in a terminal. A chosen form whose level is gone, which is gray and has the mark.
 24. `Play again` in the menu, at the pointer and in the menu bar, with [a level to try things with](#a-level-to-try-things-with) and several evolutions done: the highest is at the top, and one that is only ready is not there. For a species and for a pet of your own, with and without sheets for its forms: the look before, the burst, the look after with the name, and then the pet, the star and the number of sessions as they were. Whether a second is long enough for the look before. A second click while one plays. `buddy evolve`, `buddy look --form` and `--species` in a terminal meanwhile, a drag, and `Hide`. With a session that waits, with the effects off, and with reduced motion. An open `buddy watch` shows nothing of it.
+25. [`Take a note…`](#take-a-note), in the menu at the pointer and in the menu bar, with another app in front:
+    - The window opens beside the pet, whole on its screen, and typing goes into the field at once. Also with the pet at an edge, on a second screen, hidden and off, and from another Space and an app in full screen.
+    - After Enter, Esc, `Cancel`, the red button and `Cmd+W`, the app from before has the keyboard again, and the pet shows as before. Also if you went to a third app and back to the window meanwhile. If you work in another app when the note is saved, you stay there.
+    - With an input method, such as Pinyin: Enter and Esc go to it while it composes, and do nothing else.
+    - What you typed is there again after Esc, and after choosing the item twice. `Cmd+V` and `Cmd+Z` work. `Cmd+H` hides the window and not the pet. `Cmd+Q` quits Buddy with the pet, and the text is gone. After `Restart` in the menu, it is still there.
+    - With the pet hidden and with it off, a saved note closes the window and shows nothing else.
+    - After `kill` of the process of this page, `com.apple.WebKit.WebContent`, with the window closed: no window comes up. With the window open, it stays, empty, and takes no keyboard from another app.
+    - With a folder for notes that is gone: the window stays with the text and the reason, also read out by VoiceOver.
+    - In dark mode, no white flash as it opens.
+    - A click on the pet and a drag afterwards still take no keyboard.
 
 ### A level to try things with
 
@@ -411,6 +435,7 @@ In Hyprland on a real computer. So far, the pet [showed there](../docs/tried-liv
 4. Whether your bar shows the icon, and whether its menu works there.
 5. Suspend and resume, and closing the lid with a second monitor.
 6. A [reminder](#reminders) with your notification service: whether it shows, and a click on it.
+7. [`Take a note…`](#take-a-note): whether the window takes the keyboard when it opens, and when the item is chosen again while it is behind another one. Whether the window from before has the keyboard after Enter and Esc. An input method, such as fcitx5. How it looks when it is tiled.
 
 Results go into [Tried live](../docs/tried-live.md).
 
@@ -439,7 +464,7 @@ What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUD
 ### Where a change belongs
 
 - **A rule that needs no window** goes into the core, `core/src/`, with unit tests: when something shows, what a text says, what counts as a click. [`core/src/lib.rs`](core/src/lib.rs) lists its modules, and each says at its top what it is for.
-- **What the page draws** is in `ui/`.
+- **What the pages draw** is in `ui/`: `index.html` is the pet, and `note.html` the window for a note.
 - **Everything else** is the app, `src-tauri/src/`. Its files are in layers, and each uses only those above it in this table, or others of its own:
 
 | Layer | Files | What it does |
@@ -448,8 +473,8 @@ What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUD
 | Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
 | Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
 | Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |
-| Features | `settings`, `showing`, `shortcut`, `remind`, `update`, `jump`, `status` | They change the state and call `present` |
-| Coordination | `app`, `commands`, `pointer`, `actions`, `supervisor` | The start, the threads, the commands of the page and the menu, and what follows from a line of the stream |
+| Features | `settings`, `showing`, `shortcut`, `remind`, `update`, `jump`, `status`, `note` | They change the state and call `present`. `note` also has the window for a note. |
+| Coordination | `app`, `commands`, `pointer`, `actions`, `supervisor` | The start, the threads, the commands of the pages and the menu, and what follows from a line of the stream |
 
 No module uses another one in a circle. **Nothing is called on the window, the menu or the page while the lock of the state is held.** No test checks these rules.
 
@@ -463,7 +488,11 @@ Add one variant to `Reward` in `core/src/unlock.rs`, with its level and its name
 
 ### Add an item to the menu
 
-An item that is always there is one more variant in `Fixed` in `core/src/menu.rs`, with its name, which is its ID. One that follows the state is a `Choice`, with a `Kind` of its own. The build fails until `src-tauri/src/actions.rs` says what a click on it does. `tests/menu.sh` fails until it clicks the item too.
+An item that is always there is one more variant in `Fixed` in `core/src/menu.rs`, with its name, which is its ID. One that follows the state, or stands above `Go to session`, is a `Choice`, with a `Kind` of its own. The build fails until `src-tauri/src/actions.rs` says what a click on it does. `tests/menu.sh` fails until it clicks the item too.
+
+### Add a command for a page
+
+Besides the function in `src-tauri/src/commands.rs` and its line in `app.rs`, it needs its name in `src-tauri/permissions/pages.toml`, under the page that calls it. Without that, Tauri refuses it. So neither page can call what is for the other. The tests in `app.rs` and `tests/note.test.js` compare the lists.
 
 ### Add a motion
 

@@ -9,8 +9,10 @@ use std::sync::Arc;
 use buddy_desktop_core::aim::{self, Aim, Drag, Facts, Screens};
 use buddy_desktop_core::hit::{Layout, Rect};
 use buddy_desktop_core::pixels::{self, Monitor as InPixels};
-use buddy_desktop_core::place::{self, Point, Screen, Spot, points};
-use tauri::{AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, WebviewWindow};
+use buddy_desktop_core::place::{self, Point, Screen, Spot, Standing, points};
+use tauri::{
+    AppHandle, LogicalPosition, Manager, Monitor, PhysicalPosition, Position, WebviewWindow,
+};
 
 use crate::platform::{self, SHARES_PIXELS};
 use crate::state::{PET, Shared};
@@ -212,6 +214,35 @@ pub fn settle(app: &AppHandle) -> bool {
         };
     }
     aim.has_new_sides
+}
+
+/// Where another window than the pet's opens: beside the pet if that shows, and else on the main screen. `None` without
+/// any screen.
+pub fn beside_pet(app: &AppHandle, window: &WebviewWindow, is_shown: bool) -> Option<Position> {
+    let size = window.outer_size().ok()?;
+    let size = points(
+        (size.width.into(), size.height.into()),
+        window.scale_factor().ok()?,
+    );
+    let (spot, pet) = {
+        let shared = app.state::<Arc<Shared>>();
+        let inner = shared.lock();
+        (inner.desk.spot.clone(), inner.pet_size())
+    };
+    // Where the screens share their pixels, the scale is that of the screen on which the window opens, which without the
+    // pet is the main one.
+    let spot = spot.filter(|_| is_shown);
+    let screens = read_screens(window, spot.as_ref());
+    let standing = is_shown
+        .then(|| place::stand(spot.as_ref(), pet, &screens.all))
+        .flatten()
+        .map(|at| Standing { at, size: pet });
+    let (x, y) = place::beside(size, standing, &screens.all)?;
+    Some(if SHARES_PIXELS {
+        PhysicalPosition::new(x * screens.scale, y * screens.scale).into()
+    } else {
+        LogicalPosition::new(x, y).into()
+    })
 }
 
 /// The spot of a window that was dropped at `at`, in points.

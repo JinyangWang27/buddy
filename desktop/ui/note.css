@@ -1,0 +1,141 @@
+/* An ordinary window in the look of the system, light or dark. */
+:root {
+  color-scheme: light dark;
+  --back: #f5f5f7;
+  --text: #1d1d1f;
+  --quiet: #5f5f64;
+  --field: #ffffff;
+  --edge: #8a8a8f;
+  --strong: #0060c7;
+  --error: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #262628;
+    --text: #f2f2f4;
+    --quiet: #b0b0b6;
+    --field: #1a1a1c;
+    --edge: #7c7c82;
+    --strong: #3b82e0;
+    --error: #ff9a90;
+  }
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--back);
+  color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, sans-serif;
+  cursor: default;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+}
+
+label {
+  font-weight: 600;
+}
+
+/* It takes all the room that the rest leaves, and scrolls. Two lines are there in the smallest window too, beside a long
+ * reason. In a new window, it is three beside a reason of four. The sizes are in `tauri.conf.json`. On a Mac, they hold
+ * the title bar too, so the page is lower there, by 32 points on macOS 27. */
+textarea {
+  /* With its padding and its border. */
+  flex: 1 0 calc(2 * 1.4em + 14px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+/* Not `:focus-visible`, which the web view of macOS 11 does not know. */
+textarea:focus,
+button:focus {
+  outline: 2px solid var(--strong);
+  outline-offset: 1px;
+}
+
+p {
+  margin: 0;
+}
+
+#error {
+  flex: 0 1 auto;
+  min-height: 0;
+  /* Four lines. Then it scrolls, and sooner in a lower window. */
+  max-height: calc(4 * 1.4em + 1px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--error);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Margins and not `gap`, which the web view of macOS 11.0 to 11.2 does not know in a flexbox. */
+#text,
+#error,
+#end {
+  margin-top: 8px;
+}
+
+/* Without a reason, it takes no room. It stays in the page, or its first text would not be read out. */
+#error:empty {
+  margin-top: 0;
+}
+
+#end {
+  display: flex;
+  align-items: center;
+}
+
+#keys {
+  flex: 1;
+  color: var(--quiet);
+  font-size: 11px;
+}
+
+label,
+#keys,
+button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  min-width: 72px;
+  margin: 0 0 0 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+}
+
+#save {
+  border-color: #0060c7;
+  background: #0060c7;
+  color: #ffffff;
+}
+
+button:active {
+  filter: brightness(0.9);
+}
+
+button:disabled {
+  opacity: 0.5;
+}

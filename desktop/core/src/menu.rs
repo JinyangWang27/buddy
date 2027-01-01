@@ -159,6 +159,8 @@ pub enum Choice {
     Session(String),
     /// Every finished bottle.
     OpenFinished,
+    /// The window for a note.
+    Note,
     /// The evolution to the form with this key, if it still is the next one.
     Evolve(String),
     /// The evolution to the form with this key once more, only to look at.
@@ -185,6 +187,7 @@ named! {
     enum Kind {
         Session = "session",
         OpenFinished = "open-finished",
+        Note = "note",
         Evolve = "evolve",
         Again = "again",
         Pet = "pet",
@@ -205,6 +208,7 @@ impl Choice {
         let (kind, what) = match self {
             Self::Session(id) => (Kind::Session, id.clone()),
             Self::OpenFinished => (Kind::OpenFinished, String::new()),
+            Self::Note => (Kind::Note, String::new()),
             Self::Evolve(key) => (Kind::Evolve, key.clone()),
             Self::Again(key) => (Kind::Again, key.clone()),
             Self::Look(Look::Pet { id }) => (Kind::Pet, id.clone()),
@@ -230,6 +234,7 @@ impl Choice {
         Some(match Kind::named(kind)? {
             Kind::Session => Self::Session(what),
             Kind::OpenFinished => Self::OpenFinished,
+            Kind::Note => Self::Note,
             Kind::Evolve => Self::Evolve(what),
             Kind::Again => Self::Again(what),
             Kind::Pet => Self::Look(Look::Pet { id: what }),
@@ -303,7 +308,7 @@ type Line = fn(&Facts) -> Option<String>;
 const LINES: &[Line] = &[name, level, counts, usage, drawn, why_not, data_directory];
 
 /// From the top, below the lines.
-const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished];
+const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished, take_note];
 
 /// From the top, below the actions.
 const SUBMENUS: &[fn(&Facts) -> Submenu] = if CAN_REMIND {
@@ -417,6 +422,15 @@ fn open_finished(facts: &Facts) -> Action {
             _ => format!("Open all {count} finished"),
         },
         is_enabled: count > 0,
+    }
+}
+
+/// Always there, also while the pet is hidden and no stream runs. Only `buddy note` can tell whether this `buddy` has it.
+fn take_note(_facts: &Facts) -> Action {
+    Action {
+        choice: Choice::Note,
+        text: "Take a note…".into(),
+        is_enabled: true,
     }
 }
 
@@ -652,7 +666,9 @@ mod tests {
                 is_on: true,
                 remind_after: After::default(),
             };
-            let [action] = contents(&facts).actions.try_into().unwrap();
+            let [action, note] = contents(&facts).actions.try_into().unwrap();
+            // Whatever else there is.
+            assert_eq!((note.choice, note.is_enabled), (Choice::Note, true));
             assert_eq!(action.choice, Choice::OpenFinished);
             (action.text, action.is_enabled)
         };

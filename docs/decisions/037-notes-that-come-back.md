@@ -1,6 +1,6 @@
 # 037 — Notes that come back with their session
 
-**Status** Accepted. All five of its [slices](../notes.md#slices) are implemented. [Notes](../notes.md) is the specification.
+**Status** Accepted. The first six of its [slices](../notes.md#slices) are implemented. The next one chooses a session in the window of the desktop pet. [Notes](../notes.md) is the specification.
 
 A thought often comes while an agent works: something to tell it once it has finished, or something to look at later. Today it is lost, or it interrupts the session.
 
@@ -9,6 +9,8 @@ A thought often comes while an agent works: something to tell it once it has fin
 Buddy [is a triage tool for agent sessions that happens to be a pet](../roadmap.md), and not a pet platform. It is not a notes app either. But it knows two things that no notes app knows: which session a thought was written in, and when that session needs the user again. Triage says where to go. A note says what you wanted there.
 
 So Buddy does only what follows from these two. It takes the text with the session, and shows it at that moment. Everything else about notes is left to the program with which the user opens the file.
+
+> **Revised on 2027-01-01, because the owner asked for it.** The desktop pet gets a field for a note: [`Take a note…`](../notes.md#from-the-desktop-pet) in its menu opens a small window of its own. That replaces "the desktop pet gets no text field for now" and "A text field in the desktop pet first" below. The pet itself still never takes the keyboard. At first, it takes plain notes, so it does not have to ask which session is meant. To choose one comes as the next slice. How the window works was decided on the owner's behalf. This page stays as it was decided.
 
 ## Who decided
 
