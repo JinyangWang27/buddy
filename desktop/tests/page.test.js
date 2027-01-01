@@ -143,7 +143,6 @@ async function open(t, { reduced = false } = {}) {
   await import(`../ui/main.js?page=${pages}`);
   return {
     layouts,
-    places,
     canvas: elements.canvas,
     pet: elements.pet,
     root: elements.root,
@@ -164,6 +163,7 @@ async function open(t, { reduced = false } = {}) {
     answer: (outcome) => listeners.opened({ payload: { notes: [], note: null, xp: 0, ...outcome } }),
     again: (evolution) => listeners.again({ payload: evolution }),
     drawn: () => drawn,
+    places,
     told: () => (elements.rise.hidden ? null : elements.rise.textContent),
     hover: (isOver) => listeners.hover({ payload: isOver }),
     /** The bubble from top to bottom, or null while there is none. */
