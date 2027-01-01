@@ -316,7 +316,7 @@ def keeping_code(line: str, change) -> str:
 
 def tidy(lines: list[str]) -> list[str]:
     """Without what only GitHub, crates.io or release-please needs."""
-    lines = [line for line in lines if not line.startswith(("<!-- x-release-please", "[![", '<p align="center"'))]
+    lines = [line for line in lines if not line.startswith(("<!-- x-release-please", "[!["))]
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
     return ["", *text.split("\n"), ""] if text else [""]
 

@@ -23,7 +23,7 @@ npx buddy-pet@latest
 **在 macOS 上**，Apple 芯片或 Intel 均可：
 
 ```sh
-version=0.6.0
+version=0.7.0
 name=buddy-desktop-$version-universal-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -50,7 +50,7 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-layer-shell0 libayatana-appindicator
 然后安装宠物：
 
 ```sh
-version=0.6.0
+version=0.7.0
 name=buddy-desktop-$version-$(uname -m)-unknown-linux-gnu
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/$name.tar.gz.sha256"
@@ -69,7 +69,7 @@ sha256sum -c "$name.tar.gz.sha256" &&
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '0.6.0'
+    $version = '0.7.0'
     $release = "https://github.com/JinyangWang27/buddy/releases/download/v$version"
     $pet = "$env:LOCALAPPDATA\Programs\buddy-desktop"
     foreach ($name in "buddy-$version-x86_64-pc-windows-msvc", "buddy-desktop-$version-x86_64-pc-windows-msvc") {

@@ -36,7 +36,7 @@ cargo install buddy-cli
 在 macOS 上，Apple 芯片或 Intel 都可以：
 
 ```sh
-version=0.6.0
+version=0.7.0
 target=$(uname -m | sed s/arm64/aarch64/)-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
@@ -49,7 +49,7 @@ shasum -a 256 -c "buddy-$version-$target.tar.gz.sha256" &&
 在 Linux 上，x86-64 或 64 位 ARM：
 
 ```sh
-version=0.6.0
+version=0.7.0
 target=$(uname -m)-unknown-linux-musl
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
