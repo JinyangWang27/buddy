@@ -46,8 +46,8 @@ pub struct Shared {
     pub is_publishing: AtomicBool,
     /// The menu is open at the pointer.
     pub has_menu: AtomicBool,
-    /// The window for a note is being made.
-    pub is_making_note: AtomicBool,
+    /// The user has asked for the window for a note, and it has not shown since. Until it is there, it is being made.
+    pub is_note_wanted: AtomicBool,
 }
 
 /// The state itself, by feature.
@@ -239,7 +239,7 @@ impl Shared {
             spot_file,
             is_publishing: AtomicBool::new(false),
             has_menu: AtomicBool::new(false),
-            is_making_note: AtomicBool::new(false),
+            is_note_wanted: AtomicBool::new(false),
         }
     }
 

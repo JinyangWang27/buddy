@@ -168,6 +168,25 @@ mod tests {
         ]
     }
 
+    #[test]
+    fn a_window_without_a_pet_is_in_the_middle_of_the_main_screen_at_its_scale() {
+        for main in 0..3 {
+            let mut monitors = desk();
+            for (index, monitor) in monitors.iter_mut().enumerate() {
+                monitor.is_main = index == main;
+            }
+            let (work, scale) = (&monitors[main].work, scale_for(None, &monitors));
+            assert_eq!(scale, monitors[main].scale);
+            let (width, height) = (400.0, 238.0);
+            let at = place::beside((width, height), None, &screens(&monitors, scale)).unwrap();
+            // The window has the scale of its screen, so this is its size in pixels.
+            let middle = (at.0 + width / 2.0) * scale;
+            assert!((middle - (work.x + work.width / 2.0)).abs() <= scale);
+            let (top, bottom) = (at.1 * scale, (at.1 + height) * scale);
+            assert!(top >= work.y && bottom <= work.y + work.height);
+        }
+    }
+
     /// The page with nothing but the pet, or with a bubble of 260 by 60 above it.
     fn layout(has_bubble: bool) -> Layout {
         let (width, above) = if has_bubble {

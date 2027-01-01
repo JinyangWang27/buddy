@@ -21,8 +21,32 @@ const LONGEST_REASON: usize = 1000;
 const MAYBE: &str =
     "The note may be in your file or not, so look there before you save it once more.";
 
-/// Adds a note to the user's file. What to tell of it, or why it may not be there.
-pub fn take(text: &str, buddy: &Path, env: &[(OsString, OsString)]) -> Result<String, String> {
+/// A note that is in the user's file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Noted {
+    /// What `buddy note` said of it, on stderr too.
+    pub told: String,
+    /// It said something on stderr, which the user has to hear.
+    pub has_warning: bool,
+}
+
+/// What the pet tells once `buddy note` has ended, if anything. `has_window` is whether the window for the note was open
+/// until then. While the pet does not show, it would tell it in a window of its own, which has to be clicked away. So a
+/// note that is simply in the file is not told then: that the window for it is gone says so. A reason shows in that
+/// window, but not once the user has closed it.
+pub fn telling(
+    taken: &Result<Noted, String>,
+    has_window: bool,
+    is_pet_visible: bool,
+) -> Option<&str> {
+    match taken {
+        Ok(noted) => (is_pet_visible || noted.has_warning).then_some(&noted.told),
+        Err(why) => (!has_window).then_some(why),
+    }
+}
+
+/// Adds a note to the user's file, or says why it may not be there.
+pub fn take(text: &str, buddy: &Path, env: &[(OsString, OsString)]) -> Result<Noted, String> {
     take_within(PATIENCE, text, buddy, env)
 }
 
@@ -31,13 +55,13 @@ fn take_within(
     text: &str,
     buddy: &Path,
     env: &[(OsString, OsString)],
-) -> Result<String, String> {
+) -> Result<Noted, String> {
     let mut command = Command::new(buddy);
     command.arg("note").envs(env.iter().cloned());
     outcome(process::run_fed(command, text, patience))
 }
 
-fn outcome(finished: io::Result<Finished>) -> Result<String, String> {
+fn outcome(finished: io::Result<Finished>) -> Result<Noted, String> {
     let finished = finished.map_err(|e| match e.kind() {
         ErrorKind::TimedOut => format!("{NAME} took too long. {MAYBE}"),
         _ => format!("{NAME} did not start: {e}. Nothing was noted."),
@@ -49,10 +73,13 @@ fn outcome(finished: io::Result<Finished>) -> Result<String, String> {
             let said = String::from_utf8_lossy(&finished.stdout);
             let told = [said.trim(), &why].map(|line| text::clean(line, text::LONGEST_LINE));
             let told: Vec<_> = told.into_iter().filter(|line| !line.is_empty()).collect();
-            Ok(if told.is_empty() {
-                "Noted.".into()
-            } else {
-                told.join("\n")
+            Ok(Noted {
+                told: if told.is_empty() {
+                    "Noted.".into()
+                } else {
+                    told.join("\n")
+                },
+                has_warning: !why.is_empty(),
             })
         }
         Some(USAGE) => {
@@ -78,7 +105,7 @@ fn reason(stderr: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    fn ended(code: Option<i32>, stdout: &str, stderr: &str) -> Result<String, String> {
+    fn ended(code: Option<i32>, stdout: &str, stderr: &str) -> Result<Noted, String> {
         outcome(Ok(Finished {
             code,
             stdout: stdout.into(),
@@ -89,16 +116,36 @@ mod tests {
     #[test]
     fn what_buddy_says_of_a_note_is_told() {
         assert_eq!(
-            ended(Some(0), "Noted in Buddy.md.\n", "").unwrap(),
+            ended(Some(0), "Noted in Buddy.md.\n", "").unwrap().told,
             "Noted in Buddy.md."
         );
-        assert_eq!(ended(Some(0), "", "").unwrap(), "Noted.");
+        assert_eq!(ended(Some(0), "", "").unwrap().told, "Noted.");
         // It worked, and there is more to say.
         let why = "buddy note: the disk is nearly full\n";
         assert_eq!(
-            ended(Some(0), "Noted in Buddy.md.\n", why).unwrap(),
+            ended(Some(0), "Noted in Buddy.md.\n", why).unwrap().told,
             "Noted in Buddy.md.\nthe disk is nearly full"
         );
+    }
+
+    #[test]
+    fn a_pet_that_does_not_show_tells_only_what_the_user_would_miss() {
+        let noted = ended(Some(0), "Noted in Buddy.md.\n", "");
+        let warned = ended(Some(0), "Noted in Buddy.md.\n", "buddy note: no room\n");
+        let failed = ended(Some(1), "", "buddy note: no folder\n");
+        let both = Some("Noted in Buddy.md.\nno room");
+        for has_window in [true, false] {
+            assert_eq!(telling(&noted, has_window, false), None);
+            assert_eq!(
+                telling(&noted, has_window, true),
+                Some("Noted in Buddy.md.")
+            );
+            for is_visible in [true, false] {
+                assert_eq!(telling(&warned, has_window, is_visible), both);
+                let why = (!has_window).then_some("no folder");
+                assert_eq!(telling(&failed, has_window, is_visible), why);
+            }
+        }
     }
 
     #[test]
@@ -147,7 +194,7 @@ mod tests {
         script: &str,
         text: &str,
         patience: Duration,
-    ) -> (Result<String, String>, tempfile::TempDir) {
+    ) -> (Result<Noted, String>, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let buddy = folder.path().join("buddy");
         process::write_script(&buddy, &format!("#!/bin/sh\n{script}\n"));
@@ -166,7 +213,7 @@ mod tests {
             "检查锁文件 · é 🦀",
         ] {
             let (told, folder) = take_with(script, text, PATIENCE);
-            assert_eq!(told.unwrap(), "Noted in Buddy.md.");
+            assert_eq!(told.unwrap().told, "Noted in Buddy.md.");
             let read = |name: &str| std::fs::read_to_string(folder.path().join(name)).unwrap();
             assert_eq!(read("text"), text);
             assert_eq!(read("args"), "note\n");

@@ -438,7 +438,9 @@ fn a_note_is_in_the_file_as_it_was_typed_and_nothing_else_changes() {
     let before = logs();
 
     for text in ["--help", "- it's \"broken\" $HOME\n\nin 两行"] {
-        assert_eq!(take(text).unwrap(), "Noted in Buddy.md.");
+        let noted = take(text).unwrap();
+        assert_eq!(noted.told, "Noted in Buddy.md.");
+        assert!(!noted.has_warning);
     }
     let file = home.path().join("notes/Buddy.md");
     let notes = fs::read_to_string(&file).unwrap();

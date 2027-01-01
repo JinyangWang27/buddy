@@ -72,7 +72,7 @@ If neither the folder nor the name of that session is known, as before its first
 
 - **Enter saves, Shift+Enter begins a new line, and Esc closes the window.** `Save` and `Cancel` do the same as Enter and Esc. While an input method composes a word, both keys belong to it.
 - **The app runs `buddy note` and passes the text on stdin,** with the same program and the same data directory as for all its commands. So the text does not show in the list of processes, and a `-` at its start needs no care.
-- **Once it is noted, the window closes** and the pet says the answer, such as `Noted in Buddy.md.`, also with what stderr says at exit code 0.
+- **Once it is noted, the window closes** and the pet says the answer, such as `Noted in Buddy.md.`, also with what stderr says at exit code 0. While the pet is hidden or off, it says nothing of a note that is simply in the file, because it would take a window that you have to click away. What stderr says then still comes in one.
 - **If it fails, the window stays with the text,** and shows the reason without repeating the text. Nothing is tried again by itself.
 
   | Case | What the window says |
@@ -83,7 +83,7 @@ If neither the folder nor the name of that session is known, as before its first
   | It takes longer than ten seconds, and is ended | `buddy note took too long. The note may be in your file or not, so look there before you save it once more.` |
   | It ends in another way | That it broke off or gave no reason, and the same last sentence |
 
-- **What you typed stays when you close the window,** also with its own button, and is there again the next time, until it is saved or the app ends. It is only in the memory of the app, and in no file or log.
+- **What you typed stays when you close the window,** also with its own button, and is there again the next time, until it is saved or [the app ends](#limits). It is only in the memory of the app, and in no file or log. If you close the window while a note is on its way and that fails, the pet says why.
 - **Nothing is saved twice.** While a note is on its way, the field and `Save` take nothing. If the field is empty or holds only spaces, `Save` does nothing.
 
 ### End the notes of a session
@@ -364,7 +364,7 @@ Each is one pull request. The tests use temporary data directories and folders a
 - **A note can still end unseen** if its finished bottle was opened where the note did not show, and the session then goes on before you are there. The bottle can be opened on another device, by an older desktop pet or mod, or with all the others at once. The session can go on by a prompt that nobody typed, or by a subagent in the background that [works on after the turn](integration-reference.md#subagents). The note is in the file.
 - If nobody has opened the bottle, such a subagent ends nothing: the bottle goes, and the note comes with the next one.
 - If the clock of the device is set back, a note can wait longer or miss a bottle, and one that is taken right after can end at once, because its time is compared with that of the events.
-- What is typed in the window of the desktop pet and not saved is gone once the app ends, also by `Restart`, an update or a crash. It is written nowhere, and the app does not ask.
+- What is typed in the window of the desktop pet and not saved is gone once the app ends: by `Quit Buddy`, by `Cmd+Q` in that window on a Mac, by an update, which ends the app and starts the new one, or by a crash. A crash of the page in the window loses it too. It is written nowhere, and the app does not ask. `Restart` in the menu keeps it, because that only starts `buddy frames` anew.
 - An agent can run `buddy note` like any other command, and Buddy cannot tell. Such a note looks like one of yours.
 - Only sessions of Claude Code have notes that come back. For other agents, notes are plain ones.
 

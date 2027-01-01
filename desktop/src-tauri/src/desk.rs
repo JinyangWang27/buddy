@@ -216,19 +216,26 @@ pub fn settle(app: &AppHandle) -> bool {
     aim.has_new_sides
 }
 
-/// Where another window than the pet's opens: beside the pet if that shows, and else on the main screen. `None` before
-/// the screens are known.
+/// Where another window than the pet's opens: beside the pet if that shows, and else on the main screen. `None` without
+/// any screen.
 pub fn beside_pet(app: &AppHandle, window: &WebviewWindow, is_shown: bool) -> Option<Position> {
     let size = window.outer_size().ok()?;
     let size = points(
         (size.width.into(), size.height.into()),
         window.scale_factor().ok()?,
     );
-    let shared = app.state::<Arc<Shared>>();
-    let inner = shared.lock();
-    let (screens, pet) = (&inner.desk.screens, inner.pet_size());
-    let standing = place::stand(inner.desk.spot.as_ref(), pet, &screens.all)
-        .filter(|_| is_shown)
+    let (spot, pet) = {
+        let shared = app.state::<Arc<Shared>>();
+        let inner = shared.lock();
+        (inner.desk.spot.clone(), inner.pet_size())
+    };
+    // Where the screens share their pixels, the scale is that of the screen on which the window opens, which without the
+    // pet is the main one.
+    let spot = spot.filter(|_| is_shown);
+    let screens = read_screens(window, spot.as_ref());
+    let standing = is_shown
+        .then(|| place::stand(spot.as_ref(), pet, &screens.all))
+        .flatten()
         .map(|at| Standing { at, size: pet });
     let (x, y) = place::beside(size, standing, &screens.all)?;
     Some(if SHARES_PIXELS {

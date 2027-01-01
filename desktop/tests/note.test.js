@@ -186,6 +186,11 @@ test("nothing loads the page anew, which would lose the text", async () => {
   assert.equal(click(page.field), false);
 });
 
+test("the page uses no `gap`, which the web view of macOS 11.0 to 11.2 does not know in a flexbox", () => {
+  const style = readFileSync(new URL("../ui/note.css", import.meta.url), "utf8");
+  assert.doesNotMatch(style, /^\s*(row-|column-)?gap:/m);
+});
+
 test("each page may call the commands that it calls, and no more", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const permissions = read("../src-tauri/permissions/pages.toml").split("[[permission]]");

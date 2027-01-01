@@ -130,7 +130,7 @@ pub fn menu(app: AppHandle, window: WebviewWindow, menus: tauri::State<'_, tray:
 /// The page of the window for a note has loaded.
 #[tauri::command]
 pub fn note_ready(app: AppHandle) {
-    note::show(&app);
+    note::ready(&app);
 }
 
 /// Adds this text to the user's notes. The error is the reason for the page to show.

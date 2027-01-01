@@ -11,7 +11,7 @@ use std::thread;
 use buddy_desktop_core::note;
 use tauri::{AppHandle, Manager, Webview, WebviewWindowBuilder};
 
-use crate::present::{is_visible, tell};
+use crate::present::{self, tell};
 use crate::state::{NOTE, Shared};
 use crate::threads::{on_main, run_buddy};
 use crate::{desk, platform};
@@ -22,17 +22,16 @@ pub fn open(app: &AppHandle) {
         return show(app);
     }
     let shared = app.state::<Arc<Shared>>();
-    if shared.is_making_note.swap(true, Ordering::AcqRel) {
+    if shared.is_note_wanted.swap(true, Ordering::AcqRel) {
         return;
     }
     let app = app.clone();
-    // Not from within an event, where Windows would wait for itself. Its page calls `show` once it has loaded, so that
-    // no empty window shows before.
+    // Not from within an event, where Windows would wait for itself. It shows once its page has loaded, so that no empty
+    // window shows before.
     thread::spawn(move || {
-        let made = make(&app);
-        let shared = app.state::<Arc<Shared>>();
-        shared.is_making_note.store(false, Ordering::Release);
-        if let Err(e) = made {
+        if let Err(e) = make(&app) {
+            let shared = app.state::<Arc<Shared>>();
+            shared.is_note_wanted.store(false, Ordering::Release);
             on_main(&app, move |app| {
                 tell(app, &format!("The window for a note did not open: {e}"));
             });
@@ -50,13 +49,24 @@ fn make(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The page of the window has loaded. It does so anew after it has crashed, and then nobody has asked for the window. So
+/// that stays hidden, or shows on without taking the keyboard.
+pub fn ready(app: &AppHandle) {
+    let shared = app.state::<Arc<Shared>>();
+    if shared.is_note_wanted.load(Ordering::Acquire) {
+        show(app);
+    }
+}
+
 /// Shows the window beside the pet, or where it is if it shows already, with the keyboard. On the main thread.
-pub fn show(app: &AppHandle) {
+fn show(app: &AppHandle) {
     let Some(window) = app.get_webview_window(NOTE) else {
         return;
     };
+    let shared = app.state::<Arc<Shared>>();
+    shared.is_note_wanted.store(false, Ordering::Release);
     if !window.is_visible().unwrap_or(false)
-        && let Some(place) = desk::beside_pet(app, &window, is_visible(app))
+        && let Some(place) = desk::beside_pet(app, &window, present::is_visible(app))
     {
         let _ = window.set_position(place);
     }
@@ -74,8 +84,8 @@ pub fn close(app: &AppHandle) {
     }
 }
 
-/// Runs `buddy note` with this text. Once that worked, the window goes and the pet says what came of it. If it did not,
-/// the window stays and its page shows the reason. If the user has closed it meanwhile, the pet says it too.
+/// Runs `buddy note` with this text. Once that worked, the window goes. If it did not, the window stays and its page shows
+/// the reason. What the pet tells is a rule of the core.
 pub async fn save(app: &AppHandle, text: String) -> Result<(), String> {
     let (answer, mut result) = tauri::async_runtime::channel(1);
     run_buddy(
@@ -83,13 +93,12 @@ pub async fn save(app: &AppHandle, text: String) -> Result<(), String> {
         move |buddy, env| note::take(&text, buddy, env),
         move |app, taken| {
             let _ = answer.try_send(taken.as_ref().map(drop).map_err(Clone::clone));
-            match taken {
-                Ok(told) => {
-                    close(app);
-                    tell(app, &told);
-                }
-                Err(why) if !is_open(app) => tell(app, &why),
-                Err(_) => {}
+            let has_window = is_open(app);
+            if taken.is_ok() {
+                close(app);
+            }
+            if let Some(told) = note::telling(&taken, has_window, present::is_visible(app)) {
+                tell(app, told);
             }
         },
     );
