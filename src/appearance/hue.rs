@@ -3,7 +3,7 @@
 use crate::companion::form::{self, Color};
 use crate::companion::species::Species;
 
-use super::alpha::VISIBLE;
+use super::alpha::is_visible;
 
 /// How far the largest and the smallest part of a color have to be apart for a strong hue.
 const STRONG: u8 = 48;
@@ -19,7 +19,7 @@ pub(super) fn color_of(picture: &[u8]) -> Color {
     for &[r, g, b, a] in picture.as_chunks::<4>().0 {
         let color = [r, g, b];
         let (low, high) = ends(color);
-        if a >= VISIBLE && high - low >= STRONG {
+        if is_visible(a) && high - low >= STRONG {
             let (count, sums) = &mut parts[(hue(color) * PARTS as f32) as usize % PARTS];
             *count += 1;
             for (sum, value) in sums.iter_mut().zip(color) {

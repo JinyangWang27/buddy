@@ -132,6 +132,11 @@ impl Form {
         reached.unwrap_or(&FORMS[0])
     }
 
+    /// The one that a Buddy has right before it. `None` for the first one.
+    pub fn before(&self) -> Option<&'static Self> {
+        FORMS.iter().rev().find(|form| form.level < self.level)
+    }
+
     /// What it draws around a pet whose effects have this color.
     pub fn effects(&self, color: Color) -> Effects {
         let [glow, aura, particles] = self.strengths;

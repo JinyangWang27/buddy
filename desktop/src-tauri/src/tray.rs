@@ -221,7 +221,7 @@ pub fn draw(app: &AppHandle, still: &Image) {
 
 /// Shows the sizes by the settings, which may have been edited in the file.
 pub fn show_sizes(app: &AppHandle) {
-    let wanted = sizes::submenu(&app.state::<Arc<Shared>>().lock().settings.now);
+    let wanted = sizes::submenu(app.state::<Arc<Shared>>().lock().settings.now());
     lock(&app.state::<Menus>().sizes).follow(app, &wanted);
 }
 

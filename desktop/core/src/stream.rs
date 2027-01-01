@@ -113,6 +113,9 @@ pub struct Stream {
     evolved: Option<Evolved>,
     /// How many there were, those of the streams before this one included.
     evolutions: u64,
+    /// Grows with each change of how the pet looks: another pet, form or color, the effects, or an evolution. Not with
+    /// what the pet does. An evolution that is played again ends with it.
+    pub look: u64,
     pub state: Option<State>,
     /// `None` from a CLI that does not list them yet.
     pub sessions: Option<Sessions>,
@@ -136,6 +139,7 @@ impl Stream {
             inset: None,
             evolved: None,
             evolutions: 0,
+            look: 0,
             state: None,
             sessions: None,
             knows_switch: false,
@@ -222,17 +226,13 @@ impl Stream {
                 self.shown = Some(Shown::Picture(id));
             }
             Message::Still(image) => {
-                let before = self.inset();
+                self.look += 1;
                 self.inset = Some(if self.is_frame() {
                     marks::inset(&image)
                 } else {
                     Inset::default()
                 });
-                return Ok(Change {
-                    view: self.inset() != before,
-                    still: Some(image),
-                    ..Change::default()
-                });
+                view.still = Some(image);
             }
             // An empty one takes back the last.
             Message::Notice(text) => self.notice = Some(text).filter(|text| !text.is_empty()),
@@ -268,6 +268,10 @@ impl Stream {
                     && last.key == form.key
                 {
                     last.burst = last.asked_for_burst && (has_effects || !last.had_effects);
+                }
+                let is_same = (self.form.as_ref()).is_some_and(|last| last.looks_like(&form));
+                if !is_same || form.milestone.is_some() {
+                    self.look += 1;
                 }
                 self.form = Some(form);
             }
@@ -481,6 +485,39 @@ mod tests {
     }
 
     #[test]
+    fn another_look_has_another_number_and_what_the_pet_does_has_not() {
+        let mut stream = Stream::new(1, Instant::now());
+        for line in [&frame(), FORM, &still(20, 16), STATE] {
+            stream.take(line.as_bytes());
+        }
+        let mut changes = |line: &str| {
+            let before = stream.look;
+            let change = stream.take(line.as_bytes());
+            let is_other = stream.look != before;
+            // The page has to hear of it at once, also if nothing else follows, as between two pets of one color.
+            assert!(change.view || !is_other, "{line}");
+            is_other
+        };
+        let ready =
+            r#","ready":[{"key":"legendary","title":"","milestone":"Legendary Ascension"}]}"#;
+        let ready = FORM.trim_end_matches('}').to_owned() + ready;
+        for same in [&frame(), STATE, FORM, &ready] {
+            assert!(!changes(same), "{same}");
+        }
+        for other in [
+            &still(20, 16),
+            &FORM.replace(r#""glow":2"#, r#""glow":0"#),
+            FORM,
+            &FORM.replace("ascended", "awakened"),
+            EVOLVED,
+            // The same evolution comes back with a log and is done once more.
+            EVOLVED,
+        ] {
+            assert!(changes(other), "{other}");
+        }
+    }
+
+    #[test]
     fn the_switch_is_heard_before_the_first_state_or_is_missing() {
         let desktop = |on: &str| format!(r#"{{"v":1,"type":"desktop","on":{on}}}"#);
         let mut stream = Stream::new(1, Instant::now());
@@ -531,12 +568,12 @@ mod tests {
     }
 
     #[test]
-    fn the_pet_at_rest_is_told_and_changes_nothing_in_the_view() {
+    fn the_pet_at_rest_is_told_and_is_no_picture_to_show() {
         let mut stream = Stream::new(1, Instant::now());
         let change = stream.take(still(192, 208).as_bytes());
         let image = change.still.unwrap();
         assert_eq!((image.width, image.height), (192, 208));
-        assert!(!change.view && change.picture.is_none());
+        assert!(change.picture.is_none());
         // It is no picture to show, so the stream has not begun.
         stream.take(STATE.as_bytes());
         assert!(!stream.is_live() && stream.image().is_none());
@@ -571,8 +608,6 @@ mod tests {
         assert_eq!(of(&stream), infant);
         assert!(stream.take(species(evolved).as_bytes()).view);
         assert_eq!(of(&stream), evolved);
-        // The same place is no news.
-        assert!(!stream.take(species(evolved).as_bytes()).view);
         stream.take(species(infant).as_bytes());
 
         // They stay beside the gray pet, also over a start that fails, and until the next one is known at rest.

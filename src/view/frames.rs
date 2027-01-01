@@ -3,6 +3,7 @@
 //! One JSON object per line. Everything is sent only when it differs from the last one of its type, and each
 //! picture of a pet of the user's own is sent once.
 
+mod again;
 mod figure;
 mod message;
 
@@ -28,6 +29,7 @@ use super::animation;
 use super::beach;
 use super::session::Session;
 
+pub use again::again;
 use figure::{Figure, Player};
 use message::{Message, Moment, form, frame, level, news, send, sessions};
 

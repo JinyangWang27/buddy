@@ -263,7 +263,7 @@ mod tests {
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
 
-    use crate::appearance::alpha::VISIBLE;
+    use crate::appearance::alpha::is_visible;
     use crate::appearance::art;
     use crate::appearance::mood::Mood;
     use crate::appearance::nap;
@@ -575,7 +575,7 @@ mod tests {
                         let (left, top) = own_corner(&own, w, h, false);
                         let is_own = |(x, y): (u16, u16)| {
                             let (x, y) = (x as usize - left as usize, y as usize - top as usize);
-                            own.pixels[y * own.width + x][3] >= VISIBLE
+                            is_visible(own.pixels[y * own.width + x][3])
                         };
                         for p in pixels {
                             let step = (t * 1000.0) as usize / nap::STEP as usize;

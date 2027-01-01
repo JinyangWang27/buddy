@@ -377,8 +377,26 @@ fn the_stream_of_a_pet_of_the_users_own_says_what_the_file_holds() {
     check("stream-own-pet.jsonl", &stream.fixed(now()));
 }
 
-/// The only line a command prints.
-fn only_line(command: &mut Command) -> String {
+/// An evolution that is played again, of a species and of a pet of the user's own that looks the same in both forms.
+#[test]
+fn an_evolution_that_is_played_again_is_what_the_files_hold() {
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    fs::create_dir(home.join("events")).unwrap();
+    let log = hatched() + &many_turns("work", 500) + &evolved("work", "evolved", LONG_AGO);
+    fs::write(home.join("events/work.jsonl"), log).unwrap();
+    let again = || {
+        let text = printed(&mut command(home, &["frames", "--again=evolved"]));
+        text.lines().map(String::from).collect::<Vec<_>>()
+    };
+    check("again.jsonl", &again());
+    install(home, "mine", "sheet.png", &small_sheet());
+    fs::write(home.join("form.json"), "{\"effects\":false}").unwrap();
+    check("again-own-pet.jsonl", &again());
+}
+
+/// What a command prints that succeeds and has nothing to complain about.
+fn printed(command: &mut Command) -> String {
     let output = command.output().unwrap();
     let errors = String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -386,7 +404,12 @@ fn only_line(command: &mut Command) -> String {
         "{}: {errors}",
         output.status
     );
-    let text = String::from_utf8(output.stdout).unwrap();
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// The only line a command prints.
+fn only_line(command: &mut Command) -> String {
+    let text = printed(command);
     let line = text.strip_suffix('\n').unwrap();
     assert!(!line.contains('\n'), "{text}");
     line.into()

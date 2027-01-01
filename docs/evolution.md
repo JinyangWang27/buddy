@@ -2,14 +2,14 @@
 
 A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c, 5, 7 and 8 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
+**This page describes the target, and not all of it is there.** The [slices](roadmap.md#the-slices-of-forms) 1 to 3, 4a to 4c and 5 to 8 are implemented, and no release has them yet. Of slice 5, a person still has to look at [the contact sheet](#how-they-are-checked):
 
 | | Implemented | Planned |
 | --- | --- | --- |
 | The form of a Buddy | The one it has [evolved](#ready-and-evolved) to, in every view and command, or in the views [one that was chosen](#choose-a-form) for the device | — |
 | Starting an evolution | [`buddy evolve`](#evolve), the item in the menu of [the desktop pet](#on-the-desktop), and `/pet-evolve` in Claude Code | — |
 | At the level of a milestone | `buddy watch`, the desktop pet and the mod say what is ready and show [the mark](#how-a-user-learns-of-it) | — |
-| The moment of an evolution | `buddy watch`, the desktop pet and the mod name it, and the desktop pet plays the burst | [`Play again`](#play-it-again) |
+| The moment of an evolution | `buddy watch`, the desktop pet and the mod name it, and the desktop pet plays the burst, also [once more](#play-it-again) | — |
 
 Also implemented are the names of the forms and milestones, [the art of the species](#the-art-of-the-species) in every view, [the effects](#the-effects) in `buddy watch` and on the desktop, [`buddy look --form` and `--effects`](#choose-a-form) with the submenu `Form` and the check mark `Effects`, and [sheets for the forms](#a-sheet-for-a-form) of a pet of your own. All else is planned, and each part below says so.
 
@@ -65,7 +65,7 @@ The table shows how many days with work it takes to reach a level, rounded up. T
 
 ## Ready and evolved
 
-**Implemented,** but for what the parts below call planned.
+**Implemented.**
 
 - **A form is reached** once the Buddy has its level.
 - **The Buddy has evolved to a form** if there is an [`evolved`](#once-for-each-buddy) event for it or for a higher form. So an event counts for its form and for every form below.
@@ -176,11 +176,26 @@ Beside a usual evolved look, which fills the first 16 of the 20 columns of its p
 
 ### Play it again
 
-**Planned.** `Play again` in the menu of the desktop pet is a submenu with the evolutions up to the form that the Buddy has, by their milestones and the highest first. It is a list and not one item for the last one, because somebody who played several in a row may want to see any of them.
+**Implemented.** `Play again` in the menu of the desktop pet is a submenu with the evolutions up to the form that the Buddy has, by their milestones and the highest first. It is a list and not one item for the last one, because somebody who played several in a row may want to see any of them. One that is only ready is not in it, and one whose level is gone comes back with the level.
 
-It shows the look before, then [the burst](#the-effects), then the look after, and the name for ten seconds. Then the pet looks as it did. It writes nothing and changes nothing, on this device or another. The rules of [the moment](#the-breakthrough) hold: it plays also while a session waits, without the burst if the effects are off, and with a still flash with reduced motion. While the pet is hidden, the submenu is gray.
+| When | What shows |
+| --- | --- |
+| For one second | The look before, with the effects of its form |
+| Then for ten seconds | The look after, with the name of the evolution. [The burst](#the-effects) plays at its start. |
+| After that | The pet as it would have been without, with its star, its number and its texts |
 
-The looks and colors of the earlier forms come from `buddy`, and the app keeps no table of them. In which form they come is settled with that slice.
+- **It writes nothing and changes nothing,** on this device or another. No other view shows anything of it.
+- **It shows the looks that the pet has now** in these two forms, so a species or a pet of your own, with or without [sheets for its forms](#a-sheet-for-a-form). [A chosen form](#choose-a-form) plays no part, and is back afterwards.
+- **The pet holds still in both looks,** as it is at rest. It does not wave or nap in these eleven seconds, but it still jumps and leans. The number of sessions, the bubble and a click on the pet are as always. Until it is over, a click goes by the outline that the pet would have without it.
+- **The star and the number** [stand beside the look that shows](#where-the-star-and-the-number-stand), and the star has its color. The icon in the menu bar stays as it is.
+- **The rules of [the moment](#when-the-user-evolves-the-buddy) hold:** it plays also while a session waits, without the burst if the effects are off, and with a still flash with reduced motion.
+- **A second click** starts anew, in the place of the first. What was told before it, such as a new level, ends with the click. A level that comes later takes the place of the name.
+- **Anything that changes how the pet looks ends it,** and shows at once: an evolution of the user's own with its burst, another pet, another form, or the effects turned off or on. So does a pet that is hidden or turns gray. It does not go on later. Around a chosen `hatchling`, the stream looks the same with the effects on and off, so there the switch does not end it.
+- **A drag does not end it.** The looks change meanwhile, and the name shows from the drop on, if its time is not over.
+- **While nobody would see it, the submenu is gray:** while the pet is hidden or gray, and after `buddy desktop off`. It is also gray without any evolution, and with an older `buddy`.
+- **If it cannot be played,** for example because the menu was out of date, the pet says why.
+
+**The looks and colors come from `buddy`,** and the app keeps no table of them. `buddy frames --again KEY`, with the key of the form after the evolution, writes [a few messages of the stream](integration-reference.md#an-evolution-that-is-played-again) and ends. It checks again that the Buddy has got that far, so it is no way around the level.
 
 ## Choose a form
 
@@ -211,13 +226,13 @@ buddy look: Ascended II needs level 50. The form on this device stays as it was
 - **Of two commands at once, both choices are kept.** One waits for the other, for a second at most, and then fails and changes nothing. Views never wait.
 - **Every open view follows.** It does so within about half a second, also if it was asked for a pet or a species of its own.
 - **A Buddy from before this feature** ignores the file, and shows what it always did.
-- **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level.
+- **`buddy watch` and `buddy frames` have no option for a form.** It would be a way around the level. `buddy frames --again` [plays only what the Buddy has had](#play-it-again).
 
 `buddy status --json` has a field `forms` for the menu of the desktop pet:
 
 | Field | Meaning |
 | --- | --- |
-| `all` | Every form in the order of the levels, each with `key`, `title`, `level`, `reached`, which is `true` if the level is there, and `evolved`, which is `true` if the Buddy has [evolved to it](#ready-and-evolved), also while its level is not there, and always for `hatchling`. Planned beside them: `milestone`, the name of its evolution, or `null` for `hatchling`, which comes with [`Play again`](#play-it-again). |
+| `all` | Every form in the order of the levels, each with `key`, `title`, `level`, `reached`, which is `true` if the level is there, and `evolved`, which is `true` if the Buddy has [evolved to it](#ready-and-evolved), also while its level is not there, and always for `hatchling`. `milestone` is the name of its evolution, for [`Play again`](#play-it-again), or `null` for `hatchling`. |
 | `ready` | The forms that are ready, in the order of the levels, each with the `key` and `title` of the form and the `milestone` that names the evolution. The first is the next one. Empty if there is none. |
 | `chosen` | The key of the chosen form, or `null` without a choice, and for one that this version does not know |
 | `is_chosen_unknown` | `true` if `form.json` names a form that this version does not know, else `false` |
@@ -443,7 +458,7 @@ The [stream](integration-reference.md#the-stream) stays at version 1. All of it 
 - **Without `milestone` and `burst`** come the first `form` of a stream, one that changed with a sync from another device, and one that comes back with a level or a restored log. The new form is then drawn without a word.
 - **If another Buddy counts from now on,** because an earlier hatch has arrived, its first `form` is like the first one of a stream. It has neither, and only its own forms are compared from then on.
 - **Several evolutions between two looks at the logs** are one message with the last, and one burst.
-- **A stream that starts anew right after a click** has not seen the evolution happen, so its moment is lost. [`Play again`](#play-it-again) will be the way to see it.
+- **A stream that starts anew right after a click** has not seen the evolution happen, so its moment is lost. [`Play again`](#play-it-again) is the way to see it.
 - **With a chosen form,** the message is sent all the same, although the form that is drawn stays.
 - **Nothing takes them back.** No message follows only because they are over, and the next `form` without them ends neither the text nor the burst.
 
@@ -572,4 +587,5 @@ If a form was chosen for this device, `buddy status` names it: ``Drawn in the fo
 - Whether they can be told from a light and a dark desktop. So far, only pictures that a script drew on light and dark gray were looked at. Beside `glint`, the glow can hardly be told from white. [Issue 152](https://github.com/JinyangWang27/buddy/issues/152) has both, and what else was not tried in the running app.
 - What the effects cost on the desktop, in time of the processor, with the pet at rest
 - Whether the star on the desktop is noticed, and can be told from a light and a dark desktop at the small size. So far, only pictures that a script drew on white and dark gray were looked at.
+- `Play again` in the running app. So far, only tests have played it, with a stand-in for the browser.
 - The item, the submenu `Form` and the burst of the desktop pet on Windows and Linux. On macOS, [they were seen](tried-live.md#the-pet-on-the-desktop).

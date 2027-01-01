@@ -221,7 +221,9 @@ fn sum_of(sums: &str, name: &str) -> Option<String> {
 /// Puts a file into the place of another in one step. It may come from another disk.
 fn put_file(from: &Path, place: &Path) -> io::Result<()> {
     let fresh = place.with_file_name(".buddy.new");
-    let put = fs::copy(from, &fresh).and_then(|_| fs::rename(&fresh, place));
+    // The program is run right after.
+    let copied = process::while_nothing_starts(|| fs::copy(from, &fresh));
+    let put = copied.and_then(|_| fs::rename(&fresh, place));
     if put.is_err() {
         let _ = fs::remove_file(&fresh);
     }
@@ -230,7 +232,6 @@ fn put_file(from: &Path, place: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
 
     use super::super::release::tests::serve;
     use super::*;
@@ -247,8 +248,7 @@ mod tests {
 
     fn write(file: &Path, content: &str) {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, content).unwrap();
-        fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(file, content);
     }
 
     fn version() -> Version {
@@ -283,7 +283,9 @@ mod tests {
             fs::create_dir_all(archive.parent().unwrap()).unwrap();
             let mut tar = Command::new("/usr/bin/tar");
             tar.arg("-czf").arg(archive).arg("-C").arg(self.dir.path());
-            assert!(tar.arg(name).status().unwrap().success());
+            tar.arg(name);
+            let packed = process::run(tar, PATIENCE).unwrap();
+            assert_eq!(packed.code, Some(0));
         }
 
         fn pack_app(&self, sums: &str) {

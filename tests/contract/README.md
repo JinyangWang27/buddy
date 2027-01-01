@@ -4,9 +4,11 @@ What the real binary wrote, one JSON object per line. `tests/contract.rs` runs i
 
 | File | What it holds |
 | --- | --- |
-| `stream.jsonl` | `buddy frames`, from before there is a data directory until a log is damaged, with every type of message but the three below. At the end, a note shows with a bottle. |
+| `stream.jsonl` | `buddy frames`, from before there is a data directory until a log is damaged, with every type of message but the three of `stream-own-pet.jsonl`. At the end, a note shows with a bottle. |
 | `stream-from.jsonl` | `buddy frames --from` for a session that has finished and has notes, and then goes on |
 | `stream-own-pet.jsonl` | `buddy frames` with `notice`, `picture` and `show`: a pet that cannot be drawn, and then one that can |
+| `again.jsonl` | `buddy frames --again` for a species whose look changes with the evolution |
+| `again-own-pet.jsonl` | The same for a pet of the user's own that has one sheet, with the effects off |
 | `open.jsonl` | One answer of `buddy open` per line, in the order of the calls in `tests/contract.rs` |
 | `status.jsonl` | `buddy status --json` with no Buddy, with one that looks like the user's own pet, with a pet that cannot be drawn and a damaged `form.json`, which `forms.why_not` explains and is `null` for the others, with a Buddy that has evolved once and can do so again, and with the same one while another form is chosen |
 
@@ -24,6 +26,24 @@ The folder `mod/` holds what only the tests of the mod need: whole scenes with r
 | `mod/no-answer.jsonl` | `buddy open` with nothing to open |
 
 The mod also replays the answer without an ID in `open.jsonl`, and from `stream.jsonl` the lines about an evolution that gets ready and is done.
+
+## What the programs share
+
+`shared.json` is the one file that nobody records. It is written by hand, and holds the values and rules that more than one of the programs has in code of its own. They share no code, so each has a test that compares its own with this file. Whoever changes one here has to change every program that it names.
+
+| Field | What it says | Who is held to it |
+| --- | --- | --- |
+| `visible_alpha` | The least alpha with which a pixel of the pet counts as drawn | The CLI for sheets, naps and the beach in `src/appearance/alpha.rs`, the desktop pet for the mouse and the icon in `desktop/core/src/alpha.rs`, and its page in `desktop/ui/effects.js` |
+| `double_click_ms`, `presses` | Two clicks that are closer than this many milliseconds are one. And which of some clicks count, by their times. | The desktop pet in `desktop/core/src/open.rs`, and the mod in `claude-mod/hooks/press.ts` |
+| `longest_line` | The most bytes in a line of the stream, without its end. A reader ends the stream at a longer one. | The desktop pet in `desktop/core/src/stream/message.rs`, and the mod in `claude-mod/hooks/stream.ts`. The CLI is held to stay far below it in `tests/frames.rs`. |
+| `largest_picture`, `most_picture_bytes`, `most_bottles` | The largest picture, the most bytes of pixels that a reader keeps at once, and the most bottles in a `state` | The same two readers, the desktop pet also in `desktop/core/src/stream.rs`. The CLI for the size in `src/appearance/sheet.rs`, and for the bottles in `tests/frames.rs`. |
+| `levels` | Numbers of a `level` line that a reader takes, and some that it refuses because the XP is not in that level | The same two readers |
+
+Why each value is what it is says [decision 039](../../docs/decisions/039-what-the-programs-share.md).
+
+## Writing the recorded files
+
+The tests of the mod read `shared.json` through the same recording, so write that anew after a change of it too. They need Claude Code, which CI does not have, so there `tests/mod_rules.test.mjs` runs the two files of the mod that `shared.json` is about.
 
 **Do not edit them by hand.** After a change that is meant, write them anew and look at the difference:
 

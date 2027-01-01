@@ -41,6 +41,10 @@ jobs:
       - name: Compare the recording of claude-mod with the contract
         if: matrix.os == 'ubuntu-latest'
         run: python3 claude-mod/tests/record.py --check
+      # The two files of the mod that hold these rules import nothing, so Node runs them without Claude Code.
+      - name: Compare the rules of claude-mod with those of the desktop pet
+        if: matrix.os == 'ubuntu-latest'
+        run: node --experimental-strip-types --test tests/mod_rules.test.mjs
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update && rustup default stable
       - name: Format

@@ -1,6 +1,7 @@
 // The effects around the pet, without a page.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { BURST, createBurst, layer, plan, silhouette } from "../ui/effects.js";
@@ -56,6 +57,13 @@ const JUMP = [...ROWS.slice(1), ROWS[0]];
 const scene = (/** @type {object} */ form, time = 0, burst = null) => ({ form: { ...NONE, ...form }, time, burst });
 const drawn = (pixels) => [...Array(pixels.length / 4).keys()].filter((i) => pixels[4 * i + 3] > 0);
 const colorOf = (pixels, i) => [...pixels.slice(4 * i, 4 * i + 3)];
+
+test("a cell belongs to the pet from the alpha on that the desktop pet and the CLI share", () => {
+  const file = new URL("../../tests/contract/shared.json", import.meta.url);
+  const least = JSON.parse(readFileSync(file, "utf8")).visible_alpha;
+  const pixels = Uint8ClampedArray.from([0, least - 1, least, 255].flatMap((alpha) => [9, 9, 9, alpha]));
+  assert.deepEqual([...silhouette(pixels, 4, 1).filled], [0, 0, 1, 1]);
+});
 
 test("the same silhouette, time, numbers and colors give the same picture", () => {
   for (const scale of [1, 4]) {

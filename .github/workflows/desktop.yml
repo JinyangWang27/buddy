@@ -57,7 +57,7 @@ jobs:
         working-directory: desktop
         env:
           BUDDY_BIN: ${{ github.workspace }}/target/debug/buddy
-        run: cargo test -p buddy-desktop-core --locked --no-fail-fast
+        run: cargo test --workspace --locked --no-fail-fast
       # As in desktop/README.md, but without optimization.
       - name: Build the app
         if: matrix.os == 'macos-latest'
@@ -99,6 +99,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 3
         run: bash desktop/tests/grow.sh desktop/target/debug/buddy-desktop target/debug/buddy
+      - name: Click each item of the menu
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 3
+        run: bash desktop/tests/menu.sh desktop/target/debug/buddy-desktop target/debug/buddy
       - name: Start the app without wlr-layer-shell
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 2

@@ -151,7 +151,7 @@ An app you build is signed for this Mac only. It has no icon in the Dock: its me
 | Point at the pet | The bubble shows the text of up to five bottles, how many sessions work, how many still wait once every bottle is opened, and `some logs unread` if part of the logs cannot be read. |
 | Click | `buddy open --raise`: opens the most urgent bottle, jumps to its pane and brings the terminal to the front. On a Mac, [another terminal](#the-jump-from-the-desktop) comes to the front without the jump. A second click within a minute moves on to the next session that waits. A double click is one click. The [XP that the bottle earned](../docs/progression.md#where-it-shows) rises from the pet, as `+5 XP`. If you took [a note for that session](../docs/notes.md#a-note-that-comes-back), it shows below the text of the bottle, as `note: check the lock file too`, in one line within the bubble's greatest width. |
 | Drag | Moves the pet, which dangles meanwhile and is squashed for a moment when it lands. It stays on that spot of that screen, whatever its bubble or its size does, also after a restart. While the screen is gone, it stands at the bottom right of the main one. |
-| Menu | [The next evolution](#evolve-the-buddy), if one is ready. Then the name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [form](#evolve-the-buddy), [hide](#on-and-off), [remind me](#reminders), the size, [effects](#the-effects), [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), [read `BUDDY_HOME` from your shell](#settings), the settings, [check for updates](#updates), restart and quit. |
+| Menu | [The next evolution](#evolve-the-buddy), if one is ready. Then the name, the [level](../docs/progression.md#where-it-shows) with the XP, how many sessions wait, have finished and work, the [limits of Claude Code](../docs/agent-integration.md#the-limits-of-claude-code) if you have set that up, which pet is drawn and why, and the data directory. Below them, [open all finished](#open-all-finished-bottles), [go to session](#go-to-a-session), [change pet](#change-the-pet), [form](#evolve-the-buddy), [play again](#evolve-the-buddy), [hide](#on-and-off), [remind me](#reminders), the size, [effects](#the-effects), [show on this device](#on-and-off), open at login, [next session with a key](#a-key-for-the-next-session), [read `BUDDY_HOME` from your shell](#settings), the settings, [check for updates](#updates), restart and quit. |
 
 If the system is set to reduce motion, the pet does not dangle, jump or stretch, the XP of a click shows without rising, and of the effects only the glow is left. In place of the burst, there is a still flash. The pet still waves.
 
@@ -231,6 +231,7 @@ From level 10 on, some levels make [an evolution](../docs/evolution.md#ready-and
 - **The burst** plays at once, also while a session waits, because you asked for it. The number of sessions shows as always. `buddy evolve` in a terminal on this device plays it too. An evolution that [sync](../docs/sync.md) brings from another device only changes the form. With the effects off, the pet only says the name.
 - **While the pet is hidden or gray,** so is the item: gray, because you would not see it happen.
 - **`Form` in the menu** shows the pet in a form that it has evolved to. `Latest`, at the top, follows each evolution. The mark is at what was chosen. A form is gray until the Buddy has evolved to it, with its level beside it, or `(ready)`. It runs [`buddy look --form`](../docs/evolution.md#choose-a-form), so every view on this device follows. If you evolve the Buddy while another form is chosen, the burst plays around that one, and it stays. With a `buddy` that cannot do it yet, the submenu is gray.
+- **`Play again` in the menu** lists the evolutions that the Buddy has had, the highest first. A click [plays one once more](../docs/evolution.md#play-it-again): the look before, the burst, and the look after with the name for ten seconds. Then the pet is as it was. Nothing is written, and no other view shows anything. An evolution of your own, another pet or form, and hiding the pet end it at once. The submenu is gray without an evolution, while the pet is hidden or gray, and with a `buddy` that cannot do it yet.
 - **A click on the pet** opens the most urgent bottle, as ever.
 - **With an older `buddy`,** there is neither star nor item.
 
@@ -285,7 +286,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 
 ## Settings
 
-`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`, and on Linux `~/.config/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. If the file cannot be read, the pet says so and never replaces it: what you change in the menu then lasts only until you quit. Where the pet stands is in `position.json` beside it. Nothing in them goes into Buddy's data directory or syncs.
+`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`, and on Linux `~/.config/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. If the file cannot be read, the pet says so and never replaces it: what you change in the menu then lasts only until you quit. Where the pet stands is in `position.json` beside it. Nothing in them goes into Buddy's data directory or syncs. If you close one of them to other users of the computer with `chmod`, it stays closed when the pet writes it.
 
 | Field | Meaning |
 | --- | --- |
@@ -371,6 +372,7 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
 21. A [note](../docs/notes.md#where-it-shows) in the bubble after a click: a short one, one of 120 characters and three at once. Each time it has one line, cut with `…` before the edge of the bubble, and the pet stays where it is.
 22. [An evolution](#evolve-the-buddy), with [a level to try things with](#a-level-to-try-things-with): whether the star is noticed, and can be told from a light and a dark desktop at each size. Beside the infant of each species, at each size: whether the star and the number of sessions stand close to it, cover neither its face nor its raised hand, whether the `+15 XP` after a click can be read beside a small one, where it may pass partly under the number, and move to their places together with the new look of the first evolution, also in a drag. A click on the star, which must reach the window behind. `Begin …` in the menu at the pointer and in the menu bar, once for each that is ready: it is at the top, a click plays the burst, and the next name takes its place until none is left. A second click while the burst still plays. The same with `buddy evolve` in a terminal, with a session that waits, with the effects off, and with reduced motion. While the pet is hidden or `buddy desktop off` holds, the item is gray. With the menu open at the pointer while `buddy evolve` runs in a terminal, a click on the item that is out of date: the pet says why.
 23. `Form` in the menu, at the pointer and in the menu bar, with [a level to try things with](#a-level-to-try-things-with): the mark, what is gray and why, and that the pet and an open `buddy watch` follow a click at once. An evolution with `Hatchling` chosen, once with the pet dragged meanwhile: the burst plays, and then the pet has no effects. With the menu open at the pointer while `buddy look --form` runs in a terminal. A chosen form whose level is gone, which is gray and has the mark.
+24. `Play again` in the menu, at the pointer and in the menu bar, with [a level to try things with](#a-level-to-try-things-with) and several evolutions done: the highest is at the top, and one that is only ready is not there. For a species and for a pet of your own, with and without sheets for its forms: the look before, the burst, the look after with the name, and then the pet, the star and the number of sessions as they were. Whether a second is long enough for the look before. A second click while one plays. `buddy evolve`, `buddy look --form` and `--species` in a terminal meanwhile, a drag, and `Hide`. With a session that waits, with the effects off, and with reduced motion. An open `buddy watch` shows nothing of it.
 
 ### A level to try things with
 
@@ -417,12 +419,12 @@ Results go into [Tried live](../docs/tried-live.md).
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-BUDDY_BIN="$PWD/../target/debug/buddy" cargo test -p buddy-desktop-core --locked
+BUDDY_BIN="$PWD/../target/debug/buddy" cargo test --workspace --locked
 npx -p typescript tsc -p .
 node --test tests/*.test.js
 ```
 
-`BUDDY_BIN` names a built `buddy`, which three tests run. Without it, they pass without running anything, but fail where `CI` is set. `cargo test -p buddy-desktop-core` also reads what the CLI's own tests wrote to [`tests/contract/`](../tests/contract/README.md), which needs no `buddy`. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows.
+`BUDDY_BIN` names a built `buddy`, which the tests in `core/tests/frames.rs` run. Without it, they pass without running anything, but fail where `CI` is set. `cargo test -p buddy-desktop-core` also reads what the CLI's own tests wrote to [`tests/contract/`](../tests/contract/README.md), which needs no `buddy`. [The workflow](../.github/workflows/desktop.yml) runs all of these on macOS, and the first three on Linux and Windows, there with the tests of the core alone.
 
 On Windows, `BUDDY_BIN` ends in `.exe`, and three more tests try the pet, its key and the jump on the desktop. They move the mouse, cover the screen and open terminals for a minute, so they run only if `BUDDY_PET` names a pet that was built with `--release`. They need Windows Terminal, Git for Windows and Node. They have a data directory and settings of their own, through `BUDDY_HOME` and `BUDDY_DESKTOP_HOME`, but a pet that runs has to be closed first:
 
@@ -430,7 +432,7 @@ On Windows, `BUDDY_BIN` ends in `.exe`, and three more tests try the pet, its ke
 cargo test -p buddy-desktop --test windows --locked
 ```
 
-On Linux, two scripts start the pet in Sway without a screen, as the workflow does: `tests/sway.sh` and `tests/grow.sh`, both with the paths of the pet and of `buddy`. On a Mac, `tests/key.sh` presses the key for the next session, with the paths of the program inside `Buddy.app` and of `buddy`. `tests/update.sh` updates the app by a click, with the paths of `Buddy.app` and of `buddy`. It replaces your own pet, so it runs only where `CI` is set. Both need the permission to control the Mac.
+On Linux, three scripts start the pet in Sway without a screen, as the workflow does: `tests/sway.sh`, `tests/grow.sh` and `tests/menu.sh`, each with the paths of the pet and of `buddy`. The last one clicks the items of the menu over D-Bus and looks at what comes of each. It fails if there is an item that it does not know. On a Mac, `tests/key.sh` presses the key for the next session, with the paths of the program inside `Buddy.app` and of `buddy`. `tests/update.sh` updates the app by a click, with the paths of `Buddy.app` and of `buddy`. It replaces your own pet, so it runs only where `CI` is set. Both need the permission to control the Mac.
 
 What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.
 
@@ -442,7 +444,7 @@ What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUD
 
 | Layer | Files | What it does |
 | --- | --- | --- |
-| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
+| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. The settings are in it together with their file, as `Kept` of the core, and the app has no other way to that file. So it is read and changed only under the lock. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
 | Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
 | Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
 | Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |
@@ -453,11 +455,15 @@ No module uses another one in a circle. **Nothing is called on the window, the m
 
 ### Add a reward for a level
 
-Add one variant to `Reward` in `core/src/unlock.rs`, also to its list `ALL`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
+Add one variant to `Reward` in `core/src/unlock.rs`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
 
 ### Change an effect
 
 `ui/effects.js` draws them from a silhouette, the time, and the numbers and colors in `form`, and decides when there is something to draw. It has no list of forms or colors, and none may come there: a new form is a change of the CLI alone. The page only takes the silhouette from what it has drawn and puts the result behind it. `buddy watch` has the formulas of the glow, the aura and the particles in `src/view/beach/effects.rs`. No test compares the two. The burst, the shade beyond a pale rim and the star, which is in `ui/star.js`, are only here, and so is every effect to come, by [decision 035](../docs/decisions/035-forms-by-level.md#who-decided).
+
+### Add an item to the menu
+
+An item that is always there is one more variant in `Fixed` in `core/src/menu.rs`, with its name, which is its ID. One that follows the state is a `Choice`, with a `Kind` of its own. The build fails until `src-tauri/src/actions.rs` says what a click on it does. `tests/menu.sh` fails until it clicks the item too.
 
 ### Add a motion
 

@@ -124,6 +124,34 @@ impl Entry {
     }
 }
 
+/// An enum with a name for each variant, both written once. So a variant cannot be left out where names are read, which
+/// would make an item that can be clicked and does nothing. Two with the same name do not build either.
+macro_rules! named {
+    ($(#[$about:meta])* $vis:vis enum $enum:ident { $($(#[$doc:meta])* $variant:ident = $name:literal,)* }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        $vis enum $enum {
+            $($(#[$doc])* $variant,)*
+        }
+
+        impl $enum {
+            fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)*
+                }
+            }
+
+            #[deny(unreachable_patterns)]
+            fn named(name: &str) -> Option<Self> {
+                match name {
+                    $($name => Some(Self::$variant),)*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
 /// What a click on an entry asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Choice {
@@ -133,6 +161,8 @@ pub enum Choice {
     OpenFinished,
     /// The evolution to the form with this key, if it still is the next one.
     Evolve(String),
+    /// The evolution to the form with this key once more, only to look at.
+    Again(String),
     Look(Look),
     /// The form with this key, or `LATEST`.
     Form(String),
@@ -149,99 +179,104 @@ pub enum Choice {
     Remind(u64),
 }
 
+named! {
+    /// What a `Choice` begins with in the ID of its item. A new `Choice` does not build without one, and a new one here not
+    /// without a `Choice` that is read from it.
+    enum Kind {
+        Session = "session",
+        OpenFinished = "open-finished",
+        Evolve = "evolve",
+        Again = "again",
+        Pet = "pet",
+        Species = "species",
+        Form = "form",
+        Size = "size",
+        Resize = "resize",
+        Grow = "grow",
+        Hide = "hide",
+        Show = "show",
+        Remind = "remind",
+    }
+}
+
 impl Choice {
     /// The ID of the item in the menu. A click brings back nothing else, also after the menu has changed.
     pub fn id(&self) -> String {
-        match self {
-            Self::Session(id) => format!("session:{id}"),
-            Self::OpenFinished => "open-finished:".into(),
-            Self::Evolve(key) => format!("evolve:{key}"),
-            Self::Look(Look::Pet { id }) => format!("pet:{id}"),
-            Self::Look(Look::Species { species }) => format!("species:{species}"),
-            Self::Form(key) => format!("form:{key}"),
-            Self::Size(size) => format!("size:{}", size.title()),
-            Self::Resize => "resize:".into(),
-            Self::Grow => "grow:".into(),
-            Self::Hide(minutes) => format!("hide:{minutes}"),
-            Self::Show => "show:".into(),
-            Self::Remind(minutes) => format!("remind:{minutes}"),
-        }
+        let (kind, what) = match self {
+            Self::Session(id) => (Kind::Session, id.clone()),
+            Self::OpenFinished => (Kind::OpenFinished, String::new()),
+            Self::Evolve(key) => (Kind::Evolve, key.clone()),
+            Self::Again(key) => (Kind::Again, key.clone()),
+            Self::Look(Look::Pet { id }) => (Kind::Pet, id.clone()),
+            Self::Look(Look::Species { species }) => (Kind::Species, species.clone()),
+            Self::Form(key) => (Kind::Form, key.clone()),
+            Self::Size(size) => (Kind::Size, size.title().into()),
+            Self::Resize => (Kind::Resize, String::new()),
+            Self::Grow => (Kind::Grow, String::new()),
+            Self::Hide(minutes) => (Kind::Hide, minutes.to_string()),
+            Self::Show => (Kind::Show, String::new()),
+            Self::Remind(minutes) => (Kind::Remind, minutes.to_string()),
+        };
+        let id = format!("{}:{what}", kind.name());
+        // Otherwise a click would ask for something else, as with the `Kind` of another one.
+        debug_assert_eq!(Self::of(&id).as_ref(), Some(self), "{id}");
+        id
     }
 
     /// `None` for an item that is no choice.
     pub fn of(id: &str) -> Option<Self> {
         let (kind, what) = id.split_once(':')?;
         let what = what.to_string();
-        match kind {
-            "session" => Some(Self::Session(what)),
-            "open-finished" => Some(Self::OpenFinished),
-            "evolve" => Some(Self::Evolve(what)),
-            "pet" => Some(Self::Look(Look::Pet { id: what })),
-            "species" => Some(Self::Look(Look::Species { species: what })),
-            "form" => Some(Self::Form(what)),
-            "size" => crate::size::Size::ALL
-                .into_iter()
-                .find(|size| size.title() == what)
-                .map(Self::Size),
-            "resize" => Some(Self::Resize),
-            "grow" => Some(Self::Grow),
-            "hide" => what.parse().ok().map(Self::Hide),
-            "show" => Some(Self::Show),
-            "remind" => what.parse().ok().map(Self::Remind),
-            _ => None,
-        }
+        Some(match Kind::named(kind)? {
+            Kind::Session => Self::Session(what),
+            Kind::OpenFinished => Self::OpenFinished,
+            Kind::Evolve => Self::Evolve(what),
+            Kind::Again => Self::Again(what),
+            Kind::Pet => Self::Look(Look::Pet { id: what }),
+            Kind::Species => Self::Look(Look::Species { species: what }),
+            Kind::Form => Self::Form(what),
+            Kind::Size => {
+                let mut sizes = crate::size::Size::ALL.into_iter();
+                Self::Size(sizes.find(|size| size.title() == what)?)
+            }
+            Kind::Resize => Self::Resize,
+            Kind::Grow => Self::Grow,
+            Kind::Hide => Self::Hide(what.parse().ok()?),
+            Kind::Show => Self::Show,
+            Kind::Remind => Self::Remind(what.parse().ok()?),
+        })
     }
 }
 
-/// An item that is always there, and what a click on it asks for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Fixed {
-    /// `buddy desktop on` or `off`, the other way than now.
-    Switch,
-    /// `buddy look --effects on` or `off`, the other way than now.
-    Effects,
-    /// Whether the app opens at login, the other way than now.
-    Autostart,
-    /// Whether the key for the next session is on, the other way than now.
-    Shortcut,
-    /// To read `BUDDY_HOME` from the user's shell.
-    ShellHome,
-    /// To edit the file of the settings.
-    Settings,
-    /// To look for updates.
-    Update,
-    /// To start `buddy frames` anew, with the settings read again.
-    Restart,
-    /// To end the app.
-    Quit,
+named! {
+    /// An item that is always there, and what a click on it asks for. Its name is its ID in the menu. None has a colon,
+    /// which every `Choice` has.
+    pub enum Fixed {
+        /// `buddy desktop on` or `off`, the other way than now.
+        Switch = "switch",
+        /// `buddy look --effects on` or `off`, the other way than now.
+        Effects = "effects",
+        /// Whether the app opens at login, the other way than now.
+        Autostart = "autostart",
+        /// Whether the key for the next session is on, the other way than now.
+        Shortcut = "shortcut",
+        /// To read `BUDDY_HOME` from the user's shell.
+        ShellHome = "shell-home",
+        /// To edit the file of the settings.
+        Settings = "settings",
+        /// To look for updates.
+        Update = "update",
+        /// To start `buddy frames` anew, with the settings read again.
+        Restart = "restart",
+        /// To end the app.
+        Quit = "quit",
+    }
 }
 
 impl Fixed {
-    const ALL: [Self; 9] = [
-        Self::Switch,
-        Self::Effects,
-        Self::Autostart,
-        Self::Shortcut,
-        Self::ShellHome,
-        Self::Settings,
-        Self::Update,
-        Self::Restart,
-        Self::Quit,
-    ];
-
-    /// The ID of the item in the menu. None has a colon, which every `Choice` has.
+    /// The ID of the item in the menu.
     pub fn id(self) -> &'static str {
-        match self {
-            Self::Switch => "switch",
-            Self::Effects => "effects",
-            Self::Autostart => "autostart",
-            Self::Shortcut => "shortcut",
-            Self::ShellHome => "shell-home",
-            Self::Settings => "settings",
-            Self::Update => "update",
-            Self::Restart => "restart",
-            Self::Quit => "quit",
-        }
+        self.name()
     }
 }
 
@@ -255,8 +290,7 @@ pub enum Chosen {
 impl Chosen {
     /// By the ID of the item. `None` for one that only tells something.
     pub fn of(id: &str) -> Option<Self> {
-        let fixed = Fixed::ALL.into_iter().find(|fixed| fixed.id() == id);
-        fixed
+        Fixed::named(id)
             .map(Self::Fixed)
             .or_else(|| Choice::of(id).map(Self::Choice))
     }
@@ -273,9 +307,9 @@ const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished];
 
 /// From the top, below the actions.
 const SUBMENUS: &[fn(&Facts) -> Submenu] = if CAN_REMIND {
-    &[to_visit, looks, forms, hide, remind]
+    &[to_visit, looks, forms, again, hide, remind]
 } else {
-    &[to_visit, looks, forms, hide]
+    &[to_visit, looks, forms, again, hide]
 };
 
 /// Most sessions in the menu.
@@ -309,13 +343,18 @@ pub fn turn(shown: Option<&Choice>, wanted: Option<&Action>, may_change: bool) -
     }
 }
 
-/// Gray while nobody would see the moment: the pet does not show, or no stream runs that would tell of it.
+/// Whether the user would see the moment of an evolution: the pet shows, and a stream runs that would tell of it.
+fn can_show_moment(facts: &Facts) -> bool {
+    live(facts).is_some() && facts.hiding.is_none() && facts.is_on
+}
+
+/// Gray while nobody would see the moment.
 fn begin(facts: &Facts) -> Option<Action> {
     let next = facts.stream.form()?.ready.first()?;
     Some(Action {
         choice: Choice::Evolve(next.key.clone()),
         text: format!("Begin {}", next.milestone),
-        is_enabled: live(facts).is_some() && facts.hiding.is_none() && facts.is_on,
+        is_enabled: can_show_moment(facts),
     })
 }
 
@@ -470,6 +509,23 @@ fn forms(facts: &Facts) -> Submenu {
     Submenu {
         title: "Form",
         entries,
+    }
+}
+
+/// The evolutions that the Buddy has had, the highest first, to play one once more. None while nobody would see it, and
+/// from an older `buddy`, which cannot do it.
+fn again(facts: &Facts) -> Submenu {
+    let status = facts.status.answer().filter(|_| can_show_moment(facts));
+    let forms = status.and_then(|status| status.forms.as_ref());
+    let entries = forms.into_iter().flat_map(|forms| forms.had());
+    let entries = entries.map(|(key, milestone)| Entry::Choice {
+        choice: Choice::Again(key.into()),
+        text: milestone.into(),
+        mark: None,
+    });
+    Submenu {
+        title: "Play again",
+        entries: entries.collect(),
     }
 }
 
@@ -831,6 +887,66 @@ mod tests {
     }
 
     #[test]
+    fn the_evolutions_that_the_buddy_has_had_can_be_played_again_while_somebody_would_see_it() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FRAME.as_bytes());
+        stream.take(STATE.as_bytes());
+        // Names that no evolution has, so that nothing can come from a list.
+        let form = |key: &str, milestone: &str, reached: bool, evolved: bool| {
+            format!(
+                r#"{{"key":"{key}","title":"The {key}","milestone":{milestone},"level":1,"reached":{reached},"evolved":{evolved}}}"#
+            )
+        };
+        let all = [
+            form("egg", "null", true, true),
+            form("moth", r#""Wings""#, true, true),
+            form("crow", r#""Tom & Jerry""#, true, true),
+            form("bat", r#""a\nb""#, true, true),
+            // Only ready, and one whose level is gone.
+            form("owl", r#""Night""#, true, false),
+            form("elk", r#""Antlers""#, false, true),
+        ];
+        let forms = |all: &str| {
+            let answer = format!(
+                r#"{{"v":1,"buddy":null,"forms":{{"all":[{all}],"ready":[],"chosen":"egg"}}}}"#
+            );
+            Asked::Answer(status::parse(answer.as_bytes()).unwrap().into())
+        };
+        let entries = |stream: &Stream, status: &Asked, hiding: Option<&Hiding>, is_on| {
+            let facts = Facts {
+                stream,
+                status,
+                hiding,
+                is_on,
+                remind_after: After::default(),
+            };
+            let submenu = contents(&facts).submenus[3].clone();
+            assert_eq!(submenu.title, "Play again");
+            submenu.entries
+        };
+        let status = forms(&all.join(","));
+        let choice = |key: &str, text: &str| Entry::Choice {
+            choice: Choice::Again(key.into()),
+            text: text.into(),
+            mark: None,
+        };
+        let expected = [choice("crow", "Tom & Jerry"), choice("moth", "Wings")];
+        assert_eq!(entries(&stream, &status, None, true), expected);
+        // Gray without any, and with an older `buddy`, whose other submenus stay.
+        assert_eq!(entries(&stream, &forms(&all[0]), None, true), []);
+        let older = forms(&all[1].replace(r#""milestone":"Wings","#, ""));
+        assert_eq!(entries(&stream, &older, None, true), []);
+        assert!(!submenus(&stream, &older)[2].entries.is_empty());
+        assert_eq!(entries(&stream, &Asked::NotYet, None, true), []);
+        // Nobody would see it.
+        let hiding = Hiding::new(60, (Instant::now(), SystemTime::now()));
+        assert_eq!(entries(&stream, &status, Some(&hiding), true), []);
+        assert_eq!(entries(&stream, &status, None, false), []);
+        stream.end(Fault::Ended(None));
+        assert_eq!(entries(&stream, &status, None, true), []);
+    }
+
+    #[test]
     fn the_effects_have_a_mark_by_the_switch_of_the_cli_and_none_without_one() {
         let stream = Stream::new(1, Instant::now());
         let effects = |status: &Asked| {
@@ -867,7 +983,7 @@ mod tests {
                 is_on: true,
                 remind_after: After::default(),
             };
-            contents(&facts).submenus[3].entries.clone()
+            contents(&facts).submenus[4].entries.clone()
         };
         let time = |minutes, text: &str, mark| Entry::Choice {
             choice: Choice::Hide(minutes),
@@ -932,6 +1048,7 @@ mod tests {
             Choice::Session("e1".into()),
             Choice::OpenFinished,
             Choice::Evolve("ascended-2".into()),
+            Choice::Again("ascended-2".into()),
             Choice::Look(Look::Pet {
                 id: "dragon".into(),
             }),
@@ -991,6 +1108,7 @@ mod tests {
             ("session:hide:30", Choice::Session("hide:30".into())),
             ("open-finished:", Choice::OpenFinished),
             ("evolve:ascended-2", Choice::Evolve("ascended-2".into())),
+            ("again:ascended-2", Choice::Again("ascended-2".into())),
             ("pet:quit", Choice::Look(Look::Pet { id: "quit".into() })),
             (
                 "species:dragon",

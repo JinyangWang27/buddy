@@ -11,6 +11,7 @@ use std::env;
 use std::process::Command;
 
 use buddy_desktop_core::icon::Size;
+use buddy_desktop_core::process;
 use buddy_desktop_core::shortcut::Shortcut;
 use gtk::prelude::*;
 use tauri::{App, AppHandle, WebviewWindow};
@@ -73,7 +74,7 @@ pub fn is_button_held(window: &WebviewWindow) -> Option<bool> {
 }
 
 pub fn open_page(address: &str) {
-    let _ = Command::new("xdg-open").arg(address).spawn();
+    let _ = process::start(Command::new("xdg-open").arg(address));
 }
 
 /// The text stays there for as long as the app runs.

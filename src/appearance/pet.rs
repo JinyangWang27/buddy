@@ -113,7 +113,7 @@ impl Play {
 
 #[cfg(test)]
 pub mod tests {
-    use super::super::alpha::VISIBLE;
+    use super::super::alpha::FAINTEST;
     use super::super::sheet::tests::{one_frame, pet, sheet};
     use super::*;
 
@@ -218,7 +218,7 @@ pub mod tests {
 
     #[test]
     fn a_translucent_pet_gets_its_letters_too() {
-        for alpha in [VISIBLE, 127] {
+        for alpha in [FAINTEST, 127] {
             let mut sheet = sheet(&[1; 9]);
             for pixel in sheet.as_chunks_mut::<4>().0 {
                 pixel[3] = pixel[3].min(alpha);

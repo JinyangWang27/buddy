@@ -54,7 +54,7 @@ impl Restart {
         command.stdin(Stdio::null()).stdout(Stdio::null());
         // launchd ends the group of an app that it started at login.
         command.stderr(Stdio::null()).process_group(0);
-        command.spawn().map(drop)
+        process::start(&mut command).map(drop)
     }
 
     /// Reads the arguments of a program that was started for this. `None` for any other start.
@@ -246,10 +246,8 @@ mod tests {
     #[test]
     fn a_process_is_there_until_it_has_ended() {
         assert!(is_there(system::id()));
-        let mut child = Command::new("/bin/sh")
-            .args(["-c", "exit"])
-            .spawn()
-            .unwrap();
+        let mut child = Command::new("/bin/sh");
+        let mut child = process::start(child.args(["-c", "exit"])).unwrap();
         let id = child.id();
         child.wait().unwrap();
         assert!(!is_there(id) && !is_there(0));

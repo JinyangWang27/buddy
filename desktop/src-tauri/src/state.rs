@@ -11,18 +11,17 @@ use std::time::Instant;
 use buddy_desktop_core::aim::{self, Drag, Screens};
 use buddy_desktop_core::hide::Hiding;
 use buddy_desktop_core::hit::Layout;
+use buddy_desktop_core::kept::Kept;
 use buddy_desktop_core::menu::{Asked, Contents};
-use buddy_desktop_core::open::Opener;
+use buddy_desktop_core::open::{Clicks, Opener};
 use buddy_desktop_core::place::{Canvas, Point, Sides, Spot};
 use buddy_desktop_core::remind::{Clicked, Reminders};
 use buddy_desktop_core::resize::Resizing;
-use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::spot_file;
 use buddy_desktop_core::start;
 use buddy_desktop_core::status::{Answered, LastAsked};
 use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::{Question, Switch};
-use buddy_desktop_core::unlock::News;
 use buddy_desktop_core::update::{Step, Version};
 
 /// The label of the one window, as in `tauri.conf.json`.
@@ -39,7 +38,6 @@ pub struct Shared {
     pub restart: AtomicBool,
     /// Counts the questions to `buddy status`, so that an older answer never takes the place of a newer one.
     pub asked: AtomicU64,
-    pub settings_file: PathBuf,
     /// Where the pet stands, apart from the settings, which the user edits.
     pub spot_file: PathBuf,
     /// The view is about to be sent anyway.
@@ -52,6 +50,7 @@ pub struct Shared {
 pub struct Inner {
     pub stream: Stream,
     pub program: Program,
+    /// With their file, which is read and changed only while the lock is held.
     pub settings: Kept,
     pub shortcut: Shortcut,
     pub page: Page,
@@ -71,15 +70,6 @@ pub struct Program {
     pub env: Vec<(OsString, OsString)>,
     /// The `buddy frames` that runs, to end it from elsewhere.
     pub child: Option<Child>,
-}
-
-/// The settings, and what the level unlocks in them.
-pub struct Kept {
-    pub now: Settings,
-    /// Why the settings file cannot be read. Until that is mended, changes last only as long as the app runs.
-    pub error: Option<String>,
-    /// What there was to tell when the level last rose.
-    pub news: Option<News>,
 }
 
 /// The key for the next session.
@@ -160,7 +150,7 @@ pub struct Remind {
 pub struct Jump {
     /// Taken while one runs.
     pub opener: Option<Opener>,
-    pub last_click: Option<Instant>,
+    pub clicks: Clicks,
 }
 
 /// The updates.
@@ -192,7 +182,7 @@ impl Inner {
 
     /// The size of the pet, for where it stands.
     pub fn pet_size(&self) -> Point {
-        aim::pet_size(self.page.layout.as_ref(), self.settings.now.pet_height())
+        aim::pet_size(self.page.layout.as_ref(), self.settings.now().pet_height())
     }
 
     /// The spot of a pet that has none and stands where every pet does at first.
@@ -203,21 +193,13 @@ impl Inner {
 
 impl Shared {
     pub fn new(settings_file: PathBuf, spot_file: PathBuf) -> Self {
-        let (settings, settings_error) = match Settings::read(&settings_file) {
-            Ok(settings) => (settings, None),
-            Err(e) => (Settings::default().adopted(), Some(settings_error(&e))),
-        };
         let args: Vec<_> = env::args().collect();
         let is_updated = start::came_of(&args);
         Self {
             inner: Mutex::new(Inner {
                 stream: Stream::new(0, Instant::now()),
                 program: Program::default(),
-                settings: Kept {
-                    now: settings,
-                    error: settings_error,
-                    news: None,
-                },
+                settings: Kept::read(settings_file),
                 shortcut: Shortcut::default(),
                 page: Page::default(),
                 desk: Desk {
@@ -234,7 +216,7 @@ impl Shared {
                 remind: Remind::default(),
                 jump: Jump {
                     opener: Some(Opener::default()),
-                    last_click: None,
+                    clicks: Clicks::default(),
                 },
                 update: Update {
                     step: match is_updated {
@@ -247,7 +229,6 @@ impl Shared {
             }),
             restart: AtomicBool::new(false),
             asked: AtomicU64::new(0),
-            settings_file,
             spot_file,
             is_publishing: AtomicBool::new(false),
             has_menu: AtomicBool::new(false),
@@ -280,11 +261,4 @@ impl Shared {
             let _ = spot_file::save(&self.spot_file, &spot);
         }
     }
-}
-
-/// What to say about a settings file that cannot be read.
-pub fn settings_error(e: &std::io::Error) -> String {
-    format!(
-        "settings.json cannot be read, so changes last only until you quit. Choose Edit settings, mend it, then Restart: {e}"
-    )
 }

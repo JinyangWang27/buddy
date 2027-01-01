@@ -30,6 +30,8 @@ pub struct Forms {
 pub struct Form {
     pub key: String,
     pub title: String,
+    /// The name of its evolution. `None` for the first form, and from a CLI that cannot play one again.
+    pub milestone: Option<String>,
     /// The first level that has it.
     pub level: u64,
     /// Whether that level is there.
@@ -51,7 +53,17 @@ impl Forms {
         let mut forms: Self = serde_json::from_value(forms.clone()).ok()?;
         let is_plain = |name: &str| !name.is_empty() && text::clean(name, LONGEST) == name;
         (forms.all).retain(|form| is_plain(&form.key) && is_plain(&form.title));
+        for form in &mut forms.all {
+            form.milestone = form.milestone.take().filter(|name| is_plain(name));
+        }
         Some(forms)
+    }
+
+    /// The evolutions that the Buddy has had, up to the form that it has: their keys and names, the highest first.
+    pub fn had(&self) -> impl Iterator<Item = (&str, &str)> {
+        let had = self.all.iter().filter(|form| form.reached && form.evolved);
+        had.rev()
+            .filter_map(|form| Some((form.key.as_str(), form.milestone.as_deref()?)))
     }
 
     /// Whether the evolution to this form can begin.

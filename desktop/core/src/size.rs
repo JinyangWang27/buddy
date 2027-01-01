@@ -8,19 +8,19 @@ use crate::unlock::Reward;
 pub const LEAST: u32 = Size::Small.height();
 pub const MOST: u32 = Size::Large.height();
 
-/// From the smallest to the largest.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Size {
-    Small,
-    #[default]
-    Medium,
-    Large,
+listed! {
+    /// From the smallest to the largest.
+    #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Size {
+        Small,
+        #[default]
+        Medium,
+        Large,
+    }
 }
 
 impl Size {
-    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
-
     /// What unlocks it. `None` for the one that every pet has.
     pub fn reward(self) -> Option<Reward> {
         match self {

@@ -665,6 +665,8 @@ The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `b
 
 Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). `notes` is a list of the first lines of the [notes](notes.md#a-note-that-comes-back) that show with the bottle, at most 5 of at most 120 characters, with the oldest first. It is left out if there is none, and always for another device's session. Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
 
+**Limits** A line has at most 512 KiB, in bytes and without its end. The pictures that count at one time have at most 48 MiB of pixels. The `xp` of a `level` is at least its `level_xp` and less than its `next_level_xp`. The desktop pet and the mod end the stream at a line that breaks one of these, at a `frame` or `picture` of more than 192 by 208 and at a `state` with more than 200 bottles, as at one that is no JSON object. They start it again then. [One file](../tests/contract/README.md#what-the-programs-share) holds both to the same limits.
+
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 
 Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and a [pet of your own](agent-integration.md#your-own-pet), the frames show the species of the hatched Buddy. A hatch that arrives while the stream runs, as with a [sync](sync.md#syncing-by-itself), changes the name and the frames at the next look at the logs, within about 0.4 seconds. A rename changes the name in the same way, and with it the band and the title of an open pane. A [change of species](domain-model.md#another-species) changes the frames. The mod checks the name again: it removes control characters and those that turn the direction of text, and keeps at most 32 characters.
@@ -679,6 +681,25 @@ A look that cannot be drawn at the start is told like a pet that `--pet` names: 
 - For a species, a `frame` follows.
 - After either, a `still` shows the new pet at rest. It is no picture that `show` can name.
 - A `notice` comes before them if the new pet cannot be drawn, and an empty one if there was one that no longer holds. Versions of the mod from before this show an empty line for it in the terminal, and no pet in the desktop app, until the stream starts again. Where such a version draws images, a species that follows a pet can also stand still for a few seconds first.
+
+#### An evolution that is played again
+
+`buddy frames --again KEY` is no stream. It writes the evolution to the form with this key, for a program that [plays it once more](evolution.md#play-it-again), and ends:
+
+```text
+{"v":1,"type":"frame", …}
+{"v":1,"type":"form","key":"hatchling", …}
+{"v":1,"type":"frame", …}
+{"v":1,"type":"form","key":"evolved", …,"milestone":"Evolution","burst":true}
+```
+
+- **Two looks, each with its `form`:** first the one before the evolution, then the one after it. The picture before a `form` is the pet at rest in that form. It is a `frame` for a species, and a `picture` for a pet of your own, which no `show` follows. If both look the same, it comes only once.
+- **The fields are those of the stream.** Only the second `form` has `milestone`, and `burst` unless the effects are off. The strengths are 0 then in both.
+- **The pet is the one that views draw** without `--species` and `--pet`. The command goes with none of the options of the stream. The [chosen form](evolution.md#choose-a-form) plays no part.
+- **It fails** with exit code 1, one line on stderr and nothing on stdout if no evolution has this key, or if the Buddy has not evolved to that form or its level is gone: `buddy frames: Awakening cannot be played again: the Buddy is now Evolved`. An older `buddy` ends with exit code 2.
+- **It writes no file** and starts no sync.
+
+Which evolutions there are says `forms` in [`buddy status --json`](evolution.md#choose-a-form): those with a `milestone` for which `reached` and `evolved` are both `true`.
 
 ### The switch of the desktop pet
 
