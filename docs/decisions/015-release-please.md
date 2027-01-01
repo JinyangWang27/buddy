@@ -21,6 +21,7 @@ A subject without a prefix is ignored, as every subject before this decision is.
 
 - **The changelog is generated** from those subjects, one line for each change. The entry for 0.1.0 was written by hand and stays as it is. A line can be reworded in the release pull request before it is merged, but the next merge to `main` writes the section anew.
 - **CI does not run on the release pull request.** GitHub starts no workflow by itself for a pull request that its own token opened. The runs wait for ["Approve and run"](019-archives-for-each-release.md#consequences). That pull request changes only the version and the changelog, and CI has run on every commit it lists. Closing and reopening it by hand starts CI.
+- **The archives are another matter.** Most changes come to them only on the release pull request, so [its run of "Archives" has to be green](019-archives-for-each-release.md#which-pull-requests-build-them) before the merge.
 - **The workflow uses an action of others,** which [CI](../../.github/workflows/ci.yml) avoids. It is pinned to a commit, because the job may write to the repository.
 - **The repository lets workflows open pull requests,** a setting of GitHub that is off by default.
 - **Publishing was a step by hand** up to 0.2.0, and for 0.3.0 on npm, because crates.io does not take the first release of a crate from a workflow without a stored token. Since then, [the workflow publishes](029-publishing-from-the-release.md).

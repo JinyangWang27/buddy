@@ -6,6 +6,9 @@ name: Archives
 # has a file of its own, desktop-archives.yml, which this calls. Only a run by hand on `main` signs it as a release does.
 
 on:
+  # Only for what makes, holds or installs the archives. Code and pages are left to ci.yml and desktop.yml, and are tried
+  # here on the release pull request, which changes the version in the `Cargo` files. Of the 38 jobs that a pull request
+  # had before, 30 were these, and 12 of them wait for a Mac.
   pull_request:
     paths:
       - .github/workflows/archives.yml
@@ -14,10 +17,14 @@ on:
       - Cargo.lock
       - Cargo.toml
       - LICENSE
-      - README.md
-      - desktop/**
+      - desktop/Cargo.lock
+      - desktop/Cargo.toml
+      - desktop/core/Cargo.toml
+      - desktop/src-tauri/*
+      - desktop/src-tauri/capabilities/**
+      - desktop/src-tauri/icons/**
+      - desktop/tests/install.*
       - npm/**
-      - src/**
       - packaging/**
       - tests/first_steps.sh
   workflow_dispatch:
