@@ -4,12 +4,10 @@ mod pane;
 
 use serde::Deserialize;
 
-use super::entries::{Change, Entry, Layout};
+use super::document::Format;
+use super::entries::{Change, Entry, Layout, NotEvents};
 use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry, only_removes};
 use crate::events::Kind;
-
-#[cfg(test)]
-pub use pane::LONGEST_SEARCH;
 
 pub const ADAPTER: Adapter = Adapter {
     name: "codex",
@@ -25,8 +23,9 @@ pub const ADAPTER: Adapter = Adapter {
         folder: ".codex",
         // Codex also reads hooks from its `config.toml`, which Buddy leaves alone.
         file: "hooks.json",
+        format: Format::Json,
         layout: Layout::Grouped,
-        not_events: &[],
+        not_events: NotEvents::These(&[]),
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),
@@ -75,6 +74,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         is_tool_call: payload.hook_event_name == "PostToolUse",
         is_about_plan: false,
         may_be_unknown: false,
+        is_folder_uncertain: false,
         session: payload.session_id,
         folder: payload.cwd,
         title: None,

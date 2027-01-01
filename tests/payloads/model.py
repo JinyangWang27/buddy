@@ -35,7 +35,8 @@ def next_call(items):
         if is_result(item):
             done += 1
         elif item.get("role") == "user":
-            lines = text_of(item["content"]).splitlines()
+            # Hermes repeats the task of a subagent in a heading, once that is done.
+            lines = [line for line in text_of(item["content"]).splitlines() if not line.startswith("---")]
             # An agent may put words of its own before a prompt. The first `CALL` of a line counts, the arguments may
             # hold another one, for a subagent.
             found = [match.groups() for match in map(re.compile(r"CALL (\w+) (\{.*\})").search, lines) if match]

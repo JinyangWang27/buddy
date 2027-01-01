@@ -194,10 +194,13 @@ The adapters are one file for each agent program, directly in `src/agent/`, wher
 
 | Module | Layer | What it does |
 | --- | --- | --- |
-| `agent` | infrastructure | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. The file itself holds the enum `Agent` and the types in which the adapters speak: `Adapter`, `Report`, `PaneOf` and `Settings`. Only `Agent` can be named outside, and the commands in `hook`, `connect` and `usage`. |
-| `agent::claude`, `agent::codex`, `agent::copilot`, `agent::qwen`, `agent::codebuddy`, `agent::workbuddy`, `agent::qwenwork` | infrastructure | The adapters: Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy and QwenWork. |
+| `agent` | infrastructure | [What is particular to one agent program](decisions/022-one-file-per-agent.md), each in a file of its own: what its payloads mean, how the pane of a session is found, its settings file, the entries, and what to tell the user before and after a change. `agent::codex::pane` tells whether Codex has a terminal of its own, and else [finds its pane](agent-integration.md#the-pane-of-a-codex-session) among the processes of this device. `agent::hermes::seat` finds [the folder and the pane of a session](agent-integration.md#the-pane-of-a-hermes-session) by what Hermes notes about each terminal. The file itself holds the enum `Agent` and the types in which the adapters speak: `Adapter`, `Report`, `PaneOf` and `Settings`. Only `Agent` can be named outside, and the commands in `hook`, `connect` and `usage`. |
+| `agent::claude`, `agent::codex`, `agent::copilot`, `agent::qwen`, `agent::codebuddy`, `agent::workbuddy`, `agent::qwenwork`, `agent::hermes` | infrastructure | The adapters: Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy, QwenWork and Hermes Agent. |
+| `agent::processes` | infrastructure | A look at the processes of this device, for an agent that runs its hooks in the background: the list, and the folder, the arguments and single variables of one of them, within a time limit. |
 | `agent::config_file` | infrastructure | A settings file of another program. Follow links to it, keep a backup and replace it as a whole. |
+| `agent::document` | infrastructure | The text of a settings file as the object whose hooks change, and back: which of the two formats it has, and what else changes in the text. |
 | `agent::json` | infrastructure | Parse JSON that will be written again, and refuse repeated keys, which would get lost. |
+| `agent::yaml` | infrastructure | Take the hooks out of a YAML file, and replace [only their lines](integration-reference.md#a-settings-file-in-yaml). |
 | `agent::usage` | application | The command `buddy usage`: note the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code) that its status line gets, and say them in one line. |
 | `agent::connect` | application | The commands `buddy connect` and `buddy disconnect`: preview, question and result. |
 | `agent::entries` | application | Which hooks are Buddy's own, and how to add, update and remove them in parsed settings. The type `Layout` holds all rules that depend on how an agent lays out its hooks. No files and no terminal. |
@@ -272,7 +275,7 @@ It may be a link, and so may `events/`. If such a link leads nowhere, for exampl
 | `look.json` | What [`buddy look`](agent-integration.md#one-look-for-every-view) chose: the ID of a pet, a species, or the hatched one, and when. Missing if nothing is chosen. | Never |
 | `notes.json` | The folder and the name of the file that [`buddy notes`](notes.md#choose-the-folder) chose. Missing if neither is chosen. If it cannot be read, nothing is noted until it is replaced. | Never |
 | `notes/` | The [notes](notes.md#the-file), if no folder is chosen for them, in `Buddy.md` or the file that was chosen. Buddy only adds to it. | Never |
-| `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. For Terminal and iTerm2, also the IDs of two processes and when one of them was started. On macOS, the bundle ID and the name of the app for a session without a known pane. While a hook looks for the pane of a Codex session, the ID of that search. | Never |
+| `panes.json` | The [terminal pane](agent-integration.md#jump-to-the-pane) of each of the 200 sessions with the latest events, and whether it was inferred. For Terminal and iTerm2, also the IDs of two processes and when one of them was started. On macOS, the bundle ID and the name of the app for a session without a known pane. While a hook looks for the pane of a Codex or Hermes session, the ID of that search. | Never |
 | `panes.lock` | Empty, held while a hook replaces `panes.json` | Never |
 | `pets.lock` | Empty, held while `buddy pet add` writes the files of a pet | Never |
 | `recipes.json` | The [recipes you have learned](skills.md#what-an-approval-is): for each the path of the repository, the whole definition, and the path of the program. If it cannot be read, no recipe runs and it is not replaced. | Never |
@@ -330,11 +333,12 @@ Windows is not a supported platform. Buddy compiles there with Rust 1.101 or lat
 | `buddy connect copilot` | Refuses. It runs hooks there in another shell, and the entries of Buddy are for a Unix one. By its [reference of hooks](https://docs.github.com/en/copilot/reference/hooks-reference), `bash` is for Unix, and `powershell` has the command for Windows. |
 | `buddy connect codebuddy`, `buddy connect workbuddy` | Refuses. Nobody has tried it there. By the [page about hooks](https://www.workbuddy.ai/docs/cli/hooks), CodeBuddy Code runs them only in Git Bash, so the entries may work as they are. |
 | `buddy connect qwen`, `buddy connect qwenwork` | Refuses. Nobody has tried it there. The [page of Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) does not say which shell runs a hook there by itself, and that of [QwenWork](https://www.alibabacloud.com/help/en/qwenwork/hooks) says nothing about Windows. |
+| `buddy connect hermes` | Refuses. Nobody has tried it there. Hermes runs a hook without a shell, so the entries may work as they are. |
 | `buddy frames` | Tested in CI only that it starts and ends with its reader. It does not notice the end of its parent. |
 | `buddy watch` | Compiles, never tried in a terminal. Its tests need a Unix one. |
 | Time of day and journal | Always noon, and the days of UTC. Windows has no time zone files, so Buddy would have to bring them. |
 | Jump | To [Windows Terminal](agent-integration.md#windows-terminal) and to a console window. CI tries it with the real one, and with a stand-in for the agent. |
-| The pane of a Codex session | None. Nobody looks into other processes there. |
+| The pane of a Codex or Hermes session | None. Nobody looks into other processes there. |
 | Recipes | Refused, with a clear error. Ending all that a command started needs a job object. `buddy skills` works. |
 | The mod | Never tried |
 | [The desktop pet](../desktop/README.md#on-windows) | On trial, and [each release has it](decisions/025-downloads-of-the-desktop-pet.md) with a `buddy.exe`. CI starts it on a desktop of Windows Server and tries its window with a mouse that Windows makes up. |

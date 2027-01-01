@@ -1,0 +1,1 @@
+{"hook_event_name": "on_session_start", "tool_name": null, "tool_input": null, "session_id": "20260101_000000_000002", "cwd": "/home/you/web", "extra": {"model": "stand-in", "platform": "cli", "telemetry_schema_version": "hermes.observer.v1"}}

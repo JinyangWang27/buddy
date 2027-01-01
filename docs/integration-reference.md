@@ -442,6 +442,96 @@ You can also merge this into the file yourself. `buddy connect qwenwork` recogni
 
 Use the full path to `buddy` if QwenWork does not find it. To remove Buddy, delete these entries or run `buddy disconnect qwenwork`.
 
+## Hermes hook
+
+Hermes Agent runs `buddy hook hermes`, and [the same rules](#claude-code-hook) hold. Its sessions appear among the bottles as `hermes · project · device`. The events and fields are those that versions 1.1.2 and 0.19.0 [were seen to send](../tests/payloads/README.md), and those of [its page about hooks](https://hermesagent.com/docs/user-guide/features/hooks).
+
+| Hook event | Recorded as | Notes |
+| --- | --- | --- |
+| `pre_llm_call` | `working` | Comes once for each turn. Only if `platform` is `cli`, `tui`, `desktop` or `acp`, which is an editor. The other platforms are chat apps, scheduled jobs and subagents. |
+| `post_tool_call` | `working` | Under the same rule as for Claude Code |
+| `pre_approval_request` | `needs_you` | Not if `surface` is `smart`, because a model decides then |
+| `post_approval_response` | `working` | Under the same rule. Also after a refusal and after a request that nobody answered, because the turn goes on. |
+| `pre_tool_call` | `needs_you` | Only for `clarify`, the tool with which Hermes asks you something |
+| `on_session_end` | `finished` | Comes at the end of each turn, in spite of its name. If the turn was `interrupted`, it is `ended`. |
+| `on_session_finalize` | `ended` | The real end of the session |
+
+Everything else is ignored.
+
+- **All but a prompt counts only in a session that is known,** which means that a prompt of it was recorded. The events about tools and approvals do not name the platform, so only the prompt tells where you sit.
+- **The ID of the session is the first part of `turn_id`,** which has the form `session:task:random`, and `session_id` if there is none. In version 0.19.0, the two events about an approval have an empty `session_id`. When it shortens a long conversation in the middle of a turn, the session gets another ID, and the turn keeps the old one. In 1.1.2, the ID stays the same.
+- **A turn that nobody asked for is left out.** After some turns, Hermes goes over the conversation once more to learn from it, under the same session. Its task has a random ID then, where that of a turn of yours is the ID of the session. The one prompt of `hermes -z` has a random one too. That is so in 0.19.0. In 1.1.2, no hook runs for the first, and the second [is told by its program](#how-the-pane-of-a-hermes-session-is-found).
+- `pre_llm_call` holds your prompt and the conversation so far, and the events about tools and approvals hold commands and results. Buddy reads none of it. It only compares the name of a tool with `clarify`.
+- **The folder in the payload counts only if Hermes runs the hook in the terminal of the session.** From version 1.1 on, it is that of the process which runs all sessions.
+- **Never recorded,** and only by that page and the source of Hermes: the desktop app, approvals that a model decides or that nobody answers, and a conversation that is shortened in the middle of a turn.
+
+### How the pane of a Hermes session is found
+
+[The guide](agent-integration.md#the-pane-of-a-hermes-session) says what to expect. This is how it works.
+
+Hermes 1.1 runs the turns of all sessions in one background process, its gateway. The first `hermes` starts it, and it ends after ten minutes without work. It runs the hooks too, in its own folder and with the variables of the terminal that started it. So neither counts if the variable `_HERMES_GATEWAY` is 1, which Hermes sets in that process. If it is not set, as in 0.19.0, the folder is that of the payload, and the variables of the hook count as for Claude Code.
+
+**Hermes itself notes which session a terminal shows,** and Buddy reads that:
+
+- For `hermes`, in one file per terminal in `terminal-sessions` in `HERMES_HOME`, for its own `hermes --continue`. It holds the ID of the session, the folder and the time, and its name is that of the terminal, such as `tty-dev-pts-3`.
+- For `hermes --tui`, in a file with the ID, which the variable `HERMES_TUI_ACTIVE_SESSION_FILE` of that program names. `HERMES_CWD` has the folder.
+
+With a prompt, Buddy looks for the folder, in the files first and then among the programs. **The project that a session has on record counts more**, because a session keeps its folder, also if it goes on from another one. What comes after a prompt always keeps it. For the pane, Buddy takes your own programs of Hermes that have a terminal, and asks for each terminal which session it shows. If exactly one shows this session, its pane is recorded and marked as `inferred`.
+
+- **For the pane, a note counts only if it is not older than what runs there.** Otherwise it is about a session of a program that has ended. A file about the terminal says nothing at all if `hermes --tui` runs in it. For the folder, every note counts, because a session keeps its own. `HERMES_CWD` is only where `hermes --tui` was started, so it counts with the first prompt of a session, and not for one that goes on.
+- **That no terminal shows a session means nothing.** Hermes writes a note when it starts and with `/new`, but not with `/resume` and `/branch`. The event is recorded, with the project `unknown` if none is on record, and without a pane. So it is if anything else is in doubt.
+- **There is one exception, for `hermes -z`.** Its payload looks like that of any prompt. So a prompt is left out if the session is not on record, no terminal shows it, each of them shows another one, and one of your programs of Hermes was started with `-z` or `--oneshot` and waits for its answer. What follows in that turn is left out with it.
+- `platform` tells the desktop app and an editor apart from a terminal. They have neither a note nor a terminal, so their project is `unknown`.
+- On macOS Buddy runs `ps`, on Linux `ps`, and it reads `/proc`. Of the environment of these programs, only `TERM_PROGRAM`, the variables of tmux, Rex and cmux in [this table](#the-jump) and three of Hermes are taken: the two above, and `HERMES_TUI_DASHBOARD`, which is set if the program runs in a web page and has no terminal of yours. For macOS, [the same holds as for Codex](#how-the-pane-of-a-codex-session-is-found), also about a text that passes for a variable.
+- With more than eight programs of Hermes in terminals, none is looked at. `hermes --tui` is two.
+- The look for the folder comes before the event, and takes 0.45 seconds at most. The one for the pane comes after it, with the same limits and the same rules as for Codex.
+
+### A settings file in YAML
+
+The hooks of Hermes stand in `~/.hermes/config.yaml`, among all its other settings. What holds for [the JSON files](#what-connect-changes) holds here too, but for this:
+
+- **Buddy replaces only the lines from `hooks:` to the next key at the start of a line,** or adds them at the end. All others stay, letter by letter. Within `hooks`, the settings of others stay as well, but they are written anew, in Buddy's layout and without comments.
+- **Before it writes, Buddy reads its own result again,** and compares it with the file as it was. If anything but its own entries is different, it writes nothing. So it refuses a file that is one mapping in braces, one with quotes around `"hooks"`, or one whose `hooks` something else refers to. It also refuses one that is not valid YAML, or in which a key appears twice.
+- **Hermes reads another version of YAML than Buddy.** So Buddy also refuses what the two could take for different things: within `hooks` a value such as `yes`, `n` or `010` without quotes, an anchor or a tag, and in the whole file a mapping that is merged into it with `<<`, a byte order mark or one of the rare characters that only some take for a line break, and a last text after `|` without a line break at its end. Write `true` for `yes`, or put quotes around the value.
+- Hermes runs a command without a shell. So the entry has no `2>/dev/null || true` at its end. If the program is gone, Hermes writes a line to its log and goes on.
+- **Hermes has settings of its own beside the events,** such as `output_spill`. Buddy leaves those alone, and whatever else is no hook. Within `hooks`, a number with a fraction is refused.
+- `disconnect` removes the `hooks` that Buddy leaves empty. A file that `connect` made stays, and is empty then.
+- The backup is `config.yaml.buddy-backup`. Like the file itself, it holds all your settings.
+
+Hermes remembers which hooks you allowed in `shell-hooks-allowlist.json`, by the event and the command. Buddy neither reads nor writes that file.
+
+#### Hermes hooks by hand
+
+You can also add this to the file yourself, with the full path if Hermes does not find `buddy`. `buddy connect hermes` recognizes these entries later. If the file has `hooks:` already, put the events below that.
+
+```yaml
+hooks:
+  pre_llm_call:
+    - command: buddy hook hermes
+      timeout: 5
+  post_tool_call:
+    - command: buddy hook hermes
+      timeout: 5
+  pre_approval_request:
+    - command: buddy hook hermes
+      timeout: 5
+  post_approval_response:
+    - command: buddy hook hermes
+      timeout: 5
+  pre_tool_call:
+    - matcher: clarify
+      command: buddy hook hermes
+      timeout: 5
+  on_session_end:
+    - command: buddy hook hermes
+      timeout: 5
+  on_session_finalize:
+    - command: buddy hook hermes
+      timeout: 5
+```
+
+To remove Buddy, delete these entries or run `buddy disconnect hermes`.
+
 ## The jump
 
 [The guide](agent-integration.md#jump-to-the-pane) says what each terminal needs.
@@ -483,9 +573,9 @@ If that app is `com.apple.Terminal` or `com.googlecode.iterm2`, the hook records
 
 That process is usually `login`, which lasts as long as the tab. If one of these does not have the expected shape, the app is recorded as for any other.
 
-If there is no app either, and on other systems without a pane, also because a value does not have the expected shape, nothing is recorded and an older entry of the session is removed. A pane that cannot be recorded never costs the event. The event is written first, and the pane right after it. Several hooks at once [wait for each other](architecture.md#data-directory), for a second at most. A bottle opened in that moment leads to the pane the session had before, if any. Codex sessions have [a condition of their own](#how-the-pane-of-a-codex-session-is-found).
+If there is no app either, and on other systems without a pane, also because a value does not have the expected shape, nothing is recorded and an older entry of the session is removed. A pane that cannot be recorded never costs the event. The event is written first, and the pane right after it. Several hooks at once [wait for each other](architecture.md#data-directory), for a second at most. A bottle opened in that moment leads to the pane the session had before, if any. Sessions of [Codex](#how-the-pane-of-a-codex-session-is-found) and [Hermes](#how-the-pane-of-a-hermes-session-is-found) have conditions of their own.
 
-The record is `panes.json` in the [data directory](architecture.md#data-directory), outside `events/`, and **never syncs**. It keeps the 200 sessions with the latest events. A pane that was [found by the folder of a Codex session](agent-integration.md#the-pane-of-a-codex-session) has the field `inferred`. When Enter goes to such a pane, `buddy watch` puts ` · guessed pane` after the text of the bottle, and leaves that out before it shortens anything else. While a hook looks for the pane of a Codex session, the session's entry holds only an ID named `search`. It stays only if the hook was stopped, and never takes the place of a pane.
+The record is `panes.json` in the [data directory](architecture.md#data-directory), outside `events/`, and **never syncs**. It keeps the 200 sessions with the latest events. A pane that was found by the folder of a [Codex session](agent-integration.md#the-pane-of-a-codex-session) or by the notes about a [Hermes session](agent-integration.md#the-pane-of-a-hermes-session) has the field `inferred`. When Enter goes to such a pane, `buddy watch` puts ` · guessed pane` after the text of the bottle, and leaves that out before it shortens anything else. While a hook looks for the pane of such a session, its entry holds only an ID named `search`. It stays only if the hook was stopped, and never takes the place of a pane.
 
 Opening a bottle looks up its host and session ID there, but only if the bottle's device is this one. Files in `events/` may come from other devices, so nothing in them becomes a command, an argument or a path. They can only select a pane this device recorded itself. Its shape is checked again before use, and the commands run without a shell:
 
@@ -576,7 +666,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `notes` | The first lines of the [notes](notes.md#a-note-that-comes-back) that show with it, a list with the oldest first. They are no versions of the text, so `lines` does not hold them. Left out if there is none, and always for another device's session. |
 | `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane, also if `app` is known. Not with `nothing`. |
 | `terminal` | `rex`, `tmux`, `cmux`, `ghostty`, `apple_terminal`, `iterm2`, or `console` for Windows Terminal and a console window, only after a jump that is `done` or `failed` |
-| `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
+| `inferred` | `true` if the jump went to a pane that Buddy found among other processes, which can be the wrong one, for [Codex](agent-integration.md#the-pane-of-a-codex-session) and [Hermes](agent-integration.md#the-pane-of-a-hermes-session). Otherwise left out. |
 | `id` | The event shown, for `--after`. Left out if it is not a UUID, because events may come from other devices. |
 | `working` | Sessions that work, only with `nothing` |
 | `xp` | What this opening earned, by the [rules](progression.md#what-earns-xp). Left out if that is nothing, as for the bottle of a request that nobody has answered yet: it earns with the answer. |

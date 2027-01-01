@@ -1,6 +1,7 @@
 //! WorkBuddy, the desktop app of Tencent. It runs the program of CodeBuddy Code with a folder of its own.
 
-use super::entries::Layout;
+use super::document::Format;
+use super::entries::{Layout, NotEvents};
 use super::{Adapter, NotOnWindows, PaneOf, Settings, codebuddy, entry};
 
 pub const ADAPTER: Adapter = Adapter {
@@ -15,8 +16,9 @@ pub const ADAPTER: Adapter = Adapter {
         knows_tilde: false,
         folder: ".workbuddy",
         file: "settings.json",
+        format: Format::Json,
         layout: Layout::Grouped,
-        not_events: &[],
+        not_events: NotEvents::These(&[]),
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),

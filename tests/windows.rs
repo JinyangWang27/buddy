@@ -97,6 +97,7 @@ fn an_entry_for_claude_code_runs_in_git_bash() {
         ("workbuddy", "WorkBuddy", untried),
         ("qwen", "Qwen Code", untried),
         ("qwenwork", "QwenWork", untried),
+        ("hermes", "Hermes Agent", untried),
     ] {
         let output = connect(&["connect", agent, "--yes", "--file", file.to_str().unwrap()]);
         assert_eq!(output.status.code(), Some(1), "{output:?}");

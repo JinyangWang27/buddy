@@ -1,6 +1,6 @@
 # Buddy with your coding agents
 
-How to connect Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy and QwenWork, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
+How to connect Claude Code, Codex, GitHub Copilot CLI, Qwen Code, CodeBuddy Code, WorkBuddy, QwenWork and Hermes Agent, how the jump to a session works, and what the pet inside Claude Code does. The [README](../README.md#install) installs all of it in order, and [Recovery](recovery.md) helps when something is wrong.
 
 Formats, commands and the exact rules are in the [integration reference](integration-reference.md). What was seen working in real programs, and what was not, is in [Tried live](tried-live.md).
 
@@ -197,6 +197,48 @@ Quit QwenWork and open it again, because it reads the hooks only when it starts.
 - After an approval, the Buddy waves until the tool has finished.
 - What subagents do counts as work of their session, with the [same consequences](integration-reference.md#subagents) as in Claude Code.
 
+## Connect Hermes Agent
+
+```sh
+buddy connect hermes
+```
+
+[Hermes Agent](https://hermesagent.com/docs/user-guide/features/hooks) is an open source agent of Nous Research, in a terminal and as a desktop app. The command works like [`buddy connect claude`](#set-it-up), with the same options, the same question and the same backup. `buddy disconnect hermes` removes the entries. What differs:
+
+- The file is `config.yaml` in `HERMES_HOME`, or in `~/.hermes` if that is not set. It holds all your settings, so Buddy replaces only the lines of `hooks` in it, and every other line stays as it is, with its comments. A comment within `hooks` goes, and the preview says so. A file that Buddy cannot change in this way [is refused](integration-reference.md#a-settings-file-in-yaml).
+- **You have to allow the entries in Hermes.** Start `hermes` in a terminal, and it asks once for each of the seven, "Allow this hook to run?". Answer `y`. **Buddy cannot do this for you and never records your answer.** `hermes hooks list` shows which ones are allowed.
+- The desktop app and the chat apps have no terminal to ask in. They leave out what you have not allowed yet, without a word. So start `hermes` in a terminal first, and then quit the app and open it again.
+- A profile of Hermes has a folder of its own. Connect it with `--file` and the path of its `config.yaml`.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
+- **It was tried with versions 1.1.2 and 0.19.0 on Linux,** [without an account](tried-live.md#hooks): 1.1.2 with both of its interfaces in a terminal and as an editor runs it. Nobody has tried the desktop app or a Mac. Please [say how it went](https://github.com/JinyangWang27/buddy/issues). In 0.19.0, `hermes --tui` runs no hooks at all.
+
+**Only sessions that you type into at your computer count:** those in a terminal, in the desktop app and in an editor. Hermes can also answer in Telegram and other chat apps, and work by a schedule. Those sessions leave no bottles, because nobody at the computer waits for them, and they earn nothing.
+
+### The pane of a Hermes session
+
+Buddy needs to know the pane of a session for the [jump](#jump-to-the-pane). From version 1.1 on, Hermes runs all sessions in one background process, its gateway, and that tells a hook neither the folder nor the terminal of a session. **So Buddy looks up which session Hermes shows in which terminal**, and marks the pane as inferred. Several sessions in one folder are no problem. This is what to expect:
+
+- **A session in the desktop app or in an editor is called `unknown`** in place of your project, and has no pane. Hermes tells its folder nowhere that Buddy looks.
+- **After `/branch`, the new session is `unknown` too, and after `/resume` the session has no pane.** Hermes does not note these. `/resume` keeps the project that Buddy knows. Once you start `hermes` again, both are right.
+- In `hermes --tui`, a session that goes on from before Buddy was connected is `unknown`. It has its pane.
+- The same goes for every session of `hermes` if you set `session.terminal_continue` to `false` there, because it then notes nothing. Those of `hermes --tui` are found all the same.
+- **The jump only works in tmux, Rex and cmux.** In every other terminal, opening the bottle only shows the text, and a click on the pet [brings no app to the front](#other-terminals-on-a-mac). The same is so for a session in the web page of Hermes.
+- **The pane can be wrong** after `/resume`: that of the terminal where the session was before, if `hermes` still runs there and its note still names the session.
+
+The reference has [how Buddy looks](integration-reference.md#how-the-pane-of-a-hermes-session-is-found), [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
+
+### Known limits of Hermes Agent
+
+Of these, the subagent, the interrupted turn, the approval, the shortened conversation and the script were [seen](tried-live.md#hooks). The rest is by the page and the source of Hermes.
+
+- After an approval or a refusal, the Buddy stops waving at once, and not only when the tool has finished.
+- **After an update that moves `buddy`,** `buddy connect hermes` changes the path, and Hermes asks you about each entry again.
+- A subagent leaves no bottles. Hermes refuses by itself what a subagent would have to ask you for. Once a subagent in the background is done, Hermes goes on with your session by itself, and that is one more finished turn.
+- If a model decides about approvals, with `approvals.mode: smart`, the Buddy does not wave for them.
+- A turn that you interrupt leaves no bottle.
+- In version 0.19.0, a session gets another ID when Hermes shortens a long conversation. A finished bottle from before stays beside that of the next turn. Version 1.1 keeps the ID.
+- `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not. From version 1.1 on, Buddy tells that by the program that asks. So a turn after `/branch`, or after `/resume` in a session that Buddy does not know as open, is left out as well if such a script runs at that moment.
+
 ## What is stored
 
 This is the full list. Nearly everything is in the [data directory](architecture.md#data-directory), and the end of this section names the rest. On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
@@ -332,7 +374,7 @@ In a terminal that is not in the table, such as Wave or the one of VS Code, Budd
 - An app that you closed is not started again. With two copies of one app, the system chooses which of them comes, which was not tried.
 - tmux is in the table, so its sessions have a pane and no app. The terminal around it stays where it is.
 - Only the desktop pet does this. In `buddy watch` and in Claude Code, only the text appears.
-- For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy looks for [the one Codex in the folder](#the-pane-of-a-codex-session), and only for its pane.
+- For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy looks for [the one Codex in the folder](#the-pane-of-a-codex-session), and only for its pane. The same goes for [Hermes](#the-pane-of-a-hermes-session) from version 1.1 on.
 
 ### cmux from outside
 

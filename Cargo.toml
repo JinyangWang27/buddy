@@ -39,6 +39,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "raw_value"] }
 signal-hook = "0.3.18"
 uuid = { version = "1.30.0", features = ["v4"] }
+yaml-rust2 = { version = "0.13", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.7", features = ["event", "fs", "process", "termios"] }

@@ -2,7 +2,8 @@
 
 use serde::Deserialize;
 
-use super::entries::{Entry, Layout};
+use super::document::Format;
+use super::entries::{Entry, Layout, NotEvents};
 use super::like_claude::Payload;
 use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry};
 use crate::events::Kind;
@@ -19,8 +20,9 @@ pub const ADAPTER: Adapter = Adapter {
         knows_tilde: false,
         folder: ".codebuddy",
         file: "settings.json",
+        format: Format::Json,
         layout: Layout::Grouped,
-        not_events: &[],
+        not_events: NotEvents::These(&[]),
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),

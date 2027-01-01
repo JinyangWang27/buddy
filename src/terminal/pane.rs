@@ -15,7 +15,6 @@ pub(super) const NOT_TEXT: &str = "\0";
 /// Longest server address or socket path worth keeping.
 const LONGEST: usize = 1024;
 /// Every variable that decides about a pane. Nothing else is taken from the environment of another process.
-#[cfg(unix)]
 pub const VARIABLES: [&str; 7] = [
     "TERM_PROGRAM",
     "TMUX_PANE",

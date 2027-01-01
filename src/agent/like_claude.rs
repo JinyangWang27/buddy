@@ -32,6 +32,7 @@ impl Payload {
             is_tool_call: self.hook_event_name.starts_with("PostToolUse"),
             is_about_plan: false,
             may_be_unknown: false,
+            is_folder_uncertain: false,
             session: self.session_id,
             folder: self.cwd,
             // Only Claude Code was seen to tell it, so that is in its own file.
