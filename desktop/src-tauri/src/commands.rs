@@ -11,7 +11,7 @@ use crate::jump::click;
 use crate::present::{self, publish};
 use crate::settings::end_pull;
 use crate::state::{PET, Shared};
-use crate::{desk, platform, tray};
+use crate::{desk, platform, pointer, tray};
 
 /// The page has (re)loaded: it gets the whole state again, the pictures first.
 #[tauri::command]
@@ -98,13 +98,16 @@ pub fn dragging(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, 
         let mut inner = shared.lock();
         let unit = inner.pointer.hold.map_or(1.0, |hold| hold.unit);
         if let Some(resizing) = &mut inner.desk.resizing {
-            return resizing.grab(drag.press().1, unit);
+            resizing.grab(drag.press().1, unit);
+        } else {
+            inner.pointer.dragging = Some(drag);
         }
-        inner.pointer.dragging = Some(drag);
     }
-    // At once, because a quick drag can be over before `pointer` looks again.
-    if let Some(cursor) = desk::cursor(&app, &window) {
-        desk::drag_along(&app, &window, drag, cursor);
+    // At once, because it can be over before `pointer` looks again.
+    if present::is_visible(&app)
+        && let Some(cursor) = desk::cursor(&app, &window)
+    {
+        pointer::take_along(&app, &window, cursor);
     }
     publish(&app);
 }

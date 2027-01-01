@@ -10,7 +10,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use buddy_desktop_core::hit::{self, DRAGGING, FAR};
-use tauri::{AppHandle, Manager};
+use buddy_desktop_core::place::Point;
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::settings::{end_pull, pull};
 use crate::state::{PET, Shared};
@@ -88,22 +89,7 @@ fn look(app: &AppHandle) -> Option<Duration> {
         return None;
     }
     let cursor = desk::cursor(app, &window)?;
-    let (drag, is_pulled) = {
-        let inner = shared.lock();
-        (
-            inner.pointer.dragging,
-            inner
-                .desk
-                .resizing
-                .is_some_and(|resizing| resizing.is_pulled()),
-        )
-    };
-    if is_pulled {
-        pull(app, cursor.1);
-        return Some(DRAGGING);
-    }
-    if let Some(drag) = drag {
-        desk::drag_along(app, &window, drag, cursor);
+    if take_along(app, &window, cursor) {
         return Some(DRAGGING);
     }
     let window_at = desk::position(&window)?;
@@ -135,6 +121,29 @@ fn look(app: &AppHandle) -> Option<Duration> {
         self::hover(app, hover);
     }
     Some(wait)
+}
+
+/// Lets the pet follow the hand that drags it or gives it another size. Whether there is one.
+pub fn take_along(app: &AppHandle, window: &WebviewWindow, cursor: Point) -> bool {
+    let (drag, is_pulled) = {
+        let shared = app.state::<Arc<Shared>>();
+        let inner = shared.lock();
+        (
+            inner.pointer.dragging,
+            inner
+                .desk
+                .resizing
+                .is_some_and(|resizing| resizing.is_pulled()),
+        )
+    };
+    if is_pulled {
+        pull(app, cursor.1);
+    } else if let Some(drag) = drag {
+        desk::drag_along(app, window, drag, cursor);
+    } else {
+        return false;
+    }
+    true
 }
 
 /// The cursor came onto the pet or left it, as `look` found, or as the system told.
