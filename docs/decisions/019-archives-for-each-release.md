@@ -44,18 +44,21 @@ Besides the token that GitHub gives each run, only `sign` has secrets. There is 
 
 **Only those that touch what makes, holds or installs the archives:** the three workflows, `packaging/`, `npm/`, the `Cargo` files, the settings and icons of the app, and the scripts that install. Until 2027-01-01, every change to `src/`, `desktop/` or the README built them too.
 
-That was 30 of the 38 jobs of such a push, 12 of them on a Mac, and GitHub gives an account five Macs at a time. So on a busy day, pull requests waited for each other. In 195 runs for pull requests, a fault of Buddy was found twice, both times in the pull request that was making these archives.
+That was 30 of the 38 jobs of such a push, 12 of them on a Mac, and GitHub gives an account five Macs at a time. So on a busy day, pull requests waited for each other. In 195 runs for pull requests, a fault of Buddy was found twice, each time in a pull request that was adding archives.
 
 What a change to the code or the README could break is looked for elsewhere:
 
 | What | Where |
 | --- | --- |
 | The steps of the README after the install | `tests/first_steps.sh` in [`ci.yml`](../../.github/workflows/ci.yml), on Linux |
-| The package, which has only `src/`, with the oldest Rust | In `ci.yml`, on Linux. It is built, and not installed. |
+| The package, which lacks everything outside `src/` that the code could need, with the oldest Rust | In `ci.yml`, on Linux and with the locked dependencies. The newest ones, macOS and the install itself are tried on the release pull request. |
+| What the npm package repeats from the code and from `desktop/README.md` | `npm/tests/parts.test.js` in `ci.yml` |
 | The pet on each system | [`desktop.yml`](../../.github/workflows/desktop.yml), with the app for macOS in debug |
 | The archives themselves, the install commands of both READMEs, npm and Homebrew | On the release pull request, which changes the `Cargo` files |
 
-**The price:** a fault in the last row shows up at the release, with all changes since the one before. So [step 1 below](#a-release-step-by-step) is now the first time that they are tried. To try them earlier, start the workflow by hand: `gh workflow run archives.yml --ref main`, or with a branch.
+**The price:** a fault in the last row shows up at the release, with all changes since the one before. For a change to the code, the runs of [step 1 below](#a-release-step-by-step) are the first that try the archives. **So never merge the release pull request before its run of "Archives" is green.** If nobody approves that run, the first trial comes when the tag is there already.
+
+To try them earlier, start the workflow by hand, with a branch: `gh workflow run archives.yml --ref your-branch`. That needs the right to write to the repository, so in a fork, run it there. With `--ref main`, it also [signs the app with the real certificate](031-signing-the-desktop-pet-for-macos.md) and waits for Apple.
 
 ## Consequences
 
