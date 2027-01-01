@@ -1,6 +1,6 @@
 # 019 — Archives of the program for each release
 
-**Status** Accepted. Extends [decision 015](015-release-please.md), and is extended by [025](025-downloads-of-the-desktop-pet.md): since 0.3.0, a release also has the desktop pet, and the program for Windows on trial. [Decision 029](029-publishing-from-the-release.md) publishes it to crates.io and npm. The numbers of files here are those of 0.2.0.
+**Status** Accepted. Extends [decision 015](015-release-please.md), and is extended by [025](025-downloads-of-the-desktop-pet.md): since 0.3.0, a release also has the desktop pet, and the program for Windows on trial. [Decision 029](029-publishing-from-the-release.md) publishes it to crates.io and npm. Since 2027-01-01, [fewer pull requests build them](#which-pull-requests-build-them). The numbers of files here are those of 0.2.0.
 
 Until now the only way to install Buddy was `cargo install buddy-cli`, which needs Rust. Most people who run coding agents do not have it.
 
@@ -39,6 +39,23 @@ Besides the token that GitHub gives each run, only `sign` has secrets. There is 
 ## What is checked before the archives are added
 
 [`tests/first_steps.sh`](../../tests/first_steps.sh) takes the commands of the [install section](../../README.md#install) out of the README and runs them: each archive on a machine of its kind, on Linux in a bare Debian. Then it connects each agent in a home of its own, hatches a Buddy and plays one session to it. If a step does not work as written, nothing is added to the release. The package is installed in the same way, with the oldest Rust that the README allows.
+
+## Which pull requests build them
+
+**Only those that touch what makes, holds or installs the archives:** the three workflows, `packaging/`, `npm/`, the `Cargo` files, the settings and icons of the app, and the scripts that install. Until 2027-01-01, every change to `src/`, `desktop/` or the README built them too.
+
+That was 30 of the 38 jobs of such a push, 12 of them on a Mac, and GitHub gives an account five Macs at a time. So on a busy day, pull requests waited for each other. In 195 runs for pull requests, a fault of Buddy was found twice, both times in the pull request that was making these archives.
+
+What a change to the code or the README could break is looked for elsewhere:
+
+| What | Where |
+| --- | --- |
+| The steps of the README after the install | `tests/first_steps.sh` in [`ci.yml`](../../.github/workflows/ci.yml), on Linux |
+| The package, which has only `src/`, with the oldest Rust | In `ci.yml`, on Linux. It is built, and not installed. |
+| The pet on each system | [`desktop.yml`](../../.github/workflows/desktop.yml), with the app for macOS in debug |
+| The archives themselves, the install commands of both READMEs, npm and Homebrew | On the release pull request, which changes the `Cargo` files |
+
+**The price:** a fault in the last row shows up at the release, with all changes since the one before. So [step 1 below](#a-release-step-by-step) is now the first time that they are tried. To try them earlier, start the workflow by hand: `gh workflow run archives.yml --ref main`, or with a branch.
 
 ## Consequences
 

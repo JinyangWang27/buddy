@@ -14,6 +14,10 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Most of the time went to a dozen tests that read many thousands of changed outputs and wait for nothing. They take a
+  # fifth of it with this. Overflow checks and debug assertions stay on. Only here, so that a build on your own machine
+  # stays as quick after each change.
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
 
 jobs:
   check:
@@ -53,6 +57,18 @@ jobs:
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - name: Test
         run: cargo test --all-features --locked --no-fail-fast
+      # The next two are what archives.yml would find in most changes to `src/` and the README, for which it does not run.
+      - name: Walk the first steps of the README
+        if: matrix.os == 'ubuntu-latest'
+        run: sh tests/first_steps.sh program target/debug/buddy
+      # It holds only what crates.io gets, and is built from that.
+      - name: Build the package with the oldest Rust that the README allows
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rust=$(awk -F '"' '/^rust-version = / { print $2; exit }' Cargo.toml)
+          grep -qF "Rust** ${rust} or later" README.md
+          rustup toolchain install "${rust}" --profile minimal --no-self-update
+          cargo "+${rust}" package --locked
       # It opens a window of Terminal, so it is no part of the tests above.
       - name: Bring a terminal to the front
         if: runner.os == 'macOS'
