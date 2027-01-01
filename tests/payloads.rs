@@ -3,6 +3,8 @@
 // `buddy connect` has no entries for some of them on Windows.
 #![cfg(unix)]
 
+mod yaml;
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,13 +14,24 @@ use serde_json::Value;
 use tempfile::{TempDir, tempdir};
 
 fn buddy(home: &Path, args: &[&str], input: &str) -> Output {
+    buddy_with(&[], home, args, input)
+}
+
+fn buddy_with(variables: &[(String, String)], home: &Path, args: &[&str], input: &str) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
     // Those of the terminal that runs the tests are none of its business.
-    for name in ["TERM_PROGRAM", "TMUX_PANE", "REX_BLOCK", "CMUX_SURFACE_ID"] {
+    for name in [
+        "TERM_PROGRAM",
+        "TMUX_PANE",
+        "REX_BLOCK",
+        "CMUX_SURFACE_ID",
+        "_HERMES_GATEWAY",
+    ] {
         command.env_remove(name);
     }
     let mut child = command
         .args(args)
+        .envs(variables.iter().cloned())
         .env("BUDDY_HOME", home.join("data"))
         .env("HOME", home)
         .stdin(Stdio::piped())
@@ -35,6 +48,37 @@ fn buddy(home: &Path, args: &[&str], input: &str) -> Output {
     output
 }
 
+/// What an agent leaves for a hook beside the payload, if Buddy looks at that.
+const BESIDE: &str = "beside.json";
+
+/// Puts that where it was, in this home folder. Returns the variables that the agent sets for its hooks.
+fn lay_beside(home: &Path, session: &str) -> Vec<(String, String)> {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/payloads")
+        .join(session)
+        .join(BESIDE);
+    let Ok(beside) = fs::read_to_string(file) else {
+        return Vec::new();
+    };
+    let beside: Value = serde_json::from_str(&beside).unwrap();
+    let here = home.to_str().unwrap();
+    let variables: Vec<(String, String)> = beside["variables"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(name, value)| {
+            let value = value.as_str().unwrap().replace("/home/you", here);
+            (name.clone(), value)
+        })
+        .collect();
+    let notes = home.join(".hermes/terminal-sessions");
+    fs::create_dir_all(&notes).unwrap();
+    for (name, note) in beside["terminal-sessions"].as_object().unwrap() {
+        fs::write(notes.join(name), note.to_string()).unwrap();
+    }
+    variables
+}
+
 /// The payloads of a recorded session in their order, each with the name of its event.
 fn recorded(session: &str) -> Vec<(String, String)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -42,8 +86,9 @@ fn recorded(session: &str) -> Vec<(String, String)> {
         .join(session);
     let mut files: Vec<(u32, String, PathBuf)> = fs::read_dir(folder)
         .unwrap()
-        .map(|entry| {
-            let path = entry.unwrap().path();
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| !path.ends_with(BESIDE))
+        .map(|path| {
             let stem = path.file_stem().unwrap().to_str().unwrap();
             let (number, event) = stem.split_once('-').unwrap();
             (number.parse().unwrap(), event.into(), path)
@@ -80,7 +125,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
     let file = home.path().join("settings.json");
     let args = ["connect", agent, "--yes", "--file", file.to_str().unwrap()];
     let said = String::from_utf8(buddy(home.path(), &args, "").stdout).unwrap();
-    let settings: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    // JSON is YAML too.
+    let settings = yaml::read(&fs::read_to_string(&file).unwrap());
     let log = || {
         let events = home.path().join("data/events");
         let files = fs::read_dir(events).into_iter().flatten();
@@ -89,13 +135,16 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
             .collect::<String>()
     };
     let mut told = Vec::new();
-    for (event, payload) in recorded(session) {
+    let variables = lay_beside(home.path(), session);
+    let recorded = recorded(session);
+    let first = recorded[0].1.clone();
+    for (event, payload) in recorded {
         let parsed: Value = serde_json::from_str(&payload).unwrap();
         if !is_asked_for(&settings, &event, &parsed) {
             continue;
         }
         let before = log().lines().count();
-        let output = buddy(home.path(), &["hook", agent], &payload);
+        let output = buddy_with(&variables, home.path(), &["hook", agent], &payload);
         assert!(output.stdout.is_empty(), "{agent} {event}: {output:?}");
         for line in log().lines().skip(before) {
             let line: Value = serde_json::from_str(line).unwrap();
@@ -103,7 +152,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
             assert_eq!(line["project"], "web");
             // The first ID in each recording. Another one is that of a subagent.
             let id = line["session"].as_str().unwrap();
-            assert!(id.ends_with("-000000000001"), "{event}: {id}");
+            let is_first = id.ends_with("-000000000001") || first.contains(&format!("\"{id}\""));
+            assert!(is_first, "{event}: {id}");
             // For the others, a plan is like any approval.
             let is_about_plan = agent == "copilot" && parsed["tool_name"] == "exit_plan_mode";
             let about = if is_about_plan { " of the plan" } else { "" };
@@ -124,10 +174,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
     ] {
         assert!(!log().contains(private), "{agent}: {private}");
     }
-    let waits = told.iter().any(|(_, kind)| kind == "needs_you");
-    assert_eq!(
-        !waits,
-        said.contains("does not say when it waits"),
+    assert!(
+        !said.contains("does not say when it waits"),
         "{agent}: {said}"
     );
     told
@@ -274,4 +322,46 @@ fn the_program_in_workbuddy_is_told_from_start_to_end() {
         ("SessionEnd", "ended"),
     ];
     assert_told("workbuddy", "codebuddy", &expected);
+}
+
+/// Since 1.1, Hermes runs its hooks in a process that all terminals share, so they say nothing of the folder. And after a
+/// review, which it starts by itself, nobody waits for anything. That tells nothing, or has no hooks at all since 1.1.
+#[test]
+fn a_real_session_of_hermes_is_told_from_start_to_end() {
+    for version in ["hermes", "hermes-0.19"] {
+        let assert_told = |session: &str, expected: &[(&str, &str)]| {
+            let session = format!("{version}{session}");
+            println!("{session}");
+            assert_told("hermes", &session, expected);
+        };
+        for session in ["", "-review"] {
+            let expected = [
+                ("pre_llm_call", "working"),
+                ("pre_approval_request", "needs_you"),
+                ("post_approval_response", "working"),
+                ("on_session_end", "finished"),
+                ("on_session_finalize", "ended"),
+            ];
+            assert_told(session, &expected);
+        }
+        let expected = [
+            ("pre_llm_call", "working"),
+            ("pre_tool_call", "needs_you"),
+            ("post_tool_call", "working"),
+            ("on_session_end", "finished"),
+            ("on_session_finalize", "ended"),
+        ];
+        assert_told("-question", &expected);
+        let expected = [("pre_llm_call", "working"), ("on_session_end", "ended")];
+        assert_told("-stopped", &expected);
+        // The subagent runs beside the user's session, which goes on by itself once that is done.
+        let expected = [
+            ("pre_llm_call", "working"),
+            ("on_session_end", "finished"),
+            ("pre_llm_call", "working"),
+            ("on_session_end", "finished"),
+            ("on_session_finalize", "ended"),
+        ];
+        assert_told("-subagent", &expected);
+    }
 }

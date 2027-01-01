@@ -5,7 +5,8 @@
 //! only by this enum and through its adapter.
 //!
 //! What works through the adapters is here too: `hook` with `record`, and `connect` with `entries`, `config_file` and
-//! `json`. `usage` is about the limits of Claude Code.
+//! `document`, which reads and writes the formats `json` and `yaml`. `processes` is for agents that run their hooks in the
+//! background. `usage` is about the limits of Claude Code.
 
 mod claude;
 mod codebuddy;
@@ -13,23 +14,26 @@ mod codex;
 mod config_file;
 pub mod connect;
 mod copilot;
+mod document;
 mod entries;
+mod hermes;
 pub mod hook;
 mod json;
 mod like_claude;
+mod processes;
 mod qwen;
 mod qwenwork;
 mod record;
 pub mod usage;
 mod workbuddy;
-
-use std::path::Path;
+mod yaml;
 
 use clap::ValueEnum;
 
 use crate::events::Kind;
 use crate::store::KnownPane;
-use entries::{Change, Entry, Layout};
+use document::Format;
+use entries::{Change, Entry, Layout, NotEvents};
 
 // The comments are what `buddy connect --help` says.
 #[derive(Clone, Copy, ValueEnum)]
@@ -51,6 +55,8 @@ pub enum Agent {
     /// QwenWork
     #[value(name = "qwenwork")]
     QwenWork,
+    /// Hermes Agent
+    Hermes,
 }
 
 /// What Buddy has to know about an agent program.
@@ -77,7 +83,8 @@ struct Adapter {
 struct Report {
     pub session: String,
     pub kind: Kind,
-    /// The working directory of the session.
+    /// The working directory of the session. `None` if the agent does not tell. The session then keeps the project it is on
+    /// record with.
     pub folder: Option<String>,
     /// What the user calls the session, empty if it has no name. `None` if the payload does not tell.
     pub title: Option<String>,
@@ -89,6 +96,9 @@ struct Report {
     /// Whether the session may be one that no user knows. Then the report counts only if the session is on record
     /// and has not ended.
     pub may_be_unknown: bool,
+    /// Whether the folder may be another one than that of the session, such as the one it was resumed from. Then the
+    /// project it is on record with counts more.
+    pub is_folder_uncertain: bool,
 }
 
 /// How the pane of a session is found.
@@ -96,9 +106,9 @@ struct Report {
 enum PaneOf {
     /// The agent runs its hooks in the terminal of the session, so their variables name the pane.
     Hook,
-    /// The variables may be those of another terminal. This is given what they name, and the working directory
-    /// of the session. It takes time.
-    Search(fn(Option<KnownPane>, Option<&Path>) -> Option<KnownPane>),
+    /// The variables may be those of another terminal. This is given what they name, and what the session did. It
+    /// takes time.
+    Search(fn(Option<KnownPane>, &Report) -> Option<KnownPane>),
 }
 
 /// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.
@@ -111,9 +121,10 @@ struct Settings {
     /// The folder otherwise, in the home directory.
     pub folder: &'static str,
     pub file: &'static str,
+    pub format: Format,
     pub layout: Layout,
     /// What else can stand among the lists of the events. Buddy leaves it alone.
-    pub not_events: &'static [&'static str],
+    pub not_events: NotEvents,
     pub entries: &'static [Entry],
     /// Why Buddy does not connect it on Windows, if so. [Architecture](../docs/architecture.md#windows) says the same.
     pub not_on_windows: Option<NotOnWindows>,
@@ -181,6 +192,7 @@ impl Agent {
             Self::CodeBuddy => &codebuddy::ADAPTER,
             Self::WorkBuddy => &workbuddy::ADAPTER,
             Self::QwenWork => &qwenwork::ADAPTER,
+            Self::Hermes => &hermes::ADAPTER,
         }
     }
 }
@@ -200,10 +212,9 @@ fn only_removes(changes: &[Change]) -> bool {
 }
 
 #[cfg(test)]
-use codex::LONGEST_SEARCH;
-
-#[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     #[test]
@@ -221,7 +232,7 @@ mod tests {
         assert!(Agent::from_name("").is_none());
         assert_eq!(
             Agent::names(),
-            "claude, codex, copilot, qwen, codebuddy, workbuddy or qwenwork"
+            "claude, codex, copilot, qwen, codebuddy, workbuddy, qwenwork or hermes"
         );
     }
 

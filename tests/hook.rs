@@ -18,7 +18,7 @@ use executable::write_script;
 
 const SECRET: &str = "do not store this";
 /// The variables that decide about the pane.
-const TERMINALS: [&str; 7] = [
+const TERMINALS: [&str; 8] = [
     "TERM_PROGRAM",
     "REX_BLOCK",
     "REX_SERVER",
@@ -26,6 +26,7 @@ const TERMINALS: [&str; 7] = [
     "TMUX",
     "CMUX_SURFACE_ID",
     "CMUX_SOCKET_PATH",
+    "_HERMES_GATEWAY",
 ];
 
 /// Runs one hook and checks what must hold for every input. Returns its stderr.
@@ -936,6 +937,194 @@ fn qwenwork_waits_for_a_permission_and_not_for_a_result() {
         };
         assert_eq!(told, expected, "{event} {about}");
     }
+}
+
+/// The recordings in `payloads` are of the terminal, where the user decides. The rest is by its page about hooks and its
+/// code.
+#[test]
+fn hermes_tells_only_of_those_who_sit_at_this_computer() {
+    let prompt = |platform: &str| {
+        json!({"hook_event_name": "pre_llm_call", "session_id": "s1", "cwd": "/a/web",
+            "extra": {"turn_id": "s1:s1:1", "platform": platform}})
+    };
+    let approval = |event: &str, surface: &str, session: &str| {
+        json!({"hook_event_name": event, "session_id": "", "cwd": "/a/web",
+            "extra": {"turn_id": format!("{session}:{session}:1"), "surface": surface}})
+    };
+    let end = |session: &str, interrupted: bool| {
+        json!({"hook_event_name": "on_session_end", "session_id": session, "cwd": "/a/web",
+            "extra": {"interrupted": interrupted}})
+    };
+    let told = |payloads: &[Value]| {
+        let home = tempdir().unwrap();
+        for payload in payloads {
+            let errors = hook(home.path(), &["hermes"], payload.to_string().as_bytes());
+            assert_eq!(errors, "");
+        }
+        if logs(&home).is_empty() {
+            return vec![];
+        }
+        kinds(&home)
+    };
+    for platform in ["cli", "tui", "desktop", "acp"] {
+        assert_eq!(told(&[prompt(platform)]), ["working"], "{platform}");
+    }
+    let ask = "pre_approval_request";
+    let answered = "post_approval_response";
+    for platform in ["telegram", "cron", "subagent", ""] {
+        let session = [
+            prompt(platform),
+            approval(ask, "gateway", "s1"),
+            approval(answered, "gateway", "s1"),
+            end("s1", false),
+        ];
+        assert!(told(&session).is_empty(), "{platform}");
+    }
+    // A model decides about the first one, and the second one belongs to somebody else.
+    let session = [
+        prompt("cli"),
+        approval(ask, "smart", "s1"),
+        approval(ask, "cli", "s2"),
+        approval(ask, "cli", "s1"),
+        approval(answered, "smart", "s1"),
+        end("s1", true),
+    ];
+    assert_eq!(told(&session), ["working", "needs_you", "ended"]);
+    // That it goes on is only news after a request. In an editor, the task has the ID of the session, which is random.
+    let id = "5f0c1f0e-8d0b-4a53-9c39-0f5a5b6c7d8e";
+    let mut asked = prompt("acp");
+    asked["session_id"] = id.into();
+    asked["extra"]["turn_id"] = format!("{id}:{id}:1").into();
+    let session = [
+        asked.clone(),
+        approval(answered, "gateway", id),
+        approval(ask, "gateway", id),
+        approval(answered, "gateway", id),
+        approval(answered, "gateway", id),
+    ];
+    assert_eq!(told(&session), ["working", "needs_you", "working"]);
+    // Nobody asked for a turn whose task alone is random.
+    asked["session_id"] = "s1".into();
+    asked["extra"]["turn_id"] = format!("s1:{id}:1").into();
+    assert!(told(&[asked]).is_empty());
+    // Hermes gave the session another ID in the middle of the turn.
+    let mut renamed = end("s2", false);
+    renamed["extra"]["turn_id"] = "s1:s1:1".into();
+    assert_eq!(told(&[prompt("desktop"), renamed]), ["working", "finished"]);
+}
+
+/// The process that runs all sessions of Hermes 1.1 has a folder and a terminal of its own, which are not theirs.
+#[cfg(unix)]
+#[test]
+fn in_the_gateway_of_hermes_the_project_comes_from_its_notes() {
+    let home = tempdir().unwrap();
+    let hermes = home.path().join("hermes");
+    fs::create_dir_all(hermes.join("terminal-sessions")).unwrap();
+    let programs = |lines: &str| {
+        let user = rustix::process::geteuid().as_raw();
+        let lines = lines.replace("USER", &user.to_string());
+        fs::write(home.path().join("table"), lines).unwrap();
+    };
+    let table = home.path().join("table");
+    write_script(
+        &home.path().join("ps"),
+        &format!("#!/bin/sh\nexec /bin/cat '{}'\n", table.display()),
+    );
+    programs("1 0 ? 0 01:00 init\n");
+    let note = |session: &str, folder: &str| {
+        let note = json!({"session_id": session, "cwd": folder, "ts": 1.5});
+        let file = hermes.join("terminal-sessions/tty-dev-pts-1");
+        fs::write(file, note.to_string()).unwrap();
+    };
+    let send = |event: &str, session: &str, platform: &str| {
+        let payload = json!({
+            "hook_event_name": event, "session_id": session, "cwd": "/opt/hermes-agent",
+            "extra": {"turn_id": format!("{session}:{session}:1"), "platform": platform},
+        });
+        let terminal = [
+            ("_HERMES_GATEWAY", "1"),
+            ("HERMES_HOME", hermes.to_str().unwrap()),
+            ("PATH", home.path().to_str().unwrap()),
+            ("TMUX_PANE", "%9"),
+            ("TMUX", "/tmp/tmux/default,7,0"),
+        ];
+        let input = payload.to_string();
+        let errors = hook_in(&terminal, home.path(), &["hermes"], input.as_bytes());
+        assert_eq!(errors, "", "{event}");
+    };
+    let told = || {
+        let log = logs(&home);
+        let events = log.lines().map(|line| {
+            let event: Value = serde_json::from_str(line).unwrap();
+            let text = |name: &str| event[name].as_str().unwrap().to_string();
+            (text("session"), text("project"), text("kind"))
+        });
+        events.collect::<Vec<_>>()
+    };
+    let expect = |expected: &[(&str, &str, &str)]| {
+        let told = told();
+        let told: Vec<_> = told
+            .iter()
+            .map(|(session, project, kind)| (&**session, &**project, &**kind))
+            .collect();
+        assert_eq!(told, expected);
+    };
+    note("s1", "/a/web");
+    send("pre_llm_call", "s1", "cli");
+    send("pre_approval_request", "s1", "");
+    // The terminal shows another session by now.
+    note("s2", "/a/api");
+    send("on_session_end", "s1", "cli");
+    let mut expected = vec![
+        ("s1", "web", "working"),
+        ("s1", "web", "needs_you"),
+        ("s1", "web", "finished"),
+    ];
+    expect(&expected);
+    // `/resume` shows it again and leaves the note as it was. It keeps its project also if it goes on from another folder.
+    send("on_session_finalize", "s1", "local");
+    send("pre_llm_call", "s1", "cli");
+    note("s1", "/a");
+    send("pre_llm_call", "s1", "cli");
+    for kind in ["ended", "working", "working"] {
+        expected.push(("s1", "web", kind));
+    }
+    expect(&expected);
+    // So does `/branch`, with a session that nobody knows yet.
+    send("pre_llm_call", "s4", "cli");
+    send("pre_approval_request", "s4", "");
+    expected.push(("s4", "unknown", "working"));
+    expected.push(("s4", "unknown", "needs_you"));
+    // Once its folder is known, it has a project.
+    note("s4", "/a/api");
+    send("pre_llm_call", "s4", "cli");
+    expected.push(("s4", "api", "working"));
+    expect(&expected);
+    // A script asks once. Nobody sits there, and nothing that follows counts either.
+    programs("7 1 ? USER 00:01 /bin/python3 /bin/hermes -z hello\n");
+    for event in ["pre_llm_call", "pre_approval_request", "on_session_end"] {
+        send(event, "s3", "cli");
+    }
+    expect(&expected);
+    // The session of a terminal that is open on record is none of that script.
+    note("s2", "/a/api");
+    send("pre_llm_call", "s4", "cli");
+    expected.push(("s4", "api", "working"));
+    expect(&expected);
+    // Without a list of programs, nobody can tell, and the event counts.
+    write_script(&home.path().join("ps"), "#!/bin/sh\nexit 1\n");
+    send("pre_llm_call", "s5", "cli");
+    expected.push(("s5", "unknown", "working"));
+    expect(&expected);
+    // The apps have no terminal, and nothing tells their folder.
+    for platform in ["desktop", "acp"] {
+        send("pre_llm_call", platform, platform);
+        expected.push((platform, "unknown", "working"));
+    }
+    expect(&expected);
+    // The variables are those of the terminal that happened to start the process.
+    let panes = fs::read_to_string(home.path().join("panes.json")).unwrap();
+    assert_eq!(panes, "[]");
 }
 
 /// The server behind the desktop app of Qwen Code ends with a session of its own, which never began.

@@ -29,7 +29,5 @@ pub use jump::{Jumper, focus};
 #[cfg(test)]
 pub use own::LONGEST_LOOK;
 pub use own::own;
-pub use pane::Pane;
-#[cfg(unix)]
-pub use pane::VARIABLES;
+pub use pane::{Pane, VARIABLES};
 pub use raise::raise;

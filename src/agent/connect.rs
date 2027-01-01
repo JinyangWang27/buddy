@@ -6,16 +6,14 @@ use std::io::{self, Write};
 use std::path::{self, Path, PathBuf};
 
 use clap::Args;
-use serde::Serialize;
-use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
 use crate::base::home::home_dir;
 use crate::base::stdio;
 
 use super::config_file::ConfigFile;
+use super::document::Document;
 use super::entries::{self, Change};
-use super::json::{self, Numbers};
 use super::{Adapter, Agent, only_removes};
 
 #[derive(Args)]
@@ -47,7 +45,7 @@ pub fn connect(request: &Request) -> io::Result<()> {
     let program = program
         .to_str()
         .ok_or_else(|| io::Error::other("the path of this program is not valid UTF-8"))?;
-    let command = entries::command(program, name);
+    let command = entries::command(program, name, settings.layout);
     if !entries::is_own(&command, name) {
         return Err(io::Error::other(format!(
             "this program is {program:?}. Buddy recognizes its entries by the file name `buddy`, so \
@@ -64,7 +62,7 @@ pub fn connect(request: &Request) -> io::Result<()> {
                 file,
                 name,
                 settings.layout,
-                settings.not_events,
+                &settings.not_events,
                 settings.entries,
                 &command,
             )
@@ -75,7 +73,7 @@ pub fn connect(request: &Request) -> io::Result<()> {
 pub fn disconnect(request: &Request) -> io::Result<()> {
     let Adapter { name, settings, .. } = request.host.adapter();
     change(request, "Buddy has no entries in", None, |file| {
-        entries::disconnect(file, name, settings.layout, settings.not_events)
+        entries::disconnect(file, name, settings.layout, &settings.not_events)
     })
 }
 
@@ -123,18 +121,8 @@ fn change(
         .content()
         .map(|text| str::from_utf8(text).map_err(|_| refuse("it is not valid UTF-8".into())))
         .transpose()?;
-    let (mut settings, numbers) = match old {
-        Some(text) => match json::parse(text) {
-            Ok((Value::Object(settings), numbers)) => (settings, numbers),
-            Ok(_) => return Err(refuse("it does not hold a JSON object".into())),
-            // Valid JSON, but a repeated key would get lost.
-            Err(e) if e.is_data() => return Err(refuse(e.to_string())),
-            Err(e) => return Err(refuse(format!("it is not valid JSON ({e})"))),
-        },
-        None => (Map::new(), Numbers::default()),
-    };
-    let is_laid_out_anew =
-        old.is_some_and(|text| render(&settings, &numbers, text).ok().as_deref() != Some(text));
+    let (document, mut settings) = Document::parse(agent.settings.format, old).map_err(refuse)?;
+    let lost = document.loses(&settings);
     let before = settings.clone();
     let changes = edit(&mut settings).map_err(refuse)?;
 
@@ -146,9 +134,9 @@ fn change(
         }
         return Ok(());
     }
-    let new = render(&settings, &numbers, old.unwrap_or("\n"))?;
-    preview(&mut out, &file, &changes, is_laid_out_anew)?;
-    let moved = entries::moved(&before, &settings, agent.name);
+    let new = document.with(&settings).map_err(refuse)?;
+    preview(&mut out, &file, &changes, lost)?;
+    let moved = entries::moved(&before, &settings, agent.name, agent.settings.layout);
     for caution in cautions(agent, &changes, &moved) {
         writeln!(out, "{caution}")?;
     }
@@ -196,7 +184,7 @@ fn preview(
     out: &mut impl Write,
     file: &ConfigFile,
     changes: &[Change],
-    is_laid_out_anew: bool,
+    lost: Option<&str>,
 ) -> io::Result<()> {
     writeln!(out, "Settings file: {}", file.named().display())?;
     if file.real() != file.named() {
@@ -235,27 +223,10 @@ fn preview(
         }
     }
     writeln!(out, "\nAll other settings and hooks stay.")?;
-    if is_laid_out_anew {
-        writeln!(out, "Line breaks and spaces in the file will change.")?;
+    if let Some(lost) = lost {
+        writeln!(out, "{lost}")?;
     }
     Ok(())
-}
-
-/// The settings as text, with the numbers, the indentation and the last line break of the text they came from.
-fn render(settings: &Map<String, Value>, numbers: &Numbers, like: &str) -> io::Result<String> {
-    let indent = like.lines().find_map(|line| {
-        let (indent, rest) = line.split_at(line.len() - line.trim_start().len());
-        (!indent.is_empty() && !rest.is_empty()).then_some(indent)
-    });
-    let formatter = PrettyFormatter::with_indent(indent.unwrap_or("  ").as_bytes());
-    let mut text = Vec::new();
-    settings.serialize(&mut Serializer::with_formatter(&mut text, formatter))?;
-    let text = String::from_utf8(text).map_err(io::Error::other)?;
-    let mut text = numbers.restore(&text);
-    if like.ends_with('\n') {
-        text.push('\n');
-    }
-    Ok(text)
 }
 
 #[cfg(test)]

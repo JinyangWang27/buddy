@@ -18,6 +18,9 @@ pub enum Layout {
     Grouped,
     /// A list of hooks, each with its matcher: `[{"matcher": …, "bash": …}]`. Copilot understands groups in it too.
     Flat,
+    /// The same with other names, as Hermes has it: `[{"matcher": …, "command": …}]`. It knows no groups and no types,
+    /// and runs the command without a shell.
+    Plain,
 }
 
 impl Layout {
@@ -48,9 +51,49 @@ impl Layout {
                 .all(|key| key == "hooks" || key == "version")
     }
 
+    /// What a command ends with that Buddy writes.
+    fn tail(self) -> &'static str {
+        match self {
+            Self::Grouped | Self::Flat => TAIL,
+            // Without a shell, the tail would be arguments. A missing binary is only a line in the log of Hermes.
+            Self::Plain => "",
+        }
+    }
+
     /// Whether this item in the list of an event is a hook itself and no group.
     fn is_hook(self, item: &Value) -> bool {
-        self == Self::Flat && item.is_object() && item.get("hooks").is_none()
+        match self {
+            Self::Grouped => false,
+            Self::Flat => item.is_object() && item.get("hooks").is_none(),
+            Self::Plain => item.is_object(),
+        }
+    }
+
+    /// Whether this hook runs a command, and not something else.
+    fn has_command(self, hook: &Value) -> bool {
+        match hook.get("type") {
+            _ if self == Self::Plain => true,
+            Some(kind) => kind == "command",
+            // Copilot takes a hook without a type for a command.
+            None => hook.get("bash").is_some(),
+        }
+    }
+
+    /// The hooks of an item in the list of an event: those of a group, or the item itself.
+    fn hooks_in(self, item: &Value) -> &[Value] {
+        if self.is_hook(item) {
+            return slice::from_ref(item);
+        }
+        let hooks = item.get("hooks").and_then(Value::as_array);
+        hooks.map_or(&[], Vec::as_slice)
+    }
+
+    fn hooks_in_mut(self, item: &mut Value) -> &mut [Value] {
+        if self.is_hook(item) {
+            return slice::from_mut(item);
+        }
+        let hooks = item.get_mut("hooks").and_then(Value::as_array_mut);
+        hooks.map_or(&mut [], Vec::as_mut_slice)
     }
 
     /// The item for the list of an event that runs `command`.
@@ -74,8 +117,31 @@ impl Layout {
                     item.insert("timeoutSec".into(), timeout.into());
                 }
             }
+            Self::Plain => {
+                item.insert("command".into(), command.into());
+                if let Some(timeout) = entry.timeout {
+                    item.insert("timeout".into(), timeout.into());
+                }
+            }
         }
         item.into()
+    }
+}
+
+/// What can stand among the lists of the events and is none.
+#[derive(Clone)]
+pub enum NotEvents {
+    These(&'static [&'static str]),
+    /// Whatever Buddy does not know, because the agent goes on without what is no hook.
+    Any,
+}
+
+impl NotEvents {
+    fn has(&self, name: &str) -> bool {
+        match self {
+            Self::These(names) => names.contains(&name),
+            Self::Any => true,
+        }
     }
 }
 
@@ -109,8 +175,8 @@ pub enum Change {
 }
 
 /// The command of an entry that runs this program.
-pub fn command(program: &str, host: &str) -> String {
-    format!("{} hook {host}{TAIL}", quoted(program))
+pub fn command(program: &str, host: &str, layout: Layout) -> String {
+    format!("{} hook {host}{}", quoted(program), layout.tail())
 }
 
 /// A text as one word of a shell command. In fish, that only holds without a backslash in it.
@@ -179,13 +245,13 @@ fn words(command: &str) -> Option<Vec<String>> {
 }
 
 /// Refuses settings whose hooks are not laid out as Buddy knows them.
-fn check(settings: &Object, layout: Layout, not_events: &[&str]) -> Result<(), String> {
+fn check(settings: &Object, layout: Layout, not_events: &NotEvents) -> Result<(), String> {
     let Some(hooks) = settings.get("hooks") else {
         return Ok(());
     };
     let hooks = hooks.as_object().ok_or("`hooks` is not an object")?;
     for (event, groups) in hooks {
-        if not_events.contains(&event.as_str()) {
+        if not_events.has(event) {
             continue;
         }
         let groups = groups
@@ -206,24 +272,20 @@ fn check(settings: &Object, layout: Layout, not_events: &[&str]) -> Result<(), S
     Ok(())
 }
 
-/// The hooks of a group. In a flat list, each item is a hook and stands for itself.
-fn hooks_in(group: &Value) -> &[Value] {
-    match group.get("hooks") {
-        Some(hooks) => hooks.as_array().map_or(&[], Vec::as_slice),
-        None => slice::from_ref(group),
-    }
-}
-
 /// The events in which a hook of someone else is at another place than before. A host may remember a
 /// hook by its place.
-pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
-    fn places<'a>(settings: &'a Object, host: &str) -> Vec<(&'a str, usize, usize)> {
+pub fn moved(before: &Object, after: &Object, host: &str, layout: Layout) -> Vec<String> {
+    fn places<'a>(
+        settings: &'a Object,
+        host: &str,
+        layout: Layout,
+    ) -> Vec<(&'a str, usize, usize)> {
         let mut places = Vec::new();
         let hooks = settings.get("hooks").and_then(Value::as_object);
         for (event, groups) in hooks.into_iter().flatten() {
             for (i, group) in groups.as_array().into_iter().flatten().enumerate() {
-                for (j, hook) in hooks_in(group).iter().enumerate() {
-                    if own_command(hook, host).is_none() {
+                for (j, hook) in layout.hooks_in(group).iter().enumerate() {
+                    if own_command(hook, host, layout).is_none() {
                         places.push((event.as_str(), i, j));
                     }
                 }
@@ -232,7 +294,8 @@ pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
         places
     }
     // Their order never changes, so the same hook has the same number in both.
-    let pairs = places(before, host).into_iter().zip(places(after, host));
+    let pairs = places(before, host, layout).into_iter();
+    let pairs = pairs.zip(places(after, host, layout));
     let mut events: Vec<String> = pairs
         .filter(|(old, new)| old != new)
         .map(|((event, ..), _)| event.into())
@@ -246,13 +309,8 @@ pub fn moved(before: &Object, after: &Object, host: &str) -> Vec<String> {
 const COMMANDS: [&str; 6] = ["command", "bash", "powershell", "linux", "osx", "windows"];
 
 /// The command of a hook if it is Buddy's. One that also has a command of someone else is not.
-fn own_command<'a>(hook: &'a Value, host: &str) -> Option<&'a str> {
-    // Copilot takes a hook without a type for a command.
-    let is_command = match hook.get("type") {
-        Some(kind) => kind == "command",
-        None => hook.get("bash").is_some(),
-    };
-    if !is_command {
+fn own_command<'a>(hook: &'a Value, host: &str, layout: Layout) -> Option<&'a str> {
+    if !layout.has_command(hook) {
         return None;
     }
     let mut own = None;
@@ -269,7 +327,7 @@ pub fn connect(
     settings: &mut Object,
     host: &str,
     layout: Layout,
-    not_events: &[&str],
+    not_events: &NotEvents,
     entries: &[Entry],
     command: &str,
 ) -> Result<Vec<Change>, String> {
@@ -279,14 +337,8 @@ pub fn connect(
     let hooks = settings.get_mut("hooks").and_then(Value::as_object_mut);
     for (event, groups) in hooks.into_iter().flatten() {
         let groups = groups.as_array_mut().into_iter().flatten();
-        let lists = groups.map(|group| match group.get("hooks") {
-            Some(_) => group["hooks"]
-                .as_array_mut()
-                .map_or(&mut [][..], |list| list),
-            None => slice::from_mut(group),
-        });
-        for hook in lists.flatten() {
-            if own_command(hook, host).is_none() {
+        for hook in groups.flat_map(|group| layout.hooks_in_mut(group)) {
+            if own_command(hook, host, layout).is_none() {
                 continue;
             }
             found.push(event.clone());
@@ -318,7 +370,7 @@ pub fn connect(
                 let groups = hooks.entry(entry.event).or_insert_with(|| json!([]));
                 groups.as_array_mut()
             })
-            .ok_or("`hooks` has an unknown shape")?
+            .ok_or_else(|| format!("`hooks.{}` is not a list", entry.event))?
             .push(layout.item(entry, command));
         changes.push(Change::Add {
             event: entry.event.into(),
@@ -335,7 +387,7 @@ pub fn disconnect(
     settings: &mut Object,
     host: &str,
     layout: Layout,
-    not_events: &[&str],
+    not_events: &NotEvents,
 ) -> Result<Vec<Change>, String> {
     check(settings, layout, not_events)?;
     let mut changes = Vec::new();
@@ -347,7 +399,7 @@ pub fn disconnect(
             return true;
         };
         let mut is_foreign = |hook: &Value| {
-            let Some(command) = own_command(hook, host) else {
+            let Some(command) = own_command(hook, host, layout) else {
                 return true;
             };
             changes.push(Change::Remove {
@@ -358,10 +410,10 @@ pub fn disconnect(
         };
         let before = groups.len();
         groups.retain_mut(|group| {
-            if group.get("hooks").is_none() {
+            if layout.is_hook(group) {
                 return is_foreign(group);
             }
-            let Some(list) = group["hooks"].as_array_mut() else {
+            let Some(list) = group.get_mut("hooks").and_then(Value::as_array_mut) else {
                 return true;
             };
             let before = list.len();
@@ -454,29 +506,33 @@ mod tests {
         }});
         let before = settings.as_object().unwrap();
         let mut after = before.clone();
-        disconnect(&mut after, "codex", Layout::Grouped, &[]).unwrap();
-        assert_eq!(moved(before, &after, "codex"), ["Group", "Same"]);
+        disconnect(&mut after, "codex", Layout::Grouped, &NotEvents::Any).unwrap();
+        let layout = Layout::Grouped;
+        assert_eq!(moved(before, &after, "codex", layout), ["Group", "Same"]);
         let mut after = before.clone();
         connect(
             &mut after,
             "codex",
             Layout::Grouped,
-            &[],
+            &NotEvents::Any,
             &[],
             "/new/buddy hook codex",
         )
         .unwrap();
-        assert!(moved(before, &after, "codex").is_empty());
+        assert!(moved(before, &after, "codex", layout).is_empty());
     }
 
     #[test]
     fn a_command_for_any_path_is_recognized_again() {
         for program in ["/bin/buddy", "/My Tools/buddy", "/it's $1 \"a\"=`b`/buddy"] {
-            let command = command(program, "claude");
-            assert!(is_own(&command, "claude"), "{command}");
-            let words = words(command.strip_suffix(TAIL).unwrap()).unwrap();
-            assert_eq!(words[0], program);
+            for layout in [Layout::Grouped, Layout::Flat, Layout::Plain] {
+                let command = command(program, "claude", layout);
+                assert!(is_own(&command, "claude"), "{command}");
+                let words = words(command.strip_suffix(layout.tail()).unwrap()).unwrap();
+                assert_eq!(words, [program, "hook", "claude"]);
+            }
         }
-        assert!(!is_own(&command("/bin/buddy-dev", "claude"), "claude"));
+        let other = command("/bin/buddy-dev", "claude", Layout::Grouped);
+        assert!(!is_own(&other, "claude"));
     }
 }
