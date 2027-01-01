@@ -20,6 +20,7 @@ A subject without a prefix is ignored, as every subject before this decision is.
 ## Consequences
 
 - **The changelog is generated** from those subjects, one line for each change. The entry for 0.1.0 was written by hand and stays as it is. A line can be reworded in the release pull request before it is merged, but the next merge to `main` writes the section anew.
+- **Each merge to `main` makes the branch of the release pull request anew,** also one that adds no line to the changelog. `always-update` in the settings says so. Without it, release-please leaves the branch alone while its notes stay the same. So the pull request of 0.7.0 kept an older README, which had been read just before a `docs:` change was merged, and its merge took the README's part of that change out of `main` again. The price is that after each merge, the runs of CI wait for a click once more, and whatever was changed by hand on the branch is gone.
 - **CI does not run on the release pull request.** GitHub starts no workflow by itself for a pull request that its own token opened. The runs wait for ["Approve and run"](019-archives-for-each-release.md#consequences). That pull request changes only the version and the changelog, and CI has run on every commit it lists. Closing and reopening it by hand starts CI.
 - **The workflow uses an action of others,** which [CI](../../.github/workflows/ci.yml) avoids. It is pinned to a commit, because the job may write to the repository.
 - **The repository lets workflows open pull requests,** a setting of GitHub that is off by default.

@@ -2,7 +2,7 @@
 
 A Buddy can take seven forms, one after the other. Its [level](progression.md#level) makes an evolution **ready**, and **the user starts it**, with `buddy evolve`, in the menu of the desktop pet or with `/pet-evolve` in Claude Code. A species is drawn in three art forms: infant, evolved and ascended. Every pet, also [one of your own](agent-integration.md#your-own-pet) without any new artwork, gets effects that grow with the form.
 
-**All of this page is implemented, but for [sheets of higher resolution](#sheets-of-higher-resolution) for the species,** the ninth and last of the [slices](roadmap.md#the-slices-of-forms). The others came after 0.6.0 and are in no release yet.
+**All of this page is implemented, but for [sheets of higher resolution](#sheets-of-higher-resolution) for the species,** the ninth and last of the [slices](roadmap.md#the-slices-of-forms).
 
 [Decision 035](decisions/035-forms-by-level.md) has the reasons for the forms, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) those for evolving by hand, with who decided what. This page describes behavior and contracts and names no part of the code.
 
@@ -120,7 +120,7 @@ An evolution is one event of the kind [`evolved`](domain-model.md#the-event-of-a
 
 **A Buddy from before this** has no such event. So it starts as a hatchling, with every evolution up to its level ready, and its user plays them one by one. Right after the update, that user sees this:
 
-- **The effects are gone** from `buddy watch` and the desktop pet until the first evolution. No release had them, so only those who built Buddy themselves lose any.
+- **The effects are gone** from `buddy watch` and the desktop pet until the first evolution. No release drew them by the level alone, so only those who built Buddy themselves lose any.
 - **A species is [an infant](#the-art-of-the-species) until its first evolution,** also at level 60. That is a change for everybody with a species, whatever the level. The look of version 0.6.0 is the evolved one, so the first evolution brings it back.
 - **[The mark](#how-a-user-learns-of-it) and `buddy level` say what to do.** The level, the XP, the name, the species and the sizes stay.
 

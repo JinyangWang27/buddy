@@ -2,7 +2,7 @@
 
 Buddy 有七种形态，一种接着一种。[等级](progression.md#level)到了，进化就会**就绪**，而**开始进化的是用户**：运行 `buddy evolve`，用桌面宠物的菜单，或者在 Claude Code 里输入 `/pet-evolve`。每个物种画了三种美术形态：幼年、进化和飞升。所有宠物都有随形态增强的特效，[你自己的宠物](claude-code.md#your-own-pet)也有，不需要任何新的美术素材。
 
-**本页内容都已实现，只差物种的[更高分辨率精灵图](https://github.com/JinyangWang27/buddy/blob/main/docs/evolution.md#sheets-of-higher-resolution)**，那是[各个开发阶段](https://github.com/JinyangWang27/buddy/blob/main/docs/roadmap.md#the-slices-of-forms)中的第九个，也是最后一个。其他部分是在 0.6.0 之后完成的，还没有进入任何发行版。
+**本页内容都已实现，只差物种的[更高分辨率精灵图](https://github.com/JinyangWang27/buddy/blob/main/docs/evolution.md#sheets-of-higher-resolution)**，那是[各个开发阶段](https://github.com/JinyangWang27/buddy/blob/main/docs/roadmap.md#the-slices-of-forms)中的第九个，也是最后一个。
 
 为什么有这些形态，见[决策 035](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/035-forms-by-level.md)；为什么要手动进化，见[决策 038](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/038-an-evolution-is-started-by-the-user.md)。两篇都写明了哪些事由谁决定。本页只描述行为和约定，不提代码的任何部分。
 

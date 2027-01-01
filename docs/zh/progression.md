@@ -82,7 +82,7 @@ Buddy 从 1 级、0 XP 开始。从 n 级升到下一级需要 100 × n XP。所
 
 #### 形态
 
-有七个等级是带名字的里程碑，除了第一个，其余都带来一个[形态](evolution.md#the-forms)。[`buddy level`](#the-command) 会写出两者的名字，[升级的时刻](#where-it-shows)会写出里程碑的名字。这是 0.6.0 之后加入的，还不在任何发行版里。
+有七个等级是带名字的里程碑，除了第一个，其余都带来一个[形态](evolution.md#the-forms)。[`buddy level`](#the-command) 会写出两者的名字，[升级的时刻](#where-it-shows)会写出里程碑的名字。
 
 **形态的样子，现在有两部分**：一是物种的外观，在每个视图里都有；二是特效：`buddy watch` 里和桌面上的光晕、灵光和粒子，以及用户让 Buddy 进化时桌面上的迸发。你自己的宠物还可以有[某个形态的精灵图](evolution.md#a-sheet-for-a-form)。[进化](evolution.md)是它的规格说明。
 

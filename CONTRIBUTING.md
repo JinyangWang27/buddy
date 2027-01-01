@@ -78,6 +78,8 @@ python3 -m http.server -d target/site/html   # http://localhost:8000/buddy/
 
 [Its workflow](.github/workflows/docs.yml) does the same for each pull request that touches these files, and publishes the site from `main`. It fails if a link leads nowhere, also after you renamed a heading.
 
+**Do not write that something is in no release yet.** Nobody changes that sentence when the release comes. Say nothing, or name the last release without it, such as "after 0.7.0", which stays true.
+
 **A change to an English page does not have to come with its translation.** The Chinese page then says at its top which sections are older, and CI warns. To bring one up to date, for example that of `docs/sync.md`:
 
 1. `uv run docs/site/make.py pages` writes the English pages, as they are to be translated, into `target/site/pages/en/`.
