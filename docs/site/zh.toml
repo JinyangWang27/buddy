@@ -1,0 +1,99 @@
+# The Chinese site. docs/site/make.py makes its pages and builds it, see there.
+
+[project]
+site_name = "Buddy"
+site_description = "一只宠物，告诉你 Claude Code、Codex 等智能体的哪个会话在等你"
+site_url = "https://jinyangwang27.github.io/buddy/zh/"
+repo_name = "JinyangWang27/buddy"
+repo_url = "https://github.com/JinyangWang27/buddy"
+docs_dir = "zh"
+site_dir = "html/buddy/zh"
+extra_css = ["buddy.css"]
+nav = [
+  { "开始" = [
+    { "Buddy" = "index.md" },
+    { "安装" = "install.md" },
+    { "支持哪些环境" = "where-it-works.md" },
+    { "更多功能" = "features.md" },
+  ] },
+  { "会话" = [
+    { "接入编程智能体" = "agents.md" },
+    { "跳转到窗格" = "jump.md" },
+    { "在 Claude Code 里" = "claude-code.md" },
+    { "状态栏里的一行" = "status-line.md" },
+    { "简短的测试结果" = "test-results.md" },
+    { "笔记" = "notes.md" },
+  ] },
+  { "宠物" = [
+    { "桌面宠物" = "desktop.md" },
+    { "让智能体画宠物" = "make-a-pet.md" },
+    { "进化" = "evolution.md" },
+    { "成长" = "progression.md" },
+  ] },
+  { "帮助" = [
+    { "故障恢复" = "recovery.md" },
+    { "同步" = "sync.md" },
+    { "npm 安装程序" = "npm.md" },
+  ] },
+  { "更多" = [
+    { "更新日志" = "https://github.com/JinyangWang27/buddy/blob/main/CHANGELOG.md" },
+    { "参与贡献" = "https://github.com/JinyangWang27/buddy/blob/main/CONTRIBUTING.md" },
+  ] },
+]
+
+[project.theme]
+language = "zh"
+logo = "images/logo.png"
+favicon = "images/logo.png"
+# The fonts of the system, so that a visit asks no server of Google for one.
+font = false
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "切换到深色模式"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "切换到浅色模式"
+
+# Without the host, so that they also work in a preview. make.py makes each lead to the same page.
+[[project.extra.alternate]]
+name = "English"
+link = "/buddy/"
+lang = "en"
+
+[[project.extra.alternate]]
+name = "中文"
+link = "/buddy/zh/"
+lang = "zh"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+sane_lists = {}
+tables = {}
+toc.permalink = true
+toc.title = "本页目录"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.superfences = {}

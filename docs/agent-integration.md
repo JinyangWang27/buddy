@@ -221,7 +221,7 @@ Buddy needs to know the pane of a session for the [jump](#jump-to-the-pane). Fro
 - **A session in the desktop app or in an editor is called `unknown`** in place of your project, and has no pane. Hermes tells its folder nowhere that Buddy looks.
 - **After `/branch`, the new session is `unknown` too, and after `/resume` the session has no pane.** Hermes does not note these. `/resume` keeps the project that Buddy knows. Once you start `hermes` again, both are right.
 - In `hermes --tui`, a session that goes on from before Buddy was connected is `unknown`. It has its pane.
-- The same goes for every session of `hermes` if you set `session.terminal_continue` to `false` there, because it then notes nothing. Those of `hermes --tui` are found all the same.
+- If you set `session.terminal_continue` to `false` in Hermes, every session of `hermes` is `unknown` and has no pane, because it then notes nothing. Those of `hermes --tui` are found all the same.
 - **The jump only works in tmux, Rex and cmux.** In every other terminal, opening the bottle only shows the text, and a click on the pet [brings no app to the front](#other-terminals-on-a-mac). The same is so for a session in the web page of Hermes.
 - **The pane can be wrong** after `/resume`: that of the terminal where the session was before, if `hermes` still runs there and its note still names the session.
 

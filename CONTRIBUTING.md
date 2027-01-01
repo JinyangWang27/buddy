@@ -67,6 +67,25 @@ Never add a pet you do not own to the repository, or anything made from it. Test
 
 Use isolated fixtures for integration tests. Include a reproducible example for terminal changes. An [adapter for an agent](docs/decisions/022-one-file-per-agent.md) comes with a [recording of the real program](tests/payloads/README.md), which needs no account. Call out migrations, permission changes and any checks you could not run in the PR.
 
+## The documentation site
+
+[The site](https://jinyangwang27.github.io/buddy/) is made from the README, the guides in `docs/` and the pages of the desktop pet and the npm package. Nothing has to be written for it in English. [Decision 040](docs/decisions/040-a-site-of-the-docs.md) says what is on it and why. To look at it, with [uv](https://docs.astral.sh/uv/):
+
+```sh
+uv run docs/site/make.py build
+python3 -m http.server -d target/site/html   # http://localhost:8000/buddy/
+```
+
+[Its workflow](.github/workflows/docs.yml) does the same for each pull request that touches these files, and publishes the site from `main`. It fails if a link leads nowhere, also after you renamed a heading.
+
+**A change to an English page does not have to come with its translation.** The Chinese page then says at its top which sections are older, and CI warns. To bring one up to date, for example that of `docs/sync.md`:
+
+1. `uv run docs/site/make.py pages` writes the English pages, as they are to be translated, into `target/site/pages/en/`.
+2. Change `docs/zh/sync.md`, by [the rules and words](docs/site/glossary.md) for all pages.
+3. `uv run docs/site/make.py translated sync` compares the two, and notes that the page is up to date.
+
+For a change to `docs/site/make.py`, also run `python3 docs/site/test_make.py`.
+
 ## The contact sheet
 
 After a change to how a species is drawn, look at every look in every pose. The command writes one PNG to the path you give, with an absolute path or one from the root of the repository. It checks nothing, so no other run of the tests includes it. Do not commit the picture.

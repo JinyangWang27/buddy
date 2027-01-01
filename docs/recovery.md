@@ -219,7 +219,7 @@ These lines appear for a few seconds as a toast, or as the answer to `/pet-open`
 | Line | What it means |
 | --- | --- |
 | `Claude Code refused these commands of Buddy: …` | Claude Code has commands of its own with these names. The pet and Buddy's other commands work. |
-| `Went to a guessed pane, which can be the wrong one.`, and ` · guessed pane` after the text of a bottle in `buddy watch` | The session is one of Codex, and Buddy took [the pane of the one Codex process in its folder](agent-integration.md#the-pane-of-a-codex-session). |
+| `Went to a guessed pane, which can be the wrong one.`, and ` · guessed pane` after the text of a bottle in `buddy watch` | The session is one of Codex or Hermes. For Codex, Buddy took [the pane of the one Codex process in its folder](agent-integration.md#the-pane-of-a-codex-session), and for Hermes [that of the terminal which shows the session by Hermes' own notes](agent-integration.md#the-pane-of-a-hermes-session). |
 | `Rex did not bring its pane to the front. Is Remote Control on in its settings?` | See what [each terminal needs](agent-integration.md#jump-to-the-pane). For a guessed pane, the line says `the guessed pane`. |
 | `Its terminal did not bring the pane to the front.` | The same. Terminal needs [a permission of macOS](agent-integration.md#terminal-and-iterm2). Or the tab is closed. |
 

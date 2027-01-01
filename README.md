@@ -235,6 +235,8 @@ On a Mac, a click on the [pet on the desktop](desktop/README.md) also brings any
 
 For a Codex session, Buddy usually takes the pane of [the one Codex in its folder](docs/agent-integration.md#the-pane-of-a-codex-session). With two in one folder, only the text appears. In Ghostty, only a Codex that runs without its shared server has a pane.
 
+For a Hermes session from version 1.1 on, the jump works only in tmux, Rex and cmux. In the desktop app, in an editor and after `/branch`, Hermes does not tell its folder, so the session is called [`unknown`](docs/agent-integration.md#the-pane-of-a-hermes-session) in place of your project.
+
 **Several sessions in one folder** look alike until you name them. In Claude Code, type `/rename login`, and with your next prompt the pet calls the session [`claude · web · login`](docs/agent-integration.md#name-your-sessions).
 
 ### Platforms
@@ -269,7 +271,22 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 
 `buddy learn` shows you a command and asks you, in a terminal. After you agree, `buddy run` starts that command with all your rights, and not in a sandbox.
 
-In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet-note TEXT` adds a note to the same file as `buddy note`, also while Claude works, and it shows again with the next bottle of that session, `/pet-note-done` ends the notes of the session, `/pet-evolve` starts the next evolution of your Buddy if one is ready, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
+In Claude Code with [the mod](docs/agent-integration.md#inside-claude-code), these work at the prompt:
+
+| Command | What it does |
+| --- | --- |
+| `/pet-open` | Opens the most urgent bottle and goes to its session, where [the jump works](#where-it-works) |
+| `/pet` | Shows the pet in a side pane |
+| `/pet-band` | Hides or shows the pet above the prompt |
+| `/pet-picture` | Hides or shows only its picture there, in terminals. The line of text stays. |
+| `/pet-note TEXT`, `/pet-note-done` | Takes [a note](#notes) for this session, also while Claude works, and ends all of its notes. They stay in the file. |
+| `/pet-evolve` | Starts the next [evolution](docs/evolution.md#evolve) of your Buddy, if one is ready |
+
+### Notes
+
+A thought comes while an agent works. Type `/pet-note check the lock file too` in Claude Code, and it goes into a Markdown file on this device. When that session next needs you or has finished, the note shows again on this device: beside its bottle in Claude Code, and in `buddy watch` and on the desktop once you open that bottle.
+
+`buddy note TEXT` adds one from any terminal, which only goes into the file. The file is yours: open it with any editor, or [choose another folder](docs/notes.md#choose-the-folder) for it. `buddy sync` never sends notes. Read more about [notes](docs/notes.md).
 
 ### On several devices
 
@@ -287,7 +304,7 @@ For any other repository, make an empty private one yourself. Then run this on e
 buddy sync git git@github.com:you/buddy-events.git
 ```
 
-After that, it syncs by itself. The repository then holds what each session did and when, its ID, its agent and the name of its folder, which bottles you opened, the name and ID of the device, and the name and species of your Buddy. So keep it private. Read more about [what syncs, and what to do if something is lost](docs/sync.md).
+After that, it syncs by itself. The repository then holds what each session did and when, its ID, its agent and the name of its folder, which bottles you opened, the name and ID of the device, and the name, the species and the evolutions of your Buddy. So keep it private. Read more about [what syncs, and what to do if something is lost](docs/sync.md).
 
 ### Your own pet
 
@@ -315,7 +332,9 @@ buddy pet add ~/Downloads/spritesheet.png
 
 Your Buddy earns [XP](docs/progression.md) when your agents finish work and when you answer them. Its beach follows the [time of day](docs/architecture.md#time-of-day). The sandcastle is the work of today, and the shells are the seven days before. When a click on the pet on the desktop opens the bottle of a finished session, `+5 XP` rises from it.
 
-That pet also [grows with the level](desktop/README.md#the-size). A new one is small, level 5 brings the medium size and level 10 the large one, and from level 20 on, it can have any size in between. If you cannot see a small one well, you can unlock them all at once.
+**From level 10 on, your Buddy can evolve.** An evolution is ready at levels 10, 20, 30, 50, 75 and 100, and you start it: with `buddy evolve`, in the menu of the pet on the desktop, or with `/pet-evolve` in Claude Code. A species is an infant at first. Its evolved look comes with the evolution of level 10, and its ascended one with that of level 30. Every pet, also your own, gets a glow and later more [effects](docs/evolution.md#the-effects), in `buddy watch` and on the desktop. The desktop pet can [play an evolution again](docs/evolution.md#play-it-again). It is only a look, and [`buddy look --form`](docs/evolution.md#choose-a-form) goes back to an earlier one.
+
+The pet on the desktop also [grows with the level](desktop/README.md#the-size). A new one is small, level 5 brings the medium size and level 10 the large one, and from level 20 on, it can have any size in between. If you cannot see a small one well, you can unlock them all at once.
 
 ### Skills
 
@@ -325,10 +344,13 @@ That pet also [grows with the level](desktop/README.md#the-size). A new one is s
 
 ## Documentation
 
+**[The guides are also a site](https://jinyangwang27.github.io/buddy/)**, with a search, in English and [in Chinese (中文)](https://jinyangwang27.github.io/buddy/zh/).
+
 - [Recovery](docs/recovery.md): when something is wrong, updates and removal
 - [The pet on the desktop](desktop/README.md): install, menu, settings
 - [Buddy with your coding agents](docs/agent-integration.md): connect, jump, the pet inside Claude Code, your own pet
 - [Have an agent make your pet](docs/make-a-pet.md): a prompt to copy
+- [Evolution](docs/evolution.md) and [notes](docs/notes.md)
 - [Sync](docs/sync.md), [progression](docs/progression.md) and [skills](docs/skills.md)
 - [Tried live](docs/tried-live.md) and the [changelog](CHANGELOG.md)
 - For contributors: [contributing](CONTRIBUTING.md), [agent instructions](AGENTS.md), [architecture](docs/architecture.md), [domain model](docs/domain-model.md), [integration reference](docs/integration-reference.md), [roadmap](docs/roadmap.md)
