@@ -204,9 +204,11 @@ function draw() {
   pet.style.margin = [highest - height, gap, 0].map((side) => `${side / ratio}px`).join(" ");
   room = [widest / ratio, highest / ratio];
   const unit = height / UNITS;
-  // The canvas has room for every pose, so that it keeps its size.
-  const [above, beside] = [Math.ceil(ROOM.above * unit), Math.ceil(ROOM.beside * unit)];
-  const [fullWidth, fullHeight] = [width + 2 * beside, above + height];
+  // The canvas has room for every pose and for the effects below the feet, so that it keeps its size.
+  const [above, beside, below] = [ROOM.above, ROOM.beside, ROOM.below].map((units) => Math.ceil(units * unit));
+  // Where the feet are on it at rest.
+  const ground = above + height;
+  const [fullWidth, fullHeight] = [width + 2 * beside, ground + below];
   // The canvas is never emptied before it is drawn, not even by setting its size again. WebKitGTK can show it empty
   // in between, and the pet blinks.
   if (canvas.width !== fullWidth || canvas.height !== fullHeight) {
@@ -225,7 +227,7 @@ function draw() {
   const context = /** @type {CanvasRenderingContext2D} */ (bench.getContext("2d"));
   const pose = player.pose(performance.now()) ?? REST;
   context.imageSmoothingEnabled = !sharp;
-  context.translate(beside, fullHeight - snap(pose.lift) * unit);
+  context.translate(beside, ground - snap(pose.lift) * unit);
   if (sharp) {
     // Row by row, each moved by whole pixels of the pet, like the leaves that the wind moves in the picture itself.
     const rows = picture.height;
@@ -239,7 +241,7 @@ function draw() {
     context.transform(1, 0, (feet - head) / height, pose.height, feet, 0);
     context.drawImage(picture, 0, -height, width, height);
   }
-  drawEffects(context, unit, sharp);
+  drawEffects(context, unit, ground, sharp);
   const shown = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   // The new picture takes the place of the whole old one.
   shown.globalCompositeOperation = "copy";
@@ -251,6 +253,7 @@ function draw() {
 function drawEffects(
   /** @type {CanvasRenderingContext2D} */ context,
   /** @type {number} */ unit,
+  /** @type {number} */ ground,
   /** @type {boolean} */ sharp,
 ) {
   clearTimeout(glimmer);
@@ -264,22 +267,23 @@ function drawEffects(
   }
   const scale = sharp ? 1 : FINE;
   const cell = unit / scale;
-  const [across, up] = [bench.width / cell, bench.height / cell];
-  const [columns, rows] = [Math.ceil(across - 0.001), Math.ceil(up - 0.001)];
+  const [across, up, high] = [bench.width, ground, bench.height].map((length) => length / cell);
+  const [columns, over] = [Math.ceil(across - 0.001), Math.ceil(up - 0.001)];
+  const rows = over + ROOM.below * scale;
   // This also empties it.
   cells.width = columns;
   cells.height = rows;
   const small = /** @type {CanvasRenderingContext2D} */ (cells.getContext("2d", { willReadFrequently: true }));
   small.imageSmoothingEnabled = !sharp;
-  // The feet are at the end of a row, whatever is left over at the top.
-  small.drawImage(bench, 0, rows - up, across, up);
+  // The feet are at the end of a row, whatever is left over at the top and at the bottom.
+  small.drawImage(bench, 0, over - up, across, high);
   const pixels = layer(silhouette(small.getImageData(0, 0, columns, rows).data, columns, scale), planned.scene);
   if (pixels) {
     small.putImageData(new ImageData(pixels, columns, rows), 0, 0);
     context.resetTransform();
     context.globalCompositeOperation = "destination-over";
     context.imageSmoothingEnabled = !sharp;
-    context.drawImage(cells, 0, bench.height - rows * cell, columns * cell, rows * cell);
+    context.drawImage(cells, 0, ground - over * cell, columns * cell, rows * cell);
   }
   // What nobody sees does not move. `visibilitychange` goes on with it.
   if (planned.pause !== null && !document.hidden) {

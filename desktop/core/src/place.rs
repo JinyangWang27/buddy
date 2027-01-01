@@ -17,8 +17,11 @@ pub type Point = (f64, f64);
 /// Room the page leaves around the pet for the badge, the shadow and its motions, as in `#root` of `style.css`.
 const SIDE: f64 = 16.0;
 const TOP: f64 = 28.0;
+/// Below, the page leaves `BOTTOM` and `SPARE` together. Only `BOTTOM` has to be on the screen. `SPARE` is for the
+/// effects around the feet, and the window reaches beyond the screen by it rather than push the pet up.
 const BOTTOM: f64 = 4.0;
-/// Space between the window and the edges of the main screen where the pet stands at first.
+const SPARE: f64 = 12.0;
+/// Space between the window, without `SPARE`, and the edges of the main screen where the pet stands at first.
 const MARGIN: f64 = 24.0;
 /// The widest text, `max-width` in `style.css`.
 const WIDEST: f64 = 260.0;
@@ -130,11 +133,10 @@ pub fn stand(spot: Option<&Spot>, pet: Point, screens: &[Screen]) -> Option<Poin
 /// Where the pet is in its window: the middle of its lower edge, from the top left. Without a picture, the lines of
 /// text stand in its place.
 pub(crate) fn foot(layout: &Layout) -> Point {
-    layout
-        .pet
-        .map_or((layout.width / 2.0, layout.height - BOTTOM), |pet| {
-            (pet.x + pet.width / 2.0, pet.y + pet.height)
-        })
+    layout.pet.map_or(
+        (layout.width / 2.0, layout.height - BOTTOM - SPARE),
+        |pet| (pet.x + pet.width / 2.0, pet.y + pet.height),
+    )
 }
 
 /// The spot after a drag that left the window at `window`. `None` without any screen.
@@ -173,8 +175,8 @@ pub fn window(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
     (x.round(), y.round())
 }
 
-/// The same, not rounded. `sides` has the page put the bubble where there is room, so the window fits on the screen.
-/// If it does not, it is moved onto it for as long as that lasts.
+/// The same, not rounded. `sides` has the page put the bubble where there is room, so the window fits on the screen, but
+/// for `SPARE`, in which no text is. If it does not, it is moved onto it for as long as that lasts.
 pub(crate) fn corner(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
     let foot = foot(layout);
     let (x, y) = (stand.0 - foot.0, stand.1 - foot.1);
@@ -193,7 +195,7 @@ pub(crate) fn corner(stand: Point, layout: &Layout, screens: &[Screen]) -> Point
     let work = &screen.work;
     (
         onto(x, layout.width, work.x, work.width),
-        onto(y, layout.height, work.y, work.height),
+        onto(y, layout.height - SPARE, work.y, work.height),
     )
 }
 
@@ -220,6 +222,7 @@ impl Canvas {
         // The bubble and the line can be on one side, with the text of a new level between them.
         let texts = BUBBLE + LINE;
         let above = step(pet.1 + TOP + texts);
+        // Without `SPARE`: below the longest texts, it may be cut off.
         let below = step(BOTTOM + texts);
         Self {
             width: 2.0 * side,
@@ -346,7 +349,7 @@ mod tests {
         Layout {
             room: None,
             width: PET.0 + 2.0 * SIDE,
-            height: PET.1 + TOP + BOTTOM,
+            height: PET.1 + TOP + BOTTOM + SPARE,
             pet: Some(rect(SIDE, TOP, PET.0, PET.1)),
             rects: Vec::new(),
         }
@@ -366,7 +369,7 @@ mod tests {
         Layout {
             room: None,
             width,
-            height: PET.1 + TOP + BOTTOM + 64.0,
+            height: PET.1 + TOP + BOTTOM + SPARE + 64.0,
             pet: Some(rect(x, y, PET.0, PET.1)),
             rects: Vec::new(),
         }
@@ -401,7 +404,7 @@ mod tests {
         let stand = stand(None, PET, &screens).unwrap();
         let window = window(stand, &bare(), &screens);
         assert_eq!(window.0 + bare().width, 1512.0 - MARGIN);
-        assert_eq!(window.1 + bare().height, 982.0 - 70.0 - MARGIN);
+        assert_eq!(window.1 + bare().height - SPARE, 982.0 - 70.0 - MARGIN);
         assert_eq!(super::stand(None, PET, &[]), None);
     }
 
@@ -416,14 +419,14 @@ mod tests {
                 let before = drawn(stand, &bare(), &screens);
                 let open = with_bubble(sides(stand, PET, &screens));
                 assert_eq!(drawn(stand, &open, &screens), before, "{x} {y}");
-                // And all of it is on one screen.
+                // And all of it is on one screen, but for the room below that is always empty of texts.
                 let at = window(stand, &open, &screens);
                 let is_whole = |screen: &Screen| {
                     let work = &screen.work;
                     at.0 >= work.x - SLACK
                         && at.1 >= work.y - SLACK
                         && at.0 + open.width <= work.x + work.width + SLACK
-                        && at.1 + open.height <= work.y + work.height + SLACK
+                        && at.1 + open.height - SPARE <= work.y + work.height + SLACK
                 };
                 assert!(screens.iter().any(is_whole), "{x} {y}: {at:?}");
             }
@@ -473,7 +476,47 @@ mod tests {
             &bare(),
             &screens,
         );
-        assert_eq!(at, (300.0, 912.0 - bare().height));
+        assert_eq!(at, (300.0, 912.0 - bare().height + SPARE));
+    }
+
+    /// In plain numbers, so that a change of the constants is noticed. Spots of users were kept with them.
+    #[test]
+    fn at_the_lower_edge_the_pet_stays_4_points_above_it_and_only_empty_room_reaches_beyond() {
+        let screens = desk();
+        let ground = 912.0;
+        // The page as `style.css` has it: 28 points above the pet and 16 below, alone, with a line of 24 points and the
+        // gap below the pet, and with a text alone.
+        let page = |texts: f64, pet: Option<Rect>| Layout {
+            width: PET.0 + 32.0,
+            height: 28.0 + pet.map_or(0.0, |pet| pet.height) + texts + 16.0,
+            pet,
+            ..Layout::default()
+        };
+        let pet = Some(rect(16.0, 28.0, PET.0, PET.1));
+        let spot = Spot {
+            screen: Some("built-in".into()),
+            screen_at: (0.0, 0.0),
+            at: (700.0, ground - 4.0),
+        };
+        let lowest = stand(Some(&spot), PET, &screens).unwrap();
+        assert_eq!(lowest, (700.0, ground - 4.0));
+        let bottom = |layout: &Layout| window(lowest, layout, &screens).1 + layout.height;
+        let alone = page(0.0, pet);
+        assert_eq!(drawn(lowest, &alone, &screens), lowest);
+        assert_eq!(bottom(&alone), ground + 12.0);
+        // Dropped there or lower, it has the same spot again.
+        for beyond in [0.0, 1.0, 500.0] {
+            let at = window(lowest, &alone, &screens);
+            let again = dropped((at.0, at.1 + beyond), &alone, &screens[..1]);
+            assert_eq!(again.as_ref(), Some(&spot));
+        }
+        // A line that is below the pet all the same is moved onto the screen, and a text alone stands there.
+        for layout in [page(28.0, pet), page(24.0, None)] {
+            assert_eq!(bottom(&layout) - 16.0, ground - 4.0);
+        }
+        // At first, it stands where it did too.
+        let first = stand(None, PET, &screens).unwrap();
+        assert_eq!(first, (1512.0 - 24.0 - 16.0 - 60.0, ground - 24.0 - 4.0));
     }
 
     #[test]
@@ -572,7 +615,7 @@ mod tests {
         // Without a picture, the text stands there.
         let text = Layout {
             width: 200.0,
-            height: 40.0,
+            height: 40.0 + SPARE,
             ..Layout::default()
         };
         let at = window(stand, &text, &screens);

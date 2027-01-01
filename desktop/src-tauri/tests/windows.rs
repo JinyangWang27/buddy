@@ -381,10 +381,10 @@ impl Pet {
         rect
     }
 
-    /// The middle of the body: the pet stands in the middle of its window, with its feet near the lower edge.
+    /// The middle of the body: the pet stands in the middle of its window, with its feet 16 above the lower edge.
     fn body(&self) -> (i32, i32) {
         let rect = self.rect();
-        (i32::midpoint(rect.left, rect.right), rect.bottom - 34)
+        (i32::midpoint(rect.left, rect.right), rect.bottom - 46)
     }
 
     /// Where the feet are drawn: their lowest row, and its first pixel. Beside the pet, the window at work shows.

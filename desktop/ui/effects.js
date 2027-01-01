@@ -3,7 +3,7 @@
 // which colors comes from the stream, and the names of the forms play no part. They are worked out from the silhouette
 // of the pet, the time and those numbers alone, so each species and each pet of the user's own has them. Nothing here
 // knows the page, the clock or how the pet is drawn. `buddy watch` has neither the burst nor the shade beyond a pale
-// rim, and no color there gets darker for a light desktop. The rest looks as there.
+// rim, no color there gets darker for a light desktop, and nothing there is below the feet. The rest looks as there.
 //
 // A step is a unit of `motion.js`, which is one pixel of a species.
 
@@ -147,7 +147,7 @@ export function layer(/** @type {Silhouette} */ silhouette, /** @type {Scene} */
   const near = Math.max(form.glow, 1) + 2;
   // On a light desktop, a halo as pale as the rim is hardly seen. A halo of another color shows by itself.
   const isPale = form.halo.every((value, i) => value === form.rim[i]);
-  for (let y = 0; y <= feet; y++) {
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       // The pet covers a cell at its edge only in part, so the glow begins below it.
       if (shape.isInside(x, y)) {
@@ -164,7 +164,8 @@ export function layer(/** @type {Silhouette} */ silhouette, /** @type {Scene} */
       if (form.aura > 0 && away > 1) {
         const fade = 1 - shape.distance(x, y, form.aura + 1, 2) / (form.aura + 1);
         if (fade > 0) {
-          // From the ground, so that they stay where they are while the pet moves.
+          // From the lower edge, which is always as far below the ground, so that they stay where they are while the
+          // pet moves.
           const thick = wisp(x / scale, (y - height) / scale, 2 * time);
           add(at, mix(main, pale, thick), WISP * thick * Math.sqrt(fade));
         }
@@ -180,7 +181,8 @@ export function layer(/** @type {Silhouette} */ silhouette, /** @type {Scene} */
     }
   }
 
-  /** One step wide and high, beside the pet and not over it: a square of a species, else a disc. */
+  /** One step wide and high, beside the pet and neither over it nor below its feet: a square of a species, else a
+   * disc. */
   const dot = (
     /** @type {number} */ left,
     /** @type {number} */ bottom,
@@ -227,7 +229,7 @@ export function layer(/** @type {Silhouette} */ silhouette, /** @type {Scene} */
     const opaque = cells[i + 3];
     if (opaque > 0) {
       const [x, y] = [(i / 4) % width, Math.floor(i / 4 / width)];
-      const edge = (Math.min(x, width - 1 - x, y) + 0.5) / scale;
+      const edge = (Math.min(x, width - 1 - x, y, height - 1 - y) + 0.5) / scale;
       for (let c = 0; c < 3; c++) {
         pixels[i + c] = Math.round(cells[i + c] / opaque);
       }
@@ -244,7 +246,7 @@ function shapeOf(/** @type {Silhouette} */ { width, scale, filled }) {
   if (lowest < 0) {
     return null;
   }
-  // The lowest row with a filled cell. Nothing is drawn below.
+  // The lowest row with a filled cell. What surrounds the pet closes below it, and motes and sparks stay above.
   const feet = Math.floor(lowest / width);
   // How many columns away the nearest filled cell of the same row is.
   const across = new Float32Array(filled.length);
@@ -285,8 +287,7 @@ function shapeOf(/** @type {Silhouette} */ { width, scale, filled }) {
     /** Whether it is filled and so is all around it. */
     isInside(/** @type {number} */ x, /** @type {number} */ y) {
       for (let row = y - 1; row <= y + 1; row++) {
-        // Below the lowest row is the ground.
-        if (row <= feet && !(isFilled(x - 1, row) && isFilled(x, row) && isFilled(x + 1, row))) {
+        if (!(isFilled(x - 1, row) && isFilled(x, row) && isFilled(x + 1, row))) {
           return false;
         }
       }
