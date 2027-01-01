@@ -458,20 +458,23 @@ Hermes Agent runs `buddy hook hermes`, and [the same rules](#claude-code-hook) h
 
 Everything else is ignored.
 
-- **All but a prompt counts only in a session that is known,** which means that a prompt of it was recorded. Only `pre_llm_call` always names the platform.
+- **All but a prompt counts only in a session that is known,** which means that a prompt of it was recorded. The events about tools and approvals do not name the platform, so only the prompt tells where you sit.
 - **The ID of the session is the first part of `turn_id`,** which has the form `session:task:random`, and `session_id` if there is none. The two events about an approval have an empty `session_id`. When Hermes shortens a long conversation in the middle of a turn, the session gets another ID, and the turn keeps the old one.
 - **A turn that nobody asked for is left out.** After some turns, Hermes goes over the conversation once more to learn from it, under the same session. Its task has a random ID then, where that of a turn of yours is the ID of the session. The one prompt of `hermes -z` has a random one too.
-- `pre_llm_call` and `on_session_end` hold your prompt, and some events the whole conversation. Buddy reads none of it.
+- `pre_llm_call` holds your prompt and the conversation so far, and the events about tools and approvals hold commands and results. Buddy reads none of it. It only compares the name of a tool with `clarify`.
+- **Never recorded,** and only by that page and the source of Hermes: the platforms other than `cli`, approvals that a model decides or that nobody answers, a conversation that is shortened in the middle of a turn, and `hermes -z`.
 
 ### A settings file in YAML
 
 The hooks of Hermes stand in `~/.hermes/config.yaml`, among all its other settings. What holds for [the JSON files](#what-connect-changes) holds here too, but for this:
 
 - **Buddy replaces only the lines from `hooks:` to the next key at the start of a line,** or adds them at the end. All others stay, letter by letter. Within `hooks`, the settings of others stay as well, but they are written anew, in Buddy's layout and without comments.
-- **Before it writes, Buddy reads its own result again,** and compares it with the file as it was. If anything but its own entries is different, it writes nothing. So it refuses a file that is one mapping in braces, one with quotes around `"hooks"`, or one whose `hooks` something else refers to. It also refuses one that is not valid YAML, in which a key appears twice, or whose `hooks` hold a value that not every version of YAML reads alike, such as `yes` or `010` without quotes. Write `true` instead, or put quotes around it.
+- **Before it writes, Buddy reads its own result again,** and compares it with the file as it was. If anything but its own entries is different, it writes nothing. So it refuses a file that is one mapping in braces, one with quotes around `"hooks"`, or one whose `hooks` something else refers to. It also refuses one that is not valid YAML, or in which a key appears twice.
+- **Hermes reads another version of YAML than Buddy.** So Buddy also refuses what the two could take for different things: within `hooks` a value such as `yes` or `010` without quotes, an anchor or a tag, and in the whole file a mapping that is merged into it with `<<`, a byte order mark or one of the rare characters that only some take for a line break, and a last text after `|` without a line break at its end. Write `true` for `yes`, or put quotes around the value.
 - Hermes runs a command without a shell. So the entry has no `2>/dev/null || true` at its end. If the program is gone, Hermes writes a line to its log and goes on.
-- **Hermes has settings of its own beside the events,** such as `output_spill`. Buddy leaves those alone, and whatever else is no hook.
-- `disconnect` removes the `hooks` that Buddy leaves empty.
+- **Hermes has settings of its own beside the events,** such as `output_spill`. Buddy leaves those alone, and whatever else is no hook. Within `hooks`, a number with a fraction is refused.
+- `disconnect` removes the `hooks` that Buddy leaves empty. A file that `connect` made stays, and is empty then.
+- The backup is `config.yaml.buddy-backup`. Like the file itself, it holds all your settings.
 
 Hermes remembers which hooks you allowed in `shell-hooks-allowlist.json`, by the event and the command. Buddy neither reads nor writes that file.
 

@@ -4,7 +4,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use super::document::Format;
-use super::entries::{Entry, Layout};
+use super::entries::{Entry, Layout, NotEvents};
 use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry, only_removes};
 use crate::events::Kind;
 
@@ -29,7 +29,8 @@ pub const ADAPTER: Adapter = Adapter {
         file: "config.yaml",
         format: Format::Yaml,
         layout: Layout::Plain,
-        not_events: &[],
+        // Its own settings, such as `output_spill`. Each version has more of them.
+        not_events: NotEvents::Any,
         entries: &[
             entry("pre_llm_call"),
             entry("post_tool_call"),
@@ -98,7 +99,8 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         title: None,
         is_tool_call: ["post_tool_call", "post_approval_response"].contains(&&*event),
         is_about_plan: false,
-        // Only a prompt always says where the user is. So the rest counts if a prompt was recorded.
+        // What tells of a tool or an approval does not say where the user is. So the rest counts if a prompt was
+        // recorded.
         may_be_unknown: event != "pre_llm_call",
     }))
 }

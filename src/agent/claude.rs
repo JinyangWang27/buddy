@@ -5,7 +5,7 @@ use std::env;
 use serde::Deserialize;
 
 use super::document::Format;
-use super::entries::{Change, Entry, Layout};
+use super::entries::{Change, Entry, Layout, NotEvents};
 use super::like_claude::Payload;
 use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
 
@@ -23,7 +23,7 @@ pub const ADAPTER: Adapter = Adapter {
         file: "settings.json",
         format: Format::Json,
         layout: Layout::Grouped,
-        not_events: &[],
+        not_events: NotEvents::These(&[]),
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),

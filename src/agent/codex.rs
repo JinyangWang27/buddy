@@ -5,7 +5,7 @@ mod pane;
 use serde::Deserialize;
 
 use super::document::Format;
-use super::entries::{Change, Entry, Layout};
+use super::entries::{Change, Entry, Layout, NotEvents};
 use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry, only_removes};
 use crate::events::Kind;
 
@@ -28,7 +28,7 @@ pub const ADAPTER: Adapter = Adapter {
         file: "hooks.json",
         format: Format::Json,
         layout: Layout::Grouped,
-        not_events: &[],
+        not_events: NotEvents::These(&[]),
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),

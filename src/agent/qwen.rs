@@ -1,7 +1,7 @@
 //! Qwen Code, in a terminal and as the desktop app, which runs the same program.
 
 use super::document::Format;
-use super::entries::{Entry, Layout};
+use super::entries::{Entry, Layout, NotEvents};
 use super::like_claude::Payload;
 use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry};
 use crate::events::Kind;
@@ -21,7 +21,7 @@ pub const ADAPTER: Adapter = Adapter {
         format: Format::Json,
         layout: Layout::Grouped,
         // Switches for all hooks. `disabled` is a list of names.
-        not_events: &["enabled", "disabled", "notifications"],
+        not_events: NotEvents::These(&["enabled", "disabled", "notifications"]),
         entries: &[
             entry("UserPromptSubmit"),
             entry("PostToolUse"),

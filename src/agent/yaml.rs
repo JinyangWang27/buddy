@@ -1,7 +1,11 @@
 //! Changes the hooks in a YAML file and nothing else in it. The rest stays as it was written, with its comments,
 //! because only the lines of `hooks` are replaced. What does not fit that is refused, never guessed.
+//!
+//! Hermes reads YAML 1.1 and the parser here 1.2, and the two take some texts for different things. Comparing what this
+//! parser reads cannot show that. So whatever they could differ in is refused too, before anything is written.
 
 use std::fmt::Write;
+use std::iter;
 use std::ops::Range;
 
 use serde_json::{Map, Value};
@@ -18,7 +22,7 @@ pub fn parse(text: &str) -> Result<Map<String, Value>, String> {
         None | Some(Yaml::Null) => return Ok(Map::new()),
         Some(hooks) => to_json(hooks)?,
     };
-    if section(text).is_some_and(|lines| !is_read_alike(&text[lines])) {
+    if section(text).is_some_and(|lines| !is_simple(&text[lines])) {
         return Err("its `hooks` have a value that Buddy does not understand".into());
     }
     Ok(Map::from_iter([(HOOKS.into(), hooks)]))
@@ -52,11 +56,23 @@ pub fn replace(text: &str, settings: &Map<String, Value>) -> Result<String, Stri
 
 /// The one document of the file, which has to be a mapping.
 fn root(text: &str) -> Result<Hash, String> {
+    // To others, the first is no part of the text, and the rest end a line.
+    if text.contains(['\u{feff}', '\u{85}', '\u{2028}', '\u{2029}']) {
+        return Err("it has a character that not everybody reads alike".into());
+    }
     let mut documents =
         YamlLoader::load_from_str(text).map_err(|e| format!("it is not valid YAML ({e})"))?;
     match (documents.pop(), documents.is_empty()) {
         // Nothing but comments.
         (None | Some(Yaml::Null), true) => Ok(Hash::new()),
+        // What is merged into the file can have hooks, and those that Buddy adds would take their place.
+        (Some(Yaml::Hash(root)), true) if root.contains_key(&Yaml::String("<<".into())) => {
+            Err("it merges another mapping into itself".into())
+        }
+        // Such a text ends with a line break once something follows it.
+        (Some(Yaml::Hash(_)), true) if ends_in_open_block(text) => {
+            Err("it ends within a text of several lines. Add a line break at its end".into())
+        }
         (Some(Yaml::Hash(root)), true) => Ok(root),
         _ => Err("it does not hold one YAML mapping".into()),
     }
@@ -83,20 +99,61 @@ fn to_json(yaml: &Yaml) -> Result<Value, String> {
     })
 }
 
-/// Whether everybody takes the values in this text for the same. Hermes reads YAML 1.1, where `yes` says what `true`
-/// does, and `010` is an eight. The parser here reads 1.2, so Buddy would write something else for them.
-fn is_read_alike(text: &str) -> bool {
+/// What the parser finds in a text, up to its first fault.
+fn events(text: &str) -> impl Iterator<Item = Event> {
     let mut parser = Parser::new_from_str(text);
-    loop {
-        match parser.next_token() {
-            Ok((Event::Scalar(value, TScalarStyle::Plain, ..), _)) if is_ambiguous(&value) => {
-                return false;
-            }
-            Ok((Event::StreamEnd, _)) => return true,
-            Ok(_) => {}
-            Err(_) => return false,
+    let mut is_over = false;
+    iter::from_fn(move || {
+        if is_over {
+            return None;
         }
-    }
+        let (event, _) = parser.next_token().ok()?;
+        is_over = event == Event::StreamEnd;
+        Some(event)
+    })
+}
+
+/// Whether the last value is a block of lines, as after `|`, without a line break at its end.
+fn ends_in_open_block(text: &str) -> bool {
+    let styles = events(text).filter_map(|event| match event {
+        Event::Scalar(_, style, ..) => Some(style),
+        _ => None,
+    });
+    !text.ends_with('\n') && styles.last().is_some_and(is_block)
+}
+
+fn is_block(style: TScalarStyle) -> bool {
+    matches!(style, TScalarStyle::Literal | TScalarStyle::Folded)
+}
+
+/// Whether nothing in this text needs more than what every version of YAML has, so that Buddy can write it anew.
+fn is_simple(text: &str) -> bool {
+    let mut is_whole = false;
+    let is_simple = events(text).all(|event| match event {
+        Event::Scalar(value, style, 0, None) => match style {
+            TScalarStyle::Plain => !is_ambiguous(&value),
+            TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted => true,
+            TScalarStyle::Literal | TScalarStyle::Folded => !value.trim().is_empty(),
+        },
+        Event::StreamEnd => {
+            is_whole = true;
+            true
+        }
+        Event::SequenceStart(0, None)
+        | Event::MappingStart(0, None)
+        | Event::SequenceEnd
+        | Event::MappingEnd
+        | Event::StreamStart
+        | Event::DocumentStart
+        | Event::DocumentEnd
+        | Event::Nothing => true,
+        // With an anchor or a tag, or an alias.
+        Event::Scalar(..)
+        | Event::SequenceStart(..)
+        | Event::MappingStart(..)
+        | Event::Alias(_) => false,
+    });
+    is_simple && is_whole
 }
 
 /// Whether this text, without quotes, could be a number, a time or a truth value in one version of YAML and not in the
@@ -111,7 +168,8 @@ fn is_ambiguous(value: &str) -> bool {
     let like_a_number = |c: char| c.is_ascii_hexdigit() || "+-.:_oxTZtz ".contains(c);
     let is_number = value.starts_with(|c: char| c.is_ascii_digit() || "+-.".contains(c))
         && value.chars().all(like_a_number);
-    is_word || is_number && !is_integer
+    // The last one marks a key for some, also without a space behind it.
+    is_word || is_number && !is_integer || value.starts_with('?')
 }
 
 /// The lines of `hooks`, up to the next line that belongs to something else. Comments and empty lines before that
@@ -156,8 +214,7 @@ fn write_field(out: &mut String, indent: usize, key: &str, value: &Value) {
             for item in items {
                 let _ = write!(out, "{:1$}- ", "", indent + 2);
                 let Some(fields) = item.as_object().filter(|fields| !fields.is_empty()) else {
-                    // JSON on one line is YAML too.
-                    let _ = writeln!(out, "{item}");
+                    let _ = writeln!(out, "{}", json(item));
                     continue;
                 };
                 for (i, (key, value)) in fields.iter().enumerate() {
@@ -172,7 +229,7 @@ fn write_field(out: &mut String, indent: usize, key: &str, value: &Value) {
             let _ = writeln!(out, " {}", scalar(text));
         }
         _ => {
-            let _ = writeln!(out, " {value}");
+            let _ = writeln!(out, " {}", json(value));
         }
     }
 }
@@ -188,8 +245,27 @@ fn scalar(text: &str) -> String {
     if is_word || text == HOOKS {
         text.into()
     } else {
-        Value::from(text).to_string()
+        json(&text.into())
     }
+}
+
+/// JSON on one line, which is YAML too. YAML allows fewer characters as they are, and ends a line at some of them.
+fn json(value: &Value) -> String {
+    let mut json = String::new();
+    for c in value.to_string().chars() {
+        match c {
+            '\u{7f}'..='\u{9f}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{feff}'
+            | '\u{fffe}'
+            | '\u{ffff}' => {
+                let _ = write!(json, "\\u{:04x}", u32::from(c));
+            }
+            c => json.push(c),
+        }
+    }
+    json
 }
 
 #[cfg(test)]
@@ -243,9 +319,13 @@ mod tests {
             ],
             "": [],
             "output_spill": {"enabled": false, "max": -1, "no": "no", "text": ["1", "~", "- a", " a ", "0x1f"]},
+            "odd \u{2028}": ["a\u{7f}b", {"c": "\u{85} \u{9b}", "d": ["\u{feff}\u{fffe}\u{ffff}", "é 🐾"]}],
         }});
         let hooks = object(hooks);
         let text = replace("a: 1\n", &hooks).unwrap();
+        assert!(!text.contains([
+            '\u{7f}', '\u{85}', '\u{9b}', '\u{2028}', '\u{feff}', '\u{fffe}', '\u{ffff}'
+        ]));
         assert_eq!(parse(&text).unwrap(), hooks, "{text}");
         assert_eq!(replace(&text, &hooks).unwrap(), text);
     }
@@ -266,13 +346,23 @@ mod tests {
             "hooks: &all\n  a: []\nb: *all\n",
             "a: [\n",
             "a: 1\na: 2\n",
+            // A line that ends where Buddy does not look for it. Only the comparison of both texts finds that `b` is gone.
+            "hooks:\n  my_event: []\rb: 1\n",
+            // For others, each of these says more than the parser here reads.
+            "\u{feff}hooks:\n  my_event: []\n",
+            "hooks:\n  my_event: [] # one\u{2028}b: 1\nc: 2\n",
+            "base: &b\n  hooks: {my_event: []}\n<<: *b\n",
+            "prompt: |\n  be kind",
+            "hooks:\n  a: 1\nprompt: >\n  be kind",
         ] {
             assert!(replace(text, &own).is_err(), "{text}");
         }
+        assert!(replace("prompt: |\n  be kind\n", &own).is_ok());
         for text in [
             "hooks: {a: 1.5}\n",
             "hooks: {1: []}\n",
             "b: &b {}\nhooks:\n  <<: *b\n",
+            "hooks:\n  <<: {a: []}\n",
         ] {
             assert!(parse(text).is_err(), "{text}");
         }
@@ -296,6 +386,15 @@ mod tests {
             "2026-12-31",
             "2026-12-31T10:00:00Z",
             "-.5",
+            "?a",
+            "!!int '5'",
+            "!!null ''",
+            "!mine x",
+            "! 5",
+            "&a x",
+            "!!set {}",
+            "&a []",
+            "|2\n\n",
         ] {
             for text in [
                 format!("hooks:\n  a: {value}\n"),
@@ -303,12 +402,13 @@ mod tests {
             ] {
                 assert!(parse(&text).is_err(), "{text}");
             }
-            for text in [
-                format!("hooks:\n  a: '{value}'\n"),
-                format!("b: {value}\nhooks:\n  a: 1\n"),
-            ] {
-                assert!(parse(&text).is_ok(), "{text}");
-            }
+            // It stays where Buddy does not write.
+            let text = format!("b: {value}\nhooks:\n  a: 1\n");
+            assert!(parse(&text).is_ok(), "{text}");
+        }
+        for value in ["yes", "010", "?a"] {
+            let text = format!("hooks:\n  a: '{value}'\n");
+            assert!(parse(&text).is_ok(), "{text}");
         }
         for value in ["0", "-5", "60", "true", "null", "~", "5s", "note", "yes b"] {
             let text = format!("hooks: {{a: {value}}}\n");

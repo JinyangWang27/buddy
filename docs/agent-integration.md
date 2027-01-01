@@ -218,11 +218,15 @@ The jump to a session in a terminal works as for [the other agents](#jump-to-the
 
 ### Known limits of Hermes Agent
 
+Of these, the subagent, the interrupted turn and the approval were [seen](tried-live.md#hooks). The rest is by the page and the source of Hermes.
+
+- After an approval or a refusal, the Buddy stops waving at once, and not only when the tool has finished.
 - **After an update that moves `buddy`,** `buddy connect hermes` changes the path, and Hermes asks you about each entry again.
 - In the desktop app, a session can have the name of another folder than that of your project, because all of them run in one server of Hermes.
 - A subagent leaves no bottles. Hermes refuses by itself what a subagent would have to ask you for. Once a subagent in the background is done, Hermes goes on with your session by itself, and that is one more finished turn.
 - If a model decides about approvals, with `approvals.mode: smart`, the Buddy does not wave for them.
 - A turn that you interrupt leaves no bottle.
+- When Hermes shortens a long conversation, the session gets another ID. A finished bottle from before stays beside that of the next turn, and in an editor the session may leave none from then on.
 - `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not.
 
 ## What is stored

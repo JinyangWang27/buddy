@@ -62,7 +62,7 @@ pub fn connect(request: &Request) -> io::Result<()> {
                 file,
                 name,
                 settings.layout,
-                settings.not_events,
+                &settings.not_events,
                 settings.entries,
                 &command,
             )
@@ -73,7 +73,7 @@ pub fn connect(request: &Request) -> io::Result<()> {
 pub fn disconnect(request: &Request) -> io::Result<()> {
     let Adapter { name, settings, .. } = request.host.adapter();
     change(request, "Buddy has no entries in", None, |file| {
-        entries::disconnect(file, name, settings.layout, settings.not_events)
+        entries::disconnect(file, name, settings.layout, &settings.not_events)
     })
 }
 

@@ -60,12 +60,6 @@ impl Layout {
         }
     }
 
-    /// Whether something that Buddy does not know can stand among the hooks. Hermes has settings of its own beside the
-    /// events, more with each version, and goes on without whatever is no hook.
-    fn allows_others(self) -> bool {
-        self == Self::Plain
-    }
-
     /// Whether this item in the list of an event is a hook itself and no group.
     fn is_hook(self, item: &Value) -> bool {
         match self {
@@ -131,6 +125,23 @@ impl Layout {
             }
         }
         item.into()
+    }
+}
+
+/// What can stand among the lists of the events and is none.
+#[derive(Clone)]
+pub enum NotEvents {
+    These(&'static [&'static str]),
+    /// Whatever Buddy does not know, because the agent goes on without what is no hook.
+    Any,
+}
+
+impl NotEvents {
+    fn has(&self, name: &str) -> bool {
+        match self {
+            Self::These(names) => names.contains(&name),
+            Self::Any => true,
+        }
     }
 }
 
@@ -234,13 +245,13 @@ fn words(command: &str) -> Option<Vec<String>> {
 }
 
 /// Refuses settings whose hooks are not laid out as Buddy knows them.
-fn check(settings: &Object, layout: Layout, not_events: &[&str]) -> Result<(), String> {
+fn check(settings: &Object, layout: Layout, not_events: &NotEvents) -> Result<(), String> {
     let Some(hooks) = settings.get("hooks") else {
         return Ok(());
     };
     let hooks = hooks.as_object().ok_or("`hooks` is not an object")?;
     for (event, groups) in hooks {
-        if layout.allows_others() || not_events.contains(&event.as_str()) {
+        if not_events.has(event) {
             continue;
         }
         let groups = groups
@@ -316,7 +327,7 @@ pub fn connect(
     settings: &mut Object,
     host: &str,
     layout: Layout,
-    not_events: &[&str],
+    not_events: &NotEvents,
     entries: &[Entry],
     command: &str,
 ) -> Result<Vec<Change>, String> {
@@ -359,7 +370,7 @@ pub fn connect(
                 let groups = hooks.entry(entry.event).or_insert_with(|| json!([]));
                 groups.as_array_mut()
             })
-            .ok_or("`hooks` has an unknown shape")?
+            .ok_or_else(|| format!("`hooks.{}` is not a list", entry.event))?
             .push(layout.item(entry, command));
         changes.push(Change::Add {
             event: entry.event.into(),
@@ -376,7 +387,7 @@ pub fn disconnect(
     settings: &mut Object,
     host: &str,
     layout: Layout,
-    not_events: &[&str],
+    not_events: &NotEvents,
 ) -> Result<Vec<Change>, String> {
     check(settings, layout, not_events)?;
     let mut changes = Vec::new();
@@ -495,7 +506,7 @@ mod tests {
         }});
         let before = settings.as_object().unwrap();
         let mut after = before.clone();
-        disconnect(&mut after, "codex", Layout::Grouped, &[]).unwrap();
+        disconnect(&mut after, "codex", Layout::Grouped, &NotEvents::Any).unwrap();
         let layout = Layout::Grouped;
         assert_eq!(moved(before, &after, "codex", layout), ["Group", "Same"]);
         let mut after = before.clone();
@@ -503,7 +514,7 @@ mod tests {
             &mut after,
             "codex",
             Layout::Grouped,
-            &[],
+            &NotEvents::Any,
             &[],
             "/new/buddy hook codex",
         )

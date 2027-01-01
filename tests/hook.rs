@@ -989,6 +989,23 @@ fn hermes_tells_only_of_those_who_sit_at_this_computer() {
         end("s1", true),
     ];
     assert_eq!(told(&session), ["working", "needs_you", "ended"]);
+    // That it goes on is only news after a request. In an editor, the task has the ID of the session, which is random.
+    let id = "5f0c1f0e-8d0b-4a53-9c39-0f5a5b6c7d8e";
+    let mut asked = prompt("acp");
+    asked["session_id"] = id.into();
+    asked["extra"]["turn_id"] = format!("{id}:{id}:1").into();
+    let session = [
+        asked.clone(),
+        approval(answered, "gateway", id),
+        approval(ask, "gateway", id),
+        approval(answered, "gateway", id),
+        approval(answered, "gateway", id),
+    ];
+    assert_eq!(told(&session), ["working", "needs_you", "working"]);
+    // Nobody asked for a turn whose task alone is random.
+    asked["session_id"] = "s1".into();
+    asked["extra"]["turn_id"] = format!("s1:{id}:1").into();
+    assert!(told(&[asked]).is_empty());
     // Hermes gave the session another ID in the middle of the turn.
     let mut renamed = end("s2", false);
     renamed["extra"]["turn_id"] = "s1:s1:1".into();

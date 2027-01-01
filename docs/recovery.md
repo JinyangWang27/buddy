@@ -29,7 +29,7 @@ Everything Buddy knows is in its data directory:
 Go through this in order:
 
 1. **Are the hooks there?** Run `buddy connect claude`, or the same with [the name of your agent](../README.md#where-it-works). It should say "Buddy is already connected". Every Claude Code config directory needs its own entries, see [`CLAUDE_CONFIG_DIR`](agent-integration.md#set-it-up).
-2. **Does Codex trust them?** Open `/hooks` in Codex. Buddy [cannot see this](agent-integration.md#add-the-codex-hooks), and Codex skips hooks without a word until you trust them.
+2. **Did you allow them?** Codex and Hermes skip hooks until you do, and Buddy cannot see whether you did. In Codex, open `/hooks` and [trust them](agent-integration.md#add-the-codex-hooks). For Hermes, `hermes hooks list` shows which ones are allowed. Start `hermes` in a terminal to [allow the others](agent-integration.md#connect-hermes-agent).
 3. **Was the session open before?** Restart it.
 4. **Did you wait long enough?** When Claude Code asks for permission, it tells Buddy only after about six seconds without typing.
 5. **Does Buddy itself work?** Send it a payload by hand:
@@ -39,7 +39,7 @@ Go through this in order:
    buddy watch | cat
    ```
 
-   A line with `test` should appear. If the hook writes an error instead, that is the reason. The entries that `buddy connect` writes hide such errors, so that they never disturb a session, and Buddy keeps no record of them. The test counts as a finished turn, and there is no command to take it back. To leave your data alone, try it in a directory of its own:
+   A line with `test` should appear. If the hook writes an error instead, that is the reason. The entries that `buddy connect` writes hide such errors, so that they never disturb a session. Only those for Hermes do not. Buddy keeps no record of them. The test counts as a finished turn, and there is no command to take it back. To leave your data alone, try it in a directory of its own:
 
    ```sh
    (export BUDDY_HOME="$(mktemp -d)"
@@ -228,7 +228,7 @@ These lines appear for a few seconds as a toast, or as the answer to `/pet-open`
 Your shell or the hooks may start another `buddy` than you think.
 
 1. `which -a buddy` lists every one on your `PATH`. The first counts. `cargo install --list` tells where the one from cargo came from.
-2. `buddy connect claude` and the same for each other agent show if the hooks run one at another path, and offer to change that. Codex then wants its hooks trusted again.
+2. `buddy connect claude` and the same for each other agent show if the hooks run one at another path, and offer to change that. Codex then wants its hooks trusted again, and Hermes asks about each of them again.
 3. Programs that already run stay old. Close `buddy watch` and open it again, and restart Claude Code sessions with the mod.
 
 ## Update
@@ -249,7 +249,7 @@ claude plugin marketplace update buddy
 claude plugin update buddy@buddy
 ```
 
-Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the-strip) that a version up to 0.5.0 opened closes after its sessions, or with `q`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. On macOS, they name the link that Homebrew keeps.
+Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the-strip) that a version up to 0.5.0 opened closes after its sessions, or with `q`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. Codex and Hermes ask you about changed hooks again. On macOS, they name the link that Homebrew keeps.
 
 **[The desktop pet](../desktop/README.md#install)** is updated by `npx buddy-pet@latest`, whichever way it was installed. Homebrew and cargo do not update it. From 0.6.0 on, [`Check for updates…`](../desktop/README.md#updates) in its menu does it by a click on a Mac, together with a `buddy` in `~/.local/bin`. On Linux and Windows, that gives you the command. Without Node.js, take [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
 
@@ -329,9 +329,9 @@ Close `buddy watch` and agent sessions first, because every event writes the dir
 
    With npx, it is `npx buddy-pet@latest remove`, which also does the first step. With Homebrew, it is `brew uninstall buddy`, and then `brew untap JinyangWang27/buddy`. If you installed it by hand, it is `sudo rm /usr/local/bin/buddy`.
 
-Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook` and the name of an agent, such as `hook claude`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program.
+Do the first step before the last. Without the program, delete the entries by hand: those whose command runs a program called `buddy` with `hook` and the name of an agent, such as `hook claude`, with or without `2>/dev/null || true` at the end. If its path holds spaces or other special characters, it stands in quotes, as in `'/My Tools/buddy' hook claude 2>/dev/null || true`. Entries that stay do no harm if `buddy connect` wrote them, because they ignore a missing program. Hermes only writes a line to its log.
 
-What stays: the backups `settings.json.buddy-backup`, `hooks.json.buddy-backup` and `buddy.json.buddy-backup` beside the settings, Copilot's `hooks/buddy.json` without any hooks, and in Codex's `config.toml` the record that you trusted the entries.
+What stays: the backups `settings.json.buddy-backup`, `hooks.json.buddy-backup`, `buddy.json.buddy-backup` and `config.yaml.buddy-backup` beside the settings, Copilot's `hooks/buddy.json` without any hooks, in Codex's `config.toml` the record that you trusted the entries, and in `shell-hooks-allowlist.json` of Hermes the record that you allowed them.
 
 ## An install from before 0.1.0
 

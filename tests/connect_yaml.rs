@@ -166,7 +166,10 @@ fn a_file_it_cannot_change_alone_is_refused_and_untouched() {
         ("hooks:\n  - a\n", "is not"),
         ("hooks:\n  on_session_end: 1.5\n", "does not understand"),
         ("hooks:\n  enabled: yes\n", "does not understand"),
-        ("hooks:\n  on_session_end:\n", "unknown shape"),
+        (
+            "hooks:\n  on_session_end:\n",
+            "`hooks.on_session_end` is not a list",
+        ),
     ] {
         let setup = Setup::with(settings);
         let output = setup.run(&["connect", "hermes", "--yes"]);

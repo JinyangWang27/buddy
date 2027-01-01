@@ -33,7 +33,7 @@ use clap::ValueEnum;
 use crate::events::Kind;
 use crate::store::KnownPane;
 use document::Format;
-use entries::{Change, Entry, Layout};
+use entries::{Change, Entry, Layout, NotEvents};
 
 // The comments are what `buddy connect --help` says.
 #[derive(Clone, Copy, ValueEnum)]
@@ -120,7 +120,7 @@ struct Settings {
     pub format: Format,
     pub layout: Layout,
     /// What else can stand among the lists of the events. Buddy leaves it alone.
-    pub not_events: &'static [&'static str],
+    pub not_events: NotEvents,
     pub entries: &'static [Entry],
     /// Why Buddy does not connect it on Windows, if so. [Architecture](../docs/architecture.md#windows) says the same.
     pub not_on_windows: Option<NotOnWindows>,
