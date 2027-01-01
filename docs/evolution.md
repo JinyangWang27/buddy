@@ -395,10 +395,11 @@ Both views that draw them are implemented.
 | View | How it draws them |
 | --- | --- |
 | `buddy watch` | The glow, the aura and the particles, and no burst. In the half blocks of the beach, behind the pet, and in front of the boats and the scenery. Bottles and all that is written stay in front. If the pet is [an image](decisions/030-images-in-the-live-view.md#how-it-is-drawn), they show through its transparent parts, because the cells below do. |
-| The pet on the desktop | Behind the pet, in the room around it in which it also jumps and leans. The window has the same size as without effects. What reaches beyond it is left out, also while the pet jumps, and fades just before. Beside a species, its wisps and motes are whole pixels of it, and beside a pet of your own they are smooth. |
+| The pet on the desktop | Behind the pet, in the room around it: above it and at its sides, where it also jumps and leans, and two pixels of a species below its feet, which are for the effects alone. The window has the same size as without effects. What reaches beyond it is left out, also while the pet jumps, and fades just before. Beside a species, its wisps and motes are whole pixels of it, and beside a pet of your own they are smooth. |
 | Inside Claude Code | None. The pane has the title of the form that is drawn in text, so of the chosen one if there is a choice. The mod also shows [the look](#the-art-of-the-species) of that form. |
 
-- **Nothing is drawn below the feet.**
+- **On the desktop, the glow closes around the feet,** and so do the wisps and the light of a burst. If they ended in a straight line there, the lower part of the pet would seem to be cut off. Motes begin at the feet, and neither they nor the sparks of a burst are ever below.
+- **In `buddy watch`, nothing is drawn below the feet.**
 - **The "z"s of a nap have no rim in `buddy watch`,** and stay in front of the effects.
 - **Where a pet of your own is translucent,** the beach shows through it in blocks, without the effects. So no pixel of it differs with and without them.
 - **Clicks go through the effects.** On the desktop, only [the pixels of the pet](../desktop/README.md#what-it-does) and its texts take the mouse.

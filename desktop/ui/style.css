@@ -24,7 +24,7 @@ body {
   /* Room for the badge, which stands out over the top right of the pet, for the pet itself when it jumps or leans, and
    * for its effects, see `ROOM` in `motion.js`. `place.rs` knows these numbers, and lets most of the room below reach
    * beyond the screen. */
-  padding: 28px 16px;
+  padding: 28px 16px 16px;
   gap: 4px;
 }
 

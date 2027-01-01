@@ -72,8 +72,15 @@ test("no pose reaches beyond the room that the page and its window have", () => 
     }
   }
   const style = readFileSync(new URL("../ui/style.css", import.meta.url), "utf8");
-  const [, top, side] = style.match(/padding: (\d+)px (\d+)px 4px;/).map(Number);
+  const [, top, side, bottom] = style.match(/\n#root \{[^}]*?\spadding: (\d+)px (\d+)px (\d+)px;/).map(Number);
   assert.ok(top >= (ROOM.above * LARGEST) / UNITS && side >= (ROOM.beside * LARGEST) / UNITS);
+  assert.ok(bottom >= (ROOM.below * LARGEST) / UNITS);
+  // The window is placed by the same numbers.
+  const place = readFileSync(new URL("../core/src/place.rs", import.meta.url), "utf8");
+  const [above, beside, kept, spare] = ["TOP", "SIDE", "BOTTOM", "SPARE"].map((name) =>
+    Number(place.match(new RegExp(`\nconst ${name}: f64 = ([\\d.]+);`))[1]),
+  );
+  assert.deepEqual([top, side, bottom], [above, beside, kept + spare]);
 });
 
 test("a motion goes from one pose to the next without a leap and ends at rest", () => {

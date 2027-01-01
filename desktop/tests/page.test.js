@@ -60,6 +60,8 @@ async function open(t, { reduced = false } = {}) {
   const events = {};
   const mouse = {};
   const calls = [];
+  /** Where pictures were drawn to: left, top, width and height. */
+  const places = [];
   const node = () => {
     const style = {};
     const self = {
@@ -80,12 +82,17 @@ async function open(t, { reduced = false } = {}) {
       },
     };
     const context = {
-      drawImage: (picture) => void (drawn = picture.sent ?? drawn),
+      drawImage: (picture, ...to) => {
+        drawn = picture.sent ?? drawn;
+        if (to.length === 4) {
+          places.push(to);
+        }
+      },
       translate() {},
       transform() {},
       resetTransform() {},
       measureText: (text) => ({ width: LETTER * text.length }),
-      // A pet that fills the middle, down to the ground.
+      // A pet that fills the middle, down to the lower edge.
       getImageData: (_x, _y, width, height) => {
         const isFilled = (i) => Math.abs((i % width) - width / 2) < width / 5 && i / width > height / 3;
         const alpha = (_, i) => (i % 4 === 3 && isFilled(Math.floor(i / 4)) ? 255 : 0);
@@ -136,6 +143,7 @@ async function open(t, { reduced = false } = {}) {
   await import(`../ui/main.js?page=${pages}`);
   return {
     layouts,
+    places,
     canvas: elements.canvas,
     pet: elements.pet,
     root: elements.root,
@@ -185,6 +193,41 @@ test("the window, the canvas and what takes the mouse are the same with and with
   assert.ok(page.pass(3000) > 0);
   assert.deepEqual(size(), bare);
   assert.equal(page.layouts.length, 1);
+});
+
+test("the canvas goes on below the feet, and the pet keeps its box and its whole pixels", async (t) => {
+  const page = await open(t);
+  // A species, and a picture of 12 by 13, which is smooth.
+  const pixels = Buffer.alloc(12 * 13 * 4, 255).toString("base64");
+  const smooth = { ...FRAME, width: 12, height: 13, pixels, sharp: false };
+  for (const image of [FRAME, smooth]) {
+    for (const size of [64, 77, 96, 128]) {
+      for (const ratio of [1, 1.25, 1.5, 2, 3]) {
+        globalThis.window.devicePixelRatio = ratio;
+        page.send({ form: FORM, image, size });
+        const place = `${image.width} at ${size}, ${ratio}`;
+        const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${place}: ${a} ${b}`);
+        const css = (node, key) => parseFloat(node.style[key]) * ratio;
+        const [high, unit] = [css(page.pet, "height"), css(page.pet, "height") / 16];
+        // The canvas is shown pixel by pixel, and ends two units below the box of the pet, rounded up.
+        near(css(page.canvas, "height"), page.canvas.height);
+        near(css(page.canvas, "top") + page.canvas.height, high + Math.ceil(2 * unit));
+        assert.equal(page.layouts.at(-1).layout.pet.height, high / ratio, place);
+        // The pet is read into cells, and the effects are drawn from them at the same place.
+        const [[, into, , rows], [, from, , drawn]] = page.places.slice(-2);
+        const ground = -css(page.canvas, "top") + high;
+        const cell = unit / (image.sharp ? 1 : 4);
+        // The feet are at the end of a cell, with two units of cells below.
+        const feet = into + (ground / page.canvas.height) * rows;
+        near(feet, Math.round(feet));
+        near(from + feet * cell, ground);
+        near(from + drawn, ground + 2 * unit);
+        if (image.sharp) {
+          near(cell, Math.round(cell));
+        }
+      }
+    }
+  }
 });
 
 test("a glow is drawn once, and what moves only as often as it changes", async (t) => {

@@ -40,7 +40,7 @@ function pet(rows, scale = 1) {
   return silhouette(pixels, rows[0].length * scale, scale);
 }
 
-/** With room as on the canvas: two units beside it and some above. */
+/** With room as on the canvas: two units beside and below it, and some above. */
 const ROWS = [
   "................",
   "................",
@@ -50,9 +50,16 @@ const ROWS = [
   "....########....",
   "....########....",
   ".....##..##.....",
+  "................",
+  "................",
 ];
 /** The same with the feet in the air. */
 const JUMP = [...ROWS.slice(1), ROWS[0]];
+/** The row below the feet of the first one. */
+const GROUND = 8;
+
+/** One that fills all but the two units at each side, the same in each row. */
+const WIDE = ROWS.map(() => "..############..");
 
 const scene = (/** @type {object} */ form, time = 0, burst = null) => ({ form: { ...NONE, ...form }, time, burst });
 const drawn = (pixels) => [...Array(pixels.length / 4).keys()].filter((i) => pixels[4 * i + 3] > 0);
@@ -183,7 +190,67 @@ test("only a color that is nearly white gets darker, and keeps its hue", () => {
   }
 });
 
-test("nothing is drawn below the feet, inside of the pet or without a pet", () => {
+test("what surrounds the pet closes below its feet and fades before the lower edge", () => {
+  for (const scale of [1, 4]) {
+    const body = pet(ROWS, scale);
+    const alpha = (picture, x, y) => picture[4 * (y * body.width + x) + 3];
+    // Below the left foot, from the sole to the lower edge, and beside the pet at the same distances.
+    const column = 5 * scale;
+    const below = (picture) => [...Array(2 * scale).keys()].map((i) => alpha(picture, column, GROUND * scale + i));
+    for (const glow of [1, 2, 3]) {
+      const form = { glow, rim: FORM.halo, colors: [FORM.halo, FORM.halo] };
+      const picture = layer(body, scene(form));
+      const shades = below(picture);
+      assert.ok(shades[0] > 200, `${glow}: ${shades}`);
+      assert.ok(shades.every((shade, i) => shade > 0 && (i === 0 || shade <= shades[i - 1])), `${glow}: ${shades}`);
+      assert.ok(shades[2 * scale - 1] < 255 / 3, `${glow}: ${shades}`);
+      // As at a side that is as near to its edge.
+      const wide = layer(pet(WIDE, scale), scene(form));
+      assert.deepEqual(shades, shades.map((_, i) => alpha(wide, 2 * scale - 1 - i, 6 * scale)), `${glow}`);
+    }
+    // So do the wisps and the light of a burst, each alone.
+    for (const [form, burst] of [
+      [{ aura: 3 }, null],
+      [{}, 0.2],
+    ]) {
+      const times = [0, 1, 2, 3].map((time) => layer(body, scene(form, time, burst)));
+      const least = GROUND * scale * body.width;
+      assert.ok(times.some((picture) => drawn(picture).some((i) => i >= least && picture[4 * i + 3] > 60)));
+    }
+  }
+});
+
+test("motes and sparks are never below the feet", () => {
+  for (const scale of [1, 4]) {
+    for (const rows of [ROWS, JUMP]) {
+      const body = pet(rows, scale);
+      const feet = Math.floor(body.filled.lastIndexOf(1) / body.width);
+      const isAbove = (i) => Math.floor(i / body.width) <= feet;
+      for (let time = 0; time < 7; time += 0.25) {
+        const motes = drawn(layer(body, scene({ particles: 3 }, time)));
+        assert.ok(motes.length > 0 && motes.every(isAbove), `${time}`);
+      }
+      for (let burst = 0.35; burst < 0.6; burst += 0.05) {
+        // By then the light has less of the color of the rim than this, which has far more red than that of the form.
+        const picture = layer(body, scene(NONE, 0, burst));
+        const sparks = drawn(picture).filter((i) => colorOf(picture, i)[0] > 200);
+        assert.ok(sparks.length > 0 && sparks.every(isAbove), `${burst}`);
+      }
+    }
+  }
+});
+
+test("the wisps stay where they are while the pet jumps", () => {
+  const [low, high] = [ROWS, JUMP].map((rows) => layer(pet(rows), scene({ aura: 3 }, 2)));
+  // The rows hold the same pattern: where both are drawn, their colors are equal.
+  const both = drawn(low).filter((i) => high[4 * i + 3] > 30 && low[4 * i + 3] > 30);
+  assert.ok(both.length > 10);
+  for (const i of both) {
+    assert.ok(colorOf(low, i).every((value, c) => Math.abs(value - colorOf(high, i)[c]) <= 6), `${i}`);
+  }
+});
+
+test("nothing is drawn inside of the pet or without a pet", () => {
   for (const scale of [1, 4]) {
     for (const rows of [ROWS, JUMP]) {
       const body = pet(rows, scale);
@@ -191,7 +258,6 @@ test("nothing is drawn below the feet, inside of the pet or without a pet", () =
       for (const time of [0, 1.5, 6]) {
         const cells = drawn(layer(body, scene(FORM, time, 0.4)));
         assert.ok(cells.length > 20 * scale);
-        assert.ok(cells.every((i) => Math.floor(i / body.width) <= feet));
         // The middle of the pet, with all its neighbors filled.
         const [x, y] = [7 * scale, (feet + 1 - 2.5 * scale) | 0];
         assert.ok(!cells.includes(y * body.width + x));
@@ -208,7 +274,7 @@ test("what reaches the edge of the canvas fades before it", () => {
     const picture = layer(body, scene({ ...FORM, glow: 3, aura: 3, particles: 3 }, 20 * part, part));
     for (const i of drawn(picture)) {
       const [x, y] = [i % body.width, Math.floor(i / body.width)];
-      if (Math.min(x, body.width - 1 - x, y) === 0) {
+      if (Math.min(x, body.width - 1 - x, y, body.filled.length / body.width - 1 - y) === 0) {
         assert.ok(picture[4 * i + 3] < 40, `${x} ${y}`);
       }
     }
