@@ -33,7 +33,7 @@
         "width": 400,
         "height": 210,
         "minWidth": 300,
-        "minHeight": 180,
+        "minHeight": 210,
         "minimizable": false,
         "maximizable": false,
         "visible": false
