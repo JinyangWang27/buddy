@@ -18,7 +18,7 @@
   "features": {
     "what-else-it-does": "512ab2723487",
     "commands": "9e3dfbed3435",
-    "notes": "b7e1adb049b5",
+    "notes": "811c97f4fc66",
     "on-several-devices": "a192a968914d",
     "your-own-pet": "1b47baa879eb",
     "levels-and-days": "bafe985078d6",
@@ -34,7 +34,7 @@
     "go-to-a-session": "91d60ac162e7",
     "a-key-for-the-next-session": "df0ad5ea3301",
     "open-all-finished-bottles": "179a924eb9f3",
-    "take-a-note": "235ca1f1ae30",
+    "take-a-note": "c681a61a6bb7",
     "change-the-pet": "0f87edae540d",
     "the-size": "b8b999037d25",
     "evolve-the-buddy": "a4b1ec376527",
@@ -134,21 +134,22 @@
     "the-command": "237a8ac28f0c"
   },
   "notes": {
-    "notes": "299cac82992a",
-    "commands": "eb7dfc381e92",
+    "notes": "c65bb77582ed",
+    "commands": "9d6b0b2a8d3a",
     "take-a-note": "ecd57095f913",
-    "from-the-desktop-pet": "cf8cfcd71958",
+    "from-the-desktop-pet": "ae61f7360cb9",
+    "list-the-sessions": "ada2f059749e",
     "end-the-notes-of-a-session": "fa802d90b3e1",
     "choose-the-folder": "3946d535517d",
     "the-file": "5bebe5472a4c",
     "how-it-is-written": "e2518400de27",
     "if-the-file-cannot-be-written": "9e144ef0c1eb",
     "with-filesmd": "18b7474a8c0c",
-    "which-session-a-note-belongs-to": "3a9bdb457dac",
+    "which-session-a-note-belongs-to": "a9c405ede4b5",
     "a-note-that-comes-back": "9a894dae5eff",
     "where-it-shows": "67a9c7169d4f",
     "in-buddy-open": "9baac5245ed2",
-    "limits": "bdde1238c9f4"
+    "limits": "c74d6636ffe9"
   },
   "sync": {
     "sync": "4f9960a338d6",

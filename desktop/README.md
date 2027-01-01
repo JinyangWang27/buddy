@@ -202,13 +202,14 @@ With more than one, the item says how many, as in `Open all 8 finished`. It is g
 
 ## Take a note
 
-`Take a note…` in the menu opens a small window with a field. What you type there goes into [your notes file](../docs/notes.md), with `buddy note`. It belongs to no session, so it shows nowhere else. To choose a session there comes next.
+`Take a note…` in the menu opens a small window with a field. What you type there goes into [your notes file](../docs/notes.md), with `buddy note`. With `Just the file`, it shows nowhere else. Choose a Claude Code session below the field, behind `For:`, and the note also comes back with the next bottle of that session.
 
 - **Enter saves, Shift+Enter begins a new line, and Esc closes the window.** Then you are back in the app that you were in before.
+- **`For:` lists the sessions on this device** that wait, work or have finished, each with what it does now. Without any, or with an older `buddy`, it is not there. After each note that is saved, it is at `Just the file` again. Tab goes to the list, and Enter saves nothing in it.
 - **The window opens beside the pet,** or on the main screen while the pet is hidden or off. Choose the item again to bring it to the front. There is never a second one.
 - **Once it is saved,** the window closes and the pet says so. While the pet is hidden or off, the window only closes.
 - **If the note cannot be saved,** the window stays with your text and says why.
-- **If you close it without saving,** your text is there again the next time, until Buddy quits. On a Mac, `Cmd+Q` in the window does that too, and the pet goes with it. An update and a crash also lose the text, as it is kept nowhere else. `Restart` in the menu keeps it.
+- **If you close it without saving,** your text and the session you chose are there again the next time, until Buddy quits. If that session is no longer in the list, it says `not active now`, and the note is kept for it all the same. On a Mac, `Cmd+Q` in the window does that too, and the pet goes with it. An update and a crash also lose the text, as it is kept nowhere else. `Restart` in the menu keeps it.
 
 The pet itself never takes the keyboard. Only this window does. [Notes](../docs/notes.md#from-the-desktop-pet) has the details.
 
@@ -357,7 +358,7 @@ Nobody has tried it on a PC yet. The workflow starts the pet on a real desktop o
 6. A drag while a program that runs as administrator is in front, such as the Task Manager.
 7. The jump with Claude Code itself: two sessions in tabs of one window, whose titles change, one in a second window, and one in a split. A click brings the right tab to the front, and typing goes there.
 8. The menu in the notification area: hide, size, `Edit settings…`, which should open in front, open at login with a restart of Windows, and quit.
-9. [`Take a note…`](#take-a-note), from the pet and from the notification area, with another app in front: the window comes to the front beside the pet, and typing goes into it at once. After Enter, Esc, `Cancel` and the button that closes it, the keyboard is back in the app from before. With an input method, such as Pinyin: Enter and Esc go to it while it composes. Two screens with different scales.
+9. [`Take a note…`](#take-a-note), from the pet and from the notification area, with another app in front: the window comes to the front beside the pet, and typing goes into it at once. After Enter, Esc, `Cancel` and the button that closes it, the keyboard is back in the app from before. With an input method, such as Pinyin: Enter and Esc go to it while it composes. Two screens with different scales. The list `For:`: Enter and Esc while it is open belong to it, and Enter on the closed one saves nothing.
 
 ## To try on a Mac
 
@@ -392,6 +393,8 @@ What was seen so far is [on record](../docs/tried-live.md#the-pet-on-the-desktop
     - After Enter, Esc, `Cancel`, the red button and `Cmd+W`, the app from before has the keyboard again, and the pet shows as before. Also if you went to a third app and back to the window meanwhile. If you work in another app when the note is saved, you stay there.
     - With an input method, such as Pinyin: Enter and Esc go to it while it composes, and do nothing else.
     - What you typed is there again after Esc, and after choosing the item twice. `Cmd+V` and `Cmd+Z` work. `Cmd+H` hides the window and not the pet. `Cmd+Q` quits Buddy with the pet, and the text is gone. After `Restart` in the menu, it is still there.
+    - `For:` appears below the field a moment after the window, while you type, and the keyboard stays in the field. It lists the sessions of Claude Code with what they do, those that wait first, and looks right in light and dark mode. Open it with the mouse, and with Tab and Space: the arrow keys and Enter choose, and Esc closes only the list. Enter on the closed list does nothing. In the field again, Enter saves. The pet names the session, and the note shows with its next bottle. The next note is for `Just the file` again.
+    - A session that is chosen in a draft and then ends or has its bottle opened: after Esc and choosing the item again, it is still chosen and says `not active now`. With no session at all, `For:` is not there.
     - With the pet hidden and with it off, a saved note closes the window and shows nothing else.
     - After `kill` of the process of this page, `com.apple.WebKit.WebContent`, with the window closed: no window comes up. With the window open, it stays, empty, and takes no keyboard from another app.
     - With a folder for notes that is gone: the window stays with the text and the reason, also read out by VoiceOver.
@@ -435,7 +438,7 @@ In Hyprland on a real computer. So far, the pet [showed there](../docs/tried-liv
 4. Whether your bar shows the icon, and whether its menu works there.
 5. Suspend and resume, and closing the lid with a second monitor.
 6. A [reminder](#reminders) with your notification service: whether it shows, and a click on it.
-7. [`Take a note…`](#take-a-note): whether the window takes the keyboard when it opens, and when the item is chosen again while it is behind another one. Whether the window from before has the keyboard after Enter and Esc. An input method, such as fcitx5. How it looks when it is tiled.
+7. [`Take a note…`](#take-a-note): whether the window takes the keyboard when it opens, and when the item is chosen again while it is behind another one. Whether the window from before has the keyboard after Enter and Esc. An input method, such as fcitx5. How it looks when it is tiled. The list `For:`: whether it opens in its place, with the mouse and with Tab and Space, and Esc closes only the list.
 
 Results go into [Tried live](../docs/tried-live.md).
 
