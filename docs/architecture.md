@@ -87,7 +87,7 @@ These modules hold no rule of Buddy and use no other module of the crate.
 | `base::files` | infrastructure | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `agent::config_file`, `appearance::pets` and `skills::recipes`. |
 | `base::program` | infrastructure | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Shared by `terminal::rex`, `terminal::cmux`, `terminal::ghostty`, `terminal::tmux` and `skills::recipes`. |
 | `base::background` | infrastructure | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `view::watch`, `view::open`, `view::frames`, `skills::run` and `base::child`. |
-| `base::time` | infrastructure | The clock, in milliseconds since the Unix epoch, and how long a minute and a day are. |
+| `base::time` | infrastructure | The clock, in milliseconds since the Unix epoch, how long a minute and a day are, and when something is due that is done again and again. |
 | `base::stdio` | infrastructure | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
 | `base::child` | infrastructure | How a command ended, and how to end it with all it started. Runs one with stdout and stderr in one pipe, without a terminal and with a time limit. For that, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git` and `skills::run`. |
 

@@ -541,15 +541,15 @@ The list is read only if the name belongs to another process. `busctl` is the on
 
 If no variable names a pane, the hook goes up through its parents, and joins the console of each for a moment. The first one whose console has a window decides. An agent usually runs its hooks without one, so that is the agent itself. If a window of the class `CASCADIA_HOSTING_WINDOW_CLASS` owns it, or if it is a visible `ConsoleWindowClass`, Buddy records the highest parent in the same console, usually the shell: its process ID, and when it was started. Otherwise there is no pane. Nor is there one if a parent on the way there has no console and is no program for one, by the head of its file. That is an editor or another app, which may have been started from a tab, and what runs inside it does not show there. A parent that is younger than its child is none, since Windows gives the ID of an ended process to a new one.
 
-For the jump, Buddy runs itself without a console, for five seconds at most:
+For the jump, Buddy runs itself without a console. That command ends by itself after some four seconds, with the title as it was. After five, it would be stopped:
 
 ```sh
 buddy find-console PROCESS STARTED --tab
 ```
 
 1. It joins the console of that process, if the process still is the one that was recorded, and asks for the window again. A tab may have moved to another one.
-2. It asks UI Automation, the interface for screen readers, for the tabs of that window.
-3. It adds 32 characters to the title of the console, each U+200B or U+200C, and waits 0.7 seconds at most until the name of a tab has them. Then it puts the title back, unless the agent has set another one meanwhile. In that case it tries again, for three seconds at most. A window that shows no tabs, as in full screen, has the title of its tab. A tab with splits has the title of the one with the focus.
+2. It asks UI Automation, the interface for screen readers, for the tabs of that window. The first answer usually comes within 50 milliseconds. In CI, it took three seconds a few times, each time when two jumps asked in the same instant.
+3. It adds 32 characters to the title of the console, each U+200B or U+200C, and waits 0.7 seconds at most until the name of a tab has them. If the agent sets another title meanwhile, that one gets them too, and from then on two such marks take turns every 10 milliseconds, for three seconds at most. [Otherwise a tab would seldom show one](decisions/023-a-mark-in-the-title.md#an-agent-that-goes-on-changing-its-title). Then it puts the title back, unless the agent has just set another one. A window that shows no tabs, as in full screen, has the title of its tab. A tab with splits has the title of the one with the focus.
 4. It selects that tab, and prints the window and whether that now shows the session.
 
 Then `buddy open` or `buddy watch` restores the window if it is minimized, shows it if it is hidden, and asks Windows to bring it to the front, which may take 1.4 seconds more. The jump is done only if the tab is certain and the window is in front.
