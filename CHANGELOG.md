@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.7.0](https://github.com/JinyangWang27/buddy/compare/v0.6.0...v0.7.0) (2027-01-01)
+
+
+### Features
+
+* begin an evolution from the menu of the desktop pet ([#160](https://github.com/JinyangWang27/buddy/issues/160)) ([89f6c4b](https://github.com/JinyangWang27/buddy/commit/89f6c4bc52eb02d2fb98eda249de079b91a3e0bd))
+* bring a note back with the bottles of its session ([#153](https://github.com/JinyangWang27/buddy/issues/153)) ([f3887ab](https://github.com/JinyangWang27/buddy/commit/f3887ab2195a3ca63a46891a26962c4a76a7d1eb))
+* draw a pet of your own from the sheet for its form ([#166](https://github.com/JinyangWang27/buddy/issues/166)) ([5e8e7bf](https://github.com/JinyangWang27/buddy/commit/5e8e7bff0255485a442d7acc50fec71771679c50))
+* draw an infant and an ascended look for each species ([#163](https://github.com/JinyangWang27/buddy/issues/163)) ([7e33f00](https://github.com/JinyangWang27/buddy/commit/7e33f00f04329fb28081d4dcd9be035ed900e52b))
+* draw the effects of a form and the burst of a milestone around the desktop pet ([#150](https://github.com/JinyangWang27/buddy/issues/150)) ([edfa829](https://github.com/JinyangWang27/buddy/commit/edfa829fe983d2848196f332679faacb06a22a01))
+* draw the effects of a form in buddy watch ([#149](https://github.com/JinyangWang27/buddy/issues/149)) ([d25844c](https://github.com/JinyangWang27/buddy/commit/d25844ccdee9ec89e6b146a394dc6aed1307b0cd))
+* name the form and the milestone of a level ([#146](https://github.com/JinyangWang27/buddy/issues/146)) ([6a923df](https://github.com/JinyangWang27/buddy/commit/6a923dfec461702dc3af14cf7ee537b925a338a1))
+* play an evolution again on the desktop ([#171](https://github.com/JinyangWang27/buddy/issues/171)) ([2999f52](https://github.com/JinyangWang27/buddy/commit/2999f52a467e9cc114f7e0cb3cfa6feb74377725))
+* show a chosen form on this device with buddy look --form ([#164](https://github.com/JinyangWang27/buddy/issues/164)) ([17d4f98](https://github.com/JinyangWang27/buddy/commit/17d4f98c428cac88be5d6734931348ff3e0176a5))
+* show and start an evolution in Claude Code with /pet-evolve ([#161](https://github.com/JinyangWang27/buddy/issues/161)) ([4188f09](https://github.com/JinyangWang27/buddy/commit/4188f09230e1ea4d3f7ac8b05643a2b3324fa501))
+* show the note of a session in the bubble of the desktop pet ([#158](https://github.com/JinyangWang27/buddy/issues/158)) ([f5b0a2c](https://github.com/JinyangWang27/buddy/commit/f5b0a2c9982db8a1b8ca119924e63571686f1cdf))
+* show the notes of a session in Claude Code, and end them with /pet-note-done ([#156](https://github.com/JinyangWang27/buddy/issues/156)) ([bd2bed2](https://github.com/JinyangWang27/buddy/commit/bd2bed2525f0281bc84188ab794874f46bc2469a))
+* start an evolution with buddy evolve ([#157](https://github.com/JinyangWang27/buddy/issues/157)) ([ba22695](https://github.com/JinyangWang27/buddy/commit/ba2269521bfcd5b9ccb240f2cbedfb3823272f7a))
+* take a note for the session with /pet-note ([#151](https://github.com/JinyangWang27/buddy/issues/151)) ([557b2ad](https://github.com/JinyangWang27/buddy/commit/557b2ad5f3876097266eb32c78348e6365c3710c))
+* take a note into a Markdown file with buddy note ([#147](https://github.com/JinyangWang27/buddy/issues/147)) ([43cecbd](https://github.com/JinyangWang27/buddy/commit/43cecbdf3848c87877e40c56f680d32e0e73b08d))
+
+
+### Bug Fixes
+
+* a change of the desktop pet's settings counts while the stream starts again ([579a0da](https://github.com/JinyangWang27/buddy/commit/579a0da1ef1eec66a90b258c8aa0e029400640ae)), refs [#135](https://github.com/JinyangWang27/buddy/issues/135)
+* a click hits every pixel of the desktop pet that is drawn ([67ab17e](https://github.com/JinyangWang27/buddy/commit/67ab17ef05f954d13ce5f51add6129ceb7e1319b)), refs [#124](https://github.com/JinyangWang27/buddy/issues/124)
+* a double click on the desktop pet may be as slow as in the mod ([7865f59](https://github.com/JinyangWang27/buddy/commit/7865f596c318a012230535f0bdeee64e2f63407d)), refs [#125](https://github.com/JinyangWang27/buddy/issues/125)
+* a file of the desktop pet stays closed to another group ([6cef0e7](https://github.com/JinyangWang27/buddy/commit/6cef0e7d27ae9eb411caa383804ddbb4d5638af7))
+* a jump arrives although something still holds the output of its command ([c1c8a94](https://github.com/JinyangWang27/buddy/commit/c1c8a94eda559eb5381325908963a865a5be99d2))
+* a jump into Ghostty no longer fails when its window gets the focus in the same moment ([#119](https://github.com/JinyangWang27/buddy/issues/119)) ([8e2a2fb](https://github.com/JinyangWang27/buddy/commit/8e2a2fbe1df8819c2976292bc2086ae949967623))
+* a program that hangs at its start does not hold up the desktop pet ([90ece38](https://github.com/JinyangWang27/buddy/commit/90ece38c08aa48832a07a31376bca6b7c1a9e631))
+* go to the tab of a session that goes on changing its title on Windows ([278d1f0](https://github.com/JinyangWang27/buddy/commit/278d1f0f022399ca5f0d899694350966a80ea5f4))
+* keep the live view right after days, after a gap in the logs and when it ends ([#168](https://github.com/JinyangWang27/buddy/issues/168)) ([8510c3d](https://github.com/JinyangWang27/buddy/commit/8510c3d7236b6694e4199cda042acb38f3c88961)), refs [#136](https://github.com/JinyangWang27/buddy/issues/136)
+* no item of the desktop pet's menu can be left without an action ([c00a56d](https://github.com/JinyangWang27/buddy/commit/c00a56dcca19cd54a414c0c88d0eb1ec96549153)), refs [#140](https://github.com/JinyangWang27/buddy/issues/140)
+* no reward and no size of the desktop pet can be left out of its list ([d3e359d](https://github.com/JinyangWang27/buddy/commit/d3e359d56d6d8a1e543a6dc19a07a969dde30561))
+* one rule each for a missing home, long files, lost events and agents on Windows ([#167](https://github.com/JinyangWang27/buddy/issues/167)) ([dee7dd8](https://github.com/JinyangWang27/buddy/commit/dee7dd8a297140f4b362bf957d46d0ff417d8b26))
+* only the first of many quick clicks opens a bottle ([0c1062a](https://github.com/JinyangWang27/buddy/commit/0c1062a14f37c67ee5ebc6e4c76d219b792c2f50))
+* show the effects of a glint on a light desktop, and tell a jump that did not arrive in Ghostty ([#172](https://github.com/JinyangWang27/buddy/issues/172)) ([c8e9e89](https://github.com/JinyangWang27/buddy/commit/c8e9e8988eb9496390566591b30b2ea26aebb0a2))
+* the desktop pet and the mod have the same limits for the stream ([1181574](https://github.com/JinyangWang27/buddy/commit/1181574719abbe7aa545a09de71cc72beb60fa34)), refs [#126](https://github.com/JinyangWang27/buddy/issues/126)
+* the desktop pet keeps the answer of a command whose pipe another program holds ([686e3eb](https://github.com/JinyangWang27/buddy/commit/686e3ebfddcd3c35457d6dff79d40567c43ecb0f)), refs [#159](https://github.com/JinyangWang27/buddy/issues/159)
+* the desktop pet, the mod and the CLI keep the same rules, and the pet loses no settings or answers ([#169](https://github.com/JinyangWang27/buddy/issues/169)) ([5dbb48f](https://github.com/JinyangWang27/buddy/commit/5dbb48fe24a84406c7278885ba1237ae7a16e8a2))
+* the files of the desktop pet keep their permissions ([e0f4c31](https://github.com/JinyangWang27/buddy/commit/e0f4c31ec3c8bc84885b7420242327344153c27a)), refs [#134](https://github.com/JinyangWang27/buddy/issues/134)
+* the key of the desktop pet counts again right after a jump ([26871af](https://github.com/JinyangWang27/buddy/commit/26871af5ab2b97cfe886994bd6297219c749109e))
+* what was edited in the settings of the desktop pet counts when its level rises ([8791a74](https://github.com/JinyangWang27/buddy/commit/8791a74d6eb7347dfcc8e776da7c61faf3c8ed7f))
+
 ## [0.6.0](https://github.com/JinyangWang27/buddy/compare/v0.5.0...v0.6.0) (2026-12-30)
 
 
