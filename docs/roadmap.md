@@ -31,7 +31,7 @@ These came beside the stages below:
 | [Installing it all with `npx buddy-pet`](../npm/README.md), and [downloads for each release](decisions/025-downloads-of-the-desktop-pet.md) | 0.3.0 | A person has to try them on a Mac, a PC and a Linux desktop |
 | [GitHub Copilot CLI](agent-integration.md#connect-copilot-cli) as the third agent | 0.3.0 | A subagent with a real model, and the GitHub Copilot app |
 | [Qwen Code](agent-integration.md#connect-qwen-code), [CodeBuddy Code and WorkBuddy](agent-integration.md#connect-codebuddy-code-and-workbuddy), and [QwenWork](agent-integration.md#connect-qwenwork) | 0.6.0 | An account and a real model, and the desktop apps themselves |
-| [Hermes Agent](agent-integration.md#connect-hermes-agent) | after 0.7.0 | A version from 1.0 on, its desktop app, an account and a real model |
+| [Hermes Agent](agent-integration.md#connect-hermes-agent) | after 0.7.0 | Its desktop app, an account and a real model, and macOS |
 | [One look for every view](agent-integration.md#one-look-for-every-view), and [another species](domain-model.md#another-species) from level 10 on | 0.3.0 | |
 | [Sync with one command](sync.md#set-it-up-with-github), [a pet of your own with one command](agent-integration.md#add-a-pet), and that pet [as an image in `buddy watch`](decisions/030-images-in-the-live-view.md) | 0.4.0 | The image in Rex and iTerm2 |
 | [All finished bottles opened at once](../desktop/README.md#open-all-finished-bottles), and [the XP that rises](progression.md#where-it-shows) from the pet on the desktop | 0.5.0 | Both on a Mac, and opening all from inside Claude Code |

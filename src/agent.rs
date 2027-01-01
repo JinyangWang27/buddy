@@ -5,7 +5,8 @@
 //! only by this enum and through its adapter.
 //!
 //! What works through the adapters is here too: `hook` with `record`, and `connect` with `entries`, `config_file` and
-//! `document`, which reads and writes the formats `json` and `yaml`. `usage` is about the limits of Claude Code.
+//! `document`, which reads and writes the formats `json` and `yaml`. `processes` is for agents that run their hooks in the
+//! background. `usage` is about the limits of Claude Code.
 
 mod claude;
 mod codebuddy;
@@ -19,14 +20,13 @@ mod hermes;
 pub mod hook;
 mod json;
 mod like_claude;
+mod processes;
 mod qwen;
 mod qwenwork;
 mod record;
 pub mod usage;
 mod workbuddy;
 mod yaml;
-
-use std::path::Path;
 
 use clap::ValueEnum;
 
@@ -83,7 +83,8 @@ struct Adapter {
 struct Report {
     pub session: String,
     pub kind: Kind,
-    /// The working directory of the session.
+    /// The working directory of the session. `None` if the agent does not tell. The session then keeps the project it is on
+    /// record with.
     pub folder: Option<String>,
     /// What the user calls the session, empty if it has no name. `None` if the payload does not tell.
     pub title: Option<String>,
@@ -102,9 +103,9 @@ struct Report {
 enum PaneOf {
     /// The agent runs its hooks in the terminal of the session, so their variables name the pane.
     Hook,
-    /// The variables may be those of another terminal. This is given what they name, and the working directory
-    /// of the session. It takes time.
-    Search(fn(Option<KnownPane>, Option<&Path>) -> Option<KnownPane>),
+    /// The variables may be those of another terminal. This is given what they name, and what the session did. It
+    /// takes time.
+    Search(fn(Option<KnownPane>, &Report) -> Option<KnownPane>),
 }
 
 /// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.
@@ -208,10 +209,9 @@ fn only_removes(changes: &[Change]) -> bool {
 }
 
 #[cfg(test)]
-use codex::LONGEST_SEARCH;
-
-#[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     #[test]

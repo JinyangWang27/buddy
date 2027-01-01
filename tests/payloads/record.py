@@ -29,6 +29,9 @@ COPILOT = [*CLAUDE, "SubagentStart", "ErrorOccurred"]
 HERMES = """on_session_start pre_llm_call pre_tool_call pre_approval_request post_approval_response post_tool_call
     post_llm_call subagent_start subagent_stop on_session_end on_session_finalize""".split()
 
+# What Buddy reads in a hook of Hermes beside the payload, and the folder of the process that runs the hooks.
+HERMES_VARIABLES = ["_HERMES_GATEWAY", "HERMES_HOME", "PWD"]
+
 
 def grouped(events, command):
     """The hooks as Claude Code and Codex have them."""
@@ -96,13 +99,16 @@ def codebuddy(root, url, command):
 def hermes(root, url, command, turns_to_review=0):
     settings = root / ".hermes"
     settings.mkdir()
+    variables = f"env | grep -E '^({'|'.join(HERMES_VARIABLES)})=' > {root}/variables"
     # Hermes runs a command without a shell. JSON is YAML too.
-    hooks = {event: [{"command": f"sh -c {shlex.quote(command(event))}", "timeout": 5}] for event in HERMES}
+    hooks = {event: [{"command": f"sh -c {shlex.quote(f'{command(event)}; {variables}')}", "timeout": 5}] for event in HERMES}
     more = {
         "model": {"provider": "custom", "default": "stand-in", "base_url": f"{url}/v1", "api_key": "none"},
         "approvals": {"mode": "manual"},
         "memory": {"nudge_interval": turns_to_review},
         "hooks_auto_accept": True,
+        # What Hermes writes after a "No thanks" to its question whether to send numbers about its use.
+        "telemetry": {"shared_metrics": {"enabled": False, "send": False, "offer_version": 2}},
     }
     (settings / "config.yaml").write_text(json.dumps({"hooks": hooks, **more}))
     return {}, []
@@ -134,6 +140,7 @@ QWEN_HELPER = {
 }
 # Hermes only asks before a command that it takes for dangerous.
 HERMES_BASH = {"command": "rm -rf new"}
+HERMES_QUESTION = {"question": "Which color?", "choices": ["red", "blue"]}
 HERMES_HELPER = {"goal": f"CALL terminal {json.dumps(HERMES_BASH)}"}
 # For each session the agent, the tool that the model calls, and what the agent then shows each time it asks. The answer
 # is the Enter key, if no other one stands beside that.
@@ -155,8 +162,8 @@ SESSIONS = {
     "codebuddy-question": (codebuddy, "AskUserQuestion", {"questions": [QUESTION]}, "Enter to select", "Ready to submit"),
     "qwen-desktop": (qwen, "run_shell_command", QWEN_BASH),
     "hermes": (hermes, "terminal", HERMES_BASH, "Allow once"),
-    "hermes-question": (hermes, "clarify", {"question": "Which color?", "choices": ["red", "blue"]}, "Enter to confirm"),
-    "hermes-stopped": (hermes, "terminal", {"command": "sleep 20"}, ("sleep 20  (", "C-c")),
+    "hermes-question": (hermes, "clarify", {"questions": [HERMES_QUESTION]}, "Enter to lock"),
+    "hermes-stopped": (hermes, "terminal", {"command": "sleep 20"}, ("sleep 20 · ", "C-c")),
     "hermes-subagent": (hermes, "delegate_task", HERMES_HELPER),
     "hermes-review": (hermes_review, "terminal", HERMES_BASH, "Allow once"),
 }
@@ -235,6 +242,13 @@ class QwenServer:
         self.process.wait(30)
 
 
+def beside_hermes(root):
+    """What Buddy looks at beside the payloads: variables of the hooks, and what Hermes notes about each terminal."""
+    variables = dict(line.split("=", 1) for line in (root / "variables").read_text().splitlines())
+    notes = {note.name: json.loads(note.read_text()) for note in (root / ".hermes/terminal-sessions").iterdir()}
+    return {"variables": variables, "terminal-sessions": notes}
+
+
 def clean(text, root):
     """Takes out what belongs to this run. The same ID stays the same."""
     # Claude Code names a folder after the path, with a dash for all but letters and digits.
@@ -253,7 +267,12 @@ def clean(text, root):
     # The same goes for what Qwen Code tells its model after a command. It also puts the time into an ID.
     text = re.sub(r'\\n\\nIf this command created.*?(?=")', "", text)
     text = re.sub(r"toolu_\d{13}_\w+", "toolu_1", text)
-    # Hermes has the time in the ID of a session, and random digits in those of a turn, a subagent and its task.
+    # Hermes has a random ID for a session, and the time in that of a subagent's. Those of a turn, a subagent, its task
+    # and a message are random too.
+    text = re.sub(r"local-[0-9a-f]{64}", lambda m: ids.setdefault(m[0], f"local-{len(ids) + 1:064}"), text)
+    text = re.sub(r"\b[0-9a-f]{32}\b", lambda m: ids.setdefault(m[0], f"{len(ids) + 1:032}"), text)
+    text = re.sub(r'("(timestamp|ts)": )\d{10}(\.\d+)?', r"\g<1>1767225600.0", text)
+    text = re.sub(r'("sender_id": "uid:)\d+', r"\g<1>1000", text)
     session = lambda m: ids.setdefault(m[0], f"20260101_000000_{len(ids) + 1:06}")
     text = re.sub(r"20\d{6}_\d{6}_[0-9a-f]{6}", session, text)
     turn = lambda m: ids.setdefault(m[0], f"{m[1]}{len(ids) + 1:08}")
@@ -326,10 +345,20 @@ def main():
                 run(terminal, agent, tool, arguments, questions)
             finally:
                 terminal.tmux("kill-server", check=False)
+                if agent in (hermes, hermes_review):
+                    # Hermes runs its sessions in the background, and goes on with that for ten minutes.
+                    subprocess.run([Path(program).absolute(), "gateway", "stop"], env=env, capture_output=True)
 
         files = sorted(raw.iterdir())
         # All at once, so that an ID is the same in all of them.
-        payloads = clean("\n".join(file.read_text().strip() for file in files), root).split("\n")
+        texts = [file.read_text().strip() for file in files]
+        if agent in (hermes, hermes_review):
+            beside = beside_hermes(root)
+            texts = [text.replace(beside["variables"]["PWD"], str(root / "gateway")) for text in texts]
+            del beside["variables"]["PWD"]
+            texts.append(json.dumps(beside))
+        payloads = clean("\n".join(texts), root).split("\n")
+        beside = payloads.pop() if agent in (hermes, hermes_review) else None
         if len(payloads) != len(files) or not files[-1].name.endswith(("-SessionEnd", "-on_session_finalize")):
             sys.exit(f"the recording is not complete: {[file.name for file in files]}")
         target = HERE / name
@@ -339,6 +368,8 @@ def main():
             event = file.name.split("-", 1)[1]
             (target / f"{number}-{event}.json").write_text(payload + "\n")
             print(f"{name}/{number}-{event}.json")
+        if beside:
+            (target / "beside.json").write_text(beside + "\n")
 
 
 main()

@@ -217,7 +217,7 @@ The mod looks for the program on the `PATH` and at `~/.cargo/bin/buddy`. If your
 | CodeBuddy Code | [`buddy connect codebuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). It was tried only on Linux and [without an account](docs/tried-live.md#hooks). |
 | WorkBuddy | [`buddy connect workbuddy`](docs/agent-integration.md#connect-codebuddy-code-and-workbuddy). Nobody has tried it yet. |
 | QwenWork | [`buddy connect qwenwork`](docs/agent-integration.md#connect-qwenwork). Nobody has tried it yet. |
-| Hermes Agent | [`buddy connect hermes`](docs/agent-integration.md#connect-hermes-agent), and your yes to its hooks in Hermes. Only an older version, 0.19.0, was [tried](docs/tried-live.md#hooks), in a terminal on Linux and without an account. |
+| Hermes Agent | [`buddy connect hermes`](docs/agent-integration.md#connect-hermes-agent), and your yes to its hooks in Hermes. [Tried](docs/tried-live.md#hooks) with version 1.1.2 in a terminal on Linux, without an account. |
 
 `buddy watch` runs in any terminal with 24-bit color, and the bottles tell of sessions in every terminal. The jump to a session works in these:
 

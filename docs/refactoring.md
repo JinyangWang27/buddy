@@ -475,6 +475,6 @@ A folder `tests/contract/` holds what the real binary writes:
 
 ## Work under way elsewhere
 
-- **An adapter for one more agent waited for the milestone,** because it changes how settings are written, in files that phase 6 moved. The owner decided that on 2026-12-30. It is [Hermes Agent](agent-integration.md#connect-hermes-agent), and came after the milestone. What it adds for [settings in YAML](decisions/022-one-file-per-agent.md#an-agent-whose-settings-are-yaml) is below `agent/`.
+- **An adapter for one more agent waited for the milestone,** because it changes how settings are written, in files that phase 6 moved. The owner decided that on 2026-12-30. It is [Hermes Agent](agent-integration.md#connect-hermes-agent), and came after the milestone. What it adds for [settings in YAML](decisions/022-one-file-per-agent.md#an-agent-whose-settings-are-yaml) is below `agent/`, and so is its look at [other processes](decisions/022-one-file-per-agent.md#an-agent-that-runs-its-hooks-elsewhere).
 - **New stages of the [roadmap](roadmap.md) no longer wait.** They build on the groups.
 - **The [faults that are still open](#faults-that-are-still-open)** can be mended at any time.

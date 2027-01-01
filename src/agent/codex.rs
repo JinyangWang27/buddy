@@ -9,9 +9,6 @@ use super::entries::{Change, Entry, Layout, NotEvents};
 use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry, only_removes};
 use crate::events::Kind;
 
-#[cfg(test)]
-pub use pane::LONGEST_SEARCH;
-
 pub const ADAPTER: Adapter = Adapter {
     name: "codex",
     title: "Codex",

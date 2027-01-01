@@ -210,23 +210,30 @@ buddy connect hermes
 - The desktop app and the chat apps have no terminal to ask in. They leave out what you have not allowed yet, without a word. So start `hermes` in a terminal first, and then quit the app and open it again.
 - A profile of Hermes has a folder of its own. Connect it with `--file` and the path of its `config.yaml`.
 - `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
-- **It was tried only with version 0.19.0, in a terminal on Linux.** There, `hermes --tui` ran no hooks at all. By its page about hooks, version 1.1 has the same events and runs them in `--tui` and in the desktop app too. Please [say how it went](https://github.com/JinyangWang27/buddy/issues).
+- **It was tried with versions 1.1.2 and 0.19.0 on Linux,** [without an account](tried-live.md#hooks): 1.1.2 with both of its interfaces in a terminal and as an editor runs it. Nobody has tried the desktop app or a Mac. Please [say how it went](https://github.com/JinyangWang27/buddy/issues). In 0.19.0, `hermes --tui` runs no hooks at all.
 
 **Only sessions that you type into at your computer count:** those in a terminal, in the desktop app and in an editor. Hermes can also answer in Telegram and other chat apps, and work by a schedule. Those sessions leave no bottles, because nobody at the computer waits for them, and they earn nothing.
 
-The jump to a session in a terminal works as for [the other agents](#jump-to-the-pane). On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app of Hermes to the front](#other-terminals-on-a-mac), and you look for the session yourself. Nobody has tried that. The reference has [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
+### The pane of a Hermes session
+
+Buddy needs to know the pane of a session for the [jump](#jump-to-the-pane). From version 1.1 on, Hermes runs all sessions in one background process, its gateway, and that tells a hook neither the folder nor the terminal of a session. **So Buddy looks up which session Hermes shows in which terminal**, and marks the pane as inferred. Several sessions in one folder are no problem. This is what to expect:
+
+- **A session in the desktop app or in an editor is called `unknown`** in place of your project, because Hermes tells its folder nowhere that Buddy looks. It has no pane.
+- The same goes for sessions in a terminal if you set `session.terminal_continue` to `false` in Hermes, because it then keeps no note of them. Those of `hermes --tui` are found all the same.
+- **The pane can be wrong** in one case: you open a session from a terminal again in the desktop app or an editor, and Hermes still runs in that terminal without having opened another session since.
+
+The reference tells [how Buddy looks](integration-reference.md#how-the-pane-of-a-hermes-session-is-found). On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app of Hermes to the front](#other-terminals-on-a-mac), and you look for the session yourself. Nobody has tried that. The reference has [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
 
 ### Known limits of Hermes Agent
 
-Of these, the subagent, the interrupted turn and the approval were [seen](tried-live.md#hooks). The rest is by the page and the source of Hermes.
+Of these, the subagent, the interrupted turn, the approval, the shortened conversation and the script were [seen](tried-live.md#hooks). The rest is by the page and the source of Hermes.
 
 - After an approval or a refusal, the Buddy stops waving at once, and not only when the tool has finished.
 - **After an update that moves `buddy`,** `buddy connect hermes` changes the path, and Hermes asks you about each entry again.
-- In the desktop app, a session can have the name of another folder than that of your project, because all of them run in one server of Hermes.
 - A subagent leaves no bottles. Hermes refuses by itself what a subagent would have to ask you for. Once a subagent in the background is done, Hermes goes on with your session by itself, and that is one more finished turn.
 - If a model decides about approvals, with `approvals.mode: smart`, the Buddy does not wave for them.
 - A turn that you interrupt leaves no bottle.
-- When Hermes shortens a long conversation, the session gets another ID. A finished bottle from before stays beside that of the next turn, and in an editor the session may leave none from then on.
+- In version 0.19.0, a session gets another ID when Hermes shortens a long conversation. A finished bottle from before stays beside that of the next turn. Version 1.1 keeps the ID.
 - `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not.
 
 ## What is stored

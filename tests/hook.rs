@@ -18,7 +18,7 @@ use executable::write_script;
 
 const SECRET: &str = "do not store this";
 /// The variables that decide about the pane.
-const TERMINALS: [&str; 7] = [
+const TERMINALS: [&str; 8] = [
     "TERM_PROGRAM",
     "REX_BLOCK",
     "REX_SERVER",
@@ -26,6 +26,7 @@ const TERMINALS: [&str; 7] = [
     "TMUX",
     "CMUX_SURFACE_ID",
     "CMUX_SOCKET_PATH",
+    "_HERMES_GATEWAY",
 ];
 
 /// Runs one hook and checks what must hold for every input. Returns its stderr.
@@ -1010,6 +1011,81 @@ fn hermes_tells_only_of_those_who_sit_at_this_computer() {
     let mut renamed = end("s2", false);
     renamed["extra"]["turn_id"] = "s1:s1:1".into();
     assert_eq!(told(&[prompt("desktop"), renamed]), ["working", "finished"]);
+}
+
+/// The process that runs all sessions of Hermes 1.1 has a folder and a terminal of its own, which are not theirs.
+#[cfg(unix)]
+#[test]
+fn in_the_gateway_of_hermes_the_project_comes_from_its_notes() {
+    let home = tempdir().unwrap();
+    let hermes = home.path().join("hermes");
+    fs::create_dir_all(hermes.join("terminal-sessions")).unwrap();
+    // No program of Hermes has a terminal.
+    write_script(&home.path().join("ps"), "#!/bin/sh\necho '1 0 ? 0 init'\n");
+    let note = |session: &str, folder: &str| {
+        let note = json!({"session_id": session, "cwd": folder, "ts": 1.5});
+        let file = hermes.join("terminal-sessions/tty-dev-pts-1");
+        fs::write(file, note.to_string()).unwrap();
+    };
+    let send = |event: &str, session: &str, platform: &str| {
+        let payload = json!({
+            "hook_event_name": event, "session_id": session, "cwd": "/opt/hermes-agent",
+            "extra": {"turn_id": format!("{session}:{session}:1"), "platform": platform},
+        });
+        let terminal = [
+            ("_HERMES_GATEWAY", "1"),
+            ("HERMES_HOME", hermes.to_str().unwrap()),
+            ("PATH", home.path().to_str().unwrap()),
+            ("TMUX_PANE", "%9"),
+            ("TMUX", "/tmp/tmux/default,7,0"),
+        ];
+        let input = payload.to_string();
+        let errors = hook_in(&terminal, home.path(), &["hermes"], input.as_bytes());
+        assert_eq!(errors, "", "{event}");
+    };
+    let told = || {
+        let log = logs(&home);
+        let events = log.lines().map(|line| {
+            let event: Value = serde_json::from_str(line).unwrap();
+            let text = |name: &str| event[name].as_str().unwrap().to_string();
+            (text("session"), text("project"), text("kind"))
+        });
+        events.collect::<Vec<_>>()
+    };
+    let expect = |expected: &[(&str, &str, &str)]| {
+        let told = told();
+        let told: Vec<_> = told
+            .iter()
+            .map(|(session, project, kind)| (&**session, &**project, &**kind))
+            .collect();
+        assert_eq!(told, expected);
+    };
+    note("s1", "/a/web");
+    send("pre_llm_call", "s1", "cli");
+    send("pre_approval_request", "s1", "");
+    // The terminal shows another session by now.
+    note("s2", "/a/api");
+    send("on_session_end", "s1", "cli");
+    let mut expected = vec![
+        ("s1", "web", "working"),
+        ("s1", "web", "needs_you"),
+        ("s1", "web", "finished"),
+    ];
+    expect(&expected);
+    // A script asks once. Nobody sits there, and nothing that follows counts either.
+    for event in ["pre_llm_call", "pre_approval_request", "on_session_end"] {
+        send(event, "s3", "cli");
+    }
+    expect(&expected);
+    // The apps have no terminal, and nothing tells their folder.
+    for platform in ["desktop", "acp"] {
+        send("pre_llm_call", platform, platform);
+        expected.push((platform, "unknown", "working"));
+    }
+    expect(&expected);
+    // The variables are those of the terminal that happened to start the process.
+    let panes = fs::read_to_string(home.path().join("panes.json")).unwrap();
+    assert_eq!(panes, "[]");
 }
 
 /// The server behind the desktop app of Qwen Code ends with a session of its own, which never began.

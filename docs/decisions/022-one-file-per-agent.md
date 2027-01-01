@@ -43,6 +43,14 @@ The formats are in `src/agent/document.rs`, and what an entry is stays in `src/a
 
 **Not chosen:** `hermes config set`, because it needs Hermes on the `PATH`, and Buddy could not show beforehand what it changes. Neither was a plugin for Hermes, which would have to be updated with Buddy and does nothing that its hooks do not.
 
+## An agent that runs its hooks elsewhere
+
+Codex may run the hooks of all sessions in one background server, and Hermes from version 1.1 on always does. The variables of such a hook name the terminal that happened to start the server. So `pane` in the adapter names a search, which gets the report, and both searches share the look at other processes in `src/agent/processes.rs`. Whom to look for is up to each agent: Codex tells the folder of a session, and Hermes notes which session a terminal shows.
+
+Hermes does not even tell the folder. Its adapter finds that while it reads a prompt, because the project is part of the event. Every later event comes without a folder, and `record` then keeps the project that the session has on record. **A folder that the agent does not tell is never guessed.** The project is `unknown` then.
+
+**Not chosen:** reading the folder from Hermes' own database, `state.db`. It has the folders of all sessions, also those of the desktop app, but Buddy would need a reader for SQLite, and depend on tables that Hermes changes as it likes.
+
 ## An agent that nobody could record
 
 A desktop app such as WorkBuddy needs an account and a screen, so it cannot be recorded here. Leaving it out would leave out those who do not use a terminal. So an adapter may come without a recording, on four conditions:

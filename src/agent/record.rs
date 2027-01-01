@@ -32,40 +32,40 @@ pub fn record(
     report: Report,
     tell: impl Fn(&dyn Error),
 ) -> io::Result<()> {
-    let Report { session, kind, .. } = report;
-    let folder = report.folder.as_deref().map(Path::new);
+    let (session, kind) = (&report.session, &report.kind);
     let device = store.device()?;
     let now = time::now();
-    if report.is_tool_call || report.may_be_unknown {
-        // Without a recent state the work is news, but only all of the log can tell that nobody knows the session.
-        let last = if report.may_be_unknown {
-            store.last_state_ever(&device, agent.name, &session)
-        } else {
-            store.last_state(&device, agent.name, &session)
-        };
-        let is_open = last.as_ref().is_some_and(|last| last.kind != Kind::Ended);
-        let is_unknown = report.may_be_unknown && !is_open;
-        if is_unknown || report.is_tool_call && !work_is_news(last.as_ref(), now) {
-            return Ok(());
-        }
+    // Without a recent state the work is news. But only all of the log can tell that nobody knows the session, or which
+    // project it is about.
+    let last = if report.may_be_unknown || report.folder.is_none() {
+        store.last_state_ever(&device, agent.name, session)
+    } else if report.is_tool_call {
+        store.last_state(&device, agent.name, session)
+    } else {
+        None
+    };
+    let is_open = last.as_ref().is_some_and(|last| last.kind != Kind::Ended);
+    let is_unknown = report.may_be_unknown && !is_open;
+    if is_unknown || report.is_tool_call && !work_is_news(last.as_ref(), now) {
+        return Ok(());
     }
     // The agent runs other tools at the same time as it shows a plan. Neither their end nor their own question is news
     // then: the session waits already, and only the plan's own answer may end that.
     // shortcut: a plan goes unnoticed if others wrote 64 KB to the log since, or if it came between this look and the
     // event below. Looking at all of the log, under a lock, would mend both, if it is ever seen.
-    if (report.is_tool_call || kind == Kind::NeedsYou)
+    if (report.is_tool_call || *kind == Kind::NeedsYou)
         && !report.is_about_plan
         && store
-            .last_state(&device, agent.name, &session)
+            .last_state(&device, agent.name, session)
             .is_some_and(|last| last.kind == Kind::NeedsYou && store.is_waiting_plan(&last.id))
     {
         return Ok(());
     }
-    let is_over = kind == Kind::Ended;
+    let is_over = *kind == Kind::Ended;
     let id = new_id();
     // Before the event, so that the hook of another tool, which can run right now, never finds the event alone.
     if report.is_about_plan
-        && kind == Kind::NeedsYou
+        && *kind == Kind::NeedsYou
         && let Err(e) = store.record_waiting_plan(&id, PATIENCE)
     {
         tell(&e);
@@ -80,15 +80,15 @@ pub fn record(
         device,
         at: now,
         host: agent.name.into(),
-        project: project(folder),
-        session,
-        kind,
+        project: project(report.folder.as_deref(), last),
+        session: session.clone(),
+        kind: kind.clone(),
     };
     let written = store.append(&event)?;
     sync::request(store);
     // Not in the event, which leaves the device. Without the name, the session still has a pane.
-    if let Some(title) = report.title
-        && let Err(e) = store.record_session_name(&event, &title, PATIENCE)
+    if let Some(title) = &report.title
+        && let Err(e) = store.record_session_name(&event, title, PATIENCE)
     {
         tell(&e);
     }
@@ -107,7 +107,7 @@ pub fn record(
             let search = new_id();
             // Else a later hook of the session sees to the pane.
             if store.begin_search(&written, &search, PATIENCE)? {
-                let found = find(pane.map(KnownPane::certain), folder);
+                let found = find(pane.map(KnownPane::certain), &report);
                 store.end_search(&written, &search, found, PATIENCE)?;
             }
         }
@@ -115,11 +115,15 @@ pub fn record(
     Ok(())
 }
 
-/// The last part of the working directory. The rest of the path stays on the device.
-fn project(folder: Option<&Path>) -> String {
-    folder
-        .and_then(Path::file_name)
-        .map_or("unknown".into(), |name| name.to_string_lossy().into_owned())
+/// The last part of the working directory. The rest of the path stays on the device. If the agent does not tell it, the
+/// project is that of the last event of the session.
+fn project(folder: Option<&str>, last: Option<Event>) -> String {
+    let name = folder.and_then(|folder| Path::new(folder).file_name());
+    match (name, last) {
+        (Some(name), _) => name.to_string_lossy().into_owned(),
+        (None, Some(last)) if folder.is_none() => last.project,
+        _ => "unknown".into(),
+    }
 }
 
 #[cfg(test)]
@@ -130,7 +134,9 @@ mod tests {
     use crate::store::LONGEST_APPEND;
     use crate::terminal::LONGEST_LOOK;
 
-    use super::super::{Agent, LONGEST_SEARCH};
+    use super::super::Agent;
+    use super::super::hermes::LONGEST_AT_PROMPT;
+    use super::super::processes::LONGEST_SEARCH;
     use super::*;
 
     /// Everything a hook can wait for, in its order.
@@ -185,7 +191,11 @@ mod tests {
                         Duration::from_millis(1500)
                     }
                 };
-                let longest = longest(&report, &adapter.pane);
+                let mut longest = longest(&report, &adapter.pane);
+                // Hermes looks for the terminal before there is a report.
+                if what == "hermes pre_llm_call" {
+                    longest += LONGEST_AT_PROMPT;
+                }
                 assert!(longest < timeout, "{what}: {longest:?} of {timeout:?}");
             }
         }

@@ -159,7 +159,7 @@ fn is_simple(text: &str) -> bool {
 /// Whether this text, without quotes, could be a number, a time or a truth value in one version of YAML and not in the
 /// other. It may be more than is so, because whoever is refused loses nothing.
 fn is_ambiguous(value: &str) -> bool {
-    let is_word = ["yes", "no", "on", "off", "null"].contains(&&*value.to_ascii_lowercase())
+    let is_word = ["y", "yes", "n", "no", "on", "off", "null"].contains(&&*value.to_ascii_lowercase())
         // This one both know. `Null` is a text for the parser here.
         && value != "null";
     let digits = value.strip_prefix('-').unwrap_or(value);
@@ -374,6 +374,8 @@ mod tests {
         for value in [
             "yes",
             "No",
+            "y",
+            "N",
             "ON",
             "off",
             "Null",
@@ -406,7 +408,7 @@ mod tests {
             let text = format!("b: {value}\nhooks:\n  a: 1\n");
             assert!(parse(&text).is_ok(), "{text}");
         }
-        for value in ["yes", "010", "?a"] {
+        for value in ["yes", "Y", "n", "010", "?a"] {
             let text = format!("hooks:\n  a: '{value}'\n");
             assert!(parse(&text).is_ok(), "{text}");
         }
