@@ -1,7 +1,9 @@
 //! A note from the window of the pet, taken with `buddy note`, and what to tell of its answer.
 //!
 //! The text goes to stdin and never into the arguments, so that the list of processes does not show it and a `-` at its
-//! start is no option. It gets no `--session`, so it is a plain note.
+//! start is no option. With a session that the user has chosen, the note also comes back with its next bottle.
+
+pub mod sessions;
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
@@ -45,19 +47,39 @@ pub fn telling(
     }
 }
 
-/// Adds a note to the user's file, or says why it may not be there.
-pub fn take(text: &str, buddy: &Path, env: &[(OsString, OsString)]) -> Result<Noted, String> {
-    take_within(PATIENCE, text, buddy, env)
+/// Whether a text has the shape of the IDs that `buddy note --session` takes. It comes from the page.
+fn is_id(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(i, byte)| match i {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
+/// Adds a note to the user's file, and keeps it for the session with this ID if there is one. Or says why it may not be
+/// in the file.
+pub fn take(
+    text: &str,
+    session: Option<&str>,
+    buddy: &Path,
+    env: &[(OsString, OsString)],
+) -> Result<Noted, String> {
+    take_within(PATIENCE, text, session, buddy, env)
 }
 
 fn take_within(
     patience: Duration,
     text: &str,
+    session: Option<&str>,
     buddy: &Path,
     env: &[(OsString, OsString)],
 ) -> Result<Noted, String> {
+    if session.is_some_and(|session| !is_id(session)) {
+        return Err("No session has such an ID. Nothing was noted.".into());
+    }
     let mut command = Command::new(buddy);
     command.arg("note").envs(env.iter().cloned());
+    command.args(session.map(|session| format!("--session={session}")));
     outcome(process::run_fed(command, text, patience))
 }
 
@@ -104,6 +126,8 @@ fn reason(stderr: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SESSION: &str = "00000000-0000-4000-8000-000000000001";
 
     fn ended(code: Option<i32>, stdout: &str, stderr: &str) -> Result<Noted, String> {
         outcome(Ok(Finished {
@@ -193,13 +217,14 @@ mod tests {
     fn take_with(
         script: &str,
         text: &str,
+        session: Option<&str>,
         patience: Duration,
     ) -> (Result<Noted, String>, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let buddy = folder.path().join("buddy");
         process::write_script(&buddy, &format!("#!/bin/sh\n{script}\n"));
         let env = [("FOLDER".into(), folder.path().into())];
-        (take_within(patience, text, &buddy, &env), folder)
+        (take_within(patience, text, session, &buddy, &env), folder)
     }
 
     #[cfg(unix)]
@@ -212,19 +237,44 @@ mod tests {
             "two lines\n\n  - and a list\n",
             "检查锁文件 · é 🦀",
         ] {
-            let (told, folder) = take_with(script, text, PATIENCE);
-            assert_eq!(told.unwrap().told, "Noted in Buddy.md.");
-            let read = |name: &str| std::fs::read_to_string(folder.path().join(name)).unwrap();
-            assert_eq!(read("text"), text);
-            assert_eq!(read("args"), "note\n");
+            for (session, args) in [
+                (None, "note\n".into()),
+                (Some(SESSION), format!("note --session={SESSION}\n")),
+            ] {
+                let (told, folder) = take_with(script, text, session, PATIENCE);
+                assert_eq!(told.unwrap().told, "Noted in Buddy.md.");
+                let read = |name: &str| std::fs::read_to_string(folder.path().join(name)).unwrap();
+                assert_eq!(read("text"), text);
+                assert_eq!(read("args"), args);
+            }
         }
+    }
+
+    #[test]
+    fn only_an_id_reaches_the_arguments() {
+        for strange in [
+            "",
+            "s1",
+            "--done",
+            &SESSION[1..],
+            &SESSION.replace('-', "0"),
+            &SESSION.replace('4', "g"),
+            &format!("{SESSION} "),
+        ] {
+            // Not even started, or this would say so.
+            let why = take("a", Some(strange), Path::new("/no/such/buddy"), &[]).unwrap_err();
+            assert_eq!(why, "No session has such an ID. Nothing was noted.");
+        }
+        let why = take("a", Some(SESSION), Path::new("/no/such/buddy"), &[]).unwrap_err();
+        assert!(why.contains("did not start"), "{why}");
     }
 
     #[cfg(unix)]
     #[test]
     fn a_buddy_that_fails_hangs_or_is_missing_gives_a_reason() {
         let text = "x".repeat(300_000);
-        let fails = |script: &str, patience| take_with(script, &text, patience).0.unwrap_err();
+        let fails =
+            |script: &str, patience| take_with(script, &text, None, patience).0.unwrap_err();
         // It reads nothing of the text, as an older one.
         assert!(fails("echo usage >&2; exit 2", PATIENCE).contains("Update it"));
         assert_eq!(
@@ -234,7 +284,7 @@ mod tests {
         assert!(fails("kill -9 $$", PATIENCE).contains(MAYBE));
         let hangs = fails("cat > /dev/null; sleep 10", Duration::from_millis(300));
         assert!(hangs.contains("took too long") && hangs.contains(MAYBE));
-        let missing = take(&text, Path::new("/no/such/buddy"), &[]).unwrap_err();
+        let missing = take(&text, None, Path::new("/no/such/buddy"), &[]).unwrap_err();
         assert!(missing.contains("did not start"), "{missing}");
     }
 }

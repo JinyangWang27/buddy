@@ -103,6 +103,7 @@ pub fn run() {
             commands::open,
             commands::menu,
             commands::note_ready,
+            commands::note_sessions,
             commands::save_note,
             commands::close_note
         ])
@@ -208,7 +209,7 @@ mod tests {
         let pet = [
             "ready", "layout", "hold", "release", "dragging", "open", "menu",
         ];
-        let note = ["note_ready", "save_note", "close_note"];
+        let note = ["note_ready", "note_sessions", "save_note", "close_note"];
         for (own, other, commands) in [(PET, NOTE, &pet[..]), (NOTE, PET, &note[..])] {
             for command in commands {
                 assert!(may_call(own, command), "{own} cannot call {command}");

@@ -31,9 +31,9 @@
         "title": "Take a note",
         "url": "note.html",
         "width": 400,
-        "height": 272,
+        "height": 304,
         "minWidth": 300,
-        "minHeight": 240,
+        "minHeight": 272,
         "minimizable": false,
         "maximizable": false,
         "visible": false

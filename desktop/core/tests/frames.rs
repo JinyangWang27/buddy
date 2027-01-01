@@ -426,7 +426,7 @@ fn a_note_is_in_the_file_as_it_was_typed_and_nothing_else_changes() {
     let home = home();
     let env = child_env(None, None, Some(home.path()), None);
     let env = [env, vec![("HOME".into(), home.path().into())]].concat();
-    let take = |text: &str| note::take(text, &buddy, &env);
+    let take = |text: &str| note::take(text, None, &buddy, &env);
     let logs = || {
         let files = fs::read_dir(home.path().join("events")).unwrap();
         let mut logs: Vec<_> = files
@@ -469,6 +469,69 @@ fn a_note_is_in_the_file_as_it_was_typed_and_nothing_else_changes() {
         "{why}"
     );
     assert_eq!(logs(), before);
+}
+
+#[test]
+fn a_note_for_a_session_of_the_list_comes_back_with_its_next_bottle() {
+    let Some(buddy) = buddy() else {
+        return;
+    };
+    let home = home();
+    let env = child_env(None, None, Some(home.path()), None);
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+    // `buddy note` takes no ID like `s1`, so that one is not in the list.
+    assert_eq!(note::sessions::list(&buddy, &env), Some(vec![]));
+    let device = fs::read_to_string(home.path().join("device-id")).unwrap();
+    let log = home.path().join(format!("events/{device}.jsonl"));
+    let session = "00000000-0000-4000-8000-000000000001";
+    let add = |id: &str, kind: &str, later: Duration| {
+        let now = std::time::SystemTime::now() + later;
+        let now = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+        let line = format!(
+            "{{\"v\":1,\"id\":\"{id}\",\"device\":\"{device}\",\"device_label\":\"desk\",\"at\":{},\"host\":\"claude\",\
+             \"session\":\"{session}\",\"project\":\"web\",\"kind\":\"{kind}\"}}\n",
+            now.as_millis()
+        );
+        let before = fs::read_to_string(&log).unwrap();
+        fs::write(&log, before + &line).unwrap();
+    };
+    add("begin", "working", Duration::ZERO);
+
+    let sessions = note::sessions::list(&buddy, &env).unwrap();
+    let [chosen] = &sessions[..] else {
+        panic!("{sessions:?}");
+    };
+    assert_eq!(
+        (&*chosen.id, &*chosen.text, &*chosen.state),
+        (session, "web", "working")
+    );
+    let noted = note::take("check the lock file\ntoo", Some(&chosen.id), &buddy, &env).unwrap();
+    assert_eq!(
+        noted.told,
+        "Noted in Buddy.md. It comes back with the next bottle of web."
+    );
+    assert!(!noted.has_warning);
+    let file = fs::read_to_string(home.path().join("notes/Buddy.md")).unwrap();
+    assert!(
+        file.contains("` check the lock file\n  too\n  from web\n"),
+        "{file}"
+    );
+
+    // Surely after the note, for which the same millisecond would be too early.
+    let bottle = "00000000-0000-4000-8000-0000000000e2";
+    add(bottle, "finished", Duration::from_secs(1));
+    assert_eq!(
+        note::sessions::list(&buddy, &env).unwrap()[0].state,
+        "finished · just now"
+    );
+    let mut command = command(&buddy, home.path());
+    command.args(["open", &format!("--id={bottle}")]);
+    let answer = process::run(command, process::PATIENCE).unwrap();
+    let answer = String::from_utf8(answer.stdout).unwrap();
+    assert!(
+        answer.contains("\"check the lock file\""),
+        "no note: {answer}"
+    );
 }
 
 #[test]

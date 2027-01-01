@@ -84,13 +84,26 @@ pub fn close(app: &AppHandle) {
     }
 }
 
-/// Runs `buddy note` with this text. Once that worked, the window goes. If it did not, the window stays and its page shows
-/// the reason. What the pet tells is a rule of the core.
-pub async fn save(app: &AppHandle, text: String) -> Result<(), String> {
+/// Asks `buddy` for the sessions that a note can be taken for. The window is open by then and does not wait for this.
+pub async fn sessions(app: &AppHandle) -> Option<Vec<note::sessions::Session>> {
     let (answer, mut result) = tauri::async_runtime::channel(1);
     run_buddy(
         app,
-        move |buddy, env| note::take(&text, buddy, env),
+        |buddy, env| Ok(note::sessions::list(buddy, env)),
+        move |_, listed| {
+            let _ = answer.try_send(listed.ok().flatten());
+        },
+    );
+    result.recv().await.flatten()
+}
+
+/// Runs `buddy note` with this text, for this session if there is one. Once that worked, the window goes. If it did not, the window stays and its page shows
+/// the reason. What the pet tells is a rule of the core.
+pub async fn save(app: &AppHandle, text: String, session: Option<String>) -> Result<(), String> {
+    let (answer, mut result) = tauri::async_runtime::channel(1);
+    run_buddy(
+        app,
+        move |buddy, env| note::take(&text, session.as_deref(), buddy, env),
         move |app, taken| {
             let _ = answer.try_send(taken.as_ref().map(drop).map_err(Clone::clone));
             let has_window = is_open(app);

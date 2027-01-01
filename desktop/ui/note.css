@@ -64,9 +64,28 @@ textarea {
 
 /* Not `:focus-visible`, which the web view of macOS 11 does not know. */
 textarea:focus,
+select:focus,
 button:focus {
   outline: 2px solid var(--strong);
   outline-offset: 1px;
+}
+
+#for {
+  display: flex;
+  align-items: center;
+}
+
+#for[hidden] {
+  display: none;
+}
+
+/* The list of the system. A long name is cut in it, and shows whole once it is open. */
+select {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 0 8px;
+  font: inherit;
+  text-overflow: ellipsis;
 }
 
 p {
@@ -87,6 +106,7 @@ p {
 
 /* Margins and not `gap`, which the web view of macOS 11.0 to 11.2 does not know in a flexbox. */
 #text,
+#for,
 #error,
 #end {
   margin-top: 8px;

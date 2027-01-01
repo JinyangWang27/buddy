@@ -189,6 +189,15 @@ export interface Outcome {
   xp: number;
 }
 
+/** A session that a note can be taken for. */
+export interface NoteSession {
+  id: string;
+  /** Its folder and its name. */
+  text: string;
+  /** What it does and since when. */
+  state: string;
+}
+
 export interface Rect {
   x: number;
   y: number;
