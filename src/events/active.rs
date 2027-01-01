@@ -7,6 +7,8 @@ use crate::base::text::{ago, span};
 pub struct Active<'a> {
     /// The event that says so.
     pub event: &'a Event,
+    /// Its folder now: that of its last event, also if that came after its bottle. `buddy note` names the same one.
+    pub folder: &'a str,
     /// Since when it works without a break, if it works.
     began: Option<u64>,
 }
@@ -30,11 +32,16 @@ impl State {
     /// Within the first and the last, the order is that of `by_urgency`. Of those that work, the one that began last
     /// goes first, because it is the one that the user has just talked to. It keeps its place while it works on.
     pub fn active(&self, now: u64, device: &str, host: &str) -> Vec<Active<'_>> {
-        let without_work = |event| Active { event, began: None };
+        let without_work = |event| Active {
+            event,
+            folder: self.folder(event),
+            began: None,
+        };
         let working = self.sessions.values().filter(|s| s.works(now));
         let mut working: Vec<Active> = working
             .map(|session| Active {
                 event: &session.last,
+                folder: &session.last.project,
                 began: Some(session.since),
             })
             .collect();
@@ -47,6 +54,17 @@ impl State {
         active.extend(self.finished_bottles(now).into_iter().map(without_work));
         active.retain(|active| active.event.device == device && active.event.host == host);
         active
+    }
+
+    /// The folder that the session of this event was in last.
+    fn folder<'a>(&'a self, event: &'a Event) -> &'a str {
+        let key = (
+            event.device.clone(),
+            event.host.clone(),
+            event.session.clone(),
+        );
+        let last = self.sessions.get(&key).map_or(event, |s| &s.last);
+        &last.project
     }
 }
 

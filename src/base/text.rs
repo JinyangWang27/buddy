@@ -26,13 +26,14 @@ fn is_direction(c: char) -> bool {
     )
 }
 
-/// A text of at most that many characters. One that was longer ends in `…`, without a space before it.
+/// A text of at most that many characters. One that was longer ends in `…`, without a space or another `…` before it.
 pub fn cut(text: &str, longest: usize) -> String {
     if text.chars().count() <= longest {
         return text.into();
     }
     let start: String = text.chars().take(longest.saturating_sub(1)).collect();
-    format!("{}…", start.trim_end())
+    let start = start.trim_end_matches(|c: char| c.is_whitespace() || c == '…');
+    format!("{start}…")
 }
 
 /// How long something took, from milliseconds. `None` for less than a minute.
@@ -61,6 +62,22 @@ pub fn days_ago(age: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_leaves_one_mark_and_no_space_before_it() {
+        for (text, longest, expected) in [
+            ("abcdef", 6, "abcdef"),
+            ("abcdefg", 6, "abcde…"),
+            ("abcd efg", 6, "abcd…"),
+            // It was cut before.
+            ("abcd… · efg", 6, "abcd…"),
+            ("abc …  · efg", 6, "abc…"),
+            ("abcde…", 6, "abcde…"),
+            ("……………", 2, "…"),
+        ] {
+            assert_eq!(cut(text, longest), expected, "{text:?}");
+        }
+    }
 
     #[test]
     fn cleaning_keeps_joined_characters() {

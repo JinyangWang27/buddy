@@ -277,7 +277,8 @@ impl Store {
         self.waiting_plans().iter().any(|plan| plan == id)
     }
 
-    fn read_device(&self) -> io::Result<String> {
+    /// The same with the reason. The error is `NotFound` if it has none yet.
+    pub fn read_device(&self) -> io::Result<String> {
         let id = self.read_kept(&self.home.join("device-id"))?;
         let id = id.ok_or_else(|| io::Error::new(ErrorKind::NotFound, "there is no device-id"))?;
         str::from_utf8(&id)

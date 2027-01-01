@@ -1,7 +1,7 @@
 //! The answer of `buddy notes --sessions`: the sessions to take a note for, for a list to choose from in another program,
 //! such as the window of the desktop pet.
 
-use std::io;
+use std::io::{self, ErrorKind};
 
 use serde::Serialize;
 
@@ -10,8 +10,8 @@ use crate::base::names::is_id;
 use crate::base::stdio::say;
 use crate::base::text::cut;
 use crate::base::time;
-use crate::events::{Active, State};
-use crate::store::{self, Store};
+use crate::events::{Active, OwnDevice, State};
+use crate::store::{self, Gap, Store};
 
 use super::called;
 
@@ -43,34 +43,42 @@ struct Choice {
     state: String,
 }
 
-/// Reads the logs once and writes nothing but the answer. If nothing at all can be read, it fails, because a list without
-/// sessions means that there are none.
+/// Reads the logs once and writes nothing but the answer. If the log of this device cannot be read, it fails, because a
+/// list without sessions means that there are none. What else is missing is only told.
 pub fn tell(store: &Store) -> io::Result<()> {
+    let own = match store.read_device() {
+        Ok(_) => store.own_device(),
+        // This device has no session yet.
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => {
+            let why = format!("cannot read the ID of this device: {e}");
+            return Err(io::Error::new(e.kind(), why));
+        }
+    };
     let mut reader = store.reader();
     reader.poll();
     let gaps = reader.gaps();
-    if let Some(gap) = gaps.iter().find(|gap| gap.is_of_all_logs()) {
+    let is_own = |gap: &Gap| (own.iter()).any(|own| gap.is_of_whole_log(&own.id));
+    if let Some(gap) = (gaps.iter()).find(|gap| gap.is_of_all_logs() || is_own(gap)) {
         return Err(io::Error::other(gap.to_string()));
     }
     store::tell_gaps("notes", gaps);
+    let state = State::fold(reader.logs());
+    let sessions = own.map(|own| choices(&own, &state, time::now()));
     let answer = Answer {
         v: VERSION,
-        sessions: choices(store, &State::fold(reader.logs()), time::now()),
+        sessions: sessions.unwrap_or_default(),
     };
     say(&serde_json::to_string(&answer)?)
 }
 
-fn choices(store: &Store, state: &State, now: u64) -> Vec<Choice> {
-    // Without an ID, this device has no session.
-    let Some(own) = store.own_device() else {
-        return Vec::new();
-    };
+fn choices(own: &OwnDevice, state: &State, now: u64) -> Vec<Choice> {
     let active = state.active(now, &own.id, Agent::WITH_MOD.name());
     // `buddy note` would refuse another ID.
     let active = active.iter().filter(|active| is_id(&active.event.session));
     let choice = |active: &Active| {
         let name = own.sessions.iter().find(|name| name.is_of(active.event));
-        let parts = [Some(&active.event.project), name.map(|name| &name.name)];
+        let parts = [Some(active.folder), name.map(|name| &*name.name)];
         let text = called(parts.map(|part| part.map(|part| cut(part, LONGEST_PART))));
         Choice {
             id: active.event.session.clone(),

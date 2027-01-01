@@ -1275,6 +1275,64 @@ fn a_long_list_of_sessions_keeps_the_first_twenty() {
     assert_eq!(ids, expected);
 }
 
+/// A session can move to another folder after its bottle, for example with the event of its end.
+#[test]
+fn the_list_and_the_answer_name_the_same_folder() {
+    let setup = logged(&[
+        did(1, "web", "finished", 5),
+        did(1, "docs", "ended", 4),
+        did(2, "site", "working", 3),
+        did(2, "shop", "working", 2),
+    ]);
+    let listed = listed(&setup);
+    for (number, folder) in [(1, "docs"), (2, "shop")] {
+        let id = session_id(number);
+        let text = &listed.iter().find(|one| one["id"] == *id).unwrap()["text"];
+        assert_eq!(text, folder);
+        let answer = format!("Noted in Buddy.md. It comes back with the next bottle of {folder}.");
+        setup.notes(&["--session", &id, "a"], &answer);
+    }
+}
+
+/// A list without a session means that there is none, and nobody knows that here.
+#[test]
+fn without_its_own_log_or_its_id_a_device_lists_nothing() {
+    let refuses = |setup: &Setup, reason: &str| {
+        let (code, out, errors) = setup.run(&["notes", "--sessions"]);
+        assert_eq!((code, out.as_str()), (1, ""), "{errors}");
+        assert!(errors.starts_with("buddy notes: cannot read "), "{errors}");
+        assert!(
+            errors.contains(reason) && errors.lines().count() == 1,
+            "{errors}"
+        );
+    };
+    let warns = |setup: &Setup, count: usize| {
+        let (code, out, errors) = setup.run(&["notes", "--sessions"]);
+        assert_eq!((code, sessions(&out).len()), (0, count));
+        let start = "buddy notes: part of the event logs cannot be read";
+        assert!(errors.starts_with(start), "{errors}");
+    };
+    let setup = logged(&[did(1, "web", "needs_you", 3)]);
+    let own = setup.path(&format!("home/events/{DEVICE}.jsonl"));
+    let other = setup.path("home/events/00000000-0000-4000-8000-00000000000b.jsonl");
+    // A folder in place of a log cannot be read on any system.
+    fs::create_dir(&other).unwrap();
+    warns(&setup, 1);
+    fs::remove_dir(&other).unwrap();
+    let log = fs::read_to_string(&own).unwrap();
+    fs::write(&own, format!("no event\n{log}")).unwrap();
+    warns(&setup, 1);
+    fs::remove_file(&own).unwrap();
+    // A new device has no log yet, and so no session.
+    assert_eq!(listed(&setup), Vec::<Value>::new());
+    fs::create_dir(&own).unwrap();
+    refuses(&setup, DEVICE);
+
+    let setup = logged(&[did(1, "web", "needs_you", 3)]);
+    fs::write(setup.path("home/device-id"), "no ID").unwrap();
+    refuses(&setup, "the ID of this device");
+}
+
 #[test]
 fn a_list_of_sessions_needs_nothing_and_says_what_it_misses() {
     let setup = Setup::new();

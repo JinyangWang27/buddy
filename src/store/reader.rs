@@ -65,6 +65,12 @@ impl Gap {
     pub fn is_of_all_logs(&self) -> bool {
         self.log.is_none()
     }
+
+    /// Whether nothing could be read of the log of this device. With only some lines damaged, the rest is known.
+    pub fn is_of_whole_log(&self, device: &str) -> bool {
+        self.damaged_lines.is_none()
+            && (self.log.as_deref()).is_some_and(|log| log.strip_suffix(".jsonl") == Some(device))
+    }
 }
 
 impl Display for Gap {
