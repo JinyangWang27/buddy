@@ -1,0 +1,83 @@
+name: Docs
+
+# Builds the site of the docs in English and Chinese. Pull requests end there. A push to `main`, and a run by hand on
+# it, also publishes it, to https://jinyangwang27.github.io/buddy/. See docs/decisions/040-a-site-of-the-docs.md.
+
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/docs.yml
+      - .release-please-manifest.json
+      - README.md
+      - desktop/README.md
+      - docs/**
+      - npm/README.md
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.pages.outputs.publish }}
+    steps:
+      # As in ci.yml: git itself, so that the workflow needs no action of others for it.
+      - name: Check out
+        run: |
+          git clone --quiet --depth 1 --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --depth 1 origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - name: Install uv
+        run: pipx install uv==0.11.32
+      - name: Test what makes the pages
+        run: python3 docs/site/test_make.py
+      # Fails at a link that leads nowhere, and at a translation whose code, links or tables are not those of the
+      # English page. A translation that is only older than its English page gets a warning here and on the site.
+      - name: Build both languages
+        run: uv run --locked docs/site/make.py build
+      # Without this, the first run on `main` would fail until the owner has turned GitHub Pages on.
+      - name: Look whether GitHub Pages is on
+        id: pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}" --jq .has_pages)" = true ]; then
+            echo "publish=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::warning::The site was not published, because GitHub Pages is off. In the settings of the repository, under Pages, set Source to \"GitHub Actions\", and run this workflow again."
+          fi
+      # Pinned to the commit of v5.0.1.
+      - name: Keep the site for the next job
+        if: steps.pages.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: target/site/html/buddy
+
+  # Gets no more than it needs: it runs nothing of the repository.
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      # Pinned to the commit of v5.0.1.
+      - name: Publish it
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

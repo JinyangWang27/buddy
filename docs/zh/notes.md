@@ -1,0 +1,217 @@
+# 笔记
+
+**全部五个[开发阶段](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#slices)都已完成**：`buddy note`（包括带 `--session` 和 `--done` 的用法）、`buddy notes`、Claude Code 里的 `/pet-note` 和 `/pet-note-done`，以及让笔记在 `buddy open`、`buddy watch`、Claude Code 和桌面宠物里再次出现。[路线图](https://github.com/JinyangWang27/buddy/blob/main/docs/roadmap.md#the-slices-of-notes)简要列出了这些阶段，[决策 037](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/037-notes-that-come-back.md) 记录了理由，以及哪些事由谁决定。
+
+智能体干活时，你突然想到一件事。Buddy 先替你记下，等它所属的会话需要你时再拿给你看。分两步：
+
+1. **记下**。`buddy note`，或 Claude Code 里的 `/pet-note`，把文字追加到一个 Markdown 文件，文件夹由你选。
+2. **会话的笔记**。为某个会话记的笔记（`/pet-note` 记的就是），还会随该会话的下一个漂流瓶一起显示。
+
+文件是你的，用什么编辑器打开都行。Buddy 只会往里追加。
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `buddy note TEXT…` | 记一条笔记。多个单词用空格连接，所以只有 shell 会改动的内容才需要加引号。 |
+| `buddy note --session ID TEXT…` | 同上，但记给这个 ID 的 Claude Code 会话。mod 用的就是它。 |
+| `buddy note` 或 `buddy note -`，配合管道 | 从 stdin 读取文字 |
+| `buddy note --done --session ID` | 立即[结束该会话的所有笔记](#end-the-notes-of-a-session)。Markdown 文件保持不变。 |
+| `buddy notes` | 显示笔记写到哪里。不做任何改动。 |
+| `buddy notes --folder PATH` | 在这台设备上，笔记写入这个文件夹 |
+| `buddy notes --file NAME` | 笔记写入该文件夹里的这个文件 |
+| `buddy notes --reset` | 忘掉以上两项选择 |
+| `/pet-note TEXT` | 在装了 mod 的 Claude Code 里：等同于 `buddy note`，记给输入它的那个会话 |
+| `/pet-note-done` | 在装了 mod 的 Claude Code 里：结束输入它的那个会话的所有笔记 |
+
+`buddy note` 没有子命令，因为 `buddy note folder` 就是一条内容为“folder”的笔记。所以设置另用一个命令。
+
+### 记一条笔记
+
+```console
+$ buddy note check the lock file too
+Noted in Buddy.md.
+```
+
+带 `--session` 时，回答里会写出会话。万一 ID 填成了别的会话，你一眼就能看出来：
+
+```console
+Noted in Buddy.md. It comes back with the next bottle of web · login.
+```
+
+如果该会话的文件夹和名称都不知道（比如它还没有收到第一条提示词），结尾就是 `the next bottle of this session`。
+
+| 情况 | stderr | 退出码 |
+| --- | --- | --- |
+| 没有文字或只有 `-`，而 stdin 是终端；或者文字为空、只有空白 | `buddy note: there is nothing to note` | 1 |
+| 超过 8192 字节 | `buddy note: the note has 9001 bytes, and at most 8192 fit. Nothing was noted` | 1 |
+| 不是 UTF-8 | `buddy note: the note is not valid UTF-8. Nothing was noted` | 1 |
+| [文件无法写入](#if-the-file-cannot-be-written) | 原因，以及笔记的文字 | 1 |
+| 文件已写入，但没能为会话保留这条笔记 | `buddy note: it does not come back with its session: ` 加上原因 | 0 |
+| 未知选项，或 `--session` 后面不是 UUID | 用法说明 | 2 |
+
+- **如果只是没能为会话保留**，笔记仍照常写进了文件。所以 stdout 显示 `Noted in Buddy.md.`，不提会话；原因写到 stderr，退出码是 0。
+- **只有参数里没有文字或只有一个 `-`，并且 stdin 不是终端时，才读 stdin**。如果在终端上读，命令看起来就像卡住了。参数里有文字时，不碰 stdin。最多只读到上限再加一个字节，所以这时文字过长的报错写的是 `at least 8193 bytes`。上限按传入的原文计算，包括首尾的空白。
+- **过长的笔记会被拒绝，不会截断**。截断等于不声不响地丢掉文字。
+- **如果第一个词以 `-` 开头，而且不止这一个字符，前面就要加 `--`**。否则拼错的选项会变成一条笔记。第一个词之后全都算文字，`--help` 也不例外。所以选项要写在文字前面。
+
+  | 命令 | 结果 |
+  | --- | --- |
+  | `buddy note -x is broken` | 什么都不记：stderr 显示用法说明，退出码 2 |
+  | `buddy note -- -x is broken` | 记下 `-x is broken` |
+  | `buddy note "- buy milk"` | 什么都不记，退出码也是 2，因为引号让它成了一个词。请写 `buddy note -- "- buy milk"`，或者去掉引号。 |
+  | `buddy note - buy milk` | 记下 `- buy milk` |
+  | `buddy note -` | 从 stdin 读取文字，和不带文字时一样。`buddy note -- -` 也是如此。 |
+
+- **文字会留在 shell 的历史记录里**，和其他命令一样。用管道或 `/pet-note` 则不会。
+
+### 结束一个会话的笔记
+
+```console
+$ buddy note --done --session 00000000-0000-4000-8000-000000000001
+2 notes of web · login are done. They stay in your file.
+```
+
+它在同一把锁的保护下，把该会话的所有笔记从 [`session-notes.json`](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#files) 里取走，它们就不再显示。它不动 Markdown 文件，也不读 stdin。如果没有为该会话保留任何笔记，它什么都不写，也不加锁。
+
+| 情况 | 回答 | 退出码 |
+| --- | --- | --- |
+| 一条笔记 | `1 note of web · login is done. It stays in your file.` | 0 |
+| 没有笔记，或只有[已经结束](#a-note-that-comes-back)的 | `web · login has no notes.` | 0 |
+| 会话的文件夹和名称都不知道 | 同上，但写成 `this session`，例如 `This session has no notes.` | 0 |
+| `session-notes.json` 能打开，但内容无法理解 | 当作空文件，也就是没有笔记 | 0 |
+| `session-notes.json` 太长、不是普通文件，或打不开（比如没有权限） | 原因写到 stderr。文件保持不变，反正其中的笔记也都不会显示。 | 1 |
+| 一秒内没等到锁，或文件无法替换 | 原因写到 stderr。笔记保留。 | 1 |
+| 带了文字，或没有 `--session` | 用法说明写到 stderr | 2 |
+
+只统计尚未结束的笔记。回答里不写文件名，因为这些笔记可能在以前选过的另一个文件里。
+
+### 选择文件夹
+
+```console
+$ buddy notes
+Notes go to "/home/you/.local/share/buddy/notes/Buddy.md". No folder is chosen on this device.
+$ buddy notes --folder ~/vault --file Chat.md
+Notes go to "/home/you/vault/Chat.md" from now on. Earlier notes stay where they are.
+```
+
+- **什么都没选时**，笔记写入[数据目录](https://github.com/JinyangWang27/buddy/blob/main/docs/architecture.md#data-directory)下的 `notes/Buddy.md`。所以第一条笔记直接就能记，文件夹和文件会一并创建。
+- **选择文件夹时，它必须已经存在**。否则命令会说明这一点，以 1 退出，不做任何改动。Buddy 从不创建你选的文件夹，因为磁盘或云端文件夹可能只是暂时不在。保存的是完整路径。
+- **其他不能选的情况**也以同样方式拒绝，例如 `buddy notes: the folder "/home/you/vault" is not there. Notes go where they went`。`is not there` 的位置也可能是别的说法：如果是文件，写 `is no folder`；此外还有 `leads into the data directory`、`has a path that is not valid UTF-8`，或 `cannot be used: ` 加上系统给出的原因，比如上层某个文件夹不允许你访问。
+- **数据目录里的文件夹会被拒绝**。那里的东西归 Buddy 管，而且 `events/` 可能会离开这台设备。检查前会先解析链接，并且[每记一条笔记都会再查一次](#how-it-is-written)。数据目录里只有默认文件夹 `notes` 例外，用 `--reset` 可以回到它。
+- **文件名**最多 64 个字符，以 `.md` 结尾，不以点开头，不含斜杠、反斜杠或控制字符。
+- **这个选择只对本设备有效**，不会同步，和 [`buddy look`](claude-code.md#one-look-for-every-view) 一样。它存在 `notes.json` 里。如果这个文件损坏，`buddy note` 什么都不写，并会告诉你。它不会改用默认位置，因为你会去另一个文件夹里找笔记。用上面任一选项或 `--reset` 都会替换掉损坏的文件。
+
+## 文件
+
+每条笔记是列表中的一项，带 24 小时制的本地时间：
+
+```markdown
+#### 31 December, Thursday
+- [ ] `14:05` check the lock file too
+  from web · login
+- [ ] `16:40` ask about the flag
+  It has two meanings:
+
+  - in the hook
+  - in the view
+```
+
+- **日期标题**写在当天第一条笔记之前，在哪里都用英文。要知道标题是否已经有了，Buddy 会读文件的最后 64 KiB，比对其中最后一个这样的标题。只有形如日期的才算，所以你自己的 `#### Ideas` 不算。同一时刻的两条笔记可能都写一遍标题，这没有坏处。
+- **文字的后续各行**缩进两个空格。这样它们就属于该项，文字里的 `#### x` 或 `- [ ] x` 这样的行也不会另起一条。空行仍是空行。
+- **`from`** 开头的最后一行写明会话：它的文件夹，以及[你给它起的名称](agents.md#name-your-sessions)（如果有）。没有会话的笔记，或者对会话一无所知时，没有这一行。
+- **文字里的 Markdown 原样保留**。Windows 换行符改为普通换行符，整段文字首尾的空白会去掉。除制表符外，其他控制字符一律换成 `?`，这样用 `cat` 查看文件是安全的。
+- **时间**采用[这台设备的时区](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/012-local-time.md)。如果查不到时区（在 Windows 上总是如此），就用 UTC。
+
+### 如何写入
+
+- **Buddy 只追加，一次写完，从不替换文件**，因为编辑器可能正开着它。如果文件末尾没有换行符，新条目就以换行符开头。同时记的两条笔记不会混在一起。
+- **编辑器如果拿着旧内容，可能会覆盖笔记**。如果它在记笔记之前读了文件，之后又保存自己的内容，这条笔记就从文件里消失了。Buddy 看不到这种情况。很多编辑器会发现文件有变化，然后询问你或重新加载。
+- **如果磁盘满了**，条目可能只有一部分写进了文件。这时命令会失败，报错在笔记文字前写的是 `That part is in the file`，而不是 `Nothing was noted`。
+- **Buddy 创建的文件只有你能访问**。已有的文件保留原来的权限。它可以是链接，因为它是你的。如果最终指向的不是普通文件，比如是管道，就会被拒绝。
+- **每次记笔记前，Buddy 都会解析文件夹和文件的链接**，如果结果落在数据目录里，就拒绝写入，默认文件夹除外。否则，要是文件夹变成了指向 `events/` 的链接，笔记就会混进要同步的内容。这项检查只看路径，所以[并非什么都能发现](#limits)。遇到这种情况，命令会[失败并把文字还给你](#if-the-file-cannot-be-written)。
+
+### 如果文件无法写入
+
+可能是文件夹不存在、所在磁盘不在、文件不可写，也可能是文件夹或文件现在成了通向数据目录的链接。**这时什么都不会记下，命令把文字还给你**：
+
+```console
+$ buddy note check the lock file too
+buddy note: cannot write "/home/you/vault/Chat.md": the folder is not there. Nothing was noted. The text was:
+check the lock file too
+```
+
+它以 1 退出，也不会为会话保留任何内容。Buddy 不会改写到默认文件夹：那样笔记就分散在两处，而你只会去一处找。`/pet-note` 同样会显示原因和文字。还给你的文字就是本来要[写入](#the-file)的样子：首尾没有空白，换行符是普通的，除制表符外的其他控制字符都换成了 `?`。
+
+### 与 files.md 一起用
+
+[files.md](https://github.com/zakirullin/files.md) 把随手的想法记在它文件夹顶层的 `Chat.md` 里。**按它 2026-12-30 的源码（提交 `bcda0c6`），它会把上面的条目当作自己的来读**。这是读源码得出的，没有实际试过：
+
+| 内容 | 在它的源码里 |
+| --- | --- |
+| 如何写条目 | 网页应用在文件末尾追加 `` - [ ] `14:05` text ``，前面有一个空行，没有标题（`web/chat.js` 里的 `sendToChat`）。机器人写同样的一行；如果文件里没有当天的标题，会先写一个 `#### 31 December, Thursday` 这样的标题（`server/chat.go` 里的 `appendToChat`）。所以最新的在最后。 |
+| 如何读条目 | 以 `- [ ] ` 或 `- [x] ` 开头的每一行开始一个条目，以 `#### ` 开头的每一行开始一天。其他行都接在前一个条目后面。时间可有可无（`parseMessagesFromChat` 和 `readChatMsgs`）。 |
+| 如何处理文件 | 勾选、移动或删除条目时，它会替换整个文件。勾选前它会先读一遍文件。机器人每追加一个条目，也会在刚读完文件后替换整个文件（`appendToChat`）。 |
+
+所以，用 `buddy notes --folder PATH --file Chat.md` 指定 files.md 的文件夹后，每条笔记应该都会在那里显示为一条消息，多行的也一样。`from web · login` 这一行也就成了消息的一部分。如果你用了它的同步功能，你的笔记会和其他内容一起发到同一个地方。
+
+默认文件名是 `Buddy.md`，不是 `Chat.md`。在放着其他笔记的文件夹里，这个名字说明了是谁写的；而且只有你明确要求，Buddy 才会往别的程序的文件里追加。
+
+## 笔记属于哪个会话
+
+**只有 `--session ID` 能给笔记指定会话**。它指的是这台设备上的一个 Claude Code 会话，和 `buddy open` 的 [`--from`](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#open-from-a-program) 一样。`/pet-note` 传入的是自己所在会话的 ID。Buddy 不检查自己是否认识这个会话，因为会话在收到第一条提示词之前没有任何事件。
+
+不带这个选项时，比如在普通终端里，记的就是普通笔记：只写入文件，不在别处显示。
+
+## 会再次出现的笔记
+
+带 `--session` 时，`buddy note` 还会把笔记存进 `session-notes.json`：智能体、会话 ID、时间和第一行文字。第一行最多 120 个字符，超出的截断并以 `…` 结尾。全文只在 Markdown 文件里。
+
+**笔记会随该会话中晚于它的每个漂流瓶一起显示**。在会话自身里，[会话已完成且没有继续时](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#in-the-stream)，笔记也会显示。
+
+**以下任何一种情况一发生，笔记就结束**：
+
+- 该会话有一个晚于笔记、已完成的漂流瓶被打开过，并且会话在那个漂流瓶之后又开始工作。
+- 笔记已满七天。
+- 被更晚的笔记挤掉：该会话有五条更晚的，或者总共有 200 条更晚的。只统计仍然保留着的笔记。
+- 你用 [`buddy note --done`](#end-the-notes-of-a-session) 或 `/pet-note-done` 结束它。
+
+除此之外，什么都不会让它结束。无论哪种情况，Markdown 文件里都还有它。这些数字只是提议。
+
+- **只打开漂流瓶，笔记不会结束**，因为你随后就到了那个会话，笔记在那里还要显示。
+- **会话只是又开始工作，笔记也不会结束**，因为提示词不一定都是人敲的。从 API 类型看，Claude Code 也有[机器生成的提示词](https://github.com/JinyangWang27/buddy/blob/main/docs/progression.md#what-the-logs-can-tell)，比如后台任务完成时的那种，而事件里没写是谁发的。这样的话，可能还没有人看过这条笔记。
+- **一条笔记可以随多个漂流瓶显示**，比如先随同一轮里的每个批准请求显示，再随已完成的漂流瓶显示。打开请求不会结束任何笔记。
+
+**用事件的说法**：该会话有一个 `finished` 事件晚于笔记，以这台设备的时钟为准，两个时间都是它写的。任意一份日志里有一个 `opened` 事件，其 `bottle` 是那个 `finished` 事件的 ID。并且在这台设备的日志里，该会话有一个 `working` 事件排在那个 `finished` 事件之后。这一点由日志中的位置决定，不比较其他设备的时间。所以，在另一台设备上打开的漂流瓶也算，只要同步已经把那台设备的日志带过来。什么时候打开的无所谓。
+
+每个读取方都根据日志和 `session-notes.json` 自行得出结果，不为此改动任何文件。只有 `buddy note` 会写 `session-notes.json`。
+
+## 在哪里显示
+
+显示的是第一行，其中[会控制终端或文字方向的字符](https://github.com/JinyangWang27/buddy/blob/main/docs/domain-model.md#events)换成 `?`。制表符也算这类字符。
+
+| 位置 | 显示方式 |
+| --- | --- |
+| [`buddy open`](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#open-from-a-program) | 字段 `notes`，见下文 |
+| `buddy watch` | 在已打开的漂流瓶的文字后面：`login — finished · check the lock file too`。有多条笔记时，显示最早的一条，加上 ` · +2 more`。先缩短漂流瓶的文字，再缩短笔记。如果放不下 20 个字符的笔记和后面的 `…`，就不显示笔记。沙滩上的漂流瓶有没有笔记看起来都一样。 |
+| 输出到管道的 `buddy watch` | 在漂流瓶那一行的末尾，写成 ` · note: check the lock file too`，所以每个漂流瓶仍只占一行。有多条笔记时，同样以 ` · +2 more` 结尾。 |
+| mod 的横条和窗格 | 在漂流瓶下面单独一行，写成 `  note: check the lock file too`。会话自身的笔记排在最后，不缩进。漂流瓶优先：笔记只能用剩下的行，其中会话自身的笔记先于其他笔记；在窗格里，笔记排在等级之前。如果漂流瓶的笔记多于可用的行，最后一行以 ` · +2 more` 结尾。这一行不说明如何结束笔记。 |
+| 桌面应用、VS Code 和移动应用里的窗格 | 它不列出漂流瓶，所以只有会话自身的笔记，每条写成 `note: check the lock file too` |
+| 单行的横条，包括桌面应用和 VS Code 里的 | 末尾有 `· 1 note` 或 `· 2 notes`，只针对会话自身的笔记 |
+| `/pet-open` | 在回答后面，写成 `Note: check the lock file too`，或 `Notes: check the lock file too · ask about the flag` |
+| [桌面宠物](desktop.md) | 在点击后出现的气泡里，位于漂流瓶文字下方，写成 `note: check the lock file too`。无论笔记多长、有多少条，都只占一行，且不超过气泡的最大宽度：太长就用 `…` 截断；有多条时显示最早的一条，后面加 ` · +2 more`。鼠标指向宠物时不显示笔记。宠物隐藏时，提示跳转失败的窗口也不显示。提醒里不显示笔记，因为系统可能会保存提醒。 |
+
+### 在 `buddy open` 里
+
+`opened` 和 `waiting` 多了一个字段 `notes`，是一组文字，最早的在前。没有笔记时，这个字段不出现。**它不属于 `lines`**：`lines` 是同一段文字的几个版本，读取的一方只显示其中一个。`buddy open` 只读取笔记。
+
+## 局限
+
+- [拿着旧内容的编辑器](#how-it-is-written)可能覆盖笔记。如果笔记恰好在 [files.md 的机器人](#with-filesmd)读取和写入之间记下，机器人也可能覆盖它。
+- **[笔记写到哪里](#how-it-is-written)是按路径检查的**，所以，如果笔记文件是指向某份日志的硬链接，或者文件夹在写入的瞬间被换掉，是发现不了的。这两种情况都需要有人已经能写你的文件夹，而这样的人本来也能写那些日志。
+- **读过的笔记可能再次出现**。如果你没打开漂流瓶就回到会话，或者从未离开会话，每一轮之后笔记都会显示，因为会话自身[不能打开自己的已完成的漂流瓶](claude-code.md#open-a-bottle)。用 `/pet-note-done` 可以结束它。宁可这样，也不要不声不响地丢掉笔记。
+- **笔记仍可能没被看到就结束**：会话已完成的漂流瓶在不显示笔记的地方被打开，随后会话在你到达之前又继续了。漂流瓶可能是在另一台设备上打开的，可能是由旧版的桌面宠物或 mod 打开的，也可能是和其他漂流瓶一次全部打开的。让会话继续的，可能是一条没有人敲过的提示词，也可能是[在一轮结束后仍在工作](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#subagents)的后台子智能体。笔记还在文件里。
+- 如果没有人打开过漂流瓶，这样的子智能体不会结束任何笔记：漂流瓶会消失，笔记随下一个漂流瓶出现。
+- 如果设备的时钟被往回拨，笔记可能要等更久，或错过一个漂流瓶；紧接着记的笔记可能立刻就结束，因为它的时间要和事件的时间比较。
+- 智能体可以像运行其他命令一样运行 `buddy note`，Buddy 分辨不出来。这样的笔记看起来和你记的一样。
+- 只有 Claude Code 会话的笔记会再次出现。对其他智能体，笔记只是普通笔记。

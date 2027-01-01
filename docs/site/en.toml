@@ -1,0 +1,99 @@
+# The English site. docs/site/make.py makes its pages and builds it, see there.
+
+[project]
+site_name = "Buddy"
+site_description = "A pet that shows which of your sessions of Claude Code, Codex and other agents is waiting for you"
+site_url = "https://jinyangwang27.github.io/buddy/"
+repo_name = "JinyangWang27/buddy"
+repo_url = "https://github.com/JinyangWang27/buddy"
+docs_dir = "en"
+site_dir = "html/buddy"
+extra_css = ["buddy.css"]
+nav = [
+  { "Start" = [
+    { "Buddy" = "index.md" },
+    { "Install" = "install.md" },
+    { "Where it works" = "where-it-works.md" },
+    { "What else it does" = "features.md" },
+  ] },
+  { "Your sessions" = [
+    { "Buddy with your coding agents" = "agents.md" },
+    { "Jump to the pane" = "jump.md" },
+    { "Inside Claude Code" = "claude-code.md" },
+    { "One line for a status line" = "status-line.md" },
+    { "Short test results" = "test-results.md" },
+    { "Notes" = "notes.md" },
+  ] },
+  { "Your pet" = [
+    { "On the desktop" = "desktop.md" },
+    { "Have an agent make your pet" = "make-a-pet.md" },
+    { "Evolution" = "evolution.md" },
+    { "Progression" = "progression.md" },
+  ] },
+  { "Help" = [
+    { "Recovery" = "recovery.md" },
+    { "Sync" = "sync.md" },
+    { "The npm installer" = "npm.md" },
+  ] },
+  { "More" = [
+    { "Changelog" = "https://github.com/JinyangWang27/buddy/blob/main/CHANGELOG.md" },
+    { "For contributors" = "https://github.com/JinyangWang27/buddy/blob/main/CONTRIBUTING.md" },
+  ] },
+]
+
+[project.theme]
+language = "en"
+logo = "images/logo.png"
+favicon = "images/logo.png"
+# The fonts of the system, so that a visit asks no server of Google for one.
+font = false
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+# Without the host, so that they also work in a preview. make.py makes each lead to the same page.
+[[project.extra.alternate]]
+name = "English"
+link = "/buddy/"
+lang = "en"
+
+[[project.extra.alternate]]
+name = "中文"
+link = "/buddy/zh/"
+lang = "zh"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+sane_lists = {}
+tables = {}
+toc.permalink = true
+toc.title = "On this page"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.superfences = {}

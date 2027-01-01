@@ -266,7 +266,7 @@ The first release with this is 0.6.0. To get there from an older one, run `npx b
 
 It needs a Wayland compositor with the protocol `wlr-layer-shell`, by which bars and launchers float above windows. It was tried in [Hyprland](../docs/tried-live.md#the-pet-on-the-desktop). Others have the protocol too. In Sway, it was tried without a screen, and in KDE Plasma not at all. **On GNOME and on X11, the app says that it cannot float there and ends.** `buddy watch` shows the same pet in any terminal.
 
-To build it, you need Rust 1.97 or later and, besides [the libraries to run it](#install), `base-devel` on Arch Linux and Omarchy. On Ubuntu 24.04 or later, it is `build-essential`, `pkg-config`, `libwebkit2gtk-4.1-dev` and `libgtk-layer-shell-dev`. From this folder:
+To build it, you need Rust 1.97 or later and, besides [the libraries to run it](#install), `base-devel` on Arch Linux and Omarchy. On Ubuntu 24.04 or later, it is `build-essential`, `pkg-config`, `libwebkit2gtk-4.1-dev` and `libgtk-layer-shell-dev`. From the folder `desktop/` of [the repository](https://github.com/JinyangWang27/buddy):
 
 ```sh
 cargo build --release -p buddy-desktop

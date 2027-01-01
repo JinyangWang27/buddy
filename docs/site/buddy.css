@@ -1,0 +1,48 @@
+/* The jade of the dragon for the bar, links and buttons, and its gold for what the pointer is on. */
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1f6f5c;
+  --md-primary-fg-color--light: #3c9480;
+  --md-primary-fg-color--dark: #154c3f;
+  --md-primary-bg-color: #fff;
+  --md-accent-fg-color: #966300;
+  --md-accent-fg-color--transparent: #1f6f5c1a;
+  --md-typeset-a-color: #1b6a57;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #6cc9b0;
+  --md-primary-fg-color--light: #97dcc9;
+  --md-primary-fg-color--dark: #45a58b;
+  --md-primary-bg-color: #11181a;
+  --md-accent-fg-color: #e9b949;
+  --md-accent-fg-color--transparent: #6cc9b01f;
+  --md-typeset-a-color: #6cc9b0;
+}
+
+/* Pixel art, also when it is shown larger or smaller than it is. */
+.md-logo img {
+  image-rendering: pixelated;
+}
+
+.md-typeset img {
+  border-radius: 0.3rem;
+}
+
+/* A wide table scrolls by itself and not with the page. */
+.md-typeset table:not([class]) {
+  font-size: 0.68rem;
+}
+
+.md-typeset table:not([class]) td {
+  min-width: 5rem;
+}
+
+/* The last line of each page, with the file that it comes from. */
+.md-typeset .source {
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+  color: var(--md-default-fg-color--light);
+  font-size: 0.68rem;
+  margin-top: 2.5rem;
+  padding-top: 0.6rem;
+}
