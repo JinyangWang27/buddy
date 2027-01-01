@@ -40,6 +40,8 @@ pub fn open(app: &AppHandle) {
     });
 }
 
+/// Its height in `tauri.conf.json` is that of the page on Windows and Linux. On a Mac, where Tauri lets the content reach
+/// under the title bar, it is that of the whole window.
 fn make(app: &AppHandle) -> tauri::Result<()> {
     let mut windows = app.config().app.windows.iter();
     let config = windows.find(|window| window.label == NOTE);

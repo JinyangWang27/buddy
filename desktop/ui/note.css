@@ -47,9 +47,11 @@ label {
 }
 
 /* It takes all the room that the rest leaves, and scrolls. Two lines are there in the smallest window too, beside a long
- * reason. */
+ * reason. In a new window, it is three beside a reason of four. The sizes are in `tauri.conf.json`. On a Mac, they hold
+ * the title bar too, so the page is lower there, by 32 points on macOS 27. */
 textarea {
-  flex: 1 0 50px;
+  /* With its padding and its border. */
+  flex: 1 0 calc(2 * 1.4em + 14px);
   box-sizing: border-box;
   margin: 0;
   padding: 6px 8px;
@@ -75,7 +77,8 @@ p {
 #error {
   flex: 0 1 auto;
   min-height: 0;
-  max-height: 5.6em;
+  /* Four lines. Then it scrolls, and sooner in a lower window. */
+  max-height: calc(4 * 1.4em + 1px);
   overflow: auto;
   overflow-wrap: anywhere;
   color: var(--error);
