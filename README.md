@@ -24,7 +24,7 @@
 
 ## Install
 
-You need macOS or Linux, and at least one of [these agents](#where-it-works), such as Claude Code or Codex. For Windows, see [what works there](#platforms). This page describes the newest version, so [update](docs/recovery.md#update) if a command is missing.
+You need macOS or Linux, and at least one of [these agents](#where-it-works), such as Claude Code or Codex. For Windows, see [what works there](#platforms). If a command on this page is missing, [update](docs/recovery.md#update). If it still is, it may come with the next release.
 
 ### 1. Install the program
 

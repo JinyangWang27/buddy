@@ -102,7 +102,7 @@ All of it is only a look. Access to skills and system permissions remains indepe
 
 #### A form
 
-Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone. That came after 0.6.0 and is in no release yet.
+Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone.
 
 **Of what a form looks like, two things are there:** the looks of the species, in every view, and the effects: the glow, the aura and the particles, in `buddy watch` and on the desktop, and a burst on the desktop when the user evolves the Buddy. A pet of your own can also have [a sheet for a form](evolution.md#a-sheet-for-a-form). [Evolution](evolution.md) is the specification.
 
