@@ -16,7 +16,7 @@ cargo test --all-features
 
 One of the tests, `tests/architecture.rs`, reads `src/` and checks which module uses which. Every module belongs to a group, and [the table of the groups](docs/architecture.md#the-groups) says where a change goes and which groups a group may use. The test fails if a group uses one that it may not, if modules use each other in a circle, or if a new top-level module is in no group, and its message says what to do. It has no exceptions, so move the code or hand it what it needs from outside.
 
-[CI](.github/workflows/ci.yml) runs these three on Linux, macOS and Windows for every pull request and every push to `main`, with the current stable Rust. The job for Windows may fail without failing the run, because [Windows is not supported yet](README.md#platforms).
+[CI](.github/workflows/ci.yml) runs these three on Linux, macOS and Windows for every pull request and every push to `main`, with the current stable Rust. The job for Windows may fail without failing the run, because [Windows is not supported yet](README.md#platforms). CI optimizes the tests a little, which makes the slowest ones several times faster. For a run of all tests, `CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --all-features` does the same for you.
 
 To see which lines the tests reach, install [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) with `cargo install cargo-llvm-cov --locked`. It runs the tests in a build of its own.
 
@@ -33,7 +33,7 @@ CI has no Rex, tmux or cmux, no Claude Code, no Codex and none of the other agen
 
 The package is called `buddy-cli`, because `buddy` is taken on crates.io. The program stays `buddy`. If you change `Cargo.toml`, also run `cargo publish --dry-run`, which builds the package and uploads nothing, and look at `cargo package --list`. `rust-version` is the oldest Rust that was tried, so build with it before you lower it. The README names it too.
 
-[Another workflow](.github/workflows/archives.yml) builds the archives of a release and installs them and the package on clean machines, with the oldest Rust. It runs for pull requests that touch the program, the desktop pet, the README or the package. `tests/first_steps.sh` takes the commands out of the README's section "Install", so a command that does not work as written fails there. Run `sh tests/first_steps.sh program target/debug/buddy` to try the steps after the install yourself. It uses a temporary home. The same workflow builds [the desktop pet](desktop/README.md) for each system and installs it with the commands of `desktop/README.md` and with [the npm package](npm/README.md). For changes to that one, run `node --test npm/tests/parts.test.js`. For macOS, it also tries [the signing of the pet](docs/decisions/031-signing-the-desktop-pet-for-macos.md) with stand-ins for Apple. What to do at a release, and if its archives are missing, is in [decision 019](docs/decisions/019-archives-for-each-release.md#a-release-step-by-step).
+[Another workflow](.github/workflows/archives.yml) builds the archives of a release and installs them and the package on clean machines, with the oldest Rust. It runs for pull requests that touch what the archives are made or installed with, such as `packaging/`, `npm/`, a `Cargo.toml` or the settings of the app. A change to the code or to a README alone [comes to it with the release pull request](docs/decisions/019-archives-for-each-release.md#which-pull-requests-build-them). If yours could break an archive in another way, or changes the commands with `curl` in a README, start it by hand on your branch, in your fork if you have one: `gh workflow run archives.yml --ref your-branch`. `tests/first_steps.sh` takes the commands out of the README's section "Install", so a command that does not work as written fails there. CI walks the steps after the install for every pull request. Run `sh tests/first_steps.sh program target/debug/buddy` to try the steps after the install yourself. It uses a temporary home. The same workflow builds [the desktop pet](desktop/README.md) for each system and installs it with the commands of `desktop/README.md` and with [the npm package](npm/README.md). For changes to that one, run `node --test npm/tests/parts.test.js`. For macOS, it also tries [the signing of the pet](docs/decisions/031-signing-the-desktop-pet-for-macos.md) with stand-ins for Apple. What to do at a release, and if its archives are missing, is in [decision 019](docs/decisions/019-archives-for-each-release.md#a-release-step-by-step).
 
 For changes to `claude-mod/`, run these with a current Claude Code. The tests take up to a minute and a half.
 
@@ -77,6 +77,8 @@ python3 -m http.server -d target/site/html   # http://localhost:8000/buddy/
 ```
 
 [Its workflow](.github/workflows/docs.yml) does the same for each pull request that touches these files, and publishes the site from `main`. It fails if a link leads nowhere, also after you renamed a heading.
+
+**Do not write that something is in no release yet.** Nobody changes that sentence when the release comes. Say nothing, or name the last release without it, such as "after 0.7.0", which stays true.
 
 **A change to an English page does not have to come with its translation.** The Chinese page then says at its top which sections are older, and CI warns. To bring one up to date, for example that of `docs/sync.md`:
 

@@ -1,6 +1,6 @@
 # 安装
 
-你需要 macOS 或 Linux，以及[这些智能体](where-it-works.md)中的至少一个，比如 Claude Code 或 Codex。Windows 用户请看[那里有哪些功能可用](where-it-works.md#platforms)。本页描述的是最新版本，如果缺少某个命令，请先[更新](recovery.md#update)。
+你需要 macOS 或 Linux，以及[这些智能体](where-it-works.md)中的至少一个，比如 Claude Code 或 Codex。Windows 用户请看[那里有哪些功能可用](where-it-works.md#platforms)。如果本页的某个命令不存在，请[更新](recovery.md#update)。更新后仍然没有，可能要等下一个发行版。
 
 ## 1. 安装程序
 
