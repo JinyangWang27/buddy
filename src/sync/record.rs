@@ -4,14 +4,13 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
-use crate::events::ago;
-use crate::git;
+use crate::base::text::ago;
 use crate::store::Store;
-use crate::witness::Rewrite;
 
 use super::checksum::{Hash, Hashes, PRINTS, Print, Seen};
 use super::reason::{HeldBack, Kind};
-use super::{Incoming, Setup};
+use super::witness::Rewrite;
+use super::{Incoming, Setup, git};
 
 /// Why this device's log would not be sent, as far as the record of the last syncs tells. Asks nobody else, so
 /// what happened there since does not count. Every command that tells or decides something by that asks here, so

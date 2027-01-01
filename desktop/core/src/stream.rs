@@ -4,383 +4,32 @@
 //! and the state may stay the same for hours, so a quiet stream is a healthy one. A stream counts once a picture
 //! and a state have arrived, and stops counting only when its process ends, its output closes, or a line breaks a
 //! rule. Nothing here goes by how long the stream has been silent.
+//!
+//! `lines` reads the lines and `message` what they say. What the messages come to is here.
 
 use std::collections::HashMap;
-use std::fmt;
-use std::io::{self, BufRead};
 use std::time::{Duration, Instant};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
-use serde_json::{Map, Value};
 
+use crate::marks::{self, Inset};
 use crate::switch::News;
 use crate::text;
 
-/// The version of the stream this app reads.
-pub const VERSION: u64 = 1;
-/// Longest line. The largest picture takes about 213,000 characters.
-pub const LONGEST_LINE: usize = 512 * 1024;
-/// Largest picture, by the protocol. A frame of a species is 20 by 16.
-pub const WIDEST: u32 = 192;
-pub const HIGHEST: u32 = 208;
+mod lines;
+mod message;
+
+pub use lines::{Read, read_line};
+pub use message::{
+    Bottle, Color, Evolution, Fault, Form, HIGHEST, Image, LONGEST_LINE, Level, MOST_BOTTLES,
+    Message, Sessions, State, VERSION, Visit, WIDEST, parse,
+};
+
 /// Most bytes of decoded pictures kept at once: a sprite sheet of 17 rows and 8 columns and the nap, at about 160 KB
 /// each.
 pub const CACHE: usize = 48 * 1024 * 1024;
-/// Most bottles in a state, by the protocol.
-pub const MOST_BOTTLES: usize = 200;
 /// How long a stream may take for its first picture and state, as in the mod.
 pub const START: Duration = Duration::from_secs(10);
-/// The first wait before a stream is started again, and the longest.
-pub const FIRST_RETRY: Duration = Duration::from_secs(1);
-pub const LAST_RETRY: Duration = Duration::from_secs(60);
-
-/// Why a stream no longer counts.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Fault {
-    /// The line was longer than `LONGEST_LINE`.
-    TooLong,
-    /// The line was no JSON object.
-    NotJson,
-    /// Another version of the stream. The CLI is newer or older than this app.
-    Version,
-    /// A field is missing or has the wrong type or size. It names the type of the line.
-    Malformed(&'static str),
-    /// Pictures took more than `CACHE`.
-    TooMuch,
-    /// `show` named a picture that this stream never sent.
-    UnknownPicture(u64),
-    /// No picture and state within `START`.
-    Slow,
-    /// The process ended, or closed its output. With its exit code if it has one.
-    Ended(Option<i32>),
-    /// The process could not be started.
-    Unstartable(String),
-}
-
-impl fmt::Display for Fault {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TooLong => write!(f, "buddy frames sent a line that is too long"),
-            Self::NotJson => write!(f, "buddy frames sent a line that is no JSON object"),
-            Self::Version => write!(f, "this version of buddy does not fit the app. Update both"),
-            Self::Malformed(kind) => write!(f, "buddy frames sent a {kind} this app cannot read"),
-            Self::TooMuch => write!(f, "the pictures of the pet take too much memory"),
-            Self::UnknownPicture(id) => {
-                write!(f, "buddy frames showed picture {id} before sending it")
-            }
-            Self::Slow => write!(f, "buddy frames sent no picture within 10 seconds"),
-            Self::Ended(Some(code)) => write!(f, "buddy frames ended with exit code {code}"),
-            Self::Ended(None) => write!(f, "buddy frames ended"),
-            Self::Unstartable(why) => write!(f, "buddy frames could not start: {why}"),
-        }
-    }
-}
-
-/// A picture as the stream sends it. `pixels` stays Base64 for the page, and the alpha channel is kept apart for hit
-/// testing.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub pixels: String,
-    pub alpha: Vec<u8>,
-}
-
-impl Image {
-    /// Bytes it takes once decoded, as a page holds it.
-    pub fn size(&self) -> usize {
-        self.alpha.len() * 4
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Bottle {
-    pub urgent: bool,
-    /// For `buddy open --id`. `None` if the CLI gave none.
-    pub id: Option<String>,
-    /// Whether its session runs on this device. `false` also with a CLI that does not tell it yet.
-    pub here: bool,
-    pub at: u64,
-    /// From complete to shortest, each at most `text::LONGEST_LINE` characters.
-    pub lines: Vec<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct State {
-    pub waiting: u64,
-    /// Also those that `bottles` has no room for.
-    pub finished: u64,
-    pub working: u64,
-    pub bottles: Vec<Bottle>,
-    pub incomplete: bool,
-    /// `false` also with a CLI that does not tell it yet.
-    pub napping: bool,
-}
-
-impl State {
-    /// How many sessions wait, have finished and work, worded as by `buddy line`.
-    pub fn counts(&self) -> String {
-        let counts = [
-            (self.waiting, "waiting"),
-            (self.finished, "finished"),
-            (self.working, "working"),
-        ];
-        let mut parts: Vec<_> = counts
-            .iter()
-            .filter(|(count, _)| *count > 0)
-            .map(|(count, what)| format!("{count} {what}"))
-            .collect();
-        if parts.is_empty() {
-            parts.push("nothing waiting".into());
-        }
-        if self.incomplete {
-            parts.push("some logs unread".into());
-        }
-        parts.join(" · ")
-    }
-}
-
-/// The sessions to go to, the most urgent first.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Sessions {
-    pub sessions: Vec<Visit>,
-    /// How many there are besides.
-    pub rest: u64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Visit {
-    /// For `buddy open --id`. `None` if the CLI gave none.
-    pub id: Option<String>,
-    /// The complete text.
-    pub line: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Level {
-    pub level: u64,
-    pub xp: u64,
-    pub level_xp: u64,
-    pub next_level_xp: u64,
-    pub rose: bool,
-}
-
-/// Steps of the bar beside the level, as in `buddy watch` and the mod.
-const STEPS: u64 = 8;
-
-impl Level {
-    /// One line for the menu: the level with the bar of the way to the next one, and the XP, worded as in the mod.
-    /// A step is filled once it is complete.
-    pub fn text(&self) -> String {
-        let way = self.next_level_xp.saturating_sub(self.level_xp).max(1);
-        let done = self.xp.saturating_sub(self.level_xp);
-        let steps = (done.saturating_mul(STEPS) / way).min(STEPS) as usize;
-        format!(
-            "Lv {} {}{} · {} XP, {} more for level {}",
-            self.level,
-            "▰".repeat(steps),
-            "▱".repeat(STEPS as usize - steps),
-            self.xp,
-            self.next_level_xp.saturating_sub(self.xp),
-            self.level.saturating_add(1),
-        )
-    }
-}
-
-/// One line of the stream.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Message {
-    Frame(Image),
-    Picture(u64, Image),
-    Show(u64),
-    /// The pet at rest, for an icon. A CLI from before it sends none.
-    Still(Image),
-    Notice(String),
-    /// `None` if the Buddy is gone from the logs.
-    Buddy(Option<String>),
-    State(State),
-    Level(Level),
-    Sessions(Sessions),
-    /// Whether the pet may show on this device. `None` if the CLI cannot know.
-    Desktop(Option<bool>),
-    /// A type this app does not know. A newer CLI may send it, and it is skipped.
-    Other,
-}
-
-/// Reads one line, the stream's own rules included. Fields that are not known are left alone.
-pub fn parse(line: &[u8]) -> Result<Message, Fault> {
-    if line.len() > LONGEST_LINE {
-        return Err(Fault::TooLong);
-    }
-    let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(line) else {
-        return Err(Fault::NotJson);
-    };
-    if object.get("v").and_then(Value::as_u64) != Some(VERSION) {
-        return Err(Fault::Version);
-    }
-    let fields = Fields(&object);
-    let kind = fields.text("type", "line")?;
-    Ok(match kind {
-        "frame" => Message::Frame(image(&fields, "frame")?),
-        "picture" => Message::Picture(fields.number("id", "picture")?, image(&fields, "picture")?),
-        "show" => Message::Show(fields.number("picture", "show")?),
-        "still" => Message::Still(image(&fields, "still")?),
-        "notice" => Message::Notice(text::clean(
-            fields.text("text", "notice")?,
-            text::LONGEST_LINE,
-        )),
-        "buddy" => Message::Buddy(match object.get("name") {
-            Some(Value::Null) => None,
-            Some(Value::String(name)) => Some(name.clone()),
-            _ => return Err(Fault::Malformed("buddy")),
-        }),
-        "state" => Message::State(state(&fields)?),
-        "level" => Message::Level(Level {
-            level: fields.number("level", "level")?,
-            xp: fields.number("xp", "level")?,
-            level_xp: fields.number("level_xp", "level")?,
-            next_level_xp: fields.number("next_level_xp", "level")?,
-            rose: fields.flag("rose", "level")?,
-        }),
-        "sessions" => Message::Sessions(sessions(&fields)?),
-        "desktop" => Message::Desktop(match object.get("on") {
-            Some(Value::Null) => None,
-            Some(Value::Bool(on)) => Some(*on),
-            _ => return Err(Fault::Malformed("desktop")),
-        }),
-        _ => Message::Other,
-    })
-}
-
-struct Fields<'a>(&'a Map<String, Value>);
-
-impl Fields<'_> {
-    fn text(&self, name: &str, kind: &'static str) -> Result<&str, Fault> {
-        self.0
-            .get(name)
-            .and_then(Value::as_str)
-            .ok_or(Fault::Malformed(kind))
-    }
-
-    fn number(&self, name: &str, kind: &'static str) -> Result<u64, Fault> {
-        self.0
-            .get(name)
-            .and_then(Value::as_u64)
-            .ok_or(Fault::Malformed(kind))
-    }
-
-    fn flag(&self, name: &str, kind: &'static str) -> Result<bool, Fault> {
-        self.0
-            .get(name)
-            .and_then(Value::as_bool)
-            .ok_or(Fault::Malformed(kind))
-    }
-
-    /// Left out means `false`.
-    fn optional_flag(&self, name: &str, kind: &'static str) -> Result<bool, Fault> {
-        match self.0.get(name) {
-            None => Ok(false),
-            Some(value) => value.as_bool().ok_or(Fault::Malformed(kind)),
-        }
-    }
-}
-
-fn image(fields: &Fields, kind: &'static str) -> Result<Image, Fault> {
-    let bad = Fault::Malformed(kind);
-    let width = u32::try_from(fields.number("width", kind)?).map_err(|_| bad.clone())?;
-    let height = u32::try_from(fields.number("height", kind)?).map_err(|_| bad.clone())?;
-    if !(1..=WIDEST).contains(&width) || !(1..=HIGHEST).contains(&height) {
-        return Err(bad);
-    }
-    let pixels = fields.text("pixels", kind)?;
-    let decoded = STANDARD.decode(pixels).map_err(|_| bad.clone())?;
-    if decoded.len() != width as usize * height as usize * 4 {
-        return Err(bad);
-    }
-    let alpha = decoded
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|pixel| pixel[3])
-        .collect();
-    Ok(Image {
-        width,
-        height,
-        pixels: pixels.to_string(),
-        alpha,
-    })
-}
-
-fn state(fields: &Fields) -> Result<State, Fault> {
-    let bad = || Fault::Malformed("state");
-    let bottles = fields
-        .0
-        .get("bottles")
-        .and_then(Value::as_array)
-        .ok_or_else(bad)?;
-    if bottles.len() > MOST_BOTTLES {
-        return Err(bad());
-    }
-    let bottles = bottles
-        .iter()
-        .map(|bottle| {
-            let bottle = Fields(bottle.as_object().ok_or_else(bad)?);
-            let lines = bottle
-                .0
-                .get("lines")
-                .and_then(Value::as_array)
-                .ok_or_else(bad)?;
-            let lines = lines
-                .iter()
-                .map(|line| {
-                    line.as_str()
-                        .map(|line| text::clean(line, text::LONGEST_LINE))
-                })
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(bad)?;
-            Ok(Bottle {
-                urgent: bottle.flag("urgent", "state")?,
-                id: bottle.0.get("id").and_then(Value::as_str).map(Into::into),
-                here: bottle.optional_flag("here", "state")?,
-                at: bottle.number("at", "state")?,
-                lines,
-            })
-        })
-        .collect::<Result<Vec<_>, Fault>>()?;
-    // An older CLI does not count them.
-    let finished = match fields.0.get("finished") {
-        None => bottles.iter().filter(|bottle| !bottle.urgent).count() as u64,
-        Some(_) => fields.number("finished", "state")?,
-    };
-    Ok(State {
-        waiting: fields.number("waiting", "state")?,
-        finished,
-        working: fields.number("working", "state")?,
-        bottles,
-        incomplete: fields.optional_flag("incomplete", "state")?,
-        napping: fields.optional_flag("napping", "state")?,
-    })
-}
-
-fn sessions(fields: &Fields) -> Result<Sessions, Fault> {
-    let bad = || Fault::Malformed("sessions");
-    let sessions = fields.0.get("sessions").and_then(Value::as_array);
-    let sessions = sessions.filter(|sessions| sessions.len() <= MOST_BOTTLES);
-    let read = |session: &Value| {
-        let line = session.get("line")?.as_str()?;
-        Some(Visit {
-            id: session.get("id").and_then(Value::as_str).map(Into::into),
-            line: text::clean(line, text::LONGEST_LINE),
-        })
-    };
-    let sessions: Option<Vec<Visit>> = sessions.ok_or_else(bad)?.iter().map(read).collect();
-    Ok(Sessions {
-        sessions: sessions.ok_or_else(bad)?,
-        rest: fields.number("rest", "sessions")?,
-    })
-}
 
 /// Where a stream stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -400,11 +49,34 @@ pub enum Shown {
     Picture(u64),
 }
 
-/// The last picture of a stream that ended.
+/// The last picture of a stream that ended, and what was around it.
 #[derive(Clone, Debug, PartialEq)]
 struct Kept {
     image: Image,
     is_frame: bool,
+    form: Option<Form>,
+    inset: Inset,
+}
+
+/// The last evolution that the user did on this device while the stream ran.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Evolved {
+    /// Another one for each, also after the stream has started anew, so that the page plays each once.
+    pub number: u64,
+    /// Its form.
+    #[serde(skip)]
+    key: String,
+    pub milestone: String,
+    /// Whether its burst is to play when the page hears of it. The page holds one back during a drag, and the effects
+    /// may be turned off meanwhile. `buddy` does not say that, but then what was around the pet is gone.
+    pub burst: bool,
+    /// Whether it came with a burst.
+    #[serde(skip)]
+    asked_for_burst: bool,
+    /// Whether it came with anything around the pet. The first form has nothing there, and one that the user chose
+    /// may be that.
+    #[serde(skip)]
+    had_effects: bool,
 }
 
 /// What changed with a line.
@@ -434,6 +106,16 @@ pub struct Stream {
     /// `None` before the first `buddy` line, which does not come before a Buddy has hatched.
     pub name: Option<Option<String>>,
     pub level: Option<Level>,
+    /// `None` from a CLI that knows no effects around the pet yet.
+    form: Option<Form>,
+    /// For the last pet at rest. `None` before the first one, which an older CLI never sends.
+    inset: Option<Inset>,
+    evolved: Option<Evolved>,
+    /// How many there were, those of the streams before this one included.
+    evolutions: u64,
+    /// Grows with each change of how the pet looks: another pet, form or color, the effects, or an evolution. Not with
+    /// what the pet does. An evolution that is played again ends with it.
+    pub look: u64,
     pub state: Option<State>,
     /// `None` from a CLI that does not list them yet.
     pub sessions: Option<Sessions>,
@@ -453,6 +135,11 @@ impl Stream {
             notice: None,
             name: None,
             level: None,
+            form: None,
+            inset: None,
+            evolved: None,
+            evolutions: 0,
+            look: 0,
             state: None,
             sessions: None,
             knows_switch: false,
@@ -466,7 +153,10 @@ impl Stream {
         next.kept = self.image().map(|image| Kept {
             image: image.clone(),
             is_frame: self.is_frame(),
+            form: self.form().cloned(),
+            inset: self.inset(),
         });
+        next.evolutions = self.evolutions;
         next
     }
 
@@ -476,6 +166,11 @@ impl Stream {
 
     pub fn is_stale(&self) -> bool {
         matches!(self.phase, Phase::Stale(_))
+    }
+
+    /// The state, as long as the stream is live. What a stream that ended has said about the sessions counts no more.
+    pub fn live_state(&self) -> Option<&State> {
+        self.state.as_ref().filter(|_| self.is_live())
     }
 
     /// Takes one line. A line that breaks a rule ends the stream, and what came after it does not count.
@@ -531,10 +226,13 @@ impl Stream {
                 self.shown = Some(Shown::Picture(id));
             }
             Message::Still(image) => {
-                return Ok(Change {
-                    still: Some(image),
-                    ..Change::default()
+                self.look += 1;
+                self.inset = Some(if self.is_frame() {
+                    marks::inset(&image)
+                } else {
+                    Inset::default()
                 });
+                view.still = Some(image);
             }
             // An empty one takes back the last.
             Message::Notice(text) => self.notice = Some(text).filter(|text| !text.is_empty()),
@@ -553,6 +251,30 @@ impl Stream {
                 });
             }
             Message::Level(level) => self.level = Some(level),
+            Message::Form(form) => {
+                let has_effects = form.glow + form.aura + form.particles > 0;
+                // One without a milestone takes nothing back.
+                if let Some(milestone) = form.milestone.clone() {
+                    self.evolutions += 1;
+                    self.evolved = Some(Evolved {
+                        number: self.evolutions,
+                        key: form.key.clone(),
+                        milestone,
+                        burst: form.burst,
+                        asked_for_burst: form.burst,
+                        had_effects: has_effects,
+                    });
+                } else if let Some(last) = &mut self.evolved
+                    && last.key == form.key
+                {
+                    last.burst = last.asked_for_burst && (has_effects || !last.had_effects);
+                }
+                let is_same = (self.form.as_ref()).is_some_and(|last| last.looks_like(&form));
+                if !is_same || form.milestone.is_some() {
+                    self.look += 1;
+                }
+                self.form = Some(form);
+            }
             Message::Sessions(sessions) => self.sessions = Some(sessions),
             Message::Other => return Ok(Change::default()),
         }
@@ -587,6 +309,34 @@ impl Stream {
         }
     }
 
+    /// What there is around that image.
+    pub fn form(&self) -> Option<&Form> {
+        match &self.shown {
+            Some(_) => self.form.as_ref(),
+            None => self.kept.as_ref()?.form.as_ref(),
+        }
+    }
+
+    /// How far the marks move in for that image. After another look, that of the last one stays until the pet at rest
+    /// has come, which is in the same moment. So they move once, and never to a place between. It also stays over a new
+    /// stream, until that has the pet at rest or has begun without it.
+    pub fn inset(&self) -> Inset {
+        if !self.is_frame() {
+            return Inset::default();
+        }
+        let has_begun = self.shown.is_some() && self.state.is_some();
+        let kept = self.kept.as_ref().filter(|_| !has_begun);
+        self.inset
+            .or(kept.map(|kept| kept.inset))
+            .unwrap_or_default()
+    }
+
+    /// The last evolution, for as long as its form is the one that shows.
+    pub fn evolved(&self) -> Option<&Evolved> {
+        let form = self.form.as_ref()?;
+        self.evolved.as_ref().filter(|last| last.key == form.key)
+    }
+
     /// Whether the image is a frame of a species, whose pixels stay square, and no picture of the user's own pet.
     pub fn is_frame(&self) -> bool {
         match &self.shown {
@@ -601,280 +351,21 @@ impl Stream {
     }
 }
 
-/// The wait before the next start: one second, then twice as long each time, up to a minute. A stream that became
-/// live starts it over.
-#[derive(Debug)]
-pub struct Backoff {
-    next: Duration,
-}
-
-impl Default for Backoff {
-    fn default() -> Self {
-        Self { next: FIRST_RETRY }
-    }
-}
-
-impl Backoff {
-    pub fn wait(&mut self) -> Duration {
-        let wait = self.next;
-        self.next = (self.next * 2).min(LAST_RETRY);
-        wait
-    }
-
-    pub fn reset(&mut self) {
-        self.next = FIRST_RETRY;
-    }
-}
-
-/// What reading a line gave.
-#[derive(Debug, PartialEq)]
-pub enum Read {
-    /// A line without its end, in the buffer.
-    Line,
-    /// Longer than the limit. The rest of it is not read.
-    TooLong,
-    /// The output is closed.
-    End,
-}
-
-/// Reads up to the next newline, but never more than `limit` bytes, so that a line without end cannot take all
-/// memory. A last line without a newline still counts.
-pub fn read_line(
-    reader: &mut impl BufRead,
-    buffer: &mut Vec<u8>,
-    limit: usize,
-) -> io::Result<Read> {
-    buffer.clear();
-    loop {
-        let available = match reader.fill_buf() {
-            Ok(available) => available,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e),
-        };
-        if available.is_empty() {
-            return Ok(if buffer.is_empty() {
-                Read::End
-            } else {
-                Read::Line
-            });
-        }
-        let (taken, done) = match available.iter().position(|&b| b == b'\n') {
-            Some(at) => (at + 1, true),
-            None => (available.len(), false),
-        };
-        let line_part = &available[..if done { taken - 1 } else { taken }];
-        if buffer.len() + line_part.len() > limit {
-            reader.consume(taken);
-            return Ok(Read::TooLong);
-        }
-        buffer.extend_from_slice(line_part);
-        reader.consume(taken);
-        if done {
-            return Ok(Read::Line);
-        }
-    }
+/// A `form` line without effects, with this after the colors, such as what is ready.
+#[cfg(test)]
+pub(crate) fn form_line(key: &str, more: &str) -> String {
+    let start = format!(r#"{{"v":1,"type":"form","key":"{key}","title":"","glow":0,"aura":0"#);
+    let colors = r##""rim":"#ffffff","halo":"#ffffff","colors":["#ffffff","#ffffff"]"##;
+    format!(r#"{start},"particles":0,{colors}{more}}}"#)
 }
 
 #[cfg(test)]
 mod tests {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
+    use super::message::tests::{EVOLVED, FORM, STATE, frame, picture, still};
     use super::*;
-
-    fn pixels(width: u32, height: u32, alpha: u8) -> String {
-        let pixel = [10, 20, 30, alpha];
-        STANDARD.encode(pixel.repeat((width * height) as usize))
-    }
-
-    fn frame() -> String {
-        format!(
-            r#"{{"v":1,"type":"frame","width":20,"height":16,"pixels":"{}"}}"#,
-            pixels(20, 16, 255)
-        )
-    }
-
-    fn picture(id: u64, width: u32, height: u32) -> String {
-        format!(
-            r#"{{"v":1,"type":"picture","id":{id},"width":{width},"height":{height},"pixels":"{}"}}"#,
-            pixels(width, height, 0)
-        )
-    }
-
-    fn still(width: u32, height: u32) -> String {
-        picture(0, width, height).replace(r#""picture""#, r#""still""#)
-    }
-
-    const STATE: &str = r#"{"v":1,"type":"state","waiting":1,"working":2,"bottles":[{"urgent":true,"at":5,"lines":["a · b — waiting for you","b — waiting"]}]}"#;
-
-    #[test]
-    fn every_type_is_read_and_an_unknown_one_is_skipped() {
-        let Message::Frame(image) = parse(frame().as_bytes()).unwrap() else {
-            panic!()
-        };
-        assert_eq!(
-            (image.width, image.height, image.alpha.len()),
-            (20, 16, 320)
-        );
-        assert_eq!(image.size(), 1280);
-        let Message::State(state) = parse(STATE.as_bytes()).unwrap() else {
-            panic!()
-        };
-        assert_eq!(
-            (state.waiting, state.working, state.incomplete),
-            (1, 2, false)
-        );
-        assert!(!state.napping);
-        let naps = r#"{"v":1,"type":"state","waiting":0,"working":0,"bottles":[],"napping":true}"#;
-        let naps = parse(naps.as_bytes());
-        assert!(matches!(naps, Ok(Message::State(state)) if state.napping));
-        assert_eq!(state.bottles[0].lines[1], "b — waiting");
-        // An older CLI says neither.
-        assert_eq!(
-            (&state.bottles[0].id, state.bottles[0].here),
-            (&None, false)
-        );
-        let own = STATE.replace("\"at\"", "\"id\":\"e1\",\"here\":true,\"at\"");
-        let Message::State(state) = parse(own.as_bytes()).unwrap() else {
-            panic!()
-        };
-        assert_eq!(state.bottles[0].id.as_deref(), Some("e1"));
-        assert!(state.bottles[0].here);
-        let level = r#"{"v":1,"type":"level","level":3,"xp":40,"level_xp":30,"next_level_xp":60,"rose":true}"#;
-        assert!(matches!(
-            parse(level.as_bytes()),
-            Ok(Message::Level(Level {
-                level: 3,
-                rose: true,
-                ..
-            }))
-        ));
-        let sessions = r#"{"v":1,"type":"sessions","sessions":[{"id":"x","line":"a — waiting"},{"line":"b"}],"rest":2}"#;
-        let visit = |id: Option<&str>, line: &str| Visit {
-            id: id.map(Into::into),
-            line: line.into(),
-        };
-        assert_eq!(
-            parse(sessions.as_bytes()),
-            Ok(Message::Sessions(Sessions {
-                sessions: vec![visit(Some("x"), "a — waiting"), visit(None, "b")],
-                rest: 2,
-            }))
-        );
-        let gone = r#"{"v":1,"type":"buddy","name":null}"#;
-        assert_eq!(parse(gone.as_bytes()), Ok(Message::Buddy(None)));
-        let notice = r#"{"v":1,"type":"notice","text":"pet x not shown\u001b"}"#;
-        assert_eq!(
-            parse(notice.as_bytes()),
-            Ok(Message::Notice("pet x not shown".into()))
-        );
-        let newer = r#"{"v":1,"type":"journal","entries":[]}"#;
-        assert_eq!(parse(newer.as_bytes()), Ok(Message::Other));
-        // A field this app does not know is left alone.
-        let more = r#"{"v":1,"type":"show","picture":4,"mood":"calm"}"#;
-        assert_eq!(parse(more.as_bytes()), Ok(Message::Show(4)));
-    }
-
-    #[test]
-    fn the_sessions_are_counted_as_by_buddy_line() {
-        let mut state = State::default();
-        assert_eq!(state.counts(), "nothing waiting");
-        state.incomplete = true;
-        assert_eq!(state.counts(), "nothing waiting · some logs unread");
-        (state.waiting, state.finished, state.working) = (2, 1, 3);
-        state.incomplete = false;
-        assert_eq!(state.counts(), "2 waiting · 1 finished · 3 working");
-    }
-
-    #[test]
-    fn the_finished_sessions_are_not_only_those_with_a_bottle_in_the_line() {
-        let state = |finished: &str| {
-            let line = format!(
-                r#"{{"v":1,"type":"state","waiting":1,{finished}"working":0,"bottles":[{{"urgent":true,"at":5,"lines":["a"]}},{{"urgent":false,"at":4,"lines":["b"]}}]}}"#
-            );
-            parse(line.as_bytes())
-        };
-        let counts = |finished: &str| match state(finished) {
-            Ok(Message::State(state)) => state.counts(),
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(counts(r#""finished":201,"#), "1 waiting · 201 finished");
-        // An older CLI does not say it, so the bottles are counted.
-        assert_eq!(counts(""), "1 waiting · 1 finished");
-        assert_eq!(state(r#""finished":"9","#), Err(Fault::Malformed("state")));
-    }
-
-    #[test]
-    fn a_level_is_told_as_in_the_other_views() {
-        let text = |level, xp, level_xp, next_level_xp| {
-            Level {
-                level,
-                xp,
-                level_xp,
-                next_level_xp,
-                rose: false,
-            }
-            .text()
-        };
-        // Without any event yet.
-        assert_eq!(
-            text(1, 0, 0, 100),
-            "Lv 1 ▱▱▱▱▱▱▱▱ · 0 XP, 100 more for level 2"
-        );
-        // The example of docs/progression.md.
-        assert_eq!(
-            text(6, 1610, 1500, 2100),
-            "Lv 6 ▰▱▱▱▱▱▱▱ · 1610 XP, 490 more for level 7"
-        );
-        // One XP before the next level, the last step is still open.
-        assert_eq!(
-            text(6, 2099, 1500, 2100),
-            "Lv 6 ▰▰▰▰▰▰▰▱ · 2099 XP, 1 more for level 7"
-        );
-        // Numbers that make no sense still give a line.
-        assert_eq!(
-            text(3, 5, 300, 300),
-            "Lv 3 ▱▱▱▱▱▱▱▱ · 5 XP, 295 more for level 4"
-        );
-        assert!(text(u64::MAX, u64::MAX, 0, 1).starts_with(&format!("Lv {} ▰▰▰▰▰▰▰▰ ·", u64::MAX)));
-    }
-
-    #[test]
-    fn lines_that_break_a_rule_are_refused_and_say_why() {
-        assert_eq!(parse(b"not json"), Err(Fault::NotJson));
-        assert_eq!(parse(b"[1]"), Err(Fault::NotJson));
-        assert_eq!(parse(br#"{"v":2,"type":"frame"}"#), Err(Fault::Version));
-        assert_eq!(parse(br#"{"type":"frame"}"#), Err(Fault::Version));
-        assert_eq!(parse(br#"{"v":1}"#), Err(Fault::Malformed("line")));
-        let long = vec![b' '; LONGEST_LINE + 1];
-        assert_eq!(parse(&long), Err(Fault::TooLong));
-        for (bad, kind) in [
-            // The pixels do not fit the size.
-            (frame().replace(r#""width":20"#, r#""width":21"#), "frame"),
-            (frame().replace(r#""pixels":""#, r#""pixels":"!"#), "frame"),
-            (picture(1, 193, 1), "picture"),
-            (picture(1, 1, 209), "picture"),
-            (picture(1, 0, 1), "picture"),
-            (still(193, 1), "still"),
-            (STATE.replace(r#""waiting":1"#, r#""waiting":"1""#), "state"),
-            (STATE.replace(r#""lines":["#, r#""lines":[1,"#), "state"),
-            (r#"{"v":1,"type":"show","picture":-1}"#.into(), "show"),
-            (r#"{"v":1,"type":"buddy","name":7}"#.into(), "buddy"),
-            (r#"{"v":1,"type":"level","level":1}"#.into(), "level"),
-            (
-                r#"{"v":1,"type":"sessions","sessions":[{"line":1}],"rest":0}"#.into(),
-                "sessions",
-            ),
-        ] {
-            assert_eq!(
-                parse(bad.as_bytes()),
-                Err(Fault::Malformed(kind)),
-                "{bad:.80}"
-            );
-        }
-        let bottle = r#"{"urgent":false,"at":1,"lines":[]}"#;
-        let many = vec![bottle; MOST_BOTTLES + 1].join(",");
-        let too_many =
-            format!(r#"{{"v":1,"type":"state","waiting":0,"working":0,"bottles":[{many}]}}"#);
-        assert_eq!(parse(too_many.as_bytes()), Err(Fault::Malformed("state")));
-    }
 
     #[test]
     fn a_stream_counts_once_a_picture_and_a_state_have_come_and_stays_so_however_quiet() {
@@ -898,10 +389,24 @@ mod tests {
     }
 
     #[test]
+    fn a_state_counts_only_while_its_stream_is_live() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(STATE.as_bytes());
+        // No picture yet.
+        assert!(stream.state.is_some() && stream.live_state().is_none());
+        stream.take(frame().as_bytes());
+        assert_eq!(stream.live_state(), stream.state.as_ref());
+        assert!(stream.live_state().is_some());
+        stream.end(Fault::Ended(None));
+        assert!(stream.state.is_some() && stream.live_state().is_none());
+    }
+
+    #[test]
     fn the_next_stream_keeps_the_last_picture_until_it_has_its_own() {
         let mut first = Stream::new(1, Instant::now());
         first.take(picture(0, 40, 50).as_bytes());
         first.take(br#"{"v":1,"type":"show","picture":0}"#);
+        first.take(FORM.as_bytes());
         first.take(STATE.as_bytes());
         first.end(Fault::Ended(None));
         // Also over starts that fail.
@@ -910,6 +415,9 @@ mod tests {
         let mut third = second.next(3, Instant::now());
         assert_eq!(third.image().unwrap().height, 50);
         assert!(!third.is_frame());
+        // With what was around it.
+        assert_eq!(third.form(), first.form());
+        assert!(third.form().is_some());
         // Nothing else is kept, and the picture does not count as one of its own.
         assert_eq!(
             (&third.state, &third.name, third.pictures.len()),
@@ -919,6 +427,8 @@ mod tests {
         assert!(!third.is_live());
         third.take(frame().as_bytes());
         assert!(third.is_live() && third.is_frame());
+        // This one comes from an older CLI.
+        assert_eq!(third.form(), None);
         assert_eq!(third.image().unwrap().height, 16);
         assert!(
             Stream::new(1, Instant::now())
@@ -926,6 +436,85 @@ mod tests {
                 .image()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn each_evolution_is_a_new_one_and_counts_while_its_form_shows() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FORM.as_bytes());
+        assert_eq!(stream.evolved(), None);
+        let of = |stream: &Stream| {
+            let evolved = stream.evolved()?;
+            Some((evolved.number, evolved.milestone.clone(), evolved.burst))
+        };
+        let first = Some((1, "First Ascension".to_string(), true));
+        assert!(stream.take(EVOLVED.as_bytes()).view);
+        assert_eq!(of(&stream), first);
+        // The effects are turned off, or another level makes something ready: it stays the same one.
+        let off = |line: &str| {
+            let line = line.replace(r#""glow":2"#, r#""glow":0"#);
+            line.replace(r#""aura":1"#, r#""aura":0"#)
+        };
+        stream.take(off(FORM).as_bytes());
+        assert_eq!(of(&stream), Some((1, "First Ascension".to_string(), false)));
+        stream.take(FORM.as_bytes());
+        assert_eq!(of(&stream), first);
+        // The form falls with a log that is gone, and comes back.
+        let fallen = FORM.replace(r#""key":"ascended""#, r#""key":"awakened""#);
+        stream.take(fallen.as_bytes());
+        assert_eq!(of(&stream), None);
+        stream.take(FORM.as_bytes());
+        assert_eq!(of(&stream), first);
+        // With the effects off, there is a name and no burst.
+        let next = EVOLVED
+            .replace(r#""key":"ascended","#, r#""key":"ascended-2","#)
+            .replace(r#","burst":true"#, "");
+        stream.take(next.as_bytes());
+        assert_eq!(of(&stream), Some((2, "First Ascension".into(), false)));
+        // Around a chosen form that has no effects, the burst plays all the same, also after something else is ready.
+        let mut bare = Stream::new(1, Instant::now());
+        for line in [off(FORM), off(EVOLVED), off(FORM)] {
+            bare.take(line.as_bytes());
+        }
+        assert_eq!(of(&bare), first);
+        // A stream that starts anew has none, and its first one is not taken for one that was there.
+        let mut third = stream.next(2, Instant::now()).next(3, Instant::now());
+        assert_eq!(of(&third), None);
+        third.take(EVOLVED.as_bytes());
+        assert_eq!(of(&third).unwrap().0, 3);
+    }
+
+    #[test]
+    fn another_look_has_another_number_and_what_the_pet_does_has_not() {
+        let mut stream = Stream::new(1, Instant::now());
+        for line in [&frame(), FORM, &still(20, 16), STATE] {
+            stream.take(line.as_bytes());
+        }
+        let mut changes = |line: &str| {
+            let before = stream.look;
+            let change = stream.take(line.as_bytes());
+            let is_other = stream.look != before;
+            // The page has to hear of it at once, also if nothing else follows, as between two pets of one color.
+            assert!(change.view || !is_other, "{line}");
+            is_other
+        };
+        let ready =
+            r#","ready":[{"key":"legendary","title":"","milestone":"Legendary Ascension"}]}"#;
+        let ready = FORM.trim_end_matches('}').to_owned() + ready;
+        for same in [&frame(), STATE, FORM, &ready] {
+            assert!(!changes(same), "{same}");
+        }
+        for other in [
+            &still(20, 16),
+            &FORM.replace(r#""glow":2"#, r#""glow":0"#),
+            FORM,
+            &FORM.replace("ascended", "awakened"),
+            EVOLVED,
+            // The same evolution comes back with a log and is done once more.
+            EVOLVED,
+        ] {
+            assert!(changes(other), "{other}");
+        }
     }
 
     #[test]
@@ -979,16 +568,102 @@ mod tests {
     }
 
     #[test]
-    fn the_pet_at_rest_is_told_and_changes_nothing_in_the_view() {
+    fn the_pet_at_rest_is_told_and_is_no_picture_to_show() {
         let mut stream = Stream::new(1, Instant::now());
         let change = stream.take(still(192, 208).as_bytes());
         let image = change.still.unwrap();
         assert_eq!((image.width, image.height), (192, 208));
-        assert!(!change.view && change.picture.is_none());
+        assert!(change.picture.is_none());
         // It is no picture to show, so the stream has not begun.
         stream.take(STATE.as_bytes());
         assert!(!stream.is_live() && stream.image().is_none());
         assert_eq!(stream.take(frame().as_bytes()).still, None);
+    }
+
+    /// The pet at rest as a species that leaves this much room to the left, above and to the right of a usual one.
+    fn species([left, top, right]: [u32; 3]) -> String {
+        let is_in = |i: u32| (left..16 - right).contains(&(i % 20)) && i / 20 >= top;
+        let pixels: Vec<u8> = (0..320)
+            .flat_map(|i| [1, 2, 3, if is_in(i) { 255 } else { 0 }])
+            .collect();
+        let pixels = STANDARD.encode(pixels);
+        format!(r#"{{"v":1,"type":"still","width":20,"height":16,"pixels":"{pixels}"}}"#)
+    }
+
+    #[test]
+    fn the_marks_move_once_a_new_look_is_known_at_rest_and_stay_over_a_new_stream() {
+        let of = |stream: &Stream| {
+            let Inset { left, top, right } = stream.inset();
+            [left, top, right]
+        };
+        let (infant, evolved) = ([3, 6, 3], [0, 0, 0]);
+        let mut stream = Stream::new(1, Instant::now());
+        for line in [&frame(), FORM, &species(infant), STATE] {
+            stream.take(line.as_bytes());
+        }
+        assert_eq!(of(&stream), infant);
+        // An evolution: the new frame, its form and then the pet at rest, which the page hears of.
+        stream.take(frame().as_bytes());
+        stream.take(EVOLVED.as_bytes());
+        assert_eq!(of(&stream), infant);
+        assert!(stream.take(species(evolved).as_bytes()).view);
+        assert_eq!(of(&stream), evolved);
+        stream.take(species(infant).as_bytes());
+
+        // They stay beside the gray pet, also over a start that fails, and until the next one is known at rest.
+        stream.end(Fault::Ended(None));
+        assert_eq!(of(&stream), infant);
+        let mut second = stream.next(2, Instant::now());
+        second.end(Fault::Slow);
+        let mut third = second.next(3, Instant::now());
+        assert_eq!(of(&third), infant);
+        third.take(frame().as_bytes());
+        third.take(FORM.as_bytes());
+        assert_eq!(of(&third), infant);
+        // An older `buddy` begins without it, and then they are at their usual places.
+        let mut older = third.next(4, Instant::now());
+        older.take(frame().as_bytes());
+        older.take(STATE.as_bytes());
+        assert_eq!(of(&older), [0; 3]);
+        third.take(species(evolved).as_bytes());
+        assert_eq!(of(&third), evolved);
+    }
+
+    #[test]
+    fn the_marks_keep_their_usual_places_beside_a_pet_of_the_users_own() {
+        let mut stream = Stream::new(1, Instant::now());
+        for line in [&frame(), &species([3, 6, 3]), STATE] {
+            stream.take(line.as_bytes());
+        }
+        // At once with its picture, and also once it is known at rest, or has another sheet.
+        stream.take(picture(0, 192, 208).as_bytes());
+        stream.take(br#"{"v":1,"type":"show","picture":0}"#);
+        assert_eq!(stream.inset(), Inset::default());
+        // It is small in its picture, so the measure of a species would move them.
+        let pixels: Vec<u8> = (0..192 * 208)
+            .flat_map(|i| {
+                [
+                    1,
+                    2,
+                    3,
+                    if i % 192 / 64 == 1 && i / 192 >= 104 {
+                        255
+                    } else {
+                        0
+                    },
+                ]
+            })
+            .collect();
+        let pixels = STANDARD.encode(pixels);
+        let small =
+            format!(r#"{{"v":1,"type":"still","width":192,"height":208,"pixels":"{pixels}"}}"#);
+        assert!(stream.take(small.as_bytes()).still.is_some());
+        assert_eq!(stream.inset(), Inset::default());
+        // Its own shape says nothing about a species that comes after it.
+        stream.take(frame().as_bytes());
+        assert_eq!(stream.inset(), Inset::default());
+        stream.take(species([3, 6, 3]).as_bytes());
+        assert_eq!(stream.inset().top, 6);
     }
 
     #[test]
@@ -1044,33 +719,5 @@ mod tests {
             Fault::Version.to_string(),
             "this version of buddy does not fit the app. Update both"
         );
-    }
-
-    #[test]
-    fn the_wait_before_a_restart_doubles_up_to_a_minute() {
-        let mut backoff = Backoff::default();
-        let waits: Vec<u64> = (0..9).map(|_| backoff.wait().as_secs()).collect();
-        assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
-        backoff.reset();
-        assert_eq!(backoff.wait(), FIRST_RETRY);
-    }
-
-    #[test]
-    fn lines_are_read_up_to_a_limit() {
-        let input = b"short\nmuch too long for it\nlast".to_vec();
-        let mut reader = io::BufReader::with_capacity(4, &input[..]);
-        let mut buffer = Vec::new();
-        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::Line);
-        assert_eq!(buffer, b"short");
-        assert_eq!(
-            read_line(&mut reader, &mut buffer, 10).unwrap(),
-            Read::TooLong
-        );
-        // The app ends the stream there. Read on, the rest of that line would come next.
-        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::Line);
-        assert!(b"much too long for it".ends_with(&buffer));
-        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::Line);
-        assert_eq!(buffer, b"last");
-        assert_eq!(read_line(&mut reader, &mut buffer, 10).unwrap(), Read::End);
     }
 }

@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "buddy-desktop"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "block2",
  "buddy-desktop-core",
@@ -333,8 +333,6 @@ dependencies = [
  "objc2-foundation",
  "objc2-user-notifications",
  "pkg-config",
- "serde",
- "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -346,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "buddy-desktop-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "rustix",

@@ -1,6 +1,7 @@
 //! Runs the real binary to check the stream of `buddy frames`.
 #![cfg(unix)]
 
+mod earned;
 mod sheet;
 
 use std::collections::{HashMap, HashSet};
@@ -20,15 +21,17 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use image_webp::{ColorType, WebPEncoder};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 
+use earned::earn_level;
 use sheet::{install, png, sheet_size};
 
 /// When to give up. Nothing should come near it, but a machine that is busy enough can take seconds to start a program.
 const LIMIT: Duration = Duration::from_secs(30);
 const SPECIES: [&str; 6] = ["glint", "sprout", "ripple", "ember", "pebble", "dragon"];
-/// The first row and column of the raised arm. Nothing else is drawn there, but antlers can lean over it.
-const ARM: (usize, usize) = (6, 16);
+/// The first row and column of the raised arm of an infant. While it is awake, nothing else of it is drawn there, see
+/// docs/evolution.md.
+const ARM: (usize, usize) = (6, 14);
 
 /// A pipe only closes once no process holds a copy of its end, so none may inherit it, not even one
 /// that another test starts between its creation and the flag that keeps it private.
@@ -43,6 +46,7 @@ fn frames(home: &Path, args: &[&str]) -> Command {
         .arg("frames")
         .args(args)
         .env("BUDDY_HOME", home)
+        .env("HOME", home)
         .stdin(Stdio::null());
     command
 }
@@ -76,7 +80,7 @@ impl Stream {
     }
 
     /// The next message for which `wanted` holds.
-    fn wait_for(&self, what: &str, wanted: impl Fn(&Value) -> bool) -> Value {
+    fn wait_for(&self, what: &str, mut wanted: impl FnMut(&Value) -> bool) -> Value {
         let deadline = Instant::now() + LIMIT;
         while Instant::now() < deadline {
             let message = self.next();
@@ -137,13 +141,25 @@ fn now() -> u64 {
 
 /// Adds an event to the log of a device.
 fn record(home: &Path, device: &str, session: &str, kind: &str, at: u64) {
+    let id = format!("{device}-{session}-{kind}");
+    record_as(
+        home,
+        device,
+        session,
+        &json!({"id": id, "kind": kind, "at": at}),
+    );
+}
+
+/// The same with an ID of its own and what else the kind needs.
+fn record_as(home: &Path, device: &str, session: &str, what: &Value) {
     let events = home.join("events");
     fs::create_dir_all(&events).unwrap();
-    let event = json!({
-        "v": 1, "id": format!("{device}-{session}-{kind}"), "device": device,
-        "device_label": format!("{device}-label"), "at": at, "host": "claude",
-        "session": session, "project": "web", "kind": kind,
+    let mut event = json!({
+        "v": 1, "device": device, "device_label": format!("{device}-label"), "host": "claude",
+        "session": session, "project": "web",
     });
+    let what = what.as_object().unwrap().clone();
+    event.as_object_mut().unwrap().extend(what);
     let mut log = OpenOptions::new()
         .create(true)
         .append(true)
@@ -175,6 +191,13 @@ fn ends(child: &mut Child, what: &str) {
     assert!(status.success(), "{what}: {status}");
 }
 
+/// A limit that the readers of the stream have.
+fn shared(name: &str) -> usize {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contract/shared.json");
+    let shared: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    shared[name].as_u64().unwrap() as usize
+}
+
 #[test]
 fn every_species_starts_with_a_frame_on_an_empty_background() {
     let home = tempdir().unwrap();
@@ -188,7 +211,8 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
         let empty = pixels.iter().filter(|p| **p == [0; 4]).count();
         let solid = pixels.iter().filter(|p| p[3] == 255).count();
         assert_eq!(empty + solid, pixels.len(), "{species}");
-        assert!(empty > 100 && solid > 100, "{species}: {empty} {solid}");
+        // Awake, an infant fills at least 55, see docs/evolution.md.
+        assert!(empty > 100 && solid >= 55, "{species}: {empty} {solid}");
         assert_eq!(picture[0][0], [0; 4], "{species}");
         assert!(is_calm(&first), "{species}");
         assert!(seen.insert(pixels), "{species} looks like another");
@@ -199,6 +223,203 @@ fn every_species_starts_with_a_frame_on_an_empty_background() {
     assert!(!seen.insert(decode(&default).concat()));
     // Reading writes nothing.
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+/// How many pixels of a picture are filled.
+/// By how many pixels a moving picture may differ from the pet at rest. A breath, a gust or a splash
+/// takes up to 16, and two looks of a species are more than 50 apart.
+const MOVES: usize = 20;
+
+fn filled(message: &Value) -> usize {
+    let pixels = STANDARD.decode(message["pixels"].as_str().unwrap());
+    let pixels = pixels.unwrap();
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] > 0)
+        .count()
+}
+
+/// The desktop pet and the mod draw what the stream sends, and the icon of the desktop pet is its `still`.
+#[test]
+fn a_species_has_the_look_of_the_form_that_the_buddy_has() {
+    // The level, the form that the Buddy has evolved to, and which look that gives.
+    const FORMS: [(u64, &str, usize); 11] = [
+        (1, "hatchling", 0),
+        // A level alone changes no look.
+        (10, "hatchling", 0),
+        (30, "hatchling", 0),
+        (100, "hatchling", 0),
+        (30, "evolved", 1),
+        (30, "awakened", 1),
+        (30, "ascended", 2),
+        (100, "legendary", 2),
+        // A form is never above the level.
+        (29, "legendary", 1),
+        (10, "legendary", 1),
+        (9, "legendary", 0),
+    ];
+    let home = tempdir().unwrap();
+    for species in SPECIES {
+        // The Buddy of these logs is a sprout, so that one needs no choice.
+        let choice = ["--species", species];
+        let args = if species == "sprout" {
+            &[][..]
+        } else {
+            &choice
+        };
+        let mut looks: [Option<Value>; 3] = Default::default();
+        for (level, form, look) in FORMS {
+            earn_level(home.path(), level, form);
+            let stream = Stream::start(home.path(), args);
+            let first = stream.next();
+            let still = stream.wait_for("the pet at rest", |m| m["type"] == "still");
+            let place = format!("{species} at {level}, {form}");
+            // No other look is shown first. Only the wind and the breath can make a difference.
+            assert!(filled(&first).abs_diff(filled(&still)) <= 24, "{place}");
+            // A reader from before finds nothing new in either.
+            for picture in [&first, &still] {
+                let fields: Vec<_> = picture.as_object().unwrap().keys().collect();
+                assert_eq!(
+                    fields,
+                    ["v", "type", "width", "height", "pixels"],
+                    "{place}"
+                );
+                let size = [&picture["width"], &picture["height"]];
+                assert_eq!(size, [&json!(20), &json!(16)], "{place}");
+            }
+            assert_eq!(looks[look].get_or_insert(still.clone()), &still, "{place}");
+        }
+        let sizes = looks.map(|look| filled(&look.unwrap()));
+        assert!(sizes.is_sorted_by(|a, b| a < b), "{species}: {sizes:?}");
+    }
+}
+
+#[test]
+fn a_running_stream_sends_the_new_look_right_before_the_burst_and_then_the_icon() {
+    let home = tempdir().unwrap();
+    earn_level(home.path(), 9, "hatchling");
+    let stream = Stream::start(home.path(), &["--species=ripple"]);
+    let infant = filled(&stream.wait_for("the pet at rest", |m| m["type"] == "still"));
+
+    let is_like = |picture: &Value, size: usize| filled(picture).abs_diff(size) <= MOVES;
+    let mut all = Vec::new();
+    let mut until = |what: &str, wanted: &dyn Fn(&Value) -> bool| {
+        all.clear();
+        stream.wait_for(what, |m| {
+            all.push(m.clone());
+            wanted(m)
+        });
+        all.clone()
+    };
+    let kinds = |messages: &[Value], kind: &str| -> Vec<Value> {
+        let found = messages.iter().filter(|m| m["type"] == kind);
+        found.cloned().collect()
+    };
+
+    // The level alone: the same pet goes on, and the icon stays.
+    earn_level(home.path(), 30, "hatchling");
+    let messages = until("the level", &|m| m["rose"] == json!(true));
+    assert_eq!(messages.last().unwrap()["can_evolve"], json!(true));
+    assert_eq!(kinds(&messages, "still"), [Value::Null; 0]);
+    let frames = kinds(&messages, "frame");
+    assert!(frames.iter().all(|frame| is_like(frame, infant)));
+
+    let mut before = infant;
+    for (milestone, is_new) in [
+        ("Evolution", true),
+        ("Awakening", false),
+        ("First Ascension", true),
+    ] {
+        evolve(home.path());
+        let messages = until(milestone, &|m| m["burst"] == json!(true));
+        assert_eq!(messages.last().unwrap()["milestone"], milestone);
+        assert_eq!(kinds(&messages, "still"), [Value::Null; 0], "{milestone}");
+        if !is_new {
+            let frames = kinds(&messages, "frame");
+            assert!(frames.iter().all(|frame| is_like(frame, before)));
+            continue;
+        }
+        // The new look is the last thing before the burst, so that no reader begins it around the old one.
+        let [.., last, _] = &messages[..] else {
+            panic!("{milestone}: no frame before the burst");
+        };
+        assert_eq!(last["type"], "frame", "{milestone}");
+        let messages = until("the icon", &|m| m["type"] == "still");
+        // In the same moment, so with no other picture in between.
+        assert_eq!(messages.len(), 1, "{milestone}");
+        let now = filled(&messages[0]);
+        assert!(now > before + 24, "{milestone}: {before} {now}");
+        assert!(is_like(last, now), "{milestone}");
+        before = now;
+    }
+}
+
+#[test]
+fn a_chosen_form_gives_a_species_its_look_and_an_evolution_leaves_it() {
+    for args in [&[][..], &["--species=ripple"]] {
+        let [infant, evolved, ascended] = ["hatchling", "awakened", "ascended"].map(|form| {
+            let home = tempdir().unwrap();
+            earn_level(home.path(), 30, form);
+            Stream::start(home.path(), args).wait_for("the pet at rest", |m| m["type"] == "still")
+        });
+        let home = tempdir().unwrap();
+        let home = home.path();
+        earn_level(home, 30, "awakened");
+        let stream = Stream::start(home, args);
+        let is_still = |m: &Value| m["type"] == "still";
+        assert_eq!(stream.wait_for("the pet at rest", is_still), evolved);
+        let is_like = |frame: &Value, still: &Value| filled(frame).abs_diff(filled(still)) <= MOVES;
+
+        // The frame, the form and the icon come in the same moment, and no other icon before them.
+        let follows = |title: &str, look: &Value| {
+            let mut all = Vec::new();
+            stream.wait_for(title, |m| {
+                all.push(m.clone());
+                is_still(m)
+            });
+            let [.., frame, form, still] = &all[..] else {
+                panic!("{args:?}, {title}: {all:?}");
+            };
+            let kinds = [&frame["type"], &form["type"], &form["title"]];
+            assert_eq!(kinds, ["frame", "form", title], "{args:?}");
+            assert_eq!(still, look, "{args:?}, {title}");
+            assert!(is_like(frame, look), "{args:?}, {title}");
+        };
+        look(home, "--form=hatchling");
+        follows("Hatchling", &infant);
+
+        // The burst plays around the chosen form. A new icon would be found by the next step.
+        evolve(home);
+        let mut frames = Vec::new();
+        let burst = stream.wait_for("the burst", |m| {
+            assert_ne!(m["type"], "still", "{args:?}");
+            frames.extend((m["type"] == "frame").then(|| m.clone()));
+            m["burst"] == json!(true)
+        });
+        assert_eq!(burst["milestone"], "First Ascension");
+        assert_eq!(burst["title"], "Hatchling");
+        assert!(frames.iter().all(|frame| is_like(frame, &infant)));
+        look(home, "--form=latest");
+        follows("Ascended", &ascended);
+
+        // By hand, a form that the Buddy has not evolved to is drawn too, and an unknown one is no choice.
+        earn_level(home, 9, "ascended");
+        follows("Hatchling", &infant);
+        let write = |form: &str| {
+            fs::write(home.join("form.json"), format!(r#"{{"form":"{form}"}}"#)).unwrap();
+        };
+        write("legendary");
+        follows("Legendary", &ascended);
+        write("cosmic");
+        follows("Hatchling", &infant);
+        // It is there from the start for a stream that begins later.
+        write("legendary");
+        let later = Stream::start(home, args);
+        assert!(is_like(&later.next(), &ascended), "{args:?}");
+        assert_eq!(later.wait_for("the pet at rest", is_still), ascended);
+    }
 }
 
 #[test]
@@ -416,7 +637,7 @@ fn a_state_carries_the_two_hundred_most_urgent_bottles() {
     }
     let state = Stream::start(home.path(), &[]).state();
     let bottles = state["bottles"].as_array().unwrap();
-    assert_eq!(bottles.len(), 200);
+    assert_eq!(bottles.len(), shared("most_bottles"));
     assert_eq!(
         bottles
             .iter()
@@ -484,6 +705,533 @@ fn the_level_is_sent_at_the_start_and_when_xp_changes_and_a_rise_once() {
     assert_eq!(later.level(), message(4, 615, 600, 1000, false));
 }
 
+#[test]
+fn only_a_rise_that_crosses_a_milestone_names_it() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let events = home.join("events");
+    let elsewhere = tempdir().unwrap();
+    let today = now();
+    // Logs of other devices, which arrive as a whole. No more than 300 turns of a device count on a day.
+    let arrive = |device: &str, turns: u64| {
+        for n in 0..turns {
+            let (session, at) = (format!("s{n}"), today - n / 290 * 86_400_000);
+            record(elsewhere.path(), device, &session, "working", at - 20_000);
+            record(elsewhere.path(), device, &session, "finished", at);
+        }
+        let (draft, log) = (
+            events.join(format!(".{device}.new")),
+            events.join(format!("{device}.jsonl")),
+        );
+        let from = elsewhere.path().join(format!("events/{device}.jsonl"));
+        fs::copy(from, &draft).unwrap();
+        fs::rename(draft, log).unwrap();
+    };
+    let told = |stream: &Stream| {
+        let message = stream.level();
+        let milestone = message.get("milestone").cloned();
+        // It is a name or left out.
+        assert_ne!(milestone, Some(Value::Null));
+        // Without a Buddy, nobody can evolve.
+        assert_eq!(message.get("can_evolve"), None);
+        (
+            message["level"].as_u64().unwrap(),
+            message["rose"] == true,
+            milestone.map(|name| name.as_str().unwrap().to_owned()),
+        )
+    };
+    fs::create_dir(&events).unwrap();
+    arrive("a", 90);
+    let stream = Stream::start(home, &[]);
+    assert_eq!(told(&stream), (4, false, None));
+    // Levels 5 and 10 at once.
+    arrive("b", 580);
+    assert_eq!(told(&stream), (12, true, Some("Evolution".into())));
+
+    // More in the same level, and then a level without a milestone.
+    turn(home, "own", "s0");
+    assert_eq!(told(&stream), (12, false, None));
+    arrive("c", 110);
+    assert_eq!(told(&stream), (13, true, None));
+
+    // What was lost and comes back is no news.
+    let log = events.join("b.jsonl");
+    let kept = elsewhere.path().join("kept");
+    fs::rename(&log, &kept).unwrap();
+    assert_eq!(told(&stream), (6, false, None));
+    fs::rename(&kept, &log).unwrap();
+    assert_eq!(told(&stream), (13, false, None));
+
+    // For a new stream, that is where it starts.
+    assert_eq!(told(&Stream::start(home, &[])), (13, false, None));
+}
+
+/// Puts a log of another device with that many turns into the data directory as a whole. No more than 300 turns of a
+/// device count on a day.
+fn arrive(home: &Path, device: &str, turns: u64) {
+    arrive_after(home, device, turns, 20_000);
+}
+
+/// The same with a last turn that ended that many milliseconds ago.
+fn arrive_after(home: &Path, device: &str, turns: u64, ago: u64) {
+    let elsewhere = tempdir().unwrap();
+    for n in 0..turns {
+        let (session, at) = (format!("s{n}"), now() - ago - n / 290 * 86_400_000);
+        record(elsewhere.path(), device, &session, "working", at - 20_000);
+        record(elsewhere.path(), device, &session, "finished", at);
+    }
+    let events = home.join("events");
+    fs::create_dir_all(&events).unwrap();
+    let draft = events.join(format!(".{device}.new"));
+    let from = elsewhere.path().join(format!("events/{device}.jsonl"));
+    fs::copy(from, &draft).unwrap();
+    fs::rename(draft, events.join(format!("{device}.jsonl"))).unwrap();
+}
+
+/// The `form` message of a species with this color, which is that of its glow too, and one color.
+fn form(key: &str, title: &str, strengths: [u8; 3], light: &str, color: &str) -> Value {
+    let [glow, aura, particles] = strengths;
+    json!({
+        "v": 1, "type": "form", "key": key, "title": title, "glow": glow, "aura": aura,
+        "particles": particles, "rim": light, "halo": light, "colors": [color, color],
+    })
+}
+
+/// Adds fields to a message.
+fn with(mut message: Value, more: Value) -> Value {
+    let more = more.as_object().unwrap().clone();
+    message.as_object_mut().unwrap().extend(more);
+    message
+}
+
+fn step(key: &str, title: &str, milestone: &str) -> Value {
+    json!({"key": key, "title": title, "milestone": milestone})
+}
+
+fn evolve(home: &Path) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    command
+        .arg("evolve")
+        .env("BUDDY_HOME", home)
+        .env("HOME", home);
+    let output = {
+        let _alone = alone();
+        command.stdin(Stdio::null()).output().unwrap()
+    };
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+}
+
+#[test]
+fn the_form_is_sent_before_the_first_state_and_then_only_when_it_changes() {
+    const JADE: [&str; 2] = ["#daf0e7", "#46b084"];
+    const FLAME: [&str; 2] = ["#ffe4d4", "#ff7624"];
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let evolved =
+        |[light, color]: [&str; 2], glow| form("evolved", "Evolved", [glow, 0, 0], light, color);
+    look(home, "--species=dragon");
+    hatch(home, "other", 5, "Momo", "ember");
+    let stream = Stream::start(home, &[]);
+    let is_form = |m: &Value| m["type"] == "form";
+    let mut start = Vec::new();
+    while start.last().is_none_or(|m: &Value| m["type"] != "state") {
+        start.push(stream.next());
+    }
+    let first: Vec<_> = start.iter().filter(|m| is_form(m)).collect();
+    let hatchling = form("hatchling", "Hatchling", [0; 3], JADE[0], JADE[1]);
+    assert_eq!(first, [&hatchling]);
+
+    // Growth has no form, and neither work nor a session that waits changes one.
+    arrive(home, "a", 100);
+    assert_eq!(stream.level()["milestone"], "Growth");
+    record(home, "own", "s", "needs_you", now());
+    stream.wait_for("the session", |m| m["waiting"] == 1);
+    // A level changes nothing but what is ready, and that comes before it.
+    arrive(home, "b", 400);
+    let next = |stream: &Stream| {
+        stream.wait_for("a form or a level", |m| is_form(m) || m["type"] == "level")
+    };
+    let ready = [step("evolved", "Evolved", "Evolution")];
+    assert_eq!(next(&stream), with(hatchling, json!({"ready": ready})));
+    assert_eq!(next(&stream)["milestone"], "Evolution");
+    // The user does. The session still waits.
+    evolve(home);
+    let moment = json!({"milestone": "Evolution", "burst": true});
+    assert_eq!(next(&stream), with(evolved(JADE, 1), moment));
+
+    // The switch and another pet do, also in a stream with a species of its own.
+    let own = Stream::start(home, &["--species=ember"]);
+    assert_eq!(own.wait_for("a form", is_form), evolved(FLAME, 1));
+    look(home, "--effects=off");
+    assert_eq!(stream.wait_for("a form", is_form), evolved(JADE, 0));
+    assert_eq!(own.wait_for("a form", is_form), evolved(FLAME, 0));
+    look(home, "--effects=on");
+    assert_eq!(stream.wait_for("a form", is_form), evolved(JADE, 1));
+    look(home, "--species=ember");
+    assert_eq!(stream.wait_for("a form", is_form), evolved(FLAME, 1));
+    // The most common strong hue of a pet of the user's own.
+    let mut blue = draw_sheet(&[1; 9]);
+    for pixel in blue.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] > 0) {
+        pixel[..3].copy_from_slice(&[40, 90, 220]);
+    }
+    install(home, "mine", "sheet.png", &png(&blue, sheet_size(9)));
+    look(home, "--pet=mine");
+    let mine = stream.wait_for("a form", is_form);
+    assert_eq!(mine["colors"], json!(["#386df6", "#386df6"]));
+
+    // Nothing else sends one.
+    record(home, "own", "s", "finished", now() + 1);
+    stream.wait_for("a state", |m| m["waiting"] == 0);
+    thread::sleep(Duration::from_secs(1));
+    assert!(!stream.messages.try_iter().any(|m| is_form(&m)));
+}
+
+/// This device in the tests of evolutions.
+const HERE: &str = "00000000-0000-4000-8000-00000000000a";
+/// The totals at which levels 9, 10, 20 and 30 start.
+const LEVEL_9: u64 = 3600;
+const LEVEL_10: u64 = 4500;
+const LEVEL_20: u64 = 19_000;
+const LEVEL_30: u64 = 43_500;
+
+/// Puts a log into the data directory as a whole, as a sync does.
+fn put_log(home: &Path, device: &str, log: &str) {
+    let events = home.join("events");
+    fs::create_dir_all(&events).unwrap();
+    let draft = events.join(format!(".{device}.new"));
+    fs::write(&draft, log).unwrap();
+    fs::rename(draft, events.join(format!("{device}.jsonl"))).unwrap();
+}
+
+/// Gives the logs this much XP, a multiple of 25, with work from long ago, so that the Buddy naps.
+fn earn(home: &Path, xp: u64) {
+    let line = |id: String, kind: &str, at: u64| {
+        let event = json!({
+            "v": 1, "id": id, "device": "work", "device_label": "work", "at": at, "host": "claude",
+            "session": "s", "project": "web", "kind": kind,
+        });
+        format!("{event}\n")
+    };
+    let turn = |n: u64| {
+        let at = 19_000 * 86_400_000 + n / 100 * 86_400_000 + n % 100 * 60_000;
+        line(format!("{n}-asks"), "needs_you", at)
+            + &line(format!("{n}-ends"), "finished", at + 20_000)
+    };
+    put_log(home, "work", &(0..xp / 25).map(turn).collect::<String>());
+}
+
+/// The event of an evolution of the Buddy from `hatch`, with an ID of its own.
+fn evolved(device: &str, form: &str, at: u64) -> String {
+    let event = json!({
+        "v": 1, "id": format!("{device}-{form}-{at}"), "device": device, "device_label": "desk", "at": at,
+        "host": "", "session": "", "project": "", "kind": "evolved",
+        "buddy": "00000000-0000-4000-8000-00000000000b", "form": form,
+    });
+    format!("{event}\n")
+}
+
+/// Adds lines to the log of this device in one write.
+fn write_here(home: &Path, lines: &str) {
+    fs::write(home.join("device-id"), HERE).unwrap();
+    let log = home.join(format!("events/{HERE}.jsonl"));
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .unwrap();
+    log.write_all(lines.as_bytes()).unwrap();
+}
+
+/// A Buddy that hatched on another device.
+fn with_buddy(xp: u64) -> TempDir {
+    let home = tempdir().unwrap();
+    hatch(home.path(), "other", 5, "Momo", "ember");
+    earn(home.path(), xp);
+    home
+}
+
+impl Stream {
+    /// The next form: its key, what is ready, and what it says of a moment.
+    fn form(&self) -> (String, Vec<String>, Option<String>, bool) {
+        let message = self.wait_for("a form", |m| m["type"] == "form");
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let ready = message
+            .get("ready")
+            .map(|ready| ready.as_array().unwrap().clone());
+        // Left out if there is none, and so is all of the moment.
+        assert_ne!(ready, Some(Vec::new()));
+        let burst = message.get("burst");
+        assert!(burst.is_none_or(|burst| *burst == true && message.get("milestone").is_some()));
+        let ready = ready.unwrap_or_default();
+        (
+            text(&message["key"]),
+            ready.iter().map(|step| text(&step["key"])).collect(),
+            message.get("milestone").map(text),
+            burst.is_some(),
+        )
+    }
+
+    /// Checks that no form comes for a while.
+    fn has_no_form(&self) {
+        thread::sleep(Duration::from_secs(1));
+        assert!(!self.messages.try_iter().any(|m| m["type"] == "form"));
+    }
+}
+
+fn told(
+    key: &str,
+    ready: &[&str],
+    milestone: Option<&str>,
+    burst: bool,
+) -> (String, Vec<String>, Option<String>, bool) {
+    let ready = ready.iter().map(|key| (*key).into()).collect();
+    (key.into(), ready, milestone.map(Into::into), burst)
+}
+
+#[test]
+fn a_level_brings_no_form_and_no_burst_and_says_what_can_evolve() {
+    let home = with_buddy(900);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    let rise = |xp: u64| {
+        earn(home, xp);
+        let level = stream.level();
+        assert_eq!(level.get("burst"), None);
+        let can_evolve = level.get("can_evolve").cloned();
+        assert!(can_evolve.is_none() || can_evolve == Some(json!(true)));
+        (level["milestone"].clone(), can_evolve.is_some())
+    };
+    assert_eq!(stream.form(), told("hatchling", &[], None, false));
+    assert_eq!(stream.level().get("can_evolve"), None);
+    assert_eq!(rise(1000), (json!("Growth"), false));
+    earn(home, LEVEL_10);
+    assert_eq!(stream.form(), told("hatchling", &["evolved"], None, false));
+    let level = stream.level();
+    assert_eq!(
+        (&level["milestone"], &level["can_evolve"]),
+        (&json!("Evolution"), &json!(true))
+    );
+    // More in the same level.
+    assert_eq!(rise(LEVEL_10 + 25), (Value::Null, false));
+
+    // Another device had evolved it before its work arrived. That shows nothing above the level.
+    put_log(home, "far", &evolved("far", "awakened", now()));
+    assert_eq!(stream.form(), told("evolved", &[], None, false));
+    earn(home, LEVEL_20);
+    assert_eq!(stream.form(), told("awakened", &[], None, false));
+    let level = stream.level();
+    assert_eq!(
+        (&level["milestone"], level.get("can_evolve")),
+        (&json!("Awakening"), None)
+    );
+}
+
+#[test]
+fn an_evolution_on_this_device_has_its_moment_also_in_a_nap_and_while_a_session_waits() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    let all = ["evolved", "awakened", "ascended"];
+    assert_eq!(stream.form(), told("hatchling", &all, None, false));
+    assert_eq!(stream.state()["napping"], true);
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("evolved", &all[1..], Some("Evolution"), true)
+    );
+    // Its event wakes the Buddy like any other.
+    assert_eq!(stream.state().get("napping"), None);
+
+    record(home, "own", "ask", "needs_you", now());
+    stream.wait_for("the session", |m| m["waiting"] == 1);
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("awakened", &all[2..], Some("Awakening"), true)
+    );
+
+    // With the effects off, there is the name alone.
+    look(home, "--effects=off");
+    assert_eq!(stream.form(), told("awakened", &all[2..], None, false));
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("ascended", &[], Some("First Ascension"), false)
+    );
+    // Nothing takes the moment back.
+    stream.has_no_form();
+
+    // For a new stream, that is where it starts.
+    let later = Stream::start(home, &[]);
+    assert_eq!(later.form(), told("ascended", &[], None, false));
+    later.has_no_form();
+}
+
+#[test]
+fn a_chosen_form_is_drawn_in_every_stream_and_an_evolution_has_its_moment_around_it() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    evolve(home);
+    install(
+        home,
+        "mine",
+        "sheet.png",
+        &png(&draw_sheet(&[1; 9]), sheet_size(9)),
+    );
+    look(home, "--species=dragon");
+    // The last two were asked for a look of their own.
+    let streams =
+        [&[][..], &["--species=sprout"], &["--pet=mine"]].map(|args| Stream::start(home, args));
+    let all = ["awakened", "ascended"];
+    let see = |expected: (String, Vec<String>, Option<String>, bool)| {
+        for stream in &streams {
+            assert_eq!(stream.form(), expected);
+        }
+    };
+    see(told("evolved", &all, None, false));
+    look(home, "--form=hatchling");
+    let asked = Instant::now();
+    see(told("hatchling", &all, None, false));
+    // It should be about half a second, and the rest is for a busy machine.
+    assert!(asked.elapsed() < Duration::from_secs(2));
+    // For a new stream, it is the first one.
+    let first = Stream::start(home, &[]).wait_for("a form", |m| m["type"] == "form");
+    assert_eq!(
+        (&first["title"], &first["glow"]),
+        (&json!("Hatchling"), &json!(0))
+    );
+
+    // The form that is drawn stays, and what is ready follows the one that the Buddy has.
+    evolve(home);
+    see(told("hatchling", &all[1..], Some("Awakening"), true));
+    look(home, "--form=awakened");
+    see(told("awakened", &all[1..], None, false));
+    // It stays below its level too.
+    earn(home, LEVEL_10);
+    see(told("awakened", &[], None, false));
+    look(home, "--form=latest");
+    see(told("evolved", &[], None, false));
+}
+
+#[test]
+fn several_evolutions_between_two_looks_are_one_moment_with_the_last() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    stream.form();
+    let lines = evolved(HERE, "evolved", now()) + &evolved(HERE, "awakened", now());
+    write_here(home, &lines);
+    assert_eq!(
+        stream.form(),
+        told("awakened", &["ascended"], Some("Awakening"), true)
+    );
+    stream.has_no_form();
+}
+
+#[test]
+fn an_evolution_that_comes_by_sync_or_comes_back_has_no_moment() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    stream.form();
+    // The user evolves the Buddy in another data directory with the same logs, and that log arrives.
+    let far = with_buddy(LEVEL_30);
+    evolve(far.path());
+    let id = fs::read_to_string(far.path().join("device-id")).unwrap();
+    let log = format!("events/{}.jsonl", id.trim());
+    let log = fs::read_to_string(far.path().join(log)).unwrap();
+    put_log(home, id.trim(), &log);
+    let ready = ["awakened", "ascended"];
+    assert_eq!(stream.form(), told("evolved", &ready, None, false));
+
+    // One from here, which goes with the level and comes back with it.
+    evolve(home);
+    assert_eq!(
+        stream.form(),
+        told("awakened", &ready[1..], Some("Awakening"), true)
+    );
+    earn(home, LEVEL_9);
+    assert_eq!(stream.form(), told("hatchling", &[], None, false));
+    earn(home, LEVEL_30);
+    assert_eq!(stream.form(), told("awakened", &ready[1..], None, false));
+}
+
+#[test]
+fn an_old_evolution_of_this_device_that_is_restored_has_no_moment() {
+    let home = with_buddy(LEVEL_10);
+    let home = home.path();
+    let stream = Stream::start(home, &[]);
+    stream.form();
+    write_here(home, &evolved(HERE, "evolved", now() - 3_600_000));
+    assert_eq!(stream.form(), told("evolved", &[], None, false));
+}
+
+#[test]
+fn another_buddy_starts_without_a_moment_and_then_has_its_own() {
+    let home = with_buddy(LEVEL_20);
+    let home = home.path();
+    // It has evolved less far than the one that is there first.
+    const OLDER: &str = "00000000-0000-4000-8000-00000000000c";
+    let stream = Stream::start(home, &[]);
+    stream.form();
+    evolve(home);
+    stream.form();
+    evolve(home);
+    let awakened = told("awakened", &[], Some("Awakening"), true);
+    assert_eq!(stream.form(), awakened);
+    let hatched = json!({
+        "v": 1, "id": "older", "device": "old", "device_label": "old", "at": 1, "host": "", "session": "",
+        "project": "", "kind": "hatched", "buddy": OLDER, "name": "Old", "species": "ember",
+    });
+    let theirs = evolved("old", "evolved", now()).replace("00000000000b", "00000000000c");
+    put_log(home, "old", &format!("{hatched}\n{theirs}"));
+    let theirs = told("evolved", &["awakened"], None, false);
+    assert_eq!(stream.form(), theirs);
+    evolve(home);
+    assert_eq!(stream.form(), awakened);
+}
+
+#[test]
+fn what_ends_a_wait_or_a_nap_and_crosses_a_milestone_is_told_before_the_level() {
+    let start = |ago: u64, kind: Option<&str>| {
+        let home = tempdir().unwrap();
+        // One turn less than level 5 takes.
+        arrive_after(home.path(), "a", 99, ago);
+        if let Some(kind) = kind {
+            record(home.path(), "own", "ask", kind, now() - 60_000);
+        }
+        let stream = Stream::start(home.path(), &[]);
+        assert_eq!(stream.level()["level"], 4);
+        let state = stream.state();
+        (home, stream, state)
+    };
+    // The last state before the level.
+    let state_at_level = |stream: &Stream| {
+        let mut state = None;
+        loop {
+            let message =
+                stream.wait_for("a level", |m| m["type"] == "state" || m["type"] == "level");
+            if message["type"] == "level" {
+                assert_eq!(message["milestone"], "Growth", "{message}");
+                return state.expect("the state came after the level");
+            }
+            state = Some(message);
+        }
+    };
+
+    let (home, stream, state) = start(20_000, Some("needs_you"));
+    assert_eq!(state["waiting"], 1);
+    record(home.path(), "own", "ask", "working", now());
+    assert_eq!(state_at_level(&stream)["waiting"], 0);
+
+    let (home, stream, state) = start(11 * 60_000, None);
+    assert_eq!(state["napping"], true);
+    // A turn arrives as a whole, and wakes it.
+    arrive(home.path(), "b", 1);
+    assert_eq!(state_at_level(&stream).get("napping"), None);
+}
+
 /// Puts the log of a device with this hatch into the data directory, as a sync does.
 fn hatch(home: &Path, device: &str, at: u64, name: &str, species: &str) {
     let events = home.join("events");
@@ -528,6 +1276,7 @@ fn the_hatched_buddy_gives_its_name_and_the_species_unless_one_was_asked_for() {
         let stream = Stream::start(home, args);
         assert_eq!(species_in(&stream.next()), species);
         assert_eq!(stream.next(), named(json!("Momo")));
+        assert_eq!(stream.next()["type"], "form");
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
         assert_eq!(species_in(&at_rest(&stream)), species);
@@ -545,7 +1294,9 @@ fn the_switch_of_the_desktop_pet_comes_before_the_state_and_changes_a_running_st
     let is_switch = |m: &Value| m["type"] == "desktop";
     let turn = |way: &str| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.args(["desktop", way]).env("BUDDY_HOME", home);
+        command
+            .args(["desktop", way])
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
         let output = {
             let _alone = alone();
             command.output().unwrap()
@@ -573,6 +1324,61 @@ fn the_switch_of_the_desktop_pet_comes_before_the_state_and_changes_a_running_st
     assert_eq!(before(&Stream::start(home, &[])), switch(false));
     turn("on");
     assert_eq!(stream.wait_for("the switch", is_switch), switch(true));
+}
+
+/// The logs are on a disk that goes away and comes back.
+#[test]
+fn a_gap_that_comes_while_a_stream_runs_is_told_and_takes_nothing_away() {
+    let dir = tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let home = path("home");
+    record(&home, "own", "a", "needs_you", now());
+    record(&home, "own", "b", "finished", now());
+    record(&home, "own", "c", "working", now());
+    fs::rename(home.join("events"), path("disk")).unwrap();
+    symlink(path("disk"), home.join("events")).unwrap();
+    let stream = Stream::start(&home, &[]);
+    let before = stream.state();
+    let counts = |state: &Value| ["waiting", "finished", "working"].map(|key| state[key].clone());
+    assert_eq!(counts(&before), [1, 1, 1]);
+    assert_eq!(before.get("incomplete"), None);
+
+    fs::rename(path("disk"), path("away")).unwrap();
+    let mut during = stream.state();
+    assert_eq!(during["incomplete"], true);
+    // Apart from that, and from how long ago something was, it is the same.
+    let bottles = |state: &Value| state["bottles"].as_array().unwrap().len();
+    assert_eq!((counts(&during), bottles(&during)), (counts(&before), 2));
+    fs::rename(path("away"), path("disk")).unwrap();
+    while during["incomplete"] == true {
+        during = stream.state();
+    }
+    assert_eq!((counts(&during), bottles(&during)), (counts(&before), 2));
+}
+
+#[test]
+fn a_gap_at_the_start_of_a_stream_makes_no_level_rise_when_it_closes() {
+    let dir = tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    let home = path("home");
+    for session in 0..10 {
+        turn(&home, "own", &format!("s{session}"));
+    }
+    fs::rename(home.join("events"), path("away")).unwrap();
+    symlink(path("disk"), home.join("events")).unwrap();
+    let stream = Stream::start(&home, &[]);
+    let told = |stream: &Stream| {
+        let message = stream.level();
+        (message["level"].clone(), message["rose"].clone())
+    };
+    // Nothing is known yet.
+    assert_eq!(told(&stream), (json!(1), json!(false)));
+    assert_eq!(stream.state()["incomplete"], true);
+    fs::rename(path("away"), path("disk")).unwrap();
+    assert_eq!(told(&stream), (json!(2), json!(false)));
+    // From there on, a new level is one as always.
+    arrive(&home, "other", 20);
+    assert_eq!(told(&stream), (json!(3), json!(true)));
 }
 
 /// Turns the pet off and makes the data directory unreadable while a stream runs. `hide` does that, and `back`
@@ -675,6 +1481,7 @@ fn a_hatch_that_arrives_changes_a_running_stream() {
     // Without a hatch there is no line about it.
     for (stream, species) in [(&stream, "sprout"), (&explicit, "pebble")] {
         assert_eq!(species_in(&stream.next()), species);
+        assert_eq!(stream.next()["type"], "form");
         assert_eq!(stream.next()["type"], "level");
         assert_eq!(stream.next()["type"], "desktop");
         assert_eq!(species_in(&at_rest(stream)), species);
@@ -712,7 +1519,9 @@ fn a_rename_changes_the_name_in_a_running_stream() {
     assert_eq!(stream.wait_for("a name", is_name), named(json!("Momo")));
     for name in ["Kiki", "Momo"] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.args(["rename", name]).env("BUDDY_HOME", home);
+        command
+            .args(["rename", name])
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
         let output = {
             let _alone = alone();
             command.output().unwrap()
@@ -751,11 +1560,11 @@ fn a_pet_of_the_users_own_stays_and_takes_the_name() {
     );
     hatch(home, "other", 5, "Momo", "ember");
     let stream = Stream::start(home, &["--pet=own-pet"]);
-    let types: Vec<Value> = (0..8).map(|_| stream.next()["type"].clone()).collect();
+    let types: Vec<Value> = (0..9).map(|_| stream.next()["type"].clone()).collect();
     assert_eq!(
         types,
         [
-            "picture", "show", "buddy", "level", "desktop", "still", "sessions", "state"
+            "picture", "show", "buddy", "form", "level", "desktop", "still", "sessions", "state"
         ]
     );
     // If it cannot be read, the hatched species stands in for it.
@@ -796,7 +1605,9 @@ fn without_a_choice_the_only_readable_pet_is_sent() {
 /// Runs `buddy look`, as the user does while views are open.
 fn look(home: &Path, choice: &str) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-    command.args(["look", choice]).env("BUDDY_HOME", home);
+    command
+        .args(["look", choice])
+        .envs([("BUDDY_HOME", home), ("HOME", home)]);
     let output = {
         let _alone = alone();
         command.output().unwrap()
@@ -1005,7 +1816,10 @@ fn only_changes_are_sent() {
     let (frames, others): (Vec<_>, Vec<_>) =
         messages.into_iter().partition(|m| m["type"] == "frame");
     let types: Vec<_> = others.iter().map(|m| &m["type"]).collect();
-    assert_eq!(types, ["level", "desktop", "still", "sessions", "state"]);
+    assert_eq!(
+        types,
+        ["form", "level", "desktop", "still", "sessions", "state"]
+    );
     assert!((2..=most).contains(&frames.len()), "{}", frames.len());
     assert!(frames.windows(2).all(|f| f[0] != f[1]));
 }
@@ -1088,7 +1902,9 @@ fn a_failure_is_told_in_words_with_the_name_of_the_command() {
         while writer.write(&[b' '; 512]).is_ok() {}
         while writer.write(b" ").is_ok() {}
         let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
-        command.arg(name).env("BUDDY_HOME", home.path());
+        command
+            .arg(name)
+            .envs([("BUDDY_HOME", home.path()), ("HOME", home.path())]);
         command.stdin(Stdio::null()).stderr(Stdio::piped());
         let child = command.stdout(writer).spawn().unwrap();
         drop(alone);
@@ -1108,6 +1924,7 @@ fn the_stream_ends_with_its_parent_although_stdout_stays_open() {
         .args(["-c", "\"$0\" frames & read -r _"])
         .arg(env!("CARGO_BIN_EXE_buddy"))
         .env("BUDDY_HOME", home.path())
+        .env("HOME", home.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -1216,7 +2033,7 @@ fn a_pet_plays_the_row_of_the_state_and_sends_each_picture_once() {
                             columns.push(column);
                         }
                     }
-                    "level" | "desktop" | "sessions" | "state" | "still" => {}
+                    "form" | "level" | "desktop" | "sessions" | "state" | "still" => {}
                     other => panic!("{name}: unexpected {other}"),
                 }
             }
@@ -1280,6 +2097,165 @@ fn a_session_does_not_see_its_own_finished_bottle() {
 
     let refused = frames(home, &["--from=s1"]).output().unwrap();
     assert_eq!(refused.status.code(), Some(2));
+}
+
+/// Keeps these notes, each with its session and time.
+fn keep_notes(home: &Path, notes: &[(&str, u64, &str)]) {
+    let note = |(session, at, text): &(&str, u64, &str)| json!({"host": "claude", "session": session, "at": at, "text": text});
+    let notes: Vec<_> = notes.iter().map(note).collect();
+    // As a whole, so that a stream never sees half of it.
+    let draft = home.join("draft");
+    fs::write(&draft, json!(notes).to_string()).unwrap();
+    fs::rename(draft, home.join("session-notes.json")).unwrap();
+}
+
+/// The files of a data directory and what they hold.
+fn files(home: &Path) -> Vec<(String, Vec<u8>)> {
+    let entries = [home.to_path_buf(), home.join("events")].map(|dir| fs::read_dir(dir).unwrap());
+    let paths = entries.into_iter().flatten().map(|e| e.unwrap().path());
+    let mut files: Vec<_> = paths
+        .filter(|path| path.is_file())
+        .map(|path| (path.display().to_string(), fs::read(&path).unwrap()))
+        .collect();
+    files.sort();
+    files
+}
+
+const NOTED: &str = "00000000-0000-4000-8000-0000000000aa";
+const DESK: &str = "00000000-0000-4000-8000-0000000000dd";
+
+#[test]
+fn a_running_stream_brings_the_notes_of_a_bottle_until_they_are_done() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let at = now();
+    record(home, DESK, NOTED, "finished", at);
+    record(home, DESK, "plain", "finished", at - 1);
+    // A copy of the session on another device, whose notes are not known here.
+    record(home, "other", NOTED, "finished", at - 2);
+    let stream = Stream::start(home, &[]);
+    let notes = |state: &Value| {
+        assert!(state.get("notes").is_none(), "{state}");
+        let bottles = state["bottles"].as_array().unwrap().iter();
+        bottles.map(|b| b.get("notes").cloned()).collect::<Vec<_>>()
+    };
+    assert_eq!(notes(&stream.state()), [None, None, None]);
+
+    // The logs stay as they are, and the stream tells of the notes all the same.
+    let taken = [
+        (NOTED, at - 9, "check the\u{1b} lock"),
+        (NOTED, at - 8, "ask"),
+        (NOTED, at + 1, "too late for this one"),
+    ];
+    keep_notes(home, &taken);
+    let before = files(home);
+    let shown = Some(json!(["check the? lock", "ask"]));
+    assert_eq!(notes(&stream.state()), [shown, None, None]);
+    assert_eq!(files(home), before);
+
+    let mut done = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    done.args(["note", "--done", "--session", NOTED])
+        .env("BUDDY_HOME", home)
+        .env("HOME", home)
+        .stdin(Stdio::null());
+    assert!(done.output().unwrap().status.success());
+    assert_eq!(notes(&stream.state()), [None, None, None]);
+}
+
+/// Something else than Buddy may have written the file, and a reader refuses a line that is too long.
+#[test]
+fn of_too_many_notes_only_the_last_two_hundred_count() {
+    let longest = shared("longest_line");
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let at = now();
+    let sessions: Vec<_> = (0..200).map(|n| format!("s{n}")).collect();
+    for session in &sessions {
+        record(home, DESK, session, "finished", at);
+    }
+    let long = "🦀".repeat(120);
+    let five = |session| std::iter::repeat_n((session, at - 1, long.as_str()), 5);
+    let notes: Vec<_> = sessions.iter().flat_map(|s| five(s.as_str())).collect();
+    keep_notes(home, &notes);
+    let state = Stream::start(home, &[]).state();
+    let bottles = state["bottles"].as_array().unwrap();
+    assert_eq!(bottles.len(), shared("most_bottles"));
+    // Those of the last forty sessions.
+    let counts = bottles.iter().filter_map(|b| b["notes"].as_array());
+    assert_eq!(counts.map(Vec::len).collect::<Vec<_>>(), [5; 40]);
+    let length = state.to_string().len();
+    assert!(length < longest / 2, "{length}");
+}
+
+/// Its bottle is left out, so the state itself has them.
+#[test]
+fn a_session_sees_its_own_notes_after_its_turn_and_until_it_goes_on() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let from = format!("--from={NOTED}");
+    let at = now() - 60_000;
+    let own = |id: &str, kind: &str, at: u64| {
+        record_as(
+            home,
+            DESK,
+            NOTED,
+            &json!({"id": id, "kind": kind, "at": at}),
+        );
+    };
+    let notes = |state: &Value| (state.get("notes").cloned(), state["bottles"].clone());
+    let none = (None, json!([]));
+    let shown = (Some(json!(["ask"])), json!([]));
+
+    keep_notes(home, &[(NOTED, at, "ask"), ("s", at, "of another session")]);
+    own("1", "working", at);
+    let inside = Stream::start(home, &["--species=ember", &from]);
+    assert_eq!(notes(&inside.state()), none, "it works");
+    own("2", "finished", at + 1);
+    assert_eq!(notes(&inside.state()), shown, "its turn has ended");
+
+    // Opened on another device. Nothing of the state changes, so only a stream that starts now says it again.
+    let opened = |id: &str, bottle: &str| {
+        let what = json!({"id": id, "kind": "opened", "bottle": bottle, "at": now()});
+        record_as(home, "other", NOTED, &what);
+    };
+    opened("3", "2");
+    let start = || notes(&Stream::start(home, &["--species=ember", &from]).state());
+    assert_eq!(start(), shown, "its bottle was opened");
+    // A stream for nobody in particular has no such field.
+    let outside = Stream::start(home, &["--species=ember"]).state();
+    assert_eq!(notes(&outside), none);
+
+    own("4", "working", at + 2);
+    assert_eq!(notes(&inside.state()), none, "it goes on");
+    own("5", "finished", at + 3);
+    assert_eq!(start(), none, "the note has ended");
+
+    // One that nobody opened stays, and goes with a request as with any bottle.
+    keep_notes(home, &[(NOTED, at + 4, "again")]);
+    own("6", "working", at + 5);
+    own("7", "needs_you", at + 6);
+    let state = inside.wait_for("a request", |m| m["waiting"] == 1);
+    assert_eq!(state.get("notes"), None);
+    assert_eq!(state["bottles"][0]["notes"], json!(["again"]));
+}
+
+#[test]
+fn a_session_sees_its_own_notes_also_after_its_bottle_has_expired() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    fs::write(home.join("device-id"), DESK).unwrap();
+    let at = now() - 13 * 60 * 60_000;
+    keep_notes(home, &[(NOTED, at - 1, "ask")]);
+    record(home, DESK, NOTED, "finished", at);
+    let from = format!("--from={NOTED}");
+    let state = Stream::start(home, &[&from]).state();
+    assert_eq!(
+        (&state["notes"], &state["bottles"]),
+        (&json!(["ask"]), &json!([]))
+    );
 }
 
 #[test]
@@ -1364,6 +2340,7 @@ fn a_pet_that_cannot_be_read_leaves_the_species_and_a_notice() {
         assert!(text.contains(why), "{id}: {text}");
         assert!(!text.contains(['\n', '/']), "{id}: {text}");
         assert!(is_calm(&stream.next()), "{id}");
+        assert_eq!(stream.next()["type"], "form", "{id}");
         assert_eq!(stream.next()["type"], "level", "{id}");
         assert_eq!(stream.next()["type"], "desktop", "{id}");
         assert_eq!(stream.next()["type"], "still", "{id}");
@@ -1432,4 +2409,281 @@ fn a_pet_naps_in_pictures_that_are_sent_once() {
     // Awake, it shows what it has not sent yet.
     record(home.path(), "c", "new", "working", now());
     stream.wait_for("another picture", |m| m["type"] == "picture");
+}
+
+/// A sheet with one block of this color in the first frame of each row.
+fn painted(color: [u8; 3]) -> Vec<u8> {
+    let mut sheet = draw_sheet(&[1; 9]);
+    for pixel in sheet.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] > 0) {
+        pixel[..3].copy_from_slice(&color);
+    }
+    png(&sheet, sheet_size(9))
+}
+
+const MAIN: [u8; 3] = [220, 40, 30];
+const FIRST: [u8; 3] = [40, 200, 30];
+const SECOND: [u8; 3] = [40, 60, 220];
+
+/// Gives the pet `mine` these fields in its `pet.json` beside the name of its main sheet.
+fn describe(home: &Path, more: Value) {
+    let manifest = with(json!({"spritesheetPath": "main.png"}), more);
+    fs::write(home.join("pets/mine/pet.json"), manifest.to_string()).unwrap();
+}
+
+/// A pet with a sheet for `evolved` and one for `ascended`.
+fn install_with_forms(home: &Path) {
+    install(home, "mine", "main.png", &painted(MAIN));
+    for (name, color) in [("a.png", FIRST), ("b.png", SECOND)] {
+        fs::write(home.join("pets/mine").join(name), painted(color)).unwrap();
+    }
+    // The first form has the main sheet, whatever is said here, and nobody knows the last one.
+    let forms =
+        json!({"hatchling": "b.png", "ascended": "b.png", "evolved": "a.png", "mythic": "b.png"});
+    describe(home, json!({ "forms": forms }));
+}
+
+/// The color of a picture made of `painted`.
+fn color_in(picture: &Value) -> [u8; 3] {
+    let pixels = STANDARD.decode(picture["pixels"].as_str().unwrap());
+    let pixels = pixels.unwrap();
+    [pixels[0], pixels[1], pixels[2]]
+}
+
+/// What `buddy status` says, as text and about the user's own pet with `--json`.
+fn status(home: &Path) -> (String, Value) {
+    let [text, json] = [&["status"][..], &["status", "--json"]].map(|args| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
+            .args(args)
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
+        let _alone = alone();
+        String::from_utf8(command.output().unwrap().stdout).unwrap()
+    });
+    let answer: Value = serde_json::from_str(&json).unwrap();
+    (text, answer["own_pet"].clone())
+}
+
+#[test]
+fn each_form_draws_the_highest_sheet_at_or_below_it_and_a_hatchling_the_main_one() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    for (form, color) in [
+        ("hatchling", MAIN),
+        ("evolved", FIRST),
+        ("awakened", FIRST),
+        ("ascended", SECOND),
+        ("ascended-2", SECOND),
+        ("ascended-3", SECOND),
+        ("legendary", SECOND),
+    ] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for args in [&[][..], &["--pet=mine"]] {
+            let stream = Stream::start(home, args);
+            assert_eq!(color_in(&stream.next()), color, "{form}");
+            assert_eq!(color_in(&at_rest(&stream)), color, "{form}");
+        }
+    }
+}
+
+#[test]
+fn an_open_stream_goes_over_to_the_next_sheet_and_sends_nothing_for_the_same_one() {
+    let home = with_buddy(LEVEL_30);
+    let home = home.path();
+    install_with_forms(home);
+    // It rests and does not nap, so each sheet has one picture to show.
+    record(home, "own", "s", "ended", now());
+    let streams = [&[][..], &["--pet=mine"]].map(|args| Stream::start(home, args));
+    let next = |stream: &Stream| {
+        let wanted = |m: &Value| m["type"] == "picture" || m["type"] == "form";
+        stream.wait_for("a picture or a form", wanted)
+    };
+    // The picture comes first, as after a new look, and then what is around it.
+    let sees = |color: Option<[u8; 3]>, form: &str, milestone: Option<&str>| {
+        for stream in &streams {
+            if let Some(color) = color {
+                let picture = next(stream);
+                assert_eq!((color_in(&picture), &picture["id"]), (color, &json!(0)));
+                assert_eq!(stream.next(), json!({"v": 1, "type": "show", "picture": 0}));
+            }
+            let message = next(stream);
+            assert_eq!(message["key"], form);
+            assert_eq!(
+                message.get("milestone"),
+                milestone.map(|m| json!(m)).as_ref()
+            );
+            if let Some(color) = color {
+                assert_eq!(color_in(&at_rest(stream)), color);
+            }
+        }
+    };
+    sees(Some(MAIN), "hatchling", None);
+    evolve(home);
+    sees(Some(FIRST), "evolved", Some("Evolution"));
+    evolve(home);
+    sees(None, "awakened", Some("Awakening"));
+    evolve(home);
+    sees(Some(SECOND), "ascended", Some("First Ascension"));
+    look(home, "--form=hatchling");
+    sees(Some(MAIN), "hatchling", None);
+    look(home, "--form=latest");
+    sees(Some(SECOND), "ascended", None);
+    // The level falls.
+    earn(home, LEVEL_20);
+    sees(Some(FIRST), "awakened", None);
+}
+
+#[test]
+fn an_open_stream_shows_a_sheet_that_is_added_if_it_is_the_one_for_its_form() {
+    let home = with_buddy(LEVEL_10);
+    let home = home.path();
+    evolve(home);
+    record(home, "own", "s", "ended", now());
+    install(home, "mine", "main.png", &painted(MAIN));
+    let stream = Stream::start(home, &[]);
+    assert_eq!(color_in(&at_rest(&stream)), MAIN);
+    let elsewhere = tempdir().unwrap();
+    let sheet = elsewhere.path().join("sheet.png");
+    for (form, color, is_later) in [("evolved", FIRST, false), ("ascended", SECOND, true)] {
+        fs::write(&sheet, painted(color)).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
+            .args(["pet", "add", "--id=mine", "--form", form])
+            .arg(&sheet)
+            .envs([("BUDDY_HOME", home), ("HOME", home)]);
+        let output = {
+            let _alone = alone();
+            command.output().unwrap()
+        };
+        assert!(output.status.success());
+        let said = String::from_utf8(output.stdout).unwrap();
+        let is_told = said
+            .contains("It shows from the form Ascended on, which your Buddy does not have yet.");
+        assert_eq!(
+            (is_told, said.lines().count() == 3),
+            (is_later, is_later),
+            "{said}"
+        );
+        assert_eq!(color_in(&at_rest(&stream)), FIRST, "{form}");
+    }
+}
+
+#[test]
+fn a_sheet_that_cannot_be_read_leaves_the_main_one_and_status_says_why() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "main.png", &painted(MAIN));
+    let folder = home.join("pets/mine");
+    fs::write(home.join("outside.png"), painted(FIRST)).unwrap();
+    symlink(home.join("outside.png"), folder.join("link.png")).unwrap();
+    fs::write(folder.join("text.png"), "no picture").unwrap();
+    fs::write(folder.join("small.png"), png(&[9; 64 * 64 * 4], (64, 64))).unwrap();
+    let huge = fs::File::create(folder.join("huge.png")).unwrap();
+    huge.set_len(32 * 1024 * 1024 + 1).unwrap();
+    let absolute = home.join("outside.png");
+    for (sheet, why) in [
+        (json!("text.png"), "is damaged, or neither PNG nor WebP"),
+        (json!("small.png"), "has the wrong size, 64 by 64 pixels"),
+        (json!("huge.png"), "is too large"),
+        (json!("../../outside.png"), "is outside its folder"),
+        (json!(absolute.to_str().unwrap()), "is outside its folder"),
+        (json!("link.png"), "is outside its folder"),
+        (json!("nowhere.png"), "is missing"),
+        (json!("."), "is not a file"),
+        (json!(7), "is not a file"),
+    ] {
+        describe(home, json!({"forms": {"evolved": sheet}}));
+        fs::write(home.join("form.json"), r#"{"form":"awakened"}"#).unwrap();
+        let first = Stream::start(home, &["--pet=mine"]).next();
+        assert_eq!(color_in(&first), MAIN, "{sheet}");
+        let why =
+            format!("sheet of pet mine for the form Evolved not used: its sprite sheet {why}");
+        let (text, own) = status(home);
+        let drawn = format!("\nDrawn as your own pet mine\n{why}\n");
+        assert!(text.contains(&drawn), "{text}");
+        assert_eq!(own, json!({"drawn": "mine", "why_not": why}));
+        // It does not matter to a form that does not ask for it.
+        fs::write(home.join("form.json"), r#"{"form":"hatchling"}"#).unwrap();
+        assert_eq!(status(home).1, json!({"drawn": "mine", "why_not": null}));
+    }
+}
+
+#[test]
+fn the_main_sheet_and_not_that_of_a_lower_form_stands_in_for_a_broken_one() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    fs::write(home.join("pets/mine/b.png"), "no picture").unwrap();
+    for (form, color, is_broken) in [("awakened", FIRST, false), ("ascended", MAIN, true)] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        assert_eq!(color_in(&Stream::start(home, &[]).next()), color, "{form}");
+        let own = status(home).1;
+        assert_eq!(own["drawn"], "mine");
+        let why = "sheet of pet mine for the form Ascended not used: its sprite sheet is damaged, \
+                   or neither PNG nor WebP";
+        assert_eq!(
+            own["why_not"],
+            if is_broken { json!(why) } else { json!(null) }
+        );
+    }
+}
+
+#[test]
+fn a_pet_whose_main_sheet_cannot_be_drawn_is_drawn_in_no_form() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    look(home, "--pet=mine");
+    fs::write(home.join("pets/mine/main.png"), "no picture").unwrap();
+    let why = "pet mine not shown: its sprite sheet is damaged, or neither PNG nor WebP";
+    for form in ["hatchling", "evolved", "ascended"] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for args in [&[][..], &["--pet=mine"]] {
+            let stream = Stream::start(home, args);
+            let notice = json!({"v": 1, "type": "notice", "text": why});
+            assert_eq!(stream.next(), notice, "{form}");
+            assert_eq!(species_in(&stream.next()), "sprout", "{form}");
+        }
+        let (text, own) = status(home);
+        assert_eq!(own, json!({"drawn": null, "why_not": why}), "{form}");
+        assert!(
+            text.contains(&format!("\nDrawn as a species: {why}\n")),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_aura_takes_the_place_of_the_color_of_the_pet_and_what_is_no_color_changes_nothing() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install_with_forms(home);
+    let colors = |more: Value| {
+        describe(home, more);
+        let stream = Stream::start(home, &[]);
+        let form = stream.wait_for("a form", |m| m["type"] == "form");
+        form["colors"].clone()
+    };
+    let own = colors(json!({}));
+    for form in ["hatchling", "awakened"] {
+        fs::write(home.join("form.json"), json!({"form": form}).to_string()).unwrap();
+        for aura in ["#66ccff", "#66CCFF"] {
+            let more = json!({"aura": aura, "forms": {"evolved": "a.png"}});
+            assert_eq!(colors(more), json!(["#66ccff", "#66ccff"]), "{form}");
+        }
+        for aura in [
+            json!("66ccff"),
+            json!("#66ccf"),
+            json!("#66ccff0"),
+            json!("#66ccfg"),
+            json!("#+6ccff"),
+            json!("#66ccé"),
+            json!("blue"),
+            json!(6),
+            json!(null),
+        ] {
+            assert_eq!(colors(json!({ "aura": aura })), own, "{aura}");
+            assert_eq!(status(home).1, json!({"drawn": "mine", "why_not": null}));
+        }
+    }
 }

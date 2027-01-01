@@ -6,7 +6,7 @@ Buddy turned the hooks of Claude Code and Codex into the same few [events](../do
 
 ## Decision
 
-**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `entries`: Copilot CLI and Hermes Agent have one of their own, all others share that of Claude Code, and an adapter names which one it uses. It also names [the format of the file](#an-agent-whose-settings-are-yaml).
+**All that is particular to an agent is in its own file, `src/agent/NAME.rs`, as one value of the type `Adapter`.** The rest of Buddy knows an agent only by the enum `Agent` and through its adapter. How hooks are laid out in a settings file is in `src/agent/entries.rs`: Copilot CLI and Hermes Agent have one each, all others share that of Claude Code, and an adapter names which one it uses. It also names [the format of the file](#an-agent-whose-settings-are-yaml).
 
 | Part of an adapter | What it says |
 | --- | --- |
@@ -36,10 +36,10 @@ Hermes Agent has hooks like the others, but in `config.yaml`, where its user kee
 **So Buddy replaces only the lines of `hooks`, and then checks itself.** It finds the lines in a simple way: from `hooks:` at the start of a line to the next line that starts with anything but a space or a comment. That is wrong for some YAML that a person could write. So it reads the text before and after with a real parser. If anything but `hooks` differs, or `hooks` is not what it should be, it refuses the file and changes nothing. A mistake in finding the lines can cost a connection, but never a setting.
 
 - **The parser is `yaml-rust2`,** without its optional features. It is written in Rust alone, and Buddy only reads with it. `serde_yaml`, which more programs use, is no longer maintained.
-- **Buddy writes the few lines itself.** `hooks` holds only maps, lists, texts, numbers and yes or no. What the parser reads there and Buddy could not write again, such as a number with a fraction, is refused.
+- **Buddy writes the few lines itself.** `hooks` holds only maps, lists, texts, numbers and yes or no. What the parser reads there and Buddy could not write again, such as a number with a fraction, is refused. So is what the two versions of YAML take for different things: Hermes reads 1.1, where `yes` means `true`, and the parser reads 1.2, where it is a text.
 - **Comments within `hooks` go.** To keep them, Buddy would need an editor for YAML, and those in Rust are young. The preview says it, and the backup has them.
 
-The formats are in `document`, and what an entry is stays in `entries`. So the preview, the question, the backup and `disconnect` are the same for both.
+The formats are in `src/agent/document.rs`, and what an entry is stays in `src/agent/entries.rs`. So the preview, the question, the backup and `disconnect` are the same for both.
 
 **Not chosen:** `hermes config set`, because it needs Hermes on the `PATH`, and Buddy could not show beforehand what it changes. Neither was a plugin for Hermes, which would have to be updated with Buddy and does nothing that its hooks do not.
 

@@ -4,8 +4,12 @@ use std::io;
 
 use serde::Serialize;
 
-use crate::progression::{NotCounted, Progress, RULES, SHORTEST_TURN_SECONDS};
-use crate::stdio::say;
+use crate::base::stdio::say;
+use crate::companion::Facts;
+use crate::companion::evolution::{Evolution, Step, ready_line};
+use crate::companion::form::Milestone;
+use crate::companion::identity::Buddy;
+use crate::companion::progression::{NotCounted, Progress, RULES, SHORTEST_TURN_SECONDS, start};
 use crate::store::{Gap, Store, tell_gaps};
 
 /// The answer with `--json`.
@@ -17,6 +21,12 @@ struct Answer<'a> {
     xp: u64,
     level_xp: u64,
     next_level_xp: u64,
+    /// The key of the form that the Buddy has.
+    form: &'static str,
+    /// The evolutions that are ready, the next one first.
+    ready: Vec<Step>,
+    /// `null` once the last one is reached.
+    next_milestone: Option<Next>,
     finished: u64,
     answered: u64,
     opened: u64,
@@ -26,19 +36,40 @@ struct Answer<'a> {
     gaps: &'a [Gap],
 }
 
-impl From<Progress> for Answer<'_> {
-    fn from(progress: Progress) -> Self {
+#[derive(Serialize)]
+struct Next {
+    name: &'static str,
+    level: u64,
+    /// The total at which that level starts.
+    xp: u64,
+}
+
+impl Next {
+    fn after(level: u64) -> Option<Self> {
+        Milestone::after(level).map(|next| Self {
+            name: next.name,
+            level: next.level,
+            xp: start(next.level),
+        })
+    }
+}
+
+impl<'a> Answer<'a> {
+    fn new(progress: &Progress, evolution: &Evolution, gaps: &'a [Gap]) -> Self {
         Self {
             rules: RULES,
             level: progress.level,
             xp: progress.xp,
             level_xp: progress.level_xp,
             next_level_xp: progress.next_level_xp,
+            form: evolution.form().key,
+            ready: evolution.ready(),
+            next_milestone: Next::after(progress.level),
             finished: progress.counts.finished,
             answered: progress.counts.answered,
             opened: progress.counts.opened,
             not_counted: progress.not_counted,
-            gaps: &[],
+            gaps,
         }
     }
 }
@@ -52,25 +83,32 @@ pub fn run(json: bool) -> io::Result<()> {
         tell_gaps("level", reader.gaps());
     }
     let progress = Progress::fold(reader.logs());
+    let evolution = Facts::of(Buddy::find(reader.logs()).as_ref(), &progress).evolution;
     let text = if json {
-        let gaps = reader.gaps();
-        let answer = Answer::from(progress);
-        serde_json::to_string(&Answer { gaps, ..answer })?
+        serde_json::to_string(&Answer::new(&progress, &evolution, reader.gaps()))?
     } else {
-        describe(&progress)
+        describe(&progress, &evolution)
     };
     say(&text)
 }
 
-fn describe(progress: &Progress) -> String {
+fn describe(progress: &Progress, evolution: &Evolution) -> String {
     let count = |n: u64, thing: &str| format!("{n} {thing}{}", if n == 1 { "" } else { "s" });
     let Progress {
         counts, xp, level, ..
     } = progress;
+    let milestone = Next::after(*level).map(|next| {
+        let (more, name, level) = (next.xp - xp, next.name, next.level);
+        format!("{more} more for {name} at level {level}\n")
+    });
+    let ready = ready_line(&evolution.ready()).map(|line| line + "\n");
     let text = format!(
-        "Level {level}\n{xp} XP, {} more for level {}\n{} finished, {} answered, {} opened",
+        "Level {level} · {}\n{}{xp} XP, {} more for level {}\n{}{} finished, {} answered, {} opened",
+        evolution.form().title,
+        ready.unwrap_or_default(),
         progress.next_level_xp - xp,
         level + 1,
+        milestone.unwrap_or_default(),
         count(counts.finished, "turn"),
         count(counts.answered, "request"),
         count(counts.opened, "bottle"),

@@ -17,6 +17,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use buddy_desktop_core::aim::Drag;
 use buddy_desktop_core::hit;
 use buddy_desktop_core::place::{self, Canvas, Point, Screen};
 use gtk::cairo::{RectangleInt, Region};
@@ -25,12 +26,8 @@ use gtk::{gdk, glib};
 use tauri::{AppHandle, LogicalPosition, Manager, WindowEvent};
 
 use super::shell;
-use crate::desk::{self, Drag};
-use crate::jump::click;
-use crate::page::{hover, publish};
-use crate::settings::{end_pull, pull};
-use crate::shared::{PET, Shared};
-use crate::tray::{self, with_menu};
+use crate::platform::{Calls, calls};
+use crate::state::{PET, Shared};
 
 /// How far a press may move before it is a drag, as in `main.js`.
 const DRAG: f64 = 4.0;
@@ -45,6 +42,7 @@ thread_local! {
 
 struct Stage {
     app: AppHandle,
+    calls: Calls,
     page: gtk::Window,
     glove: gtk::Window,
     state: RefCell<State>,
@@ -91,6 +89,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     }
     let stage = Rc::new(Stage {
         app: app.clone(),
+        calls: calls(app),
         page,
         glove,
         state: RefCell::default(),
@@ -118,13 +117,14 @@ pub fn settle(app: &AppHandle) -> bool {
     let Some(window) = app.get_webview_window(PET) else {
         return true;
     };
-    let spot = app.state::<Arc<Shared>>().lock().spot.clone();
-    let aim = desk::aim(app, desk::read_screens(&window, spot.as_ref()));
+    let spot = app.state::<Arc<Shared>>().lock().desk.spot.clone();
+    let calls = stage.calls;
+    let aim = (calls.aim)(app, (calls.read_screens)(&window, spot.as_ref()));
     let (canvas, has_new_canvas) = {
         let shared = app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        let canvas = Canvas::new(desk::pet_size(&inner));
-        (canvas, inner.canvas.replace(canvas) != Some(canvas))
+        let canvas = Canvas::new(inner.pet_size());
+        (canvas, inner.desk.canvas.replace(canvas) != Some(canvas))
     };
     let is_wanted = aim.is_wanted && aim.stand.is_some();
     if !is_wanted {
@@ -140,7 +140,7 @@ pub fn settle(app: &AppHandle) -> bool {
     stage.show(is_wanted);
     stage.shape();
     if aim.has_new_sides || has_new_canvas {
-        publish(app);
+        (calls.publish)(app);
     }
     true
 }
@@ -249,8 +249,8 @@ impl Stage {
             if is_closed {
                 stage.show(false);
             }
-            desk::settle(&stage.app);
-            publish(&stage.app);
+            (stage.calls.settle)(&stage.app);
+            (stage.calls.publish)(&stage.app);
         });
     }
 
@@ -338,7 +338,7 @@ impl Stage {
         } else {
             let shared = self.app.state::<Arc<Shared>>();
             let inner = shared.lock();
-            let layout = inner.layout.as_ref();
+            let layout = inner.page.layout.as_ref();
             layout.map_or_else(Vec::new, |layout| hit::region(layout, inner.stream.image()))
         };
         if self.state.borrow().region != region {
@@ -365,10 +365,10 @@ impl Stage {
         }
         let has_changed = {
             let shared = self.app.state::<Arc<Shared>>();
-            std::mem::replace(&mut shared.lock().hovering, is_over) != is_over
+            std::mem::replace(&mut shared.lock().pointer.hovering, is_over) != is_over
         };
         if has_changed {
-            hover(&self.app, is_over);
+            (self.calls.hover)(&self.app, is_over);
         }
     }
 
@@ -377,8 +377,8 @@ impl Stage {
         self.state.borrow_mut().press = None;
         let shared = self.app.state::<Arc<Shared>>();
         let mut inner = shared.lock();
-        inner.dragging = None;
-        if let Some(resizing) = &mut inner.resizing {
+        inner.pointer.dragging = None;
+        if let Some(resizing) = &mut inner.desk.resizing {
             resizing.let_go();
         }
     }
@@ -388,8 +388,8 @@ impl Stage {
     fn lost(&self) {
         if self.state.borrow().press.is_some() {
             self.let_go();
-            desk::settle(&self.app);
-            publish(&self.app);
+            (self.calls.settle)(&self.app);
+            (self.calls.publish)(&self.app);
         }
     }
 
@@ -411,25 +411,31 @@ impl Stage {
         let shared = self.app.state::<Arc<Shared>>();
         let (page_at, screens, begins) = {
             let mut inner = shared.lock();
-            let is_held = inner.dragging.is_some()
-                || inner.resizing.is_some_and(|resizing| resizing.is_pulled());
+            let is_held = inner.pointer.dragging.is_some()
+                || inner
+                    .desk
+                    .resizing
+                    .is_some_and(|resizing| resizing.is_pulled());
             if !is_held && (at.0 - press.0).hypot(at.1 - press.1) <= DRAG {
                 return;
             }
-            if let Some(resizing) = &mut inner.resizing {
+            if let Some(resizing) = &mut inner.desk.resizing {
                 if !is_held {
                     resizing.grab(press.1, 1.0);
                 }
                 drop(inner);
-                return pull(&self.app, at.1);
+                return (self.calls.pull)(&self.app, at.1);
             }
             let begins = !is_held;
-            let drag = *inner.dragging.get_or_insert(Drag::new(glove_at, press));
+            let drag = *inner
+                .pointer
+                .dragging
+                .get_or_insert(Drag::new(glove_at, press));
             let cursor = (glove_at.0 + at.0, glove_at.1 + at.1);
-            (drag.window(cursor), inner.screens.all.clone(), begins)
+            (drag.window(cursor), inner.desk.screens.all.clone(), begins)
         };
         if begins {
-            publish(&self.app);
+            (self.calls.publish)(&self.app);
         }
         let stand = (page_at.0 + canvas.foot.0, page_at.1 + canvas.foot.1);
         if let Some(screen) = place::screen_under(stand, canvas.pet, &screens) {
@@ -446,14 +452,21 @@ impl Stage {
             let shared = self.app.state::<Arc<Shared>>();
             shared
                 .lock()
+                .desk
                 .resizing
                 .is_some_and(|resizing| resizing.is_pulled())
         };
         if is_pulled {
-            return end_pull(&self.app);
+            return (self.calls.end_pull)(&self.app);
         }
         let glove_at = self.state.borrow().glove_at;
-        let drag = self.app.state::<Arc<Shared>>().lock().dragging.take();
+        let drag = self
+            .app
+            .state::<Arc<Shared>>()
+            .lock()
+            .pointer
+            .dragging
+            .take();
         if let Some(drag) = drag {
             let cursor = (glove_at.0 + at.0, glove_at.1 + at.1);
             let page_at = drag.window(cursor);
@@ -463,14 +476,21 @@ impl Stage {
                 && !drag.is_back(cursor)
             {
                 let stand = (page_at.0 + canvas.foot.0, page_at.1 + canvas.foot.1);
-                desk::stand_at(&self.app, stand, canvas.pet);
+                self.stand_at(stand, canvas.pet);
             }
-            desk::settle(&self.app);
-            publish(&self.app);
+            (self.calls.settle)(&self.app);
+            (self.calls.publish)(&self.app);
         } else {
             self.shape();
-            click(&self.app);
+            (self.calls.click)(&self.app);
         }
+    }
+
+    /// The pet stands with its feet at this place from now on, where a drag left them.
+    fn stand_at(&self, at: Point, pet: Point) {
+        let shared = self.app.state::<Arc<Shared>>();
+        let screens = shared.lock().desk.screens.all.clone();
+        shared.keep_spot(place::dropped_at(at, pet, &screens));
     }
 
     /// The same menu as in the tray, which Hyprland itself does not show. Not from within the event, because it only
@@ -484,30 +504,31 @@ impl Stage {
         if self.state.borrow().press.is_some() {
             return;
         }
-        let (app, page) = (self.app.clone(), self.page.clone());
+        let (app, calls, page) = (self.app.clone(), self.calls, self.page.clone());
         glib::idle_add_local_once(move || {
             let Some(window) = app.get_webview_window(PET) else {
                 return;
             };
-            let menus = app.state::<tray::Menus>();
-            with_menu(&app, || {
-                let watch = glib::timeout_add_local(MENU, move || {
-                    for menu in gtk::Menu::for_attach_widget(&page) {
-                        if let Some(menu) = menu.downcast_ref::<gtk::Menu>()
-                            && !menu.is_visible()
-                        {
-                            menu.cancel();
-                        }
+            let Some(menu) = (calls.begin_menu)(&app) else {
+                return;
+            };
+            let watch = glib::timeout_add_local(MENU, move || {
+                for menu in gtk::Menu::for_attach_widget(&page) {
+                    if let Some(menu) = menu.downcast_ref::<gtk::Menu>()
+                        && !menu.is_visible()
+                    {
+                        menu.cancel();
                     }
-                    glib::ControlFlow::Continue
-                });
-                let _ = window.popup_menu_at(&menus.menu, LogicalPosition::new(at.0, at.1));
-                watch.remove();
-                // The menu took the news that the cursor left. If it did not, its next movement says so.
-                if let Some(stage) = stage() {
-                    stage.hover(false);
                 }
+                glib::ControlFlow::Continue
             });
+            let _ = window.popup_menu_at(&menu, LogicalPosition::new(at.0, at.1));
+            watch.remove();
+            // The menu took the news that the cursor left. If it did not, its next movement says so.
+            if let Some(stage) = stage() {
+                stage.hover(false);
+            }
+            (calls.end_menu)(&app);
         });
     }
 }

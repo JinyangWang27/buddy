@@ -15,6 +15,7 @@
 | Progression | The event logs a device holds | XP and level follow from the events alone, under a numbered [rule set](progression.md). Never stored, never an event, and never a permission. It only [unlocks looks](progression.md#what-a-level-unlocks). |
 | Journal | The event logs a device holds, and the days of the device that shows it | Counts follow from the events alone. Never stored, never an event. |
 | Species | Stable catalog key | Appearance and animations never grant permissions. |
+| Form | Buddy ID and the key of the form | The lower of the form of the level and the highest one with an [`evolved`](#the-event-of-an-evolution) event of this Buddy, else `hatchling`. Only the user starts an evolution. Never stored apart from the logs, and never a permission. |
 
 ### Events
 
@@ -26,14 +27,15 @@
 | `at` | Milliseconds since the Unix epoch by the writer's clock |
 | `host`, `session` | The agent by its name for `buddy connect`, such as `claude`, and the host's session ID |
 | `project` | Last part of the session's working directory |
-| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed` or `transformed`. Readers skip kinds they do not know. |
+| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed`, `transformed` or [`evolved`](#the-event-of-an-evolution). Readers skip kinds they do not know. |
 | `bottle` | Only for `opened`, the ID of the event whose bottle was opened |
-| `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed` and `transformed`, the ID of the Buddy that changes. `transformed` has no `name`. The name has 1 to 32 characters without control characters. |
+| `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed`, `transformed` and `evolved`, the ID of the Buddy that changes. `transformed` and `evolved` have no `name`. The name has 1 to 32 characters without control characters. |
 | `species` | Only for `hatched` and `transformed`: `glint`, `sprout`, `ripple`, `ember`, `pebble` or `dragon`. A newer version may write another one, of 1 to 32 lowercase letters. A reader ignores a hatch, a rename or a change of species that breaks these rules. |
+| `form` | Only for [`evolved`](#the-event-of-an-evolution), the key of the form |
 
 Host, project, device names and the Buddy's name may come from another device. Where Buddy shows them or the name of a session, also in its JSON output, a `?` stands for each control character and for each character that sets the direction of the text: U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. Other invisible characters stay, such as the U+200D that joins the parts of an emoji. The event keeps the text as it was written, and a Buddy whose name holds direction characters counts, so that all versions agree on who it is.
 
-An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched, renamed or transformed event belongs to no session, so its host, session and project are empty.
+An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched, renamed, transformed or evolved event belongs to no session, so its host, session and project are empty.
 
 ### The Buddy
 
@@ -65,15 +67,34 @@ It has one of six species. Five stand for the five elements: glint for metal, sp
 | `level`, `xp` | Those of [`buddy level`](progression.md#the-command) |
 | `look` | Only if [`buddy look`](agent-integration.md#one-look-for-every-view) chose one that can be read. `kind` is `pet` with the `id` of the folder, `species` with a `species`, or `hatched`. |
 | `looks` | What `buddy look` can choose from, for a menu: `species` with their names and `pets` with the IDs of the folders in `pets/`, whether or not each can be drawn. `drawn` is what views draw if they are asked for nothing else, also if nothing was chosen, as `kind` `pet` with an `id` or `species` with a `species`. |
+| `forms` | The [forms](evolution.md#the-forms) of a Buddy, for a menu: `all` in the order of the levels, each with `key`, `title`, `milestone`, `level`, `reached` and `evolved`, `ready`, the [evolutions that are ready](evolution.md#ready-and-evolved), `chosen`, the key of the one that [`buddy look --form`](evolution.md#choose-a-form) chose, or `null`, `is_chosen_unknown`, which is `true` if `form.json` names a form that this version does not know, `drawn`, the key of the one that views draw, which is the chosen one or else the one that the Buddy has, and `effects`, which is `false` after [`buddy look --effects off`](evolution.md#choose-a-form), else `true`. `why_not` says in one line why `form.json` does not count, and is `null` if it does or is not there. |
 | `usage` | Only if something is known about the [limits of Claude Code](agent-integration.md#the-limits-of-claude-code): the line that `buddy usage` prints |
-| `own_pet` | Only if there is something to say about [your own pet](agent-integration.md#your-own-pet): it is drawn, or it cannot be, or `pets/` holds several and none is chosen. So it is absent if `pets/` holds none, and if `buddy look` chose a species. `drawn` is the ID of the one that views draw if they are asked for nothing else, or `null` for a species. `why_not` then says why, else it is `null`. |
+| `own_pet` | Only if there is something to say about [your own pet](agent-integration.md#your-own-pet): it is drawn, or it cannot be, or `pets/` holds several and none is chosen. So it is absent if `pets/` holds none, and if `buddy look` chose a species. `drawn` is the ID of the one that views draw if they are asked for nothing else, or `null` for a species. `why_not` then says why. It also says why a pet that is drawn has its main sheet and not the one [for its form](evolution.md#a-sheet-for-a-form). Else it is `null`. |
 | `lost_events` | Only if this device's log [lacks events](sync.md#a-log-that-lost-something) that the sync repository holds or [differs from the copy there](sync.md#a-copy-that-is-not-what-this-device-sent) in any other way, or may do so, as far as the last sync recorded, and then `true`. So it does not always mean a loss: it is also there if only repeated lines differ, or if only the next sync can tell. It is absent once the log holds again what the repository was last seen to hold, also before the next sync. Read `held_back.kind` to tell these apart. The exit code does not change. |
 | `held_back` | Only together with `lost_events`, and says which case it is. `kind` is `lacks` if events are only in the repository, `repeats` if all are here too and only [lines that repeat an event](sync.md#lines-that-only-repeat-an-event) differ, so that nothing is lost, `unknown` if only the next sync can tell, else `differs`. `is_copy_own` tells whether the copy there is the one this device sent last, or is `null` if that is not known. `gone` is the number of events only there, `changed` of those with other content, `moved` of those in another place, and `inserted` of those only here among the others. All are 0 if they are not known, for example because the log changed [after the last sync](sync.md#between-two-syncs). |
 | `rewritten_logs` | Only if a [log of another device was rewritten](sync.md#a-log-that-was-rewritten), also longer than 30 days ago. One entry per finding, the oldest first: `device` is the ID, `name` the name in the new log or else the ID, `noticed_at` the time in milliseconds since the Unix epoch, and `gone`, `changed`, `moved` and `inserted` are numbers of events. The exit code does not change. |
 | `gaps` | Only if part of the logs cannot be read, and then the exit code is 1. One entry per log: `log` is the name of the file, or `null` for the whole folder, and `reason` says why. `damaged_lines` is their number, if the rest of the file could be read. |
-| `data_directory` | The [data directory](architecture.md#data-directory) the answer comes from, as an absolute path, also if it does not exist yet, or `null` if its path is no text. Without a home directory and without `BUDDY_HOME`, there is no data directory, and the command fails without an answer. A program started from the Finder or the Dock lacks a `BUDDY_HOME` that only the shell sets, and reads another one than the hooks write to. A desktop pet shows this instead of working it out itself. |
+| `data_directory` | The [data directory](architecture.md#data-directory) the answer comes from, as an absolute path, also if it does not exist yet, or `null` if its path is no text. [Without a place for the data](#without-a-place-for-the-data), the command fails without an answer. A program started from the Finder or the Dock lacks a `BUDDY_HOME` that only the shell sets, and reads another one than the hooks write to. A desktop pet shows this instead of working it out itself. |
 
 `buddy watch` and `buddy frames` draw its species unless `--species` or [`buddy look`](agent-integration.md#one-look-for-every-view) names another or [a pet of the user's own](agent-integration.md#your-own-pet) takes its place. [The mod](agent-integration.md#inside-claude-code) follows them.
+
+### The event of an evolution
+
+`buddy evolve` writes an event of the kind `evolved`. [Evolution](evolution.md#once-for-each-buddy) says what follows from it, and [decision 038](decisions/038-an-evolution-is-started-by-the-user.md) why.
+
+| Field | For `evolved` |
+| --- | --- |
+| `v`, `id`, `device`, `device_label`, `at` | As in [every event](#events). The time decides nothing about the form. |
+| `host`, `session`, `project` | Empty, as for a rename, because it belongs to no session |
+| `buddy` | The ID of the Buddy that evolves |
+| `form` | The key of the [form](evolution.md#the-forms), such as `ascended-2`. It has 1 to 32 lowercase letters, digits and hyphens. |
+
+- **It has no `name`, `species` or `bottle`,** leaves no bottle and earns no [XP](progression.md#what-earns-xp).
+- **A reader ignores what it does not need,** as for a rename and a change of species. So an event with a session or with one of these fields, from another program or written by hand, counts all the same.
+- **It counts if** its `buddy` is the one of the Buddy that counts and its `form` is one that this version knows. Otherwise it counts for nothing, and is no [gap](#what-cannot-be-read). After an update that knows the form, it counts.
+- **It stands for its form and every form below,** and shows none above the level. It [waits for the level](evolution.md#once-for-each-buddy) then.
+- **There twice, it counts once,** also under two event IDs and in two logs.
+- **The schema version stays 1.** Older versions skip the kind, and their sync takes the line in and sends it on unchanged, as with [the kinds before it](decisions/011-identity-from-the-event-logs.md#versions-that-do-not-know-it). Tried with a build of version 0.6.0: with these events in the logs, `status`, `level`, `line` and `watch` say the same as without them, and its sync brings them to another device.
 
 ### What cannot be read
 
@@ -98,13 +119,26 @@ These are no gaps, and nothing is said:
 | `buddy open`, and `buddy watch` without a terminal | One line on stderr. Stdout and the exit code stay as they are. |
 | `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
-| `buddy hatch`, `buddy rename`, `buddy species` | Fail and write nothing |
+| `buddy hatch`, `buddy rename`, `buddy species`, `buddy evolve` | Fail and write nothing |
 | `buddy sync`, `buddy sync restore`, `buddy sync keep` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and neither this device's log nor the copy of it is replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
 | `buddy hook` | Never fails and never writes to stdout, as always. Behind a link that leads nowhere, its event is lost, and it says so on stderr. |
 
 **Nothing is ever created in the place that such a link leads to.** Once the disk is back, that would be hidden below it, or be taken for the logs. So every command that has to write there fails and names the link.
 
 A log that could be read before stays as it was known until it can be read again. A running view also notices damage to what it has read already, as long as the log keeps its length and gets a new modification time. [Recovery](recovery.md#a-log-cannot-be-read) says what helps.
+
+### Without a place for the data
+
+Without `BUDDY_HOME`, and on Linux `XDG_DATA_HOME` or on Windows `LOCALAPPDATA`, the [data directory](architecture.md#data-directory) is in the home directory. If the system knows none, there is no place for the data. A home directory that is a relative path counts as none, and so does such a value of the last two variables: it would mean another folder in each place where Buddy is started. Only `BUDDY_HOME` may be relative, because the user sets it for Buddy alone. This is no gap, because no log is missing: nobody can say where the logs would be. **Every command that needs the data directory then fails in the same way.** It writes one line to stderr that says to set `BUDDY_HOME`, nothing to stdout, and ends with exit code 1. An answer such as `nothing waiting` would look like that of a user without a session, and nothing would ever change it.
+
+| Command | Without a place for the data |
+| --- | --- |
+| `buddy hook` | Says so on stderr and succeeds, as always. Its event is lost. |
+| `buddy usage --tee` | Passes everything on first |
+| `buddy run test-failures` | Works, because it needs no data. A recipe does not run and ends with exit code 3, because nobody can tell whether it was learned. |
+| `buddy skills` | Outside of a git repository, it lists the bundled skills, which need no data either |
+| `buddy connect`, `buddy disconnect` | Need no data directory, but the settings of the agent, which are in the home directory too. They say to name the file with `--file`. With that, or with the variable of the agent for its folder, they work. |
+| All others | Fail |
 
 ### Large lines
 
@@ -129,10 +163,10 @@ Other lines may cost more. An ordinary event has about ten fields.
 
 A crash, a power cut or a full disk can stop a write in the middle of a line. Whoever adds the next event first closes that line with a line break, and changes nothing else in the log.
 
-- **If only the line break was missing**, the event counts from then on. `buddy hatch`, `buddy rename` and `buddy species SPECIES` close the last line of this device's log before they decide anything, also whether there is a Buddy or the name or the species is the same already.
+- **If only the line break was missing**, the event counts from then on. `buddy hatch`, `buddy rename`, `buddy species SPECIES` and `buddy evolve` close the last line of this device's log before they decide anything, also whether there is a Buddy or the name or the species is the same already.
 - **If more was missing**, that one event is lost. It was never recorded, so no command mentions it, neither before the line is closed nor after. The rest of the line stays in the log, does no harm and never leaves the device.
 
-Whether a line is damaged does not depend on what follows it. So adding an event never turns a log that can be read into one with a gap. Once `buddy hatch`, `buddy rename` or `buddy species` has recorded its event, it succeeds. If a log cannot be read any more by then, it says that on stderr, and on stdout that the event is recorded but may not count. It draws no conclusion from what it knew before.
+Whether a line is damaged does not depend on what follows it. So adding an event never turns a log that can be read into one with a gap. Once `buddy hatch`, `buddy rename`, `buddy species` or `buddy evolve` has recorded its event, it succeeds. If a log cannot be read any more by then, it says that on stderr, and on stdout that the event is recorded but may not count. It draws no conclusion from what it knew before.
 
 ### State
 
@@ -166,7 +200,7 @@ The Buddy naps while no session waits or works and the last event is at least 10
 
 ### The journal
 
-The journal counts the finished turns of today and of the seven days before, from all devices. `src/journal.rs` holds its rules.
+The journal counts the finished turns of today and of the seven days before, from all devices. `src/companion/journal.rs` holds its rules.
 
 - It counts every finished turn, also one that [earns no XP](progression.md#rule-set-2), such as a very short one. An end that is reported twice counts once, on the day of the first report.
 - A day goes from midnight to midnight where the view runs. The caller supplies these moments. So two devices in different time zones can put the same turn on different days.

@@ -5,16 +5,38 @@ use std::sync::Arc;
 use std::{env, process};
 
 use buddy_desktop_core::settings::Settings;
+use buddy_desktop_core::start::{self, AT_LOGIN, Second};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
-use crate::jump::press_key;
-use crate::page::publish;
-use crate::shared::{AT_LOGIN, Shared, is_by_user, on_main};
+use crate::jump::{click, press_key};
+use crate::platform::Calls;
+use crate::present::{publish, settle, tell};
 use crate::showing::opened_again;
-use crate::{commands, desk, platform, pointer, shortcut, supervisor, tray};
+use crate::state::Shared;
+use crate::threads::on_main;
+use crate::{
+    actions, commands, desk, platform, pointer, remind, settings, status, supervisor, tray,
+};
 
 /// Names another folder for `settings.json` and `position.json`.
 const FOLDER: &str = "BUDDY_DESKTOP_HOME";
+
+/// What `platform` calls in the rest of the app.
+const CALLS: Calls = Calls {
+    press_key,
+    go_to: remind::go_to,
+    tell,
+    click,
+    hover: pointer::hover,
+    pull: settings::pull,
+    end_pull: settings::end_pull,
+    publish,
+    settle,
+    read_screens: desk::read_screens,
+    aim: desk::aim,
+    begin_menu: tray::begin_menu,
+    end_menu: tray::end_menu,
+};
 
 /// Where `settings.json` and `position.json` are.
 fn folder(app: &AppHandle) -> PathBuf {
@@ -26,37 +48,34 @@ fn folder(app: &AppHandle) -> PathBuf {
     })
 }
 
-/// Whether the pet has run on this device before. Whoever never changed a setting and never dragged it has none of its
-/// files, but the folder that its web view made.
+/// Whether the pet has run on this device before, by its own files and those of its web view.
 fn has_run(app: &AppHandle, folder: &Path) -> bool {
-    let mut traces = vec![folder.join("settings.json"), folder.join("position.json")];
+    let mut web_view = Vec::new();
     if env::var_os(FOLDER).is_none() {
         let paths = app.path();
         if cfg!(target_os = "macos") {
             // Outside of an app, as with `cargo run`, the web view goes by the name of the program.
             let names = [app.config().identifier.as_str(), env!("CARGO_PKG_NAME")];
             if let Ok(home) = paths.home_dir() {
-                for folder in ["Library/WebKit", "Library/Caches"] {
-                    traces.extend(names.map(|name| home.join(folder).join(name)));
-                }
+                web_view.extend(start::web_view_on_a_mac(&home, names));
             }
         } else {
-            traces.extend(paths.app_local_data_dir());
+            web_view.extend(paths.app_local_data_dir());
         }
     }
-    traces.iter().any(|trace| trace.exists())
+    start::has_run(folder, &web_view)
 }
 
 pub fn run() {
     let app = tauri::Builder::default()
         // A second start shows the pet that runs instead of a second one.
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if args.iter().any(|arg| arg == shortcut::NEXT) {
-                on_main(app, press_key);
-            } else if is_by_user(&args) {
-                opened_again(app);
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(
+            |app, args, _cwd| match Second::of(&args) {
+                Second::Next => on_main(app, press_key),
+                Second::Pet => opened_again(app),
+                Second::Nothing => {}
+            },
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -77,12 +96,13 @@ pub fn run() {
                 publish(window.app_handle());
                 // Windows has sized the window anew, and may have moved it.
                 if platform::SHARES_PIXELS {
-                    on_main(window.app_handle(), desk::settle);
+                    on_main(window.app_handle(), settle);
                 }
             }
         })
         .setup(|app| {
-            let hears_mouse = platform::prepare(app).unwrap_or_else(|why| {
+            let hears_mouse = platform::set_up(app, CALLS).unwrap_or_else(|why| {
+                // Not read any further than that: an argument after it that is no UTF-8 would end the app without a word.
                 platform::refuse(&why, env::args().any(|arg| arg == AT_LOGIN));
                 process::exit(1);
             });
@@ -92,11 +112,12 @@ pub fn run() {
                 folder.join("position.json"),
             ));
             app.manage(Arc::clone(&shared));
-            tray::build(app.handle())?;
-            if shared.lock().settings.remind_after.0 > 0 {
+            // The menu may open once the cursor is on the icon.
+            tray::build(app.handle(), actions::on_menu, status::ask_status_soon)?;
+            if shared.lock().settings.now().remind_after.0 > 0 {
                 platform::ask_to_notify(app.handle(), false);
             }
-            desk::settle(app.handle());
+            settle(app.handle());
             supervisor::start(app.handle().clone(), shared);
             if !hears_mouse {
                 pointer::start(app.handle().clone());

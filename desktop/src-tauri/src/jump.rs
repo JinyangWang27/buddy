@@ -4,19 +4,16 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use std::{io, thread};
 
 use buddy_desktop_core::open::{self, Opener, Outcome};
 use buddy_desktop_core::stream::Phase;
 use tauri::{AppHandle, Manager};
 
-use crate::desk;
-use crate::page::{publish, show_outcome, tell};
-use crate::shared::{Shared, on_main};
-
-/// Two clicks closer than this are one, so that a double click opens one bottle, as in the mod.
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+use crate::present::{publish_and_settle, show_outcome, tell};
+use crate::state::Shared;
+use crate::threads::on_main;
 
 /// A click: opens the most urgent bottle and jumps to its pane. While the pet waits for another size, it only ends that.
 pub fn click(app: &AppHandle) {
@@ -26,13 +23,12 @@ pub fn click(app: &AppHandle) {
         let was_resizing = inner.stop_resizing();
         if was_resizing {
             // The second click of a double one opens nothing either.
-            inner.last_click = Some(Instant::now());
+            inner.jump.clicks.take(Instant::now());
         }
         was_resizing
     };
     if was_resizing {
-        publish(app);
-        return desk::settle(app);
+        return publish_and_settle(app);
     }
     go_on(app, |opener, buddy, env| {
         opener.open(buddy, env).map(|answer| open::outcome(&answer))
@@ -57,9 +53,7 @@ fn go_on(
     + 'static,
 ) {
     let shared = app.state::<Arc<Shared>>();
-    let now = Instant::now();
-    let last = shared.lock().last_click.replace(now);
-    if last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK) {
+    if !shared.lock().jump.clicks.take(Instant::now()) {
         return;
     }
     // A click while the last jump still runs is one too many.
@@ -88,7 +82,7 @@ fn jump(
     let shared = app.state::<Arc<Shared>>();
     let (mut opener, buddy, env) = {
         let mut inner = shared.lock();
-        let Some(buddy) = inner.buddy.clone() else {
+        let Some(buddy) = inner.program.buddy.clone() else {
             let reason = match &inner.stream.phase {
                 Phase::Stale(fault) => fault.to_string(),
                 _ => "Starting…".into(),
@@ -98,16 +92,16 @@ fn jump(
             return true;
         };
         // Taken while it runs.
-        let Some(opener) = inner.opener.take() else {
+        let Some(opener) = inner.jump.opener.take() else {
             return false;
         };
-        (opener, buddy, inner.env.clone())
+        (opener, buddy, inner.program.env.clone())
     };
     let (app, shared) = (app.clone(), Arc::clone(&shared));
     thread::spawn(move || {
         let outcome = open(&mut opener, &buddy, &env)
             .unwrap_or_else(|e| Outcome::note(&format!("That failed: {e}")));
-        shared.lock().opener = Some(opener);
+        shared.lock().jump.opener = Some(opener);
         on_main(&app, move |app| show_outcome(app, outcome));
     });
     true

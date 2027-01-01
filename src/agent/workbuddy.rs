@@ -1,8 +1,8 @@
 //! WorkBuddy, the desktop app of Tencent. It runs the program of CodeBuddy Code with a folder of its own.
 
-use super::{Adapter, PaneOf, Settings, codebuddy, entry};
-use crate::document::Format;
-use crate::entries::Layout;
+use super::document::Format;
+use super::entries::Layout;
+use super::{Adapter, NotOnWindows, PaneOf, Settings, codebuddy, entry};
 
 pub const ADAPTER: Adapter = Adapter {
     name: "workbuddy",
@@ -29,9 +29,7 @@ pub const ADAPTER: Adapter = Adapter {
             entry("Stop"),
             entry("SessionEnd"),
         ],
-        not_on_windows: Some(
-            "Buddy has no entries for WorkBuddy on Windows yet. Its own are for a Unix shell",
-        ),
+        not_on_windows: Some(NotOnWindows::Untried),
         cautions: |_, _| Vec::new(),
         reminder: None,
         next_steps: |_| vec!["Quit WorkBuddy and open it again. Closing its window is not enough."],

@@ -3,10 +3,10 @@ name: Desktop pet
 # Only for changes to the pet, its workflow, or the program whose stream and answers it reads.
 on:
   pull_request:
-    paths: ["desktop/**", "src/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "src/**", "tests/contract/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
   push:
     branches: [main]
-    paths: ["desktop/**", "src/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "src/**", "tests/contract/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
 
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
         working-directory: desktop
         env:
           BUDDY_BIN: ${{ github.workspace }}/target/debug/buddy
-        run: cargo test -p buddy-desktop-core --locked --no-fail-fast
+        run: cargo test --workspace --locked --no-fail-fast
       # As in desktop/README.md, but without optimization.
       - name: Build the app
         if: matrix.os == 'macos-latest'
@@ -99,6 +99,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 3
         run: bash desktop/tests/grow.sh desktop/target/debug/buddy-desktop target/debug/buddy
+      - name: Click each item of the menu
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 3
+        run: bash desktop/tests/menu.sh desktop/target/debug/buddy-desktop target/debug/buddy
       - name: Start the app without wlr-layer-shell
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 2
@@ -118,10 +122,10 @@ jobs:
         if: matrix.os == 'macos-latest'
         working-directory: desktop
         run: npx --yes -p typescript@7.1.2 tsc -p .
-      - name: Test the motions of the page
+      - name: Test the page
         if: matrix.os == 'macos-latest'
         working-directory: desktop
-        run: node --test tests/motion.test.js
+        run: node --test tests/*.test.js
 
   # Checks the pet for Windows, tries it on the desktop of the runner and keeps an unsigned build to try on a PC. Nothing
   # here is a release, and nothing is signed.

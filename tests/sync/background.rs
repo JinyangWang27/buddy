@@ -1,11 +1,13 @@
 //! Syncs that start by themselves, after hooks and while views run.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 #[cfg(unix)]
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 #[cfg(unix)]
 use std::process::Child;
+use std::process::Stdio;
 use std::sync::Arc;
 #[cfg(unix)]
 use std::sync::mpsc::Receiver;
@@ -16,8 +18,10 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 #[cfg(unix)]
-use super::world::{Device, Git, LIMIT, failure, spawn};
-use super::world::{World, files_but_panes, is_syncing, wait_until};
+use super::world::{Device, Git, LIMIT, failure};
+use super::world::{World, files_but_panes, is_syncing, spawn, wait_until};
+#[cfg(unix)]
+use crate::terminal;
 
 #[test]
 fn an_event_is_sent_by_itself_and_so_is_the_next_one() {
@@ -92,6 +96,52 @@ fn a_hook_waits_neither_for_git_nor_with_its_pipes() {
     git.let_go();
     wait_until("both events", || world.holds(&a, "api"));
     assert!(world.holds(&a, "web"));
+}
+
+/// The name and the pane each wait for a record that others may hold. The other devices get the event meanwhile.
+#[test]
+fn a_hook_asks_for_a_sync_before_it_waits_for_the_name_or_the_pane() {
+    for record in ["session-names.lock", "panes.lock"] {
+        let world = World::new();
+        let a = world.device("a");
+        a.hook("before");
+        // The process that would sync finds this taken and ends, so the request stays.
+        let sync = File::create(a.home.join("sync-background.lock")).unwrap();
+        sync.lock().unwrap();
+        a.set_up();
+        let request = a.home.join("sync.wanted");
+        let busy = File::create(a.home.join(record)).unwrap();
+        // The hook gives up after a while and says so. On a busy machine, that may come before this test lets go, so it
+        // may try again. A hook that asks only after the wait would give up every time.
+        let has_asked = (0..10).any(|n| {
+            let _ = fs::remove_file(&request);
+            busy.lock().unwrap();
+            let mut command = a.command(&["hook", "claude"]);
+            command
+                .env("TERM_PROGRAM", "rex")
+                .env("REX_BLOCK", "block:00000000-0000-7000-8000-000000000001")
+                .env("REX_SERVER", "unix:///tmp/rex/server.sock");
+            let mut hook = spawn(command.stdin(Stdio::piped()));
+            let payload = json!({
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": format!("s{n}"),
+                "session_title": format!("name {n}"),
+                "cwd": "/tmp/web",
+            });
+            let mut stdin = hook.stdin.take().unwrap();
+            stdin.write_all(payload.to_string().as_bytes()).unwrap();
+            drop(stdin);
+            wait_until("a request", || request.exists());
+            busy.unlock().unwrap();
+            let output = hook.wait_with_output().unwrap();
+            assert!(output.status.success() && output.stdout.is_empty());
+            let errors = String::from_utf8(output.stderr).unwrap();
+            let has_waited = errors.is_empty();
+            assert!(has_waited || errors.contains(record), "{errors}");
+            has_waited
+        });
+        assert!(has_asked, "{record}");
+    }
 }
 
 #[cfg(unix)]
@@ -198,6 +248,51 @@ fn views_receive_by_themselves_and_an_opened_bottle_disappears_elsewhere() {
     stream.wait_for("an empty beach", |state| !state.contains("· web ·"));
     b.settle();
     assert!(!git.overlapped());
+}
+
+/// Nobody presses a key until the bottle is there.
+#[cfg(unix)]
+#[test]
+fn an_open_live_view_receives_by_itself() {
+    // The note in the bottle of a session that waits, on the full beach. Nothing else has this color.
+    const NOTE: &[u8] = b"2;240;104;88";
+    let world = World::new();
+    let git = Git::new(&world);
+    let (a, b) = (git.device(&world, "a"), world.device("b"));
+    a.set_up();
+    b.set_up();
+    let before = git.fetches();
+    let size = (80, 24);
+    let mut command = a.command(&["watch"]);
+    command.env("BUDDY_TIME", "12:00");
+    let (mut child, _tty, mut master) = terminal::spawn_sized(command, false, size);
+    let output = terminal::read_in_background(master.try_clone().unwrap());
+    let mut written = Vec::new();
+    let mut screen_until = |what: &str, wanted: &[u8]| {
+        // The view never stops writing, so this is for the whole wait.
+        let deadline = Instant::now() + LIMIT;
+        while !written.ends_with(wanted) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            written.push(output.recv_timeout(left).unwrap_or_else(|_| {
+                let screen = terminal::screen(&String::from_utf8_lossy(&written), size);
+                panic!("the view never showed {what}. The last screen:\n{screen}")
+            }));
+        }
+        written.windows(NOTE.len()).any(|part| part == NOTE)
+    };
+    // The sky at the top, which is in the first frame.
+    assert!(!screen_until("the beach", b"2;96;182;236"));
+    b.hook("web");
+    wait_until("the event", || world.holds(&b, "web"));
+    // The last sync is recent, so the view asked for none.
+    assert_eq!(git.fetches(), before);
+    a.age(30);
+    assert!(screen_until("the bottle", NOTE));
+    a.settle();
+    assert_eq!(git.fetches(), before + 1);
+    assert!(!git.overlapped());
+    master.write_all(b"q").unwrap();
+    assert!(terminal::wait(&mut child).success());
 }
 
 #[cfg(unix)]

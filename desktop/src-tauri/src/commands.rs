@@ -7,9 +7,9 @@ use buddy_desktop_core::place::Point;
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use crate::jump::click;
-use crate::page::publish;
+use crate::present::{self, publish};
 use crate::settings::end_pull;
-use crate::shared::{PET, Shared};
+use crate::state::{PET, Shared};
 use crate::{desk, platform, tray};
 
 /// The page has (re)loaded: it gets the whole state again, the pictures first.
@@ -19,8 +19,8 @@ pub fn ready(app: AppHandle, shared: tauri::State<'_, Arc<Shared>>) {
         let mut inner = shared.lock();
         let mut ids: Vec<_> = inner.stream.pictures.keys().copied().collect();
         ids.sort_unstable();
-        inner.unsent = ids;
-        inner.hovering
+        inner.page.unsent = ids;
+        inner.pointer.hovering
     };
     publish(&app);
     let _ = app.emit_to(PET, "hover", hovering);
@@ -36,8 +36,8 @@ pub fn layout(
     ratio: f64,
 ) {
     let layout = layout.times(platform::page_unit(&window, ratio));
-    shared.lock().layout = Some(layout);
-    desk::settle(&app);
+    shared.lock().page.layout = Some(layout);
+    present::settle(&app);
 }
 
 /// A press on the pet, or its release.
@@ -54,17 +54,17 @@ pub fn hold(
     }
     let drag = {
         let mut inner = shared.lock();
-        inner.held = held;
+        inner.pointer.held = held;
         if held {
-            inner.ignoring = Some(false);
+            inner.pointer.ignoring = Some(false);
         }
-        inner.dragging.take()
+        inner.pointer.dragging.take()
     };
     if held {
         let _ = window.set_ignore_cursor_events(false);
     }
     if let Some(drag) = drag {
-        desk::drop_pet(&app, drag);
+        present::drop_pet(&app, drag);
     }
     end_pull(&app);
 }
@@ -79,16 +79,16 @@ pub fn dragging(
     ratio: f64,
 ) {
     let unit = platform::page_unit(&window, ratio);
-    if shared.lock().resizing.is_some() {
+    if shared.lock().desk.resizing.is_some() {
         if let Some(cursor) = desk::cursor(&app, &window)
-            && let Some(resizing) = &mut shared.lock().resizing
+            && let Some(resizing) = &mut shared.lock().desk.resizing
         {
             resizing.grab(cursor.1, unit);
         }
         return;
     }
     let drag = desk::grab(&app, &window, (press.0 * unit, press.1 * unit));
-    shared.lock().dragging = drag;
+    shared.lock().pointer.dragging = drag;
     publish(&app);
 }
 

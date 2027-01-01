@@ -8,56 +8,15 @@ use std::fs;
 use std::io;
 use std::ops::Not;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+use crate::file;
 use crate::remind::After;
-use crate::resize;
 use crate::shortcut::{self, Shortcut};
+use crate::size::{LEAST, MOST, Size};
 use crate::unlock::Reward;
-
-/// From the smallest to the largest.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Size {
-    Small,
-    #[default]
-    Medium,
-    Large,
-}
-
-impl Size {
-    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
-
-    /// What unlocks it. `None` for the one that every pet has.
-    pub fn reward(self) -> Option<Reward> {
-        match self {
-            Self::Small => None,
-            Self::Medium => Some(Reward::MediumSize),
-            Self::Large => Some(Reward::LargeSize),
-        }
-    }
-
-    /// As in the menu.
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Small => "Small",
-            Self::Medium => "Medium",
-            Self::Large => "Large",
-        }
-    }
-
-    /// The height the pet aims for, in CSS pixels.
-    pub const fn height(self) -> u32 {
-        match self {
-            Self::Small => 64,
-            Self::Medium => 96,
-            Self::Large => 128,
-        }
-    }
-}
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -140,7 +99,7 @@ impl Settings {
         self.height = self
             .height
             .filter(|_| self.can_resize())
-            .map(|height| height.clamp(resize::LEAST, resize::MOST));
+            .map(|height| height.clamp(LEAST, MOST));
         self.grows &= self.height.is_none();
         self
     }
@@ -226,7 +185,7 @@ impl Settings {
     }
 
     /// The settings in the file, by the rules of the levels.
-    pub fn read(file: &Path) -> io::Result<Self> {
+    pub(crate) fn read(file: &Path) -> io::Result<Self> {
         Ok(Self::load(file)?.adopted())
     }
 
@@ -241,30 +200,21 @@ impl Settings {
     }
 
     /// Changes the file and gives what is in it now. It is read first, so that what was edited meanwhile stays. A file
-    /// that cannot be read is an error and stays as it is, since it may hold settings that the user can still repair.
-    pub fn change(file: &Path, change: impl FnOnce(&mut Self)) -> io::Result<Self> {
-        // One at a time, or one thread could write over what another has just changed.
-        static CHANGING: Mutex<()> = Mutex::new(());
-        let _changing = CHANGING.lock();
+    /// that cannot be read is an error and stays as it is, since it may hold settings that the user can still repair. Only
+    /// `Kept` calls it while the app runs, one change at a time.
+    pub(crate) fn change(file: &Path, change: impl FnOnce(&mut Self)) -> io::Result<Self> {
         let mut settings = Self::read(file)?;
         change(&mut settings);
         settings.save(file)?;
         Ok(settings)
     }
 
-    /// Writes the file whole, through a file beside it, so that a crash leaves the old one. A link stays one, and the file
-    /// it leads to is replaced.
-    pub fn save(&self, file: &Path) -> io::Result<()> {
+    /// Writes the file whole. A link stays one, and the file it leads to is replaced.
+    pub(crate) fn save(&self, file: &Path) -> io::Result<()> {
         let real = fs::canonicalize(file);
-        let file = real.as_deref().unwrap_or(file);
-        if let Some(folder) = file.parent() {
-            fs::create_dir_all(folder)?;
-        }
         let mut text = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
         text.push('\n');
-        let new = file.with_extension("json.new");
-        fs::write(&new, text)?;
-        fs::rename(new, file)
+        file::replace(real.as_deref().unwrap_or(file), text.as_bytes())
     }
 }
 
@@ -332,12 +282,6 @@ mod tests {
         let settings = Settings::load(&file).unwrap();
         assert!(settings.shortcut().is_err());
         assert_eq!(settings.size, Size::Small);
-    }
-
-    #[test]
-    fn each_size_aims_for_a_height() {
-        let heights = [Size::Small, Size::Medium, Size::Large].map(Size::height);
-        assert_eq!(heights, [64, 96, 128]);
     }
 
     /// The size, whether it grows, and the sizes that can be chosen.
@@ -412,15 +356,21 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_link_to_the_settings_stays_a_link() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let (file, real) = (
             dir.path().join("settings.json"),
             dir.path().join("dotfiles.json"),
         );
         fs::write(&real, r#"{"size":"large"}"#).unwrap();
+        // Closed to others, it stays so.
+        let closed = fs::Permissions::from_mode(0o600);
+        fs::set_permissions(&real, closed).unwrap();
         std::os::unix::fs::symlink(&real, &file).unwrap();
         Settings::begin(&file, false).unwrap();
         assert!(fs::symlink_metadata(&file).unwrap().is_symlink());
+        let mode = fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
         let settings = Settings::load(&real).unwrap();
         assert!(settings.has(Reward::LargeSize));
     }

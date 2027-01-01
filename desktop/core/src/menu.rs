@@ -2,8 +2,10 @@
 //! submenus to choose from. All of it comes from the `Facts` alone, and is decided here. The app only puts it
 //! into the menu, whatever it is. So a further line is one more entry in `LINES`, a further action one in `ACTIONS`, and a
 //! further submenu one in `SUBMENUS`, with its own kind of `Choice` if it offers something new. The [sizes](crate::sizes)
-//! stand further below, among the settings, and come from those alone.
+//! stand further below, among the settings, and come from those alone. The items there that are always the same are the
+//! `Fixed` ones. Above all of it is `begin` while an evolution is ready.
 
+use crate::form::LATEST;
 use crate::hide::{self, Hiding};
 use crate::look::Look;
 use crate::remind::{self, After, CAN_REMIND};
@@ -16,6 +18,8 @@ pub struct Facts<'a> {
     pub status: &'a Asked,
     /// While the pet is hidden for a while.
     pub hiding: Option<&'a Hiding>,
+    /// Whether `buddy desktop` lets the pet show.
+    pub is_on: bool,
     pub remind_after: After,
 }
 
@@ -45,25 +49,31 @@ impl Asked {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Contents {
+    /// The next evolution, at the very top. `None` while there is none.
+    pub begin: Option<Action>,
     pub lines: Vec<String>,
     /// Always as many, and in the same order.
     pub actions: Vec<Action>,
     /// Always as many, and in the same order.
     pub submenus: Vec<Submenu>,
+    /// The mark at `Fixed::Effects`. `None` if nobody knows, and then there is nothing to change.
+    pub effects: Option<bool>,
 }
 
 pub fn contents(facts: &Facts) -> Contents {
     Contents {
+        begin: begin(facts),
         lines: LINES.iter().filter_map(|line| line(facts)).collect(),
         actions: ACTIONS.iter().map(|action| action(facts)).collect(),
         submenus: SUBMENUS.iter().map(|submenu| submenu(facts)).collect(),
+        effects: facts.status.answer().and_then(|status| status.effects),
     }
 }
 
 /// An item that does something at once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
-    /// Always the same one.
+    /// Always the same one, but for `Contents::begin`.
     pub choice: Choice,
     pub text: String,
     /// Gray otherwise.
@@ -83,6 +93,8 @@ pub enum Entry {
     Separator,
     /// Only tells something.
     Text(String),
+    /// The same with a mark: what holds now, although it could not be chosen now.
+    Held(String),
     Choice {
         choice: Choice,
         text: String,
@@ -96,7 +108,9 @@ impl Entry {
     /// user saw.
     pub fn is_same_item(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Separator, Self::Separator) | (Self::Text(_), Self::Text(_)) => true,
+            (Self::Separator, Self::Separator)
+            | (Self::Text(_), Self::Text(_))
+            | (Self::Held(_), Self::Held(_)) => true,
             (
                 Self::Choice {
                     choice: a, mark: x, ..
@@ -110,6 +124,34 @@ impl Entry {
     }
 }
 
+/// An enum with a name for each variant, both written once. So a variant cannot be left out where names are read, which
+/// would make an item that can be clicked and does nothing. Two with the same name do not build either.
+macro_rules! named {
+    ($(#[$about:meta])* $vis:vis enum $enum:ident { $($(#[$doc:meta])* $variant:ident = $name:literal,)* }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        $vis enum $enum {
+            $($(#[$doc])* $variant,)*
+        }
+
+        impl $enum {
+            fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)*
+                }
+            }
+
+            #[deny(unreachable_patterns)]
+            fn named(name: &str) -> Option<Self> {
+                match name {
+                    $($name => Some(Self::$variant),)*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
 /// What a click on an entry asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Choice {
@@ -117,8 +159,14 @@ pub enum Choice {
     Session(String),
     /// Every finished bottle.
     OpenFinished,
+    /// The evolution to the form with this key, if it still is the next one.
+    Evolve(String),
+    /// The evolution to the form with this key once more, only to look at.
+    Again(String),
     Look(Look),
-    Size(crate::settings::Size),
+    /// The form with this key, or `LATEST`.
+    Form(String),
+    Size(crate::size::Size),
     /// Any size, with the mouse.
     Resize,
     /// Whether the pet takes each size as it is unlocked, the other way than now.
@@ -131,43 +179,120 @@ pub enum Choice {
     Remind(u64),
 }
 
+named! {
+    /// What a `Choice` begins with in the ID of its item. A new `Choice` does not build without one, and a new one here not
+    /// without a `Choice` that is read from it.
+    enum Kind {
+        Session = "session",
+        OpenFinished = "open-finished",
+        Evolve = "evolve",
+        Again = "again",
+        Pet = "pet",
+        Species = "species",
+        Form = "form",
+        Size = "size",
+        Resize = "resize",
+        Grow = "grow",
+        Hide = "hide",
+        Show = "show",
+        Remind = "remind",
+    }
+}
+
 impl Choice {
     /// The ID of the item in the menu. A click brings back nothing else, also after the menu has changed.
     pub fn id(&self) -> String {
-        match self {
-            Self::Session(id) => format!("session:{id}"),
-            Self::OpenFinished => "open-finished:".into(),
-            Self::Look(Look::Pet { id }) => format!("pet:{id}"),
-            Self::Look(Look::Species { species }) => format!("species:{species}"),
-            Self::Size(size) => format!("size:{}", size.title()),
-            Self::Resize => "resize:".into(),
-            Self::Grow => "grow:".into(),
-            Self::Hide(minutes) => format!("hide:{minutes}"),
-            Self::Show => "show:".into(),
-            Self::Remind(minutes) => format!("remind:{minutes}"),
-        }
+        let (kind, what) = match self {
+            Self::Session(id) => (Kind::Session, id.clone()),
+            Self::OpenFinished => (Kind::OpenFinished, String::new()),
+            Self::Evolve(key) => (Kind::Evolve, key.clone()),
+            Self::Again(key) => (Kind::Again, key.clone()),
+            Self::Look(Look::Pet { id }) => (Kind::Pet, id.clone()),
+            Self::Look(Look::Species { species }) => (Kind::Species, species.clone()),
+            Self::Form(key) => (Kind::Form, key.clone()),
+            Self::Size(size) => (Kind::Size, size.title().into()),
+            Self::Resize => (Kind::Resize, String::new()),
+            Self::Grow => (Kind::Grow, String::new()),
+            Self::Hide(minutes) => (Kind::Hide, minutes.to_string()),
+            Self::Show => (Kind::Show, String::new()),
+            Self::Remind(minutes) => (Kind::Remind, minutes.to_string()),
+        };
+        let id = format!("{}:{what}", kind.name());
+        // Otherwise a click would ask for something else, as with the `Kind` of another one.
+        debug_assert_eq!(Self::of(&id).as_ref(), Some(self), "{id}");
+        id
     }
 
     /// `None` for an item that is no choice.
     pub fn of(id: &str) -> Option<Self> {
         let (kind, what) = id.split_once(':')?;
         let what = what.to_string();
-        match kind {
-            "session" => Some(Self::Session(what)),
-            "open-finished" => Some(Self::OpenFinished),
-            "pet" => Some(Self::Look(Look::Pet { id: what })),
-            "species" => Some(Self::Look(Look::Species { species: what })),
-            "size" => crate::settings::Size::ALL
-                .into_iter()
-                .find(|size| size.title() == what)
-                .map(Self::Size),
-            "resize" => Some(Self::Resize),
-            "grow" => Some(Self::Grow),
-            "hide" => what.parse().ok().map(Self::Hide),
-            "show" => Some(Self::Show),
-            "remind" => what.parse().ok().map(Self::Remind),
-            _ => None,
-        }
+        Some(match Kind::named(kind)? {
+            Kind::Session => Self::Session(what),
+            Kind::OpenFinished => Self::OpenFinished,
+            Kind::Evolve => Self::Evolve(what),
+            Kind::Again => Self::Again(what),
+            Kind::Pet => Self::Look(Look::Pet { id: what }),
+            Kind::Species => Self::Look(Look::Species { species: what }),
+            Kind::Form => Self::Form(what),
+            Kind::Size => {
+                let mut sizes = crate::size::Size::ALL.into_iter();
+                Self::Size(sizes.find(|size| size.title() == what)?)
+            }
+            Kind::Resize => Self::Resize,
+            Kind::Grow => Self::Grow,
+            Kind::Hide => Self::Hide(what.parse().ok()?),
+            Kind::Show => Self::Show,
+            Kind::Remind => Self::Remind(what.parse().ok()?),
+        })
+    }
+}
+
+named! {
+    /// An item that is always there, and what a click on it asks for. Its name is its ID in the menu. None has a colon,
+    /// which every `Choice` has.
+    pub enum Fixed {
+        /// `buddy desktop on` or `off`, the other way than now.
+        Switch = "switch",
+        /// `buddy look --effects on` or `off`, the other way than now.
+        Effects = "effects",
+        /// Whether the app opens at login, the other way than now.
+        Autostart = "autostart",
+        /// Whether the key for the next session is on, the other way than now.
+        Shortcut = "shortcut",
+        /// To read `BUDDY_HOME` from the user's shell.
+        ShellHome = "shell-home",
+        /// To edit the file of the settings.
+        Settings = "settings",
+        /// To look for updates.
+        Update = "update",
+        /// To start `buddy frames` anew, with the settings read again.
+        Restart = "restart",
+        /// To end the app.
+        Quit = "quit",
+    }
+}
+
+impl Fixed {
+    /// The ID of the item in the menu.
+    pub fn id(self) -> &'static str {
+        self.name()
+    }
+}
+
+/// What a click in the menu asks for, whatever the item is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Chosen {
+    Fixed(Fixed),
+    Choice(Choice),
+}
+
+impl Chosen {
+    /// By the ID of the item. `None` for one that only tells something.
+    pub fn of(id: &str) -> Option<Self> {
+        Fixed::named(id)
+            .map(Self::Fixed)
+            .or_else(|| Choice::of(id).map(Self::Choice))
     }
 }
 
@@ -182,9 +307,9 @@ const ACTIONS: &[fn(&Facts) -> Action] = &[open_finished];
 
 /// From the top, below the actions.
 const SUBMENUS: &[fn(&Facts) -> Submenu] = if CAN_REMIND {
-    &[to_visit, looks, hide, remind]
+    &[to_visit, looks, forms, again, hide, remind]
 } else {
-    &[to_visit, looks, hide]
+    &[to_visit, looks, forms, again, hide]
 };
 
 /// Most sessions in the menu.
@@ -194,6 +319,43 @@ const MOST_SESSIONS: usize = 5;
 pub fn known_name(facts: &Facts) -> Option<String> {
     let of_status = || facts.status.answer()?.name.clone();
     facts.stream.name().or_else(of_status)
+}
+
+/// What becomes of the item at the very top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Turn {
+    /// It stands for the same evolution, or there is none as before. Only its text and whether it is gray may differ.
+    Keep,
+    /// It goes, and one for what is wanted comes, if anything is.
+    Replace,
+    /// The menu is open, so it stays as it is until that closes.
+    Wait,
+}
+
+/// An item stands for one evolution for good, so that a click never asks for another one than it named.
+pub fn turn(shown: Option<&Choice>, wanted: Option<&Action>, may_change: bool) -> Turn {
+    if shown == wanted.map(|wanted| &wanted.choice) {
+        Turn::Keep
+    } else if may_change {
+        Turn::Replace
+    } else {
+        Turn::Wait
+    }
+}
+
+/// Whether the user would see the moment of an evolution: the pet shows, and a stream runs that would tell of it.
+fn can_show_moment(facts: &Facts) -> bool {
+    live(facts).is_some() && facts.hiding.is_none() && facts.is_on
+}
+
+/// Gray while nobody would see the moment.
+fn begin(facts: &Facts) -> Option<Action> {
+    let next = facts.stream.form()?.ready.first()?;
+    Some(Action {
+        choice: Choice::Evolve(next.key.clone()),
+        text: format!("Begin {}", next.milestone),
+        is_enabled: can_show_moment(facts),
+    })
 }
 
 fn name(facts: &Facts) -> Option<String> {
@@ -315,6 +477,58 @@ fn looks(facts: &Facts) -> Submenu {
     }
 }
 
+/// The form that the Buddy has, and then every form there is, with a mark at what was chosen. One that cannot be chosen
+/// is gray and says why. None from an older `buddy`, which lets nobody choose.
+fn forms(facts: &Facts) -> Submenu {
+    let mut entries = Vec::new();
+    if let Some(forms) = facts.status.answer().and_then(|s| s.forms.as_ref()) {
+        entries.push(Entry::Choice {
+            choice: Choice::Form(LATEST.into()),
+            text: "Latest".into(),
+            mark: Some(forms.chosen.is_none()),
+        });
+        entries.push(Entry::Separator);
+        entries.extend(forms.all.iter().map(|form| {
+            let is_it = forms.chosen.as_ref() == Some(&form.key);
+            let text = match form.title.clone() {
+                title if !form.reached => format!("{title} (from level {})", form.level),
+                title if forms.is_ready(form) => format!("{title} (ready)"),
+                title => title,
+            };
+            match form.reached && form.evolved {
+                true => Entry::Choice {
+                    choice: Choice::Form(form.key.clone()),
+                    text,
+                    mark: Some(is_it),
+                },
+                false if is_it => Entry::Held(text),
+                false => Entry::Text(text),
+            }
+        }));
+    }
+    Submenu {
+        title: "Form",
+        entries,
+    }
+}
+
+/// The evolutions that the Buddy has had, the highest first, to play one once more. None while nobody would see it, and
+/// from an older `buddy`, which cannot do it.
+fn again(facts: &Facts) -> Submenu {
+    let status = facts.status.answer().filter(|_| can_show_moment(facts));
+    let forms = status.and_then(|status| status.forms.as_ref());
+    let entries = forms.into_iter().flat_map(|forms| forms.had());
+    let entries = entries.map(|(key, milestone)| Entry::Choice {
+        choice: Choice::Again(key.into()),
+        text: milestone.into(),
+        mark: None,
+    });
+    Submenu {
+        title: "Play again",
+        entries: entries.collect(),
+    }
+}
+
 /// How long to hide the pet, with a mark at the time that runs, and the way back before it is over.
 fn hide(facts: &Facts) -> Submenu {
     let mut entries = Vec::new();
@@ -357,13 +571,14 @@ mod tests {
 
     use super::*;
     use crate::status;
-    use crate::stream::Fault;
+    use crate::stream::{Fault, form_line};
 
     fn told(stream: &Stream, status: &Asked) -> Vec<String> {
         contents(&Facts {
             stream,
             status,
             hiding: None,
+            is_on: true,
             remind_after: After::default(),
         })
         .lines
@@ -374,6 +589,7 @@ mod tests {
             stream,
             status,
             hiding: None,
+            is_on: true,
             remind_after: After::default(),
         })
         .submenus
@@ -433,6 +649,7 @@ mod tests {
                 stream,
                 status: &Asked::NotYet,
                 hiding: None,
+                is_on: true,
                 remind_after: After::default(),
             };
             let [action] = contents(&facts).actions.try_into().unwrap();
@@ -457,6 +674,92 @@ mod tests {
         }
         stream.end(Fault::Ended(None));
         assert_eq!(action(&stream), ("Open all finished".into(), false));
+    }
+
+    #[test]
+    fn the_next_evolution_can_begin_only_while_it_is_ready_and_the_pet_shows() {
+        let begin = |stream: &Stream, hiding: Option<&Hiding>, is_on| {
+            let facts = Facts {
+                stream,
+                status: &Asked::NotYet,
+                hiding,
+                is_on,
+                remind_after: After::default(),
+            };
+            contents(&facts).begin
+        };
+        // Names that no form has, so that nothing can come from a list.
+        let form = |key: &str, ready: &[(&str, &str)]| {
+            let entry = |(key, name): &(&str, &str)| {
+                format!(r#"{{"key":"{key}","title":"","milestone":"{name}"}}"#)
+            };
+            let ready: Vec<_> = ready.iter().map(entry).collect();
+            let ready = match ready.as_slice() {
+                [] => String::new(),
+                ready => format!(r#","ready":[{}]"#, ready.join(",")),
+            };
+            form_line(key, &ready)
+        };
+        let item = |key: &str, text: &str, is_enabled| {
+            Some(Action {
+                choice: Choice::Evolve(key.into()),
+                text: text.into(),
+                is_enabled,
+            })
+        };
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FRAME.as_bytes());
+        stream.take(STATE.as_bytes());
+        // An older `buddy` sends no form, or none that says what is ready.
+        assert_eq!(begin(&stream, None, true), None);
+        stream.take(form("egg", &[]).as_bytes());
+        assert_eq!(begin(&stream, None, true), None);
+
+        stream.take(form("egg", &[("moth", "First Flight"), ("owl", "Nightfall")]).as_bytes());
+        let first = |is_enabled| item("moth", "Begin First Flight", is_enabled);
+        assert_eq!(begin(&stream, None, true), first(true));
+        // Hidden for a while, or off.
+        let hiding = Hiding::new(30, (Instant::now(), SystemTime::now()));
+        assert_eq!(begin(&stream, Some(&hiding), true), first(false));
+        assert_eq!(begin(&stream, None, false), first(false));
+        // One step on, the next one. After the last, none.
+        stream.take(form("moth", &[("owl", "Nightfall")]).as_bytes());
+        let second = |is_enabled| item("owl", "Begin Nightfall", is_enabled);
+        assert_eq!(begin(&stream, None, true), second(true));
+        // The pet is gray, and so is the item.
+        let mut ended = stream.next(2, Instant::now());
+        ended.end(Fault::Ended(None));
+        assert_eq!(begin(&ended, None, true), second(false));
+        stream.take(form("owl", &[]).as_bytes());
+        assert_eq!(begin(&stream, None, true), None);
+    }
+
+    #[test]
+    fn the_item_at_the_top_never_becomes_another_evolution_nor_moves_in_an_open_menu() {
+        let action = |key: &str, is_enabled| Action {
+            choice: Choice::Evolve(key.into()),
+            text: format!("Begin {key}"),
+            is_enabled,
+        };
+        let moth = action("moth", true);
+        let shown = Some(&moth.choice);
+        for may_change in [true, false] {
+            // Gray or not, it is the same one.
+            assert_eq!(turn(shown, Some(&moth), may_change), Turn::Keep);
+            let gray = action("moth", false);
+            assert_eq!(turn(shown, Some(&gray), may_change), Turn::Keep);
+            assert_eq!(turn(None, None, may_change), Turn::Keep);
+            // The next one, the end of them and the first.
+            let owl = action("owl", true);
+            for (shown, wanted) in [(shown, Some(&owl)), (shown, None), (None, Some(&owl))] {
+                let expected = if may_change {
+                    Turn::Replace
+                } else {
+                    Turn::Wait
+                };
+                assert_eq!(turn(shown, wanted, may_change), expected);
+            }
+        }
     }
 
     #[test]
@@ -506,7 +809,7 @@ mod tests {
             .iter()
             .map(|entry| match entry {
                 Entry::Choice { text, mark, .. } => (text.as_str(), *mark),
-                Entry::Text(text) => (text.as_str(), None),
+                Entry::Text(text) | Entry::Held(text) => (text.as_str(), None),
                 Entry::Separator => ("-", None),
             })
             .collect();
@@ -521,6 +824,155 @@ mod tests {
     }
 
     #[test]
+    fn the_forms_that_the_buddy_has_evolved_to_can_be_chosen_and_the_others_say_why_not() {
+        let stream = Stream::new(1, Instant::now());
+        let entries = |forms: &str| {
+            let answer = format!(r#"{{"v":1,"buddy":null,"forms":{forms}}}"#);
+            let status = Asked::Answer(status::parse(answer.as_bytes()).unwrap().into());
+            let submenu = submenus(&stream, &status)[2].clone();
+            assert_eq!(submenu.title, "Form");
+            submenu.entries
+        };
+        // Names that no form has, so that nothing can come from a list.
+        let form = |key: &str, level: u64, reached: bool, evolved: bool| {
+            format!(
+                r#"{{"key":"{key}","title":"The {key}","level":{level},"reached":{reached},"evolved":{evolved}}}"#
+            )
+        };
+        let all = [
+            form("egg", 1, true, true),
+            form("moth", 7, true, true),
+            form("owl", 13, true, false),
+            form("fox", 21, false, false),
+            form("elk", 34, false, true),
+            form("a\\nb", 1, true, true),
+        ];
+        let all = all.join(",");
+        let forms = |chosen: &str| {
+            format!(
+                r#"{{"all":[{all}],"ready":[{{"key":"owl"}}],"chosen":{chosen},"effects":true}}"#
+            )
+        };
+        let choice = |key: &str, text: &str, is_it| Entry::Choice {
+            choice: Choice::Form(key.into()),
+            text: text.into(),
+            mark: Some(is_it),
+        };
+        let gray = |text: &str| Entry::Text(text.into());
+        let expected = |marked: &str| {
+            vec![
+                choice("latest", "Latest", marked == "latest"),
+                Entry::Separator,
+                choice("egg", "The egg", marked == "egg"),
+                choice("moth", "The moth", marked == "moth"),
+                gray("The owl (ready)"),
+                gray("The fox (from level 21)"),
+                gray("The elk (from level 34)"),
+            ]
+        };
+        assert_eq!(entries(&forms("null")), expected("latest"));
+        assert_eq!(entries(&forms(r#""moth""#)), expected("moth"));
+        // It was chosen before the level fell, and has the mark although a click could not bring it.
+        let mut fallen = expected("elk");
+        fallen[6] = Entry::Held("The elk (from level 34)".into());
+        assert_eq!(entries(&forms(r#""elk""#)), fallen);
+        // Without a Buddy, a level is there and nothing is ready.
+        let nobody = forms("null").replace(r#"{"key":"owl"}"#, "");
+        assert_eq!(entries(&nobody)[4], gray("The owl"));
+        // An older `buddy` lets nobody choose.
+        let older = forms("null").replace(r#""chosen":null,"#, "");
+        assert_eq!(entries(&older), []);
+        assert_eq!(entries("[]"), []);
+        assert!(submenus(&stream, &Asked::NoAnswer)[2].entries.is_empty());
+    }
+
+    #[test]
+    fn the_evolutions_that_the_buddy_has_had_can_be_played_again_while_somebody_would_see_it() {
+        let mut stream = Stream::new(1, Instant::now());
+        stream.take(FRAME.as_bytes());
+        stream.take(STATE.as_bytes());
+        // Names that no evolution has, so that nothing can come from a list.
+        let form = |key: &str, milestone: &str, reached: bool, evolved: bool| {
+            format!(
+                r#"{{"key":"{key}","title":"The {key}","milestone":{milestone},"level":1,"reached":{reached},"evolved":{evolved}}}"#
+            )
+        };
+        let all = [
+            form("egg", "null", true, true),
+            form("moth", r#""Wings""#, true, true),
+            form("crow", r#""Tom & Jerry""#, true, true),
+            form("bat", r#""a\nb""#, true, true),
+            // Only ready, and one whose level is gone.
+            form("owl", r#""Night""#, true, false),
+            form("elk", r#""Antlers""#, false, true),
+        ];
+        let forms = |all: &str| {
+            let answer = format!(
+                r#"{{"v":1,"buddy":null,"forms":{{"all":[{all}],"ready":[],"chosen":"egg"}}}}"#
+            );
+            Asked::Answer(status::parse(answer.as_bytes()).unwrap().into())
+        };
+        let entries = |stream: &Stream, status: &Asked, hiding: Option<&Hiding>, is_on| {
+            let facts = Facts {
+                stream,
+                status,
+                hiding,
+                is_on,
+                remind_after: After::default(),
+            };
+            let submenu = contents(&facts).submenus[3].clone();
+            assert_eq!(submenu.title, "Play again");
+            submenu.entries
+        };
+        let status = forms(&all.join(","));
+        let choice = |key: &str, text: &str| Entry::Choice {
+            choice: Choice::Again(key.into()),
+            text: text.into(),
+            mark: None,
+        };
+        let expected = [choice("crow", "Tom & Jerry"), choice("moth", "Wings")];
+        assert_eq!(entries(&stream, &status, None, true), expected);
+        // Gray without any, and with an older `buddy`, whose other submenus stay.
+        assert_eq!(entries(&stream, &forms(&all[0]), None, true), []);
+        let older = forms(&all[1].replace(r#""milestone":"Wings","#, ""));
+        assert_eq!(entries(&stream, &older, None, true), []);
+        assert!(!submenus(&stream, &older)[2].entries.is_empty());
+        assert_eq!(entries(&stream, &Asked::NotYet, None, true), []);
+        // Nobody would see it.
+        let hiding = Hiding::new(60, (Instant::now(), SystemTime::now()));
+        assert_eq!(entries(&stream, &status, Some(&hiding), true), []);
+        assert_eq!(entries(&stream, &status, None, false), []);
+        stream.end(Fault::Ended(None));
+        assert_eq!(entries(&stream, &status, None, true), []);
+    }
+
+    #[test]
+    fn the_effects_have_a_mark_by_the_switch_of_the_cli_and_none_without_one() {
+        let stream = Stream::new(1, Instant::now());
+        let effects = |status: &Asked| {
+            contents(&Facts {
+                stream: &stream,
+                status,
+                hiding: None,
+                is_on: true,
+                remind_after: After::default(),
+            })
+            .effects
+        };
+        let answer = |more: &str| {
+            let answer = format!(r#"{{"v":1,"buddy":null{more}}}"#);
+            Asked::Answer(status::parse(answer.as_bytes()).unwrap().into())
+        };
+        for on in [true, false] {
+            let forms = format!(r#","forms":{{"effects":{on}}}"#);
+            assert_eq!(effects(&answer(&forms)), Some(on));
+        }
+        assert_eq!(effects(&answer("")), None);
+        assert_eq!(effects(&Asked::NotYet), None);
+        assert_eq!(effects(&Asked::NoAnswer), None);
+    }
+
+    #[test]
     fn a_hidden_pet_can_be_shown_and_the_time_that_runs_has_a_mark() {
         let stream = Stream::new(1, Instant::now());
         let entries = |hiding: Option<&Hiding>| {
@@ -528,9 +980,10 @@ mod tests {
                 stream: &stream,
                 status: &Asked::NotYet,
                 hiding,
+                is_on: true,
                 remind_after: After::default(),
             };
-            contents(&facts).submenus[2].entries.clone()
+            contents(&facts).submenus[4].entries.clone()
         };
         let time = |minutes, text: &str, mark| Entry::Choice {
             choice: Choice::Hide(minutes),
@@ -570,6 +1023,7 @@ mod tests {
                 stream: &stream,
                 status: &Asked::NotYet,
                 hiding: None,
+                is_on: true,
                 remind_after: After(after),
             };
             let entries = remind(&facts).entries;
@@ -593,13 +1047,16 @@ mod tests {
         let choices = [
             Choice::Session("e1".into()),
             Choice::OpenFinished,
+            Choice::Evolve("ascended-2".into()),
+            Choice::Again("ascended-2".into()),
             Choice::Look(Look::Pet {
                 id: "dragon".into(),
             }),
             Choice::Look(Look::Species {
                 species: "dragon".into(),
             }),
-            Choice::Size(crate::settings::Size::Medium),
+            Choice::Form("ascended-2".into()),
+            Choice::Size(crate::size::Size::Medium),
             Choice::Resize,
             Choice::Grow,
             Choice::Hide(30),
@@ -621,5 +1078,60 @@ mod tests {
         assert!(now.is_same_item(&entry(&choices[0], "web — waiting · 2m ago")));
         assert!(!now.is_same_item(&entry(&choices[1], "web — waiting · 1m ago")));
         assert!(!now.is_same_item(&Entry::Text("web — waiting · 1m ago".into())));
+        let held = Entry::Held("Ascended".into());
+        assert!(held.is_same_item(&Entry::Held("Awakened".into())));
+        assert!(!held.is_same_item(&Entry::Text("Ascended".into())));
+    }
+    #[test]
+    fn each_id_asks_for_one_thing() {
+        // Written out, because the app does what these say.
+        for (id, fixed) in [
+            ("switch", Fixed::Switch),
+            ("effects", Fixed::Effects),
+            ("autostart", Fixed::Autostart),
+            ("shortcut", Fixed::Shortcut),
+            ("shell-home", Fixed::ShellHome),
+            ("settings", Fixed::Settings),
+            ("update", Fixed::Update),
+            ("restart", Fixed::Restart),
+            ("quit", Fixed::Quit),
+        ] {
+            assert_eq!(fixed.id(), id);
+            assert_eq!(Chosen::of(id), Some(Chosen::Fixed(fixed)));
+            // With a colon it would be a choice, and there is none of that name.
+            assert_eq!(Chosen::of(&format!("{id}:")), None);
+        }
+        for (id, choice) in [
+            ("session:e1", Choice::Session("e1".into())),
+            // Whatever the ID of a session holds, it stays one.
+            ("session:quit", Choice::Session("quit".into())),
+            ("session:hide:30", Choice::Session("hide:30".into())),
+            ("open-finished:", Choice::OpenFinished),
+            ("evolve:ascended-2", Choice::Evolve("ascended-2".into())),
+            ("again:ascended-2", Choice::Again("ascended-2".into())),
+            ("pet:quit", Choice::Look(Look::Pet { id: "quit".into() })),
+            (
+                "species:dragon",
+                Choice::Look(Look::Species {
+                    species: "dragon".into(),
+                }),
+            ),
+            ("form:latest", Choice::Form("latest".into())),
+            ("form:ascended-2", Choice::Form("ascended-2".into())),
+            ("size:Small", Choice::Size(crate::size::Size::Small)),
+            ("size:Medium", Choice::Size(crate::size::Size::Medium)),
+            ("size:Large", Choice::Size(crate::size::Size::Large)),
+            ("resize:", Choice::Resize),
+            ("grow:", Choice::Grow),
+            ("hide:30", Choice::Hide(30)),
+            ("show:", Choice::Show),
+            ("remind:0", Choice::Remind(0)),
+        ] {
+            assert_eq!(choice.id(), id);
+            assert_eq!(Chosen::of(id), Some(Chosen::Choice(choice)));
+        }
+        for unknown in ["", "Quit", "quit ", "open-finished", "resize", "later:x"] {
+            assert_eq!(Chosen::of(unknown), None);
+        }
     }
 }

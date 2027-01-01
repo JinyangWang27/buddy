@@ -3,6 +3,8 @@
 // `buddy connect` has no entries for some of them on Windows.
 #![cfg(unix)]
 
+mod yaml;
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -10,7 +12,6 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::Value;
 use tempfile::{TempDir, tempdir};
-use yaml_rust2::{Yaml, YamlLoader};
 
 fn buddy(home: &Path, args: &[&str], input: &str) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
@@ -57,18 +58,6 @@ fn recorded(session: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// What the tests need of a settings file. JSON is YAML too.
-fn settings_in(yaml: &Yaml) -> Value {
-    match yaml {
-        Yaml::Hash(fields) => fields
-            .iter()
-            .map(|(key, value)| (key.as_str().unwrap().to_string(), settings_in(value)))
-            .collect(),
-        Yaml::Array(items) => items.iter().map(settings_in).collect(),
-        value => value.as_str().into(),
-    }
-}
-
 /// Whether an agent with these settings runs a hook for this payload.
 fn is_asked_for(settings: &Value, event: &str, payload: &Value) -> bool {
     let entries = settings["hooks"][event].as_array();
@@ -93,8 +82,8 @@ fn play_in(home: &TempDir, agent: &str, session: &str) -> Vec<(String, String)> 
     let file = home.path().join("settings.json");
     let args = ["connect", agent, "--yes", "--file", file.to_str().unwrap()];
     let said = String::from_utf8(buddy(home.path(), &args, "").stdout).unwrap();
-    let settings = YamlLoader::load_from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-    let settings = settings_in(&settings[0]);
+    // JSON is YAML too.
+    let settings = yaml::read(&fs::read_to_string(&file).unwrap());
     let log = || {
         let events = home.path().join("data/events");
         let files = fs::read_dir(events).into_iter().flatten();

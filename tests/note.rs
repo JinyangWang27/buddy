@@ -1,0 +1,1159 @@
+//! Runs the real binary to check `buddy note` and `buddy notes` with folders and logs that are made up. How an entry
+//! looks for each text and time is checked beside its code, in `src/view/note/entry.rs`.
+
+#[cfg(unix)]
+mod terminal;
+
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use serde_json::{Value, json};
+use tempfile::{TempDir, tempdir};
+
+const SESSION: &str = "00000000-0000-4000-8000-000000000001";
+const DEVICE: &str = "00000000-0000-4000-8000-00000000000a";
+
+/// A folder with the data directory `home`, which is not there yet, and the folder `vault`.
+struct Setup {
+    dir: TempDir,
+}
+
+impl Setup {
+    fn new() -> Self {
+        let dir = tempdir().unwrap();
+        fs::create_dir(dir.path().join("vault")).unwrap();
+        Self { dir }
+    }
+
+    /// From its parts, because the program prints a path with the separators of the system.
+    fn path(&self, name: &str) -> PathBuf {
+        let mut path = self.dir.path().to_path_buf();
+        path.extend(name.split('/'));
+        path
+    }
+
+    fn command<S: AsRef<OsStr>>(&self, args: &[S]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
+            .args(args)
+            .current_dir(self.dir.path())
+            .env("BUDDY_HOME", self.path("home"))
+            // Nothing of the person who runs the tests is found.
+            .env("HOME", self.dir.path())
+            .env("TZ", noon())
+            .stdin(Stdio::null());
+        command
+    }
+
+    /// The exit code, stdout and stderr.
+    fn run<S: AsRef<OsStr>>(&self, args: &[S]) -> (i32, String, String) {
+        texts(self.command(args).output().unwrap())
+    }
+
+    /// The same with this on stdin.
+    fn pipe(&self, args: &[&str], input: &[u8]) -> (i32, String, String) {
+        let mut command = self.command(args);
+        command.stdin(Stdio::piped());
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        // It may not read all of it.
+        let _ = child.stdin.take().unwrap().write_all(input);
+        texts(child.wait_with_output().unwrap())
+    }
+
+    /// Notes `args` and checks the answer.
+    fn notes(&self, args: &[&str], answer: &str) {
+        let args = [&["note"], args].concat();
+        assert_eq!(self.run(&args), said(answer), "{args:?}");
+    }
+
+    /// Sends the notes to `vault/Chat.md`.
+    fn choose(&self) -> PathBuf {
+        let vault = self.path("vault");
+        let args = [
+            "notes",
+            "--folder",
+            vault.to_str().unwrap(),
+            "--file=Chat.md",
+        ];
+        let (code, _, errors) = self.run(&args);
+        assert_eq!((code, errors.as_str()), (0, ""));
+        vault.join("Chat.md")
+    }
+
+    /// Checks that a note is refused for this reason, that the text comes back and that no file has changed.
+    fn refuses(&self, reason: &str) {
+        let before = contents(self.dir.path());
+        let expected = format!(
+            "buddy note: {reason}. Nothing was noted. The text was:\ncheck the lock file too\nand *this*\n"
+        );
+        let (code, out, errors) = self.run(&["note", "check the lock", "file too\r\nand *this*\n"]);
+        assert_eq!((code, out.as_str(), errors), (1, "", expected));
+        assert_eq!(contents(self.dir.path()), before);
+    }
+
+    /// What `buddy hook` would have left of a session in the folder `web`.
+    fn log(&self) {
+        let events = self.path("home/events");
+        fs::create_dir_all(&events).unwrap();
+        fs::write(self.path("home/device-id"), DEVICE).unwrap();
+        let lines = [
+            event(DEVICE, SESSION, "claude", "old"),
+            event(DEVICE, SESSION, "claude", "web"),
+            // Another agent's session may have the same ID.
+            event(DEVICE, SESSION, "codex", "wrong"),
+        ];
+        fs::write(events.join(format!("{DEVICE}.jsonl")), lines.concat()).unwrap();
+        let other = "00000000-0000-4000-8000-00000000000b";
+        let elsewhere = "00000000-0000-4000-8000-000000000002";
+        let line = event(other, elsewhere, "claude", "far");
+        fs::write(events.join(format!("{other}.jsonl")), line).unwrap();
+    }
+
+    /// Ends the notes of the session and checks the answer. The Markdown file and what is on stdin do not matter to it.
+    fn done(&self, answer: &str) {
+        assert_eq!(self.end(), said(answer));
+    }
+
+    fn end(&self) -> (i32, String, String) {
+        self.pipe(&["note", "--done", "--session", SESSION], b"a text")
+    }
+
+    /// Adds an event of the session to the log of this device.
+    fn event(&self, id: &str, kind: &Value, at: u64) {
+        let mut event = json!({
+            "v": 1, "id": id, "device": DEVICE, "device_label": "desk", "at": at, "host": "claude",
+            "session": SESSION, "project": "web",
+        });
+        let event = event.as_object_mut().unwrap();
+        event.extend(kind.as_object().unwrap().clone());
+        let log = self.path(&format!("home/events/{DEVICE}.jsonl"));
+        let mut log = fs::OpenOptions::new().append(true).open(log).unwrap();
+        let line = format!("{}\n", json!(event));
+        log.write_all(line.as_bytes()).unwrap();
+    }
+
+    /// The session and the text of each note that is kept, in their order.
+    fn kept(&self) -> Vec<(String, String)> {
+        let kept = fs::read(self.path("home/session-notes.json")).unwrap();
+        let kept: Vec<Value> = serde_json::from_slice(&kept).unwrap();
+        let text = |note: &Value, field: &str| note[field].as_str().unwrap().to_owned();
+        kept.iter()
+            .map(|note| (text(note, "session"), text(note, "text")))
+            .collect()
+    }
+
+    fn name_session(&self, name: &str) {
+        let names = json!([
+            {"host": "codex", "session": SESSION, "name": "wrong"},
+            {"host": "claude", "session": SESSION, "name": name},
+        ]);
+        fs::write(self.path("home/session-names.json"), names.to_string()).unwrap();
+    }
+}
+
+/// A time zone in which it is about noon, so that no day ends during a test.
+fn noon() -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let hour = i64::try_from(now.as_secs() / 3600 % 24).unwrap();
+    format!("XXX{}", hour - 12)
+}
+
+fn event(device: &str, session: &str, host: &str, project: &str) -> String {
+    let event = json!({
+        "v": 1, "id": format!("{device}/{session}/{host}/{project}"), "device": device, "device_label": "desk",
+        "at": 1_800_000_000_000_u64, "host": host, "session": session, "project": project, "kind": "working",
+    });
+    format!("{event}\n")
+}
+
+fn texts(output: Output) -> (i32, String, String) {
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    let code = output.status.code().unwrap();
+    (code, text(output.stdout), text(output.stderr))
+}
+
+fn said(answer: &str) -> (i32, String, String) {
+    (0, format!("{answer}\n"), String::new())
+}
+
+fn failed(reason: &str) -> (i32, String, String) {
+    (1, String::new(), format!("{reason}\n"))
+}
+
+/// A file with `DAY` for each heading of today and `TIME` for each time of an entry.
+fn read(path: &Path) -> String {
+    let is_time = |time: &str| {
+        let time: Vec<char> = time.chars().collect();
+        time.len() == 5 && time[2] == ':' && [0, 1, 3, 4].iter().all(|&i| time[i].is_ascii_digit())
+    };
+    let shown = |line: &str| {
+        if let Some(day) = line.strip_prefix("#### ")
+            && day.contains(", ")
+            && !day.starts_with("31 February")
+        {
+            return "DAY\n".into();
+        }
+        let entry = line
+            .strip_prefix("- [ ] `")
+            .and_then(|rest| rest.split_once("` "));
+        match entry {
+            Some((time, text)) if is_time(time) => format!("TIME {text}"),
+            _ => line.to_owned(),
+        }
+    };
+    let text = fs::read_to_string(path).unwrap();
+    text.split_inclusive('\n').map(shown).collect()
+}
+
+/// Every plain file below `dir` with what is in it, and everything else that is there.
+fn contents(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut all = BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let entry = entry.unwrap();
+            let kind = entry.file_type().unwrap();
+            let bytes = match kind.is_file() {
+                true => fs::read(entry.path()).unwrap_or_default(),
+                false => Vec::new(),
+            };
+            if kind.is_dir() {
+                folders.push(entry.path());
+            }
+            all.insert(entry.path(), bytes);
+        }
+    }
+    all
+}
+
+#[test]
+fn the_first_note_works_at_once_and_a_day_is_told_once() {
+    let setup = Setup::new();
+    setup.notes(&["check", "the lock  file", "too"], "Noted in Buddy.md.");
+    setup.notes(&["ask about the flag"], "Noted in Buddy.md.");
+    let file = setup.path("home/notes/Buddy.md");
+    assert_eq!(
+        read(&file),
+        "DAY\nTIME check the lock  file too\nTIME ask about the flag\n"
+    );
+    // Not even an ID for this device.
+    let made: Vec<PathBuf> = contents(&setup.path("home")).into_keys().collect();
+    assert_eq!(made, [setup.path("home/notes"), file.clone()]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let modes =
+            ["home", "home/notes", "home/notes/Buddy.md"].map(|name| mode(&setup.path(name)));
+        assert_eq!(modes, [0o700, 0o700, 0o600]);
+    }
+}
+
+#[test]
+fn a_text_comes_from_the_arguments_or_from_a_pipe() {
+    let setup = Setup::new();
+    let file = setup.choose();
+    let noted = "Noted in Chat.md.";
+    let several = "one\r\n\r\n#### x\n- [ ] x\n\u{1b}[2J\n";
+    let entry = "TIME one\n\n  #### x\n  - [ ] x\n  ?[2J\n";
+    setup.notes(&[several], noted);
+    assert_eq!(setup.pipe(&["note"], several.as_bytes()), said(noted));
+    assert_eq!(setup.pipe(&["note"], b"-x is \"broken\"\n"), said(noted));
+    // A lone `-` is stdin too, and with more behind it a text.
+    assert_eq!(setup.pipe(&["note", "-"], b"piped\n"), said(noted));
+    assert_eq!(setup.pipe(&["note", "--", "-"], b"piped"), said(noted));
+    assert_eq!(setup.pipe(&["note", "-", "x"], b"b"), said(noted));
+    // With a text in the arguments, stdin is left alone.
+    assert_eq!(setup.pipe(&["note", "a"], b"b"), said(noted));
+    assert_eq!(
+        setup.pipe(&["note", ""], b"b"),
+        failed("buddy note: there is nothing to note")
+    );
+    // An option is one only before the first word.
+    setup.notes(&["--", "-x is", "broken"], noted);
+    setup.notes(&["--", "- buy milk"], noted);
+    setup.notes(&["--", "--", "-x"], noted);
+    setup.notes(&["use", "--help", "-x", "--session", "--", "too"], noted);
+    setup.notes(&["folder"], noted);
+    let expected = format!(
+        "DAY\n{entry}{entry}TIME -x is \"broken\"\nTIME piped\nTIME piped\nTIME - x\nTIME a\nTIME -x is broken\nTIME - buy milk\nTIME -- -x\n\
+         TIME use --help -x --session -- too\nTIME folder\n"
+    );
+    assert_eq!(read(&file), expected);
+}
+
+#[test]
+fn what_is_no_note_is_refused() {
+    let setup = Setup::new();
+    let nothing = failed("buddy note: there is nothing to note");
+    assert_eq!(setup.run(&["note"]), nothing);
+    assert_eq!(setup.run(&["note", ""]), nothing);
+    assert_eq!(setup.run(&["note", "-"]), nothing);
+    assert_eq!(setup.run(&["note", " ", "\n\t"]), nothing);
+    assert_eq!(setup.pipe(&["note"], b" \r\n"), nothing);
+    let long = |length: &str| {
+        failed(&format!(
+            "buddy note: the note has {length} bytes, and at most 8192 fit. Nothing was noted"
+        ))
+    };
+    assert_eq!(setup.run(&["note", &"x".repeat(9001)]), long("9001"));
+    assert_eq!(setup.run(&["note", &"x".repeat(8191), "x"]), long("8193"));
+    // More is not read, and the cut may go through a character.
+    let text = "é".repeat(5000);
+    assert_eq!(
+        setup.pipe(&["note"], text.as_bytes()),
+        long("at least 8193")
+    );
+    let not_text = failed("buddy note: the note is not valid UTF-8. Nothing was noted");
+    assert_eq!(setup.pipe(&["note"], b"a\xffb"), not_text);
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let args = [OsStr::new("note"), OsStr::from_bytes(b"a\xffb")];
+        assert_eq!(setup.run(&args), not_text);
+    }
+    for args in [
+        &["note", "--sesion", SESSION, "a"][..],
+        &["note", "-x is broken"],
+        &["note", "-x", "is", "broken"],
+        &["note", "- buy milk"],
+        &["note", "--done"],
+        &["note", "--done", "--session", "1"],
+        &["note", "--done", "--session", SESSION, "a"],
+        &["note", "--session", SESSION, "--done", "-"],
+        &["note", "--session", "1", "a"],
+        &["note", "--session"],
+    ] {
+        let (code, out, errors) = setup.run(args);
+        assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
+        assert!(errors.contains("--help"), "{errors}");
+    }
+    assert!(!setup.path("home").exists());
+    // The longest that fits, in either way.
+    let text = "x".repeat(8192);
+    setup.notes(&[&text], "Noted in Buddy.md.");
+    assert_eq!(
+        setup.pipe(&["note"], text.as_bytes()),
+        said("Noted in Buddy.md.")
+    );
+    let expected = format!("DAY\nTIME {text}\nTIME {text}\n");
+    assert_eq!(read(&setup.path("home/notes/Buddy.md")), expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn it_does_not_wait_for_a_text_in_a_terminal() {
+    let setup = Setup::new();
+    for args in [&["note"][..], &["note", "-"]] {
+        let (mut child, _tty, master) = terminal::spawn(setup.command(args), true);
+        let output = terminal::read_in_background(master);
+        let expected = b"buddy note: there is nothing to note\r\n";
+        assert!(terminal::wait_for(&output, expected), "{args:?}");
+        assert_eq!(child.wait().unwrap().code(), Some(1));
+    }
+}
+
+#[test]
+fn what_was_in_the_file_stays_and_it_is_the_same_file() {
+    let setup = Setup::new();
+    let file = setup.choose();
+    // More than is read of it, no text at all, and no line break at the end.
+    let long = [b"\xff\r\n# Mine\n".as_slice(), &b"text ".repeat(20_000)].concat();
+    let old_day = b"#### 31 February, Monday\n- [x] `09:00` old\n".to_vec();
+    for (before, start) in [
+        (Vec::new(), "DAY\n"),
+        (long, "\nDAY\n"),
+        (old_day, "DAY\n"),
+        (b"no line break".to_vec(), "\nDAY\n"),
+    ] {
+        fs::write(&file, &before).unwrap();
+        #[cfg(unix)]
+        let id = {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            // It keeps its permissions too.
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o664)).unwrap();
+            let file = file.clone();
+            move || {
+                let found = fs::metadata(&file).unwrap();
+                (found.ino(), found.mode() & 0o777)
+            }
+        };
+        #[cfg(unix)]
+        let id_before = id();
+        setup.notes(&["one"], "Noted in Chat.md.");
+        setup.notes(&["two"], "Noted in Chat.md.");
+        #[cfg(unix)]
+        assert_eq!(id(), id_before);
+        let after = fs::read(&file).unwrap();
+        assert!(after.starts_with(&before));
+        let added = setup.path("added");
+        fs::write(&added, &after[before.len()..]).unwrap();
+        assert_eq!(read(&added), format!("{start}TIME one\nTIME two\n"));
+    }
+    // The heading is known again without the line break after it, and after an entry without one.
+    let text = fs::read_to_string(&file).unwrap();
+    let heading = text.lines().find(|line| line.starts_with("#### ")).unwrap();
+    for before in [heading.to_owned(), format!("{heading}\n- [ ] by hand")] {
+        fs::write(&file, &before).unwrap();
+        setup.notes(&["one"], "Noted in Chat.md.");
+        let after = fs::read_to_string(&file).unwrap();
+        assert!(after.starts_with(&format!("{before}\n- [ ] `")), "{after}");
+        assert_eq!(after.matches("####").count(), 1);
+    }
+}
+
+/// The text comes last, so that all of them have started and write at nearly the same moment.
+#[test]
+fn notes_at_once_are_all_there_and_whole() {
+    const WRITERS: usize = 16;
+    let setup = Setup::new();
+    let file = setup.choose();
+    for round in 0..5 {
+        let _ = fs::remove_file(&file);
+        let texts: Vec<String> = (0..WRITERS)
+            .map(|n| format!("{round}-{n} {}\nend of {round}-{n}", "x".repeat(8000)))
+            .collect();
+        let mut children: Vec<_> = (0..WRITERS)
+            .map(|_| {
+                let mut command = setup.command(&["note"]);
+                command.stdin(Stdio::piped());
+                command.stdout(Stdio::piped()).stderr(Stdio::piped());
+                command.spawn().unwrap()
+            })
+            .collect();
+        let mut pipes: Vec<_> = children
+            .iter_mut()
+            .map(|child| child.stdin.take().unwrap())
+            .collect();
+        for (pipe, text) in pipes.iter_mut().zip(&texts) {
+            pipe.write_all(text.as_bytes()).unwrap();
+        }
+        // Each of them reads until its pipe is closed.
+        drop(pipes);
+        for child in children {
+            let answer = self::texts(child.wait_with_output().unwrap());
+            assert_eq!(answer, said("Noted in Chat.md."));
+        }
+        let mut rest = read(&file);
+        for text in &texts {
+            let entry = format!("TIME {}\n", text.replace('\n', "\n  "));
+            assert_eq!(rest.matches(&entry).count(), 1, "{}", &text[..5]);
+            rest = rest.replace(&entry, "");
+        }
+        // Several may have seen a file without the heading, or, on some systems, an entry that was not whole yet.
+        assert!(rest.contains("DAY\n"));
+        let is_harmless = |line: &str| line == "DAY" || line.is_empty();
+        assert!(rest.lines().all(is_harmless), "{rest}");
+    }
+}
+
+#[test]
+fn the_time_is_that_of_the_clock() {
+    let setup = Setup::new();
+    let minute = || Timestamp::now().as_second() / 60;
+    let before = minute();
+    let mut command = setup.command(&["note", "a"]);
+    let answer = texts(command.env("TZ", "UTC0").output().unwrap());
+    let after = minute();
+    assert_eq!(answer, said("Noted in Buddy.md."));
+    let text = fs::read_to_string(setup.path("home/notes/Buddy.md")).unwrap();
+    let written_in = |minute: i64| {
+        let time = Timestamp::from_second(minute * 60).unwrap();
+        let time = time.to_zoned_datetime(TimeZone::UTC);
+        time.strftime("#### %-d %B, %A\n- [ ] `%H:%M` a\n")
+            .to_string()
+    };
+    assert!(
+        (before..=after).any(|minute| text == written_in(minute)),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_note_names_its_session() {
+    let setup = Setup::new();
+    setup.log();
+    let file = setup.choose();
+    let note = |session: &str, answer: &str| {
+        setup.notes(
+            &["--session", session, "a\nb"],
+            &format!("Noted in Chat.md. It comes back with the next bottle of {answer}."),
+        );
+    };
+    note(SESSION, "web");
+    setup.name_session("login");
+    note(SESSION, "web · login");
+    // Nothing in a name controls the terminal.
+    setup.name_session("\u{1b}[2J\u{202e}");
+    note(SESSION, "web · ?[2J?");
+    // One without an event, and one of another device.
+    note("00000000-0000-4000-8000-000000000009", "this session");
+    note("00000000-0000-4000-8000-000000000002", "this session");
+    let session = format!("--session={SESSION}");
+    let answer = setup.pipe(&["note", &session], b"-c");
+    let expected = "Noted in Chat.md. It comes back with the next bottle of web · ?[2J?.";
+    assert_eq!(answer, said(expected));
+    // Without the option, no session is looked for.
+    setup.notes(&["d"], "Noted in Chat.md.");
+    let expected = "DAY\nTIME a\n  b\n  from web\nTIME a\n  b\n  from web · login\nTIME a\n  b\n  from web · ?[2J?\n\
+                    TIME a\n  b\nTIME a\n  b\nTIME -c\n  from web · ?[2J?\nTIME d\n";
+    assert_eq!(read(&file), expected);
+    // Without any log, only the name is known.
+    fs::remove_dir_all(setup.path("home/events")).unwrap();
+    setup.name_session("login");
+    note(SESSION, "login");
+}
+
+const OTHER_SESSION: &str = "00000000-0000-4000-8000-000000000009";
+const COMES_BACK: &str = "Noted in Buddy.md. It comes back with the next bottle of web · login.";
+
+/// Milliseconds since the Unix epoch.
+fn now() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    now.as_millis() as u64
+}
+
+fn named() -> Setup {
+    let setup = Setup::new();
+    setup.log();
+    setup.name_session("login");
+    setup
+}
+
+#[test]
+fn only_a_note_for_a_session_is_kept_with_its_first_line() {
+    let setup = named();
+    setup.notes(&["plain"], "Noted in Buddy.md.");
+    assert!(!setup.path("home/session-notes.json").exists());
+    let before = now();
+    setup.notes(&["--session", SESSION, "a \r\nb"], COMES_BACK);
+    let kept = fs::read(setup.path("home/session-notes.json")).unwrap();
+    let kept: Value = serde_json::from_slice(&kept).unwrap();
+    let at = kept[0]["at"].as_u64().unwrap();
+    assert!((before..=now()).contains(&at));
+    let note = json!({"host": "claude", "session": SESSION, "at": at, "text": "a"});
+    assert_eq!(kept, json!([note]));
+    setup.notes(&["--session", SESSION, &"é".repeat(130)], COMES_BACK);
+    assert_eq!(setup.kept()[1].1, "é".repeat(119) + "…");
+    // The whole text is in the file.
+    let text = read(&setup.path("home/notes/Buddy.md"));
+    assert!(text.contains(&"é".repeat(130)), "{text}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = fs::metadata(setup.path("home/session-notes.json")).unwrap();
+        assert_eq!(file.permissions().mode() & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn notes_at_once_for_one_session_are_all_kept() {
+    let setup = named();
+    let mut texts = ["1", "2", "3", "4", "5"];
+    let args = |text| ["note", "--session", SESSION, text];
+    let children = texts.map(|text| {
+        let mut command = setup.command(&args(text));
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.spawn().unwrap()
+    });
+    for child in children {
+        let answer = self::texts(child.wait_with_output().unwrap());
+        assert_eq!(answer, said(COMES_BACK));
+    }
+    let mut kept: Vec<String> = setup.kept().into_iter().map(|(_, text)| text).collect();
+    kept.sort();
+    texts.sort_unstable();
+    assert_eq!(kept, texts);
+}
+
+/// Checks that a note is in the file and that stderr says why it does not come back. What is there of the notes of
+/// sessions stays, byte for byte.
+fn is_only_noted(setup: &Setup, text: &str, reason: &str) {
+    let before = contents(&setup.path("home"));
+    let (code, out, errors) = setup.run(&["note", "--session", SESSION, text]);
+    let why = "buddy note: it does not come back with its session";
+    assert_eq!(
+        (code, out.as_str(), errors),
+        (0, "Noted in Buddy.md.\n", format!("{why}: {reason}\n"))
+    );
+    let file = setup.path("home/notes/Buddy.md");
+    let entry = format!("TIME {text}\n  from web · login\n");
+    assert!(read(&file).ends_with(&entry));
+    let mut after = contents(&setup.path("home"));
+    after.insert(file.clone(), before[&file].clone());
+    assert_eq!(after, before);
+}
+
+#[test]
+fn a_note_that_cannot_be_kept_is_in_the_file_all_the_same() {
+    let setup = named();
+    setup.notes(&["--session", SESSION, "first"], COMES_BACK);
+    let file = setup.path("home/session-notes.json");
+    let good = fs::read(&file).unwrap();
+    // Whether or not it is a list of notes.
+    let long = [good.as_slice(), &b" ".repeat(1024 * 1024)].concat();
+    fs::write(&file, &long).unwrap();
+    let too_long = "session-notes.json not used: it is longer than 1048576 bytes";
+    is_only_noted(&setup, "a", too_long);
+    let failed_to_end = failed(&format!("buddy note: {too_long}"));
+    assert_eq!(setup.end(), failed_to_end);
+    assert_eq!(fs::read(&file).unwrap(), long);
+
+    let no_file = "session-notes.json not used: it is a link or no file";
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    is_only_noted(&setup, "b", no_file);
+    assert_eq!(setup.end(), failed(&format!("buddy note: {no_file}")));
+    fs::remove_dir(&file).unwrap();
+
+    // Another command holds the lock for longer than this one waits.
+    fs::write(&file, &good).unwrap();
+    let lock = fs::File::open(setup.path("home/session-notes.lock")).unwrap();
+    lock.lock().unwrap();
+    let busy = "session-notes.lock not used: another `buddy note` holds it";
+    is_only_noted(&setup, "c", busy);
+    assert_eq!(setup.end(), failed(&format!("buddy note: {busy}")));
+    assert_eq!(fs::read(&file).unwrap(), good);
+    drop(lock);
+    setup.done("1 note of web · login is done. It stays in your file.");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_or_a_closed_file_in_place_of_the_kept_notes_stays() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let setup = named();
+    setup.notes(&["--session", SESSION, "first"], COMES_BACK);
+    let (file, mine) = (setup.path("home/session-notes.json"), setup.path("mine"));
+    fs::rename(&file, &mine).unwrap();
+    let good = fs::read(&mine).unwrap();
+    let no_file = "session-notes.json not used: it is a link or no file";
+    for target in [&mine, &setup.path("nowhere")] {
+        symlink(target, &file).unwrap();
+        is_only_noted(&setup, "a", no_file);
+        assert_eq!(setup.end(), failed(&format!("buddy note: {no_file}")));
+        assert_eq!(fs::read_link(&file).unwrap(), *target);
+        assert_eq!(fs::read(&mine).unwrap(), good);
+        fs::remove_file(&file).unwrap();
+    }
+    // Nothing is closed to root.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    fs::rename(&mine, &file).unwrap();
+    let mode = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(&file, 0o000);
+    let closed = "session-notes.json not used: Permission denied (os error 13)";
+    let (code, out, errors) = setup.run(&["note", "--session", SESSION, "b"]);
+    let ended = setup.end();
+    mode(&file, 0o600);
+    assert_eq!((code, out.as_str()), (0, "Noted in Buddy.md.\n"));
+    assert!(errors.ends_with(&format!(": {closed}\n")), "{errors}");
+    assert_eq!(ended, failed(&format!("buddy note: {closed}")));
+    assert_eq!(fs::read(&file).unwrap(), good);
+    // It can be read and not replaced.
+    let home = setup.path("home");
+    mode(&home, 0o500);
+    let ended = setup.end();
+    mode(&home, 0o700);
+    let expected = "cannot replace session-notes.json: Permission denied (os error 13)";
+    assert_eq!(ended, failed(&format!("buddy note: {expected}")));
+    assert_eq!(fs::read(&file).unwrap(), good);
+}
+
+#[test]
+fn a_note_that_is_not_written_is_not_kept() {
+    let setup = named();
+    let file = setup.choose();
+    fs::remove_dir(setup.path("vault")).unwrap();
+    let before = contents(setup.dir.path());
+    let (code, out, errors) = setup.run(&["note", "--session", SESSION, "a"]);
+    let expected = format!(
+        "buddy note: cannot write {file:?}: the folder is not there. Nothing was noted. The text was:\na\n"
+    );
+    assert_eq!((code, out.as_str(), errors), (1, "", expected));
+    assert_eq!(contents(setup.dir.path()), before);
+}
+
+#[test]
+fn damaged_notes_count_as_none_and_the_next_note_replaces_them() {
+    let setup = named();
+    setup.notes(&["--session", SESSION, "first"], COMES_BACK);
+    let file = setup.path("home/session-notes.json");
+    let good: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    // An entry of another version costs only itself.
+    let mixed = json!([{"session": SESSION}, good[0], 1]).to_string();
+    for (content, left) in [("", 0), ("{", 0), ("{\"v\":2}", 0), (&mixed, 1)] {
+        fs::write(&file, content).unwrap();
+        if left == 0 {
+            setup.done("web · login has no notes.");
+            assert_eq!(fs::read_to_string(&file).unwrap(), content);
+        }
+        setup.notes(&["--session", SESSION, "next"], COMES_BACK);
+        assert_eq!(setup.kept().len(), left + 1, "{content}");
+    }
+}
+
+#[test]
+fn all_notes_of_a_session_are_ended_and_stay_in_the_file() {
+    let setup = Setup::new();
+    // Nothing is there yet, and nothing is made.
+    setup.done("This session has no notes.");
+    assert!(!setup.path("home").exists());
+    let this = "Noted in Buddy.md. It comes back with the next bottle of this session.";
+    setup.notes(&["--session", SESSION, "a"], this);
+    setup.done("1 note of this session is done. It stays in your file.");
+    setup.notes(&["--session", SESSION, "a"], this);
+    setup.notes(&["--session", SESSION, "b"], this);
+    setup.done("2 notes of this session are done. They stay in your file.");
+
+    setup.log();
+    setup.name_session("login");
+    setup.done("web · login has no notes.");
+    setup.notes(&["--session", SESSION, "c"], COMES_BACK);
+    setup.notes(&["--session", OTHER_SESSION, "other"], this);
+    setup.notes(&["--session", SESSION, "d"], COMES_BACK);
+    let file = setup.path("home/notes/Buddy.md");
+    let before = fs::read(&file).unwrap();
+    setup.done("2 notes of web · login are done. They stay in your file.");
+    let other = (OTHER_SESSION.to_owned(), "other".to_owned());
+    assert_eq!(setup.kept(), std::slice::from_ref(&other));
+    setup.done("web · login has no notes.");
+    assert_eq!(fs::read(&file).unwrap(), before);
+
+    // One that has ended by itself does not count: its bottle was opened, and the session has gone on.
+    setup.notes(&["--session", SESSION, "e"], COMES_BACK);
+    let later = now() + 1000;
+    setup.event("done", &json!({"kind": "finished"}), later);
+    let opened = json!({"kind": "opened", "bottle": "done"});
+    setup.event("read", &opened, later);
+    setup.event("on", &json!({"kind": "working"}), later);
+    setup.done("web · login has no notes.");
+    assert_eq!(setup.kept(), [other]);
+}
+
+/// The test stands in for the other command: it holds the lock, and replaces the file while the command waits. Without
+/// the lock, or with what it read before it had that, the command would undo this or be undone.
+#[test]
+fn what_is_kept_while_a_command_waits_for_the_lock_stays() {
+    let done = ["note", "--done", "--session", SESSION];
+    let note = ["note", "--session", SESSION, "new"];
+    for (args, left) in [
+        (&done[..], &["other"][..]),
+        (&note, &["old", "other", "new"]),
+    ] {
+        let setup = named();
+        setup.notes(&["--session", SESSION, "old"], COMES_BACK);
+        let file = setup.path("home/session-notes.json");
+        let mut notes: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let other =
+            json!({"host": "claude", "session": OTHER_SESSION, "at": now(), "text": "other"});
+        notes.as_array_mut().unwrap().push(other);
+        let lock = fs::File::open(setup.path("home/session-notes.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut command = setup.command(args);
+        command.stdout(Stdio::null()).stderr(Stdio::piped());
+        let child = command.spawn().unwrap();
+        // Enough to read the file and to come to the lock, and less than a command waits for it.
+        thread::sleep(Duration::from_millis(300));
+        fs::write(&file, notes.to_string()).unwrap();
+        drop(lock);
+        let (code, _, errors) = texts(child.wait_with_output().unwrap());
+        assert_eq!((code, errors.as_str()), (0, ""), "{args:?}");
+        let kept: Vec<String> = setup.kept().into_iter().map(|(_, text)| text).collect();
+        assert_eq!(kept, left, "{args:?}");
+    }
+}
+
+#[test]
+fn no_event_is_written_and_no_sync_is_asked_for() {
+    let setup = Setup::new();
+    setup.log();
+    setup.name_session("login");
+    // With a sync set up, what records an event would ask for one.
+    let sync = json!({"transport": "git", "url": setup.path("nowhere")});
+    fs::write(setup.path("home/sync.json"), sync.to_string()).unwrap();
+    let before = contents(&setup.path("home"));
+    setup.notes(
+        &["--session", SESSION, "a"],
+        "Noted in Buddy.md. It comes back with the next bottle of web · login.",
+    );
+    setup.done("1 note of web · login is done. It stays in your file.");
+    setup.choose();
+    setup.notes(&["b"], "Noted in Chat.md.");
+    // A sync in the background would write its files only after the command has ended.
+    let end = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < end {
+        let mut after = contents(&setup.path("home"));
+        for name in [
+            "notes",
+            "notes/Buddy.md",
+            "notes.json",
+            "session-notes.json",
+            "session-notes.lock",
+        ] {
+            assert!(
+                after.remove(&setup.path("home").join(name)).is_some(),
+                "{name}"
+            );
+        }
+        assert_eq!(after, before);
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_place_is_chosen_told_and_forgotten() {
+    let setup = Setup::new();
+    let default = setup.path("home/notes/Buddy.md");
+    let none = said(&format!(
+        "Notes go to {default:?}. No folder is chosen on this device."
+    ));
+    let now = |path: &Path| {
+        said(&format!(
+            "Notes go to {path:?} from now on. Earlier notes stay where they are."
+        ))
+    };
+    assert_eq!(setup.run(&["notes"]), none);
+    // Asking writes nothing.
+    assert!(!setup.path("home").exists());
+    setup.notes(&["a"], "Noted in Buddy.md.");
+    let vault = setup.path("vault");
+    let folder = vault.to_str().unwrap();
+    let chosen = || -> Value {
+        serde_json::from_slice(&fs::read(setup.path("home/notes.json")).unwrap()).unwrap()
+    };
+    assert_eq!(
+        setup.run(&["notes", "--folder", folder]),
+        now(&vault.join("Buddy.md"))
+    );
+    assert_eq!(chosen(), json!({"folder": folder}));
+    assert_eq!(
+        setup.run(&["notes", "--file", "Chat.md"]),
+        now(&vault.join("Chat.md"))
+    );
+    assert_eq!(chosen(), json!({"folder": folder, "file": "Chat.md"}));
+    let told = said(&format!("Notes go to {:?}.", vault.join("Chat.md")));
+    assert_eq!(setup.run(&["notes"]), told);
+    setup.notes(&["b"], "Noted in Chat.md.");
+    // Earlier notes stay, and one choice leaves the other as it is.
+    assert_eq!(read(&default), "DAY\nTIME a\n");
+    assert_eq!(
+        setup.run(&["notes", "--folder", folder]),
+        now(&vault.join("Chat.md"))
+    );
+    for _ in 0..2 {
+        assert_eq!(setup.run(&["notes", "--reset"]), now(&default));
+        assert!(!setup.path("home/notes.json").exists());
+    }
+    assert_eq!(setup.run(&["notes"]), none);
+    // Only a name, in the default folder.
+    let chat = setup.path("home/notes/Chat.md");
+    assert_eq!(setup.run(&["notes", "--file=Chat.md"]), now(&chat));
+    let told = format!("Notes go to {chat:?}. No folder is chosen on this device.");
+    assert_eq!(setup.run(&["notes"]), said(&told));
+}
+
+#[test]
+fn a_relative_folder_is_kept_as_a_full_path() {
+    let setup = Setup::new();
+    assert_eq!(setup.run(&["notes", "--folder", "vault"]).0, 0);
+    let mut command = setup.command(&["note", "a"]);
+    command.current_dir(setup.path("vault"));
+    assert_eq!(texts(command.output().unwrap()), said("Noted in Buddy.md."));
+    assert_eq!(read(&setup.path("vault/Buddy.md")), "DAY\nTIME a\n");
+}
+
+#[test]
+fn a_folder_or_name_that_cannot_be_used_is_not_chosen() {
+    let setup = Setup::new();
+    setup.log();
+    setup.choose();
+    fs::create_dir(setup.path("home/notes")).unwrap();
+    fs::write(setup.path("file"), "").unwrap();
+    let before = contents(setup.dir.path());
+    let refuses = |name: &str, why: &str| {
+        let folder = setup.path(name);
+        let answer = setup.run(&["notes", "--folder", folder.to_str().unwrap()]);
+        let expected =
+            format!("buddy notes: the folder {folder:?} {why}. Notes go where they went");
+        assert_eq!(answer, failed(&expected));
+    };
+    refuses("missing", "is not there");
+    refuses("file", "is no folder");
+    let inside = "leads into the data directory";
+    for name in ["home", "home/events", "home/notes", "vault/../home/events"] {
+        refuses(name, inside);
+    }
+    for args in [
+        &["--file", "../Chat.md"][..],
+        &["--file", ".Chat.md"],
+        &["--file", "Chat.txt"],
+        &["--folder", "vault", "--file", "a/b.md"],
+        &["--reset", "--file", "Chat.md"],
+        &["--reset", "--folder", "vault"],
+        &["Chat.md"],
+    ] {
+        let (code, out, _) = setup.run(&[&["notes"], args].concat());
+        assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
+    }
+    assert_eq!(contents(setup.dir.path()), before);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(setup.path("home/events"), setup.path("link")).unwrap();
+        refuses("link", inside);
+        symlink(setup.path("nowhere"), setup.path("dead")).unwrap();
+        refuses("dead", "is not there");
+        // The logs can be elsewhere, and are still Buddy's.
+        fs::rename(setup.path("home/events"), setup.path("synced")).unwrap();
+        symlink(setup.path("synced"), setup.path("home/events")).unwrap();
+        refuses("synced", inside);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_looked_into_is_neither_chosen_nor_written_to() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // Nothing is closed to root.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let setup = Setup::new();
+    let inner = setup.path("vault/inner");
+    fs::create_dir(&inner).unwrap();
+    let choose = || setup.run(&["notes", "--folder", inner.to_str().unwrap()]);
+    let before = contents(setup.dir.path());
+    let mode = |folder: &Path, mode| {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let vault = setup.path("vault");
+    let denied = "Permission denied (os error 13)";
+    mode(&vault, 0o000);
+    let refused = choose();
+    mode(&vault, 0o700);
+    assert_eq!(
+        refused,
+        failed(&format!(
+            "buddy notes: the folder {inner:?} cannot be used: {denied}. Notes go where they went"
+        ))
+    );
+    assert_eq!(contents(setup.dir.path()), before);
+    assert_eq!(choose().0, 0);
+    let before = contents(setup.dir.path());
+    // The folder above it is closed, or the folder itself.
+    for closed in [&vault, &inner] {
+        mode(closed, 0o000);
+        let refused = setup.run(&["note", "a"]);
+        mode(closed, 0o700);
+        let file = inner.join("Buddy.md");
+        let expected = format!(
+            "buddy note: cannot write {file:?}: {denied}. Nothing was noted. The text was:\na"
+        );
+        assert_eq!(refused, failed(&expected));
+        assert_eq!(contents(setup.dir.path()), before);
+    }
+}
+
+/// macOS has no such names on its disks.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_with_a_name_that_is_no_text_is_not_chosen() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let setup = Setup::new();
+    let folder = setup.dir.path().join(OsStr::from_bytes(b"a\xffb"));
+    fs::create_dir(&folder).unwrap();
+    let args = [
+        OsStr::new("notes"),
+        OsStr::new("--folder"),
+        folder.as_os_str(),
+    ];
+    let expected = format!(
+        "buddy notes: the folder {folder:?} has a path that is not valid UTF-8. Notes go where they went"
+    );
+    assert_eq!(setup.run(&args), failed(&expected));
+    assert!(!setup.path("home").exists());
+}
+
+#[test]
+fn a_damaged_choice_notes_nothing_until_it_is_replaced() {
+    let setup = Setup::new();
+    let file = setup.path("home/notes.json");
+    fs::create_dir(setup.path("home")).unwrap();
+    let hint =
+        "Choose again with `buddy notes --folder PATH`, or forget it with `buddy notes --reset`";
+    let damaged = "it is damaged, or a newer version of Buddy wrote it";
+    let long = format!("{{}}{}", " ".repeat(16 * 1024));
+    for (content, why) in [
+        ("", damaged),
+        ("{", damaged),
+        (r#"{"folder":"vault"}"#, damaged),
+        (r#"{"file":"../Chat.md"}"#, damaged),
+        (r#"{"place":"/elsewhere"}"#, damaged),
+        (&long, "it is longer than 16384 bytes"),
+    ] {
+        for again in [&["--reset"][..], &["--file=Chat.md"], &["--folder=vault"]] {
+            fs::write(&file, content).unwrap();
+            let reason = format!("notes.json not used: {why}. {hint}");
+            setup.refuses(&reason);
+            assert_eq!(
+                setup.run(&["notes"]),
+                failed(&format!("buddy notes: {reason}"))
+            );
+            assert_eq!(setup.run(&[&["notes"], again].concat()).0, 0, "{again:?}");
+            assert_eq!(setup.run(&["note", "a"]).0, 0, "{again:?}");
+        }
+    }
+    // Something else in its place, which nothing can replace.
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    setup.refuses(&format!(
+        "notes.json not used: it is a link or no file. {hint}"
+    ));
+    for args in [["notes", "--reset"], ["notes", "--file=Chat.md"]] {
+        let (code, _, errors) = setup.run(&args);
+        assert_eq!(code, 1);
+        assert!(
+            errors.starts_with("buddy notes: cannot replace notes.json: "),
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn without_its_folder_or_with_something_else_as_the_file_nothing_is_noted() {
+    let setup = Setup::new();
+    let file = setup.choose();
+    fs::create_dir(&file).unwrap();
+    setup.refuses(&format!("cannot write {file:?}: it is no plain file"));
+    fs::remove_dir(&file).unwrap();
+    fs::remove_dir(setup.path("vault")).unwrap();
+    setup.refuses(&format!("cannot write {file:?}: the folder is not there"));
+    // Neither the folder nor the default one was made.
+    assert!(!setup.path("vault").exists() && !setup.path("home/notes").exists());
+    // Once it is back, so are the notes.
+    fs::create_dir(setup.path("vault")).unwrap();
+    setup.notes(&["a"], "Noted in Chat.md.");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_or_a_file_that_is_closed_gets_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let setup = Setup::new();
+    let file = setup.choose();
+    let made = Command::new("mkfifo").arg(&file).status().unwrap();
+    assert!(made.success());
+    setup.refuses(&format!("cannot write {file:?}: it is no plain file"));
+    fs::remove_file(&file).unwrap();
+    fs::write(&file, "mine\n").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o400)).unwrap();
+    // Nothing is closed to root.
+    if !rustix::process::geteuid().is_root() {
+        setup.refuses(&format!(
+            "cannot write {file:?}: Permission denied (os error 13)"
+        ));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_leads_anywhere_but_into_the_data_directory() {
+    use std::os::unix::fs::symlink;
+
+    let setup = Setup::new();
+    setup.log();
+    let file = setup.choose();
+    let inside = |file: &Path| format!("cannot write {file:?}: it leads into the data directory");
+    // It is there, or it would be created.
+    let own_log = format!("home/events/{DEVICE}.jsonl");
+    for name in [&own_log, "home/device-id"] {
+        symlink(setup.path(name), &file).unwrap();
+        setup.refuses(&inside(&file));
+        fs::remove_file(&file).unwrap();
+    }
+    let new = setup.path("home/events/new.md");
+    symlink(&new, &file).unwrap();
+    setup.refuses(&format!(
+        "cannot write {file:?}: the link {:?} leads to something that is not there, such as a disk that is not \
+         connected",
+        fs::canonicalize(setup.path("vault")).unwrap().join("Chat.md")
+    ));
+    fs::remove_file(&file).unwrap();
+    // The folder itself.
+    fs::remove_dir(setup.path("vault")).unwrap();
+    for name in ["home", "home/events"] {
+        symlink(setup.path(name), setup.path("vault")).unwrap();
+        setup.refuses(&inside(&file));
+        fs::remove_file(setup.path("vault")).unwrap();
+    }
+    // The default folder and its file too.
+    assert_eq!(setup.run(&["notes", "--reset"]).0, 0);
+    let default = setup.path("home/notes/Buddy.md");
+    symlink(setup.path("home/events"), setup.path("home/notes")).unwrap();
+    setup.refuses(&inside(&default));
+    fs::remove_file(setup.path("home/notes")).unwrap();
+    fs::create_dir(setup.path("home/notes")).unwrap();
+    symlink(setup.path(&own_log), &default).unwrap();
+    setup.refuses(&inside(&default));
+    fs::remove_file(&default).unwrap();
+    // The logs can be elsewhere.
+    fs::rename(setup.path("home/events"), setup.path("vault")).unwrap();
+    symlink(setup.path("vault"), setup.path("home/events")).unwrap();
+    let choice = json!({"folder": setup.path("vault")}).to_string();
+    fs::write(setup.path("home/notes.json"), choice).unwrap();
+    setup.refuses(&inside(&setup.path("vault/Buddy.md")));
+    // Any other link is the user's own.
+    fs::remove_file(setup.path("home/notes.json")).unwrap();
+    fs::write(setup.path("mine.md"), "mine\n").unwrap();
+    symlink(setup.path("mine.md"), &default).unwrap();
+    setup.notes(&["a"], "Noted in Buddy.md.");
+    assert_eq!(read(&setup.path("mine.md")), "mine\nDAY\nTIME a\n");
+    assert!(fs::symlink_metadata(&default).unwrap().is_symlink());
+}
+
+/// With a limit for the size of a file in place of a full disk.
+#[cfg(unix)]
+#[test]
+fn a_note_that_fits_only_in_part_is_a_failure() {
+    let setup = Setup::new();
+    let file = setup.choose();
+    let text = "x".repeat(6000);
+    let mut command = Command::new("sh");
+    let buddy = setup.command::<&str>(&[]);
+    // Ignored, the signal for a write beyond the limit does not end it.
+    command.args([
+        "-c",
+        "trap '' XFSZ && ulimit -f 1 && exec \"$0\" note \"$1\"",
+    ]);
+    command.arg(buddy.get_program()).arg(&text);
+    for (name, value) in buddy.get_envs() {
+        command.env(name, value.unwrap());
+    }
+    // When coverage is measured, the profile would not fit either, and stderr would say so.
+    command.env("LLVM_PROFILE_FILE", "/dev/null");
+    let (code, out, errors) = texts(command.output().unwrap());
+    let expected = format!(
+        "buddy note: cannot write {file:?}: there was room for only a part of the note. That part is in the file. The \
+         text was:\n{text}\n"
+    );
+    assert_eq!((code, out.as_str(), errors), (1, "", expected));
+    let length = fs::metadata(&file).unwrap().len();
+    assert!((1..6000).contains(&length), "{length}");
+}

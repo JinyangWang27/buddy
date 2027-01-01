@@ -24,7 +24,7 @@ git diff tests/pytest_output
 
 1. Put the new version into `record.py`, and fetch it as above. Keep the old one in some of the cases.
 2. Read the difference. Times, addresses of objects, temporary folders and the order of tests in xdist change every time.
-3. If the format changed, change `src/test_failures/pytest.rs` or its parts, build, and write only the answers again with `record.py --answers`.
+3. If the format changed, change `src/skills/test_failures/pytest.rs` or its parts, build, and write only the answers again with `record.py --answers`.
 4. Never keep an answer that says less than pytest did, and none that is good where `.code` is not 0. A test checks the second.
 5. Name the new version here, in `tests/pytest.rs` and in [the specification](../../docs/skills.md#the-output-of-pytest).
 

@@ -1,7 +1,8 @@
-import type { Elements, EngineInterface, Register, RenderSurface } from 'claude-code'
+import type { CommandSpec, Elements, EngineInterface, Register, RenderSurface } from 'claude-code'
 
 import { bandSizes, cells, desktopBandSizes, desktopPaneSize, desktopSource, paneSize } from './cells'
 import { choice, readChoices, toggleBand, togglePicture, watchChoices } from './choices'
+import { evolve } from './evolve'
 import {
   KEY,
   PANE,
@@ -15,17 +16,21 @@ import {
   retitle,
 } from './follow'
 import type { Size } from './mosaic'
+import { endNotes, takeNote } from './note'
 import { openNext } from './open'
-import type { Level, Picture } from './stream'
+import { isDoubleClick } from './press'
+import type { Picture } from './stream'
 import {
   LEAST_PREFIX,
   type Line,
   canOpen,
-  levelText,
+  fitting,
+  levelTexts,
   lines,
+  markOf,
   nameOf,
   prefix,
-  shortLevelText,
+  shortSummary,
   summary,
   widthOf,
   xpText,
@@ -36,12 +41,10 @@ const MIN_TEXT = 12
 const GAP = 2
 /** Columns of the button and the gap after it. */
 const BUTTON = '[ Open ] '.length
-/** Presses of the button closer together than this are one. */
-const DOUBLE_CLICK = 500
 /** Milliseconds an opened bottle's text stays, as in `buddy watch`. */
 const READING = 8000
 
-const COMMANDS = [
+const COMMANDS: CommandSpec[] = [
   { name: 'pet', description: 'Open your Buddy in a side pane' },
   { name: 'pet-band', description: 'Show or hide your Buddy above the prompt' },
   {
@@ -49,6 +52,15 @@ const COMMANDS = [
     description: "Show or hide your Buddy's picture above the prompt in terminals. The line of text stays.",
   },
   { name: 'pet-open', description: 'Open the most urgent bottle and go to its session' },
+  // A thought comes while a turn runs, and would be gone by its end.
+  {
+    name: 'pet-note',
+    description:
+      'Add the text you type behind it to your notes file. It comes back when this session needs you. /pet-note-done ends it.',
+    immediate: true,
+  },
+  { name: 'pet-note-done', description: 'End all notes of this session. They stay in your file.', immediate: true },
+  { name: 'pet-evolve', description: 'Evolve your Buddy by one step, if an evolution is ready' },
 ]
 
 /**
@@ -79,7 +91,7 @@ export const register: Register = (on, options) => {
     pet: { link: 'starting' },
     isMissingTold: false,
     picture: null,
-    risen: null,
+    told: null,
     program: null,
     session: null,
     restart: null,
@@ -145,6 +157,22 @@ export const register: Register = (on, options) => {
     isTextDisplayOnly: true,
   }))
 
+  on('command.run', { command: 'pet-note' }, async ($, e) => ({
+    text: await takeNote($, stage, e.args),
+    // Claude Code keeps an answer in requests all the same if it was given during a turn.
+    isTextDisplayOnly: true,
+  }))
+
+  on('command.run', { command: 'pet-note-done' }, async ($, e) => ({
+    text: await endNotes($, stage, e.args),
+    isTextDisplayOnly: true,
+  }))
+
+  on('command.run', { command: 'pet-evolve' }, async ($, e) => ({
+    text: await evolve($, stage, e.args),
+    isTextDisplayOnly: true,
+  }))
+
   on('ui.render', { component: 'AbovePrompt' },  ($, e, next) => {
     const wasImage = sites.get(e.requestId)?.isImage
     if (e.surface === 'terminal') sites.delete(e.requestId)
@@ -174,7 +202,8 @@ export const register: Register = (on, options) => {
             {drawing(ui, picture, size, isImage)}
             <Box width={GAP}>{probe(ui, picture, isImage)}</Box>
             <Box flexDirection="column" justifyContent="center" width={room}>
-              {lines(now, room, canOpen(now) ? size.rows - 1 : size.rows).map(line => (
+              {/* The last row is for the button and the level. */}
+              {lines(now, room, size.rows - 1).map(line => (
                 <Text {...look(line)}>{line.text}</Text>
               ))}
               {/* Beside the button, or below the one line there is without bottles. It never takes a line from them. */}
@@ -189,7 +218,7 @@ export const register: Register = (on, options) => {
     }
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
-    const line = summary(now)
+    const line = shortSummary(now)
     const buttonWidth = canOpen(now) ? BUTTON : 0
     // The pet never costs the news a character. Only the name and the level give way to it.
     const forPet = bodyColumns - GAP - LEAST_PREFIX - widthOf(line.text) - buttonWidth
@@ -239,23 +268,27 @@ export const register: Register = (on, options) => {
       const ui = $.ui.resolve(e)
       const { Box, Text, Progress } = ui
       const line = summary(now)
-      const level = now.link === 'live' ? now.level : null
-      const isNew = isRisen(stage, level)
+      const { level, form } = now.link === 'live' ? now : { level: null, form: null }
+      const told = level && fitting(levelTexts(level, form, stage.told), e.props.bodyColumns)
       const sizeOf = (picture: Picture) => desktopPaneSize(picture, e.props.bodyColumns)
       const still = e.surface === 'desktop' && hasStill(stage) ? desktopPicture($, stage, sizeOf) : null
       return (
         <Box flexDirection="column">
           {still && <Box marginBottom={1}>{desktopImage(ui, still)}</Box>}
           <Text {...look(line, 'wrap')}>{line.text}</Text>
+          {/* It shows no bottles, and so only the notes of its own session. It scrolls, so all of them have room. */}
+          {now.link === 'live' &&
+            now.news.notes.map(note => <Text {...look({ text: note, isWaiting: false }, 'wrap')}>{`note: ${note}`}</Text>)}
           {level && (
             <Progress
-              label={`Level ${level.level}${isNew ? '!' : ''}`}
+              label={told?.isNews ? told.text : `Level ${level.level}${markOf(form)}`}
               value={level.xp - level.start}
               max={level.next - level.start}
               valueText={xpText(level)}
-              {...(isNew && { color: NEWS })}
+              {...(told?.isNews && { color: NEWS })}
             />
           )}
+          {form && <Text {...levelLook(false)}>{form.title}</Text>}
           {canOpen(now) && button($, stage, ui)}
         </Box>
       )
@@ -272,7 +305,7 @@ export const register: Register = (on, options) => {
     const room = Math.max(1, scroll.bodyRows - (size ? size.rows + 1 : 0))
     const hasButton = canOpen(now) && room > 1
     const shown = lines(now, bodyColumns, hasButton ? room - 1 : room)
-    // Bottles come first, so the level gets the rows they leave.
+    // Bottles come first and then their notes, so the level gets the rows they leave.
     const rest = room - shown.length - (hasButton ? 1 : 0)
     return (
       <Box flexDirection="column">
@@ -295,8 +328,9 @@ function button($: EngineInterface, stage: Stage, { Button }: Elements[RenderSur
   const open = async () => {
     // The second click of a double click may come after a quick answer, and means the same bottle.
     const now = await $.clock.now()
-    if (stage.pressed !== null && now - stage.pressed < DOUBLE_CLICK) return
+    const isSecond = isDoubleClick(stage.pressed, now)
     stage.pressed = now
+    if (isSecond) return
     const text = await openNext($, stage)
     stage.pressed = await $.clock.now()
     await $.ui.toast(text, { timeoutMs: READING })
@@ -307,36 +341,37 @@ function button($: EngineInterface, stage: Stage, { Button }: Elements[RenderSur
 /** Stands out from everything else the mod writes. */
 const NEWS = 'success'
 
-/** Whether this level was reached a moment ago. */
-const isRisen = ({ risen }: Stage, level: Level | null) => risen !== null && risen.level === level?.level
-
 const levelLook = (isNew: boolean) =>
   ({ wrap: 'truncate-end', ...(isNew ? { color: NEWS, bold: true } : { dimColor: true }) }) as const
 
 /** The level in one short piece, or nothing if it does not fit or is not known. */
 function levelPiece({ Box, Text }: Elements[RenderSurface], stage: Stage, columns: number) {
-  const level = stage.pet.link === 'live' ? stage.pet.level : null
-  const isNew = isRisen(stage, level)
-  const text = level && shortLevelText(level, isNew, columns)
-  if (!text) return null
+  const { pet, told } = stage
+  if (pet.link !== 'live' || pet.level === null) return null
+  const shown = fitting(levelTexts(pet.level, pet.form, told), columns)
+  if (!shown) return null
   return (
     <Box flexShrink={0}>
-      <Text {...levelLook(isNew)}>{text}</Text>
+      <Text {...levelLook(shown.isNews)}>{shown.text}</Text>
     </Box>
   )
 }
 
-/** The level and the XP, in one row or two. What does not fit into the rows is left out. */
+/** The level and the XP, in one row or two, and below them the form. What does not fit into the rows is left out. */
 function levelRows({ Box, Text }: Terminal, stage: Stage, columns: number, rows: number) {
-  const level = stage.pet.link === 'live' ? stage.pet.level : null
-  if (level === null || rows < 1) return null
-  const isNew = isRisen(stage, level)
-  const [text, xp] = [levelText(level, isNew), xpText(level)]
+  const { pet, told } = stage
+  if (pet.link !== 'live' || pet.level === null || rows < 1) return null
+  const texts = levelTexts(pet.level, pet.form, told)
+  const { text, isNews } = fitting(texts, columns) ?? texts.at(-1)!
+  const xp = xpText(pet.level)
   const isOneRow = widthOf(text) + GAP + widthOf(xp) <= columns
   return (
-    <Box flexDirection={isOneRow ? 'row' : 'column'} gap={isOneRow ? GAP : 0}>
-      <Text {...levelLook(isNew)}>{text}</Text>
-      {(isOneRow || rows > 1) && <Text {...levelLook(false)}>{xp}</Text>}
+    <Box flexDirection="column">
+      <Box flexDirection={isOneRow ? 'row' : 'column'} gap={isOneRow ? GAP : 0}>
+        <Text {...levelLook(isNews)}>{text}</Text>
+        {(isOneRow || rows > 1) && <Text {...levelLook(false)}>{xp}</Text>}
+      </Box>
+      {pet.form && rows > (isOneRow ? 1 : 2) && <Text {...levelLook(false)}>{pet.form.title}</Text>}
     </Box>
   )
 }

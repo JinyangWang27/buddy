@@ -102,7 +102,7 @@ This is for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copi
 
 - The file is `hooks/buddy.json` in `COPILOT_HOME`, or in `~/.copilot` if that is not set. It is Buddy's own, so nothing of yours is in it.
 - Copilot runs the hooks without asking you to trust them.
-- It does not work on Windows yet.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
 
 Restart the sessions that are open. The reference has [what each event means](integration-reference.md#copilot-cli-hook) and [the entries to paste by hand](integration-reference.md#copilot-hooks-by-hand).
 
@@ -133,7 +133,7 @@ This is for [Qwen Code](https://github.com/QwenLM/qwen-code), the program `qwen`
 
 - The file is `settings.json` in `QWEN_HOME`, or in `~/.qwen` if that is not set. An app that you open from the Dock or a menu does not see a `QWEN_HOME` from the profile of your shell. If you have one, connect the app with `buddy connect qwen --file ~/.qwen/settings.json` too. Qwen Code can also take the variable from an `.env` file, which Buddy does not read.
 - Qwen Code runs the hooks of this file without asking you to trust them. It asks for those of a project, where `--file` can put them.
-- It does not work on Windows yet.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
 - It was tried with version 0.34.0. By its page about hooks, an older Qwen Code takes the timeout of five seconds for milliseconds and may stop the hooks, so update it first.
 
 Restart the sessions that are open, and quit and open the desktop app. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app to the front](#other-terminals-on-a-mac) for its sessions, and you look for the session yourself. The reference has [what each event means](integration-reference.md#qwen-code-hook) and [the entries to paste by hand](integration-reference.md#qwen-hooks-by-hand). [Tried live](tried-live.md#hooks) says what was seen working.
@@ -160,7 +160,7 @@ buddy connect workbuddy
 - **Nobody has tried WorkBuddy with Buddy yet,** and `buddy connect workbuddy` says so before it asks. CodeBuddy Code was [tried](tried-live.md#hooks), also without a terminal, as an app runs it. That WorkBuddy runs the hooks in the folder below comes from [a report of a user](https://cloud.tencent.com/developer/article/2713175) and from the program, which names that folder. Please [say how it went](https://github.com/JinyangWang27/buddy/issues), also if your Buddy does not wave when WorkBuddy waits for you.
 - The file is `settings.json` in `CODEBUDDY_CONFIG_DIR`, or in `~/.codebuddy` if that is not set. For WorkBuddy, it is that in `WORKBUDDY_CONFIG_DIR` or `~/.workbuddy`.
 - CodeBuddy Code runs the hooks of this file without asking you to trust them. It only asks once whether you trust a folder.
-- They do not work on Windows yet.
+- `buddy connect` refuses them on Windows, and [says why](architecture.md#windows).
 
 Restart the sessions of CodeBuddy Code that are open. Quit WorkBuddy and open it again, because closing its window is not enough. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring WorkBuddy to the front](#other-terminals-on-a-mac), and you look for the session yourself. The reference has [what each event means](integration-reference.md#codebuddy-code-and-workbuddy-hook) and [the entries to paste by hand](integration-reference.md#codebuddy-hooks-by-hand).
 
@@ -186,7 +186,7 @@ QwenWork is a desktop app of Alibaba Cloud for office work. It is not [Qwen Code
 - **Nobody has tried it yet,** and `buddy connect qwenwork` says so before it asks. The entries follow [the page of its maker about hooks](https://www.alibabacloud.com/help/en/qwenwork/hooks), as of December 2026. Please [say how it went](https://github.com/JinyangWang27/buddy/issues).
 - The file is `~/.qwenwork/settings.json`, as in the international edition.
 - **The Chinese edition may not work.** It [keeps its skills in `~/.qwenworkcn`](https://help.aliyun.com/zh/qwenwork/skills), and no page says whether it reads hooks of yours at all. If you have it, you can try `buddy connect qwenwork --file ~/.qwenworkcn/settings.json`, and `buddy disconnect` with the same `--file` to undo it.
-- It does not work on Windows yet.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
 - Companies can also set [hooks for QwenWork in its administration](https://help.aliyun.com/zh/qwenwork/hooks). Buddy has nothing to do with those.
 
 Quit QwenWork and open it again, because it reads the hooks only when it starts. On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring it to the front](#other-terminals-on-a-mac). The reference has [what each event means](integration-reference.md#qwenwork-hook) and [the entries to paste by hand](integration-reference.md#qwenwork-hooks-by-hand).
@@ -209,12 +209,12 @@ buddy connect hermes
 - **You have to allow the entries in Hermes.** Start `hermes` in a terminal, and it asks once for each of the seven, "Allow this hook to run?". Answer `y`. **Buddy cannot do this for you and never records your answer.** `hermes hooks list` shows which ones are allowed.
 - The desktop app and the chat apps have no terminal to ask in. They leave out what you have not allowed yet, without a word. So start `hermes` in a terminal first, and then quit the app and open it again.
 - A profile of Hermes has a folder of its own. Connect it with `--file` and the path of its `config.yaml`.
-- It does not work on Windows yet.
+- `buddy connect` refuses it on Windows, and [says why](architecture.md#windows).
 - **It was tried only with version 0.19.0, in a terminal on Linux.** There, `hermes --tui` ran no hooks at all. By its page about hooks, version 1.1 has the same events and runs them in `--tui` and in the desktop app too. Please [say how it went](https://github.com/JinyangWang27/buddy/issues).
 
 **Only sessions that you type into at your computer count:** those in a terminal, in the desktop app and in an editor. Hermes can also answer in Telegram and other chat apps, and work by a schedule. Those sessions leave no bottles, because nobody at the computer waits for them, and they earn nothing.
 
-The reference has [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
+The jump to a session in a terminal works as for [the other agents](#jump-to-the-pane). On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app of Hermes to the front](#other-terminals-on-a-mac), and you look for the session yourself. Nobody has tried that. The reference has [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
 
 ### Known limits of Hermes Agent
 
@@ -229,7 +229,7 @@ The reference has [what each event means](integration-reference.md#hermes-hook) 
 
 This is the full list. Nearly everything is in the [data directory](architecture.md#data-directory), and the end of this section names the rest. On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
-**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
+**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. An evolution adds that ID and the key of the form. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
 **Only on this device**
 
@@ -238,6 +238,8 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - Which [plans of Copilot CLI](integration-reference.md#copilot-cli-hook) waited for you: the IDs of the last 200 such events, and nothing of the plan
 - Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
+- The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` or `/pet-note` the folder and the name of that session.
+- For [each note that comes back](notes.md#files), which are those with `--session` or `/pet-note`: its first line, up to 120 characters of it, the time, the agent and the ID of the session. At most 5 for a session and 200 in all. One that is older than seven days goes with the next such note.
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
@@ -251,7 +253,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 
 **Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
 
-A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent, and the desktop pet keeps its settings and its place on the screen in [a folder of its own](../desktop/README.md#settings).
+A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy note` adds to the file in the folder you chose, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent, and the desktop pet keeps its settings and its place on the screen in [a folder of its own](../desktop/README.md#settings).
 
 ## Several sessions
 
@@ -325,7 +327,7 @@ The jump selects the tab and the split of the session, and brings their window t
 - **It needs Ghostty 1.4,** the first that tells a shell which surface it runs in. In an older one, only the text appears. `ghostty --version` says which one you have. After an update, close all windows of Ghostty and open them again.
 - **It needs Hyprland.** Only the compositor can say which window shows a surface, and Buddy asks no other one. Elsewhere the jump fails and changes nothing.
 - **It never picks a window by its title or its order.** Ghostty shows the surface, its window asks for attention, and Hyprland names that window. A bell in another window asks for attention too, so Buddy has Ghostty show the surface again until its window has the focus and none asks any more. If that does not come about, the jump fails. Ghostty may have selected the tab by then.
-- **A split that is hidden behind a zoomed one cannot be shown,** and Ghostty does not say so. If a window of the same Ghostty has the focus, Buddy takes it for the right one, although nothing changed. Otherwise the jump fails.
+- **A split that is hidden behind a zoomed one cannot be shown,** and Ghostty does not say so. Then the jump fails, also if you go to a window of Ghostty while Buddy waits. But if a window of the same Ghostty has the focus all the time, or gets it in the first tenth of a second, Buddy takes it for the right one, although nothing changed. It can do the same with one whose bell rings meanwhile.
 - In the quick terminal, the jump does not work, because Hyprland does not count it as a window. With another window of Ghostty in front, Buddy does not notice that either.
 - It takes about half a second to be sure. The window is in front before that.
 - `misc:focus_on_activate` can be on or off.
@@ -541,11 +543,11 @@ Every Claude Code config directory needs its own install. To try a checkout with
 
 | Where | What it shows |
 | --- | --- |
-| Band above the prompt | The pet and one line per unopened bottle, waiting ones first and in bold, then the latest finished ones. What does not fit is counted as `+2 more`. The finished bottle of the session itself is left out. Without bottles, it says how many sessions wait and work. The [level](#the-level) stands beside the button. |
+| Band above the prompt | The pet and one line per unopened bottle, waiting ones first and in bold, then the latest finished ones. What does not fit is counted as `+2 more`. In the rows that are left, [your notes](#take-a-note) stand below their bottles, and those of the session itself at the end. The finished bottle of the session itself is left out. Without bottles, it says how many sessions wait and work. The [level](#the-level) stands beside the button. |
 | Side pane, with `/pet` | The same at double size if there is room, and the level with the XP. Fullscreen terminals from 110 columns dock it beside the chat, others place it above the prompt. |
 
 - `/pet-band` hides the band or shows it again. Later sessions keep the choice, and sessions that already run follow within about three seconds.
-- `/pet-picture` hides only the picture above the prompt in terminals, or shows it again, and holds for other sessions in the same way. The band is then the one line of text it also has without room: the name, how many sessions wait, have finished and work, the level and the button. Which sessions these are is no longer listed there, but still in the pane. The desktop app, VS Code, mobile apps and the pane stay as they are. While `/pet-band` hides the whole band, the choice is saved and counts once the band is back.
+- `/pet-picture` hides only the picture above the prompt in terminals, or shows it again, and holds for other sessions in the same way. The band is then the one line of text it also has without room: the name, how many sessions wait, have finished and work, how many notes this session has, the level and the button. Which sessions these are is no longer listed there, but still in the pane. The desktop app, VS Code, mobile apps and the pane stay as they are. While `/pet-band` hides the whole band, the choice is saved and counts once the band is back.
 - The band becomes one line of text when the pet and 12 columns of text beside it do not fit. For a species that is below 8 rows or 34 columns. [Your own pet](#your-own-pet) takes 10 rows if there is room, else 8, and as many columns as its shape needs at that height. Outside fullscreen, that already happens in terminals with fewer than 16 rows. It gives way to Claude Code's surveys.
 - VS Code and mobile apps get one line of text.
 - The desktop app gets the same line, with [the pet as a picture](#the-desktop-app) to its left. In the pane, a larger one stands above the text.
@@ -576,15 +578,35 @@ Then type `/reload-plugins` in sessions that are open, or start them again. Upda
 - With every bottle opened, it goes to a session that still waits. Used again within a minute, it moves on to the next one.
 - A single bottle cannot be chosen yet.
 
+### Take a note
+
+`/pet-note check the lock file` adds the text to [your notes file](notes.md), as `buddy note` does, with the folder and the name of the session if they are known. The answer says where it went.
+
+- **It also runs while Claude works.** The note is in the file at once, but Claude Code shows the answer only after the turn.
+- **In a trial, the note was not sent to Claude,** and the transcript showed only `/pet-note`. There is one exception: whenever the note may not have been written, the answer gives you the text back, and Claude reads that answer if you typed the command during a turn. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model, and not the desktop app or VS Code.
+- `buddy notes` in a terminal says where notes go, and `buddy notes --folder PATH` chooses a folder.
+- **It [comes back](notes.md#a-note-that-comes-back) with the next bottle of the session.** Its first line shows below that bottle in the band and the pane of your other sessions, as `note: check the lock file`, and behind the answer of `/pet-open`. In `buddy watch`, Enter shows it behind the text of the bottle.
+- **In the session itself, it shows after the turn** and until the session goes on. Where the band has only one line, that ends in `· 1 note`. Bottles come first, so in a small band a note may have no room.
+- **`/pet-note-done` ends all notes of the session** and says how many. They stay in your file. Otherwise a note ends once you have opened a finished bottle of the session and gone on there, and [after seven days at the latest](notes.md#a-note-that-comes-back). If you never leave the session, it shows after every turn until then.
+
 ### The level
 
 The band shows the [level](progression.md) and a bar of the way to the next one, as `Lv 6 ▰▱▱▱▱▱▱▱`. The pane adds the XP, as `1610 XP, 490 more for level 7`.
 
-- In the band, it stands to the right of the button, or below the one line there is without bottles. The band never gets higher for it, and no bottle loses its line. If the row is too short, the bar goes first, then the level. The one-line form shows it before the button if there is room, a collapsed band does not.
-- In the pane, it takes the rows below the bottles and the button. If they need all of them, it is left out.
+- In the band, it stands to the right of the button, or below the one line there is without bottles. The band never gets higher for it, and no bottle loses its line. If the row is too short, the bar goes first, then [the mark of an evolution](#evolve-the-buddy), then the level. The one-line form shows it before the button if there is room, a collapsed band does not.
+- In the pane, it takes the rows below the bottles and the button, with the title of the [form](evolution.md#the-forms) as the last one, such as `Evolved`. If there are too few rows, the title goes first, then the XP, then the level.
 - On the desktop app, VS Code and mobile apps, the pane has a progress bar in place of the characters.
-- When the level rises, `Level 7!` stands in its place for ten seconds, in the color for success. Bottles and the waving pet stay as they are. See [the moment](progression.md#where-it-shows).
+- When the level rises, `Level 7!` stands in its place for ten seconds, in the color for success. At a [milestone](progression.md#a-form), it is `Level 30 · First Ascension ready`, and without room for the name `Level 30! ✦`. Where no evolution is ready, `ready` and `✦` are missing. Bottles and the waving pet stay as they are. See [the moment](progression.md#where-it-shows).
 - `/pet-band` hides it with the band. `/pet-picture` leaves it in the line of text.
+
+### Evolve the Buddy
+
+From level 10 on, some levels make [an evolution](evolution.md#ready-and-evolved) ready. It never comes by itself: you start it.
+
+- **A `✦` stands behind the level while one is ready,** as in `Lv 10 ✦ ▰▰▱▱▱▱▱▱`, in the band and the pane. It does not move.
+- **`/pet-evolve` does the next one,** as [`buddy evolve`](evolution.md#evolve) does, and answers with what that says, also why if nothing is ready. If several are ready, each takes a `/pet-evolve` of its own. It takes nothing behind it. Typed while Claude works, it runs after the turn.
+- **The name of the evolution stands in the place of the level for ten seconds,** such as `First Ascension`, in every open session on this device, also if you started it elsewhere on the device. The pane then has the title of the new form. No picture or effect plays here. Those are for the [desktop pet](../desktop/README.md).
+- **With a `buddy` from before evolutions,** there is no mark and no title, and `/pet-evolve` says that it did not work.
 
 ### Your own pet
 
@@ -600,7 +622,7 @@ A pet lives in `pets/<id>/` in the [data directory](architecture.md#data-directo
 
 If the pet that `--pet` or the look names cannot be read, a species stands in for it, and never another pet: that of `--species`, else that of the look, else point 5. With several pets and no choice, a species is drawn.
 
-`buddy status` tells which pet is drawn if a view is asked for nothing, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. `buddy frames` sends a notice only about a pet or a look that was chosen. The pets are read when a view starts and when the look changes, so a new one appears in views that open later, or once you choose it.
+`buddy status` tells which pet is drawn if a view is asked for nothing, and why it is not your own. `buddy watch` writes that reason to stderr after you leave the view, or at once if its output is no terminal. `buddy frames` sends a notice only about a pet or a look that was chosen. The pets are read when a view starts, when the look changes and when the [form](evolution.md#a-sheet-for-a-form) that is drawn has another sheet, so a new one appears in views that open later, or once you choose it.
 
 #### One look for every view
 
@@ -614,6 +636,8 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 | `buddy look --reset` | What they drew before the first `buddy look`: points 4 and 5 above |
 | `buddy look` | Changes nothing and prints the choice |
 
+`buddy look --form KEY` shows [a form that the Buddy has evolved to](evolution.md#choose-a-form), and `--form latest` the one that it has. `buddy look --effects off` and `on` are about [the effects around the pet](evolution.md#the-effects). Neither changes which pet is drawn, but a species [looks different by its form](evolution.md#the-art-of-the-species). They hold for whatever is drawn, also in a view with a choice of its own, and no command above changes them. `buddy watch` and the pet on the desktop draw effects, and `Form` and `Effects` in the menu of that pet run these commands.
+
 - **It is only a look.** The name, the species of the Buddy, the level and the other devices stay as they are. `buddy status` then leaves the species out of the name and says ``Drawn as the dragon, which `buddy look` chose``.
 - Views that are open follow within about half a second, and so do Claude Code sessions. They also read a pet again if you choose the same one again, so do that after you have changed its files. Those that a version from before `buddy look` started have to be started again.
 - A view with a choice of its own keeps it: one that was started with `--species` or `--pet`, and the mod if "Species" or "Your own pet" is set in `/config`. So if Claude Code does not follow, set "Species" to `hatched` and empty "Your own pet".
@@ -626,11 +650,12 @@ If the pet that `--pet` or the look names cannot be read, a species stands in fo
 - **The sheet is checked first,** by the same rules as when it is drawn. If it is refused, the command says why, ends with 1 and changes nothing.
 - **The ID** is the name of the file or folder. Whatever an ID cannot have becomes a hyphen, so `Levey (1).png` becomes `Levey-1`. If nothing is left, it is `my-pet`. `--id ID` sets another one.
 - **Two files are written:** the sheet, unchanged, as `spritesheet.png` or `spritesheet.webp`, and a `pet.json` that names it. Nothing else is taken over from a folder.
-- **A pet with this ID is only replaced after a yes** in a terminal, or with `--yes`. Without a terminal and without `--yes`, the command ends with 1 and changes nothing. Other files in its folder stay, also an old sheet with another name. If the pet has the same sheet already, nothing is written and nothing is asked.
+- **A pet with this ID is only replaced after a yes** in a terminal, or with `--yes`. Without a terminal and without `--yes`, the command ends with 1 and changes nothing. Other files in its folder stay, also an old sheet with another name. The new `pet.json` keeps the `forms` and the `aura` of the old one. If the pet has the same sheet already, nothing is written and nothing is asked.
+- **`buddy pet add FILE --id ID --form KEY`** adds [a sheet for one form](evolution.md#a-sheet-for-a-form) to a pet that is there, as `<key>.png` or `<key>.webp`, such as `evolved.png`. It asks before it replaces a file, and never replaces the main sheet or that of another form.
 
 #### The files of a pet
 
-Of `pet.json`, Buddy uses only `spritesheetPath`, a path inside the folder, as in `{ "spritesheetPath": "spritesheet.png" }`. Whoever makes the folder by hand runs `buddy look --pet ID` afterwards. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
+Of `pet.json`, Buddy needs only `spritesheetPath`, a path inside the folder, as in `{ "spritesheetPath": "spritesheet.png" }`. Two more fields are optional: `forms` names [more sheets](evolution.md#a-sheet-for-a-form), by the key of the form from which each shows, and `aura` [the color of the effects](evolution.md#the-color-of-its-effects). Whoever makes the folder by hand runs `buddy look --pet ID` afterwards. The sheet is a PNG or a lossless WebP, 1536 pixels wide, with a transparent background and 9 to 17 rows of 208 pixels. Each row holds up to 8 frames of 192 pixels and ends at its first empty one.
 
 It waits, naps, reviews, runs or idles with your sessions. The reference tells [which row of the sheet shows when](integration-reference.md#rows-of-a-sprite-sheet).
 

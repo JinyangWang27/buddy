@@ -1,73 +1,33 @@
 mod agent;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod app;
-mod background;
-mod beach;
-mod child;
-mod choice;
-mod clock;
-mod cmux;
-mod config_file;
-mod connect;
-#[cfg(windows)]
-mod console;
-mod daylight;
-mod desktop;
-mod document;
-mod entries;
+mod appearance;
+mod base;
+mod companion;
 mod events;
-mod files;
-mod frames;
-#[cfg(target_os = "linux")]
-mod ghostty;
-mod git;
-mod github;
 mod hatch;
-mod hook;
-mod identity;
-mod images;
-mod journal;
-mod json;
-mod kitty;
 mod level;
-mod line;
-mod line_fields;
-mod look;
-mod names;
-mod nap;
-mod open;
-mod pane;
-mod pet;
-mod pets;
-mod program;
-mod progression;
-mod raise;
-mod recipe;
-mod recipes;
-mod repository;
-mod rex;
-mod run;
-mod species;
-mod sprite;
-mod stdio;
+mod skills;
+mod status;
 mod store;
 mod sync;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod tab;
-mod test_failures;
-mod transport;
-mod usage;
-mod watch;
-mod witness;
-mod yaml;
+mod terminal;
+mod view;
 
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process;
 
 use clap::{Args, Parser, Subcommand};
 
-use species::Species;
+use agent::{connect, hook, usage};
+use appearance::{look, pets};
+use base::{names, stdio};
+use companion::identity;
+use companion::species::Species;
+use skills::{recipe, recipes, run};
 use store::Store;
+#[cfg(windows)]
+use terminal::console;
+use view::{desktop, frames, line, note, open, watch};
 
 /// A terminal pet that shows which of your coding agents is waiting for you.
 // Without the name, clap takes that of the package.
@@ -131,11 +91,15 @@ enum Command {
         /// The Claude Code session that shows the stream. Its own finished bottle is left out.
         #[arg(long, value_name = "ID", value_parser = id)]
         from: Option<String>,
+        /// Instead of the stream, write what a desktop pet needs to play an evolution again, and end: the look before the
+        /// one to the form with this key, and the look after it. Only if the Buddy has got that far.
+        #[arg(long, value_name = "FORM", conflicts_with_all = ["Wish", "from"])]
+        again: Option<String>,
     },
     /// Hatch your Buddy. If there is one already, here or on a device that has synced, it stays as it is.
     Hatch {
         /// 1 to 32 characters.
-        #[arg(value_name = "NAME", value_parser = names::parse_name, default_value = hatch::DEFAULT_NAME)]
+        #[arg(value_name = "NAME", value_parser = names::parse_name, default_value = identity::DEFAULT_NAME)]
         name: String,
         /// Sprout if left out. If you have a pet of your own, it is drawn instead where possible.
         #[arg(long, value_enum)]
@@ -157,6 +121,16 @@ enum Command {
         /// Agree in advance, for scripts.
         #[arg(long, requires = "species")]
         yes: bool,
+    },
+    /// Take your Buddy to its next form, on all your devices, once its level has made that evolution ready. One step
+    /// for each call. It is only a look.
+    Evolve {
+        /// Only if this form is the next one, by its key, such as `ascended`.
+        #[arg(value_name = "FORM")]
+        form: Option<String>,
+        /// Print one JSON object instead.
+        #[arg(long)]
+        json: bool,
     },
     /// Choose what your Buddy looks like on this device, in every view at once. Without an option, print it.
     /// It stays the same Buddy, with its name and its level, and your other devices do not follow.
@@ -189,6 +163,25 @@ enum Command {
         #[arg(long)]
         tee: bool,
     },
+    /// Add a note to a Markdown file on this device, by default `Buddy.md`. `buddy notes` says where it is. Without a
+    /// text, or with `-` alone, it is read from a pipe.
+    Note {
+        /// The Claude Code session that the note is for. The entry names its folder, and its name if it has one. The
+        /// first line of the note comes back with the next bottles of that session.
+        #[arg(long, value_name = "ID", value_parser = id)]
+        session: Option<String>,
+        /// End all notes of that session instead, so that none of them comes back. They stay in the Markdown file.
+        #[arg(long, requires = "session", conflicts_with = "text")]
+        done: bool,
+        /// After the first word, everything is text, so options come before it. If the first word begins with `-`
+        /// and is longer than that, `--` has to stand in front, also for a quoted list item: `buddy note -- "- buy
+        /// milk"`.
+        // Checked later, because text that is not UTF-8 is no usage error.
+        #[arg(value_name = "TEXT", trailing_var_arg = true)]
+        text: Vec<OsString>,
+    },
+    /// Print where `buddy note` adds notes on this device, or choose another place. Earlier notes stay where they are.
+    Notes(note::Request),
     /// Run a skill on what comes in through a pipe, or a recipe that was learned here. Exits with 1 if the answer is
     /// bad news, such as a failed test, with 2 if there is no answer that can be trusted, and with 3 or more if the
     /// recipe did not run to its end.
@@ -396,7 +389,7 @@ fn run(skill: &run::Skill, json: bool) {
 
 fn main() {
     #[cfg(unix)]
-    child::exec_if_apart();
+    base::child::exec_if_apart();
     match Cli::parse().command {
         Command::Watch { wish, blocks } => {
             let result = watch::run(wish.species, wish.pet.as_deref(), blocks);
@@ -418,20 +411,37 @@ fn main() {
         Command::Hook { args } => hook::run(args.first().map(String::as_str)),
         #[cfg(windows)]
         Command::FindConsole { process, born, tab } => console::find(process, born, tab),
-        Command::Frames { wish, from } => {
+        Command::Frames {
+            again: Some(form), ..
+        } => finish("frames", frames::again(&form)),
+        Command::Frames {
+            wish,
+            from,
+            again: None,
+        } => {
             let result = frames::run(wish.species, wish.pet.as_deref(), from.as_deref());
             finish("frames", result);
         }
         Command::Hatch { name, species } => finish("hatch", hatch::hatch(&name, species)),
         Command::Rename { name } => finish("rename", hatch::rename(&name)),
         Command::Species { species, yes } => finish("species", hatch::species(species, yes)),
+        Command::Evolve { form, json } => finish("evolve", hatch::evolve(form.as_deref(), json)),
         Command::Look(request) => finish("look", look::run(&request)),
         Command::Pet { action } => finish("pet", pets::run(&action)),
-        Command::Status { json } => finish("status", hatch::status(json).map(exit_unless)),
+        Command::Status { json } => finish("status", status::status(json).map(exit_unless)),
         Command::Level { json } => finish("level", level::run(json)),
         Command::Line => finish("line", line::run()),
         Command::Usage { tee: true } => finish("usage", usage::tee()),
         Command::Usage { tee: false } => finish("usage", usage::show()),
+        Command::Note {
+            session: Some(session),
+            done: true,
+            ..
+        } => finish("note", note::end_all(&session)),
+        Command::Note { session, text, .. } => {
+            finish("note", note::take(&text, session.as_deref()));
+        }
+        Command::Notes(request) => finish("notes", note::settle(request)),
         Command::Run { skill, json } => run(&skill, json),
         Command::Skills => finish("skills", recipes::list()),
         Command::Learn { name } => finish("learn", recipes::learn(&name)),

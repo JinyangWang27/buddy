@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 mod terminal;
+mod yaml;
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -32,6 +33,13 @@ struct Host {
     /// The heading above the entries that a user can paste.
     heading: &'static str,
     events: &'static [&'static str],
+    /// The event at the end of a turn.
+    stop: &'static str,
+    /// Settings with hooks of others, some of them for that event.
+    busy: &'static str,
+    /// A payload that the hook of a new session records.
+    payload: &'static str,
+    is_yaml: bool,
     /// The keys of a new file, and what `disconnect` leaves of it.
     keys: &'static [&'static str],
     emptied: &'static str,
@@ -53,6 +61,10 @@ const CLAUDE: Host = Host {
         "Stop",
         "SessionEnd",
     ],
+    stop: "Stop",
+    busy: BUSY,
+    payload: r#"{"hook_event_name":"Stop","session_id":"demo","cwd":"/tmp/demo"}"#,
+    is_yaml: false,
     keys: &["hooks"],
     emptied: "{}",
 };
@@ -73,8 +85,7 @@ const CODEX: Host = Host {
         "Interrupt",
         "SessionEnd",
     ],
-    keys: &["hooks"],
-    emptied: "{}",
+    ..CLAUDE
 };
 
 const COPILOT: Host = Host {
@@ -96,6 +107,7 @@ const COPILOT: Host = Host {
     ],
     keys: &["version", "hooks"],
     emptied: r#"{"version": 1, "hooks": {}}"#,
+    ..CLAUDE
 };
 
 const QWEN: Host = Host {
@@ -136,9 +148,46 @@ const QWENWORK: Host = Host {
     heading: "\n#### QwenWork hooks by hand\n",
     ..WORKBUDDY
 };
+/// What only holds for settings in YAML is in `connect_yaml.rs`.
+const HERMES: Host = Host {
+    name: "hermes",
+    variable: "HERMES_HOME",
+    directory: ".hermes",
+    folder: "",
+    file: "config.yaml",
+    backup: "config.yaml.buddy-backup",
+    heading: "\n#### Hermes hooks by hand\n",
+    events: &[
+        "pre_llm_call",
+        "post_tool_call",
+        "pre_approval_request",
+        "post_approval_response",
+        "pre_tool_call",
+        "on_session_end",
+        "on_session_finalize",
+    ],
+    stop: "on_session_end",
+    busy: "\
+model: {default: some/model}
+hooks:
+  on_session_end:
+    - command: say done
+  pre_tool_call:
+    - matcher: terminal
+      command: check --all
+      timeout: 9
+  pre_verify: []
+display:
+  personality: kind
+",
+    payload: r#"{"hook_event_name":"pre_llm_call","session_id":"demo","cwd":"/tmp/demo","extra":{"platform":"cli"}}"#,
+    is_yaml: true,
+    keys: &["hooks"],
+    emptied: "{}",
+};
 /// Every one.
-const HOSTS: [&Host; 7] = [
-    &CLAUDE, &CODEX, &COPILOT, &QWEN, &CODEBUDDY, &WORKBUDDY, &QWENWORK,
+const HOSTS: [&Host; 8] = [
+    &CLAUDE, &CODEX, &COPILOT, &QWEN, &CODEBUDDY, &WORKBUDDY, &QWENWORK, &HERMES,
 ];
 
 impl Host {
@@ -150,15 +199,37 @@ impl Host {
         } else {
             format!("'{BUDDY}'")
         };
-        format!("{program} hook {} 2>/dev/null || true", self.name)
+        // Hermes runs it without a shell.
+        let tail = if self.is_yaml {
+            ""
+        } else {
+            " 2>/dev/null || true"
+        };
+        format!("{program} hook {}{tail}", self.name)
     }
 
-    /// The entries in the docs that a user can paste.
-    fn documented(&self) -> Value {
+    /// The text in the docs that a user can paste.
+    fn documented_text(&self) -> &'static str {
         let docs = include_str!("../docs/integration-reference.md");
         let section = docs.split(self.heading).nth(1).unwrap();
-        let block = section.split("```json").nth(1).unwrap();
-        serde_json::from_str(block.split("```").next().unwrap()).unwrap()
+        let start = if self.is_yaml {
+            "```yaml\n"
+        } else {
+            "```json\n"
+        };
+        let block = section.split(start).nth(1).unwrap();
+        block.split("```").next().unwrap()
+    }
+
+    fn documented(&self) -> Value {
+        self.read(self.documented_text())
+    }
+
+    fn read(&self, text: &str) -> Value {
+        if self.is_yaml {
+            return yaml::read(text);
+        }
+        serde_json::from_str(text).unwrap()
     }
 
     /// The group that Buddy adds for an event: the documented one with the longer command.
@@ -169,11 +240,12 @@ impl Host {
     }
 }
 
-/// The command of the only hook in a group, or of a hook that stands without one, as for Copilot.
+/// The command of the only hook in a group, or of a hook that stands without one, as for Copilot and Hermes.
 fn command_in(group: &mut Value) -> &mut Value {
     match group.get("hooks") {
         Some(_) => &mut group["hooks"][0]["command"],
-        None => &mut group["bash"],
+        None if group.get("bash").is_some() => &mut group["bash"],
+        None => &mut group["command"],
     }
 }
 
@@ -182,6 +254,15 @@ fn each(test: impl Fn(&'static Host)) {
         println!("{}", host.name);
         test(host);
     }
+}
+
+/// Without those whose settings are in YAML, where Buddy changes the lines of the hooks and not the whole file.
+fn each_with_json(test: impl Fn(&'static Host)) {
+    each(|host| {
+        if !host.is_yaml {
+            test(host);
+        }
+    });
 }
 
 /// Other settings and the hooks of others, in an order that is not the alphabet's.
@@ -288,8 +369,13 @@ impl Setup {
         fs::read_to_string(self.settings()).unwrap()
     }
 
+    /// What the settings say, in either format.
     fn json(&self) -> Value {
-        read(&self.settings())
+        self.read(&self.settings())
+    }
+
+    fn read(&self, path: &Path) -> Value {
+        self.host.read(&fs::read_to_string(path).unwrap())
     }
 
     /// The names in the config directory.
@@ -310,10 +396,6 @@ fn run(mut command: Command) -> Ran {
         out: String::from_utf8(output.stdout).unwrap(),
         err: String::from_utf8(output.stderr).unwrap(),
     }
-}
-
-fn read(path: &Path) -> Value {
-    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
 fn keys(value: &Value) -> Vec<&str> {
@@ -362,7 +444,7 @@ fn without_a_config_directory_in_the_environment_it_is_the_one_in_the_home() {
                 .join(host.directory)
                 .join(host.folder)
                 .join(host.file);
-            assert_eq!(keys(&read(&file)["hooks"]), host.events);
+            assert_eq!(keys(&setup.read(&file)["hooks"]), host.events);
             assert!(!setup.root.path().join("config").exists());
         }
     });
@@ -370,7 +452,7 @@ fn without_a_config_directory_in_the_environment_it_is_the_one_in_the_home() {
 
 #[test]
 fn everything_else_in_the_file_stays_and_keeps_its_order() {
-    each(|host| {
+    each_with_json(|host| {
         let setup = Setup::with(host, BUSY);
         let before = setup.json();
         let out = setup.ok(&["connect", host.name, "--yes"]);
@@ -401,14 +483,14 @@ fn everything_else_in_the_file_stays_and_keeps_its_order() {
 #[test]
 fn repeating_changes_nothing_and_asks_nothing() {
     each(|host| {
-        let setup = Setup::with(host, BUSY);
+        let setup = Setup::with(host, host.busy);
         setup.ok(&["connect", host.name, "--yes"]);
         let text = setup.text();
         // Without --yes and without a terminal, a question would fail.
         let out = setup.ok(&["connect", host.name]);
         assert!(out.contains("already connected"), "{out}");
         assert_eq!(setup.text(), text);
-        assert_eq!(fs::read_to_string(setup.backup()).unwrap(), BUSY);
+        assert_eq!(fs::read_to_string(setup.backup()).unwrap(), host.busy);
     });
 }
 
@@ -417,7 +499,7 @@ fn entries_pasted_from_the_docs_are_updated_and_not_duplicated() {
     each(|host| {
         let mut pasted = host.documented();
         assert_eq!(keys(&pasted["hooks"]), host.events);
-        let setup = Setup::with(host, &pasted.to_string());
+        let setup = Setup::with(host, host.documented_text());
         let out = setup.ok(&["connect", host.name, "--yes"]);
         assert_eq!(
             out.matches("    from buddy hook ").count(),
@@ -439,7 +521,7 @@ fn entries_pasted_from_the_docs_are_updated_and_not_duplicated() {
 
 #[test]
 fn an_entry_with_another_path_is_updated_in_place() {
-    each(|host| {
+    each_with_json(|host| {
         let old = format!(
             "\"/old place/buddy\" hook {} 2>/dev/null || true",
             host.name
@@ -461,7 +543,7 @@ fn an_entry_with_another_path_is_updated_in_place() {
 
 #[test]
 fn a_hook_that_only_mentions_buddy_is_not_its_own() {
-    each(|host| {
+    each_with_json(|host| {
         let own = format!("buddy hook {}", host.name);
         let other = if host.name == "claude" {
             "codex"
@@ -490,7 +572,7 @@ fn a_hook_that_only_mentions_buddy_is_not_its_own() {
 
 #[test]
 fn a_file_it_does_not_understand_is_refused_and_untouched() {
-    each(|host| {
+    each_with_json(|host| {
         for (settings, why) in [
             ("", "not valid JSON"),
             ("{ \"model\": \"opus\", }", "not valid JSON"),
@@ -544,7 +626,7 @@ fn a_link_survives_and_the_file_it_leads_to_changes() {
             fs::create_dir_all(directory).unwrap();
         }
         let target = shared.join("target.json");
-        fs::write(&target, BUSY).unwrap();
+        fs::write(&target, host.busy).unwrap();
         // One of them relative, as people make them.
         let config = setup.config();
         let depth = config.strip_prefix(setup.root.path()).unwrap();
@@ -561,11 +643,11 @@ fn a_link_survives_and_the_file_it_leads_to_changes() {
         let is_link = |path: &Path| fs::symlink_metadata(path).unwrap().is_symlink();
         assert!(is_link(&setup.settings()) && is_link(&there.join(host.file)));
         assert!(!is_link(&target));
-        let connected = read(&target);
-        assert_eq!(connected["hooks"]["Stop"][1], host.group("Stop"));
-        assert_eq!(read(&there.join(host.file)), connected);
+        let connected = setup.read(&target);
+        assert_eq!(connected["hooks"][host.stop][1], host.group(host.stop));
+        assert_eq!(setup.read(&there.join(host.file)), connected);
         let backup = shared.join("target.json.buddy-backup");
-        assert_eq!(fs::read_to_string(backup).unwrap(), BUSY);
+        assert_eq!(fs::read_to_string(backup).unwrap(), host.busy);
         assert_eq!(setup.files(), [host.file]);
 
         let mut second = setup.command(&["connect", host.name]);
@@ -574,7 +656,7 @@ fn a_link_survives_and_the_file_it_leads_to_changes() {
 
         setup.ok(&["disconnect", host.name, "--yes"]);
         assert!(is_link(&setup.settings()));
-        assert_eq!(read(&target), serde_json::from_str::<Value>(BUSY).unwrap());
+        assert_eq!(setup.read(&target), host.read(host.busy));
     });
 }
 
@@ -594,7 +676,7 @@ fn a_link_to_nothing_is_refused() {
 fn the_permissions_stay_also_on_the_backup() {
     each(|host| {
         for mode in [0o600, 0o640, 0o664] {
-            let setup = Setup::with(host, "{}");
+            let setup = Setup::with(host, host.busy);
             fs::set_permissions(setup.settings(), Permissions::from_mode(mode)).unwrap();
             setup.ok(&["connect", host.name, "--yes"]);
             for file in [setup.settings(), setup.backup()] {
@@ -608,7 +690,7 @@ fn the_permissions_stay_also_on_the_backup() {
 #[test]
 fn the_backup_holds_what_was_there_before_the_last_change() {
     each(|host| {
-        let setup = Setup::with(host, BUSY);
+        let setup = Setup::with(host, host.busy);
         setup.ok(&["connect", host.name, "--yes"]);
         let connected = setup.text();
         setup.ok(&["disconnect", host.name, "--yes"]);
@@ -622,17 +704,21 @@ fn without_a_terminal_and_without_yes_nothing_changes() {
         let fresh = Setup::new(host);
         let ran = fresh.run(&["connect", host.name]);
         assert!(!ran.ok);
-        assert!(ran.out.contains("Add to Stop:"), "{}", ran.out);
+        assert!(
+            ran.out.contains(&format!("Add to {}:", host.stop)),
+            "{}",
+            ran.out
+        );
         assert!(ran.err.contains("--yes"), "{}", ran.err);
         assert!(!fresh.config().exists());
 
-        let setup = Setup::with(host, BUSY);
+        let setup = Setup::with(host, host.busy);
         assert!(!setup.run(&["connect", host.name]).ok);
-        assert_eq!(setup.text(), BUSY);
+        assert_eq!(setup.text(), host.busy);
         setup.ok(&["connect", host.name, "--yes"]);
         let connected = setup.text();
         let ran = setup.run(&["disconnect", host.name]);
-        assert!(!ran.ok && ran.out.contains("Remove from Stop:"));
+        assert!(!ran.ok && ran.out.contains(&format!("Remove from {}:", host.stop)));
         assert_eq!(setup.text(), connected);
     });
 }
@@ -640,27 +726,27 @@ fn without_a_terminal_and_without_yes_nothing_changes() {
 #[test]
 fn only_a_clear_yes_in_the_terminal_writes() {
     each(|host| {
-        let setup = Setup::with(host, BUSY);
+        let setup = Setup::with(host, host.busy);
         // The last one is the end of input.
         for no in ["n\n", "\n", "yikes\n", "\x04"] {
             assert!(setup.answer(&["connect", host.name], no.as_bytes()));
-            assert_eq!(setup.text(), BUSY, "{no:?}");
+            assert_eq!(setup.text(), host.busy, "{no:?}");
             assert_eq!(setup.files(), [host.file]);
         }
         assert!(setup.answer(&["connect", host.name], b"y\n"));
-        assert_eq!(setup.json()["hooks"]["Stop"][1], host.group("Stop"));
+        assert_eq!(setup.json()["hooks"][host.stop][1], host.group(host.stop));
         let connected = setup.text();
         assert!(setup.answer(&["disconnect", host.name], b"\n"));
         assert_eq!(setup.text(), connected);
         assert!(setup.answer(&["disconnect", host.name], b"Yes\n"));
-        assert_eq!(setup.json(), serde_json::from_str::<Value>(BUSY).unwrap());
+        assert_eq!(setup.json(), host.read(host.busy));
     });
 }
 
 #[test]
 fn a_file_that_changes_during_the_question_is_not_overwritten() {
     each(|host| {
-        let setup = Setup::with(host, BUSY);
+        let setup = Setup::with(host, host.busy);
         let (mut child, tty, master, output) =
             spawn_asking(setup.command(&["connect", host.name]), (40, 10));
         assert!(wait_for_question(&output, &tty));
@@ -682,15 +768,15 @@ fn a_path_that_leads_elsewhere_after_the_question_is_not_written() {
             (None, Some(second)),
             (Some(first), None),
         ] {
-            let setup = Setup::with(host, BUSY);
+            let setup = Setup::with(host, host.busy);
             for name in [first, second] {
-                fs::write(setup.config().join(name), BUSY).unwrap();
+                fs::write(setup.config().join(name), host.busy).unwrap();
             }
             let place = |target: Option<&str>| {
                 fs::remove_file(setup.settings()).unwrap();
                 match target {
                     Some(target) => symlink(target, setup.settings()).unwrap(),
-                    None => fs::write(setup.settings(), BUSY).unwrap(),
+                    None => fs::write(setup.settings(), host.busy).unwrap(),
                 }
             };
             place(before);
@@ -705,7 +791,7 @@ fn a_path_that_leads_elsewhere_after_the_question_is_not_written() {
             assert_eq!(setup.files(), [first, second, host.file]);
             for name in [first, second, host.file] {
                 let text = fs::read_to_string(setup.config().join(name)).unwrap();
-                assert_eq!(text, BUSY, "{name}");
+                assert_eq!(text, host.busy, "{name}");
             }
             let link = fs::read_link(setup.settings()).ok();
             assert_eq!(link, after.map(PathBuf::from));
@@ -715,7 +801,7 @@ fn a_path_that_leads_elsewhere_after_the_question_is_not_written() {
 
 #[test]
 fn connecting_and_disconnecting_gives_back_the_same_content() {
-    each(|host| {
+    each_with_json(|host| {
         for settings in [BUSY, "{}", "{\n\t\"b\": 1,\n\t\"a\": 2\n}"] {
             let setup = Setup::with(host, settings);
             setup.ok(&["connect", host.name, "--yes"]);
@@ -769,7 +855,7 @@ fn numbers_stay_exactly_as_they_are_written() {
   ]
 }
 "#;
-    each(|host| {
+    each_with_json(|host| {
         let setup = Setup::with(host, NUMBERS);
         let out = setup.ok(&["connect", host.name, "--yes"]);
         assert!(!out.contains("Line breaks and spaces"), "{out}");
@@ -788,7 +874,7 @@ fn numbers_stay_exactly_as_they_are_written() {
 
 #[test]
 fn disconnecting_tidies_only_what_it_emptied() {
-    each(|host| {
+    each_with_json(|host| {
         let buddy = |program: &str| {
             let command = format!("{program} hook {}", host.name);
             json!({"type": "command", "command": command})
@@ -817,15 +903,15 @@ fn disconnecting_tidies_only_what_it_emptied() {
 #[test]
 fn an_option_names_another_file() {
     each(|host| {
-        let setup = Setup::with(host, BUSY);
+        let setup = Setup::with(host, host.busy);
         let args = [host.name, "--file", "project/config/hooks.json", "--yes"];
         setup.ok(&[&["connect"], &args[..]].concat());
         let file = setup.root.path().join("project/config/hooks.json");
-        assert_eq!(keys(&read(&file)["hooks"]), host.events);
+        assert_eq!(keys(&setup.read(&file)["hooks"]), host.events);
         setup.ok(&[&["disconnect"], &args[..]].concat());
         let emptied: Value = serde_json::from_str(host.emptied).unwrap();
-        assert_eq!(read(&file), emptied);
-        assert_eq!(setup.text(), BUSY);
+        assert_eq!(setup.read(&file), emptied);
+        assert_eq!(setup.text(), host.busy);
     });
 }
 
@@ -859,9 +945,8 @@ fn a_binary_with_another_name_or_an_unusual_path() {
         assert!(run(start("buddy")).ok);
         assert!(run(start("buddy")).out.contains("already connected"));
         // The shell finds the program behind the quotes, and the entry records an event.
-        let hook = command_in(&mut setup.json()["hooks"]["Stop"][0]).clone();
-        let payload = r#"{"hook_event_name":"Stop","session_id":"demo","cwd":"/tmp/demo"}"#;
-        let script = format!("echo '{payload}' | {}", hook.as_str().unwrap());
+        let hook = command_in(&mut setup.json()["hooks"][host.stop][0]).clone();
+        let script = format!("echo '{}' | {}", host.payload, hook.as_str().unwrap());
         let mut shell = Command::new("sh");
         shell.args(["-c", &script]).env_clear();
         shell.env("HOME", setup.root.path().join("home"));
@@ -869,7 +954,10 @@ fn a_binary_with_another_name_or_an_unusual_path() {
         assert!(run(shell).ok);
         assert!(setup.root.path().join("data/events").exists());
 
-        // Once the program is gone, the hook stays quiet and succeeds.
+        // Once the program is gone, the hook stays quiet and succeeds. Hermes itself sees to that.
+        if host.is_yaml {
+            return;
+        }
         fs::remove_dir_all(&directory).unwrap();
         let mut shell = Command::new("sh");
         shell.args(["-c", &script]);
@@ -926,7 +1014,7 @@ fn disconnecting_says_which_hooks_of_others_codex_may_ask_about_again() {
 }
 
 #[test]
-fn a_repeated_connection_reminds_of_trust_only_in_codex() {
+fn a_repeated_connection_reminds_of_trust_where_the_agent_asks_for_it() {
     each(|host| {
         let setup = Setup::new(host);
         assert_eq!(setup.ok(&["disconnect", host.name]).lines().count(), 1);
@@ -941,11 +1029,124 @@ fn a_repeated_connection_reminds_of_trust_only_in_codex() {
             expected += "Buddy cannot see whether Codex trusts these hooks. If no events arrive, open \
                          /hooks in Codex and trust them.\n";
         }
+        if host.name == "hermes" {
+            expected += "Buddy cannot see whether you allowed these hooks in Hermes. If no events arrive, `hermes hooks \
+                         list` tells.\n";
+        }
         // Without a terminal, a question would fail.
         assert_eq!(setup.ok(&["connect", host.name]), expected);
         assert_eq!(setup.text(), text);
         assert_eq!(setup.files(), [host.file]);
     });
+}
+
+/// Each agent reads its hooks at another moment, and Codex and Hermes ask before they run them. So this is the last thing
+/// `connect` and `disconnect` say, after the result.
+#[test]
+fn what_is_left_to_the_user_is_said_last_for_each_agent() {
+    const TRUST: &str = "Codex skips new and changed hooks until you trust them. It asks at its next start (\"Hooks \
+         need review\"), or open /hooks. Buddy cannot do this for you.\n";
+    const ALLOW: &str = "Now start `hermes` in a terminal. It asks once about each of these entries: answer y.\n\
+         Then restart whatever else of Hermes is open, such as its app. Hooks that you have not allowed yet are left \
+         out there without a word.\n";
+    each(|host| {
+        let step = match host.name {
+            "claude" => {
+                "Claude Code sessions that are already open may keep their old hooks until you restart them or open \
+                 /hooks in them once.\n"
+            }
+            "codex" => {
+                "Codex sessions that are already open may keep their old hooks until you restart them.\n"
+            }
+            "copilot" => {
+                "Copilot sessions that are already open may keep their old hooks until you restart them.\n"
+            }
+            "qwen" => {
+                "Qwen Code sessions that are already open may keep their old hooks until you restart them, and so \
+                 does the desktop app.\n"
+            }
+            "codebuddy" => {
+                "CodeBuddy Code sessions that are already open may keep their old hooks until you restart them.\n"
+            }
+            "workbuddy" => "Quit WorkBuddy and open it again. Closing its window is not enough.\n",
+            "qwenwork" => {
+                "Quit QwenWork and open it again, because it reads the hooks when it starts.\n"
+            }
+            "hermes" => "Restart Hermes, because it reads its hooks when it starts.\n",
+            name => panic!("what is left to the user of {name}?"),
+        };
+        let begin = match host.name {
+            "codex" => format!("{TRUST}{step}"),
+            "hermes" => ALLOW.into(),
+            _ => step.into(),
+        };
+        let setup = Setup::new(host);
+        let settings = setup.settings();
+        let count = host.events.len();
+        let out = setup.ok(&["connect", host.name, "--yes"]);
+        let (_, end) = out.split_once("\nChanged ").unwrap();
+        assert_eq!(
+            end,
+            format!("{count} entries in {}.\n{begin}", settings.display())
+        );
+        let out = setup.ok(&["disconnect", host.name, "--yes"]);
+        let (_, end) = out.split_once("\nChanged ").unwrap();
+        // Now that the file is there, by its path behind every link.
+        let real = fs::canonicalize(&settings).unwrap();
+        let backup = fs::canonicalize(setup.backup()).unwrap();
+        assert_eq!(
+            end,
+            format!(
+                "{count} entries in {}.\nThe previous content is in {}.\n{step}",
+                real.display(),
+                backup.display()
+            )
+        );
+    });
+}
+
+#[test]
+fn only_who_connects_an_agent_that_nobody_has_tried_is_warned_and_before_the_question() {
+    each(|host| {
+        let title = match host.name {
+            "workbuddy" => Some("WorkBuddy"),
+            "qwenwork" => Some("QwenWork"),
+            _ => None,
+        };
+        let warning = title.map_or(String::new(), |title| {
+            format!(
+                "Nobody has tried Buddy with {title} yet. Its sessions may not show up, or your Buddy may not wave \
+                 when one waits. Please say how it went at https://github.com/JinyangWang27/buddy/issues.\n"
+            )
+        });
+        let setup = Setup::new(host);
+        // Without a terminal, the question fails. All that was said by then comes before it.
+        let about_the_change = |action: &str| {
+            let ran = setup.run(&[action, host.name]);
+            assert!(!ran.ok, "{}", ran.out);
+            let (_, end) = ran
+                .out
+                .split_once("\nAll other settings and hooks stay.\n")
+                .unwrap();
+            end.to_owned()
+        };
+        assert_eq!(about_the_change("connect"), warning);
+        setup.ok(&["connect", host.name, "--yes"]);
+        assert_eq!(about_the_change("disconnect"), "");
+    });
+}
+
+/// `HOSTS` is written by hand. The help of the program names every agent it knows.
+#[test]
+fn these_tests_go_through_every_agent() {
+    let out = Setup::new(&CLAUDE).ok(&["connect", "--help"]);
+    let (_, values) = out.split_once("Possible values:\n").unwrap();
+    let known: Vec<&str> = values
+        .lines()
+        .map_while(|line| line.trim_start().strip_prefix("- "))
+        .map(|line| line.split_once(':').unwrap().0)
+        .collect();
+    assert_eq!(known, HOSTS.map(|host| host.name));
 }
 
 /// Qwen Code has switches among its events. In settings of the others, they are something Buddy does not know.
@@ -955,13 +1156,13 @@ fn the_switches_of_qwen_for_all_hooks_stay() {
         json!({"hooks": {"enabled": true, "disabled": ["say-done"], "notifications": true}});
     let setup = Setup::with(&QWEN, &switches.to_string());
     setup.ok(&["connect", "qwen", "--yes"]);
-    let mut settings = read(&setup.settings());
+    let mut settings = setup.read(&setup.settings());
     assert_eq!(settings["hooks"]["Stop"][0], QWEN.group("Stop"));
     for (name, value) in switches["hooks"].as_object().unwrap() {
         assert_eq!(&settings["hooks"][name], value);
     }
     setup.ok(&["disconnect", "qwen", "--yes"]);
-    settings = read(&setup.settings());
+    settings = setup.read(&setup.settings());
     assert_eq!(settings, switches);
 
     let setup = Setup::with(&CLAUDE, &switches.to_string());
@@ -1032,10 +1233,13 @@ fn copilot_can_read_what_is_left_without_a_complaint() {
         fs::write(&path, before).unwrap();
         let args = ["copilot", "--yes", "--file", file];
         setup.ok(&[&["connect"], &args[..]].concat());
-        let has_version = read(&path).get("version").is_some();
+        let has_version = setup.read(&path).get("version").is_some();
         assert_eq!(has_version, after.contains("version"), "{file} {before}");
         setup.ok(&[&["disconnect"], &args[..]].concat());
-        assert_eq!(read(&path), serde_json::from_str::<Value>(after).unwrap());
+        assert_eq!(
+            setup.read(&path),
+            serde_json::from_str::<Value>(after).unwrap()
+        );
     }
 }
 

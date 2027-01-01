@@ -1,9 +1,9 @@
 //! QwenWork, the desktop app of Alibaba Cloud for office work. It is not Qwen Code, and has a settings file of its own.
 
+use super::document::Format;
+use super::entries::{Entry, Layout};
 use super::like_claude::Payload;
-use super::{Adapter, PaneOf, Report, Settings, entry};
-use crate::document::Format;
-use crate::entries::{Entry, Layout};
+use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry};
 use crate::events::Kind;
 
 pub const ADAPTER: Adapter = Adapter {
@@ -36,9 +36,7 @@ pub const ADAPTER: Adapter = Adapter {
             entry("Stop"),
             entry("SessionEnd"),
         ],
-        not_on_windows: Some(
-            "Buddy has no entries for QwenWork on Windows yet. Its own are for a Unix shell",
-        ),
+        not_on_windows: Some(NotOnWindows::Untried),
         cautions: |_, _| Vec::new(),
         reminder: None,
         next_steps: |_| {

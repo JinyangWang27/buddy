@@ -14,7 +14,7 @@ It takes about half a minute and needs only Python and the program. It runs on m
 | `demo.gif` | 19 seconds of `buddy watch` with 80 columns and 24 rows, see [below](#the-film) |
 | `beach-day.png`, `beach-night.png` | The same view at 15:00 and at 22:30: one session works, one needs you, and one has finished |
 | `dragon-poses.png` | The dragon as it stands, looks, waves and naps |
-| `species.png` | The dragon, and the five species of the elements |
+| `species.png` | The dragon, and the five species of the elements, all in their evolved looks. They were drawn before there were forms. After 0.6.0, `buddy` draws infants in such a picture. |
 | `band-picture.png` | The picture that the mod for Claude Code gets for the band above the prompt: 20 by 16 pixels, which fill 20 columns and 8 rows. It is only the pet. What Claude Code draws around it is not shown. |
 | `pet-by-an-agent.png` | Four frames of the sheet that an agent drew from [the prompt for a pet](../make-a-pet.md), one of each row that Buddy uses. `make.py` does not make it. |
 | `strip.png` | The quiet beach of a low pane, with 80 columns and 10 rows. `make.py` no longer makes it. No page here uses it, but it must stay: the pages of versions up to 0.5.0 on crates.io show it from here. |

@@ -1,8 +1,8 @@
 //! The record of where the sessions of this device live. Hooks that run at once agree on it by the order of their
 //! events.
 
-use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::fs::File;
+use std::io;
 use std::ops::Not;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -10,10 +10,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::events::Event;
-use crate::pane::Pane;
+use crate::terminal::Pane;
 
 use super::log::Written;
-use super::{LONGEST_SESSION, Store, entries};
+use super::{LONGEST_SESSION, Store};
 
 /// Sessions whose pane is remembered. The one without an event for the longest goes first.
 const PANES: usize = 200;
@@ -99,14 +99,9 @@ impl Store {
         self.home.join("panes.json")
     }
 
-    /// Latest last. A damaged file counts as empty, and the next events fill it again.
+    /// Latest last. A terminal that only a newer version knows costs just its own panes.
     fn places(&self) -> io::Result<Vec<Place>> {
-        match fs::read(self.panes()) {
-            // A terminal that only a newer version knows costs just its own panes.
-            Ok(text) => Ok(entries(&text)),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(e),
-        }
+        self.kept_list(&self.panes())
     }
 
     /// The pane this device recorded for one of its own sessions.
@@ -226,8 +221,11 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::io::ErrorKind;
     use std::thread;
 
+    use crate::base::names::new_id;
     use crate::events::Kind;
 
     use super::super::log::{TAIL, add_lines};
@@ -246,6 +244,84 @@ mod tests {
         fs::write(store.panes(), panes.replace("SOCKET", SOCKET)).unwrap();
         assert!(store.pane("claude", "s1").is_none());
         assert!(store.pane("claude", "s2").is_some());
+    }
+
+    /// Or the record would count as damaged, and every pane in it would be lost.
+    #[test]
+    fn a_full_record_of_the_longest_panes_can_still_be_read() {
+        // Each of these takes the most room in JSON. No pane has a control character, but an ID could.
+        let host = "copilot".to_string();
+        let session = "\u{1}".repeat(LONGEST_SESSION);
+        let pane = Pane::App {
+            id: "a".repeat(1024),
+            name: "\"".repeat(1024),
+        };
+        assert!(pane.is_valid());
+        let known = Seat::Known(KnownPane::inferred(pane));
+        let search = Seat::Searched { search: new_id() };
+        let place = |seat: &Seat| Place {
+            host: host.clone(),
+            session: session.clone(),
+            seat: seat.clone(),
+        };
+        let mut places: Vec<_> = (0..2 * PANES)
+            .flat_map(|_| [place(&known), place(&search)])
+            .collect();
+        drop_oldest(&mut places);
+        assert_eq!(places.len(), 2 * PANES);
+        let (_dir, store) = store();
+        fs::create_dir_all(&store.home).unwrap();
+        fs::write(store.panes(), serde_json::to_vec(&places).unwrap()).unwrap();
+        assert_eq!(store.places().unwrap().len(), 2 * PANES);
+    }
+
+    /// Every version reads what another one wrote, so the text is written out here.
+    #[test]
+    fn the_record_stays_as_it_is() {
+        const RECORD: &str = concat!(
+            r#"[{"host":"claude","session":"s1","terminal":"rex","#,
+            r#""block":"block:00000000-0000-7000-8000-000000000001","server":null},"#,
+            r#"{"host":"claude","session":"s2","terminal":"console","process":4242,"born":134113860000000001},"#,
+            r#"{"host":"codex","session":"s3","terminal":"apple_terminal","device":"/dev/ttys003","#,
+            r#""process":420,"born":"Tue Dec 29 18:01:02 2026","app":400,"inferred":true},"#,
+            r#"{"host":"codex","session":"s4","search":"00000000-0000-4000-8000-000000000001"}]"#,
+        );
+        let rex = Pane::Rex {
+            block: "block:00000000-0000-7000-8000-000000000001".into(),
+            server: None,
+        };
+        let console = Pane::Console {
+            process: 4242,
+            born: 134_113_860_000_000_001,
+        };
+        let tab = Pane::AppleTerminal {
+            device: "/dev/ttys003".into(),
+            process: 420,
+            born: "Tue Dec 29 18:01:02 2026".into(),
+            app: 400,
+        };
+        let (_dir, written) = store();
+        assert!(Hook::new(&written, "claude", "s1").record(Some(rex.clone())));
+        assert!(Hook::new(&written, "claude", "s2").record(Some(console.clone())));
+        let found = Some(KnownPane::inferred(tab.clone()));
+        assert!(Hook::searching(&written, "s3").end(found).unwrap());
+        let last = Hook::new(&written, "codex", "s4");
+        let search = "00000000-0000-4000-8000-000000000001";
+        let has_begun = written.begin_search(&last.written(), search, PATIENCE);
+        assert!(has_begun.unwrap());
+        assert_eq!(fs::read_to_string(written.panes()).unwrap(), RECORD);
+
+        // A store that did not write it reads the same from it.
+        let (_dir, store) = store();
+        fs::create_dir_all(&store.home).unwrap();
+        fs::write(store.panes(), RECORD).unwrap();
+        let known = |host, session| store.pane(host, session);
+        assert_eq!(known("claude", "s1"), Some(KnownPane::certain(rex)));
+        assert_eq!(known("claude", "s2"), Some(KnownPane::certain(console)));
+        assert_eq!(known("codex", "s3"), Some(KnownPane::inferred(tab)));
+        let places = store.places().unwrap();
+        assert_eq!(places.len(), 4);
+        assert!(matches!(&places[3].seat, Seat::Searched { search: known } if known == search));
     }
 
     /// A hook that has written its event and may take its time with the pane.

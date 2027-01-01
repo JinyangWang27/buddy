@@ -38,6 +38,11 @@ HOW TO DRAW IT
 - Buddy cuts the same empty margin off all frames that it draws. One thing that sticks out far makes the pet smaller everywhere, so keep arms and things close to the body.
 - Move it a little in every frame, by 3 pixels or more where it should be seen, and let the last frame lead back to the first.
 
+MORE SHEETS, ONLY IF I ASKED FOR THEM
+- My Buddy evolves as I work, and the pet can look different in each form. The forms are evolved, awakened, ascended, ascended-2, ascended-3 and legendary, in this order. One or two more sheets are enough, such as evolved and ascended, because each shows until the next form that has one. The sheet above is the pet as a hatchling.
+- Each is a whole sheet of its own with the same layout. Draw it with the same script and other constants: the same pet, recognizable at a glance, but grown, with something new such as wings or a crown, and still inside the free edges.
+- Buddy draws a glow and rising light around the pet in the later forms, in a color that it takes from the pet. So do not draw any yourself. If I want another color, add the field "aura": "#66ccff" to the pet's `pet.json` once the pet is added, but only after you asked me. The file is `pets/NAME/pet.json` in Buddy's data directory, which is `data_directory` in the answer of `buddy status --json`. Leave its other fields as they are, and then run `buddy look --pet NAME`, or open views do not show the color.
+
 CHECK IT BEFORE YOU SAY THAT IT IS DONE
 1. Let a script check the size, the transparent background, 6 filled cells in rows 0, 6, 7 and 8, empty cells elsewhere, and the free edges.
 2. Make a picture with the frames of each row side by side, on a light and on a dark background, and look at it yourself. Look for parts that are cut off, float or lie in front of the wrong thing, and for anything that jumps where it should not.
@@ -46,6 +51,7 @@ CHECK IT BEFORE YOU SAY THAT IT IS DONE
 
 ADD IT
 - Save the sheet as NAME.png with the name from above and run `buddy pet add NAME.png`. It checks the sheet too, and then shows the pet in every view on this device.
+- Add a sheet for a form after that with `buddy pet add SHEET.png --id NAME --form evolved`, with the key of the form. It shows once my Buddy has that form.
 - If there is a pet with that name already, the command stops, or asks whether to replace it. Do not answer yes and do not use `--yes` before I agreed. Ask me whether to replace it, which `--yes` does, or to add this one under another name with `--id OTHER-NAME`. Do the same when you add a changed sheet later.
 - At the end, make a GIF with the four rows side by side at their real speed, on a light and a dark background, and tell me where it, the sheet and the script are, so that I can ask for changes.
 - Ask me before you install anything.
@@ -54,7 +60,8 @@ ADD IT
 ## Afterwards
 
 - **A pet that you add is shown at once,** in every view on this device. `buddy look --hatched` brings back your hatched Buddy, and `buddy look --pet NAME` shows the new pet again. If Claude Code does not follow, see [one look for every view](agent-integration.md#one-look-for-every-view).
-- **To add the pet on another device,** copy the sheet there and run `buddy pet add NAME.png`. Sync does not send it.
+- **To let it change with its form later,** ask the agent for a sheet for a form, such as "make an evolved one with small wings". [Evolution](evolution.md#a-sheet-for-a-form) says which sheet shows when, and [how to set the color](evolution.md#the-color-of-its-effects) of its effects.
+- **To add the pet on another device,** copy the sheets there and run the same `buddy pet add` commands. Sync does not send it.
 - **To use it in ChatGPT or Codex too,** the sheet needs all nine rows. Tell the agent: "Instead of leaving rows 1 to 5 empty, fill them for Codex: row 1 runs to the right and row 2 to the left, with 8 frames each, row 3 waves with 4, row 4 jumps with 5, and row 5 looks sad about a failure with 8. Then also put the pet into `~/.codex/pets/NAME`, as `spritesheet.png` and a `pet.json` with `id`, `displayName`, `description` and `spritesheetPath`. Ask me first if that folder is there already." The rows and the files are from [OpenAI's skill for pets](https://github.com/openai/skills/tree/main/skills/.curated/hatch-pet/references). An agent filled the rows [as told](tried-live.md#one-look-for-every-view), and Buddy took the sheet. Nobody has tried one in ChatGPT or Codex yet.
 
 ## With ChatGPT or Codex

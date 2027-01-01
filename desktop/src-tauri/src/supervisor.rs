@@ -5,40 +5,33 @@
 //! picture stays, drawn gray, with the reason.
 
 use std::env;
-use std::ffi::OsString;
 use std::io::BufReader;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use buddy_desktop_core::backoff::Backoff;
 use buddy_desktop_core::locate::{child_env, find_buddy};
 use buddy_desktop_core::menu::Asked;
 use buddy_desktop_core::process;
-use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::shell;
-use buddy_desktop_core::status::{self, Status};
-use buddy_desktop_core::stream::{Backoff, Change, Fault, LONGEST_LINE, Read, read_line};
-use tauri::{AppHandle, Manager};
+use buddy_desktop_core::status::{self, ANYWAY};
+use buddy_desktop_core::stream::{Change, Fault, LONGEST_LINE, Read, read_line};
+use tauri::AppHandle;
 
-use crate::page::publish;
+use crate::present::publish;
 use crate::remind::{go_to_awaited, remind};
 use crate::settings::reach_level;
-use crate::shared::{Shared, on_main, settings_error};
 use crate::showing::{end_hiding, follow_switch};
+use crate::state::Shared;
+use crate::status::{ask_status_after, next_question, read_status, show_status};
+use crate::threads::on_main;
 use crate::{shortcut, tray, update};
 
-/// How long `buddy status --json` may take.
-const STATUS_PATIENCE: Duration = Duration::from_secs(10);
 /// How often `tick` looks.
 const TICK: Duration = Duration::from_millis(250);
-/// How soon the cursor may have `buddy status` asked again.
-const SOON: Duration = Duration::from_secs(2);
-/// How often it is asked anyway: nothing tells that the menu at the icon opens, in Linux not even the cursor, and the
-/// line about the limits of Claude Code tells its age.
-const ANYWAY: Duration = Duration::from_secs(60);
 
 pub fn start(app: AppHandle, shared: Arc<Shared>) {
     let ticker = (app.clone(), Arc::clone(&shared));
@@ -70,18 +63,10 @@ fn supervise(app: &AppHandle, shared: &Shared) {
 
 /// One run of `buddy frames`, from its start to its end. Whether it became live.
 fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
-    let loaded = Settings::read(&shared.settings_file);
     let settings = {
         let mut inner = shared.lock();
-        match loaded {
-            Ok(settings) => {
-                inner.settings = settings;
-                inner.settings_error = None;
-            }
-            // What counted so far still does.
-            Err(e) => inner.settings_error = Some(settings_error(&e)),
-        }
-        inner.settings.clone()
+        inner.settings.read_again();
+        inner.settings.now().clone()
     };
     on_main(app, |app| {
         tray::show_sizes(app);
@@ -98,14 +83,14 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     );
     {
         let mut inner = shared.lock();
-        inner.env = env.clone();
-        inner.buddy = found.as_ref().ok().cloned();
+        inner.program.env = env.clone();
+        inner.program.buddy = found.as_ref().ok().cloned();
     }
     update::greet(app);
     let buddy = match found {
         Ok(buddy) => buddy,
         Err(missing) => {
-            shared.lock().hint = None;
+            shared.lock().status.hint = None;
             show_status(app, next_question(shared), Asked::NoAnswer);
             let fault = Fault::Unstartable(missing.to_string());
             fail(app, shared, generation, fault);
@@ -122,7 +107,9 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .as_ref()
         .and_then(|status| status.data_directory.clone())
         .filter(|directory| status::has_no_logs(directory));
-    shared.lock().hint = empty.as_deref().map(hint);
+    shared.lock().status.hint = empty
+        .as_deref()
+        .map(|directory| status::hint(directory, shell::CAN_ASK));
     show_status(app, number, Asked::from(status));
 
     // No `--pet` and no `--species`: the pet is the one every view draws by default.
@@ -133,7 +120,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = match process::without_window(&mut command).spawn() {
+    let mut child = match process::start(&mut command) {
         Ok(child) => child,
         Err(e) => {
             fail(app, shared, generation, Fault::Unstartable(e.to_string()));
@@ -150,13 +137,13 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     {
         let mut inner = shared.lock();
         inner.stream = inner.stream.next(generation, Instant::now());
-        inner.unsent.clear();
+        inner.page.unsent.clear();
         // A restart asked for since the settings were read, as during `buddy status`, found no child to end. The
         // flag is set before the child is looked for, so one of the two sees the other.
         if shared.restart.load(Ordering::SeqCst) {
             let _ = child.kill();
         }
-        inner.child = Some(child);
+        inner.program.child = Some(child);
     }
     publish(app);
 
@@ -170,17 +157,17 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
             .take_if(|directory| !status::has_no_logs(directory))
             .is_some();
         if is_filled {
-            shared.lock().hint = None;
+            shared.lock().status.hint = None;
         }
         let (change, is_turned_on, is_over) = {
             let mut inner = shared.lock();
             match read {
                 Ok(Read::Line) => {
                     let change = inner.stream.take(&line);
-                    inner.unsent.extend(change.picture);
+                    inner.page.unsent.extend(change.picture);
                     became_live |= inner.stream.is_live();
                     // With the line itself, so that no view shows a pet that is off.
-                    let is_turned_on = change.switch.map(|news| inner.switch.hear(news));
+                    let is_turned_on = change.switch.map(|news| inner.showing.switch.hear(news));
                     (change, is_turned_on, inner.stream.is_stale())
                 }
                 Ok(Read::TooLong) => {
@@ -211,7 +198,7 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     }
 
     // Ended, given up or broken: the process goes, and what it showed is out of date.
-    let child = shared.lock().child.take();
+    let child = shared.lock().program.child.take();
     let code = child.and_then(|mut child| {
         let _ = child.kill();
         child.wait().ok().and_then(|status| status.code())
@@ -221,81 +208,13 @@ fn run_once(app: &AppHandle, shared: &Shared, generation: u64) -> bool {
     became_live
 }
 
-fn next_question(shared: &Shared) -> u64 {
-    shared.asked.fetch_add(1, Ordering::Relaxed) + 1
-}
-
-fn read_status(buddy: &Path, env: &[(OsString, OsString)]) -> Option<Status> {
-    let mut ask = Command::new(buddy);
-    ask.args(["status", "--json"]).envs(env.iter().cloned());
-    let finished = process::run(ask, STATUS_PATIENCE).ok()?;
-    status::parse(&finished.stdout)
-}
-
-/// Has the menu show an answer, unless it has a newer one.
-fn show_status(app: &AppHandle, number: u64, status: Asked) {
-    {
-        let shared = app.state::<Arc<Shared>>();
-        let mut inner = shared.lock();
-        if number < inner.answered {
-            return;
-        }
-        inner.answered = number;
-        inner.status = status;
-    }
-    publish(app);
-}
-
-/// Asks `buddy status` again for the menu, which cannot ask as it opens: the look may have changed in a terminal, and
-/// a pet may be new. Without an answer, the menu says so, rather than something old.
-pub fn ask_status(app: &AppHandle) {
-    let app = app.clone();
-    thread::spawn(move || {
-        let shared = app.state::<Arc<Shared>>();
-        let number = next_question(&shared);
-        let (buddy, env) = {
-            let inner = shared.lock();
-            (inner.buddy.clone(), inner.env.clone())
-        };
-        // Without a program, the supervisor has said so.
-        if let Some(buddy) = buddy {
-            let status = read_status(&buddy, &env);
-            show_status(&app, number, Asked::from(status));
-        }
-    });
-}
-
-/// The same when the menu may open soon, which happens often.
-pub fn ask_status_soon(app: &AppHandle) {
-    ask_status_after(app, SOON);
-}
-
-/// The same if the last time was that long ago.
-fn ask_status_after(app: &AppHandle, pause: Duration) {
-    let shared = app.state::<Arc<Shared>>();
-    let now = Instant::now();
-    let is_due = {
-        let mut inner = shared.lock();
-        let is_due = inner
-            .asked_at
-            .is_none_or(|last| now.duration_since(last) >= pause);
-        if is_due {
-            inner.asked_at = Some(now);
-        }
-        is_due
-    };
-    if is_due {
-        ask_status(app);
-    }
-}
-
 /// A stream that never started.
 fn fail(app: &AppHandle, shared: &Shared, generation: u64, fault: Fault) {
     {
         let mut inner = shared.lock();
         inner.stream = inner.stream.next(generation, Instant::now());
         inner.stream.end(fault);
-        inner.unsent.clear();
+        inner.page.unsent.clear();
     }
     publish(app);
 }
@@ -314,19 +233,4 @@ fn tick(app: &AppHandle, shared: &Shared) {
         remind(app);
         ask_status_after(app, ANYWAY);
     }
-}
-
-/// A line beside the pet while the data directory holds no logs: no agent is connected, none has started since, or
-/// the hooks write to another one.
-fn hint(directory: &Path) -> String {
-    let advice = if shell::CAN_ASK {
-        "choose Read BUDDY_HOME from your shell in the menu"
-    } else {
-        "set buddy_home in the settings"
-    };
-    format!(
-        "No Buddy data in {} yet. Run buddy connect claude (or the name of your agent), then start it \
-         again. If your shell sets BUDDY_HOME, {advice}.",
-        directory.display()
-    )
 }

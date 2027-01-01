@@ -1,5 +1,5 @@
-import type { Pet } from './follow'
-import type { Level } from './stream'
+import type { Pet, Told } from './follow'
+import type { Form, Level } from './stream'
 
 export type Line = { text: string; isWaiting: boolean }
 
@@ -18,15 +18,19 @@ const MOST_NAME = 12
 
 /** Starts a line about the pet. The name is cut to the columns that are left. */
 export function prefix(pet: Pet, columns: number): string {
-  const name = nameOf(pet)
   const room = Math.min(MOST_NAME, Math.max(LEAST_NAME, columns - ': '.length))
-  if (widthOf(name) <= room) return `${name}: `
+  return `${cut(nameOf(pet), room)}: `
+}
+
+/** As much of a text as these columns hold, with a mark at the end if that is not all. */
+function cut(text: string, columns: number): string {
+  if (widthOf(text) <= columns) return text
   let short = ''
-  for (const char of name) {
-    if (widthOf(short + char) >= room) break
+  for (const char of text) {
+    if (widthOf(short + char) >= columns) break
     short += char
   }
-  return `${short.trimEnd()}…: `
+  return `${short.trimEnd()}…`
 }
 
 /** The columns of the shortest one. */
@@ -52,19 +56,54 @@ export function summary(pet: Pet): Line {
   return { text: parts.filter(Boolean).join(' · '), isWaiting: waiting > 0 }
 }
 
+/** The summary for a band of one line, which only counts the notes of its session. They are the first to be cut. */
+export function shortSummary(pet: Pet): Line {
+  const line = summary(pet)
+  const count = pet.link === 'live' ? pet.news.notes.length : 0
+  if (count === 0) return line
+  return { ...line, text: `${line.text} · ${count} ${count === 1 ? 'note' : 'notes'}` }
+}
+
 /** Whether opening leads anywhere: to a bottle, or back to a session that still waits. */
 export const canOpen = (pet: Pet) => pet.link === 'live' && (pet.news.bottles.length > 0 || pet.news.waiting > 0)
 
 /** Its reason after the colon stands alone where space is short, see `noticeFor`. */
 const UNREAD = '`buddy status` says more: some logs unread'
 
-/** What to write beside the pet: its news, then a notice if there is one. */
+/** What to write beside the pet: its news with the notes that have room, then a notice if there is one. */
 export function lines(pet: Pet & { link: 'live' }, columns: number, rows: number): Line[] {
   // Without bottles, the summary says it already.
   const isUnread = pet.news.isIncomplete && pet.news.bottles.length > 0
   const notice = isUnread ? UNREAD : pet.notice
-  if (notice === null || rows < 2) return bottleLines(pet, columns, rows)
-  return [...bottleLines(pet, columns, rows - 1), { text: noticeFor(notice, columns), isWaiting: false }]
+  if (notice === null || rows < 2) return newsLines(pet, columns, rows)
+  return [...newsLines(pet, columns, rows - 1), { text: noticeFor(notice, columns), isWaiting: false }]
+}
+
+/**
+ * The bottles, and in the rows they leave, the notes: each below its bottle, and those of the session itself at the end.
+ * These get their rows first, because no bottle here will bring them.
+ */
+function newsLines(pet: Pet & { link: 'live' }, columns: number, rows: number): Line[] {
+  const { bottles, notes } = pet.news
+  const shown = bottleLines(pet, columns, rows)
+  const own = noteLines(notes, '', columns, rows - shown.length)
+  let rest = rows - shown.length - own.length
+  const news = shown.flatMap((line, i) => {
+    const below = noteLines(bottles[i]?.notes ?? [], '  ', columns, rest)
+    rest -= below.length
+    return [line, ...below]
+  })
+  return [...news, ...own]
+}
+
+/** One line per note, as far as the rows go. The last says how many more there are. */
+function noteLines(notes: string[], indent: string, columns: number, rows: number): Line[] {
+  const shown = notes.slice(0, Math.max(0, rows))
+  const rest = notes.length - shown.length
+  return shown.map((note, i) => {
+    const more = rest > 0 && i === shown.length - 1 ? ` · +${rest} more` : ''
+    return { text: cut(`${indent}note: ${note}`, columns - widthOf(more)) + more, isWaiting: false }
+  })
 }
 
 /** The whole notice where it fits, else only the reason, which follows its first colon. */
@@ -91,17 +130,33 @@ function bottleLines(pet: Pet & { link: 'live' }, columns: number, rows: number)
 /** Steps of the bar beside the level, as in `buddy watch`. */
 const STEPS = 8
 
-/** The level and a bar of the way to the next one, or the news that it was reached. */
-export function levelText({ level, xp, start, next }: Level, isNew: boolean): string {
-  if (isNew) return `Level ${level}!`
+/** Stands behind the level while an evolution is ready. */
+export const markOf = (form: Form | null) => (form && form.ready.length > 0 ? ' ✦' : '')
+
+/** One way to write the level, or the news in its place. */
+export type LevelText = { text: string; isNews: boolean }
+
+/**
+ * The level with the mark and a bar of the way to the next one, from complete to shortest. Before these comes what was
+ * told a moment ago, for as long as it is still so. Without room for the name of an evolution, the level stays.
+ */
+export function levelTexts({ level, xp, start, next }: Level, form: Form | null, told: Told | null): LevelText[] {
+  const mark = markOf(form)
   const steps = Math.floor(((xp - start) * STEPS) / (next - start))
-  return `Lv ${level} ${'▰'.repeat(steps)}${'▱'.repeat(STEPS - steps)}`
+  const short = [`Lv ${level}${mark}`, `Lv ${level}`]
+  const calm = [`${short[0]} ${'▰'.repeat(steps)}${'▱'.repeat(STEPS - steps)}`, ...short]
+  const news: string[] = []
+  if (told && 'form' in told) {
+    if (told.form === form?.key) news.push(told.milestone + mark, told.milestone)
+  } else if (told?.level === level) {
+    const { milestone } = told
+    if (milestone) news.push(`Level ${level} · ${milestone}${form?.ready.includes(milestone) ? ' ready' : mark}`)
+    news.push(`Level ${level}!${mark}`, `Level ${level}!`, ...short)
+  }
+  return [...news.map(text => ({ text, isNews: true })), ...calm.map(text => ({ text, isNews: false }))]
 }
 
-/** The same in as many columns, without the bar if there are fewer, or `null`. */
-export function shortLevelText(level: Level, isNew: boolean, columns: number): string | null {
-  const texts = [levelText(level, isNew), `Lv ${level.level}`]
-  return texts.find(text => widthOf(text) <= columns) ?? null
-}
+/** The first of them that fits. */
+export const fitting = (texts: LevelText[], columns: number) => texts.find(({ text }) => widthOf(text) <= columns)
 
 export const xpText = ({ level, xp, next }: Level) => `${xp} XP, ${next - xp} more for level ${level + 1}`

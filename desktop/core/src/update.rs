@@ -30,10 +30,6 @@ pub const NPX: &str = "npx buddy-pet@latest";
 /// The button that puts a command into the clipboard.
 pub const COPY: &str = "Copy the command";
 
-/// The argument of the new app when an update starts it, and that of the old one if the new one did not run.
-pub const UPDATED: &str = "--updated";
-pub const NOT_UPDATED: &str = "--not-updated";
-
 /// The version of a release. Buddy has no others, such as one with `-beta`.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Version(u64, u64, u64);
@@ -375,13 +371,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_program_tells_its_version_unless_it_is_another_one() {
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("buddy");
         let ask = |said: &str| {
-            std::fs::write(&file, format!("#!/bin/sh\necho '{said}'\n")).unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            process::write_script(&file, &format!("#!/bin/sh\necho '{said}'\n"));
             Version::of_program(&file, &[])
         };
         assert_eq!(ask("buddy 0.6.0"), Some(version("0.6.0")));

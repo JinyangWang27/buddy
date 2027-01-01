@@ -7,16 +7,14 @@ use std::thread;
 use std::time::Duration;
 
 use buddy_desktop_core::update::release::Releases;
-use buddy_desktop_core::update::{
-    self, Answer, COPY, Failure, NOT_UPDATED, NPX, Offer, Program, Step, UPDATED, Version,
-};
+use buddy_desktop_core::update::{self, Answer, COPY, Failure, NPX, Offer, Program, Step, Version};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
-use crate::page::{publish, tell};
 use crate::platform::{self, Updater};
-use crate::shared::{Shared, on_main};
-use crate::tray;
+use crate::present::{show_update, tell};
+use crate::state::Shared;
+use crate::threads::on_main;
 
 /// Names another address with releases, for a test. A new app from there needs the same signature.
 const RELEASES: &str = "BUDDY_DESKTOP_RELEASES";
@@ -28,7 +26,7 @@ const NOT_NOW: &str = "Not now";
 
 /// The user chose it. While one click is answered, another one does nothing.
 pub fn check(app: &AppHandle) {
-    let is_free = app.state::<Arc<Shared>>().lock().update.item().1;
+    let is_free = app.state::<Arc<Shared>>().lock().update.step.item().1;
     if !is_free {
         return;
     }
@@ -74,7 +72,7 @@ fn program(app: &AppHandle) -> Option<Program> {
     let (file, env) = {
         let shared = app.state::<Arc<Shared>>();
         let inner = shared.lock();
-        (inner.buddy.clone()?, inner.env.clone())
+        (inner.program.buddy.clone()?, inner.program.env.clone())
     };
     let version = Version::of_program(&file, &env)?;
     Some(Program { file, version })
@@ -165,19 +163,9 @@ fn note(app: &AppHandle, text: &str) {
     app.dialog().message(text).title("Buddy").show(|_| {});
 }
 
-/// What came of an update, by the arguments of this start. `None` if it is none by an update.
-pub fn came_of(args: &[String]) -> Option<bool> {
-    let has = |wanted: &str| args.iter().any(|arg| arg == wanted);
-    if has(UPDATED) {
-        Some(true)
-    } else {
-        has(NOT_UPDATED).then_some(false)
-    }
-}
-
 /// Says what came of an update, once the supervisor has looked for `buddy`.
 pub fn greet(app: &AppHandle) {
-    let is_updated = app.state::<Arc<Shared>>().lock().is_updated.take();
+    let is_updated = app.state::<Arc<Shared>>().lock().update.is_updated.take();
     match is_updated {
         None => {}
         Some(false) => on_main(app, |app| {
@@ -206,7 +194,7 @@ pub fn greet(app: &AppHandle) {
 }
 
 fn step(app: &AppHandle) -> Step {
-    app.state::<Arc<Shared>>().lock().update
+    app.state::<Arc<Shared>>().lock().update.step
 }
 
 fn finish(app: &AppHandle, text: &str) {
@@ -216,7 +204,6 @@ fn finish(app: &AppHandle, text: &str) {
 
 /// On the main thread, like all that changes it.
 fn set(app: &AppHandle, step: Step) {
-    app.state::<Arc<Shared>>().lock().update = step;
-    tray::show_update(app, step);
-    publish(app);
+    app.state::<Arc<Shared>>().lock().update.step = step;
+    show_update(app, step);
 }

@@ -1,19 +1,19 @@
 //! The menu, in the menu bar and at the pointer on a right click. What follows the state comes first, and `menu` of the
 //! core crate decides what that is. The rest are the settings of this view. Another pet is chosen with `buddy look`, so
 //! that every view on this device changes and all show the same one.
+//!
+//! The menu only shows. What a click does is in `actions`.
 
-use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use buddy_desktop_core::icon;
-use buddy_desktop_core::menu::{Action, Choice, Entry, Submenu as Wanted};
-use buddy_desktop_core::shell::{self, Found};
+use buddy_desktop_core::menu::{self, Action, Choice, Entry, Fixed, Submenu as Wanted, Turn};
+use buddy_desktop_core::shell;
 use buddy_desktop_core::shortcut::CAN_TAKE;
 use buddy_desktop_core::sizes;
 use buddy_desktop_core::stream::Image;
 use buddy_desktop_core::switch::Switch;
-use buddy_desktop_core::text;
 use buddy_desktop_core::update::Step;
 use tauri::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
@@ -22,12 +22,9 @@ use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::choice::choose;
-use crate::page::tell;
-use crate::settings::change_settings;
-use crate::shared::{Shared, on_main};
-use crate::showing::turn;
-use crate::{platform, shortcut, supervisor, update};
+use crate::platform;
+use crate::state::Shared;
+use crate::threads::on_main;
 
 /// The one icon.
 const TRAY: &str = "buddy";
@@ -41,6 +38,7 @@ pub struct Menus {
     pub menu: Menu<Wry>,
     follows: Mutex<Follows>,
     switch: CheckMenuItem<Wry>,
+    effects: CheckMenuItem<Wry>,
     sizes: Mutex<Group>,
     autostart: CheckMenuItem<Wry>,
     shortcut: CheckMenuItem<Wry>,
@@ -50,6 +48,8 @@ pub struct Menus {
 /// What follows the state.
 #[derive(Default)]
 struct Follows {
+    /// The next evolution, and what a click on it asks for.
+    begin: Option<(Choice, MenuItem<Wry>)>,
     lines: Vec<MenuItem<Wry>>,
     actions: Vec<MenuItem<Wry>>,
     groups: Vec<Group>,
@@ -71,6 +71,7 @@ impl Item {
         Ok(match entry {
             Entry::Separator => Self::Separator(PredefinedMenuItem::separator(app)?),
             Entry::Text(_) => Self::Plain(MenuItem::new(app, "", false, None::<&str>)?),
+            Entry::Held(_) => Self::Marked(CheckMenuItem::new(app, "", false, true, None::<&str>)?),
             Entry::Choice { choice, mark, .. } => match mark {
                 None => Self::Plain(MenuItem::with_id(app, choice.id(), "", true, None::<&str>)?),
                 Some(mark) => Self::Marked(CheckMenuItem::with_id(
@@ -102,6 +103,9 @@ impl Item {
                 let _ = item.set_text(label(text));
                 let _ = item.set_checked(*mark == Some(true));
             }
+            (Self::Marked(item), Entry::Held(text)) => {
+                let _ = item.set_text(label(text));
+            }
             _ => {}
         }
     }
@@ -118,30 +122,41 @@ fn lock<T>(items: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let action = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let check = |id: &str, text: &str, checked| {
-        CheckMenuItem::with_id(app, id, text, true, checked, None::<&str>)
+/// Puts the icon there with its menu. `on_choice` hears of each click on an item, also in the menu at the pointer, and
+/// `on_enter` that the cursor came onto the icon.
+pub fn build(
+    app: &AppHandle,
+    on_choice: fn(&AppHandle, MenuEvent),
+    on_enter: fn(&AppHandle),
+) -> tauri::Result<()> {
+    let action =
+        |item: Fixed, text: &str| MenuItem::with_id(app, item.id(), text, true, None::<&str>);
+    let check = |item: Fixed, text: &str, checked| {
+        CheckMenuItem::with_id(app, item.id(), text, true, checked, None::<&str>)
     };
     // `show_sizes` fills it.
     let sizes = Group::new(app, "Size")?;
-    let switch = check("switch", ON, true)?;
+    // `follow` sets it, once `buddy status` has told how it is.
+    let effects = check(Fixed::Effects, "Effects", false)?;
+    effects.set_enabled(false)?;
+    let switch = check(Fixed::Switch, ON, true)?;
     let is_enabled = app.autolaunch().is_enabled().unwrap_or(false);
-    let autostart = check("autostart", "Open at login", is_enabled)?;
+    let autostart = check(Fixed::Autostart, "Open at login", is_enabled)?;
     // `shortcut::follow` gives it its text.
-    let shortcut = check("shortcut", "", false)?;
-    let shell_home = action("shell-home", "Read BUDDY_HOME from your shell")?;
-    let settings = action("settings", "Edit settings…")?;
+    let shortcut = check(Fixed::Shortcut, "", false)?;
+    let shell_home = action(Fixed::ShellHome, "Read BUDDY_HOME from your shell")?;
+    let settings = action(Fixed::Settings, "Edit settings…")?;
     // `show_update` changes its text.
-    let update = action("update", &Step::Idle.item().0)?;
-    let restart = action("restart", "Restart")?;
-    let quit = action("quit", "Quit Buddy")?;
+    let update = action(Fixed::Update, &Step::Idle.item().0)?;
+    let restart = action(Fixed::Restart, "Restart")?;
+    let quit = action(Fixed::Quit, "Quit Buddy")?;
     let separator = || PredefinedMenuItem::separator(app);
     let menu = Menu::with_items(
         app,
         &[
             &separator()?,
             &sizes.menu,
+            &effects,
             &switch,
             &autostart,
             &shortcut,
@@ -164,11 +179,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("Buddy")
         .menu(&menu)
         .show_menu_on_left_click(true)
-        .on_menu_event(on_menu)
-        .on_tray_icon_event(|tray, event| {
+        .on_menu_event(on_choice)
+        .on_tray_icon_event(move |tray, event| {
             // Before a click. On Linux, no icon tells of it.
             if let TrayIconEvent::Enter { .. } = event {
-                supervisor::ask_status_soon(tray.app_handle());
+                on_enter(tray.app_handle());
             }
         });
     // Until the stream says how the pet looks, and with a `buddy` that does not say it.
@@ -180,6 +195,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         menu,
         follows: Mutex::default(),
         switch,
+        effects,
         sizes: Mutex::new(sizes),
         autostart,
         shortcut,
@@ -203,47 +219,9 @@ pub fn draw(app: &AppHandle, still: &Image) {
     });
 }
 
-fn on_menu(app: &AppHandle, event: MenuEvent) {
-    let shared = app.state::<Arc<Shared>>();
-    match event.id.as_ref() {
-        "switch" => {
-            let switch = shared.lock().switch;
-            // The click has already changed the mark. It follows once the command has worked.
-            show_switch(app, switch);
-            turn(app, !switch.is_on());
-        }
-        "autostart" => {
-            let launch = app.autolaunch();
-            let wanted = !launch.is_enabled().unwrap_or(false);
-            let _ = if wanted {
-                launch.enable()
-            } else {
-                launch.disable()
-            };
-            let menus = app.state::<Menus>();
-            let _ = menus
-                .autostart
-                .set_checked(launch.is_enabled().unwrap_or(false));
-        }
-        "shortcut" => shortcut::toggle(app),
-        "shell-home" => read_shell_home(app),
-        "settings" => edit_settings(app, &shared.settings_file),
-        "update" => update::check(app),
-        "restart" => shared.request_restart(),
-        "quit" => app.exit(0),
-        id => {
-            if let Some(choice) = Choice::of(id) {
-                // The click has already changed the mark. It follows what comes of the choice.
-                follow(app);
-                choose(app, choice);
-            }
-        }
-    }
-}
-
 /// Shows the sizes by the settings, which may have been edited in the file.
 pub fn show_sizes(app: &AppHandle) {
-    let wanted = sizes::submenu(&app.state::<Arc<Shared>>().lock().settings);
+    let wanted = sizes::submenu(app.state::<Arc<Shared>>().lock().settings.now());
     lock(&app.state::<Menus>().sizes).follow(app, &wanted);
 }
 
@@ -254,6 +232,11 @@ pub fn show_shortcut(app: &AppHandle, title: &str, is_on: bool) {
     let _ = menus.shortcut.set_checked(is_on);
 }
 
+/// Shows whether the app opens at login.
+pub fn show_autostart(app: &AppHandle, is_on: bool) {
+    let _ = app.state::<Menus>().autostart.set_checked(is_on);
+}
+
 /// Shows how far a look for updates is.
 pub fn show_update(app: &AppHandle, step: Step) {
     let menus = app.state::<Menus>();
@@ -262,79 +245,24 @@ pub fn show_update(app: &AppHandle, step: Step) {
     let _ = menus.update.set_enabled(is_enabled);
 }
 
-/// Runs the user's shell once, only on this click, and takes its `BUDDY_HOME` into the settings.
-fn read_shell_home(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
-        let answer = match shell::ask(&shell) {
-            Found::Set(home) => {
-                change_settings(&app, |settings| settings.buddy_home = Some(home.clone()));
-                app.state::<Arc<Shared>>().request_restart();
-                format!(
-                    "Your shell sets BUDDY_HOME to {}. The pet reads it now.",
-                    home.display()
-                )
-            }
-            Found::NotSet => {
-                let shared = app.state::<Arc<Shared>>();
-                let setting = shared.lock().settings.buddy_home.clone();
-                match setting {
-                    None => {
-                        "Your shell sets no BUDDY_HOME, so the default data directory is right."
-                            .into()
-                    }
-                    Some(home) => format!(
-                        "Your shell sets no BUDDY_HOME, but the settings of the pet name {}. If that is wrong, remove buddy_home there.",
-                        home.display()
-                    ),
-                }
-            }
-            Found::Relative(home) => format!(
-                "Your shell sets BUDDY_HOME to {home}, which means another folder in each place. Set it to an absolute path."
-            ),
-            Found::Unknown => format!(
-                "{} did not say whether it sets BUDDY_HOME. If you know that it does, set buddy_home in the settings yourself.",
-                shell.display()
-            ),
-        };
-        let answer = text::clean(&answer, text::LONGEST_LINE * 2);
-        on_main(&app, move |app| tell(app, &answer));
-    });
-}
-
-/// Opens the settings file in the text editor, written with the defaults first if there is none. Restart applies
-/// what was changed.
-fn edit_settings(app: &AppHandle, file: &Path) {
-    if !file.exists() {
-        let settings = app.state::<Arc<Shared>>().lock().settings.clone();
-        let _ = settings.save(file);
-    }
-    #[cfg(target_os = "macos")]
-    let opener = (
-        "/usr/bin/open",
-        vec!["-t".into(), file.as_os_str().to_owned()],
-    );
-    #[cfg(windows)]
-    let opener = ("notepad.exe", vec![file.as_os_str().to_owned()]);
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let opener = ("xdg-open", vec![file.as_os_str().to_owned()]);
-    let _ = std::process::Command::new(opener.0).args(opener.1).spawn();
-}
-
 /// Has the menu show what follows the state as it is now.
 pub fn follow(app: &AppHandle) {
     show_sizes(app);
     let menus = app.state::<Menus>();
-    let contents = app.state::<Arc<Shared>>().lock().shown_menu.clone();
+    let contents = app.state::<Arc<Shared>>().lock().page.shown_menu.clone();
+    let _ = menus.effects.set_checked(contents.effects == Some(true));
+    let _ = menus.effects.set_enabled(contents.effects.is_some());
     let mut follows = lock(&menus.follows);
     let Follows {
+        begin,
         lines,
         actions,
         groups,
     } = &mut *follows;
+    follow_begin(app, &menus.menu, begin, contents.begin.as_ref());
+    let first = usize::from(begin.is_some());
     if lines.len() != contents.lines.len() && may_change(app) {
-        let _ = resize(app, &menus.menu, lines, contents.lines.len());
+        let _ = resize(app, &menus.menu, lines, first, contents.lines.len());
     }
     if lines.len() == contents.lines.len() {
         for (item, text) in lines.iter().zip(&contents.lines) {
@@ -343,7 +271,7 @@ pub fn follow(app: &AppHandle) {
     }
     // Below the lines and a separator come the actions and then the submenus, in this order. Each is put in only the
     // first time.
-    let top = lines.len() + 1;
+    let top = first + lines.len() + 1;
     for (at, wanted) in contents.actions.iter().enumerate() {
         if at == actions.len() {
             let Ok(item) = new_action(app, &menus.menu, wanted, top + at) else {
@@ -369,6 +297,33 @@ pub fn follow(app: &AppHandle) {
     }
 }
 
+/// Has the menu begin with the next evolution, if there is one.
+fn follow_begin(
+    app: &AppHandle,
+    menu: &Menu<Wry>,
+    shown: &mut Option<(Choice, MenuItem<Wry>)>,
+    wanted: Option<&Action>,
+) {
+    let now = shown.as_ref().map(|(choice, _)| choice);
+    match menu::turn(now, wanted, may_change(app)) {
+        Turn::Wait => return,
+        Turn::Keep => {}
+        Turn::Replace => {
+            if let Some((_, item)) = shown.take() {
+                let _ = menu.remove(&item);
+            }
+            *shown = wanted.and_then(|wanted| {
+                let item = new_action(app, menu, wanted, 0).ok()?;
+                Some((wanted.choice.clone(), item))
+            });
+        }
+    }
+    if let (Some((_, item)), Some(wanted)) = (shown, wanted) {
+        let _ = item.set_text(label(&wanted.text));
+        let _ = item.set_enabled(wanted.is_enabled);
+    }
+}
+
 fn new_action(
     app: &AppHandle,
     menu: &Menu<Wry>,
@@ -380,16 +335,17 @@ fn new_action(
     Ok(item)
 }
 
-/// Has the menu begin with that many lines.
+/// Has the menu have that many lines, from `first` on.
 fn resize(
     app: &AppHandle,
     menu: &Menu<Wry>,
     items: &mut Vec<MenuItem<Wry>>,
+    first: usize,
     wanted: usize,
 ) -> tauri::Result<()> {
     while items.len() < wanted {
         let item = MenuItem::new(app, "", false, None::<&str>)?;
-        menu.insert(&item, items.len())?;
+        menu.insert(&item, first + items.len())?;
         items.push(item);
     }
     while items.len() > wanted
@@ -461,11 +417,26 @@ pub fn show_switch(app: &AppHandle, switch: Switch) {
 /// Opens the menu at the pointer, unless it is open. Opening it returns once it is closed. A second one meanwhile
 /// would end the app: `muda` borrows the menu for as long as it is open.
 pub fn with_menu(app: &AppHandle, open: impl FnOnce()) {
-    let shared = app.state::<Arc<Shared>>();
-    if !shared.has_menu.swap(true, Ordering::AcqRel) {
+    if begin_menu(app).is_some() {
         open();
-        shared.has_menu.store(false, Ordering::Release);
-        // What came meanwhile.
-        follow(app);
+        end_menu(app);
     }
+}
+
+/// The first half of `with_menu`, for who opens the menu in a way of its own: the menu, or `None` if it is open.
+pub fn begin_menu(app: &AppHandle) -> Option<Menu<Wry>> {
+    let is_open = app
+        .state::<Arc<Shared>>()
+        .has_menu
+        .swap(true, Ordering::AcqRel);
+    (!is_open).then(|| app.state::<Menus>().menu.clone())
+}
+
+/// The second half, once the menu has closed.
+pub fn end_menu(app: &AppHandle) {
+    app.state::<Arc<Shared>>()
+        .has_menu
+        .store(false, Ordering::Release);
+    // What came meanwhile.
+    follow(app);
 }

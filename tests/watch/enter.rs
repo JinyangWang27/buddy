@@ -1,11 +1,12 @@
 //! Enter in the view: it opens the bottle and goes to the session.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
+use rustix::termios::{LocalModes, tcgetattr};
 use tempfile::tempdir;
 
 use super::desk::{
@@ -270,6 +271,48 @@ fn a_new_selection_without_a_pane_stops_the_jump_before_it() {
         view.quit();
         assert_eq!(desk.calls().len(), 1, "{next}");
     }
+}
+
+/// Nobody can take the picture away there, but the keys and the focus are the user's again.
+#[test]
+fn a_frozen_terminal_costs_neither_the_keys_nor_the_end_of_a_jump() {
+    let desk = Desk::new(OWN, &tmux_pane("%12"));
+    let pid = desk.path("pid");
+    let note = format!("echo $$ >'{0}.new'; /bin/mv '{0}.new' '{0}'", pid.display());
+    desk.stub("tmux", &format!("{note}; exec /bin/sleep 10"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    command
+        .arg("watch")
+        .env("BUDDY_HOME", desk.path("home"))
+        .env("HOME", desk.path("home"))
+        .env("PATH", desk.path("bin"));
+    // A large beach fills what the terminal holds within a moment, and nobody reads it.
+    let (mut child, tty, mut master) = spawn_sized(command, false, (200, 60));
+    let is_raw = || {
+        let modes = tcgetattr(&tty).unwrap().local_modes;
+        !modes.contains(LocalModes::ICANON | LocalModes::ECHO)
+    };
+    let wait_until = |is_so: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + LIMIT;
+        while !is_so() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait_until(&is_raw);
+    let mut chunk = [0; 4096];
+    let mut seen = 0;
+    master.write_all(b"\r").unwrap();
+    while !pid.exists() {
+        seen += master.read(&mut chunk).unwrap();
+        assert!(seen < 100_000_000);
+    }
+    let command: i32 = fs::read_to_string(pid).unwrap().trim().parse().unwrap();
+    thread::sleep(Duration::from_millis(500));
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    assert!(wait(&mut child).success());
+    assert!(!is_raw());
+    assert!(test_kill_process(Pid::from_raw(command).unwrap()).is_err());
 }
 
 #[test]

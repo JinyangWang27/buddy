@@ -1,4 +1,4 @@
-// The motions of the pet and their player, without a page.
+// The motions of the pet and their player, and the news of a level, without a page.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { REST, ROOM, UNITS, along, aside, createPlayer } from "../ui/motion.js";
 import { MOTIONS } from "../ui/motions.js";
+import { createRise } from "../ui/rise.js";
 import { signalsOf } from "../ui/signals.js";
 
 /** The height of the pet at the setting `large`, in CSS pixels. */
@@ -17,6 +18,7 @@ const SCALE = { lift: 1, height: UNITS, lean: 1, swing: 1 };
 const CALM = {
   dragging: false,
   waiting: false,
+  live: true,
   awake: true,
   touched: false,
   finished: 0,
@@ -113,6 +115,84 @@ test("it jumps for a new finished session and a new level, not for what it finds
   assert.equal(player.pose(100), null);
 });
 
+test("a new level is told with its news for ten seconds, and never at the start or once it comes back", () => {
+  const level = (/** @type {number} */ number, rose = true) => ({ level: number, rose });
+  const view = (level, news) => ({ level, news, evolved: null });
+  const news = "First Ascension";
+  const rise = createRise();
+  assert.equal(rise.take(level(29, false), 0), null);
+  assert.equal(rise.text(view(level(29, false), null), 0), null);
+  assert.equal(rise.take(level(30), 1000), 10000);
+  assert.equal(rise.text(view(level(30), news), 1000), "Level 30 · First Ascension");
+  // More XP in the same level neither ends it nor makes it longer.
+  assert.equal(rise.take(level(30, false), 5000), null);
+  assert.equal(rise.text(view(level(30, false), news), 10999), "Level 30 · First Ascension");
+  assert.equal(rise.text(view(level(30, false), news), 11000), null);
+  // Lost, and back in a stream that starts anew.
+  rise.take(level(28, false), 20000);
+  assert.equal(rise.take(level(30), 21000), null);
+  // Without a milestone.
+  assert.equal(rise.take(level(31), 30000), 10000);
+  assert.equal(rise.text(view(level(31), null), 30000), "Level 31");
+  assert.equal(createRise().take(level(30), 0), null);
+});
+
+test("an evolution is told while its form shows, and the newer of it and a level", () => {
+  const evolved = (/** @type {number} */ number) => ({ number, milestone: `Evolution ${number}`, burst: true });
+  const view = (/** @type {number | null} */ number) => ({
+    level: { level: 30, rose: true },
+    news: "First Ascension ready",
+    evolved: number && evolved(number),
+  });
+  const rise = createRise();
+  // What the first view has is no news.
+  assert.equal(rise.evolve(evolved(1), false, 0), null);
+  rise.take({ level: 29, rose: false }, 0);
+  assert.equal(rise.take({ level: 30, rose: true }, 1000), 10000);
+  assert.equal(rise.text(view(1), 1000), "Level 30 · First Ascension ready");
+  // It takes the place of the level, and the next one that of the last.
+  assert.equal(rise.evolve(evolved(2), false, 5000), 10000);
+  assert.equal(rise.text(view(2), 5000), "Evolution 2");
+  assert.equal(rise.evolve(evolved(3), false, 9000), 10000);
+  assert.equal(rise.evolve(evolved(3), false, 9500), null);
+  assert.equal(rise.text(view(3), 18999), "Evolution 3");
+  // The form falls, and is back in time. That is no new evolution.
+  assert.equal(rise.evolve(null, false, 12000), null);
+  assert.equal(rise.text(view(null), 12000), null);
+  assert.equal(rise.evolve(evolved(3), false, 13000), null);
+  assert.equal(rise.text(view(3), 13000), "Evolution 3");
+  assert.equal(rise.text(view(3), 19000), null);
+  // A level that comes later is the newer one.
+  rise.evolve(evolved(4), false, 20000);
+  rise.take({ level: 31, rose: true }, 21000);
+  assert.equal(rise.text({ ...view(4), news: null }, 21000), "Level 30");
+  // The first evolution of a page that has seen none.
+  const other = createRise();
+  assert.equal(other.evolve(null, false, 0), null);
+  assert.equal(other.evolve(evolved(1), false, 10), 10000);
+});
+
+test("an evolution that a drag holds back is told at the drop, and only if its form shows then", () => {
+  const evolved = (/** @type {number} */ number) => ({ number, milestone: `Evolution ${number}`, burst: true });
+  const rise = createRise();
+  rise.evolve(null, false, 0);
+  assert.equal(rise.evolve(evolved(1), true, 10), null);
+  assert.equal(rise.evolve(evolved(1), false, 20), 10000);
+  assert.equal(rise.evolve(evolved(1), false, 30), null);
+  // Two during one drag are one moment. The form may come and go meanwhile.
+  assert.equal(rise.evolve(evolved(2), true, 40), null);
+  assert.equal(rise.evolve(evolved(3), true, 50), null);
+  assert.equal(rise.evolve(null, true, 60), null);
+  assert.equal(rise.evolve(evolved(3), true, 70), null);
+  assert.equal(rise.evolve(evolved(3), false, 80), 10000);
+  assert.equal(rise.evolve(evolved(3), false, 90), null);
+  // It is gone at the drop, and back much later.
+  assert.equal(rise.evolve(evolved(4), true, 100), null);
+  assert.equal(rise.evolve(null, true, 110), null);
+  assert.equal(rise.evolve(null, false, 120), null);
+  assert.equal(rise.evolve(evolved(4), false, 3600000), null);
+});
+
 test("it stretches with a beat, but not in its nap, under the cursor or while it jumps", () => {
   assert.deepEqual(played([[10, { beats: 1 }]]), ["stretch"]);
   assert.deepEqual(played([[10, { beats: 1, awake: false }]]), [null]);
@@ -188,7 +268,7 @@ test("the signals tell of the latest finished session, and nothing of a stream t
     state: { waiting: 0, working: 0, bottles, incomplete: false, napping: false },
     ...more,
   });
-  assert.deepEqual(signalsOf(null, page, null), { ...CALM, awake: false, finished: null });
+  assert.deepEqual(signalsOf(null, page, null), { ...CALM, live: false, awake: false, finished: null });
   const first = signalsOf(view([bottle(5), bottle(9, true)]), page, null);
   assert.deepEqual(first, { ...CALM, finished: 5 });
   // Opened, and an older one turns up.
@@ -198,10 +278,10 @@ test("the signals tell of the latest finished session, and nothing of a stream t
   waits.state.waiting = 1;
   assert.equal(signalsOf(waits, page, first).waiting, true);
   const stale = signalsOf({ ...waits, phase: "stale" }, page, first);
-  assert.deepEqual(stale, { ...CALM, awake: false, finished: 5 });
+  assert.deepEqual(stale, { ...CALM, live: false, awake: false, finished: 5 });
   const naps = view([]);
   naps.state.napping = true;
-  assert.equal(signalsOf(naps, page, first).awake, false);
+  assert.deepEqual(signalsOf(naps, page, first), { ...CALM, awake: false, finished: 5 });
   assert.equal(signalsOf(view([], { dragging: true }), page, first).dragging, true);
 });
 

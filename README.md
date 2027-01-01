@@ -62,7 +62,7 @@ On macOS, with Apple silicon or Intel:
 <!-- x-release-please-start-version -->
 
 ```sh
-version=0.6.0
+version=0.7.0
 target=$(uname -m | sed s/arm64/aarch64/)-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
@@ -75,7 +75,7 @@ shasum -a 256 -c "buddy-$version-$target.tar.gz.sha256" &&
 On Linux, with x86-64 or 64-bit ARM:
 
 ```sh
-version=0.6.0
+version=0.7.0
 target=$(uname -m)-unknown-linux-musl
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
@@ -103,7 +103,9 @@ Choose one of these six:
 
 ![Six pixel-art pets in a row: a jade dragon with antlers, a grey bell with a golden ring, a green seedling with a leaf, a blue droplet with a curl, an orange coal with a flame, and a brown stone with smaller stones on its head.](https://raw.githubusercontent.com/JinyangWang27/buddy/main/docs/images/species.png)
 
-`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide, and `q` leaves it. If you see no clear picture there, your terminal [may lack the colors](#4-watch-it). Take any name you like in place of Long:
+These are their evolved looks. Your Buddy starts as a smaller infant, and gets this look and later a grander one [when you evolve it](docs/evolution.md#the-art-of-the-species).
+
+`dragon`, `glint` (metal), `sprout` (wood), `ripple` (water), `ember` (fire) and `pebble` (earth). `buddy watch --species glint` shows one before you decide, as an infant while you have no Buddy, and `q` leaves it. If you see no clear picture there, your terminal [may lack the colors](#4-watch-it). Take any name you like in place of Long:
 
 ```sh
 buddy hatch Long --species dragon
@@ -253,9 +255,11 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 | `buddy status`, `buddy level` | Who your Buddy is, and how it earns XP |
 | `buddy rename NAME` | Another name, on all your devices |
 | `buddy species SPECIES` | Another species, on all your devices. This works only once, from level 10 on, and asks first. Without `SPECIES`, it says whether your Buddy can still change. |
-| `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. |
-| `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device |
+| `buddy evolve` | Starts the next [evolution](docs/evolution.md#evolve) of your Buddy, once its level has made it ready: at levels 10, 20, 30, 50, 75 and 100. `buddy level` says what is ready. |
+| `buddy look` | Shows or sets [what your Buddy looks like](#your-own-pet) on this device, in every view at once. It stays the same Buddy. `--form evolved` shows [a form](docs/evolution.md#choose-a-form) that it has evolved to, and `--form latest` the newest one again. `--effects off` turns off [the effects](docs/evolution.md#the-effects) that `buddy watch` and the desktop pet draw around it once it has evolved. |
+| `buddy pet add FILE` | Adds [a pet of your own](#your-own-pet) from its sprite sheet, and shows it on this device. With `--id my-pet --form evolved`, it adds [a sheet for that form](docs/evolution.md#a-sheet-for-a-form) to a pet that is there. |
 | `buddy desktop on`, `buddy desktop off` | Shows or hides [the pet on the desktop](desktop/README.md#on-and-off) while its app is open |
+| `buddy note TEXT` | Adds [a note](docs/notes.md) to a Markdown file on this device. `buddy notes` says where it is, and `buddy notes --folder PATH` sends notes to a folder of yours. With `--session ID`, the note [comes back](docs/notes.md#a-note-that-comes-back) with the next bottle of that Claude Code session. |
 | `buddy sync` | [Sync](#on-several-devices) with your other devices. `buddy sync setup` begins it, and `buddy sync status` says when it last worked. |
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
@@ -265,7 +269,7 @@ For a Codex session, Buddy usually takes the pane of [the one Codex in its folde
 
 `buddy learn` shows you a command and asks you, in a terminal. After you agree, `buddy run` starts that command with all your rights, and not in a sandbox.
 
-In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
+In Claude Code with the mod, `/pet-open` opens the most urgent bottle, `/pet-note TEXT` adds a note to the same file as `buddy note`, also while Claude works, and it shows again with the next bottle of that session, `/pet-note-done` ends the notes of the session, `/pet-evolve` starts the next evolution of your Buddy if one is ready, `/pet` shows the pet in a side pane, and `/pet-band` hides or shows it above the prompt. Read more about [the mod](docs/agent-integration.md#inside-claude-code).
 
 ### On several devices
 
@@ -298,6 +302,7 @@ buddy pet add ~/Downloads/spritesheet.png
 - **Its name** is that of the file, here `spritesheet`. `--id my-pet` gives it another one.
 - **A pet that is a folder** with a `pet.json` and a sheet, for example one from Codex, is added the same way: `buddy pet add path/to/folder`.
 - **New artwork** for the same pet goes in with the same command and the same name. It asks before it replaces a pet.
+- **It can change its shape when it evolves,** with [more sheets](docs/evolution.md#a-sheet-for-a-form), each for a form: `buddy pet add evolved.png --id my-pet --form evolved`.
 - **Use artwork that you have the right to use.** Buddy never sends it anywhere, not with sync either. So add it on each device yourself.
 
 [The sheet](docs/agent-integration.md#the-files-of-a-pet) is a PNG or a lossless WebP with a transparent background, 1536 pixels wide, with 9 to 17 rows of 208 pixels. If Buddy cannot draw it, `buddy pet add` says why.

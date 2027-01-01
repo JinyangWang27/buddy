@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.5.0 in what 0.6.0 adds to it, and with Hermes Agent, which comes after that. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.6.0 and in what came after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
@@ -39,7 +39,7 @@ What was seen working in real programs, and what was not, up to version 0.5.0 in
 | Windows Terminal, not tried | Claude Code with an account, a PC with Windows 11, full screen, a tab that was moved to another window, a terminal that runs as administrator, another virtual desktop, a jump from `buddy watch` |
 | cmux 0.65.2 | With Automation mode, the command, run from a Rex pane, selected the workspace of the surface and brought cmux to the front. With the default mode, it was refused. For a surface that no longer exists, it failed with exit code 1. |
 | cmux, from the desktop pet, reported on 2026-12-29 | On its user's Mac, a click was refused and the pet said so. After Automation mode was turned on in cmux, it worked. The versions were not noted, nor whether cmux was restarted. |
-| cmux, not tried | A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
+| cmux, not tried | A surface behind a zoomed pane, which cmux may leave there and still report as done, by its source. A surface in another or a minimized window, a surface that was moved, password mode, `cmux claude-teams` and `cmux ssh` |
 | Ghostty on Hyprland | Seen in a virtual machine with Hyprland 0.56.2 and Ghostty 1.3.0, whose shells were given the ID of their surface by hand, in the way 1.4 does it by itself. From another workspace, `buddy open --raise` brought the right window to the front with the right tab, for three sessions in two windows, with `misc:focus_on_activate` on and off. So did a click on the desktop pet. A second Ghostty process was found too. While a bell rang in another window three times a second, the jump ended at the right window or answered `failed`. For a closed tab it answered `failed` and no window moved. A session in another program's terminal inside Ghostty had no pane. |
 | Ghostty on Omarchy, 2026-12-27 | Its user reported from a real computer that a click on the desktop pet brought Ghostty back to the front. The version of Ghostty was not noted. |
 | Ghostty on Hyprland, not tried | A Ghostty that is known to be 1.4, the right one of several windows and tabs on a real computer, splits, windows under XWayland |
@@ -61,9 +61,10 @@ What was seen working in real programs, and what was not, up to version 0.5.0 in
 | --- | --- |
 | Terminal | Tested with Claude Code 2.1.357. A pet of your own was seen as a picture in cmux, far finer than the mosaic. In Rex, this version draws no images. |
 | Terminal, with the dragon, 2026-12-26: Claude Code 2.1.358 in Rex on macOS | The mod was loaded from the checkout with `--plugin-dir`, with a temporary data directory. The events were made up and written with `buddy hook claude` from a second shell. The band drew the dragon and it waved. Beside it stood the lines of two bottles, the button, and "Level 2!" and then the level. The button was not pressed, and no jump was made. The [pictures](images/README.md#captured-in-claude-code) are from this trial. |
+| `/pet-note` in a terminal, 2026-12-31: Claude Code 2.1.358 on macOS 27.2.1, without an account | Works. The program was the real one, but a script typed and [another answered in place of a model](../tests/payloads/README.md). A note between two turns, one during a turn and one after `/clear` were in the file and in no request. The answer to the one during the turn showed only after it. The answer to one during a turn is in later requests. [The whole trial](notes.md#what-was-tried) says more. |
 | Desktop app, the band | The picture, the line, the level and the button stand in one row. A pet of your own of 178×194 pixels is sharp at six rows. |
 | Desktop app, not looked at | A species since the mod enlarges small pictures, the pane with its progress bar, pressing the button, and whether the picture changes without flicker |
-| VS Code and mobile apps | The progress bar in the pane and pressing the button have not been tried. |
+| VS Code and mobile apps | The progress bar in the pane, pressing the button and `/pet-note` have not been tried. |
 | Updating the mod with `claude plugin` | Works with Claude Code 2.1.358 |
 
 ## One line
@@ -131,9 +132,11 @@ Built from the repository, and not from [a download](#install), but for the sign
 
 **A pet that [grows with its level](../desktop/README.md#the-size)** was seen on Linux on 2026-12-30, in headless Sway and as an ordinary window on a virtual screen, with made-up logs. It took the medium and the large size at levels 5 and 10, also when the level rose during a drag, where it grew after the drop. The menu showed the locked sizes and chose the others. With `Any size…`, a species and a pet of its user's own followed the cursor between small and large, on their feet and without moving, and kept the size where they were let go. A click left them as they were and opened nothing. In Sway, a small addition to the program took the place of the menu, which does not open there without a mouse. Nobody has tried it on macOS, on Windows or in Hyprland yet.
 
+**An [evolution](evolution.md)** was seen on 2026-12-31 on macOS 27.2.1, in a build from before the release, with a made-up log and a species at level 30, on a dark desktop by day and at one size. `Begin Evolution`, `Begin Awakening` and `Begin First Ascension` came one after the other in the menu. Each played its burst with its name, around the new look where there is one, and after the third the star and the item were gone. The submenu `Form` offered the four forms that the Buddy had, and `Hatchling` brought back the infant. The star and the number of sessions stood beside the infant, and the level that made the next one ready was announced. A click on the star reached the desktop behind it. Not tried: a light desktop, night, the other sizes, a pet of one's own, less motion, and what the effects cost the processor.
+
 **On Linux, as an ordinary window** on a virtual screen, on 2026-12-29, with the code after 0.4.0 and made-up events: `Open all 8 finished` in the menu opened the bottles of eight finished sessions with one click and left the two that waited. After a click that earned something, the XP rose from the pet. Neither was tried on macOS yet.
 
-**A [reminder](../desktop/README.md#reminders)** came once in headless Sway on 2026-12-29, with made-up events and a stand-in for the notification service. A click that the stand-in made opened the bottle of that session. No real service on Linux has shown one yet.
+**A [reminder](../desktop/README.md#reminders)** came once in headless Sway on 2026-12-29, with made-up events and a stand-in for the notification service. A click that the stand-in made opened the bottle of that session. [Later](#in-sway-with-a-mouse), a real service showed one.
 
 On a Mac, its user tried it on 2026-12-30: macOS 27.2.1 with Apple silicon, an app built there, and real sessions of Claude Code in Rex.
 
@@ -178,6 +181,33 @@ Not seen or not tried there: the wave as it moves, several sessions that wait, t
 **On Omarchy**, on 2026-12-27, on a real computer, its user reported that only the pet shows, without a window around it. The [jump to Ghostty](#the-jump) was tried there just before, with a build in which the pet still was an ordinary window.
 
 Not reported from there: a click on the pet as it is now, the bubble, the menu, a drag, what it takes, the tray and suspend.
+
+### In Sway, with a mouse
+
+On 2026-12-31, with Sway 1.9 on Ubuntu 24.04, without a screen and without a graphics card, with a virtual mouse and made-up events. An agent drove it and looked at pictures of the screen. The code was that of `main` with [#169](https://github.com/JinyangWang27/buddy/pull/169), [#170](https://github.com/JinyangWang27/buddy/pull/170) and the darker shade of `glint`.
+
+| What | State |
+| --- | --- |
+| The menu at the pointer | Opens with a right click, closes by a choice and by a click elsewhere, and opens again. It stayed as it was while sessions began to work, finished and waited, and had the new ones once it was opened anew. Right after a drag, Sway passed on no click until the mouse had moved. |
+| An evolution | `Begin Evolution`, `Begin Awakening` and `Begin First Ascension` were each the first item in turn. The first one was seen with its burst and its name. After the last, the item and the star were gone. With another form chosen, the burst played around that one, which stayed. |
+| `Play again`, with the code of [#171](https://github.com/JinyangWang27/buddy/pull/171) | Offered three evolutions, the highest first. `Evolution` showed the infant for about a second, then the burst around the evolved look with its name, and about ten seconds later the pet was as before. |
+| The submenu `Form` | Offered the forms that the Buddy had. A chosen form whose level was gone was gray and kept its mark. A choice in a terminal while the menu was open showed once it was closed. |
+| The star | `glint` and `sprout` as infants at the small size: it could be told from white and from nearly black. |
+| `Any size…` | The pet got smaller with a pull down, kept its feet where they were and kept the size after the drop. No bottle was opened. |
+| A drag | To another place, into each corner, and onto a second screen. When that screen was turned off, the pet went to the other one, and back once it returned. There, both screens had the same name, so the pet took one for the other and did not go to the bottom right. With scale 2 it was sharp and stood where it was. |
+| [Notes](notes.md#where-it-shows) in the bubble | A short one, one of 120 characters and three at once each had one row, with the `…` inside the bubble and `+2 more` in view. With a jump that failed, it was the text, the note and then the gray line. In each corner of the screen, the pet was at the same place in 12 pictures in a row while the bubble opened. |
+| A click on the pet | Went to the right window of tmux in foot, twice |
+| A reminder | mako showed it, without the note of the session. A click on it opened the bottle. |
+| The effects | `glint`, `sprout` and a nearly white pet made for this, at the three sizes, on white and on nearly black, by day, and `glint` and `ripple` at night too: the glow could be told from both. A click on the effects reached the window behind, and one on the pet did not. `buddy look --effects off` and `on` changed the pet and an open `buddy watch` within a second. With less motion set in GTK while the app ran, the wisps stood still, and moved again without it. |
+
+What it took there of one core of an Intel Xeon with 2.3 GHz, at rest and with a release build, over 25 seconds. Without a graphics card, the processor draws everything, so this is more than on most computers:
+
+| Pet | Page and app together |
+| --- | --- |
+| An infant, without effects | 2.6% |
+| A species as `evolved`, with only the glow | 5.4% |
+| A species as `ascended-3`, with wisps and motes | 7.1% |
+| A pet of one's own as `ascended-3`, whose effects are drawn 10 times a second | 18% |
 
 ## Sync
 

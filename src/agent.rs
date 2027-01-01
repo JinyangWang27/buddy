@@ -3,25 +3,37 @@
 //! All that is particular to one of them is in its own file, as one `Adapter`. That is a value and not a
 //! trait, so a new agent does not compile until each part is there. Everything else in Buddy knows an agent
 //! only by this enum and through its adapter.
+//!
+//! What works through the adapters is here too: `hook` with `record`, and `connect` with `entries`, `config_file` and
+//! `document`, which reads and writes the formats `json` and `yaml`. `usage` is about the limits of Claude Code.
 
 mod claude;
 mod codebuddy;
 mod codex;
+mod config_file;
+pub mod connect;
 mod copilot;
+mod document;
+mod entries;
 mod hermes;
+pub mod hook;
+mod json;
 mod like_claude;
 mod qwen;
 mod qwenwork;
+mod record;
+pub mod usage;
 mod workbuddy;
+mod yaml;
 
 use std::path::Path;
 
 use clap::ValueEnum;
 
-use crate::document::Format;
-use crate::entries::{Change, Entry, Layout};
 use crate::events::Kind;
 use crate::store::KnownPane;
+use document::Format;
+use entries::{Change, Entry, Layout};
 
 // The comments are what `buddy connect --help` says.
 #[derive(Clone, Copy, ValueEnum)]
@@ -49,7 +61,7 @@ pub enum Agent {
 
 /// What Buddy has to know about an agent program.
 #[derive(Clone)]
-pub struct Adapter {
+struct Adapter {
     /// The argument of `buddy hook`, and part of a session's identity in the log and in the pane record. So it
     /// can never change.
     pub name: &'static str,
@@ -68,7 +80,7 @@ pub struct Adapter {
 }
 
 /// What a session did, in Buddy's terms. Prompts, messages and tool input are not in it.
-pub struct Report {
+struct Report {
     pub session: String,
     pub kind: Kind,
     /// The working directory of the session.
@@ -87,7 +99,7 @@ pub struct Report {
 
 /// How the pane of a session is found.
 #[derive(Clone)]
-pub enum PaneOf {
+enum PaneOf {
     /// The agent runs its hooks in the terminal of the session, so their variables name the pane.
     Hook,
     /// The variables may be those of another terminal. This is given what they name, and the working directory
@@ -97,7 +109,7 @@ pub enum PaneOf {
 
 /// The file that holds the agent's hooks, and what `buddy connect` and `buddy disconnect` do and say about it.
 #[derive(Clone)]
-pub struct Settings {
+struct Settings {
     /// The variable that names the folder of the file, if it is set.
     pub variable: Option<&'static str>,
     /// Whether the agent itself takes a `~` at the start of that variable for the home directory.
@@ -110,8 +122,8 @@ pub struct Settings {
     /// What else can stand among the lists of the events. Buddy leaves it alone.
     pub not_events: &'static [&'static str],
     pub entries: &'static [Entry],
-    /// Why Buddy cannot connect it on Windows, if so.
-    pub not_on_windows: Option<&'static str>,
+    /// Why Buddy does not connect it on Windows, if so. [Architecture](../docs/architecture.md#windows) says the same.
+    pub not_on_windows: Option<NotOnWindows>,
     /// What to know before agreeing. The second argument names the events in which hooks of others change places.
     pub cautions: fn(&[Change], &[String]) -> Vec<String>,
     /// What may still be missing although every entry is there.
@@ -120,12 +132,34 @@ pub struct Settings {
     pub next_steps: fn(&[Change]) -> Vec<&'static str>,
 }
 
+/// Why Buddy does not connect an agent on Windows.
+#[derive(Clone, Copy)]
+enum NotOnWindows {
+    /// It runs hooks there in another shell than on Unix. The entries need a command that this one understands.
+    AnotherShell,
+    /// Nobody has tried it there. The entries may work as they are, or not.
+    Untried,
+}
+
+impl NotOnWindows {
+    /// What `buddy connect` says about the agent with this title.
+    fn text(self, title: &str) -> String {
+        let why = match self {
+            Self::AnotherShell => {
+                "It runs hooks there in another shell, and the entries of Buddy are for a Unix one"
+            }
+            Self::Untried => "Nobody has tried it there",
+        };
+        format!("Buddy does not connect {title} on Windows yet. {why}")
+    }
+}
+
 impl Agent {
     /// The one that can show Buddy inside its own interface, by the mod. Only its sessions call `buddy frames` and
     /// `buddy open` with `--from`.
     pub const WITH_MOD: Self = Self::Claude;
 
-    pub fn from_name(name: &str) -> Option<Self> {
+    fn from_name(name: &str) -> Option<Self> {
         Self::value_variants()
             .iter()
             .copied()
@@ -133,7 +167,7 @@ impl Agent {
     }
 
     /// Every name, for a sentence: `claude, codex or copilot`.
-    pub fn names() -> String {
+    fn names() -> String {
         let names: Vec<_> = Self::value_variants().iter().map(|a| a.name()).collect();
         match names.as_slice() {
             [first @ .., last] if !first.is_empty() => format!("{} or {last}", first.join(", ")),
@@ -145,7 +179,7 @@ impl Agent {
         self.adapter().name
     }
 
-    pub fn adapter(self) -> &'static Adapter {
+    fn adapter(self) -> &'static Adapter {
         match self {
             Self::Claude => &claude::ADAPTER,
             Self::Codex => &codex::ADAPTER,
@@ -169,9 +203,12 @@ const fn entry(event: &'static str) -> Entry {
 }
 
 /// Whether the changes only take entries of Buddy away.
-pub fn only_removes(changes: &[Change]) -> bool {
+fn only_removes(changes: &[Change]) -> bool {
     changes.iter().all(|c| matches!(c, Change::Remove { .. }))
 }
+
+#[cfg(test)]
+use codex::LONGEST_SEARCH;
 
 #[cfg(test)]
 mod tests {
@@ -194,6 +231,30 @@ mod tests {
             Agent::names(),
             "claude, codex, copilot, qwen, codebuddy, workbuddy, qwenwork or hermes"
         );
+    }
+
+    /// The table is about each agent, and says what `buddy connect` says.
+    #[test]
+    fn the_docs_give_the_same_reason_for_each_agent_that_is_refused_on_windows() {
+        let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/architecture.md");
+        let docs = std::fs::read_to_string(docs).unwrap();
+        for agent in Agent::value_variants() {
+            let command = format!("`buddy connect {}`", agent.name());
+            let mut rows = docs
+                .lines()
+                .filter(|line| line.starts_with('|') && line.contains(&command));
+            let (Some(row), None) = (rows.next(), rows.next()) else {
+                panic!("not one row for {command}");
+            };
+            let adapter = agent.adapter();
+            let Some(why) = adapter.settings.not_on_windows else {
+                assert!(!row.contains("Refuses."), "{row}");
+                continue;
+            };
+            let text = why.text(adapter.title);
+            let (_, reason) = text.split_once(" yet. ").unwrap();
+            assert!(row.contains(&format!("| Refuses. {reason}.")), "{row}");
+        }
     }
 
     /// `buddy connect` warns of the others.

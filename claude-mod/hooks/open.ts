@@ -14,7 +14,7 @@ const RECENT = 60_000
 const VERSION = 1
 
 type Answer =
-  | { type: 'opened' | 'waiting'; id: string | null; line: string; where: string }
+  | { type: 'opened' | 'waiting'; id: string | null; line: string; where: string; notes: string[] }
   | { type: 'nothing'; working: number }
 
 /** Opens the most urgent bottle and says in one line what happened. */
@@ -51,19 +51,23 @@ async function run($: EngineInterface, stage: Stage): Promise<string> {
     return answer.working > 0 ? `Nothing waiting · ${answer.working} working` : 'Nothing waiting'
   }
   stage.shown = answer.id === null ? null : { id: answer.id, at: now }
-  return `${answer.type === 'opened' ? 'Opened' : 'Still waiting'}: ${answer.line}. ${answer.where}`
+  const { notes } = answer
+  const noted = notes.length === 0 ? '' : ` ${notes.length === 1 ? 'Note' : 'Notes'}: ${notes.join(' · ')}`
+  return `${answer.type === 'opened' ? 'Opened' : 'Still waiting'}: ${answer.line}. ${answer.where}${noted}`
 }
 
 /** Throws on anything that is not an answer of this version. */
 export function parse(text: string): Answer {
-  const { v, type, working, id, lines, jump, terminal, inferred } = JSON.parse(text)
+  const { v, type, working, id, lines, notes, jump, terminal, inferred } = JSON.parse(text)
   if (v !== VERSION) throw new Error(`unknown version ${v}`)
   if (type === 'nothing' && Number.isSafeInteger(working)) return { type, working }
   const line = Array.isArray(lines) ? lines[0] : undefined
   if ((type !== 'opened' && type !== 'waiting') || typeof line !== 'string') throw new Error('unknown answer')
   // It may come from another device and goes back as an argument, so only the shape of an ID passes.
   const place = where(jump, terminal, inferred === true)
-  return { type, id: typeof id === 'string' && ID.test(id) ? id : null, line, where: place }
+  // The bottle is open by now, so notes that make no sense must not hide that.
+  const texts = Array.isArray(notes) ? notes.filter(note => typeof note === 'string') : []
+  return { type, id: typeof id === 'string' && ID.test(id) ? id : null, line, where: place, notes: texts }
 }
 
 /** `isGuessed` says that the pane was found by the session's folder and could be that of another one. */

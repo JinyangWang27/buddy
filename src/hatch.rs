@@ -1,33 +1,28 @@
-//! The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy status`: bring the Buddy into the logs,
-//! give it another name or species, and tell who it is.
+//! The commands `buddy hatch`, `buddy rename`, `buddy species` and `buddy evolve`: bring the Buddy into the logs, give
+//! it another name or species, and take it to its next form.
 
-use std::io::{self, Write};
-use std::ops::Not;
+mod evolve;
 
-use clap::ValueEnum;
-use serde::Serialize;
+use std::io;
 
-use crate::choice::{Choice, DeviceLook, choose};
-use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA, clean, days_ago};
-use crate::identity::Buddy;
-use crate::pet::is_id;
-use crate::progression::Progress;
-use crate::species::Species;
-use crate::stdio::{self, say};
-use crate::store::{self, Gap, Reader, Store};
-use crate::sync::{self, HeldBack, Kind as Held};
-use crate::usage;
-use crate::witness::{self, Finding, Rewrite};
+use crate::appearance::choice::{Choice, choose, title};
+use crate::base::names::new_id;
+use crate::base::stdio::{self, say};
+use crate::base::text::{clean, days_ago};
+use crate::base::time;
+use crate::companion::form::FORMS;
+use crate::companion::identity::Buddy;
+use crate::companion::progression::Progress;
+use crate::companion::species::Species;
+use crate::events::{Event, Kind, Logs, OwnDevice, SCHEMA};
+use crate::store::{self, Reader, Store};
+use crate::sync::{self, HeldBack};
 
-/// Version of the answer with `--json`. A reader refuses one it does not know.
-const VERSION: u32 = 1;
-
-/// The name of a Buddy that was given none.
-pub const DEFAULT_NAME: &str = "Levey";
+pub use evolve::evolve;
 
 /// What to say instead of asking for a hatch if a Buddy may be among the events that only the sync repository
 /// holds.
-fn maybe_there(why: HeldBack, own: Option<&str>) -> String {
+pub fn maybe_there(why: HeldBack, own: Option<&str>) -> String {
     if why.is_loss() && own.is_some() {
         return "this device's log lacks events that the sync repository holds, and your Buddy may be among them. \
                 Take them back with `buddy sync restore`"
@@ -56,11 +51,11 @@ pub fn hatch(name: &str, asked: Option<Species>) -> io::Result<()> {
         return say(&format!("{text} Nothing was changed."));
     }
     let kind = Kind::Hatched {
-        buddy: store::new_id(),
+        buddy: new_id(),
         name: name.into(),
         species: species.key(),
     };
-    let id = append(&store, store::now(), kind)?;
+    let id = append(&store, time::now(), kind)?;
     // From here on, nothing is a failure, because the hatch is recorded.
     let mut reader = store.reader();
     reader.poll();
@@ -87,7 +82,7 @@ fn after_hatch(
         let here = already_here(store, &buddy);
         return format!("{here} The new hatch counts for nothing.");
     }
-    let choice = choose(Some(store), None, None);
+    let choice = choice(store);
     let species = asked.unwrap_or_default().key();
     let title = title(name, &species, &choice);
     format!("{title} has hatched.{}", drawn(&choice, &species, asked))
@@ -95,12 +90,8 @@ fn after_hatch(
 
 /// One more sentence if this device draws anything else than this species. `asked` is the species the user chose.
 fn drawn(choice: &Choice, species: &str, asked: Option<Species>) -> String {
-    let instead = match (&choice.own, other_species(choice, species)) {
-        (Some((id, _)), _) => own_text(id, asked),
-        (None, Some(other)) => look_text(other),
-        (None, None) => return String::new(),
-    };
-    format!(" It is drawn {instead}.")
+    let instead = choice.instead_of(species, asked);
+    instead.map_or_else(String::new, |instead| format!(" It is drawn {instead}."))
 }
 
 /// The Buddy, if the last look at the logs can tell who it is. With a gap it cannot: the reader then keeps
@@ -112,7 +103,7 @@ fn decided(reader: &Reader) -> Option<Buddy<'_>> {
 
 /// Writes an event that belongs to no session, asks for a sync and returns the event's ID.
 fn append(store: &Store, at: u64, kind: Kind) -> io::Result<String> {
-    let id = store::new_id();
+    let id = new_id();
     let device = store.device()?;
     store.append(&Event {
         schema: SCHEMA,
@@ -272,10 +263,10 @@ pub fn species(wanted: Option<Species>, is_agreed: bool) -> io::Result<()> {
     say(&format!("{name} the {species}\n{can_change}"))
 }
 
-const CAN_CHANGE: &str = "It can change its species once, with `buddy species SPECIES`";
+pub const CAN_CHANGE: &str = "It can change its species once, with `buddy species SPECIES`";
 
 /// Why the species of this Buddy cannot change now, if so. `own` is the ID of this device, if it still has one.
-fn why_it_stays(
+pub fn why_it_stays(
     buddy: &Buddy,
     progress: &Progress,
     held_back: Option<HeldBack>,
@@ -318,7 +309,7 @@ fn change<C: Change>(
 ) -> io::Result<()> {
     let store = Store::open()?;
     let same = || say(&format!("{} Nothing was changed.", change.already()));
-    let choice = choose(Some(&store), None, None);
+    let choice = choice(&store);
     let mut reader = store.reader();
     read_to_decide(&store, &mut reader)?;
     let Some(buddy) = due(change, &store, reader.logs())? else {
@@ -342,7 +333,7 @@ fn change<C: Change>(
         )));
     }
     let done = change.done(&buddy, &choice);
-    let at = store::now().max(change.earliest(&buddy));
+    let at = time::now().max(change.earliest(&buddy));
     append(&store, at, change.kind(id.clone()))?;
     // As after a hatch, nothing is a failure.
     reader.poll();
@@ -400,263 +391,21 @@ fn present(store: &Store) -> io::Result<Option<String>> {
     Ok(Buddy::find(reader.logs()).map(|buddy| already_here(store, &buddy)))
 }
 
-/// The name, with the species only if that is what the views draw. Beside a pet of the user's own, it would
-/// seem to say what that is.
-fn title(name: &str, species: &str, choice: &Choice) -> String {
-    let name = clean(name);
-    if choice.own.is_some() || other_species(choice, species).is_some() {
-        return name;
-    }
-    format!("{name} the {species}")
-}
-
-/// The species that `buddy look` chose, if it is another one than this.
-fn other_species(choice: &Choice, species: &str) -> Option<Species> {
-    choice.species.filter(|chosen| chosen.key() != species)
-}
-
-fn look_text(species: Species) -> String {
-    format!("as the {}, which `buddy look` chose", species.key())
-}
-
-/// `species` stands in for the pet, for example on a device that does not have it.
-fn own_text(id: &str, species: Option<Species>) -> String {
-    let instead = species.map(|species| {
-        let species = species.key();
-        format!(", and as the {species} where that cannot be drawn")
-    });
-    format!("as your own pet {id}{}", instead.unwrap_or_default())
+/// What this device draws, for the words about it. They name no form, and a pet that can be drawn can be in each.
+fn choice(store: &Store) -> Choice {
+    choose(store, None, None, &FORMS[0])
 }
 
 fn already_here(store: &Store, buddy: &Buddy) -> String {
     format!(
         "{} is already here, {}.",
-        title(buddy.name, buddy.species, &choose(Some(store), None, None)),
-        hatched(buddy.hatched, store.own_device().as_ref(), store::now())
+        title(buddy.name, buddy.species, &choice(store)),
+        hatched(buddy.hatched, store.own_device().as_ref(), time::now())
     )
 }
 
-/// The answer with `--json`.
-#[derive(Serialize)]
-struct Answer<'a> {
-    v: u32,
-    buddy: Option<Identity<'a>>,
-    level: u64,
-    xp: u64,
-    /// What `buddy look` chose. Left out if that is nothing or cannot be read.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    look: Option<DeviceLook>,
-    /// What `buddy look` can choose from, for a menu.
-    looks: Looks,
-    /// A line about the limits of Claude Code, from [`usage`]. Left out if nothing is known.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    usage: Option<String>,
-    /// Left out if the data directory holds no pet of the user's own and none was chosen.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    own_pet: Option<OwnPet<'a>>,
-    /// Whether this device's log would not be sent. Left out if not. `held_back` says more.
-    #[serde(skip_serializing_if = "Not::not")]
-    lost_events: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    held_back: Option<Difference>,
-    /// Logs of other devices that changed their past, whenever that was. Left out if there are none.
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    rewritten_logs: &'a [Finding],
-    /// What could not be read. The rest is then worked out without it. Left out if that is nothing.
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    gaps: &'a [Gap],
-    /// The data directory this answer comes from, as an absolute path. `null` if its path is no text. A program
-    /// started elsewhere, such as from the Finder, may lack the `BUDDY_HOME` of the user's shell and read another one.
-    data_directory: Option<String>,
-}
-
-#[derive(Serialize)]
-struct Looks {
-    /// What the views draw now if they are not asked for anything else, also when nothing was chosen.
-    drawn: DeviceLook,
-    species: Vec<String>,
-    /// The IDs of the user's own pets. Whether each can be drawn shows when it is chosen.
-    pets: Vec<String>,
-}
-
-/// How this device's log and the copy in the sync repository disagree.
-#[derive(Serialize)]
-struct Difference {
-    kind: Held,
-    /// Whether the copy is the one that this device sent last. `None` if that is not known.
-    is_copy_own: Option<bool>,
-    #[serde(flatten)]
-    counts: Rewrite,
-}
-
-impl From<HeldBack> for Difference {
-    fn from(why: HeldBack) -> Self {
-        Self {
-            kind: why.kind,
-            is_copy_own: why.is_copy_own,
-            counts: why.difference,
-        }
-    }
-}
-
-/// What the views draw if they are not asked for anything else.
-#[derive(Serialize)]
-struct OwnPet<'a> {
-    /// Its ID, or `None` if they draw a species.
-    drawn: Option<&'a str>,
-    why_not: Option<&'a str>,
-}
-
-#[derive(Serialize)]
-struct Identity<'a> {
-    id: &'a str,
-    name: String,
-    species: &'a str,
-    /// Milliseconds since the Unix epoch.
-    hatched_at: u64,
-    /// The name of the device it hatched on.
-    hatched_on: String,
-}
-
-/// Reads the logs once and writes nothing but the answer. Returns whether all of them could be read. What
-/// could not is told on stderr or in the JSON object, because the answer may be another one without it.
-pub fn status(json: bool) -> io::Result<bool> {
-    let store = Store::open()?;
-    let mut reader = store.reader();
-    reader.poll();
-    let gaps = reader.gaps();
-    let buddy = Buddy::find(reader.logs());
-    let progress = Progress::fold(reader.logs());
-    let own = store.own_device();
-    let choice = choose(Some(&store), None, None);
-    let held_back = sync::held_back(&store);
-    let rewritten = witness::findings(&store);
-    if !json {
-        for gap in gaps {
-            let _ = writeln!(io::stderr(), "buddy status: incomplete, {gap}");
-        }
-        let now = store::now();
-        let text = describe(
-            buddy.as_ref(),
-            &progress,
-            &choice,
-            own.as_ref(),
-            gaps.is_empty(),
-            held_back,
-            now,
-        );
-        say(&(text + &witness::text(&rewritten, now)))?;
-        return Ok(gaps.is_empty());
-    }
-    let own_pet = OwnPet {
-        drawn: choice.own.as_ref().map(|(id, _)| id.as_str()),
-        why_not: choice.why.as_deref(),
-    };
-    let looks = Looks {
-        drawn: match &choice.own {
-            Some((id, _)) => DeviceLook::Pet { id: id.clone() },
-            None => DeviceLook::Species {
-                species: choice.species(buddy.as_ref().map(Buddy::drawn_as)),
-            },
-        },
-        species: Species::value_variants()
-            .iter()
-            .map(|species| species.key())
-            .collect(),
-        pets: store.pets().into_iter().filter(|id| is_id(id)).collect(),
-    };
-    let buddy = buddy.map(|buddy| Identity {
-        id: buddy.id,
-        name: buddy.shown_name(),
-        species: buddy.species,
-        hatched_at: buddy.hatched.at,
-        hatched_on: buddy.hatched.device_name(own.as_ref()),
-    });
-    say(&serde_json::to_string(&Answer {
-        v: VERSION,
-        buddy,
-        level: progress.level,
-        xp: progress.xp,
-        look: DeviceLook::of(&store).ok().flatten(),
-        looks,
-        usage: usage::known(&store, store::now()),
-        own_pet: Some(own_pet).filter(|pet| pet.drawn.or(pet.why_not).is_some()),
-        lost_events: held_back.is_some(),
-        held_back: held_back.map(Into::into),
-        rewritten_logs: &rewritten,
-        gaps,
-        data_directory: store
-            .absolute_home()
-            .ok()
-            .and_then(|home| home.to_str().map(Into::into)),
-    })?)?;
-    Ok(gaps.is_empty())
-}
-
-fn describe(
-    buddy: Option<&Buddy>,
-    progress: &Progress,
-    choice: &Choice,
-    own: Option<&OwnDevice>,
-    is_complete: bool,
-    held_back: Option<HeldBack>,
-    now: u64,
-) -> String {
-    let level = format!("Level {}, {} XP", progress.level, progress.xp);
-    let other = other_species(choice, buddy.map_or("", |buddy| buddy.species));
-    let drawn = match (&choice.own, &choice.why) {
-        (Some((id, _)), _) => {
-            let species = buddy.map(Buddy::drawn_as);
-            format!("\nDrawn {}", own_text(id, species))
-        }
-        (None, Some(why)) => format!("\nDrawn as a species: {why}"),
-        (None, None) => {
-            other.map_or_else(String::new, |other| format!("\nDrawn {}", look_text(other)))
-        }
-    };
-    let unknown = buddy.filter(|buddy| Species::from_key(buddy.species).is_none());
-    let unknown = unknown.map(|buddy| {
-        // With another look, the line above says what is drawn.
-        let instead = match choice.own.is_some() || other.is_some() {
-            true => String::new(),
-            false => format!(" and draws a {} instead", buddy.drawn_as().key()),
-        };
-        let species = buddy.species;
-        format!("\nThis version of Buddy does not know the {species}{instead}. A newer version of Buddy may know it.")
-    });
-    let own_id = own.map(|own| own.id.as_str());
-    let text = match buddy {
-        Some(buddy) => {
-            // If it cannot, only `buddy species` tells why. What could not be read may hold a change.
-            let can_change = match why_it_stays(buddy, progress, held_back, own_id) {
-                None if is_complete => format!("\n{CAN_CHANGE}"),
-                _ => String::new(),
-            };
-            format!(
-                "{}\n{level}{can_change}\nIt {}\nID {}",
-                title(buddy.name, buddy.species, choice),
-                hatched(buddy.hatched, own, now),
-                buddy.id
-            )
-        }
-        None if is_complete => match held_back.filter(|why| why.may_hide_events()) {
-            Some(why) => format!("No Buddy here, but {}.\n{level}", maybe_there(why, own_id)),
-            None => format!("No Buddy yet. Hatch one with `buddy hatch [NAME]`.\n{level}"),
-        },
-        None => format!("No Buddy in what could be read of the event logs.\n{level}"),
-    };
-    // A loss is told where it matters, by the commands of sync and without a Buddy. Anything else may be the work
-    // of somebody who has no business there.
-    let is_told = buddy.is_none() && is_complete;
-    let held_back =
-        held_back.filter(|why| why.is_notable() && (!is_told || !why.may_hide_events()));
-    let held_back =
-        held_back.map(|why| format!("\nThis device's log cannot be sent: {}.", why.text(own_id)));
-    text + &drawn + &unknown.unwrap_or_default() + &held_back.unwrap_or_default()
-}
-
 /// When and where it hatched.
-fn hatched(event: &Event, own: Option<&OwnDevice>, now: u64) -> String {
+pub fn hatched(event: &Event, own: Option<&OwnDevice>, now: u64) -> String {
     let when = days_ago(now.saturating_sub(event.at));
     format!("hatched {when} on {}", event.device_name(own))
 }
@@ -705,7 +454,7 @@ mod tests {
             name: "New".into(),
         };
         let (born, named) = (line("1", 1, hatch), line("2", 2, rename));
-        let choice = choose(Some(&store), None, None);
+        let choice = choice(&store);
         let renamed = |reader: &Reader| after_change(reader, BUDDY, &Name("New"), "Done.", &choice);
         let transformed =
             |reader: &Reader| after_change(reader, BUDDY, &Species::Dragon, "Done.", &choice);

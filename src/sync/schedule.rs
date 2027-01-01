@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::background::{self, cancelled_by_signals, leave_terminal};
-use crate::store::{self, Store};
+use crate::base::background::{self, cancelled_by_signals, leave_terminal};
+use crate::base::time::{self, Pace};
+use crate::store::Store;
 
 use super::record::Status;
 use super::{Asker, Incoming, attempt};
@@ -59,7 +60,7 @@ fn next_step(store: &Store) -> Step {
     if !store.has_sync_setup() {
         return Step::Nothing;
     }
-    Status::load(store).step(store.is_sync_requested(), store::now())
+    Status::load(store).step(store.is_sync_requested(), time::now())
 }
 
 /// Asks for a sync because this device recorded an event. Does nothing if sync is not set up. Never
@@ -71,26 +72,35 @@ pub fn request(store: &Store) {
 }
 
 /// Keeps the logs of other devices fresh while a view runs.
-#[derive(Default)]
 pub struct Receiving {
-    looked: Option<Instant>,
+    looks: Pace,
+    /// When it last started a sync.
     asked: Option<Instant>,
+}
+
+impl Default for Receiving {
+    fn default() -> Self {
+        Self {
+            looks: Pace::every(LOOK),
+            asked: None,
+        }
+    }
 }
 
 impl Receiving {
     /// Starts a sync if the last one is too old. All views share its record, so they do not add up.
     /// Call this as often as you like. It never waits and never fails.
     pub fn keep_up(&mut self, store: &Store) {
-        if self.looked.is_some_and(|looked| looked.elapsed() < LOOK) {
-            return;
-        }
-        self.looked = Some(Instant::now());
+        self.keep_up_at(Instant::now(), || next_step(store), || start(store));
+    }
+
+    /// `look` reads the record, and `start` begins a sync.
+    fn keep_up_at(&mut self, now: Instant, look: impl FnOnce() -> Step, start: impl FnOnce()) {
         // One that takes long is not asked for again and again.
-        if self.asked.is_none_or(|asked| asked.elapsed() >= INTERVAL)
-            && next_step(store) == Step::Run
-        {
-            self.asked = self.looked;
-            start(store);
+        let may_ask = |asked| now.duration_since(asked) >= INTERVAL;
+        if self.looks.is_due(now) && self.asked.is_none_or(may_ask) && look() == Step::Run {
+            self.asked = Some(now);
+            start();
         }
     }
 }
@@ -99,7 +109,10 @@ impl Receiving {
 pub const BACKGROUND: &str = "background";
 
 pub(super) fn start(store: &Store) {
-    background::start(store, &["sync", BACKGROUND]);
+    // Without an absolute path, nothing starts.
+    if let Ok(home) = store.absolute_home() {
+        background::start(&home, &["sync", BACKGROUND]);
+    }
 }
 
 /// Syncs for as long as there is a reason to. At most one such process does so, and it prints nothing.
@@ -153,6 +166,8 @@ fn work(store: &Store, cancelled: &Arc<AtomicBool>) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Range;
+
     use super::*;
 
     const NOW: u64 = 1_800_000_000_000;
@@ -180,6 +195,36 @@ mod tests {
         }
         // The clock was set back since.
         assert_eq!(after(0, 0).step(false, NOW - 1), Step::Run);
+    }
+
+    /// Calls it as a view does, every 50 ms within these times. Says when it looked at the record, which finds a sync due
+    /// or not, and when it started one, in milliseconds.
+    fn kept_up(
+        view: &mut Receiving,
+        start: Instant,
+        times: Range<u64>,
+        is_due: bool,
+    ) -> [Vec<u64>; 2] {
+        let (mut looked, mut started) = (Vec::new(), Vec::new());
+        for at in times.step_by(50) {
+            let look = || {
+                looked.push(at);
+                if is_due { Step::Run } else { Step::Nothing }
+            };
+            view.keep_up_at(start + Duration::from_millis(at), look, || started.push(at));
+        }
+        [looked, started]
+    }
+
+    #[test]
+    fn a_view_looks_every_500_ms_whether_a_sync_is_due_and_not_while_one_may_run() {
+        let (mut view, start) = (Receiving::default(), Instant::now());
+        let quiet = kept_up(&mut view, start, 0..1600, false);
+        assert_eq!(quiet, [vec![0, 500, 1000, 1500], vec![]]);
+        // Once it has started one, it leaves that one its time. Then it goes on, for as long as the view runs.
+        let due = kept_up(&mut view, start, 1600..63_000, true);
+        let every_30_s = vec![2000, 32_000, 62_000];
+        assert_eq!(due, [every_30_s.clone(), every_30_s]);
     }
 
     #[test]

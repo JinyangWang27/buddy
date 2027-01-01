@@ -19,6 +19,9 @@ use crate::text;
 pub const PATIENCE: Duration = Duration::from_secs(15);
 /// How long the last answer counts for `--after`.
 pub const AGAIN: Duration = Duration::from_secs(60);
+/// Two clicks closer than this are one, so that a double click opens one bottle. `tests/contract/shared.json` holds it for
+/// the mod too.
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// The exit code of a wrong option. A `buddy` from before `--raise` answers with it.
 const USAGE: i32 = 2;
 
@@ -44,6 +47,9 @@ pub enum Answer {
 pub struct Shown {
     pub id: Option<String>,
     pub lines: Vec<String>,
+    /// The notes that show with it, the oldest first.
+    #[serde(default)]
+    pub notes: Vec<String>,
     pub jump: String,
     pub terminal: Option<String>,
     #[serde(default)]
@@ -91,6 +97,8 @@ impl Answer {
 pub struct Outcome {
     /// The text of the bottle from complete to shortest. Empty if there was none.
     pub lines: Vec<String>,
+    /// What the user noted for this session, the oldest first. Only the bubble shows it.
+    pub notes: Vec<String>,
     /// A line about the jump or about what to do, if any.
     pub note: Option<String>,
     /// The XP that rises from the pet, if any.
@@ -194,9 +202,33 @@ pub fn outcome(answer: &Answer) -> Outcome {
             .iter()
             .map(|line| text::clean(line, text::LONGEST_LINE))
             .collect(),
+        notes: shown
+            .notes
+            .iter()
+            .map(|note| text::clean(note, text::LONGEST_LINE))
+            .filter(|note| !note.is_empty())
+            .collect(),
         note,
         xp: shown.xp,
         is_there: false,
+    }
+}
+
+/// The clicks on the pet and the presses of its key, to tell the second of a double click.
+#[derive(Debug, Default)]
+pub struct Clicks {
+    last: Option<Instant>,
+}
+
+impl Clicks {
+    /// Takes a click. Whether it counts, and does not belong to the one before it. That one may have been the second of a
+    /// double click itself, so of clicks in quick succession only the first counts.
+    ///
+    /// When the last one was answered makes no difference, unlike in the mod: the answer is the terminal that comes, and
+    /// whoever sees it may want the next one at once.
+    pub fn take(&mut self, now: Instant) -> bool {
+        let last = self.last.replace(now);
+        last.is_none_or(|last| now.duration_since(last) >= DOUBLE_CLICK)
     }
 }
 
@@ -317,6 +349,7 @@ mod tests {
                 "claude · web — waiting for you".into(),
                 "web — waiting".into(),
             ],
+            notes: vec![],
             jump: jump.into(),
             terminal: terminal.map(Into::into),
             inferred: false,
@@ -418,6 +451,27 @@ mod tests {
     }
 
     #[test]
+    fn a_click_passes_the_notes_on_and_changes_nothing_else() {
+        for kind in ["opened", "waiting"] {
+            let outcome = |notes: &str| {
+                let answer = format!(
+                    r#"{{"v":1,"type":"{kind}","lines":["web · login","web"]{notes},"jump":"elsewhere","xp":5}}"#
+                );
+                outcome(&parse(answer.as_bytes()).unwrap())
+            };
+            let without = outcome("");
+            assert!(without.notes.is_empty());
+            let with = outcome(r#","notes":["check the lock\u001b file"," ","ask"]"#);
+            assert_eq!(with.notes, ["check the lock file", "ask"]);
+            let rest = Outcome {
+                notes: vec![],
+                ..with
+            };
+            assert_eq!(rest, without);
+        }
+    }
+
+    #[test]
     fn the_terminal_came_after_a_jump_or_when_only_its_app_is_in_front() {
         assert!(answer("done", Some("tmux")).brought_the_terminal());
         assert!(!answer("failed", Some("rex")).brought_the_terminal());
@@ -450,7 +504,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_buddy_without_raise_is_asked_again_without_it() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let calls = dir.path().join("calls");
@@ -459,8 +512,7 @@ mod tests {
              echo '{{\"v\":1,\"type\":\"nothing\",\"working\":0}}'\n",
             calls.display()
         );
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, &script);
         let answer = Opener::default().open(&buddy, &[]).unwrap();
         assert_eq!(answer, Answer::Nothing { working: 0 });
         assert_eq!(
@@ -507,13 +559,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_buddy_that_cannot_open_all_is_told_and_opens_nothing_else() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let calls = dir.path().join("calls");
         let script = format!("#!/bin/sh\necho \"$*\" >>'{}'\nexit 2\n", calls.display());
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, &script);
         let outcome = Opener::default().open_finished(&buddy, &[]).unwrap();
         assert!(outcome.note.unwrap().contains("Update it"));
         assert_eq!(std::fs::read_to_string(calls).unwrap(), "open --finished\n");
@@ -522,7 +572,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_chosen_session_that_is_gone_opens_no_other() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let script = r#"#!/bin/sh
@@ -532,8 +581,7 @@ case "$*" in
 *) exit 2 ;;
 esac
 "#;
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, script);
         let mut opener = Opener::default();
         let outcome = opener.open_this("here", &buddy, &[]).unwrap();
         assert!(outcome.is_there);

@@ -8,6 +8,10 @@
 //!
 //! The jump also needs Windows Terminal, Git for Windows and Node, and opens some terminals.
 #![cfg(windows)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "Windows gives a child only the pipes that are meant for it"
+)]
 
 use std::cell::RefCell;
 use std::env;
@@ -22,6 +26,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use buddy_desktop_core::open::DOUBLE_CLICK;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
@@ -1056,7 +1061,8 @@ fn a_jump_goes_to_the_tab_or_the_window_of_the_session() {
     picture("jump-3-clicked");
     sessions.has_the_keyboard("clicked");
 
-    // The key does it without the mouse, from another app.
+    // The key does it without the mouse, from another app. Right after the click, it would be the second of a double one.
+    thread::sleep(DOUBLE_CLICK);
     work::go_there();
     press_shortcut();
     until("the key brings no terminal", || {

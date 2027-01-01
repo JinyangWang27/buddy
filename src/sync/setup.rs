@@ -2,12 +2,11 @@
 
 use std::io;
 
-use crate::git;
-use crate::github::{self, Access, Content, Repository};
-use crate::stdio::say;
+use crate::base::stdio::say;
 use crate::store::Store;
 
-use super::{Consent, Setup, run, use_git};
+use super::github::{self, Access, Content, Repository};
+use super::{Consent, Setup, git, run, use_git};
 
 /// The same on every device, because by it the second one finds what the first one made.
 const NAME: &str = "buddy-events";

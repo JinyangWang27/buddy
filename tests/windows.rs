@@ -86,9 +86,26 @@ fn an_entry_for_claude_code_runs_in_git_bash() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(event(&dir.path().join("data"))["kind"], "finished");
 
-    // PowerShell would run its entries.
-    let output = connect(&["connect", "codex", "--yes"]);
-    assert!(!output.status.success() && !dir.path().join("codex").exists());
+    // Each of the others is refused with its own reason, before anything is written.
+    let shell = "It runs hooks there in another shell, and the entries of Buddy are for a Unix one";
+    let untried = "Nobody has tried it there";
+    let file = dir.path().join("refused.json");
+    for (agent, title, why) in [
+        ("codex", "Codex", shell),
+        ("copilot", "GitHub Copilot CLI", shell),
+        ("codebuddy", "CodeBuddy Code", untried),
+        ("workbuddy", "WorkBuddy", untried),
+        ("qwen", "Qwen Code", untried),
+        ("qwenwork", "QwenWork", untried),
+        ("hermes", "Hermes Agent", untried),
+    ] {
+        let output = connect(&["connect", agent, "--yes", "--file", file.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let expected =
+            format!("buddy connect: Buddy does not connect {title} on Windows yet. {why}\n");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), expected);
+        assert!(output.stdout.is_empty() && !file.exists());
+    }
 }
 
 #[test]

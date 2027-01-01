@@ -3,9 +3,9 @@
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
-use crate::document::Format;
-use crate::entries::{Entry, Layout};
+use super::document::Format;
+use super::entries::{Entry, Layout};
+use super::{Adapter, NotOnWindows, PaneOf, Report, Settings, entry, only_removes};
 use crate::events::Kind;
 
 /// The tool with which Hermes asks the user something. It returns once the user has answered.
@@ -42,9 +42,7 @@ pub const ADAPTER: Adapter = Adapter {
             entry("on_session_end"),
             entry("on_session_finalize"),
         ],
-        not_on_windows: Some(
-            "Buddy has no entries for Hermes on Windows yet. Nobody has tried it there",
-        ),
+        not_on_windows: Some(NotOnWindows::Untried),
         cautions: |_, _| Vec::new(),
         reminder: Some(
             "Buddy cannot see whether you allowed these hooks in Hermes. If no events arrive, `hermes hooks list` \

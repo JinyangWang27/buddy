@@ -13,8 +13,9 @@ use buddy_desktop_core::hit::{self, DRAGGING, FAR};
 use tauri::{AppHandle, Manager};
 
 use crate::settings::{end_pull, pull};
-use crate::shared::{PET, Shared, on_main};
-use crate::{desk, page, platform};
+use crate::state::{PET, Shared};
+use crate::threads::on_main;
+use crate::{desk, page, platform, present, status};
 
 /// How often to look whether the screens have changed. One that is unplugged takes the pet to the main one.
 const SCREENS: Duration = Duration::from_secs(2);
@@ -52,17 +53,17 @@ fn follow_screens(app: &AppHandle) {
     let Some(window) = app.get_webview_window(PET) else {
         return;
     };
-    let spot = app.state::<Arc<Shared>>().lock().spot.clone();
+    let spot = app.state::<Arc<Shared>>().lock().desk.spot.clone();
     let screens = desk::read_screens(&window, spot.as_ref());
     // None at all is a moment of change, or a closed lid. The pet stays where it is.
     let has_changed = {
         let shared = app.state::<Arc<Shared>>();
         let inner = shared.lock();
-        !screens.all.is_empty() && screens != inner.screens
+        !screens.all.is_empty() && screens != inner.desk.screens
     };
     // Windows may have moved the window itself, also while a screen was away for less than the time between two looks.
     if has_changed || platform::SHARES_PIXELS {
-        desk::settle(app);
+        present::settle(app);
     }
 }
 
@@ -75,11 +76,11 @@ fn look(app: &AppHandle) -> Option<Duration> {
     if button == Some(false) {
         let drag = {
             let mut inner = shared.lock();
-            inner.held = false;
-            inner.dragging.take()
+            inner.pointer.held = false;
+            inner.pointer.dragging.take()
         };
         if let Some(drag) = drag {
-            desk::drop_pet(app, drag);
+            present::drop_pet(app, drag);
         }
         end_pull(app);
     }
@@ -90,8 +91,11 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let (drag, is_pulled) = {
         let inner = shared.lock();
         (
-            inner.dragging,
-            inner.resizing.is_some_and(|resizing| resizing.is_pulled()),
+            inner.pointer.dragging,
+            inner
+                .desk
+                .resizing
+                .is_some_and(|resizing| resizing.is_pulled()),
         )
     };
     if is_pulled {
@@ -106,29 +110,38 @@ fn look(app: &AppHandle) -> Option<Duration> {
     let (through, hover, wait) = {
         let mut inner = shared.lock();
         let point = (cursor.0 - window_at.0, cursor.1 - window_at.1);
-        let layout = inner.layout.as_ref()?;
+        let layout = inner.page.layout.as_ref()?;
         let is_hit = hit::hits(layout, inner.stream.image(), point);
         let wait = hit::interval(layout, point);
-        let through = hit::lets_through(inner.held, is_hit);
-        let has_changed = inner.ignoring != Some(through);
-        inner.ignoring = Some(through);
+        let through = hit::lets_through(inner.pointer.held, is_hit);
+        let has_changed = inner.pointer.ignoring != Some(through);
+        inner.pointer.ignoring = Some(through);
         // The button itself is asked too, because the page tells of a press a moment later.
-        let is_held = inner.held || button == Some(true);
-        let is_over = hit::stays_over(is_held, inner.hovering, is_hit);
-        let has_moved = inner.hovering != is_over;
-        inner.hovering = is_over;
+        let is_held = inner.pointer.held || button == Some(true);
+        let is_over = hit::stays_over(is_held, inner.pointer.hovering, is_hit);
+        let has_moved = inner.pointer.hovering != is_over;
+        inner.pointer.hovering = is_over;
         (
             has_changed.then_some(through),
             has_moved.then_some(is_over),
             // Often while a drag may begin.
-            if inner.held { hit::NEAR } else { wait },
+            if inner.pointer.held { hit::NEAR } else { wait },
         )
     };
     if let Some(through) = through {
         let _ = window.set_ignore_cursor_events(through);
     }
     if let Some(hover) = hover {
-        page::hover(app, hover);
+        self::hover(app, hover);
     }
     Some(wait)
+}
+
+/// The cursor came onto the pet or left it, as `look` found, or as the system told.
+pub fn hover(app: &AppHandle, is_over: bool) {
+    page::show_hover(app, is_over);
+    if is_over {
+        // A right click may follow.
+        status::ask_status_soon(app);
+    }
 }

@@ -26,6 +26,21 @@ export interface Level {
   rose: boolean;
 }
 
+/** Red, green and blue, from 0 to 255. */
+export type Color = [number, number, number];
+
+/** What there is around the pet: how strong each effect is, from 0 to 3, and in which colors. */
+export interface Form {
+  glow: number;
+  aura: number;
+  particles: number;
+  /** The color of the glow right beside the pet, and that beyond. */
+  rim: Color;
+  halo: Color;
+  /** Those of the aura and the particles. */
+  colors: [Color, Color];
+}
+
 export type Image =
   | { kind: "frame"; width: number; height: number; pixels: string; sharp: boolean }
   | { kind: "picture"; id: number };
@@ -51,8 +66,22 @@ export interface View {
   image: Image | null;
   name: string | null;
   level: Level | null;
-  /** What this level unlocked, if it rose to it. */
+  /** The milestone of this level, whether its evolution is ready, and what it unlocked, if it rose to it. */
   news: string | null;
+  /** What to draw around the pet. Null with a `buddy` from before the effects. */
+  form: Form | null;
+  /** An evolution is ready. */
+  ready: boolean;
+  /** How far the star and the number of sessions move in from their usual places, in pixels of a species. All are 0 for
+   * another pet, and with a `buddy` that does not say how the pet looks at rest. */
+  inset: { left: number; top: number; right: number };
+  /** The last evolution that the user did on this device, while its form shows. Each has a higher number than the one
+   * before. */
+  evolved: { number: number; milestone: string; burst: boolean } | null;
+  /** Another number once the pet looks different, whatever it does. */
+  look: number;
+  /** The pet does not show, by the menu or by `buddy desktop off`. */
+  hidden: boolean;
   state: State | null;
   line: string | null;
   sides: Sides;
@@ -71,11 +100,28 @@ export interface Picture {
   pixels: string;
 }
 
+/** The pet at rest in one form, and what `View` says of it. */
+export interface Look {
+  image: Image & { kind: "frame" };
+  form: Form;
+  inset: View["inset"];
+}
+
+/** An evolution to play once more. */
+export interface Again {
+  milestone: string;
+  burst: boolean;
+  before: Look;
+  after: Look;
+}
+
 /** What the page knows and motions go by. A motion that needs to know more gets a field here. */
 export interface Signals {
   dragging: boolean;
   /** A session waits for the user. */
   waiting: boolean;
+  /** The stream is live. */
+  live: boolean;
   /** The stream is live and the Buddy does not nap. */
   awake: boolean;
   /** The cursor is on the pet, or holds it. */
@@ -89,6 +135,24 @@ export interface Signals {
   beats: number;
   /** The user has set the system to reduce motion. */
   reduced: boolean;
+}
+
+/** The effects of one moment. */
+export interface Scene {
+  form: Form;
+  /** For what moves, in seconds from any start. */
+  time: number;
+  /** How much of a burst is over, from 0 to 1, or null without one. */
+  burst: number | null;
+}
+
+/** The cells that a pet fills. */
+export interface Silhouette {
+  width: number;
+  /** Cells to a unit of `motion.js`. */
+  scale: number;
+  /** Row by row from the top, 1 or 0. */
+  filled: Uint8Array;
 }
 
 export interface Motion {
@@ -117,6 +181,9 @@ export interface Pose {
 
 export interface Outcome {
   lines: string[];
+  /** What the user noted for this session, the oldest first. */
+  notes: string[];
+  /** About the jump, or what to do. */
   note: string | null;
   /** What the opening earned, or 0. */
   xp: number;

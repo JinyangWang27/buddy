@@ -1,4 +1,5 @@
-//! What the pet looks like, chosen from the menu with `buddy look`, so that every view on this device follows.
+//! What the pet looks like and whether there are effects around it, chosen from the menu with `buddy look`, so that
+//! every view on this device follows.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -54,6 +55,20 @@ impl Look {
     }
 }
 
+/// Runs `buddy look --effects on` or `off`. It holds if this gives no error. The error says why for the user.
+pub fn turn_effects(on: bool, buddy: &Path, env: &[(OsString, OsString)]) -> Result<(), String> {
+    let word = if on { "on" } else { "off" };
+    let mut command = Command::new(buddy);
+    command
+        .args(["look", "--effects", word])
+        .envs(env.iter().cloned());
+    process::carry_out(
+        command,
+        "buddy look",
+        "This buddy is older than the switch of the effects. Update it.",
+    )
+}
+
 /// What `buddy status --json` offers.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Looks {
@@ -99,21 +114,18 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_choice_runs_buddy_look_and_a_refusal_says_why() {
-        use std::fs;
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let script = r#"#!/bin/sh
 [ "$BUDDY_HOME" = /data ] || exit 9
 case "$1 $2" in
 "look --species=dragon"|"look --pet=-x") exit 0 ;;
+"look --effects") [ "$3" = off ] && exit 0; [ "$3" = on ] && echo "buddy look: disk full" >&2; exit 1 ;;
 "look --pet=torn") echo "buddy look: pet torn not shown" >&2; exit 1 ;;
 esac
 exit 2
 "#;
-        fs::write(&buddy, script).unwrap();
-        fs::set_permissions(&buddy, fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, script);
         let env = [(OsString::from("BUDDY_HOME"), OsString::from("/data"))];
         let pet = |id: &str| Look::Pet { id: id.into() }.choose(&buddy, &env);
         let species = |name: &str| {
@@ -127,5 +139,10 @@ exit 2
             Err("buddy look did not work: pet torn not shown".into())
         );
         assert!(species("unicorn").unwrap_err().contains("Update it"));
+        assert_eq!(turn_effects(false, &buddy, &env), Ok(()));
+        assert_eq!(
+            turn_effects(true, &buddy, &env),
+            Err("buddy look did not work: disk full".into())
+        );
     }
 }

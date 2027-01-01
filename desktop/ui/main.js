@@ -2,15 +2,22 @@
 // The page of the pet. It draws what the backend sends and keeps nothing else but the pictures of the current
 // stream. After a reload it asks for everything again with `ready`.
 
+/** @typedef {import("./types").Again} Again */
+/** @typedef {import("./types").Look} Look */
 /** @typedef {import("./types").View} View */
 /** @typedef {import("./types").Picture} Picture */
 /** @typedef {import("./types").Outcome} Outcome */
 /** @typedef {import("./types").Rect} Rect */
 /** @typedef {import("./types").Signals} Signals */
 
+import { BEFORE, createAgain } from "./again.js";
+import { createBurst, layer, plan, silhouette } from "./effects.js";
 import { REST, ROOM, UNITS, aside, createPlayer } from "./motion.js";
 import { MOTIONS } from "./motions.js";
+import { noteLine } from "./notes.js";
+import { RISE_FOR, createRise } from "./rise.js";
 import { signalsOf } from "./signals.js";
+import { placed, star } from "./star.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri.core.invoke;
@@ -18,14 +25,17 @@ const listen = tauri.event.listen;
 
 /** How far a press may move before it is a drag, in CSS pixels. */
 const DRAG = 4;
-/** How long the answer of a click and a level up stay. */
+/** How long the answer of a click stays. */
 const OPENED_FOR = 8000;
-const RISE_FOR = 10000;
 /** Most bottles in the bubble, and its widest line. */
 const MOST_BOTTLES = 5;
 const WIDEST = 244;
 /** How often a pet that moves is looked at, in milliseconds. It is drawn only if it then looks different. */
 const STEP = 33;
+/** Pictures a second of the wisps and the motes: beside square pixels, and beside a picture that is smooth. */
+const PACE = { sharp: 4, smooth: 10 };
+/** Cells to a unit in which the effects around a smooth picture are worked out. A species has one, its own pixel. */
+const FINE = 4;
 /** The shortest and the longest time from one beat to the next, see `Signals`. */
 const BEAT = [25000, 60000];
 
@@ -35,12 +45,17 @@ const bubble = element("bubble");
 const rise = element("rise");
 const pet = element("pet");
 const badge = element("badge");
+const mark = /** @type {HTMLCanvasElement} */ (element("star"));
 const line = element("line");
 const canvas = /** @type {HTMLCanvasElement} */ (element("canvas"));
 const measure = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
 measure.font = "12px system-ui, -apple-system, sans-serif";
 
-/** @type {View | null} */
+/** What the backend sent last.
+ * @type {View | null} */
+let sent = null;
+/** What to draw: the same, but for the look of an evolution that is played again.
+ * @type {View | null} */
 let view = null;
 let generation = -1;
 /** @type {Map<number, HTMLCanvasElement>} */
@@ -48,8 +63,9 @@ let pictures = new Map();
 let hovering = false;
 /** @type {{ outcome: Outcome, until: number } | null} */
 let opened = null;
-let risenUntil = 0;
-let lastLevel = 0;
+const risen = createRise();
+const burst = createBurst();
+const again = createAgain();
 let lastWaiting = 0;
 let lastLayout = "";
 /** The height the pet aims for. It does not change during a drag, while the window keeps its size. */
@@ -68,8 +84,15 @@ let rises = 0;
 let signals = null;
 /** What the user set for all apps. */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+reduced.addEventListener("change", render);
 /** Where a pose is put together. */
 const bench = document.createElement("canvas");
+/** Where the effects around it are, one pixel for each of their cells. */
+const cells = document.createElement("canvas");
+/** The timer for the next picture of the effects. */
+let glimmer = 0;
+/** What the star was last drawn for. */
+let lastStar = "";
 
 /** Decodes Base64 RGBA into a canvas of its own size. */
 function decode(/** @type {number} */ width, /** @type {number} */ height, /** @type {string} */ pixels) {
@@ -90,19 +113,56 @@ function follow(/** @type {number} */ next) {
   }
 }
 
-/** The longest of the lines, from complete to shortest, that fits. */
-function fitting(/** @type {string[]} */ lines) {
-  return lines.find((text) => measure.measureText(text).width <= WIDEST) ?? lines[lines.length - 1] ?? "";
+/** Whether a text fits one line of the bubble. */
+function fits(/** @type {string} */ text) {
+  return measure.measureText(text).width <= WIDEST;
 }
 
-/** Takes the picture of a new view. */
-function look() {
-  const image = view?.image;
+/** The longest of the lines, from complete to shortest, that fits. */
+function fitting(/** @type {string[]} */ lines) {
+  return lines.find(fits) ?? lines[lines.length - 1] ?? "";
+}
+
+/** The picture of a view.
+ * @returns {typeof source} */
+function pictureOf(/** @type {View["image"] | undefined} */ image) {
   if (image?.kind === "frame") {
-    source = { picture: decode(image.width, image.height, image.pixels), sharp: image.sharp };
+    return { picture: decode(image.width, image.height, image.pixels), sharp: image.sharp };
+  }
+  const picture = image && pictures.get(image.id);
+  return picture ? { picture, sharp: false } : null;
+}
+
+/** Takes what the backend sent last, or the look of an evolution that is played again, and draws it. */
+function look() {
+  const step = again.at(Date.now());
+  if (sent && step) {
+    const { source: picture, form, inset } = step.look;
+    view = { ...sent, form, inset };
+    source = picture;
   } else {
-    const picture = image && pictures.get(image.id);
-    source = picture ? { picture, sharp: false } : null;
+    view = sent;
+    source = pictureOf(sent?.image);
+  }
+  if (step?.turns) {
+    risen.name(step.turns.milestone, Date.now());
+    if (step.turns.burst) {
+      burst.begin(performance.now());
+    }
+    setTimeout(look, RISE_FOR + 50);
+  }
+  render();
+}
+
+/** Plays an evolution once more, in the place of all that a moment before it still says or plays. */
+function playAgain(/** @type {Again} */ evolution) {
+  const taken = (/** @type {Look} */ { image, form, inset }) => ({ source: pictureOf(image), form, inset });
+  const looks = () => ({ before: taken(evolution.before), after: taken(evolution.after) });
+  if (again.begin(evolution, looks, sent, Date.now())) {
+    risen.again();
+    burst.end();
+    setTimeout(look, BEFORE + 10);
+    look();
   }
 }
 
@@ -131,6 +191,7 @@ function draw() {
   if (!source) {
     pet.style.width = pet.style.height = pet.style.margin = "0";
     room = [0, 0];
+    clearTimeout(glimmer);
     return;
   }
   const { picture, sharp } = source;
@@ -178,10 +239,92 @@ function draw() {
     context.transform(1, 0, (feet - head) / height, pose.height, feet, 0);
     context.drawImage(picture, 0, -height, width, height);
   }
+  drawEffects(context, unit, sharp);
   const shown = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   // The new picture takes the place of the whole old one.
   shown.globalCompositeOperation = "copy";
   shown.drawImage(bench, 0, 0);
+}
+
+/** Draws the effects behind the pet that is on the bench, as far as its canvas reaches, and sees to their next picture.
+ * So neither the window nor what takes the mouse knows about them. */
+function drawEffects(
+  /** @type {CanvasRenderingContext2D} */ context,
+  /** @type {number} */ unit,
+  /** @type {boolean} */ sharp,
+) {
+  clearTimeout(glimmer);
+  if (!view || !signals) {
+    return;
+  }
+  const now = performance.now();
+  const planned = plan(view.form, signals, burst.ago(signals, now), now, sharp ? PACE.sharp : PACE.smooth);
+  if (!planned) {
+    return;
+  }
+  const scale = sharp ? 1 : FINE;
+  const cell = unit / scale;
+  const [across, up] = [bench.width / cell, bench.height / cell];
+  const [columns, rows] = [Math.ceil(across - 0.001), Math.ceil(up - 0.001)];
+  // This also empties it.
+  cells.width = columns;
+  cells.height = rows;
+  const small = /** @type {CanvasRenderingContext2D} */ (cells.getContext("2d", { willReadFrequently: true }));
+  small.imageSmoothingEnabled = !sharp;
+  // The feet are at the end of a row, whatever is left over at the top.
+  small.drawImage(bench, 0, rows - up, across, up);
+  const pixels = layer(silhouette(small.getImageData(0, 0, columns, rows).data, columns, scale), planned.scene);
+  if (pixels) {
+    small.putImageData(new ImageData(pixels, columns, rows), 0, 0);
+    context.resetTransform();
+    context.globalCompositeOperation = "destination-over";
+    context.imageSmoothingEnabled = !sharp;
+    context.drawImage(cells, 0, bench.height - rows * cell, columns * cell, rows * cell);
+  }
+  // What nobody sees does not move. `visibilitychange` goes on with it.
+  if (planned.pause !== null && !document.hidden) {
+    glimmer = setTimeout(draw, planned.pause);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    draw();
+  }
+});
+
+/** Moves the star and the number of sessions to a species that is smaller than usual, by its own pixels, which are
+ * whole physical ones. They only move in, so the window needs no more room for them. */
+function moveMarks() {
+  if (!view || !source) {
+    mark.style.translate = badge.style.translate = "";
+    return;
+  }
+  const { left, top, right } = view.inset;
+  const ratio = window.devicePixelRatio || 1;
+  const pixel = measured(size, ratio)[1] / source.picture.height / ratio;
+  mark.style.translate = `${left * pixel}px ${top * pixel}px`;
+  badge.style.translate = `${-right * pixel}px ${top * pixel}px`;
+}
+
+/** Shows the star while an evolution is ready. It is no part of what takes the mouse or gives the window its size, so
+ * `report` does not name it. */
+function showStar() {
+  const form = view?.ready && source ? view.form : null;
+  mark.hidden = !form;
+  const ratio = window.devicePixelRatio || 1;
+  const text = JSON.stringify([form?.colors, form?.rim, size, ratio]);
+  if (!form || text === lastStar) {
+    return;
+  }
+  lastStar = text;
+  const { side, width, left, top } = placed(size, ratio);
+  mark.width = mark.height = side;
+  const context = /** @type {CanvasRenderingContext2D} */ (mark.getContext("2d"));
+  context.putImageData(new ImageData(star(form, side), side, side), 0, 0);
+  mark.style.width = mark.style.height = `${width}px`;
+  mark.style.left = `${left}px`;
+  mark.style.top = `${top}px`;
 }
 
 /** Whole pixels of a species, and any part of one for another pet. */
@@ -255,7 +398,8 @@ function lineText() {
 }
 
 /** The text of the bubble: the answer of a click for a while, else how to give the pet another size while that goes on, else
- * the bottles while the cursor is over the pet. */
+ * the bottles while the cursor is over the pet. Only the answer has what the user noted.
+ * @returns {{ text: string, noted?: string | null, note: string | null } | null} */
 function bubbleText() {
   if (!view) {
     return null;
@@ -263,7 +407,7 @@ function bubbleText() {
   const now = Date.now();
   if (opened && opened.until > now) {
     const text = opened.outcome.lines.length ? fitting(opened.outcome.lines) : "";
-    return { text, note: opened.outcome.note };
+    return { text, noted: noteLine(opened.outcome.notes, fits), note: opened.outcome.note };
   }
   if (view.room) {
     return { text: "Drag the pet up or down, and let go where it fits.", note: "A click leaves it as it is." };
@@ -307,18 +451,26 @@ function render() {
   const isStale = view.phase !== "live";
   pet.classList.toggle("stale", isStale);
   root.classList.toggle("resizing", view.room !== null);
-  // A new level is told after a drag, when there is room for the text.
-  const level = view.level;
-  if (level && !view.dragging) {
-    if (level.rose && level.level > lastLevel && lastLevel > 0) {
-      rises += 1;
-      risenUntil = Date.now() + RISE_FOR;
-      setTimeout(render, RISE_FOR + 50);
+  // An evolution and a new level are told after a drag, when there is room for the text. The stream sends the level
+  // last, so of two at once it is the newer one.
+  const evolution = risen.evolve(view.evolved, view.dragging, Date.now());
+  if (evolution !== null) {
+    if (view.evolved?.burst) {
+      burst.begin(performance.now());
     }
-    lastLevel = Math.max(lastLevel, level.level);
+    setTimeout(render, evolution + 50);
+  }
+  if (!view.dragging) {
+    const level = view.level && risen.take(view.level, Date.now());
+    if (level !== null) {
+      rises += 1;
+      setTimeout(render, level + 50);
+    }
   }
   followSignals();
   draw();
+  showStar();
+  moveMarks();
   if (view.dragging) {
     return;
   }
@@ -346,8 +498,9 @@ function render() {
   }
   lastWaiting = isStale ? lastWaiting : waiting;
 
-  rise.hidden = !(risenUntil > Date.now() && level);
-  rise.textContent = level ? [`Level ${level.level}`, view.news].filter(Boolean).join(" · ") : "";
+  const news = risen.text(view, Date.now());
+  rise.hidden = news === null;
+  rise.textContent = news;
 
   const content = bubbleText();
   bubble.hidden = !content;
@@ -356,11 +509,16 @@ function render() {
     if (content.text) {
       bubble.append(content.text);
     }
-    if (content.note) {
-      const note = document.createElement("div");
-      note.className = "note";
-      note.textContent = content.note;
-      bubble.append(note);
+    for (const [name, text] of [
+      ["noted", content.noted],
+      ["note", content.note],
+    ]) {
+      if (name && text) {
+        const row = document.createElement("div");
+        row.className = name;
+        row.textContent = text;
+        bubble.append(row);
+      }
     }
   }
 
@@ -539,17 +697,22 @@ const listeningView = listen("view", (/** @type {{ payload: View }} */ event) =>
     return;
   }
   follow(event.payload.generation);
-  if (event.payload.room && !view?.room) {
+  if (event.payload.room && !sent?.room) {
     // What to do now comes before the answer of an earlier click.
     opened = null;
   }
-  view = event.payload;
-  if (!view.dragging || !size) {
-    size = view.size;
+  sent = event.payload;
+  if (!sent.dragging || !size) {
+    size = sent.size;
+  }
+  if (again.follow(sent)) {
+    risen.forget();
+    burst.end();
   }
   look();
-  render();
 });
+
+const listeningAgain = listen("again", (/** @type {{ payload: Again }} */ event) => playAgain(event.payload));
 
 const listeningHover = listen("hover", (/** @type {{ payload: boolean }} */ event) => {
   hovering = event.payload;
@@ -568,4 +731,4 @@ const listeningOpened = listen("opened", (/** @type {{ payload: Outcome }} */ ev
 
 // Everything again, also after a reload of the page. The listeners are registered first, or what `ready` sends
 // would get lost.
-Promise.all([listeningPicture, listeningView, listeningHover, listeningOpened]).then(() => invoke("ready"));
+Promise.all([listeningPicture, listeningView, listeningAgain, listeningHover, listeningOpened]).then(() => invoke("ready"));

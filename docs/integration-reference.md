@@ -468,8 +468,9 @@ Everything else is ignored.
 The hooks of Hermes stand in `~/.hermes/config.yaml`, among all its other settings. What holds for [the JSON files](#what-connect-changes) holds here too, but for this:
 
 - **Buddy replaces only the lines from `hooks:` to the next key at the start of a line,** or adds them at the end. All others stay, letter by letter. Within `hooks`, the settings of others stay as well, but they are written anew, in Buddy's layout and without comments.
-- **Before it writes, Buddy reads its own result again,** and compares it with the file as it was. If anything but its own entries is different, it writes nothing. So it refuses a file that is one mapping in braces, one with quotes around `"hooks"`, or one whose `hooks` something else refers to. It also refuses one that is not valid YAML, or in which a key appears twice.
+- **Before it writes, Buddy reads its own result again,** and compares it with the file as it was. If anything but its own entries is different, it writes nothing. So it refuses a file that is one mapping in braces, one with quotes around `"hooks"`, or one whose `hooks` something else refers to. It also refuses one that is not valid YAML, in which a key appears twice, or whose `hooks` hold a value that not every version of YAML reads alike, such as `yes` or `010` without quotes. Write `true` instead, or put quotes around it.
 - Hermes runs a command without a shell. So the entry has no `2>/dev/null || true` at its end. If the program is gone, Hermes writes a line to its log and goes on.
+- **Hermes has settings of its own beside the events,** such as `output_spill`. Buddy leaves those alone, and whatever else is no hook.
 - `disconnect` removes the `hooks` that Buddy leaves empty.
 
 Hermes remembers which hooks you allowed in `shell-hooks-allowlist.json`, by the event and the command. Buddy neither reads nor writes that file.
@@ -567,7 +568,7 @@ LC_ALL=C TZ=UTC0 ps -o pid= -o ppid= -o tty= -o lstart= -A
 /usr/bin/open -b com.googlecode.iterm2 iterm2:reveal?sessionid=PLACE
 ```
 
-The last three are for Terminal and iTerm2. The first of them tells whether the process of the tab still is the one that was recorded, and whether the app that was recorded is still above it. Otherwise the jump fails, and the others do not run: they would start an app that has quit, and an iTerm2 that was started again may have given the session another ID. `SCRIPT` is [always the same](../src/tab.rs). It looks for the tab with this device, brings its window back if it is minimized, selects the tab, puts the window in front of the others and activates Terminal. It fails if there is no such tab or if macOS does not allow it. iTerm2 brings itself to the front, and does not say whether it has the session. So `done` means there that the process of the session still runs and that iTerm2 took the link. iTerm2 lets a session run on for some seconds after its tab was closed, so that this can be undone. A jump in that time is `done` and shows another tab.
+The last three are for Terminal and iTerm2. The first of them tells whether the process of the tab still is the one that was recorded, and whether the app that was recorded is still above it. Otherwise the jump fails, and the others do not run: they would start an app that has quit, and an iTerm2 that was started again may have given the session another ID. `SCRIPT` is [always the same](../src/terminal/tab.rs). It looks for the tab with this device, brings its window back if it is minimized, selects the tab, puts the window in front of the others and activates Terminal. It fails if there is no such tab or if macOS does not allow it. iTerm2 brings itself to the front, and does not say whether it has the session. So `done` means there that the process of the session still runs and that iTerm2 took the link. iTerm2 lets a session run on for some seconds after its tab was closed, so that this can be undone. A jump in that time is `done` and shows another tab.
 
 `rex focus` moves the focus within the session that holds the block. The other two bring that session to the front of the app. `SESSION` is the ID that the second command returns.
 
@@ -590,7 +591,7 @@ The commands follow the help text of Rex 1.0.1 and cmux 0.65.2 and the tmux manu
 3. It listens to `.socket2.sock` of Hyprland, and asks Ghostty to show the surface, through the action behind a click on its notifications.
 4. It waits for `urgent>>ADDRESS` with the address of a window of that process: two seconds at most, or 0.7 if Ghostty has the focus, and less once one was named. If none comes, it makes sure with `Describe` that Ghostty is not stuck.
 5. If a window was named, it goes back to step 3. One that is named twice in a row and does not have the focus is given it, in Lua or in the older language of Hyprland.
-6. If no window was named and one of Ghostty has the focus, that is the right one, since only a window with the focus does not ask for attention. Its workspace is shown if it is not. Otherwise the jump failed, also after seven rounds.
+6. If no window was named and one of Ghostty has the focus, that is the right one, since only a window with the focus does not ask for attention. Its workspace is shown if it is not. One exception is a surface behind a zoomed split, for which Ghostty 1.4.0 does nothing, by its source. If the window did not have the focus yet when the round began, Buddy goes back to step 3 as if none had been named before. If Hyprland said with `activewindowv2>>ADDRESS` that it got the focus more than a tenth of a second after Ghostty had answered, the surface can be in no other window than the one that had the focus before, or it would have been named. So the jump failed if that was none of Ghostty's, or if the next silent round finds another one in front. It also failed in every other case, and after seven rounds.
 
 ```sh
 busctl --user --timeout=2 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s NAME
@@ -605,15 +606,15 @@ The list is read only if the name belongs to another process. `busctl` is the on
 
 If no variable names a pane, the hook goes up through its parents, and joins the console of each for a moment. The first one whose console has a window decides. An agent usually runs its hooks without one, so that is the agent itself. If a window of the class `CASCADIA_HOSTING_WINDOW_CLASS` owns it, or if it is a visible `ConsoleWindowClass`, Buddy records the highest parent in the same console, usually the shell: its process ID, and when it was started. Otherwise there is no pane. Nor is there one if a parent on the way there has no console and is no program for one, by the head of its file. That is an editor or another app, which may have been started from a tab, and what runs inside it does not show there. A parent that is younger than its child is none, since Windows gives the ID of an ended process to a new one.
 
-For the jump, Buddy runs itself without a console, for five seconds at most:
+For the jump, Buddy runs itself without a console. That command ends by itself after some four seconds, with the title as it was. After five, it would be stopped:
 
 ```sh
 buddy find-console PROCESS STARTED --tab
 ```
 
 1. It joins the console of that process, if the process still is the one that was recorded, and asks for the window again. A tab may have moved to another one.
-2. It asks UI Automation, the interface for screen readers, for the tabs of that window.
-3. It adds 32 characters to the title of the console, each U+200B or U+200C, and waits 0.7 seconds at most until the name of a tab has them. Then it puts the title back, unless the agent has set another one meanwhile. In that case it tries again, for three seconds at most. A window that shows no tabs, as in full screen, has the title of its tab. A tab with splits has the title of the one with the focus.
+2. It asks UI Automation, the interface for screen readers, for the tabs of that window. The first answer usually comes within 50 milliseconds. In CI, it took three seconds a few times, each time when two jumps asked in the same instant.
+3. It adds 32 characters to the title of the console, each U+200B or U+200C, and waits 0.7 seconds at most until the name of a tab has them. If the agent sets another title meanwhile, that one gets them too, and from then on two such marks take turns every 10 milliseconds, for three seconds at most. [Otherwise a tab would seldom show one](decisions/023-a-mark-in-the-title.md#an-agent-that-goes-on-changing-its-title). Then it puts the title back, unless the agent has just set another one. A window that shows no tabs, as in full screen, has the title of its tab. A tab with splits has the title of the one with the focus.
 4. It selects that tab, and prints the window and whether that now shows the session.
 
 Then `buddy open` or `buddy watch` restores the window if it is minimized, shows it if it is hidden, and asks Windows to bring it to the front, which may take 1.4 seconds more. The jump is done only if the tab is certain and the window is in front.
@@ -637,6 +638,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 | `v` | Version of the answer, currently 1 |
 | `type` | `opened` for a bottle, `waiting` for a session that still waits after its bottle was opened, or `nothing` |
 | `lines` | The text from complete to shortest. Not with `nothing`. |
+| `notes` | The first lines of the [notes](notes.md#a-note-that-comes-back) that show with it, a list with the oldest first. They are no versions of the text, so `lines` does not hold them. Left out if there is none, and always for another device's session. |
 | `jump` | `done`, `failed`, `here` for the calling session, `elsewhere` for another device's, or `unknown` without a known pane, also if `app` is known. Not with `nothing`. |
 | `terminal` | `rex`, `tmux`, `cmux`, `ghostty`, `apple_terminal`, `iterm2`, or `console` for Windows Terminal and a console window, only after a jump that is `done` or `failed` |
 | `inferred` | `true` if the jump went to the pane of the one Codex process in the session's folder, which [can be the wrong one](agent-integration.md#the-pane-of-a-codex-session). Otherwise left out. |
@@ -648,7 +650,7 @@ The first three take a UUID and nothing else. They are only compared with what t
 
 - `failed` means that one of the terminal's commands did not succeed. In Rex, the pane may still have the focus within its session.
 - If [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), a line on stderr says so. The answer and the exit code are those for the rest.
-- If the bottle cannot be opened, nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
+- If the bottle cannot be opened, or if there is [no place for the data](domain-model.md#without-a-place-for-the-data), nothing is written to stdout, stderr says why and the exit code is 1. A wrong option gives 2.
 - SIGINT, SIGTERM and SIGHUP stop a jump that is still running.
 - Two calls at the same moment may both open the same bottle. Both then show it and go to the same pane, and the second `opened` event changes nothing.
 
@@ -688,7 +690,7 @@ On Windows, the jump brings the window to the front too, also if it fails becaus
 
 ### The stream
 
-The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
+The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`, `--pet=ID` for a pet of your own and `--from=ID` for the ID of its session, and reads its stdout. Each line is one JSON object with `v`, currently 1, and a `type`. A frame, `show`, `desktop`, `form`, `level`, `sessions` or state is sent only if it differs from the last one. The first line is a frame, a picture if a pet of your own is drawn, or a notice if the one that `--pet` names cannot be.
 
 | Type | Field | Meaning |
 | --- | --- | --- |
@@ -698,7 +700,7 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `width`, `height` | At most 192 by 208. All pictures of a pet have the same size. After a [change of the look](#a-look-that-changes), those of another pet can have another one. |
 | | `pixels` | As in a frame, with any alpha |
 | `show` | `picture` | Shows the picture with this ID. Stands in for a frame. |
-| `still` | `width`, `height`, `pixels` | The pet at rest, whatever it does now, for an icon. It is like a frame, or like a picture for a pet of your own. Sent again when [another pet is drawn](#a-look-that-changes), or your own is chosen again. Only a desktop pet needs it. |
+| `still` | `width`, `height`, `pixels` | The pet at rest, whatever it does now. It is like a frame, or like a picture for a pet of your own. Sent again when [another pet is drawn](#a-look-that-changes), your own is chosen again, or another form gives a species [another look](evolution.md#the-art-of-the-species). Only a desktop pet needs it, for its icon and for [where its marks stand](evolution.md#where-the-star-and-the-number-stand). |
 | `notice` | `text` | One line for the user, such as why a pet cannot be shown. Frames of the species follow. It holds until the next one, and an empty text takes it back. |
 | `buddy` | `name` | What the [hatched Buddy](domain-model.md#the-buddy) is called now, or `null` if it is gone from the logs. Sent again when it is renamed. Not sent before one has hatched. |
 | `state` | `waiting` | Sessions that wait for the user, also after their bottles were opened. The pet waves while there is one. |
@@ -707,16 +709,28 @@ The mod runs `buddy frames`, with `--species SPECIES` if one is set in `/config`
 | | `bottles` | Unopened bottles, at most 200, in the [order](domain-model.md#state) in which they open: the longest wait first, then the latest finished. With `--from`, without the finished bottle of that Claude Code session on this device, which then does not change the pose either. |
 | | `incomplete` | `true` if [part of the event logs cannot be read](domain-model.md#what-cannot-be-read), so that all the rest may be too little. Otherwise left out. |
 | | `napping` | `true` while the Buddy [naps](domain-model.md#napping), which its pictures show too. Otherwise left out. |
+| | `notes` | Only with `--from`: the first lines of the [notes](notes.md#in-the-stream) of that session that are older than its finished bottle, a list with the oldest first. They are there until the session goes on, also after that bottle was opened or has expired. Otherwise left out. |
 | `desktop` | `on` | Whether the [desktop pet](#the-switch-of-the-desktop-pet) may show on this device, or `null` at the start if nobody can know. Only a desktop pet needs it. |
 | `sessions` | `sessions` | Every session to go to, for a list to choose from, at most 20: those that wait, also after their bottles were opened, with the longest wait first, and then those with an unopened finished bottle, the latest first. With `--from`, without the finished bottle of that session. Only a desktop pet needs it. |
 | | `rest` | How many there are besides |
 | `level` | `level`, `xp` | The [level](progression.md) and the total XP |
 | | `level_xp`, `next_level_xp` | The totals at which this level started and the next one starts |
-| | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
+| | `rose` | `true` if this message brings a higher level than every one before it in this stream, also if it skips some. The first message is never a rise, and neither is what comes from logs that [could not be read](domain-model.md#what-cannot-be-read) until then. A message about more XP in the same level says `false`, which does not end the moment. The reader decides how long that lasts. |
+| | `milestone` | The name of the newest [milestone](evolution.md#the-forms) that this rise crossed, such as `First Ascension`. Only if `rose` is `true` and one was crossed, otherwise left out. |
+| | `can_evolve` | `true` if the [evolution](evolution.md#ready-and-evolved) of that milestone is ready. Only together with `milestone`, otherwise left out: for Growth, for a form that the Buddy has evolved to already, and without a Buddy. |
+| `form` | `key`, `title` | The [form](evolution.md#the-forms) that is drawn: the one that [`buddy look --form`](evolution.md#choose-a-form) chose, else the one that the Buddy has [evolved to](evolution.md#ready-and-evolved) |
+| | `glow`, `aura`, `particles` | How strong each [effect](evolution.md#the-effects) around the pet is, from 0 to 3. All are 0 while they are [off](agent-integration.md#one-look-for-every-view). The reader draws what moves, and [when it is quiet](evolution.md#when-they-are-quiet) only the glow. |
+| | `rim`, `halo` | The color of the glow right beside the pet, and beyond, as `#` and six hexadecimal digits |
+| | `colors` | Those of the aura and the particles, always two |
+| | `ready` | The evolutions that are ready, the next one first, each with the `key` and `title` of its form and its `milestone`. Left out if there is none. A `key` has [1 to 32 characters](domain-model.md#the-event-of-an-evolution). A reader takes the entries before the first one that it cannot read, such as one with a longer key or a `milestone` of nothing but spaces and control characters, and reads `null` or anything that is no list as none. It must not take a key for an option when it passes it on, so the desktop pet runs `buddy evolve -- KEY`. |
+| | `milestone` | The name of the evolution, such as `First Ascension`, if the user evolved the Buddy on this device since the stream began and this message tells of that. With a chosen form, `key` and `title` stay those of that one. [Otherwise left out](evolution.md#in-the-stream): in the first `form`, after a sync, and for a form that comes back with its level. |
+| | `burst` | `true` if the [burst](evolution.md#the-breakthrough) is to play, once and from now on. Only together with `milestone`, and left out with the effects off. It comes also while a session waits and while the Buddy naps. The next `form` without it does not end a burst. |
 
-The first `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. The number fields of `level` have the names that `buddy level --json` uses.
+The first `form`, `level`, `desktop`, `still` and `sessions`, and before them `buddy` if there is one, come before the first `state`. After that, a `state` comes before a `level` of the same moment. A `form` comes before a `level` of the same moment. The number fields of `level` have the names that `buddy level --json` uses.
 
-Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
+Each bottle has `urgent`, `at` in milliseconds since the Unix epoch, and `lines`, its text from complete to shortest. With [a name](#the-name-of-a-session), there are two lines more: the name without the folder, and the folder without the name. `here` says whether its session runs on this device, and `id` is as in `sessions` below. Only a desktop pet needs these two, to [remind of a session](../desktop/README.md#reminders). `notes` is a list of the first lines of the [notes](notes.md#a-note-that-comes-back) that show with the bottle, at most 5 of at most 120 characters, with the oldest first. It is left out if there is none, and always for another device's session. Each session of `sessions` has a `line`, the complete text, and an `id` for [`buddy open --id`](#open-from-a-program). It is left out if it is not a UUID, and then the session can only be shown.
+
+**Limits** A line has at most 512 KiB, in bytes and without its end. The pictures that count at one time have at most 48 MiB of pixels. The `xp` of a `level` is at least its `level_xp` and less than its `next_level_xp`. The desktop pet and the mod end the stream at a line that breaks one of these, at a `frame` or `picture` of more than 192 by 208 and at a `state` with more than 200 bottles, as at one that is no JSON object. They start it again then. [One file](../tests/contract/README.md#what-the-programs-share) holds both to the same limits.
 
 **Compatibility** A reader skips types it does not know and refuses another `v`. A program that does not know an option ends at once. The mod then starts it again without `--from`. If that fails too, a line of text asks whether Buddy is up to date.
 
@@ -726,12 +740,31 @@ Without `--species`, a [look](agent-integration.md#one-look-for-every-view) and 
 
 A look that cannot be drawn at the start is told like a pet that `--pet` names: the first line is a `notice`.
 
-`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes.
+`buddy look` also changes a stream that runs, unless `--species` or a `--pet` that can be read decides. So **a reader must take a `frame` after pictures, pictures after frames, and another size at any time.** The new pet comes with its next look at the logs. Nothing else in the stream changes but the colors in `form`. `buddy look --form` and `--effects` change `form` in every stream, also in one with `--species` or `--pet`. If a pet of your own has [another sheet for the new form](evolution.md#a-sheet-for-a-form), also after an evolution, all of what follows holds for that sheet as for another pet, in every stream that draws it.
 
 - For a pet of your own, `picture` and `show` follow. Each pet has its numbers from 0 on, and no `show` names a picture of the pet before. So a reader that replaces pictures by their number never keeps many more than those of one pet. A pet that comes back, or is chosen again, is sent again.
 - For a species, a `frame` follows.
 - After either, a `still` shows the new pet at rest. It is no picture that `show` can name.
 - A `notice` comes before them if the new pet cannot be drawn, and an empty one if there was one that no longer holds. Versions of the mod from before this show an empty line for it in the terminal, and no pet in the desktop app, until the stream starts again. Where such a version draws images, a species that follows a pet can also stand still for a few seconds first.
+
+#### An evolution that is played again
+
+`buddy frames --again KEY` is no stream. It writes the evolution to the form with this key, for a program that [plays it once more](evolution.md#play-it-again), and ends:
+
+```text
+{"v":1,"type":"frame", …}
+{"v":1,"type":"form","key":"hatchling", …}
+{"v":1,"type":"frame", …}
+{"v":1,"type":"form","key":"evolved", …,"milestone":"Evolution","burst":true}
+```
+
+- **Two looks, each with its `form`:** first the one before the evolution, then the one after it. The picture before a `form` is the pet at rest in that form. It is a `frame` for a species, and a `picture` for a pet of your own, which no `show` follows. If both look the same, it comes only once.
+- **The fields are those of the stream.** Only the second `form` has `milestone`, and `burst` unless the effects are off. The strengths are 0 then in both.
+- **The pet is the one that views draw** without `--species` and `--pet`. The command goes with none of the options of the stream. The [chosen form](evolution.md#choose-a-form) plays no part.
+- **It fails** with exit code 1, one line on stderr and nothing on stdout if no evolution has this key, or if the Buddy has not evolved to that form or its level is gone: `buddy frames: Awakening cannot be played again: the Buddy is now Evolved`. An older `buddy` ends with exit code 2.
+- **It writes no file** and starts no sync.
+
+Which evolutions there are says `forms` in [`buddy status --json`](evolution.md#choose-a-form): those with a `milestone` for which `reached` and `evolved` are both `true`.
 
 ### The switch of the desktop pet
 
@@ -770,9 +803,9 @@ The commands fail if the switch cannot be read. A data directory that is not the
 
 ### What the mod reads
 
-The mod reads the stream, the answers of [`buddy open`](#open-from-a-program), the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
+The mod reads the stream, the answers of [`buddy open`](#open-from-a-program), [`buddy note`](notes.md#take-a-note) and [`buddy evolve`](evolution.md#evolve), what you type behind `/pet-note`, `/pet-note-done` and `/pet-evolve`, the ID of its session, its three options, its own stored choices about the band and its picture, and `HOME`. It does not read other prompts, messages, tool calls, files (also not those of a pet) or the event logs, and it uses no network. If [sync](sync.md#syncing-by-itself) is set up, `buddy frames` and `buddy open` start syncs, which do.
 
-The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer.
+The model never sees the pet or the text of a bottle. After a command, its next request holds the name of the command, and for `/pet`, `/pet-band` and `/pet-picture` also the answer. In a trial, it did not hold what was typed behind `/pet-note`. **The answer to a command that ran during a turn was in later requests,** and `/pet-note` and `/pet-note-done` can run then. The answers of both hold the folder and the name of the session, if they are known. That of `/pet-note` also has the name of your notes file, and the text only if the note may not have been written. That of `/pet-note-done` also says how many notes it ended, and never holds their text. [What was tried](notes.md#what-was-tried) is Claude Code 2.1.358 in a terminal on macOS, with a script in place of the model.
 
 ### Lifecycle
 
@@ -785,6 +818,9 @@ The model never sees the pet or the text of a bottle. After a command, its next 
 - With the picture hidden by `/pet-picture`, the child runs on, because the pane and the desktop app may need its pictures at any time. The band then gets no mosaic, no image and no repaint, and is redrawn only for news.
 - When repaints are refused because the drawing is off screen, the mod soon tries only one in eight. The same goes for finding out whether the terminal shows images.
 - `buddy open` runs only when asked, once at a time, with the program that sends the stream. The mod stops it after ten seconds.
+- `buddy note` runs once for each `/pet-note` with a text, with the same program and the same limit, and once as `buddy note --done` for each `/pet-note-done` alone.
+- `buddy evolve` runs once for each `/pet-evolve` alone, without a key, with the same program and the same limit.
+- Of `form` in the stream, the mod reads `key`, `title`, `ready` and `milestone`, and draws nothing for the strengths, the colors and `burst`. It reads `ready` up to the first entry whose `key` or `milestone` it cannot read, also if nothing is left of the `milestone` without control characters and spaces. A `form` without a key or a title is as none. Neither ends the stream. Whether the moment of a level says `ready` follows from `ready`, not from `can_evolve`, so that it goes once the evolution is done.
 
 ### Rows of a sprite sheet
 
@@ -814,7 +850,7 @@ The mod enlarges small pictures before [the app](agent-integration.md#the-deskto
 
 ### Commands
 
-The mod registers `/pet`, `/pet-open`, `/pet-band` and `/pet-picture`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
+The mod registers `/pet`, `/pet-open`, `/pet-band`, `/pet-picture`, `/pet-note`, `/pet-note-done` and `/pet-evolve`, and not `/buddy`. Claude Code refuses the name of a command of its own. Then the pet and the other commands work all the same, and a toast names those that were refused. By the types of the mod API, any other name that is registered again is replaced.
 
 ## Planned
 

@@ -29,7 +29,7 @@ fail() {
 }
 
 # Another app that wants Control, Shift, Command and B, for itself or, with the argument `shared`, not only for itself. It
-# says what came of it, and keeps the key until it is ended if it got it.
+# says what came of it. If it got the key, it keeps that until it is ended, and without an argument it only tries.
 cat >"$work/rival.swift" <<'END'
 import Carbon
 var key: EventHotKeyRef?
@@ -40,7 +40,7 @@ let options = OptionBits(isShared ? kEventHotKeyNoOptions : kEventHotKeyExclusiv
 let status = RegisterEventHotKey(UInt32(kVK_ANSI_B), held, id, GetApplicationEventTarget(), options, &key)
 print(status)
 fflush(stdout)
-if status == noErr { sleep(60) }
+while status == noErr && CommandLine.arguments.count > 1 { sleep(60) }
 END
 swiftc -o "$work/rival" "$work/rival.swift"
 
@@ -93,9 +93,13 @@ is_opened 50 || fail "the key opened nothing"
 stop
 
 for kind in exclusive shared; do
+    rm -f "$work/status"
     "$work/rival" "$kind" >"$work/status" &
     rival=$!
-    sleep 1
+    for _ in $(seq 100); do
+        [ ! -s "$work/status" ] || break
+        sleep 0.1
+    done
     [ "$(cat "$work/status")" = 0 ] || fail "the pet did not give the key back"
     start "$work/$kind" '{"shortcut_on":true}'
     [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/key-$kind.png"
@@ -107,5 +111,7 @@ for kind in exclusive shared; do
     fi
     stop
     kill "$rival"
+    # The next one can have the key only once this one has ended.
+    wait "$rival" 2>/dev/null || true
 done
 echo "The key opened the bottle, only while it was on and no other app kept it to itself"

@@ -6,7 +6,7 @@ import { cells } from './cells'
 import type { Choice } from './choices'
 import type { Size } from './mosaic'
 import { sessionId } from './session'
-import { type Level, Lines, type News, type Picture } from './stream'
+import { type Form, type Level, Lines, type News, type Picture } from './stream'
 import { nameOf } from './text'
 
 const FIRST_PAUSE = 1000
@@ -20,7 +20,7 @@ const STARTUP = 10_000
 /** For this long, once while Claude Code runs, the band says that the program is missing. `/clear` does not start it again. */
 const TELLING = 60_000
 
-/** A new level is announced for this long, as in `buddy watch`. */
+/** A new level or an evolution is told for this long, as in `buddy watch`. */
 const MOMENT = 10_000
 
 /** After this many refused repaints in a row, a drawing is probably off screen. */
@@ -76,7 +76,12 @@ export type Pet =
       notice: string | null
       /** `null` with a program from before it had levels. */
       level: Level | null
+      /** `null` with a program from before it had forms. */
+      form: Form | null
     }
+
+/** A level that was reached and the milestone that this crossed, or a form and the evolution that brought it. */
+export type Told = { level: number; milestone: string | null } | { form: string; milestone: string }
 
 /**
  * What the drawings are made from. It lives in the module and not in `$.state`, which `/clear` empties
@@ -99,8 +104,8 @@ export type Stage = {
   isMissingTold: boolean
   /** The latest one, or `null` while no child runs. */
   picture: Picture | null
-  /** The level that was reached last, for as long as that is news. */
-  risen: Level | null
+  /** The level or the evolution that came last, for as long as that is news. */
+  told: Told | null
   /** The program behind the stream, or `null` while there is none. */
   program: string | null
   /** The session whose own finished bottle the stream leaves out. */
@@ -190,6 +195,7 @@ async function listen(
   let news: News | null = null
   let notice: string | null = null
   let level: Level | null = null
+  let form: Form | null = null
   let name: string | null = null
   /** Whether this child has set the pane's title. The one before may have left another name there. */
   let isTitled = false
@@ -238,7 +244,10 @@ async function listen(
         else if (message.type === 'state') news = message.news
         else if (message.type === 'level') {
           level = message.level
-          if (message.rose) announce($, stage, level)
+          if (message.rose) announce($, stage, { level: level.level, milestone: message.milestone })
+        } else if (message.type === 'form') {
+          form = message.form
+          if (form && message.milestone) announce($, stage, { form: form.key, milestone: message.milestone })
         } else if (message.type === 'buddy') name = message.name
         // An empty one takes back the last, as when the look of the device can be drawn again.
         else notice = message.text || null
@@ -249,7 +258,7 @@ async function listen(
       stage.picture = picture
       stage.program = binary
       const before = nameOf(stage.pet)
-      stage.pet = { link: 'live', name, width, height, news, notice, level }
+      stage.pet = { link: 'live', name, width, height, news, notice, level, form }
       if (!isTitled || nameOf(stage.pet) !== before) void retitle($, stage)
       isTitled = true
       // A species and a painted pet have other sizes on screen, even if their pictures are equally large.
@@ -290,14 +299,14 @@ export async function retitle($: EngineInterface, stage: Stage): Promise<void> {
   }
 }
 
-/** Lets the drawings say for a moment that a level was reached. The new level itself redraws them. */
-function announce($: EngineInterface, stage: Stage, level: Level): void {
-  stage.risen = level
+/** Lets the drawings tell something for a moment. The new level or form itself redraws them. */
+function announce($: EngineInterface, stage: Stage, told: Told): void {
+  stage.told = told
   $.clock.sleep(MOMENT).then(
     () => {
       // A later one has its own moment.
-      if (stage.risen !== level) return
-      stage.risen = null
+      if (stage.told !== told) return
+      stage.told = null
       $.ui.invalidate('ui.render')
     },
     () => {},

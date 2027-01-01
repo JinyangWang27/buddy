@@ -17,9 +17,9 @@ use objc2_user_notifications::{
 };
 use tauri::{AppHandle, Manager};
 
-use crate::page::tell;
-use crate::remind::go_to;
-use crate::shared::{Shared, on_main};
+use crate::platform::calls;
+use crate::state::Shared;
+use crate::threads::on_main;
 
 const REFUSED: &str = "macOS does not let Buddy show notifications. Allow them in System Settings, under Notifications, or choose Never.";
 
@@ -100,7 +100,7 @@ pub fn ask_to_notify(app: &AppHandle, tells: bool) {
     let handle = app.clone();
     may_notify(move |is_allowed| {
         if tells && !is_allowed {
-            on_main(&handle, |app| tell(app, REFUSED));
+            on_main(&handle, |app| (calls(app).tell)(app, REFUSED));
         }
     });
 }
@@ -127,6 +127,6 @@ pub fn notify(_app: &AppHandle, notice: &Notice) {
 /// A click on a notification of macOS, which may open the app a second time for it.
 fn clicked_notice(app: &AppHandle, id: String) {
     let shared = app.state::<Arc<Shared>>();
-    shared.lock().clicked.note(Instant::now());
-    go_to(app, id);
+    shared.lock().remind.clicked.note(Instant::now());
+    (calls(app).go_to)(app, id);
 }

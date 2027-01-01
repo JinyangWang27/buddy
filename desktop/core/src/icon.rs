@@ -3,6 +3,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+use crate::alpha::is_visible;
 use crate::stream::Image;
 
 /// How large the icon is in pixels. Each system has its own.
@@ -21,8 +22,6 @@ pub struct Icon {
     pub pixels: Vec<u8>,
 }
 
-/// Fainter pixels do not count for the size of the pet, as in the CLI.
-const VISIBLE: u8 = 16;
 /// A whole factor keeps the pixels of pixel art square and equal. It is taken if the pet then still fills this much of
 /// its room.
 const FILLS: f64 = 0.75;
@@ -32,7 +31,7 @@ pub fn icon(image: &Image, size: Size) -> Option<Icon> {
     let source = STANDARD.decode(&image.pixels).ok()?;
     let source = source.as_chunks::<4>().0;
     let width = image.width as usize;
-    let visible = || (0..source.len()).filter(|&i| source[i][3] >= VISIBLE);
+    let visible = || (0..source.len()).filter(|&i| is_visible(source[i][3]));
     let (left, right) = ends(visible().map(|i| i % width))?;
     let (top, bottom) = ends(visible().map(|i| i / width))?;
 
@@ -194,7 +193,7 @@ mod tests {
             let image = image(size.0, size.1, |x, y| {
                 let is_pet = x >= size.0 - pet.0 && y >= size.1 - pet.1;
                 // What cannot be seen does not count.
-                [9, 9, 9, if is_pet { 255 } else { VISIBLE - 1 }]
+                [9, 9, 9, if is_pet { 255 } else { 15 }]
             });
             let icon = icon(&image, BAR).unwrap();
             let (left, top, right, bottom) = bounds(&icon);

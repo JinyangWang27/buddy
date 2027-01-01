@@ -7,19 +7,16 @@ use std::sync::Arc;
 use buddy_desktop_core::shortcut;
 use tauri::{AppHandle, Manager};
 
-use crate::page::{is_visible, publish, tell};
+use crate::platform;
+use crate::present::{is_visible, show_shortcut, tell};
 use crate::settings::change_settings;
-use crate::shared::Shared;
-use crate::{platform, tray};
-
-/// The argument that asks the app that is open for the next session.
-pub const NEXT: &str = "--next";
+use crate::state::Shared;
 
 /// Takes or gives back the key as the settings say, on the main thread. If that fails, the menu and a line beside the
 /// pet say so for as long as it is turned on.
 pub fn follow(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
-    let settings = shared.lock().settings.clone();
+    let settings = shared.lock().settings.now().clone();
     let is_on = settings.shortcut_on;
     let wanted = settings.shortcut();
     let key = wanted.as_ref().ok();
@@ -30,21 +27,20 @@ pub fn follow(app: &AppHandle) {
     };
     let title = shortcut::title(key, failure.is_none());
     let said = settings.shortcut.as_deref().unwrap_or_default();
-    shared.lock().shortcut_error = failure.map(|why| shortcut::complaint(key.ok_or(said), &why));
-    tray::show_shortcut(app, &title, is_on);
-    publish(app);
+    shared.lock().shortcut.error = failure.map(|why| shortcut::complaint(key.ok_or(said), &why));
+    show_shortcut(app, &title, is_on);
 }
 
 /// Turns it on or off from the menu.
 pub fn toggle(app: &AppHandle) {
     let shared = app.state::<Arc<Shared>>();
-    let wanted = !shared.lock().settings.shortcut_on;
+    let wanted = !shared.lock().settings.now().shortcut_on;
     change_settings(app, |settings| settings.shortcut_on = wanted);
     follow(app);
     let (error, has_line) = {
         let inner = shared.lock();
-        let has_line = inner.stream.is_live() && inner.settings_error.is_none();
-        (inner.shortcut_error.clone(), has_line)
+        let has_line = inner.stream.is_live() && inner.settings.error().is_none();
+        (inner.shortcut.error.clone(), has_line)
     };
     // Otherwise the line beside the pet says it.
     if let Some(error) = error

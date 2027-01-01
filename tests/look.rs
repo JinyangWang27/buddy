@@ -16,15 +16,19 @@ const FOLLOW: &str = "Open views follow, except those with a pet or species of t
 const NONE: &str = "No look is chosen on this device. Buddy looks like your own pet if there is exactly one, else \
                     like its own species.";
 
-fn run(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_buddy"))
+fn command(home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+    command
         .args(args)
         .env("BUDDY_HOME", home)
         // Nothing of the person who runs the tests is found.
         .env("HOME", home)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap()
+        .stdin(Stdio::null());
+    command
+}
+
+fn run(home: &Path, args: &[&str]) -> Output {
+    command(home, args).output().unwrap()
 }
 
 fn ok(home: &Path, args: &[&str]) -> String {
@@ -190,6 +194,23 @@ fn a_pet_that_is_gone_since_leaves_a_species_and_never_another_pet() {
 }
 
 #[test]
+fn a_sheet_for_a_form_that_is_gone_leaves_the_main_one_and_the_look_says_so() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    install(home, "mine", "sheet.png", &own_sheet());
+    let manifest = json!({"spritesheetPath": "sheet.png", "forms": {"evolved": "gone.png"}});
+    fs::write(home.join("pets/mine/pet.json"), manifest.to_string()).unwrap();
+    // It can still be chosen.
+    ok(home, &["look", "--pet=mine"]);
+    let look = "Buddy looks like your own pet mine on this device.\n";
+    assert_eq!(ok(home, &["look"]), look);
+    fs::write(home.join("form.json"), r#"{"form":"evolved"}"#).unwrap();
+    let why = "Its main sheet stands in: sheet of pet mine for the form Evolved not used: its sprite sheet is missing.";
+    let form = "This device shows the form Evolved.";
+    assert_eq!(ok(home, &["look"]), format!("{look}{why}\n{form}\n"));
+}
+
+#[test]
 fn a_file_that_makes_no_sense_is_told_and_can_be_replaced() {
     let home = tempdir().unwrap();
     let home = home.path();
@@ -278,4 +299,150 @@ fn something_else_in_place_of_the_file_is_told_by_name() {
     assert!(text.starts_with(expected), "{text}");
     ok(home, &["look", "--hatched"]);
     assert_eq!(status(home)["look"], json!({"kind": "hatched"}));
+}
+
+#[test]
+fn the_effects_are_a_choice_of_their_own_that_no_look_changes() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let (look, form) = (home.join("look.json"), home.join("form.json"));
+    let effects = || status(home)["forms"]["effects"].clone();
+    let on = "The effects around the pet are on. Every open view follows.\n";
+    let off = "The effects around the pet are off on this device.";
+    assert_eq!(effects(), true);
+    // Without a choice there is nothing to keep.
+    assert_eq!(ok(home, &["look", "--effects", "on"]), on);
+    assert_eq!(fs::read_dir(home).unwrap().count(), 0);
+
+    ok(home, &["look", "--species=dragon"]);
+    let chosen = fs::read(&look).unwrap();
+    for _ in 0..2 {
+        let said = ok(home, &["look", "--effects", "off"]);
+        assert_eq!(said, format!("{off} Every open view follows.\n"));
+        assert_eq!(fs::read_to_string(&form).unwrap(), r#"{"effects":false}"#);
+    }
+    assert_eq!(fs::read(&look).unwrap(), chosen);
+    assert_eq!(effects(), false);
+    let dragon = "Buddy looks like the dragon on this device.";
+    assert_eq!(ok(home, &["look"]), format!("{dragon}\n{off}\n"));
+    // Neither another look nor none brings them back.
+    for choice in ["--species=ember", "--hatched", "--reset"] {
+        ok(home, &["look", choice]);
+        assert_eq!(effects(), false, "{choice}");
+    }
+    assert!(!look.exists());
+
+    ok(home, &["look", "--species=dragon"]);
+    let chosen = fs::read(&look).unwrap();
+    assert_eq!(ok(home, &["look", "--effects=on"]), on);
+    assert_eq!(effects(), true);
+    assert_eq!(fs::read(&look).unwrap(), chosen);
+    // No draft is left either.
+    let names = fs::read_dir(home).unwrap().map(|e| e.unwrap().file_name());
+    let mut names: Vec<_> = names.collect();
+    names.sort();
+    assert_eq!(names, ["form.lock", "look.json"]);
+    for args in [
+        &["look", "--effects"][..],
+        &["look", "--effects=dim"],
+        &["look", "--effects=off", "--reset"],
+        &["look", "--effects=off", "--species=ember"],
+    ] {
+        assert_eq!(fails(home, args).0, Some(2), "{args:?}");
+    }
+    assert!(!form.exists());
+}
+
+#[test]
+fn two_choices_at_once_are_both_kept() {
+    for _ in 0..25 {
+        let home = tempdir().unwrap();
+        let calls = ["--form=hatchling", "--effects=off"].map(|choice| {
+            let mut command = command(home.path(), &["look", choice]);
+            command.stdout(Stdio::null()).stderr(Stdio::piped());
+            command.spawn().unwrap()
+        });
+        for call in calls {
+            let output = call.wait_with_output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+        let text = fs::read(home.path().join("form.json")).unwrap();
+        let kept: Value = serde_json::from_slice(&text).unwrap();
+        assert_eq!(kept, json!({"form": "hatchling", "effects": false}));
+    }
+}
+
+#[test]
+fn a_view_does_not_wait_for_a_choice_but_another_choice_does() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    ok(home, &["look", "--effects=off"]);
+    let lock = fs::File::open(home.join("form.lock")).unwrap();
+    lock.lock().unwrap();
+    assert_eq!(status(home)["forms"]["effects"], false);
+    let why = "buddy look: cannot replace form.json: another `buddy look` is running\n";
+    let (code, errors) = fails(home, &["look", "--form=hatchling"]);
+    assert_eq!((code, errors.as_str()), (Some(1), why));
+    drop(lock);
+    ok(home, &["look", "--form=hatchling"]);
+}
+
+#[test]
+fn a_form_file_that_makes_no_sense_is_told_by_status_and_can_be_replaced() {
+    let home = tempdir().unwrap();
+    let home = home.path();
+    let form = home.join("form.json");
+    let damaged = "form.json not used: it is damaged, or a newer version of Buddy wrote it";
+    for again in ["on", "off"] {
+        for text in ["{", r#"{"effects":"\u001b[2J"}"#, "[]"] {
+            fs::write(&form, text).unwrap();
+            let forms = &status(home)["forms"];
+            assert_eq!(
+                (&forms["effects"], &forms["why_not"]),
+                (&json!(true), &json!(damaged))
+            );
+            let said = ok(home, &["status"]);
+            assert!(said.ends_with(&format!("\n{damaged}\n")), "{said}");
+            // It is not about the look.
+            assert_eq!(ok(home, &["look"]), format!("{NONE}\n"));
+        }
+        ok(home, &["look", "--effects", again]);
+        assert_eq!(form.exists(), again == "off");
+        assert!(!ok(home, &["status"]).contains("form.json"));
+        assert_eq!(status(home)["forms"]["why_not"], json!(null));
+    }
+    // A chosen form stays.
+    fs::write(&form, r#"{"form":"evolved","effects":false}"#).unwrap();
+    ok(home, &["look", "--effects=on"]);
+    assert_eq!(fs::read_to_string(&form).unwrap(), r#"{"form":"evolved"}"#);
+    ok(home, &["look", "--effects=off"]);
+    assert_eq!(
+        fs::read_to_string(&form).unwrap(),
+        r#"{"form":"evolved","effects":false}"#
+    );
+
+    // Nothing is written that could not be read again.
+    let long = format!(r#"{{"later":"{}"}}"#, "x".repeat(1012));
+    fs::write(&form, &long).unwrap();
+    let (_, text) = fails(home, &["look", "--effects=off"]);
+    assert_eq!(
+        text,
+        "buddy look: cannot replace form.json: it would be longer than 1024 bytes\n"
+    );
+    assert_eq!(fs::read_to_string(&form).unwrap(), long);
+
+    fs::remove_file(&form).unwrap();
+    fs::create_dir(&form).unwrap();
+    let said = ok(home, &["status"]);
+    assert!(
+        said.ends_with("\nform.json not used: it is a link or no file\n"),
+        "{said}"
+    );
+    for choice in ["--effects=off", "--effects=on"] {
+        let (_, text) = fails(home, &["look", choice]);
+        assert!(
+            text.starts_with("buddy look: cannot replace form.json: "),
+            "{text}"
+        );
+    }
 }

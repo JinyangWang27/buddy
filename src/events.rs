@@ -2,17 +2,21 @@
 //!
 //! Everything here is deterministic. Time and identifiers come from the caller.
 
+mod line_fields;
+mod notes;
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::line_fields;
+use crate::base::text::{ago, clean};
+use crate::base::time::MINUTE;
+
+pub use notes::{MOST_NOTES, Notes, SessionNote, keep};
 
 pub const SCHEMA: u32 = 1;
 
-const MINUTE: u64 = 60_000;
-pub const DAY: u64 = 24 * 60 * MINUTE;
 /// A session that keeps working records it again after this long.
 pub const HEARTBEAT: u64 = MINUTE;
 /// Without an event for this long, a working session no longer counts as working.
@@ -68,6 +72,11 @@ pub enum Kind {
     Transformed {
         buddy: String,
         species: String,
+    },
+    /// The user evolved the Buddy with this ID to the form with this key. Otherwise like `Hatched`.
+    Evolved {
+        buddy: String,
+        form: String,
     },
 }
 
@@ -194,48 +203,6 @@ impl Event {
     }
 }
 
-/// Text from a log may come from another device. Nothing in it may control the terminal or change the order
-/// in which the rest of the line is shown. Every text from a log goes through here before it is shown.
-///
-/// `names::parse_name` still accepts the direction characters: if this version refused a hatch or a rename
-/// that an older one counts, two devices could name different Buddies.
-pub fn clean(text: &str) -> String {
-    text.replace(|c: char| c.is_control() || is_direction(c), "?")
-}
-
-/// The characters with the Unicode property `Bidi_Control`. They are invisible and set the direction of the
-/// text around them. The other invisible ones (category Cf) stay, because names need them: U+200D joins the
-/// parts of an emoji, and U+200C keeps letters apart, for example in Persian.
-fn is_direction(c: char) -> bool {
-    matches!(
-        c,
-        // The marks.
-        '\u{61c}' | '\u{200e}' | '\u{200f}'
-        // The embeddings and overrides, and the end of either.
-        | '\u{202a}'..='\u{202e}'
-        // The isolates and their end.
-        | '\u{2066}'..='\u{2069}'
-    )
-}
-
-/// How long ago something was, from milliseconds.
-pub fn ago(age: u64) -> String {
-    match age / MINUTE {
-        0 => "just now".into(),
-        minutes @ 1..60 => format!("{minutes}m ago"),
-        minutes => format!("{}h ago", minutes / 60),
-    }
-}
-
-/// The same for what can be years old.
-pub fn days_ago(age: u64) -> String {
-    match age / DAY {
-        0 => ago(age),
-        1 => "1 day ago".into(),
-        days => format!("{days} days ago"),
-    }
-}
-
 /// Which of two sessions the user should look at first. The only rule about this, for every list and
 /// choice. Whoever waits goes first, and the longest wait before the others. Of what has finished, the
 /// latest goes first, because old news is stale. The ID decides between equal times, so that the order in
@@ -312,6 +279,8 @@ pub struct State {
     opened: BTreeSet<String>,
     /// When something happened, whatever it was.
     times: BTreeSet<u64>,
+    /// The bottle that `hide_finished` took away.
+    hidden: Option<Event>,
 }
 
 impl State {
@@ -352,8 +321,14 @@ impl State {
     pub fn hide_finished(&mut self, device: &str, host: &str, session: &str) {
         let key = (device.into(), host.into(), session.into());
         if let Some(session) = self.sessions.get_mut(&key) {
-            session.bottle.take_if(|bottle| !bottle.needs_you());
+            self.hidden = session.bottle.take_if(|bottle| !bottle.needs_you());
         }
+    }
+
+    /// The finished bottle that a view inside its session leaves out, for as long as the session has not gone on. It
+    /// may have been opened or have expired.
+    pub fn hidden(&self) -> Option<&Event> {
+        self.hidden.as_ref()
     }
 
     /// Unopened bottles in the order of `by_urgency`.
@@ -517,6 +492,10 @@ mod tests {
             Kind::Finished,
             Kind::Ended,
             Kind::Opened { bottle: "1".into() },
+            Kind::Evolved {
+                buddy: "b".into(),
+                form: "evolved".into(),
+            },
         ] {
             let news = event("b", "t", "2", later, kind.clone());
             assert!(
@@ -589,11 +568,13 @@ mod tests {
         let mut state = fold(events);
         state.hide_finished("a", "claude", "s1");
         assert_eq!(ids(&state, NOW), ["2", "3", "4"]);
+        assert_eq!(state.hidden().unwrap().id, "1");
 
         let mut state = fold(vec![event("a", "s1", "1", NOW, Kind::NeedsYou)]);
         state.hide_finished("a", "claude", "s1");
         assert_eq!(ids(&state, NOW), ["1"]);
         assert!(state.needs_you(NOW));
+        assert_eq!(state.hidden(), None);
 
         let mut state = fold(vec![event("a", "s1", "1", NOW, Kind::Working)]);
         state.hide_finished("a", "claude", "s1");
@@ -764,7 +745,7 @@ mod tests {
     }
 
     #[test]
-    fn bottle_text_drops_what_changes_the_direction_and_keeps_joined_characters() {
+    fn bottle_text_drops_what_changes_the_direction() {
         let directions = "\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}";
         for c in directions.chars() {
             let mut done = event("a", "s", "1", NOW, Kind::Finished);
@@ -780,10 +761,6 @@ mod tests {
                 sessions: vec![],
             };
             assert_eq!(done.device_name(Some(&own)), "own?");
-        }
-        // A family, a Persian word, and Hebrew letters, which have a direction of their own.
-        for name in ["👨\u{200d}👩\u{200d}👧", "می\u{200c}خواهم", "שלום"] {
-            assert_eq!(clean(name), name);
         }
     }
 
@@ -882,6 +859,16 @@ mod tests {
                 Kind::Transformed {
                     buddy: "b".into(),
                     species: "dragon".into(),
+                },
+            ),
+            event(
+                "a",
+                "",
+                "5",
+                NOW,
+                Kind::Evolved {
+                    buddy: "b".into(),
+                    form: "ascended-2".into(),
                 },
             ),
         ] {

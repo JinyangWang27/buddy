@@ -1,7 +1,9 @@
-//! Runs a short command of `buddy`, such as `buddy open`, and gives it up after a while.
+//! Starts every other program of the app. Runs a short command of `buddy`, such as `buddy open`, and gives it up after a
+//! while.
 
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,6 +13,8 @@ use crate::text;
 const LARGEST: u64 = 1024 * 1024;
 /// How long a command that changes something may take.
 const PATIENCE: Duration = Duration::from_secs(10);
+/// How long a pipe may stay open after the command itself has ended.
+const LEFT_OPEN: Duration = Duration::from_millis(500);
 /// The exit code for a command or an option that is not known. An older `buddy` answers with it.
 const USAGE: i32 = 2;
 
@@ -23,9 +27,44 @@ pub struct Finished {
     pub stderr: Vec<u8>,
 }
 
+/// How long a start waits for another one. One can hang, as with a program on a disk that does not answer, and must not hold
+/// up the rest of the app, whose main thread starts programs too.
+const TURN: Duration = Duration::from_secs(1);
+/// Held while a program starts.
+static STARTING: Mutex<()> = Mutex::new(());
+
+/// Starts a program. Nothing in this app starts one in another way, which Clippy checks.
+///
+/// They start one at a time. A pipe to a child is made during its start, and macOS cannot make one that is closed to other
+/// children from its first moment on. One that another thread starts in that moment would get it too and hold it open for
+/// as long as it runs, as `buddy frames` does. Then a short command would seem not to have ended its answer, and one that
+/// reads would wait for more.
+pub fn start(command: &mut Command) -> io::Result<Child> {
+    while_nothing_starts(|| {
+        #[expect(clippy::disallowed_methods, reason = "this is the one place")]
+        without_window(command).spawn()
+    })
+}
+
+/// Does something during which no other program may start, such as writing one: on Linux, a program that is open for
+/// writing cannot run, and a child that starts in that moment holds it open a little longer. The work must not start one
+/// itself, which would wait for its own turn.
+pub fn while_nothing_starts<T>(work: impl FnOnce() -> T) -> T {
+    let deadline = Instant::now() + TURN;
+    let _starting = loop {
+        match STARTING.try_lock() {
+            Ok(turn) => break Some(turn),
+            Err(TryLockError::Poisoned(failed)) => break Some(failed.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => break None,
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(1)),
+        }
+    };
+    work()
+}
+
 /// Lets a command of `buddy` run without a window. An app without a console that starts a program for the console would
 /// otherwise show one, for a moment or for as long as that runs. What `buddy` itself starts shares the hidden one.
-pub fn without_window(command: &mut Command) -> &mut Command {
+fn without_window(command: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -46,11 +85,11 @@ pub fn end_with_the_app(child: &Child) {
 
 /// Runs the command without input and waits for it, for `patience` at most.
 pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
-    let mut child = without_window(&mut command)
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+        .stderr(Stdio::piped());
+    let mut child = start(&mut command)?;
     let stdout = child.stdout.take().map(read_along);
     let stderr = child.stderr.take().map(read_along);
     let deadline = Instant::now() + patience;
@@ -68,20 +107,24 @@ pub fn run(mut command: Command, patience: Duration) -> io::Result<Finished> {
     let Some(status) = status else {
         return Err(io::Error::new(io::ErrorKind::TimedOut, "it took too long"));
     };
-    // Something the command started may still hold the pipe. Its answer is complete once it ended.
     Ok(Finished {
         code: status.code(),
-        stdout: stdout.map(wait_briefly).unwrap_or_default(),
-        stderr: stderr.map(wait_briefly).unwrap_or_default(),
+        stdout: stdout.map(Output::take).unwrap_or_default(),
+        stderr: stderr.map(Output::take).unwrap_or_default(),
     })
 }
 
 /// Runs a command that changes something. It holds if this gives no error. The error says why for the user, and is
 /// `too_old` if this `buddy` does not know the command.
 pub fn carry_out(command: Command, name: &str, too_old: &str) -> Result<(), String> {
+    answer(command, name, too_old).map(drop)
+}
+
+/// The same for a command whose answer counts, which is what it printed.
+pub fn answer(command: Command, name: &str, too_old: &str) -> Result<Vec<u8>, String> {
     let finished = run(command, PATIENCE).map_err(|e| format!("{name} did not work: {e}"))?;
     match finished.code {
-        Some(0) => Ok(()),
+        Some(0) => Ok(finished.stdout),
         Some(USAGE) => Err(too_old.into()),
         _ => {
             let why = String::from_utf8_lossy(&finished.stderr).replace('\n', " ");
@@ -95,12 +138,11 @@ pub fn carry_out(command: Command, name: &str, too_old: &str) -> Result<(), Stri
 
 /// Hands a short text to a command that reads it, such as one for the clipboard. Whether it took it.
 pub fn feed(mut command: Command, text: &str) -> bool {
-    let child = without_window(&mut command)
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    child.is_ok_and(|mut child| {
+        .stderr(Stdio::null());
+    start(&mut command).is_ok_and(|mut child| {
         // Closed right after, so that the command knows that this was all.
         let is_written = child
             .stdin
@@ -110,25 +152,48 @@ pub fn feed(mut command: Command, text: &str) -> bool {
     })
 }
 
-/// Reads a pipe while the command runs. A full one would stop it.
-fn read_along(pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
-        let mut output = Vec::new();
-        let _ = pipe.take(LARGEST).read_to_end(&mut output);
-        output
-    })
+/// What a pipe gives while the command runs.
+struct Output {
+    arrived: Arc<Mutex<Vec<u8>>>,
+    reader: thread::JoinHandle<()>,
 }
 
-fn wait_briefly(reader: thread::JoinHandle<Vec<u8>>) -> Vec<u8> {
-    let deadline = Instant::now() + Duration::from_millis(500);
-    while !reader.is_finished() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(5));
+/// Reads a pipe while the command runs. A full one would stop it.
+fn read_along(pipe: impl Read + Send + 'static) -> Output {
+    let arrived = Arc::new(Mutex::new(Vec::new()));
+    let output = Arc::clone(&arrived);
+    let reader = thread::spawn(move || {
+        // It takes what is there in one go, and waits only once that is used up.
+        let pipe = BufReader::new(pipe.take(LARGEST));
+        for byte in pipe.bytes().map_while(Result::ok) {
+            lock(&output).push(byte);
+        }
+    });
+    Output { arrived, reader }
+}
+
+impl Output {
+    /// All that the command has written, once it has ended. Something that it started may still hold the pipe, which then
+    /// has no end. But what the command itself wrote was in the pipe when it ended, and is read by now or in a moment.
+    fn take(self) -> Vec<u8> {
+        let deadline = Instant::now() + LEFT_OPEN;
+        while !self.reader.is_finished() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        std::mem::take(&mut lock(&self.arrived))
     }
-    if reader.is_finished() {
-        reader.join().unwrap_or_default()
-    } else {
-        Vec::new()
-    }
+}
+
+fn lock(output: &Mutex<Vec<u8>>) -> std::sync::MutexGuard<'_, Vec<u8>> {
+    output.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Writes a script to run in a test, although other tests start programs meanwhile.
+#[cfg(all(test, unix))]
+pub(crate) fn write_script(file: &std::path::Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    while_nothing_starts(|| std::fs::write(file, script)).unwrap();
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 #[cfg(all(test, unix))]
@@ -174,11 +239,41 @@ mod tests {
     }
 
     #[test]
+    fn a_program_starts_only_once_no_other_does_unless_that_one_hangs() {
+        let start_beside = |work: Duration| {
+            let (tell, begun) = std::sync::mpsc::channel();
+            thread::scope(|scope| {
+                scope.spawn(move || {
+                    while_nothing_starts(|| {
+                        tell.send(()).unwrap();
+                        thread::sleep(work);
+                    });
+                });
+                begun.recv().unwrap();
+                let asked = Instant::now();
+                let mut child = start(&mut sh("exit")).unwrap();
+                child.wait().unwrap();
+                asked.elapsed()
+            })
+        };
+        assert!(start_beside(Duration::from_millis(300)) >= Duration::from_millis(250));
+        let waited = start_beside(3 * TURN);
+        assert!(waited >= TURN && waited < 3 * TURN, "{waited:?}");
+    }
+
+    #[test]
     fn a_command_that_leaves_its_output_open_still_answers() {
         let start = Instant::now();
-        let finished = run(sh("echo done; sleep 10 &"), Duration::from_secs(5)).unwrap();
-        assert_eq!(finished.code, Some(0));
+        let script = "echo done; echo noise >&2; sleep 10 & exit 3";
+        let finished = run(sh(script), Duration::from_secs(5)).unwrap();
         assert!(start.elapsed() < Duration::from_secs(5));
+        // With all that it said, as if the pipe had been closed.
+        let expected = Finished {
+            code: Some(3),
+            stdout: b"done\n".to_vec(),
+            stderr: b"noise\n".to_vec(),
+        };
+        assert_eq!(finished, expected);
     }
 }
 

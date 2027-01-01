@@ -11,8 +11,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::pane::Pane;
 use crate::store::KnownPane;
+use crate::terminal::Pane;
 
 /// How long the list of processes may take.
 const GLANCE: Duration = Duration::from_millis(500);
@@ -20,6 +20,9 @@ const GLANCE: Duration = Duration::from_millis(500);
 const PATIENCE: Duration = Duration::from_millis(900);
 /// How long after that the hook goes on without an answer.
 const LAST_MOMENT: Duration = Duration::from_millis(100);
+/// For the test that adds up the waits of a hook.
+#[cfg(test)]
+pub const LONGEST_SEARCH: Duration = PATIENCE.saturating_add(LAST_MOMENT);
 /// With more Codex processes than this, none is looked at.
 const MOST: usize = 8;
 /// The name of the program, and the command that makes it a server.
@@ -183,7 +186,6 @@ type Variables = Vec<(&'static str, String)>;
 #[cfg(unix)]
 mod system {
     use std::process::Command;
-    use std::sync::atomic::AtomicBool;
     use std::time::Instant;
 
     #[cfg(target_os = "linux")]
@@ -192,17 +194,13 @@ mod system {
     pub use super::macos::{arguments, folders, variables};
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub use super::nowhere::{arguments, folders, variables};
+    use crate::terminal::output;
 
     pub fn processes(deadline: Instant) -> Option<String> {
         let mut command = Command::new("ps");
         command.args(["-A", "-o", "pid=", "-o", "ppid=", "-o", "tty="]);
         command.args(["-o", "uid=", "-o", "ucomm="]);
         output(command, deadline)
-    }
-
-    pub fn output(command: Command, deadline: Instant) -> Option<String> {
-        let output = crate::pane::run(command, deadline, &AtomicBool::new(false))?;
-        Some(String::from_utf8_lossy(&output).into_owned())
     }
 
     pub fn group() -> Option<i32> {
@@ -259,8 +257,7 @@ mod macos {
     use std::time::Instant;
 
     use super::Variables;
-    use super::system::output;
-    use crate::pane::VARIABLES;
+    use crate::terminal::{VARIABLES, output};
 
     /// Every candidate has to be in the answer. One that is missing could be in the same directory.
     pub fn folders(pids: &[i32], deadline: Instant) -> Option<Vec<(i32, PathBuf)>> {
@@ -417,7 +414,7 @@ mod linux {
     use std::time::Instant;
 
     use super::Variables;
-    use crate::pane::VARIABLES;
+    use crate::terminal::VARIABLES;
 
     const PROC: &str = "/proc";
 

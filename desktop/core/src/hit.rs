@@ -1,17 +1,16 @@
 //! Which points of the window take the mouse. Transparent parts let clicks through to the app behind.
 //!
 //! The page reports where it drew the pet and its bubble, badge and lines, in CSS pixels. The app reads the cursor
-//! about 30 times a second and asks this module whether it is over one of them. Over the pet, only pixels whose alpha
-//! is above `VISIBLE` count, the same threshold as in the CLI.
+//! about 30 times a second and asks this module whether it is over one of them. Over the pet, only pixels count that
+//! `alpha` calls visible.
 
 use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::alpha::is_visible;
 use crate::stream::Image;
 
-/// Alpha above which a pixel of the pet takes the mouse. `pet::VISIBLE` in the CLI.
-pub const VISIBLE: u8 = 16;
 /// The largest picture on the screen that `region` looks at, in pixels, whatever the page says.
 const LARGEST: f64 = 4096.0;
 /// How often the cursor is read near the window, and farther away.
@@ -103,7 +102,7 @@ pub fn hits(layout: &Layout, image: Option<&Image>, point: (f64, f64)) -> bool {
     image
         .alpha
         .get(row * image.width as usize + column)
-        .is_some_and(|&alpha| alpha > VISIBLE)
+        .is_some_and(|&alpha| is_visible(alpha))
 }
 
 /// The points that take the mouse as whole pixels, for a system that lets the mouse through by itself once it knows
@@ -142,7 +141,7 @@ pub fn region(layout: &Layout, image: Option<&Image>) -> Vec<[i32; 4]> {
             let columns_under = under(x, pet.x, pet.width, columns);
             rows.clone().any(|row| {
                 let row = &image.alpha[row * columns..];
-                columns_under.clone().any(|column| row[column] > VISIBLE)
+                columns_under.clone().any(|column| is_visible(row[column]))
             })
         };
         let mut runs: Vec<[i32; 4]> = Vec::new();
@@ -194,7 +193,7 @@ mod tests {
 
     /// 4 by 2 pixels, of which only the second of the top row and the last of the bottom one are drawn.
     fn image() -> Image {
-        let alpha = vec![0, 255, VISIBLE, 0, 0, 0, 0, VISIBLE + 1];
+        let alpha = vec![0, 255, 15, 0, 0, 0, 0, 16];
         Image {
             width: 4,
             height: 2,
@@ -231,7 +230,7 @@ mod tests {
         assert!(hit(35.0, 35.0));
         assert!(hit(30.0, 30.0));
         assert!(!hit(29.9, 30.0));
-        // Exactly the threshold is not enough.
+        // The faintest that counts as drawn takes the mouse, and one below it lets a click through.
         assert!(!hit(45.0, 35.0));
         assert!(hit(59.9, 49.9));
         assert!(!hit(60.0, 49.9));

@@ -1,6 +1,6 @@
 # Progression
 
-A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). [Mastery](#planned--mastery) is planned.
+A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). The level also has the name of a [form](#a-form). That decides which look a species has, and which effects are around the Buddy in `buddy watch` and on the desktop, and [the user starts each evolution](evolution.md#ready-and-evolved). [Mastery](#planned--mastery) is planned.
 
 XP is not stored anywhere. It is worked out from the [event logs](domain-model.md#events) each time. [Decision 010](decisions/010-xp-from-the-event-logs.md) gives the reasons.
 
@@ -100,6 +100,26 @@ A Buddy starts at level 1 with 0 XP. Going from level n to the next one costs 10
 
 All of it is only a look. Access to skills and system permissions remains independent of the level. The sizes belong to one device and can be [unlocked without the level](../desktop/README.md#the-size), for whoever cannot see a small pet well.
 
+#### A form
+
+Seven levels are milestones with a name, and all but the first bring a [form](evolution.md#the-forms). [`buddy level`](#the-command) names both, and [the moment of the level](#where-it-shows) the milestone. That came after 0.6.0 and is in no release yet.
+
+**Of what a form looks like, two things are there:** the looks of the species, in every view, and the effects: the glow, the aura and the particles, in `buddy watch` and on the desktop, and a burst on the desktop when the user evolves the Buddy. A pet of your own can also have [a sheet for a form](evolution.md#a-sheet-for-a-form). [Evolution](evolution.md) is the specification.
+
+**A level alone brings no new form.** It only makes an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve`, in the [menu of the desktop pet](evolution.md#on-the-desktop) or with `/pet-evolve` in Claude Code. Growth brings no form. The first table above stays: the sizes unlock by level alone.
+
+| Level | Milestone | Once the user has evolved the Buddy |
+| --- | --- | --- |
+| 5 | Growth | Its name. The [medium size](#what-a-level-unlocks) is there already. |
+| 10 | Evolution | The evolved look of a species, which is an infant before. A glow around every pet |
+| 20 | Awakening | An aura |
+| 30 | First Ascension | The ascended look of a species. A stronger glow and aura |
+| 50 | Second Ascension | Particles |
+| 75 | Third Ascension | A stronger glow and an aura in two colors, and more particles |
+| 100 | Legendary Ascension | All of it in gold, and more particles |
+
+A pet of your own gets the effects too. The XP, the levels and the rule set stay as they are.
+
 ## Where it shows
 
 | View | What it shows |
@@ -113,10 +133,11 @@ All of it is only a look. Access to skills and system permissions remains indepe
 
 The bar has eight steps. A step is filled once it is complete, so a full bar never shows.
 
-**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one.
+**When the level rises** while a view is open, it says `Level 7!` in the place of the level for ten seconds. If that crosses a [milestone](#a-form), it names it, as in `Level 30 · First Ascension`, or says `Level 30!` where the name does not fit. The pet on the desktop says it beside itself, with the [size that it unlocks](#what-a-level-unlocks), if there is one: `Level 5 · Growth · medium size unlocked`. `buddy watch`, the mod and the pet on the desktop also say what is [ready](evolution.md#how-a-user-learns-of-it), as in `Level 30 · First Ascension ready`. Until the user has evolved the Buddy, a still `✦` stays behind the level in `buddy watch` and the mod, and a small star beside the pet on the desktop.
 
 - The first level a view sees is where it starts. Opening a view never celebrates.
-- Several levels at once, as after a sync, are one moment with the newest level.
+- If [part of the logs cannot be read](domain-model.md#what-cannot-be-read) when a view opens, the level is too low at first. The one that is there once they can be read is where the view goes on from, and is no news either. The same goes for damaged lines that are repaired. A level that is reached by chance between the same two looks at the logs is not told then either. If the whole folder could not be read and its logs come back one after the other, only the first look that finds some of them counts for that: nothing tells the others from those of a new device.
+- Several levels at once, as after a sync, are one moment with the newest level, and the newest milestone among them.
 - A level that was lost, for example with a deleted log, and comes back is no news.
 - A level that fell with an update of the rules is no news either. A view has to be started again to use the new program, and then starts from the new level.
 - A session that needs you comes first. The Buddy waves and the bottles arrive as always, also during the moment.
@@ -127,13 +148,14 @@ The bar has eight steps. A step is filled once it is complete, so a full bar nev
 `buddy level` prints:
 
 ```text
-Level 6
+Level 6 · Hatchling
 1570 XP, 530 more for level 7
+2930 more for Evolution at level 10
 155 turns finished, 1 request answered, 1 bottle opened
 Not counted: 12 turns under 5 seconds, 40 turns over the limit of a session for one day, 9 bottles opened
 ```
 
-The last line names only what there is, and it is missing if everything counted.
+The first line has the title of the [form](evolution.md#the-forms), and the third one the next milestone. From level 100 on, there is none, and its line is missing. If an evolution is ready, a [line about it](evolution.md#where-forms-show-in-commands) comes second: `Ready: Evolution, with buddy evolve`. The last line names only what there is, and it is missing if everything counted.
 
 `buddy level --json` writes one JSON object to stdout:
 
@@ -144,6 +166,9 @@ The last line names only what there is, and it is missing if everything counted.
 | `xp` | Total XP |
 | `level_xp` | The total at which this level started |
 | `next_level_xp` | The total at which the next level starts |
+| `form` | The key of the [form](evolution.md#the-forms) that the Buddy has [evolved to](evolution.md#ready-and-evolved), and never one above its level |
+| `ready` | The evolutions that are ready, the next one first, each with the `key` and `title` of its form and its `milestone`. Empty if there is none. |
+| `next_milestone` | The next milestone: its `name`, its `level` and `xp`, the total at which that starts. `null` from level 100 on. |
 | `finished` | Turns finished that counted |
 | `answered` | Requests answered that counted |
 | `opened` | Bottles opened that counted |
@@ -280,7 +305,7 @@ Nothing in this section is implemented. It comes last, because it needs [skills]
 
 For example, Levey learns a skill that needs a repository. Execution A succeeds, and both the CLI and a host hook observe it. After a restart, it still counts once. Execution B fails outside a repository and counts nothing. Two different executions that complete at the same moment both count.
 
-Future evolution may change appearance or behavior.
+[Evolution](evolution.md) changes only how a Buddy looks. No level changes what it does.
 
 **Open questions**
 

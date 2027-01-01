@@ -41,7 +41,7 @@
 
 ## Nothing stays behind
 
-iTerm2 3.6 would go on showing an image over the shell after the view is gone. So all pictures are taken away before the full-screen view is left: with `q`, by a signal, also while the loop waits for the rest of a key, and in a panic. After a `kill -9`, or in a terminal that has stopped reading, nothing can clean up, as for the full-screen view itself.
+iTerm2 3.6 would go on showing an image over the shell after the view is gone. So all pictures are taken away before the full-screen view is left: with `q`, by a signal, also while the loop waits for the rest of a key, and in a panic. After a `kill -9`, or in a terminal that has stopped reading and does not go on within two seconds after a signal, nothing can clean up, as for the full-screen view itself.
 
 Two more things about iTerm2 3.6.11 are known from its source. One number for a place holds for all images together, so no two parts of a frame share one. An image that is taken away without the number of its place is forgotten, although the protocol says it stays. So Buddy always names the place.
 
@@ -53,7 +53,7 @@ Two more things about iTerm2 3.6.11 are known from its source. One number for a 
 
 ## Another way, another picture
 
-What a terminal has to be told is behind the trait `Protocol` in `images`, and `kitty` is the only file that knows this one. A terminal that keeps pictures by name and answers in the same form is one more file, and the line in `watch` that chooses it. `images` takes a list of pictures with a name and the cells they fill, and knows nothing about pets, so other things on the beach can become images without a change there. Sixel would need more: its answer has another form, and a picture has to be sent again each time it moves.
+What a terminal has to be told is behind the trait `Protocol` in `view::images`, and `kitty` below it is the only file that knows this one. A terminal that keeps pictures by name and answers in the same form is one more file, and the line in `view::watch::gallery` that chooses it. `view::images` takes a list of pictures with a name and the cells they fill, and knows nothing about pets, so other things on the beach can become images without a change there. Sixel would need more: its answer has another form, and a picture has to be sent again each time it moves.
 
 ## What was not chosen
 

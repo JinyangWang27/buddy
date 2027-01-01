@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::stream::{Bottle, State};
+use crate::switch::Switch;
 
 /// Whether the app can show a notification. Windows shows none of an app that is not registered there.
 pub const CAN_REMIND: bool = cfg!(not(windows));
@@ -43,6 +44,11 @@ pub struct Notice {
     pub body: String,
     /// The bottle that a click opens: the one that has waited longest of those it names.
     pub id: String,
+}
+
+/// Whether the pet reminds of nothing for now: while it is hidden for a while, or turned off.
+pub fn is_quiet(is_hidden: bool, switch: Switch) -> bool {
+    is_hidden || !switch.is_on()
 }
 
 /// Whom the user was reminded of. It lasts as long as the app, also over a stream that starts anew.
@@ -140,6 +146,7 @@ mod tests {
             here: true,
             at,
             lines: vec![format!("web {at}"), "short".into()],
+            notes: vec!["not in a reminder".into()],
         }
     }
 
@@ -270,6 +277,25 @@ mod tests {
             assert_eq!(at(&both, 10, true), None);
             let notice = at(&both, 11, false).unwrap();
             assert_eq!(notice.id, format!("e{}", START + 4 * MINUTE));
+        }
+    }
+
+    #[test]
+    fn a_pet_that_is_hidden_or_off_is_quiet() {
+        let unknown = Switch::default();
+        let (mut on, mut off) = (unknown, unknown);
+        on.set(true);
+        off.set(false);
+        for (is_hidden, switch, expected) in [
+            // Before anything was heard of the switch, the pet counts as on.
+            (false, unknown, false),
+            (false, on, false),
+            (false, off, true),
+            (true, unknown, true),
+            (true, on, true),
+            (true, off, true),
+        ] {
+            assert_eq!(is_quiet(is_hidden, switch), expected, "{switch:?}");
         }
     }
 
