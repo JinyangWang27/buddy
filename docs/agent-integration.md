@@ -201,7 +201,7 @@ Quit QwenWork and open it again, because it reads the hooks only when it starts.
 
 This is the full list. Nearly everything is in the [data directory](architecture.md#data-directory), and the end of this section names the rest. On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
-**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
+**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. An evolution adds that ID and the key of the form. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
 **Only on this device**
 

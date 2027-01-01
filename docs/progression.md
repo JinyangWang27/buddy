@@ -1,6 +1,6 @@
 # Progression
 
-A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). The level also has the name of a [form](#a-form). That decides which effects are around the Buddy in `buddy watch` and on the desktop, and [the user starts each evolution](evolution.md#ready-and-evolved). New looks of the species and [mastery](#planned--mastery) are planned.
+A Buddy grows with what it is for: agents that finish, and a user who comes when one waits. XP and level are implemented. `buddy level` prints them, and the [views](#where-it-shows) show the level. [Rules against farming](#rule-set-2) are part of that. Another device [notices a log that was rewritten](#another-device-as-a-witness). The level also has the name of a [form](#a-form). That decides which look a species has, and which effects are around the Buddy in `buddy watch` and on the desktop, and [the user starts each evolution](evolution.md#ready-and-evolved). [Mastery](#planned--mastery) is planned.
 
 XP is not stored anywhere. It is worked out from the [event logs](domain-model.md#events) each time. [Decision 010](decisions/010-xp-from-the-event-logs.md) gives the reasons.
 
@@ -108,15 +108,15 @@ Seven levels are milestones with a name, and all but the first bring a [form](ev
 
 **A level alone brings no new form.** It only makes an evolution [ready](evolution.md#ready-and-evolved), and the user starts it with `buddy evolve`, in the [menu of the desktop pet](evolution.md#on-the-desktop) or with `/pet-evolve` in Claude Code. Growth brings no form. The first table above stays: the sizes unlock by level alone.
 
-| Level | Milestone | Once the user has evolved the Buddy | Planned |
-| --- | --- | --- | --- |
-| 5 | Growth | Its name. The [medium size](#what-a-level-unlocks) is there already. | — |
-| 10 | Evolution | The evolved look of a species, which is an infant before. A glow around every pet | — |
-| 20 | Awakening | An aura | — |
-| 30 | First Ascension | The ascended look of a species. A stronger glow and aura | — |
-| 50 | Second Ascension | Particles | — |
-| 75 | Third Ascension | A stronger glow and an aura in two colors, and more particles | — |
-| 100 | Legendary Ascension | All of it in gold, and more particles | — |
+| Level | Milestone | Once the user has evolved the Buddy |
+| --- | --- | --- |
+| 5 | Growth | Its name. The [medium size](#what-a-level-unlocks) is there already. |
+| 10 | Evolution | The evolved look of a species, which is an infant before. A glow around every pet |
+| 20 | Awakening | An aura |
+| 30 | First Ascension | The ascended look of a species. A stronger glow and aura |
+| 50 | Second Ascension | Particles |
+| 75 | Third Ascension | A stronger glow and an aura in two colors, and more particles |
+| 100 | Legendary Ascension | All of it in gold, and more particles |
 
 A pet of your own gets the effects too. The XP, the levels and the rule set stay as they are.
 

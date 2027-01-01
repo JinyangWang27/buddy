@@ -270,13 +270,17 @@ It is best to keep one: [remove the program](#remove-everything) in the way you 
 
 Until all your devices have the same version, they can show different levels. If `buddy level` does not explain it, see whether [a log cannot be read](#a-log-cannot-be-read).
 
+## The pet is small after an update
+
+**Nothing was lost.** After 0.6.0, a species is drawn as an infant until you evolve the Buddy, whatever its level is. `buddy level` says what is ready, from level 10 on. `buddy evolve` takes one step, and the first one brings back the look of 0.6.0. Below level 10, it stays an infant until then. A pet of your own keeps its look. [Evolution](evolution.md#ready-and-evolved) says more.
+
 ## Start over
 
-A Buddy hatches once. It can [become another species](domain-model.md#another-species) a single time, from level 10 on, and [`buddy look`](agent-integration.md#one-look-for-every-view) shows another one on this device at any time. There is no command to undo that change, to let the Buddy go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, and the pets you put into `pets/`.
+A Buddy hatches once. It can [become another species](domain-model.md#another-species) a single time, from level 10 on, and [`buddy look`](agent-integration.md#one-look-for-every-view) shows another one on this device at any time. There is no command to undo that change, to let the Buddy go or to set the level back. The only way is to delete the data directory, and that deletes everything on this device: the history, the level, the Buddy, the device's name and sync settings, the pets you put into `pets/`, the recipes it learned, and the [notes](notes.md#the-file) in `notes/`. These are all of them if you never chose a folder, and otherwise those from before you did.
 
-**Before you delete anything**, copy the folders `events/` and `pets/` to a place outside the data directory, unless you are sure that you want to lose them.
+**Before you delete anything**, copy the folders `events/`, `pets/` and `notes/` to a place outside the data directory, unless you are sure that you want to lose them.
 
-**What comes back by itself** is only what the sync repository still holds. `buddy sync git <URL>` fetches the log of every device that has a branch `device/<ID>` there, also the one this device had before. With them come the history, the level and the Buddy. This device then counts as a new one. `pets/` and the settings of the device are never in the repository.
+**What comes back by itself** is only what the sync repository still holds. `buddy sync git <URL>` fetches the log of every device that has a branch `device/<ID>` there, also the one this device had before. With them come the history, the level and the Buddy. This device then counts as a new one. `pets/`, `notes/` and the settings of the device are never in the repository.
 
 **What does not** is a log whose branch is gone, or all of them if the repository is lost. Each device sends only its own log, never one it received. So a copy on another device does not reach you through a sync, not even with a new repository.
 
@@ -315,7 +319,7 @@ Close `buddy watch` and agent sessions first, because every event writes the dir
    ```
 
 4. Close `buddy watch`, [remove the desktop pet](../desktop/README.md#remove-it) if you have it, and restart your agent sessions. Open ones may still use the old hooks.
-5. Delete the [data directory](#see-what-buddy-knows). This deletes the history, the level and the Buddy on this device, and your own pets in it. Copies in the sync repository and on other devices stay, but [only those in the repository come back by themselves](#start-over). Delete the repository yourself if you do not need it.
+5. Delete the [data directory](#see-what-buddy-knows). This deletes the history, the level and the Buddy on this device, and your own pets and [notes](notes.md#the-file) in it. So copy `notes/` first if you want to keep it. Copies in the sync repository and on other devices stay, but [only those in the repository come back by themselves](#start-over). Delete the repository yourself if you do not need it.
 6. Remove the program:
 
    ```sh
