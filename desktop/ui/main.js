@@ -633,8 +633,8 @@ function followScale() {
 followScale();
 
 // A press on the pet: a click opens the most urgent bottle, a move starts a drag.
-/** Where on the screen, and where on the page.
- * @type {{ x: number, y: number, at: [number, number], dragging: boolean } | null} */
+/** Where on the screen.
+ * @type {{ x: number, y: number, dragging: boolean } | null} */
 let press = null;
 
 root.addEventListener("mousedown", (event) => {
@@ -642,8 +642,9 @@ root.addEventListener("mousedown", (event) => {
   if (event.button !== 0 || event.ctrlKey) {
     return;
   }
-  press = { x: event.screenX, y: event.screenY, at: [event.clientX, event.clientY], dragging: false };
-  invoke("hold", { held: true });
+  press = { x: event.screenX, y: event.screenY, dragging: false };
+  // Now, and not once the drag begins: until then, the page may be drawn anew around the pet.
+  invoke("hold", { press: [event.clientX, event.clientY], ratio: window.devicePixelRatio });
 });
 
 window.addEventListener("mousemove", (event) => {
@@ -653,13 +654,13 @@ window.addEventListener("mousemove", (event) => {
   if (!(event.buttons & 1)) {
     // Released where the page did not hear it, as while a menu was open.
     press = null;
-    invoke("hold", { held: false });
+    invoke("release");
     return;
   }
   if (Math.hypot(event.screenX - press.x, event.screenY - press.y) > DRAG) {
     press.dragging = true;
     // The backend moves the window along with the cursor.
-    invoke("dragging", { press: press.at, ratio: window.devicePixelRatio });
+    invoke("dragging");
   }
 });
 
@@ -672,13 +673,13 @@ window.addEventListener("mouseup", (event) => {
     invoke("open");
   }
   press = null;
-  invoke("hold", { held: false });
+  invoke("release");
 });
 
 window.addEventListener("blur", () => {
   if (press && !press.dragging) {
     press = null;
-    invoke("hold", { held: false });
+    invoke("release");
   }
 });
 
