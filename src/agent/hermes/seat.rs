@@ -29,11 +29,9 @@ const GATEWAY: &str = "_HERMES_GATEWAY";
 const HOME: &str = "HERMES_HOME";
 /// Where the usual interface notes the session of each terminal.
 const NOTES: &str = "terminal-sessions";
-/// The variables of the other interface: the file with the ID of the session it shows, the folder it was started in, and
-/// the session it was started with, which has a folder of its own.
+/// The variables of the other interface: the file with the ID of the session it shows, and the folder it was started in.
 const SHOWN: &str = "HERMES_TUI_ACTIVE_SESSION_FILE";
 const FOLDER: &str = "HERMES_CWD";
-const RESUMED: &str = "HERMES_TUI_RESUME";
 /// Set if it runs in a web page. Its variables are those of the gateway then.
 const IN_BROWSER: &str = "HERMES_TUI_DASHBOARD";
 /// How much older than its program a note may seem, because `ps` counts whole seconds.
@@ -62,8 +60,8 @@ pub fn is_apart() -> bool {
 }
 
 /// Where a session is that the gateway runs for a terminal. Only for a prompt: what comes after it is about a session
-/// that is on record.
-pub fn of(session: &str) -> Seat {
+/// that is on record. `is_new` is whether it is the first one of the session.
+pub fn of(session: &str, is_new: bool) -> Seat {
     let session = session.to_string();
     let found = processes::search(PATIENCE_AT_PROMPT, move |deadline| {
         let notes = notes(&folder_in(HOME)?);
@@ -71,7 +69,7 @@ pub fn of(session: &str) -> Seat {
         if let Some(note) = notes.iter().find(|note| note.session == session) {
             return Some(Seat::In(note.folder.clone()));
         }
-        Some(search(&session, &notes, deadline)?.seat())
+        Some(search(&session, &notes, deadline)?.seat(is_new))
     });
     found.unwrap_or(Seat::Unclear)
 }
@@ -151,6 +149,8 @@ impl<'a> Program<'a> {
         let is_hermes = |word: &&str| {
             ["hermes", "hermes_cli.main"].contains(&&*name(word))
                 || word.ends_with("ui-tui/dist/entry.js")
+                // As packages have it.
+                || word.contains("hermes") && word.ends_with("/entry.js")
         };
         let at = words.iter().take(8).position(is_hermes)?;
         let (before, after) = (&words[..at], &words[at + 1..]);
@@ -164,7 +164,7 @@ impl<'a> Program<'a> {
         // Other words can come before these, but no prompt.
         let mut options = after
             .iter()
-            .take_while(|word| !["-q", "--query"].contains(word));
+            .take_while(|word| !word.starts_with("-q") && !word.starts_with("--query"));
         let asks_once = options.any(|word| word.starts_with("-z") || word.starts_with("--oneshot"));
         Some(Self {
             pid: process.pid,
@@ -197,6 +197,8 @@ struct Screen {
     /// The ID of the session it shows, if Hermes tells.
     session: Option<String>,
     folder: Option<PathBuf>,
+    /// Whether the folder is only that of the start. A session from before that can have another one.
+    is_of_start: bool,
     /// Those of a program there. All got them from the terminal. None if they are of no use.
     variables: Variables,
 }
@@ -210,12 +212,13 @@ struct Found {
 }
 
 impl Found {
-    fn seat(self) -> Seat {
+    fn seat(self, is_new: bool) -> Seat {
         let is_script = self.is_script && self.here.is_empty();
         match self.only_one() {
+            Some(screen) if screen.is_of_start && !is_new => Seat::Unclear,
             Some(screen) => screen.folder.map_or(Seat::Unclear, Seat::In),
-            // shortcut: so a prompt after `/resume` or `/branch` is lost if a script asks at the same moment. Nothing in
-            // the payload tells the two apart.
+            // shortcut: so a session that Buddy does not know is lost after `/resume` or `/branch`, until the next prompt,
+            // if a script asks at the same moment. Nothing in the payload tells the two apart.
             None if is_script => Seat::Nowhere,
             None => Seat::Unclear,
         }
@@ -231,7 +234,7 @@ impl Found {
 fn search(session: &str, notes: &[Note], deadline: Instant) -> Option<Found> {
     let table = processes::table(&["etime", "args"], deadline)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
-    let wanted = [&VARIABLES[..], &[SHOWN, FOLDER, RESUMED, IN_BROWSER]].concat();
+    let wanted = [&VARIABLES[..], &[SHOWN, FOLDER, IN_BROWSER]].concat();
     let variables = |pid| processes::variables(pid, &wanted, deadline);
     let user = processes::user()?;
     look(session, &table, user, now.as_secs_f64(), notes, variables)
@@ -297,19 +300,20 @@ fn screen(mut all: Vec<Variables>, note: Option<&Note>) -> Screen {
         return Screen {
             session: note.map(|note| note.session.clone()),
             folder: note.map(|note| note.folder.clone()),
+            is_of_start: false,
             variables: variables.unwrap_or_default(),
         };
     };
     let mut variables = all.swap_remove(other);
     let session = value(&variables, SHOWN).and_then(|file| shown_in(Path::new(file)));
-    let is_resumed = session.is_some() && session.as_deref() == value(&variables, RESUMED);
     let folder = value(&variables, FOLDER).map(PathBuf::from);
     if value(&variables, IN_BROWSER).is_some() {
         variables.clear();
     }
     Screen {
         session,
-        folder: folder.filter(|_| !is_resumed),
+        folder,
+        is_of_start: true,
         variables,
     }
 }
@@ -402,7 +406,7 @@ mod tests {
 
         #[track_caller]
         fn assert(&self, session: &str, seat: Seat, pane: Option<&str>) {
-            let found = self.look(session).map(Found::seat);
+            let found = self.look(session).map(|found| found.seat(true));
             assert_eq!(found.unwrap_or(Seat::Unclear), seat, "{session}");
             let screen = self.look(session).and_then(Found::only_one);
             let found =
@@ -484,6 +488,7 @@ mod tests {
             ),
             ("hermes chat --oneshot -q hello", true),
             ("hermes chat -q say -z", false),
+            ("hermes chat --query=say -z", false),
             ("hermes", false),
             ("grep -z hermes", false),
         ] {
@@ -504,10 +509,11 @@ mod tests {
     #[test]
     fn what_the_variables_of_the_other_interface_say_is_not_always_about_its_terminal() {
         let mut device = Device::new();
-        // The folder is that of the start, and not that of the session.
-        let resumed = device.start_other(10, "pts/1", "one", "/home/you");
-        resumed.push((RESUMED, "one".into()));
-        device.assert("one", Seat::Unclear, Some("%11"));
+        // The folder is that of the start, so it counts only for a session that begins here.
+        device.start_other(10, "pts/1", "one", "/home/you");
+        device.assert("one", at("/home/you"), Some("%11"));
+        let resumed = device.look("one").unwrap().seat(false);
+        assert_eq!(resumed, Seat::Unclear);
         // In a web page, the gateway started it.
         let in_browser = device.start_other(20, "pts/2", "two", "/web");
         in_browser.push((IN_BROWSER, "1".into()));
@@ -516,6 +522,21 @@ mod tests {
         device.start_other(30, "pts/3", "", "/web");
         fs::write(device.home.path().join("shown-30"), "").unwrap();
         device.assert("three", Seat::Unclear, None);
+    }
+
+    #[test]
+    fn the_other_interface_is_known_wherever_it_is_installed() {
+        for file in [
+            "/src/mine/ui-tui/dist/entry.js",
+            "/lib/hermes_cli/tui_dist/entry.js",
+            "/nix/lib/hermes-tui/dist/entry.js",
+        ] {
+            let mut device = Device::new();
+            device.start_other(10, "pts/1", "one", "/web");
+            let usual = "/a/hermes-agent/ui-tui/dist/entry.js";
+            device.table = device.table.replace(usual, file);
+            device.assert("one", at("/web"), Some("%11"));
+        }
     }
 
     #[test]

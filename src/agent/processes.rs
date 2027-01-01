@@ -296,6 +296,8 @@ mod macos {
         #[test]
         fn a_variable_without_clear_bounds_is_no_answer() {
             for unclear in [
+                // One that may not be read.
+                "",
                 " TMUX_PANE=%3 NOTE=set TMUX_PANE=%4",
                 " TMUX=/tmp/a /b=c,7,0",
                 " TMUX=/tmp/a BASH_FUNC_x%%=() {",

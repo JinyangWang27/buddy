@@ -1106,6 +1106,11 @@ fn in_the_gateway_of_hermes_the_project_comes_from_its_notes() {
         send(event, "s3", "cli");
     }
     expect(&expected);
+    // The session of a terminal that is open on record is none of that script.
+    note("s2", "/a/api");
+    send("pre_llm_call", "s4", "cli");
+    expected.push(("s4", "api", "working"));
+    expect(&expected);
     // Without a list of programs, nobody can tell, and the event counts.
     write_script(&home.path().join("ps"), "#!/bin/sh\nexit 1\n");
     send("pre_llm_call", "s5", "cli");

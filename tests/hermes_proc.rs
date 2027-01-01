@@ -108,7 +108,7 @@ impl Device {
             .unwrap();
         let input = json!({
             "hook_event_name": "pre_llm_call", "session_id": session, "cwd": "/opt/hermes-agent",
-            "extra": {"turn_id": format!("{session}:{session}:1"), "platform": "cli"},
+            "extra": {"turn_id": format!("{session}:{session}:1"), "platform": "cli", "is_first_turn": true},
         });
         let mut stdin = child.stdin.take().unwrap();
         stdin.write_all(input.to_string().as_bytes()).unwrap();

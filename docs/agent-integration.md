@@ -220,6 +220,7 @@ Buddy needs to know the pane of a session for the [jump](#jump-to-the-pane). Fro
 
 - **A session in the desktop app or in an editor is called `unknown`** in place of your project, and has no pane. Hermes tells its folder nowhere that Buddy looks.
 - **After `/branch`, the new session is `unknown` too, and after `/resume` the session has no pane.** Hermes does not note these. `/resume` keeps the project that Buddy knows. Once you start `hermes` again, both are right.
+- In `hermes --tui`, a session that goes on from before Buddy was connected is `unknown`. It has its pane.
 - The same goes for every session of `hermes` if you set `session.terminal_continue` to `false` there, because it then notes nothing. Those of `hermes --tui` are found all the same.
 - **The jump only works in tmux, Rex and cmux.** In every other terminal, opening the bottle only shows the text, and a click on the pet [brings no app to the front](#other-terminals-on-a-mac). The same is so for a session in the web page of Hermes.
 - **The pane can be wrong** after `/resume`: that of the terminal where the session was before, if `hermes` still runs there and its note still names the session.
@@ -236,7 +237,7 @@ Of these, the subagent, the interrupted turn, the approval, the shortened conver
 - If a model decides about approvals, with `approvals.mode: smart`, the Buddy does not wave for them.
 - A turn that you interrupt leaves no bottle.
 - In version 0.19.0, a session gets another ID when Hermes shortens a long conversation. A finished bottle from before stays beside that of the next turn. Version 1.1 keeps the ID.
-- `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not. From version 1.1 on, Buddy tells that by the program that asks. So a prompt after `/branch` or `/resume` is left out as well if such a script runs at that moment.
+- `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not. From version 1.1 on, Buddy tells that by the program that asks. So a turn after `/branch`, or after `/resume` in a session that Buddy does not know as open, is left out as well if such a script runs at that moment.
 
 ## What is stored
 

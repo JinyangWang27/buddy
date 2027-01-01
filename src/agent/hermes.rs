@@ -91,6 +91,7 @@ struct Extra {
     /// Who decides about an approval.
     surface: Option<String>,
     interrupted: Option<bool>,
+    is_first_turn: Option<bool>,
 }
 
 fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
@@ -101,11 +102,12 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     let Some((kind, session)) = payload.kind().zip(payload.session()) else {
         return Ok(None);
     };
-    let folder = match payload.seat(&session) {
+    let seat = payload.seat(&session);
+    let is_script = seat == Some(Seat::Nowhere);
+    let folder = match seat {
         None => payload.cwd,
         Some(Seat::In(folder)) => Some(folder.to_string_lossy().into_owned()),
-        Some(Seat::Unclear) => None,
-        Some(Seat::Nowhere) => return Ok(None),
+        Some(Seat::Unclear | Seat::Nowhere) => None,
     };
     let event = payload.hook_event_name;
     Ok(Some(Report {
@@ -117,7 +119,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         is_about_plan: false,
         // What tells of a tool or an approval does not say where the user is. So the rest counts if a prompt was
         // recorded.
-        may_be_unknown: event != "pre_llm_call",
+        may_be_unknown: event != "pre_llm_call" || is_script,
         is_folder_uncertain: seat::is_apart(),
     }))
 }
@@ -164,7 +166,7 @@ impl Payload {
         // What comes after a prompt counts only for a session on record, which has its project there.
         let is_prompt = self.hook_event_name == "pre_llm_call";
         Some(if is_prompt && self.is_at(&TERMINAL) {
-            seat::of(session)
+            seat::of(session, self.extra.is_first_turn == Some(true))
         } else {
             Seat::Unclear
         })
