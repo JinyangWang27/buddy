@@ -19,8 +19,9 @@ use crate::text;
 pub const PATIENCE: Duration = Duration::from_secs(15);
 /// How long the last answer counts for `--after`.
 pub const AGAIN: Duration = Duration::from_secs(60);
-/// Two clicks closer than this are one, so that a double click opens one bottle, as in the mod.
-const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+/// Two clicks closer than this are one, so that a double click opens one bottle. `tests/contract/shared.json` holds it for
+/// the mod too.
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// The exit code of a wrong option. A `buddy` from before `--raise` answers with it.
 const USAGE: i32 = 2;
 
@@ -213,10 +214,22 @@ pub fn outcome(answer: &Answer) -> Outcome {
     }
 }
 
-/// Whether a click at `now` belongs to the one before it. That one may have been the second of a double click itself, so
-/// of clicks in quick succession only the first counts.
-pub fn is_double_click(last: Option<Instant>, now: Instant) -> bool {
-    last.is_some_and(|last| now.duration_since(last) < DOUBLE_CLICK)
+/// The clicks on the pet and the presses of its key, to tell the second of a double click.
+#[derive(Debug, Default)]
+pub struct Clicks {
+    last: Option<Instant>,
+}
+
+impl Clicks {
+    /// Takes a click. Whether it counts, and does not belong to the one before it. That one may have been the second of a
+    /// double click itself, so of clicks in quick succession only the first counts.
+    ///
+    /// When the last one was answered makes no difference, unlike in the mod: the answer is the terminal that comes, and
+    /// whoever sees it may want the next one at once.
+    pub fn take(&mut self, now: Instant) -> bool {
+        let last = self.last.replace(now);
+        last.is_none_or(|last| now.duration_since(last) >= DOUBLE_CLICK)
+    }
 }
 
 /// Remembers the last answer for `--after`.
@@ -472,20 +485,6 @@ mod tests {
     }
 
     #[test]
-    fn two_clicks_within_less_than_400_ms_are_one() {
-        let last = Instant::now();
-        let after = |ms| is_double_click(Some(last), last + Duration::from_millis(ms));
-        assert!(after(0));
-        assert!(after(399));
-        assert!(!after(400));
-        assert!(!after(5_000));
-        // The first click of all is none.
-        assert!(!is_double_click(None, last));
-        // Another thread may have noted a later one meanwhile.
-        assert!(is_double_click(Some(last + Duration::from_secs(5)), last));
-    }
-
-    #[test]
     fn a_second_click_within_a_minute_moves_on() {
         let start = Instant::now();
         let mut opener = Opener::default();
@@ -505,7 +504,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_buddy_without_raise_is_asked_again_without_it() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let calls = dir.path().join("calls");
@@ -514,8 +512,7 @@ mod tests {
              echo '{{\"v\":1,\"type\":\"nothing\",\"working\":0}}'\n",
             calls.display()
         );
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, &script);
         let answer = Opener::default().open(&buddy, &[]).unwrap();
         assert_eq!(answer, Answer::Nothing { working: 0 });
         assert_eq!(
@@ -562,13 +559,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_buddy_that_cannot_open_all_is_told_and_opens_nothing_else() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let calls = dir.path().join("calls");
         let script = format!("#!/bin/sh\necho \"$*\" >>'{}'\nexit 2\n", calls.display());
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, &script);
         let outcome = Opener::default().open_finished(&buddy, &[]).unwrap();
         assert!(outcome.note.unwrap().contains("Update it"));
         assert_eq!(std::fs::read_to_string(calls).unwrap(), "open --finished\n");
@@ -577,7 +572,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_chosen_session_that_is_gone_opens_no_other() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let script = r#"#!/bin/sh
@@ -587,8 +581,7 @@ case "$*" in
 *) exit 2 ;;
 esac
 "#;
-        std::fs::write(&buddy, script).unwrap();
-        std::fs::set_permissions(&buddy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, script);
         let mut opener = Opener::default();
         let outcome = opener.open_this("here", &buddy, &[]).unwrap();
         assert!(outcome.is_there);

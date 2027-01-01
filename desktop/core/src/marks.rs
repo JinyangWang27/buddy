@@ -9,7 +9,7 @@
 
 use serde::Serialize;
 
-use crate::hit::VISIBLE;
+use crate::alpha::is_visible;
 use crate::stream::Image;
 
 /// The part of the picture's width that a usual look fills, from the left: 16 of 20 columns.
@@ -29,7 +29,7 @@ pub struct Inset {
 /// For a species that looks like this at rest. A picture that shows nothing moves nothing.
 pub fn inset(still: &Image) -> Inset {
     let width = still.width as usize;
-    let visible = || (0..still.alpha.len()).filter(|&i| still.alpha[i] > VISIBLE);
+    let visible = || (0..still.alpha.len()).filter(|&i| is_visible(still.alpha[i]));
     let columns = || visible().map(|i| (i % width) as u32);
     let (Some(left), Some(last), Some(first)) =
         (columns().min(), columns().max(), visible().next())
@@ -48,11 +48,12 @@ mod tests {
     use super::*;
 
     /// A picture of 20 by 16 pixels with these columns and rows filled, each from the first to the one behind the last.
+    /// The others are just too faint to count.
     fn still(columns: (u32, u32), rows: (u32, u32), alpha: u8) -> Image {
         let is_in = |at: u32, (start, end): (u32, u32)| (start..end).contains(&at);
         let alpha: Vec<_> = (0..320)
             .map(|i| is_in(i % 20, columns) && is_in(i / 20, rows))
-            .map(|is_filled| if is_filled { alpha } else { VISIBLE })
+            .map(|is_filled| if is_filled { alpha } else { 15 })
             .collect();
         Image {
             width: 20,
@@ -72,7 +73,8 @@ mod tests {
         assert_eq!(of((3, 13), (6, 16)), (3, 6, 3));
         // A tail to the right of the usual look.
         assert_eq!(of((0, 19), (0, 16)), (0, 0, 0));
-        // What cannot be seen does not count.
-        assert_eq!(inset(&still((3, 13), (6, 16), VISIBLE)), Inset::default());
+        // What is too faint to count as drawn moves nothing, and the faintest that counts does.
+        assert_eq!(inset(&still((3, 13), (6, 16), 15)), Inset::default());
+        assert_ne!(inset(&still((3, 13), (6, 16), 16)), Inset::default());
     }
 }

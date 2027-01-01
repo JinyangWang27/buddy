@@ -23,7 +23,7 @@ pub fn click(app: &AppHandle) {
         let was_resizing = inner.stop_resizing();
         if was_resizing {
             // The second click of a double one opens nothing either.
-            inner.jump.last_click = Some(Instant::now());
+            inner.jump.clicks.take(Instant::now());
         }
         was_resizing
     };
@@ -53,9 +53,7 @@ fn go_on(
     + 'static,
 ) {
     let shared = app.state::<Arc<Shared>>();
-    let now = Instant::now();
-    let last = shared.lock().jump.last_click.replace(now);
-    if open::is_double_click(last, now) {
+    if !shared.lock().jump.clicks.take(Instant::now()) {
         return;
     }
     // A click while the last jump still runs is one too many.

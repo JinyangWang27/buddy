@@ -6,14 +6,18 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::iter;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use buddy_desktop_core::again;
+use buddy_desktop_core::alpha::is_visible;
 use buddy_desktop_core::look::Look;
 use buddy_desktop_core::open::{self, Answer};
 use buddy_desktop_core::status;
-use buddy_desktop_core::stream::{self, Color, Image, Message, Stream};
+use buddy_desktop_core::stream::{
+    self, Color, Fault, Image, LONGEST_LINE, Message, Read, Stream, read_line,
+};
 use serde_json::{Map, Value, json};
 
 const HELP: &str = "The CLI now says something the desktop pet does not read like that. If the file was edited by \
@@ -22,6 +26,11 @@ const HELP: &str = "The CLI now says something the desktop pet does not read lik
 
 fn folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/contract")
+}
+
+/// What more than one of the programs has as a value or a rule of its own.
+fn shared() -> Value {
+    serde_json::from_str(&fs::read_to_string(folder().join("shared.json")).unwrap()).unwrap()
 }
 
 fn lines(name: &str) -> Vec<String> {
@@ -432,17 +441,84 @@ fn every_status_is_understood() {
 }
 
 #[test]
+fn a_pixel_counts_as_drawn_from_the_shared_alpha_on() {
+    let least = u8::try_from(shared()["visible_alpha"].as_u64().unwrap()).unwrap();
+    for alpha in 0..=u8::MAX {
+        assert_eq!(is_visible(alpha), alpha >= least, "{alpha}");
+    }
+}
+
+#[test]
+fn a_double_click_is_as_long_as_in_the_mod() {
+    let shared = shared()["double_click_ms"].as_u64().unwrap();
+    assert_eq!(open::DOUBLE_CLICK, Duration::from_millis(shared));
+    let start = Instant::now();
+    for presses in self::shared()["presses"].as_array().unwrap() {
+        let mut clicks = open::Clicks::default();
+        let mut counted = presses["at"].as_array().unwrap().clone();
+        counted.retain(|at| clicks.take(start + Duration::from_millis(at.as_u64().unwrap())));
+        assert_eq!(presses["count"], json!(counted));
+    }
+}
+
+#[test]
+fn a_line_may_be_as_long_as_in_the_mod() {
+    let longest = shared()["longest_line"].as_u64().unwrap() as usize;
+    assert_eq!(LONGEST_LINE, longest);
+    // Counted in bytes, of which this letter has two.
+    let line = |more: usize| {
+        let mut line = r#"{"v":1,"type":"notice","text":"ä"}"#.to_string();
+        line.extend(iter::repeat_n(' ', longest + more - line.len()));
+        line
+    };
+    assert!(stream::parse(line(0).as_bytes()).is_ok());
+    assert_eq!(stream::parse(line(1).as_bytes()), Err(Fault::TooLong));
+    let read = |line: String| {
+        let line = format!("{line}\n");
+        read_line(&mut line.as_bytes(), &mut Vec::new(), LONGEST_LINE).unwrap()
+    };
+    assert_eq!(read(line(0)), Read::Line);
+    assert_eq!(read(line(1)), Read::TooLong);
+}
+
+#[test]
+fn pictures_and_bottles_have_the_same_limits_as_in_the_mod() {
+    let shared = shared();
+    let largest = json!({"width": stream::WIDEST, "height": stream::HIGHEST});
+    assert_eq!(shared["largest_picture"], largest);
+    assert_eq!(shared["most_picture_bytes"], stream::CACHE);
+    assert_eq!(shared["most_bottles"], stream::MOST_BOTTLES);
+}
+
+#[test]
+fn a_level_counts_only_with_xp_between_its_bounds() {
+    let levels = &shared()["levels"];
+    let read = |level: &Value| {
+        let mut line = level.clone();
+        (line["v"], line["type"], line["rose"]) = (json!(1), json!("level"), json!(false));
+        stream::parse(line.to_string().as_bytes())
+    };
+    for level in levels["taken"].as_array().unwrap() {
+        assert!(matches!(read(level), Ok(Message::Level(_))), "{level}");
+    }
+    for level in levels["refused"].as_array().unwrap() {
+        assert_eq!(read(level), Err(Fault::Malformed("level")), "{level}");
+    }
+}
+
+#[test]
 fn no_file_is_left_unread() {
     let entries = fs::read_dir(folder()).unwrap();
     let mut names: Vec<_> = entries
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter(|name| name.ends_with(".jsonl"))
+        .filter(|name| name.contains(".json"))
         .collect();
     names.sort();
     let read = [
         "again-own-pet.jsonl",
         "again.jsonl",
         "open.jsonl",
+        "shared.json",
         "status.jsonl",
         "stream-from.jsonl",
         "stream-own-pet.jsonl",

@@ -114,9 +114,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_choice_runs_buddy_look_and_a_refusal_says_why() {
-        use std::fs;
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let script = r#"#!/bin/sh
@@ -128,8 +125,7 @@ case "$1 $2" in
 esac
 exit 2
 "#;
-        fs::write(&buddy, script).unwrap();
-        fs::set_permissions(&buddy, fs::Permissions::from_mode(0o755)).unwrap();
+        process::write_script(&buddy, script);
         let env = [(OsString::from("BUDDY_HOME"), OsString::from("/data"))];
         let pet = |id: &str| Look::Pet { id: id.into() }.choose(&buddy, &env);
         let species = |name: &str| {

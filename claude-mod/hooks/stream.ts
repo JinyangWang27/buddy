@@ -71,8 +71,31 @@ export type Message =
   | { type: 'notice'; text: string }
 
 const VERSION = 1
-/** A picture of a pet takes up to 213 thousand characters. Far beyond that, it is not Buddy that writes. */
-const LONGEST_LINE = 1024 * 1024
+/**
+ * In bytes, without the end of the line. A picture of a pet takes up to 213 thousand. Far beyond that, it is not Buddy
+ * that writes. tests/contract/shared.json holds it for the desktop pet too.
+ */
+const LONGEST_LINE = 512 * 1024
+
+/** The largest picture, the most bytes of pixels that are kept, and the most bottles. The same file holds these. */
+const WIDEST = 192
+const HIGHEST = 208
+const MOST_PIXELS = 48 * 1024 * 1024
+const MOST_BOTTLES = 200
+
+/** Whether the line has more bytes than that in UTF-8. */
+function isTooLong(line: string): boolean {
+  // Each unit of a string is one to three bytes, so most lines need not be counted.
+  if (line.length > LONGEST_LINE || 3 * line.length <= LONGEST_LINE) return line.length > LONGEST_LINE
+  let bytes = 0
+  for (let i = 0; i < line.length; i++) {
+    const unit = line.charCodeAt(i)
+    // A character of four bytes is two units.
+    const isHalf = unit >= 0xd800 && unit <= 0xdfff
+    bytes += unit < 0x80 ? 1 : unit < 0x800 || isHalf ? 2 : 3
+  }
+  return bytes > LONGEST_LINE
+}
 
 /** Turns pieces of output, cut anywhere, into messages. Throws on anything that is not Buddy's stream. */
 export class Lines {
@@ -83,8 +106,15 @@ export class Lines {
   push(text: string): Message[] {
     const lines = (this.rest + text).split('\n')
     this.rest = lines.pop() ?? ''
-    if (this.rest.length > LONGEST_LINE) throw new Error('endless line')
+    // Also one that came whole, so that it does not depend on how the output was cut.
+    if (isTooLong(this.rest) || lines.some(isTooLong)) throw new Error('endless line')
     return lines.map(line => this.parse(line)).filter(message => message !== null)
+  }
+
+  private kept(): number {
+    let bytes = 0
+    for (const { pixels } of this.pictures.values()) bytes += pixels.length
+    return bytes
   }
 
   /** `null` is a message without news, or of a type this version of the mod does not know. */
@@ -97,6 +127,7 @@ export class Lines {
       case 'picture':
         if (!isCount(message.id)) throw new Error('picture without an ID')
         this.pictures.set(message.id, picture(message, true))
+        if (this.kept() > MOST_PIXELS) throw new Error('too many pictures')
         return null
       case 'show': {
         const shown = this.pictures.get(message.picture)
@@ -113,7 +144,7 @@ export class Lines {
         const { waiting, working, bottles, notes = [] } = message
         // Only sent if it is so, and not by versions from before it.
         const isIncomplete = message.incomplete === true
-        const areBottles = Array.isArray(bottles) && bottles.every(isBottle)
+        const areBottles = Array.isArray(bottles) && bottles.length <= MOST_BOTTLES && bottles.every(isBottle)
         if (!isCount(waiting) || !isCount(working) || !areBottles || !isText(notes)) {
           throw new Error('state of the wrong shape')
         }
@@ -174,6 +205,7 @@ function plainName(name: string): string | null {
 function picture(message: Record<string, unknown>, isPainted: boolean): Picture {
   const { width, height, pixels: rgba } = message
   if (!isCount(width) || !isCount(height) || width * height === 0) throw new Error('picture without a size')
+  if (width > WIDEST || height > HIGHEST) throw new Error('picture that is too large')
   const pixels = Uint8Array.from(atob(String(rgba)), byte => byte.charCodeAt(0))
   if (pixels.length !== width * height * 4) throw new Error('picture of the wrong size')
   return { width, height, pixels, rgba: String(rgba), isPainted }

@@ -286,7 +286,7 @@ However you got it, start it inside Hyprland: from your launcher, a terminal or 
 
 ## Settings
 
-`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`, and on Linux `~/.config/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. If the file cannot be read, the pet says so and never replaces it: what you change in the menu then lasts only until you quit. Where the pet stands is in `position.json` beside it. Nothing in them goes into Buddy's data directory or syncs.
+`Edit settings…` opens `settings.json` in the app's folder, `~/Library/Application Support/com.github.jinyangwang27.buddy.desktop/`, and on Linux `~/.config/com.github.jinyangwang27.buddy.desktop/`. Choose `Restart` afterwards. If the file cannot be read, the pet says so and never replaces it: what you change in the menu then lasts only until you quit. Where the pet stands is in `position.json` beside it. Nothing in them goes into Buddy's data directory or syncs. If you close one of them to other users of the computer with `chmod`, it stays closed when the pet writes it.
 
 | Field | Meaning |
 | --- | --- |
@@ -432,7 +432,7 @@ On Windows, `BUDDY_BIN` ends in `.exe`, and three more tests try the pet, its ke
 cargo test -p buddy-desktop --test windows --locked
 ```
 
-On Linux, two scripts start the pet in Sway without a screen, as the workflow does: `tests/sway.sh` and `tests/grow.sh`, both with the paths of the pet and of `buddy`. On a Mac, `tests/key.sh` presses the key for the next session, with the paths of the program inside `Buddy.app` and of `buddy`. `tests/update.sh` updates the app by a click, with the paths of `Buddy.app` and of `buddy`. It replaces your own pet, so it runs only where `CI` is set. Both need the permission to control the Mac.
+On Linux, three scripts start the pet in Sway without a screen, as the workflow does: `tests/sway.sh`, `tests/grow.sh` and `tests/menu.sh`, each with the paths of the pet and of `buddy`. The last one clicks the items of the menu over D-Bus and looks at what comes of each. It fails if there is an item that it does not know. On a Mac, `tests/key.sh` presses the key for the next session, with the paths of the program inside `Buddy.app` and of `buddy`. `tests/update.sh` updates the app by a click, with the paths of `Buddy.app` and of `buddy`. It replaces your own pet, so it runs only where `CI` is set. Both need the permission to control the Mac.
 
 What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUDDY_DESKTOP_PLAIN=1` leaves the pet an ordinary window that is placed and polled as on macOS. With it, that code can be tried on X11, for example under Xvfb.
 
@@ -444,7 +444,7 @@ What differs between the systems is in `src-tauri/src/platform/`. On Linux, `BUD
 
 | Layer | Files | What it does |
 | --- | --- | --- |
-| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
+| State | `state`, `threads` | The shared state, its fields grouped by feature. It uses no other module of the app. The settings are in it together with their file, as `Kept` of the core, and the app has no other way to that file. So it is read and changed only under the lock. `threads` takes work to the main thread, or a command of `buddy` to one of its own, and uses only the state. |
 | Systems | `platform/` | What differs between systems. It gets what it has to call as a struct of plain functions. |
 | Views | `page`, `desk`, `tray` | The page, the window, and the menu at the icon, which only shows |
 | Showing | `present.rs` | The one place that sends to the page, settles the window and refreshes the menu together |
@@ -455,11 +455,15 @@ No module uses another one in a circle. **Nothing is called on the window, the m
 
 ### Add a reward for a level
 
-Add one variant to `Reward` in `core/src/unlock.rs`, also to its list `ALL`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
+Add one variant to `Reward` in `core/src/unlock.rs`, with its level and its name. The settings then keep it once it was reached, and the pet tells of it when the level rises. What it unlocks asks `Settings::has`. The sizes do that in `Settings::can_have`. Then add it to the [table of the levels](../docs/progression.md#what-a-level-unlocks).
 
 ### Change an effect
 
 `ui/effects.js` draws them from a silhouette, the time, and the numbers and colors in `form`, and decides when there is something to draw. It has no list of forms or colors, and none may come there: a new form is a change of the CLI alone. The page only takes the silhouette from what it has drawn and puts the result behind it. `buddy watch` has the formulas of the glow, the aura and the particles in `src/view/beach/effects.rs`. No test compares the two. The burst, the shade beyond a pale rim and the star, which is in `ui/star.js`, are only here, and so is every effect to come, by [decision 035](../docs/decisions/035-forms-by-level.md#who-decided).
+
+### Add an item to the menu
+
+An item that is always there is one more variant in `Fixed` in `core/src/menu.rs`, with its name, which is its ID. One that follows the state is a `Choice`, with a `Kind` of its own. The build fails until `src-tauri/src/actions.rs` says what a click on it does. `tests/menu.sh` fails until it clicks the item too.
 
 ### Add a motion
 

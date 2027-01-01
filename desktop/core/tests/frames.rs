@@ -6,8 +6,7 @@ use std::env;
 use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::{Mutex, MutexGuard};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use buddy_desktop_core::again;
@@ -24,10 +23,8 @@ use buddy_desktop_core::remind::After;
 use buddy_desktop_core::status;
 use buddy_desktop_core::stream::{LONGEST_LINE, Read, Stream, read_line};
 
-/// The program, and the turn of this test. One at a time: macOS cannot open a pipe that no other child inherits, and a
-/// `buddy frames` that another test starts just then would hold the output of a short command open.
-fn buddy() -> Option<(PathBuf, MutexGuard<'static, ()>)> {
-    static TURN: Mutex<()> = Mutex::new(());
+/// The program.
+fn buddy() -> Option<PathBuf> {
     let found = env::var_os("BUDDY_BIN").map(PathBuf::from);
     if found.is_none() {
         assert!(
@@ -36,8 +33,7 @@ fn buddy() -> Option<(PathBuf, MutexGuard<'static, ()>)> {
         );
         eprintln!("BUDDY_BIN is not set, so the real buddy is not tried");
     }
-    let turn = TURN.lock().unwrap_or_else(|failed| failed.into_inner());
-    Some((found?, turn))
+    found
 }
 
 /// A data directory with one session that waits.
@@ -67,19 +63,25 @@ fn command(buddy: &Path, home: &Path) -> Command {
     command
 }
 
+/// Starts `buddy frames` with these options.
+fn frames(buddy: &Path, home: &Path, options: &[&str]) -> Child {
+    let mut command = command(buddy, home);
+    command
+        .arg("frames")
+        .args(options)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    process::start(&mut command).unwrap()
+}
+
 #[test]
 fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
-    let Some((buddy, _turn)) = buddy() else {
+    let Some(buddy) = buddy() else {
         return;
     };
     let home = home();
-    let mut child = command(&buddy, home.path())
-        .arg("frames")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
@@ -118,7 +120,7 @@ fn the_real_stream_becomes_live_and_shows_the_waiting_session() {
 
 #[test]
 fn the_marks_stand_beside_each_look_of_a_species() {
-    let Some((buddy, _turn)) = buddy() else {
+    let Some(buddy) = buddy() else {
         return;
     };
     let home = home();
@@ -137,13 +139,7 @@ fn the_marks_stand_beside_each_look_of_a_species() {
             // By hand, so that no Buddy has to get that far.
             let choice = format!(r#"{{"form":"{form}"}}"#);
             fs::write(home.path().join("form.json"), choice).unwrap();
-            let mut child = command(&buddy, home.path())
-                .args(["frames", "--species", species])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .unwrap();
+            let mut child = frames(&buddy, home.path(), &["--species", species]);
             let mut reader = BufReader::new(child.stdout.take().unwrap());
             let mut stream = Stream::new(1, Instant::now());
             let mut buffer = Vec::new();
@@ -186,7 +182,7 @@ fn of_far_buddy(more: &str) -> String {
 
 #[test]
 fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
-    let Some((buddy, _turn)) = buddy() else {
+    let Some(buddy) = buddy() else {
         return;
     };
     // One session waits all the time, which takes nothing from the moment.
@@ -197,13 +193,7 @@ fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
     let env = child_env(None, None, Some(home.path()), None);
     let env = [env, vec![("HOME".into(), home.path().into())]].concat();
 
-    let mut child = command(&buddy, home.path())
-        .arg("frames")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
@@ -282,7 +272,7 @@ fn the_item_of_the_menu_evolves_one_step_and_the_stream_brings_its_moment() {
 
 #[test]
 fn the_menu_lists_what_was_evolved_and_a_click_gets_it_without_writing_anything() {
-    let Some((buddy, _turn)) = buddy() else {
+    let Some(buddy) = buddy() else {
         return;
     };
     let home = home();
@@ -326,7 +316,7 @@ fn the_menu_lists_what_was_evolved_and_a_click_gets_it_without_writing_anything(
 
 #[test]
 fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
-    let Some((buddy, _turn)) = buddy() else {
+    let Some(buddy) = buddy() else {
         return;
     };
     let home = home();
@@ -343,13 +333,7 @@ fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
         status::parse(&finished.stdout).unwrap().effects
     };
 
-    let mut child = command(&buddy, home.path())
-        .arg("frames")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
@@ -376,7 +360,7 @@ fn the_switch_of_the_effects_reaches_the_stream_of_every_view() {
 
 #[test]
 fn a_chosen_form_reaches_the_stream_and_an_evolution_plays_around_it() {
-    let Some((buddy, _turn)) = buddy() else {
+    let Some(buddy) = buddy() else {
         return;
     };
     let home = home();
@@ -400,13 +384,7 @@ fn a_chosen_form_reaches_the_stream_and_an_evolution_plays_around_it() {
     choose("hatchling").unwrap();
     assert_eq!(chosen().as_deref(), Some("hatchling"));
 
-    let mut child = command(&buddy, home.path())
-        .arg("frames")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut child = frames(&buddy, home.path(), &[]);
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut stream = Stream::new(1, Instant::now());
     let mut buffer = Vec::new();
@@ -441,7 +419,7 @@ fn a_chosen_form_reaches_the_stream_and_an_evolution_plays_around_it() {
 
 #[test]
 fn the_real_open_and_status_are_understood() {
-    let Some((buddy, _turn)) = buddy() else {
+    let Some(buddy) = buddy() else {
         return;
     };
     let home = home();

@@ -1,7 +1,7 @@
 //! What the levels of the Buddy unlock for the pet. How XP becomes a level is up to the CLI. What a level is good for on
 //! the desktop is here.
 //!
-//! **A further reward is one more variant, in `ALL` and with its level and name.** The settings keep it from then on, and
+//! **A further reward is one more variant, with its level and name.** The settings keep it from then on, and
 //! the pet tells of it when the level rises. Whatever it unlocks asks `Settings::has`.
 
 use serde::{Deserialize, Serialize};
@@ -9,19 +9,19 @@ use serde::{Deserialize, Serialize};
 use crate::settings::Settings;
 use crate::stream::{Evolution, Level};
 
-/// Its name in the settings must stay, or whoever has it loses it.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Reward {
-    MediumSize,
-    LargeSize,
-    /// Every one between small and large.
-    AnySize,
+listed! {
+    /// Its name in the settings must stay, or whoever has it loses it.
+    #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Reward {
+        MediumSize,
+        LargeSize,
+        /// Every one between small and large.
+        AnySize,
+    }
 }
 
 impl Reward {
-    pub const ALL: [Self; 3] = [Self::MediumSize, Self::LargeSize, Self::AnySize];
-
     /// The first level that has it.
     pub fn level(self) -> u64 {
         match self {

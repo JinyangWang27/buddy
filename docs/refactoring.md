@@ -26,17 +26,6 @@ The milestone put the modules of Buddy into groups by what they are for, and gav
 
 The [review](architecture-review.md#faults-seen-on-the-way) found most of these, and the work on the phases the others. A move mends no fault, so each needs a `fix:` of its own, or a decision that it is meant so. They were compared with the code on 2026-12-31. Each one that is open has an issue, which is named at its end and is the place to go on with it.
 
-**What differs between the programs**
-
-- **A pixel with an alpha of exactly 16** counts as drawn in the CLI and for the icon of the desktop pet, which take 16 and more. For the mouse, `hit.rs` of the desktop pet takes only more than 16. [#124](https://github.com/JinyangWang27/buddy/issues/124)
-- **A double click** is two clicks within 400 ms on the desktop pet, and within 500 ms in the mod. [#125](https://github.com/JinyangWang27/buddy/issues/125)
-- **The limits of the stream.** The longest line is 512 KiB for the desktop pet and 1 MiB for the mod. The mod refuses a level whose XP is not between its bounds, and the desktop pet takes it. [#126](https://github.com/JinyangWang27/buddy/issues/126)
-
-**The desktop pet**
-
-- **A file that it replaces loses its permissions.** `settings.json` and `position.json` get those of any new file, also if somebody had closed them to others. [#134](https://github.com/JinyangWang27/buddy/issues/134)
-- **A change of the settings may get lost, not seen yet.** When the stream starts again, the app reads the file before it takes the lock. A change from the menu in between is in the file, but does not count until the file is read again. [#135](https://github.com/JinyangWang27/buddy/issues/135)
-
 **The tests**
 
 - **Five tests that failed on a busy machine are steady since 2026-12-31.** The cause was in the tests each time:
@@ -46,7 +35,6 @@ The [review](architecture-review.md#faults-seen-on-the-way) found most of these,
 - **`desktop/tests/update.sh` can fail on the runner for macOS.** On 2026-12-30, it did so three times while it waited for the download of the new version. Two of these runs were repeated and passed. [#137](https://github.com/JinyangWang27/buddy/issues/137)
 - **`a_jump_goes_to_the_tab_or_the_window_of_the_session` can fail on the runner for Windows.** On 2026-12-31, the first jump of the desktop pet's test took 5.8 s and was answered as failed. The run before it, of the same code, had passed. It is not traced yet. [#138](https://github.com/JinyangWang27/buddy/issues/138)
 - **Nothing holds two of the paces:** that `frames` looks at the logs every 250 ms, and that a view checks at most every 500 ms whether a sync is due. With both twice as long, every test passes. [#139](https://github.com/JinyangWang27/buddy/issues/139)
-- **Of what a click in the desktop pet's menu calls, in `actions.rs`, only the update is tried**, on a Mac. A test of the core holds which action belongs to each fixed item, but a new one can be left out of its list. Then it can be clicked and does nothing. [#140](https://github.com/JinyangWang27/buddy/issues/140)
 
 **One was fixed on the way.** A jump into Ghostty in Hyprland was reported as failed if its window got the focus in the same moment, although it had arrived.
 

@@ -99,6 +99,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 3
         run: bash desktop/tests/grow.sh desktop/target/debug/buddy-desktop target/debug/buddy
+      - name: Click each item of the menu
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 3
+        run: bash desktop/tests/menu.sh desktop/target/debug/buddy-desktop target/debug/buddy
       - name: Start the app without wlr-layer-shell
         if: matrix.os == 'ubuntu-latest'
         timeout-minutes: 2

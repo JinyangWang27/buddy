@@ -1,6 +1,6 @@
 //! The "z"s that rise from a Buddy that naps, drawn in pixels like everything else.
 
-use super::alpha::VISIBLE;
+use super::alpha::is_visible;
 
 /// The "z"s over a napping pet. Between light and dark, because nobody knows what is behind them.
 pub const NAP_COLOR: [u8; 3] = [146, 130, 214];
@@ -243,16 +243,17 @@ pub fn beside_head(
 ) -> Option<Place> {
     let scale = scale.max(1) as i32;
     // A translucent pet has a head as well. What the loader accepts can get still fainter when it is scaled.
-    let count = |least: u8| alpha.iter().filter(|&&a| a >= least).count();
-    let least = if count(SOLID) * 4 > count(VISIBLE) {
-        SOLID
-    } else if count(VISIBLE) > 0 {
-        VISIBLE
+    let count = |counts: fn(u8) -> bool| alpha.iter().filter(|&&a| counts(a)).count();
+    let is_solid = |a| a >= SOLID;
+    let counts = if count(is_solid) * 4 > count(is_visible) {
+        is_solid
+    } else if count(is_visible) > 0 {
+        is_visible
     } else {
-        1
+        |a| a > 0
     };
     let opaque = Counts::new((width as i32, height as i32), |x, y| {
-        alpha[y as usize * width + x as usize] >= least
+        counts(alpha[y as usize * width + x as usize])
     });
     let head = head(&opaque)?;
     // Both sides of the head, each at the point that is farthest up and out. Height counts double, so that
@@ -330,6 +331,7 @@ pub fn beside_head(
 
 #[cfg(test)]
 pub mod tests {
+    use super::super::alpha::FAINTEST;
     use super::*;
 
     #[test]
@@ -437,14 +439,14 @@ pub mod tests {
     fn a_faint_pet_has_its_head_at_the_same_place() {
         let alpha: Vec<u8> = dragon().iter().map(|p| p[3]).collect();
         let solid = place(&alpha, (192, 208), 7);
-        for faint in [127, VISIBLE, 1] {
+        for faint in [127, FAINTEST, 1] {
             let mut alpha: Vec<u8> = alpha.iter().map(|&a| a.min(faint)).collect();
             assert_eq!(place(&alpha, (192, 208), 7), solid, "alpha {faint}");
             // A few solid pixels, such as eyes, are not the head.
             for x in 85..89 {
                 alpha[90 * 192 + x] = 255;
             }
-            if faint >= VISIBLE {
+            if is_visible(faint) {
                 assert_eq!(place(&alpha, (192, 208), 7), solid, "eyes in {faint}");
             }
         }

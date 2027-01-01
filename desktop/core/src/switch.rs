@@ -180,9 +180,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_command_says_whether_it_holds_and_why_not() {
-        use std::fs;
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
         let buddy = dir.path().join("buddy");
         let script = r#"#!/bin/sh
@@ -193,10 +190,7 @@ case "$*" in
 esac
 "#;
         let env = [(OsString::from("BUDDY_HOME"), OsString::from("/data"))];
-        let write = |script: &str| {
-            fs::write(&buddy, script).unwrap();
-            fs::set_permissions(&buddy, fs::Permissions::from_mode(0o755)).unwrap();
-        };
+        let write = |script: &str| process::write_script(&buddy, script);
         write(script);
         assert_eq!(turn(true, &buddy, &env), Ok(()));
         assert_eq!(

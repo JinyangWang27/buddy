@@ -18,6 +18,7 @@ import {
 import type { Size } from './mosaic'
 import { endNotes, takeNote } from './note'
 import { openNext } from './open'
+import { isDoubleClick } from './press'
 import type { Picture } from './stream'
 import {
   LEAST_PREFIX,
@@ -40,8 +41,6 @@ const MIN_TEXT = 12
 const GAP = 2
 /** Columns of the button and the gap after it. */
 const BUTTON = '[ Open ] '.length
-/** Presses of the button closer together than this are one. */
-const DOUBLE_CLICK = 500
 /** Milliseconds an opened bottle's text stays, as in `buddy watch`. */
 const READING = 8000
 
@@ -329,8 +328,9 @@ function button($: EngineInterface, stage: Stage, { Button }: Elements[RenderSur
   const open = async () => {
     // The second click of a double click may come after a quick answer, and means the same bottle.
     const now = await $.clock.now()
-    if (stage.pressed !== null && now - stage.pressed < DOUBLE_CLICK) return
+    const isSecond = isDoubleClick(stage.pressed, now)
     stage.pressed = now
+    if (isSecond) return
     const text = await openNext($, stage)
     stage.pressed = await $.clock.now()
     await $.ui.toast(text, { timeoutMs: READING })
