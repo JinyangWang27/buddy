@@ -118,6 +118,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         // What tells of a tool or an approval does not say where the user is. So the rest counts if a prompt was
         // recorded.
         may_be_unknown: event != "pre_llm_call",
+        is_folder_uncertain: seat::is_apart(),
     }))
 }
 

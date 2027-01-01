@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::super::Report;
-use super::super::processes::{self, Column, MOST, PATIENCE};
+use super::super::processes::{self, MOST, PATIENCE, is_terminal};
 use crate::store::KnownPane;
 use crate::terminal::VARIABLES;
 
@@ -26,14 +26,14 @@ struct Processes {
 
 impl Processes {
     fn look(deadline: Instant) -> Option<Self> {
-        let table = processes::table(Column::Name, deadline)?;
+        let table = processes::table(&["ucomm"], deadline)?;
         Some(Self { table, deadline })
     }
 
     /// Whether the process that started this hook is attached to a terminal. The hook itself never is,
     /// because Codex gives it a session of its own. `None` if that process is not in the table.
     fn host_has_terminal(&self) -> Option<bool> {
-        terminal_of_parent(&self.table, processes::group()?).map(processes::is_terminal)
+        terminal_of_parent(&self.table, processes::group()?).map(is_terminal)
     }
 
     /// The pane of the one Codex process with a terminal in this directory. `None` if there are several,
@@ -112,8 +112,8 @@ fn terminal_of_parent(table: &str, leader: i32) -> Option<&str> {
 
 /// This user's processes that run Codex in a terminal.
 fn candidates(table: &str, user: u32) -> Vec<i32> {
-    processes::seated(table, user)
-        .filter(|process| process.program == PROGRAM)
+    processes::of_user(table, user)
+        .filter(|process| is_terminal(process.terminal) && process.more == PROGRAM)
         .map(|process| process.pid)
         .collect()
 }
@@ -137,7 +137,6 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    use super::super::super::processes::is_terminal;
     use super::*;
 
     #[test]

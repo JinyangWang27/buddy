@@ -47,7 +47,9 @@ The formats are in `src/agent/document.rs`, and what an entry is stays in `src/a
 
 Codex may run the hooks of all sessions in one background server, and Hermes from version 1.1 on always does. The variables of such a hook name the terminal that happened to start the server. So `pane` in the adapter names a search, which gets the report, and both searches share the look at other processes in `src/agent/processes.rs`. Whom to look for is up to each agent: Codex tells the folder of a session, and Hermes notes which session a terminal shows.
 
-Hermes does not even tell the folder. Its adapter finds that while it reads a prompt, because the project is part of the event. Every later event comes without a folder, and `record` then keeps the project that the session has on record. **A folder that the agent does not tell is never guessed.** The project is `unknown` then.
+Hermes does not even tell the folder. Its adapter finds that while it reads a prompt, because the project is part of the event. Every later event comes without a folder, and `record` then keeps the project that the session has on record. That counts more than what is found at a later prompt too, because the session may go on from another folder.
+
+**What Hermes does not note is not guessed.** Its notes lag behind: they do not follow `/resume` and `/branch`. So the absence of a note says nothing, and the event is recorded all the same, with the project `unknown` and without a pane. An event is only left out on proof, which is that a script runs and asks. A review with the real program found that an earlier version of this took the absence for proof, and lost a session that waited.
 
 **Not chosen:** reading the folder from Hermes' own database, `state.db`. It has the folders of all sessions, also those of the desktop app, but Buddy would need a reader for SQLite, and depend on tables that Hermes changes as it likes.
 

@@ -37,7 +37,7 @@ pub fn record(
     let now = time::now();
     // Without a recent state the work is news. But only all of the log can tell that nobody knows the session, or which
     // project it is about.
-    let last = if report.may_be_unknown || report.folder.is_none() {
+    let last = if report.may_be_unknown || report.folder.is_none() || report.is_folder_uncertain {
         store.last_state_ever(&device, agent.name, session)
     } else if report.is_tool_call {
         store.last_state(&device, agent.name, session)
@@ -80,7 +80,7 @@ pub fn record(
         device,
         at: now,
         host: agent.name.into(),
-        project: project(report.folder.as_deref(), last),
+        project: project(&report, last),
         session: session.clone(),
         kind: kind.clone(),
     };
@@ -115,15 +115,21 @@ pub fn record(
     Ok(())
 }
 
-/// The last part of the working directory. The rest of the path stays on the device. If the agent does not tell it, the
-/// project is that of the last event of the session.
-fn project(folder: Option<&str>, last: Option<Event>) -> String {
-    let name = folder.and_then(|folder| Path::new(folder).file_name());
-    match (name, last) {
-        (Some(name), _) => name.to_string_lossy().into_owned(),
-        (None, Some(last)) if folder.is_none() => last.project,
-        _ => "unknown".into(),
+/// The project of a session whose folder nobody knows.
+const UNKNOWN: &str = "unknown";
+
+/// The last part of the working directory. The rest of the path stays on the device. If the agent does not tell it, or not
+/// for sure, the project is that of the last event of the session.
+fn project(report: &Report, last: Option<Event>) -> String {
+    let folder = report.folder.as_deref();
+    let known = last
+        .filter(|last| (folder.is_none() || report.is_folder_uncertain) && last.project != UNKNOWN);
+    if let Some(known) = known {
+        return known.project;
     }
+    folder
+        .and_then(|folder| Path::new(folder).file_name())
+        .map_or(UNKNOWN.into(), |name| name.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

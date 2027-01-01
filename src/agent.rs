@@ -96,6 +96,9 @@ struct Report {
     /// Whether the session may be one that no user knows. Then the report counts only if the session is on record
     /// and has not ended.
     pub may_be_unknown: bool,
+    /// Whether the folder may be another one than that of the session, such as the one it was resumed from. Then the
+    /// project it is on record with counts more.
+    pub is_folder_uncertain: bool,
 }
 
 /// How the pane of a session is found.

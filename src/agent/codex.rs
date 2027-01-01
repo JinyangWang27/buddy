@@ -74,6 +74,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         is_tool_call: payload.hook_event_name == "PostToolUse",
         is_about_plan: false,
         may_be_unknown: false,
+        is_folder_uncertain: false,
         session: payload.session_id,
         folder: payload.cwd,
         title: None,

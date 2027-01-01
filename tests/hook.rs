@@ -1020,8 +1020,17 @@ fn in_the_gateway_of_hermes_the_project_comes_from_its_notes() {
     let home = tempdir().unwrap();
     let hermes = home.path().join("hermes");
     fs::create_dir_all(hermes.join("terminal-sessions")).unwrap();
-    // No program of Hermes has a terminal.
-    write_script(&home.path().join("ps"), "#!/bin/sh\necho '1 0 ? 0 init'\n");
+    let programs = |lines: &str| {
+        let user = rustix::process::geteuid().as_raw();
+        let lines = lines.replace("USER", &user.to_string());
+        fs::write(home.path().join("table"), lines).unwrap();
+    };
+    let table = home.path().join("table");
+    write_script(
+        &home.path().join("ps"),
+        &format!("#!/bin/sh\nexec /bin/cat '{}'\n", table.display()),
+    );
+    programs("1 0 ? 0 01:00 init\n");
     let note = |session: &str, folder: &str| {
         let note = json!({"session_id": session, "cwd": folder, "ts": 1.5});
         let file = hermes.join("terminal-sessions/tty-dev-pts-1");
@@ -1072,10 +1081,35 @@ fn in_the_gateway_of_hermes_the_project_comes_from_its_notes() {
         ("s1", "web", "finished"),
     ];
     expect(&expected);
+    // `/resume` shows it again and leaves the note as it was. It keeps its project also if it goes on from another folder.
+    send("on_session_finalize", "s1", "local");
+    send("pre_llm_call", "s1", "cli");
+    note("s1", "/a");
+    send("pre_llm_call", "s1", "cli");
+    for kind in ["ended", "working", "working"] {
+        expected.push(("s1", "web", kind));
+    }
+    expect(&expected);
+    // So does `/branch`, with a session that nobody knows yet.
+    send("pre_llm_call", "s4", "cli");
+    send("pre_approval_request", "s4", "");
+    expected.push(("s4", "unknown", "working"));
+    expected.push(("s4", "unknown", "needs_you"));
+    // Once its folder is known, it has a project.
+    note("s4", "/a/api");
+    send("pre_llm_call", "s4", "cli");
+    expected.push(("s4", "api", "working"));
+    expect(&expected);
     // A script asks once. Nobody sits there, and nothing that follows counts either.
+    programs("7 1 ? USER 00:01 /bin/python3 /bin/hermes -z hello\n");
     for event in ["pre_llm_call", "pre_approval_request", "on_session_end"] {
         send(event, "s3", "cli");
     }
+    expect(&expected);
+    // Without a list of programs, nobody can tell, and the event counts.
+    write_script(&home.path().join("ps"), "#!/bin/sh\nexit 1\n");
+    send("pre_llm_call", "s5", "cli");
+    expected.push(("s5", "unknown", "working"));
     expect(&expected);
     // The apps have no terminal, and nothing tells their folder.
     for platform in ["desktop", "acp"] {

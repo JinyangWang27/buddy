@@ -94,6 +94,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         is_about_plan,
         // The parent can be a subagent too, and nothing says of whom.
         may_be_unknown: is_of_subagent,
+        is_folder_uncertain: false,
     }))
 }
 

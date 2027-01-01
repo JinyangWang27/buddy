@@ -218,11 +218,13 @@ buddy connect hermes
 
 Buddy needs to know the pane of a session for the [jump](#jump-to-the-pane). From version 1.1 on, Hermes runs all sessions in one background process, its gateway, and that tells a hook neither the folder nor the terminal of a session. **So Buddy looks up which session Hermes shows in which terminal**, and marks the pane as inferred. Several sessions in one folder are no problem. This is what to expect:
 
-- **A session in the desktop app or in an editor is called `unknown`** in place of your project, because Hermes tells its folder nowhere that Buddy looks. It has no pane.
-- The same goes for sessions in a terminal if you set `session.terminal_continue` to `false` in Hermes, because it then keeps no note of them. Those of `hermes --tui` are found all the same.
-- **The pane can be wrong** in one case: you open a session from a terminal again in the desktop app or an editor, and Hermes still runs in that terminal without having opened another session since.
+- **A session in the desktop app or in an editor is called `unknown`** in place of your project, and has no pane. Hermes tells its folder nowhere that Buddy looks.
+- **After `/branch`, the new session is `unknown` too, and after `/resume` the session has no pane.** Hermes does not note these. `/resume` keeps the project that Buddy knows. Once you start `hermes` again, both are right.
+- The same goes for every session of `hermes` if you set `session.terminal_continue` to `false` there, because it then notes nothing. Those of `hermes --tui` are found all the same.
+- **The jump only works in tmux, Rex and cmux.** In every other terminal, opening the bottle only shows the text, and a click on the pet [brings no app to the front](#other-terminals-on-a-mac). The same is so for a session in the web page of Hermes.
+- **The pane can be wrong** after `/resume`: that of the terminal where the session was before, if `hermes` still runs there and its note still names the session.
 
-The reference tells [how Buddy looks](integration-reference.md#how-the-pane-of-a-hermes-session-is-found). On a Mac, a click on the [desktop pet](../desktop/README.md) should [bring the app of Hermes to the front](#other-terminals-on-a-mac), and you look for the session yourself. Nobody has tried that. The reference has [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
+The reference has [how Buddy looks](integration-reference.md#how-the-pane-of-a-hermes-session-is-found), [what each event means](integration-reference.md#hermes-hook) and [the entries to paste by hand](integration-reference.md#hermes-hooks-by-hand).
 
 ### Known limits of Hermes Agent
 
@@ -234,7 +236,7 @@ Of these, the subagent, the interrupted turn, the approval, the shortened conver
 - If a model decides about approvals, with `approvals.mode: smart`, the Buddy does not wave for them.
 - A turn that you interrupt leaves no bottle.
 - In version 0.19.0, a session gets another ID when Hermes shortens a long conversation. A finished bottle from before stays beside that of the next turn. Version 1.1 keeps the ID.
-- `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not.
+- `hermes chat -q` counts like a session in a terminal. `hermes -z`, which is made for scripts, does not. From version 1.1 on, Buddy tells that by the program that asks. So a prompt after `/branch` or `/resume` is left out as well if such a script runs at that moment.
 
 ## What is stored
 
@@ -371,7 +373,7 @@ In a terminal that is not in the table, such as Wave or the one of VS Code, Budd
 - An app that you closed is not started again. With two copies of one app, the system chooses which of them comes, which was not tried.
 - tmux is in the table, so its sessions have a pane and no app. The terminal around it stays where it is.
 - Only the desktop pet does this. In `buddy watch` and in Claude Code, only the text appears.
-- For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy looks for [the one Codex in the folder](#the-pane-of-a-codex-session), and only for its pane.
+- For a Codex session, it works if Codex runs its hooks itself, as with `codex --no-daemon`. For the shared server, Buddy looks for [the one Codex in the folder](#the-pane-of-a-codex-session), and only for its pane. The same goes for [Hermes](#the-pane-of-a-hermes-session) from version 1.1 on.
 
 ### cmux from outside
 

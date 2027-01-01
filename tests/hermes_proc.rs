@@ -9,6 +9,7 @@ use std::io::Write;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
@@ -19,7 +20,7 @@ fn block(number: u32) -> String {
     format!("block:00000000-0000-7000-8000-{number:012}")
 }
 
-/// A program of Hermes that waits in a terminal of its own.
+/// A shell called `hermes` that waits in a terminal of its own.
 struct Program {
     child: Child,
     terminal: (File, File),
@@ -49,9 +50,16 @@ impl Device {
     fn new() -> Self {
         let dir = tempdir().unwrap();
         fs::create_dir_all(dir.path().join("hermes/terminal-sessions")).unwrap();
-        // The interpreter is another program, as with the real one.
-        fs::write(dir.path().join("hermes/start"), "echo ready\nread line\n").unwrap();
-        Self { dir }
+        fs::create_dir(dir.path().join("bin")).unwrap();
+        fs::write(dir.path().join("start"), "echo ready\nread line\n").unwrap();
+        let device = Self { dir };
+        // Written by another process, or Linux may refuse to start it while a test runs beside this one.
+        let copy = Command::new("cp")
+            .args(["-L", "/bin/sh"])
+            .arg(device.path("bin/hermes"))
+            .status();
+        assert!(copy.unwrap().success());
+        device
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -59,9 +67,9 @@ impl Device {
     }
 
     fn start(&self, number: u32, variables: &[(&str, &str)]) -> Program {
-        let mut command = Command::new("/bin/sh");
+        let mut command = Command::new(self.path("bin/hermes"));
         command
-            .arg(self.path("hermes/start"))
+            .arg(self.path("start"))
             .env_clear()
             .env("TERM_PROGRAM", "rex")
             .env("REX_BLOCK", block(number))
@@ -77,7 +85,8 @@ impl Device {
     }
 
     fn note(&self, program: &Program, session: &str, folder: &str) {
-        let note = json!({"session_id": session, "cwd": folder, "ts": 1.5});
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let note = json!({"session_id": session, "cwd": folder, "ts": now.as_secs_f64()});
         let file = self.path("hermes/terminal-sessions").join(program.name());
         fs::write(file, note.to_string()).unwrap();
     }

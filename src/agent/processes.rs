@@ -23,18 +23,9 @@ pub const LONGEST_SEARCH: Duration = PATIENCE.saturating_add(LAST_MOMENT);
 /// With more processes of the agent than this, none is looked at.
 pub const MOST: usize = 8;
 
-/// The last column of the table.
-#[derive(Clone, Copy)]
-pub enum Column {
-    /// The name of the program.
-    Name,
-    /// The program and its arguments, in full.
-    Arguments,
-}
-
-/// Every process of this device: lines of process ID, parent ID, terminal, user ID and this column.
-pub fn table(column: Column, deadline: Instant) -> Option<String> {
-    system::processes(column, deadline.min(Instant::now() + GLANCE))
+/// Every process of this device: lines of process ID, parent ID, terminal, user ID, and then these columns of `ps`.
+pub fn table(columns: &[&str], deadline: Instant) -> Option<String> {
+    system::processes(columns, deadline.min(Instant::now() + GLANCE))
 }
 
 /// Searches on another thread, and returns without an answer if there is none in time.
@@ -56,17 +47,17 @@ pub fn search<T: Send + 'static>(
     receiver.recv_timeout(left).ok()?
 }
 
-/// A process with a terminal, as the table has it. Lines of another shape are none.
-pub struct Seated<'a> {
+/// A process, as the table has it. Lines of another shape are none.
+pub struct Process<'a> {
     pub pid: i32,
-    /// Such as `ttys001` or `pts/3`.
+    /// Such as `ttys001` or `pts/3`, if `is_terminal`.
     pub terminal: &'a str,
-    /// The last column.
-    pub program: &'a str,
+    /// The columns that were asked for.
+    pub more: &'a str,
 }
 
-/// The processes of this user that have a terminal.
-pub fn seated(table: &str, user: u32) -> impl Iterator<Item = Seated<'_>> {
+/// The processes of this user.
+pub fn of_user(table: &str, user: u32) -> impl Iterator<Item = Process<'_>> {
     table.lines().filter_map(move |line| {
         let mut rest = line;
         let mut field = || {
@@ -77,11 +68,10 @@ pub fn seated(table: &str, user: u32) -> impl Iterator<Item = Seated<'_>> {
         let (pid, _, terminal, owner) = (field()?, field()?, field()?, field()?);
         // Zero and negative numbers stand for more than one process.
         let pid = pid.parse().ok().filter(|&pid: &i32| pid > 0)?;
-        let is_mine = owner.parse() == Ok(user);
-        (is_mine && is_terminal(terminal)).then_some(Seated {
+        (owner.parse() == Ok(user)).then_some(Process {
             pid,
             terminal,
-            program: rest,
+            more: rest,
         })
     })
 }
@@ -107,7 +97,6 @@ mod system {
     use std::process::Command;
     use std::time::Instant;
 
-    use super::Column;
     #[cfg(target_os = "linux")]
     pub use super::linux::{arguments, folders, variables};
     #[cfg(target_os = "macos")]
@@ -116,14 +105,12 @@ mod system {
     pub use super::nowhere::{arguments, folders, variables};
     use crate::terminal::output;
 
-    pub fn processes(column: Column, deadline: Instant) -> Option<String> {
+    pub fn processes(columns: &[&str], deadline: Instant) -> Option<String> {
         let mut command = Command::new("ps");
-        command.args(["-A", "-ww", "-o", "pid=", "-o", "ppid=", "-o", "tty="]);
-        let last = match column {
-            Column::Name => "ucomm=",
-            Column::Arguments => "args=",
-        };
-        command.args(["-o", "uid=", "-o", last]);
+        command.args(["-A", "-ww"]);
+        for column in ["pid", "ppid", "tty", "uid"].iter().chain(columns) {
+            command.args(["-o", &format!("{column}=")]);
+        }
         output(command, deadline)
     }
 
@@ -140,10 +127,9 @@ mod system {
 mod system {
     use std::time::Instant;
 
-    use super::Column;
     pub use super::nowhere::{arguments, folders, variables};
 
-    pub fn processes(_: Column, _: Instant) -> Option<String> {
+    pub fn processes(_: &[&str], _: Instant) -> Option<String> {
         None
     }
 
@@ -237,8 +223,9 @@ mod macos {
     /// A variable starts at a word like `NAME=` that occurs once, and ends before the next word that
     /// starts a variable. Another word with a `=` could be part of the value or not.
     fn parse_variables(line: &str, arguments: &str, wanted: &[&'static str]) -> Option<Variables> {
+        // One that may not be read is left out.
         let environment = line.strip_prefix(arguments)?;
-        if !environment.is_empty() && !environment.starts_with(' ') {
+        if !environment.starts_with(' ') {
             return None;
         }
         let words: Vec<&str> = environment.split(' ').collect();
@@ -303,8 +290,7 @@ mod macos {
             let mut expected = expected.map(|(name, value)| (name, value.to_string()));
             expected.sort();
             assert_eq!(found, expected);
-            // An environment that may not be read is left out.
-            assert_eq!(parse(""), Some(Vec::new()));
+            assert_eq!(parse(" HOME=/Users/a"), Some(Vec::new()));
         }
 
         #[test]
@@ -454,10 +440,10 @@ mod tests {
     }
 
     #[test]
-    fn only_processes_of_this_user_with_a_terminal_are_seated() {
+    fn a_line_of_another_shape_or_user_is_no_process() {
         let table = "\
             10 1 ttys001 501 hermes\n\
-            \x20 11    1 pts/3      501 /bin/python3 /a b/hermes  -c\n\
+            \x20 11    1 pts/3      501 02:10 /bin/python3 /a b/hermes  -c\n\
             12 1 ?? 501 hermes\n\
             13 1 ttys001 502 hermes\n\
             x 1 ttys001 501 hermes\n\
@@ -466,12 +452,13 @@ mod tests {
             17 1 ttys001 x hermes\n\
             18 1 ttys001 501\n\
             hermes\n\n";
-        let found: Vec<_> = seated(table, 501)
-            .map(|process| (process.pid, process.terminal, process.program))
+        let found: Vec<_> = of_user(table, 501)
+            .map(|process| (process.pid, process.terminal, process.more))
             .collect();
         let expected = [
             (10, "ttys001", "hermes"),
-            (11, "pts/3", "/bin/python3 /a b/hermes  -c"),
+            (11, "pts/3", "02:10 /bin/python3 /a b/hermes  -c"),
+            (12, "??", "hermes"),
         ];
         assert_eq!(found, expected);
     }
