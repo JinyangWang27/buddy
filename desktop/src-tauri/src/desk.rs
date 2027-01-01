@@ -122,15 +122,14 @@ pub fn cursor(app: &AppHandle, window: &WebviewWindow) -> Option<Point> {
 /// Begins a drag. The app moves the window itself: the system's way needs the event of the press, which is over once
 /// the page has told that the mouse moves.
 ///
-/// `press` is where the button was pressed on the page. The cursor has moved on since, so without it the pet would stay
-/// a little behind.
-pub fn grab(app: &AppHandle, window: &WebviewWindow, press: Point) -> Option<Drag> {
+/// It begins at the press and not where the cursor is by now, or the pet would stay behind by all the way between.
+/// `None` before a press, or if the window is gone.
+pub fn grab(app: &AppHandle, window: &WebviewWindow) -> Option<Drag> {
     let start = position(window)?;
-    if SHARES_PIXELS {
-        return Some(Drag::new(start, press));
-    }
-    let cursor = cursor(app, window)?;
-    Some(Drag::new(start, (cursor.0 - start.0, cursor.1 - start.1)))
+    let shared = app.state::<Arc<Shared>>();
+    let inner = shared.lock();
+    let (hold, layout) = (inner.pointer.hold?, inner.page.layout.as_ref()?);
+    Some(Drag::new(start, hold.grip(layout)))
 }
 
 /// Moves the window along with the cursor.

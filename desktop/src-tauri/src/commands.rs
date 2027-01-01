@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use buddy_desktop_core::aim::{Drag, Hold};
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::place::Point;
 use tauri::{AppHandle, Emitter, WebviewWindow};
@@ -40,38 +41,9 @@ pub fn layout(
     present::settle(&app);
 }
 
-/// A press on the pet, or its release.
+/// The button went down on the pet, at `press` on the page. `ratio` is the page's own scale.
 #[tauri::command]
 pub fn hold(
-    app: AppHandle,
-    window: WebviewWindow,
-    shared: tauri::State<'_, Arc<Shared>>,
-    held: bool,
-) {
-    // Another button, or the window losing the focus, is no release.
-    if !held && platform::is_button_held(&window) == Some(true) {
-        return;
-    }
-    let drag = {
-        let mut inner = shared.lock();
-        inner.pointer.held = held;
-        if held {
-            inner.pointer.ignoring = Some(false);
-        }
-        inner.pointer.dragging.take()
-    };
-    if held {
-        let _ = window.set_ignore_cursor_events(false);
-    }
-    if let Some(drag) = drag {
-        present::drop_pet(&app, drag);
-    }
-    end_pull(&app);
-}
-
-/// The mouse moved with the button held on the pet, since a press at `press` on the page. From now on `pointer` moves the window along, until the release.
-#[tauri::command]
-pub fn dragging(
     app: AppHandle,
     window: WebviewWindow,
     shared: tauri::State<'_, Arc<Shared>>,
@@ -79,16 +51,61 @@ pub fn dragging(
     ratio: f64,
 ) {
     let unit = platform::page_unit(&window, ratio);
-    if shared.lock().desk.resizing.is_some() {
-        if let Some(cursor) = desk::cursor(&app, &window)
-            && let Some(resizing) = &mut shared.lock().desk.resizing
-        {
-            resizing.grab(cursor.1, unit);
-        }
+    let drag = {
+        let mut inner = shared.lock();
+        // By what the page drew last, which is what the user pressed on.
+        inner.pointer.hold =
+            (inner.page.layout.as_ref()).map(|layout| Hold::new(press, unit, layout));
+        inner.pointer.held = true;
+        inner.pointer.ignoring = Some(false);
+        inner.pointer.dragging.take()
+    };
+    let _ = window.set_ignore_cursor_events(false);
+    let_go(&app, drag);
+}
+
+/// The page heard that the button went up.
+#[tauri::command]
+pub fn release(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>) {
+    // Another button, or the window losing the focus, is no release.
+    if platform::is_button_held(&window) == Some(true) {
         return;
     }
-    let drag = desk::grab(&app, &window, (press.0 * unit, press.1 * unit));
-    shared.lock().pointer.dragging = drag;
+    let drag = {
+        let mut inner = shared.lock();
+        inner.pointer.held = false;
+        inner.pointer.dragging.take()
+    };
+    let_go(&app, drag);
+}
+
+/// The end of what the hand did with the pet, if anything.
+fn let_go(app: &AppHandle, drag: Option<Drag>) {
+    if let Some(drag) = drag {
+        present::drop_pet(app, drag);
+    }
+    end_pull(app);
+}
+
+/// The mouse moved with the button held on the pet. From now on `pointer` moves the window along, or gives the pet
+/// another size, until the release.
+#[tauri::command]
+pub fn dragging(app: AppHandle, window: WebviewWindow, shared: tauri::State<'_, Arc<Shared>>) {
+    let Some(drag) = desk::grab(&app, &window) else {
+        return;
+    };
+    {
+        let mut inner = shared.lock();
+        let unit = inner.pointer.hold.map_or(1.0, |hold| hold.unit);
+        if let Some(resizing) = &mut inner.desk.resizing {
+            return resizing.grab(drag.press().1, unit);
+        }
+        inner.pointer.dragging = Some(drag);
+    }
+    // At once, because a quick drag can be over before `pointer` looks again.
+    if let Some(cursor) = desk::cursor(&app, &window) {
+        desk::drag_along(&app, &window, drag, cursor);
+    }
     publish(&app);
 }
 

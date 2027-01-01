@@ -12,6 +12,35 @@ pub struct Screens {
     pub scale: f64,
 }
 
+/// Where the hand took hold of the pet, from the press on. A drag and another size go by it, and both begin only once the
+/// cursor has moved on, by more the faster the hand is.
+///
+/// It goes by the feet of the pet and not by the window. Those stay where they are when a bubble comes or goes between
+/// the press and the first move, while the window gets another size and another place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hold {
+    from_feet: Point,
+    /// How many units of the window make a point of the page.
+    pub unit: f64,
+}
+
+impl Hold {
+    /// Of a press at this point of the page, which was drawn like `layout`, in the units of the window.
+    pub fn new(press: Point, unit: f64, layout: &Layout) -> Self {
+        let feet = place::foot(layout);
+        Self {
+            from_feet: (press.0 * unit - feet.0, press.1 * unit - feet.1),
+            unit,
+        }
+    }
+
+    /// The same point of the pet in a window that is drawn like `layout` by now, from its top left.
+    pub fn grip(&self, layout: &Layout) -> Point {
+        let feet = place::foot(layout);
+        (feet.0 + self.from_feet.0, feet.1 + self.from_feet.1)
+    }
+}
+
 /// A drag that runs.
 #[derive(Clone, Copy, Debug)]
 pub struct Drag {
@@ -25,6 +54,11 @@ impl Drag {
     /// Of a window at `start`, by a point of it.
     pub fn new(start: Point, grip: Point) -> Self {
         Self { start, grip }
+    }
+
+    /// Where the cursor was at the press.
+    pub fn press(&self) -> Point {
+        (self.start.0 + self.grip.0, self.start.1 + self.grip.1)
     }
 
     /// Whether this place of the cursor is the one it began with.
@@ -305,6 +339,45 @@ mod tests {
             );
         }
         assert_eq!(first_spot((120.0, 96.0), &[]), None);
+    }
+
+    #[test]
+    fn the_hand_holds_the_pet_where_the_button_went_down() {
+        let bare = drawn(120.0, 96.0);
+        let hold = Hold::new((70.0, 90.0), 1.0, &bare);
+        assert_eq!(hold.grip(&bare), (70.0, 90.0));
+        // However far the cursor got before the drag began, the pet catches up with all of it.
+        let drag = Drag::new((300.0, 500.0), hold.grip(&bare));
+        assert_eq!(drag.press(), (370.0, 590.0));
+        assert!(drag.is_back(drag.press()));
+        assert_eq!(drag.window((370.0, 390.0)), (300.0, 300.0));
+    }
+
+    #[test]
+    fn a_bubble_that_comes_after_the_press_does_not_move_the_pet_in_the_hand() {
+        let bare = drawn(120.0, 96.0);
+        // The bubble needs 60 points above the pet and 70 on each side.
+        let mut wide = drawn(120.0, 96.0);
+        wide.pet = Some(rect(86.0, 88.0, 120.0, 96.0));
+        let windows = [(&bare, (300.0, 500.0)), (&wide, (230.0, 440.0))];
+        for (pressed, _) in windows {
+            let at = place::foot(pressed);
+            let hold = Hold::new((at.0 - 6.0, at.1 - 34.0), 1.0, pressed);
+            for (layout, start) in windows {
+                let window = Drag::new(start, hold.grip(layout)).window((370.0, 490.0));
+                let feet = place::foot(layout);
+                // 100 points above the press, and so is the pet.
+                assert_eq!((window.0 + feet.0, window.1 + feet.1), (376.0, 524.0));
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_that_is_drawn_larger_is_held_at_the_same_point() {
+        // Windows with a larger text size: the page counts 100 points where the window has 150.
+        let layout = drawn(120.0, 96.0).times(1.5);
+        let hold = Hold::new((70.0, 90.0), 1.5, &layout);
+        assert_eq!((hold.grip(&layout), hold.unit), ((105.0, 135.0), 1.5));
     }
 
     #[test]

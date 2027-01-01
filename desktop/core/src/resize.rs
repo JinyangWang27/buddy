@@ -10,7 +10,7 @@ pub struct Resizing {
     /// The height it began with.
     before: u32,
     height: u32,
-    /// Where the cursor was when it took hold of the pet, from the top, and how many of its units make a point of the page.
+    /// Where the hand took hold of the pet, from the top, and how many units of the cursor make a point of the page.
     /// `None` until then.
     grip: Option<(f64, f64)>,
 }
@@ -32,7 +32,7 @@ impl Resizing {
         self.grip.is_some()
     }
 
-    /// Takes hold of the pet with the cursor at this height. A point of the page has `unit` of those of the cursor.
+    /// The hand took hold of the pet at this height. A point of the page has `unit` of those of the cursor.
     pub fn grab(&mut self, y: f64, unit: f64) {
         self.grip = Some((y, unit));
     }

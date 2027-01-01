@@ -56,6 +56,7 @@ async function open(t, { reduced = false } = {}) {
   /** The first byte of the picture that was drawn last, of those that were sent. */
   let drawn = null;
   const layouts = [];
+  const holds = [];
   const listeners = {};
   const events = {};
   const mouse = {};
@@ -114,7 +115,12 @@ async function open(t, { reduced = false } = {}) {
     devicePixelRatio: 2,
     addEventListener: (name, handler) => (mouse[name] = handler),
     __TAURI__: {
-      core: { invoke: async (name, args) => void (calls.push(name), name === "layout" && layouts.push(args)) },
+      core: {
+        invoke: async (name, args) => {
+          calls.push(name);
+          ({ layout: layouts, hold: holds })[name]?.push(args);
+        },
+      },
       event: { listen: async (name, handler) => ((listeners[name] = handler), () => {}) },
     },
   };
@@ -136,6 +142,7 @@ async function open(t, { reduced = false } = {}) {
   await import(`../ui/main.js?page=${pages}`);
   return {
     layouts,
+    holds,
     canvas: elements.canvas,
     pet: elements.pet,
     root: elements.root,
@@ -496,7 +503,23 @@ test("a click on the pet opens a bottle, also while an evolution is ready", asyn
   const at = { button: 0, detail: 1, screenX: 5, screenY: 5, clientX: 5, clientY: 5 };
   page.root.mousedown(at);
   page.mouse.mouseup(at);
-  assert.deepEqual(page.calls.filter((name) => !["ready", "layout", "hold"].includes(name)), ["open"]);
+  assert.deepEqual(page.calls.filter((name) => !["ready", "layout"].includes(name)), ["hold", "open", "release"]);
+});
+
+test("the page says where the pet was pressed at once, and then only that it is dragged", async (t) => {
+  const page = await open(t);
+  page.send({});
+  const at = (x, y) => ({ button: 0, buttons: 1, detail: 1, screenX: 100 + x, screenY: 200 + y, clientX: x, clientY: y });
+  page.root.mousedown(at(50, 60));
+  assert.deepEqual(page.holds, [{ press: [50, 60], ratio: 2 }]);
+  // A hand that shakes is no drag yet.
+  page.mouse.mousemove(at(52, 61));
+  page.mouse.mousemove(at(90, 20));
+  page.mouse.mousemove(at(140, 10));
+  page.mouse.mouseup(at(140, 10));
+  const told = page.calls.filter((name) => !["ready", "layout"].includes(name));
+  assert.deepEqual(told, ["hold", "dragging", "release"]);
+  assert.equal(page.holds.length, 1);
 });
 
 test("with less motion nothing around the pet moves", async (t) => {

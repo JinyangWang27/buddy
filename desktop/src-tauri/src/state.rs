@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
-use buddy_desktop_core::aim::{self, Drag, Screens};
+use buddy_desktop_core::aim::{self, Drag, Hold, Screens};
 use buddy_desktop_core::hide::Hiding;
 use buddy_desktop_core::hit::Layout;
 use buddy_desktop_core::kept::Kept;
@@ -117,6 +117,9 @@ pub struct Desk {
 pub struct Pointer {
     /// From a press on the pet until it is released. The window then takes the mouse.
     pub held: bool,
+    /// Where the last press took hold of the pet. It stays after the release, because the page may tell of a quick drag
+    /// only when `pointer` has seen its end.
+    pub hold: Option<Hold>,
     /// The drag that runs.
     pub dragging: Option<Drag>,
     pub hovering: bool,

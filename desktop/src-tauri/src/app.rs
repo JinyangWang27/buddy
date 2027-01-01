@@ -85,6 +85,7 @@ pub fn run() {
             commands::ready,
             commands::layout,
             commands::hold,
+            commands::release,
             commands::dragging,
             commands::open,
             commands::menu
