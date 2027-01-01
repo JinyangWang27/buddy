@@ -127,7 +127,7 @@ sha256sum -c "$name.tar.gz.sha256" &&
 | 鼠标指向宠物 | 气泡里会显示最多五个漂流瓶的文字、有多少会话在工作、所有漂流瓶都打开后还有多少会话在等；如果有一部分日志读不了，还会显示 `some logs unread`（部分日志未读取）。 |
 | 点击 | 即 `buddy open --raise`：打开最紧急的漂流瓶，跳转到它的窗格，并把终端带到最前面。在 Mac 上，[其他终端](#the-jump-from-the-desktop)会来到最前面，但不会跳转。一分钟内再点一次，就会去下一个在等你的会话。双击算一次点击。[这个漂流瓶带来的 XP](progression.md#where-it-shows) 会从宠物身上升起，例如 `+5 XP`。如果你为那个会话[记过笔记](notes.md#a-note-that-comes-back)，它会显示在漂流瓶的文字下面，例如 `note: check the lock file too`（笔记：也检查一下锁文件），只占一行，不超过气泡的最大宽度。 |
 | 拖动 | 移动宠物。拖动时它悬在空中晃荡，落地时会被压扁一下。之后它就留在那块屏幕的那个位置，不管它的气泡或大小怎么变，重启后也一样。那块屏幕不在时，它站在主屏幕的右下角。 |
-| 菜单 | 如果有进化就绪，第一项是[下一次进化](#evolve-the-buddy)。接着是名字，[等级](progression.md#where-it-shows)和 XP，在等、已完成和在工作的会话数，[Claude Code 的限额](status-line.md#the-limits-of-claude-code)（如果你设置过），当前画的是哪只宠物以及原因，还有数据目录。再往下是[打开所有已完成的](#open-all-finished-bottles)、[前往会话](#go-to-a-session)、[更换宠物](#change-the-pet)、[形态](#evolve-the-buddy)、[重播](#evolve-the-buddy)、[隐藏](#on-and-off)、[提醒我](#reminders)、大小、[特效](#the-effects)、[在此设备上显示](#on-and-off)、登录时打开、[用快捷键前往下一个会话](#a-key-for-the-next-session)、[从 shell 读取 `BUDDY_HOME`](#settings)、设置、[检查更新](#updates)、重启和退出。 |
+| 菜单 | 如果有进化就绪，第一项是[下一次进化](#evolve-the-buddy)。接着是名字，[等级](progression.md#where-it-shows)和 XP，在等、已完成和在工作的会话数，[Claude Code 的限额](status-line.md#the-limits-of-claude-code)（如果你设置过），当前画的是哪只宠物以及原因，还有数据目录。再往下是[打开所有已完成的](#open-all-finished-bottles)、[记笔记](#take-a-note)、[前往会话](#go-to-a-session)、[更换宠物](#change-the-pet)、[形态](#evolve-the-buddy)、[重播](#evolve-the-buddy)、[隐藏](#on-and-off)、[提醒我](#reminders)、大小、[特效](#the-effects)、[在此设备上显示](#on-and-off)、登录时打开、[用快捷键前往下一个会话](#a-key-for-the-next-session)、[从 shell 读取 `BUDDY_HOME`](#settings)、设置、[检查更新](#updates)、重启和退出。 |
 
 如果系统设置了减弱动态效果，宠物就不会晃荡、跳跃或伸懒腰，点击得到的 XP 会显示但不上升，特效只留下光晕，迸发换成一次静止的闪光。宠物仍然会招手。
 
@@ -176,6 +176,17 @@ sha256sum -c "$name.tar.gz.sha256" &&
 
 多于一个时，这一项会写明数量，例如 `Open all 8 finished`（打开全部 8 个已完成的）。没有已完成的会话时，它是灰色的。如果 `buddy` 还不支持，宠物会请你更新，什么也不会打开。
 
+## 记笔记
+
+菜单里的 `Take a note…`（记笔记）会打开一个带输入框的小窗口。你在那里输入的内容会通过 `buddy note` 写进[你的笔记文件](notes.md)。它不属于任何会话，所以不会在别处显示。
+
+- **Enter 保存，Shift+Enter 换行，Esc 关闭窗口**。之后你会回到之前所在的应用。
+- **窗口在宠物旁边打开**；宠物隐藏或关闭时，则在主屏幕上打开。再选一次这一项，会把它带到最前面。永远不会有第二个。
+- **如果笔记无法保存**，窗口会留着，你的文字也在，并说明原因。
+- **如果没有保存就关闭窗口**，下次打开时文字还在，直到 Buddy 退出或重启。文字不会存在别的地方。
+
+宠物自己从不抢走键盘焦点，只有这个窗口会。详见[笔记](notes.md#from-the-desktop-pet)。
+
 ## 更换宠物
 
 宠物画的是 `buddy frames` 在不带 `--pet` 和 `--species` 时画的内容，所以和 `buddy watch` 里的一样。每个物种有[三种外观](evolution.md#the-art-of-the-species)，由当前画的形态决定：Buddy 已经进化到的形态，或者[你选的形态](evolution.md#choose-a-form)。菜单里的 `Change pet`（更换宠物）会列出所有物种和[你自己的宠物](claude-code.md#your-own-pet)，当前画的那只带有标记。它运行的是 [`buddy look`](claude-code.md#one-look-for-every-view)，所以**这台设备上的每个视图都会跟着变**，宠物自己不另存选择。如果你自己的宠物读不出来，宠物会说明原因，什么都不会变。
@@ -213,7 +224,7 @@ sha256sum -c "$name.tar.gz.sha256" &&
 
 ## 特效
 
-Buddy [进化](evolution.md#evolve)之后（等级从 10 级起允许进化），宠物周围会有光晕；后面的进化还会带来上升的光缕和光点。它们随[形态](evolution.md#the-forms)增强，强度和颜色由数据流给出。它们看起来和 `buddy watch` 里的一样，你自己的宠物也是如此，只有[接近白色](evolution.md#the-effects)的颜色例外。特效画在宠物后面，就在它跳跃时用到的那块空间里。
+Buddy [进化](evolution.md#evolve)之后（等级从 10 级起允许进化），宠物周围会有光晕；后面的进化还会带来上升的光缕和光点。它们随[形态](evolution.md#the-forms)增强，强度和颜色由数据流给出。它们看起来和 `buddy watch` 里的一样，你自己的宠物也是如此，只有[接近白色](evolution.md#the-effects)的颜色例外。特效画在宠物后面，就在它跳跃时用到的那块空间里。它们也会在宠物脚下合拢，而 `buddy watch` 在那里什么都不画。窗口为此留出了空间，这部分可能超出屏幕边缘或伸到程序坞（Dock）后面，所以宠物站的位置和没有特效时一样低。
 
 - **菜单里的 `Effects`**（特效）可以关闭和打开它们。它运行的是 [`buddy look --effects`](claude-code.md#one-look-for-every-view)，所以 `buddy watch` 会跟着变，应用自己不另存设置。如果你是在终端里改的，菜单里的标记会在一分钟内跟上，或者在光标移到宠物上时跟上。
 - **浅色边缘之外，还有一圈淡淡的阴影，取形态的颜色**，这样光晕在浅色背景上也看得见。`glint` 的颜色接近白色，所以它的阴影是浅灰色。`buddy watch` 没有这圈阴影，Legendary 也不需要。
@@ -253,7 +264,8 @@ target/release/buddy-desktop
 
 - **菜单**通过右键点击宠物打开。如果你的桌面栏有托盘，托盘里也有菜单。Hyprland 本身没有托盘。如果宠物被隐藏了，再启动一次应用就能让它回来。菜单打开时，宠物站着不动。
 - **主屏幕**是合成器报告的第一块屏幕，因为 Wayland 没有主屏幕的概念。在你拖动宠物之前，以及它所在的屏幕不在时，它都站在那里。它不会为你的桌面栏留出空间。
-- **点击从不抢走键盘焦点**，你正在输入的窗口不受影响。
+- **点击从不抢走键盘焦点**，你正在输入的窗口不受影响。只有[记笔记](#take-a-note)的窗口会。
+- **记笔记的窗口**在哪里打开由合成器决定，因为 Wayland 不让应用自己摆放窗口。Hyprland 很可能会像对待其他窗口一样把它平铺，这一点还没有人试过。你可以为标题 `Take a note` 写一条规则，让它浮动。
 - **在空的工作区里，一次拖动横向只能移动大约 200 点**。那里没有窗口，Hyprland 会在宠物自己的 surface 边缘结束拖动。宠物停在到达的位置，再拖一次就行。
 - **宠物会显示在全屏窗口之上**。只要宠物在那台显示器上，Hyprland 就不能把全屏窗口直接送到屏幕，这对游戏有影响。菜单里的 `Hide` 可以解决。
 - **`Open at login`** 会写入 `~/.config/autostart/Buddy.desktop`。Hyprland 自己不读取那个文件夹。如果你的桌面会话也不读取，就在 Hyprland 的配置里用 `--at-login` 启动应用，例如 `exec-once = ~/.local/bin/buddy-desktop --at-login`。
