@@ -135,6 +135,13 @@ class Translation(unittest.TestCase):
             self.assertIn("[开始](#start)", notice)
             self.assertNotIn("/buddy/guide/#start", notice)
 
+    def test_a_chinese_page_that_the_site_has_no_more_is_a_fault(self) -> None:
+        with repository():
+            self.assertEqual(make.leftovers({"guide": {}}), [])
+            with mock.patch.object(make, "PAGES", {"other": ["other.md#part"]}):
+                self.assertEqual(len(make.leftovers({})), 1)
+                self.assertEqual(len(make.leftovers({"gone": {}})), 2)
+
     def test_the_version_of_a_release_is_no_change(self) -> None:
         old, new = (make.Section(2, "Install", "install", ["```sh", f"version={v}", "```"]) for v in ("0.6.0", "0.7.0"))
         self.assertEqual(make.print_of(old), make.print_of(new))

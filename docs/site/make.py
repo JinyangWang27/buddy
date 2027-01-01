@@ -483,12 +483,21 @@ def deepen(lines: list[str]) -> list[str]:
     return out
 
 
+def leftovers(record: dict[str, dict[str, str]]) -> list[str]:
+    """Chinese pages that the site has no more, which nothing else would notice."""
+    there = {*record, *(file.stem for file in CHINESE.glob("*.md"))}
+    return [
+        f"{page} is no page of the site. Take out docs/zh/{page}.md, and {page} in docs/zh/translated.json."
+        for page in sorted(there - set(PAGES))
+    ]
+
+
 def stage(site: Site) -> None:
     """Writes the pages of both languages for Zensical."""
     for made in ("en", "zh", "html"):
         shutil.rmtree(OUT / made, ignore_errors=True)
     record = read_record()
-    faults = []
+    faults = leftovers(record)
     for language in ("en", "zh"):
         pages = OUT / language
         pages.mkdir(parents=True)
