@@ -175,8 +175,8 @@ pub fn window(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
     (x.round(), y.round())
 }
 
-/// The same, not rounded. `sides` has the page put the bubble where there is room, so the window fits on the screen, but
-/// for `SPARE`, in which no text is. If it does not, it is moved onto it for as long as that lasts.
+/// The same, not rounded. `sides` has the page put the bubble where there is room, so the window fits on the screen,
+/// but for `SPARE`, in which no text is. If it does not, it is moved onto it for as long as that lasts.
 pub(crate) fn corner(stand: Point, layout: &Layout, screens: &[Screen]) -> Point {
     let foot = foot(layout);
     let (x, y) = (stand.0 - foot.0, stand.1 - foot.1);
