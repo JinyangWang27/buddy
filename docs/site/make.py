@@ -394,8 +394,16 @@ def translated(site: Site, pages: list[str]) -> None:
     RECORD.write_text(json.dumps(ordered, indent=2) + "\n", encoding="utf-8")
 
 
-def chinese_page(site: Site, page: str, record: dict[str, dict[str, str]]) -> tuple[list[Section], list[str]]:
-    """The Chinese page with the anchors of the English one, and the English sections that changed since."""
+@dataclass
+class Behind:
+    """In what a Chinese page is older than the English one, by anchors."""
+
+    changed: list[str]  # English sections that are new or say something else.
+    gone: list[str]  # Chinese sections that English has no more. A heading with another text is one of each.
+
+
+def chinese_page(site: Site, page: str, record: dict[str, dict[str, str]]) -> tuple[list[Section], Behind]:
+    """The Chinese page with the anchors of the English one, and in what it is older."""
     chinese = read_chinese(page)
     known = record.get(page, {})
     if len(known) != len(chinese):
@@ -408,7 +416,10 @@ def chinese_page(site: Site, page: str, record: dict[str, dict[str, str]]) -> tu
             faults += [f"docs/zh/{page}.md, {section.title}: {w}" for w in differences(english[anchor], section)]
     if faults:
         raise Fault("\n".join(faults))
-    return chinese, [anchor for anchor, s in english.items() if known.get(anchor) != print_of(s)]
+    return chinese, Behind(
+        changed=[anchor for anchor, section in english.items() if known.get(anchor) != print_of(section)],
+        gone=[anchor for anchor in known if anchor not in english],
+    )
 
 
 # The site
@@ -491,8 +502,8 @@ def stage(site: Site) -> None:
                 except Fault as fault:
                     faults.append(str(fault))
                     continue
-                if behind:
-                    notice = behind_notice(page, {s.anchor: s.title for s in english}, behind)
+                if behind.changed or behind.gone:
+                    notice = behind_notice(page, english, sections, behind)
             (pages / f"{page}.md").write_text(render(page, sections, language, sources, notice), encoding="utf-8")
         (pages / "images").mkdir()
         for image in site.images:
@@ -504,12 +515,21 @@ def stage(site: Site) -> None:
         raise Fault("\n".join(faults))
 
 
-def behind_notice(page: str, titles: dict[str, str], behind: list[str]) -> str:
+def behind_notice(page: str, english: list[Section], chinese: list[Section], behind: Behind) -> str:
     """Says on the page, and in the log of CI, which sections are older than the English ones."""
-    print(f"::warning file=docs/zh/{page}.md::older than the English page: {', '.join('#' + a for a in behind)}")
     address = BASE if page == "index" else f"{BASE}{page}/"
-    links = "、".join(f"[{LINK.sub(r'\2', titles[anchor])}]({address}#{anchor})" for anchor in behind)
-    return f'!!! warning "本页有译文尚未更新"\n\n    以下部分的英文版有改动或新增，请以英文版为准：{links}。\n\n'
+    told, lines = [], []
+    for anchors, sections, place, in_ci, on_page in (
+        (behind.changed, english, address, "changed or new", "以下部分的英文版有改动或新增，请以英文版为准"),
+        (behind.gone, chinese, "", "no longer in English", "以下部分在英文版里已经删除或改名，可能不再适用"),
+    ):
+        if anchors:
+            titles = {section.anchor: LINK.sub(r"\2", section.title) for section in sections}
+            links = "、".join(f"[{titles[anchor]}]({place}#{anchor})" for anchor in anchors)
+            told.append(f"{in_ci}: {', '.join('#' + anchor for anchor in anchors)}")
+            lines.append(f"    {on_page}：{links}。\n\n")
+    print(f"::warning file=docs/zh/{page}.md::older than the English page, {'; '.join(told)}")
+    return '!!! warning "本页有译文尚未更新"\n\n' + "".join(lines)
 
 
 def build(site: Site) -> None:

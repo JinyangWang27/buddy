@@ -3,7 +3,8 @@
 import tempfile
 import unittest
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -102,7 +103,7 @@ class Translation(unittest.TestCase):
             make.translated(site, ["guide"])
             sections, behind = make.chinese_page(site, "guide", make.read_record())
         self.assertEqual([s.anchor for s in sections], ["guide", "start"])
-        self.assertEqual(behind, [])
+        self.assertEqual(behind, make.Behind(changed=[], gone=[]))
 
     def test_other_code_or_another_link_is_a_fault(self) -> None:
         for before, after in (("buddy watch", "buddy look"), ("other.md", "guide.md"), ("## 开始\n", "")):
@@ -116,7 +117,23 @@ class Translation(unittest.TestCase):
             (root / "guide.md").write_text(GUIDE.replace("2. Look.", "2. Look twice.\n\n## New\n\nText."))
             sections, behind = make.chinese_page(make.Site(), "guide", make.read_record())
         self.assertEqual([s.anchor for s in sections], ["guide", "start"])
-        self.assertEqual(behind, ["start", "new"])
+        self.assertEqual(behind, make.Behind(changed=["start", "new"], gone=[]))
+
+    def test_a_section_that_is_gone_or_renamed_in_english_is_told(self) -> None:
+        without = GUIDE.replace("[how to start](#start)", "how to start")
+        start = without[without.index("## Start") : without.index("## For")]
+        for now, changed in (("", ["guide"]), (start.replace("## Start", "## Begin"), ["guide", "begin"])):
+            with self.subTest(changed), repository() as root:
+                make.translated(make.Site(), ["guide"])
+                (root / "guide.md").write_text(without.replace(start, now))
+                site = make.Site()
+                sections, behind = make.chinese_page(site, "guide", make.read_record())
+                with redirect_stdout(StringIO()) as log:
+                    notice = make.behind_notice("guide", site.page("guide"), sections, behind)
+            self.assertEqual(behind, make.Behind(changed=changed, gone=["start"]))
+            self.assertIn("no longer in English: #start", log.getvalue())
+            self.assertIn("[开始](#start)", notice)
+            self.assertNotIn("/buddy/guide/#start", notice)
 
     def test_the_version_of_a_release_is_no_change(self) -> None:
         old, new = (make.Section(2, "Install", "install", ["```sh", f"version={v}", "```"]) for v in ("0.6.0", "0.7.0"))
