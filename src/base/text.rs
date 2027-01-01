@@ -35,13 +35,18 @@ pub fn cut(text: &str, longest: usize) -> String {
     format!("{}…", start.trim_end())
 }
 
+/// How long something took, from milliseconds. `None` for less than a minute.
+pub fn span(time: u64) -> Option<String> {
+    match time / MINUTE {
+        0 => None,
+        minutes @ 1..60 => Some(format!("{minutes}m")),
+        minutes => Some(format!("{}h", minutes / 60)),
+    }
+}
+
 /// How long ago something was, from milliseconds.
 pub fn ago(age: u64) -> String {
-    match age / MINUTE {
-        0 => "just now".into(),
-        minutes @ 1..60 => format!("{minutes}m ago"),
-        minutes => format!("{}h ago", minutes / 60),
-    }
+    span(age).map_or_else(|| "just now".into(), |span| format!("{span} ago"))
 }
 
 /// The same for what can be years old.

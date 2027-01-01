@@ -2,6 +2,7 @@
 //!
 //! Everything here is deterministic. Time and identifiers come from the caller.
 
+mod active;
 mod line_fields;
 mod notes;
 
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::base::text::{ago, clean};
 use crate::base::time::MINUTE;
 
+pub use active::Active;
 pub use notes::{MOST_NOTES, Notes, SessionNote, keep};
 
 pub const SCHEMA: u32 = 1;
@@ -156,6 +158,15 @@ impl Event {
         self.kind == Kind::NeedsYou
     }
 
+    /// What a bottle says of its session.
+    fn news(&self) -> &'static str {
+        if self.needs_you() {
+            "waiting for you"
+        } else {
+            "finished"
+        }
+    }
+
     /// The name to show for the device that wrote it. This device appears under its current one, whatever
     /// it was called when it wrote the event.
     pub fn device_name(&self, own: Option<&OwnDevice>) -> String {
@@ -178,11 +189,7 @@ impl Event {
     pub fn lines(&self, now: u64, own: Option<&OwnDevice>) -> Vec<String> {
         let (host, project) = (clean(&self.host), clean(&self.project));
         let device = self.device_name(own);
-        let news = if self.needs_you() {
-            "waiting for you"
-        } else {
-            "finished"
-        };
+        let news = self.news();
         let ago = ago(self.age(now));
         let name = self.session_name(own);
         let place = match &name {
@@ -261,7 +268,15 @@ pub fn ends_turn(previous: Option<&Kind>, kind: &Kind) -> bool {
 
 struct Session {
     last: Event,
+    /// When the last stretch of events of the same kind began. Work that was not heard of for `WORKING_STALE` begins anew.
+    since: u64,
     bottle: Option<Event>,
+}
+
+impl Session {
+    fn works(&self, now: u64) -> bool {
+        self.last.kind == Kind::Working && self.last.age(now) < WORKING_STALE
+    }
 }
 
 /// What the user should look at next.
@@ -306,14 +321,30 @@ impl State {
             event.host.clone(),
             event.session.clone(),
         );
-        let previous = self.sessions.remove(&key).and_then(|s| s.bottle);
+        let previous = self.sessions.remove(&key);
+        let since = match &previous {
+            Some(Session { last, since, .. })
+                if last.kind == event.kind && last.age(event.at) < WORKING_STALE =>
+            {
+                *since
+            }
+            _ => event.at,
+        };
+        let previous = previous.and_then(|s| s.bottle);
         let bottle = match event.kind {
             Kind::NeedsYou | Kind::Finished => Some(event.clone()),
             Kind::Ended => previous.filter(|bottle| !bottle.needs_you()),
             _ => None,
         };
         let last = event.clone();
-        self.sessions.insert(key, Session { last, bottle });
+        self.sessions.insert(
+            key,
+            Session {
+                last,
+                since,
+                bottle,
+            },
+        );
     }
 
     /// Drops the finished bottle of a session, for a view inside that session: its user has just read the
@@ -421,8 +452,8 @@ impl State {
 
     /// The last event of each session that works.
     pub fn at_work(&self, now: u64) -> impl Iterator<Item = &Event> {
-        let sessions = self.sessions.values().map(|s| &s.last);
-        sessions.filter(move |last| last.kind == Kind::Working && last.age(now) < WORKING_STALE)
+        let sessions = self.sessions.values().filter(move |s| s.works(now));
+        sessions.map(|s| &s.last)
     }
 }
 

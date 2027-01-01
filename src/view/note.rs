@@ -1,8 +1,10 @@
-//! The commands `buddy note`, which adds a note to a Markdown file, and `buddy notes`, which says and sets where that is.
+//! The commands `buddy note`, which adds a note to a Markdown file, and `buddy notes`, which says and sets where that is,
+//! and for which sessions one can be taken.
 //! With `--session`, a note is also kept for that session, so that it comes back with its bottles. Nothing here writes
 //! an event or asks for a sync.
 
 mod entry;
+mod sessions;
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, IsTerminal, Read, Write};
@@ -133,7 +135,11 @@ fn place(store: &Store, session: &str) -> Option<String> {
     let folder = event.map(|event| event.project);
     let mut names = device.sessions.into_iter();
     let known = names.find(|known| known.host == host && known.session == session);
-    let parts = [folder, known.map(|known| known.name)];
+    called([folder, known.map(|known| known.name)])
+}
+
+/// What to call a session with this folder and this name, as far as they are known.
+fn called(parts: [Option<String>; 2]) -> Option<String> {
     let parts: Vec<String> = (parts.iter().flatten())
         .filter(|part| !part.is_empty())
         .map(|part| clean(part))
@@ -153,16 +159,23 @@ pub struct Request {
     /// Forget the folder and the name, as before the first choice.
     #[arg(long, conflicts_with_all = ["folder", "file"])]
     reset: bool,
+    /// Print the Claude Code sessions of this device that a note can be taken for, as JSON for other programs.
+    #[arg(long, conflicts_with_all = ["folder", "file", "reset"])]
+    sessions: bool,
 }
 
-/// Says where notes go, after it has set that if the user wants another place.
+/// Says where notes go, after it has set that if the user wants another place, or for which sessions one can be taken.
 pub fn settle(request: Request) -> io::Result<()> {
     let store = Store::open()?;
     let Request {
         folder,
         file,
         reset,
+        sessions,
     } = request;
+    if sessions {
+        return sessions::tell(&store);
+    }
     let choice = if reset {
         store.forget_notes_choice()?;
         NotesChoice::default()

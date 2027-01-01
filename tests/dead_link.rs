@@ -162,6 +162,7 @@ fn every_command_that_reads_says_that_it_cannot() {
         let setup = Setup::new(part);
         setup.disconnect();
         setup.refuses(&["line"]);
+        setup.refuses(&["notes", "--sessions"]);
 
         let (code, said, errors) = setup.run(&["status"]);
         assert_eq!(code, 1, "{part:?}");

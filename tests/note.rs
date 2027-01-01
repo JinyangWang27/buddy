@@ -1157,3 +1157,151 @@ fn a_note_that_fits_only_in_part_is_a_failure() {
     let length = fs::metadata(&file).unwrap().len();
     assert!((1..6000).contains(&length), "{length}");
 }
+
+/// The answer of `buddy notes --sessions`, which has nothing to complain about.
+fn listed(setup: &Setup) -> Vec<Value> {
+    let (code, out, errors) = setup.run(&["notes", "--sessions"]);
+    assert_eq!((code, errors.as_str()), (0, ""));
+    sessions(&out)
+}
+
+fn sessions(answer: &str) -> Vec<Value> {
+    assert_eq!(answer.lines().count(), 1, "{answer}");
+    let answer: Value = serde_json::from_str(answer).unwrap();
+    assert_eq!(answer["v"], 1);
+    answer["sessions"].as_array().unwrap().clone()
+}
+
+fn session_id(number: usize) -> String {
+    format!("00000000-0000-4000-8000-{number:012}")
+}
+
+/// A line of the log of this device, for what a session did so many minutes ago. It is 20 seconds older, and a slow
+/// machine has 40 more before another minute is told.
+fn did(number: usize, project: &str, kind: &str, minutes: u64) -> String {
+    let event = json!({
+        "v": 1, "id": format!("{number}-{kind}-{minutes}"), "device": DEVICE, "device_label": "desk",
+        "at": now() - minutes * 60_000 - 20_000, "host": "claude", "session": session_id(number), "project": project,
+        "kind": kind,
+    });
+    format!("{event}\n")
+}
+
+/// With these lines in the log of this device.
+fn logged(lines: &[String]) -> Setup {
+    let setup = Setup::new();
+    fs::create_dir_all(setup.path("home/events")).unwrap();
+    fs::write(setup.path("home/device-id"), DEVICE).unwrap();
+    let log = setup.path(&format!("home/events/{DEVICE}.jsonl"));
+    fs::write(log, lines.concat()).unwrap();
+    setup
+}
+
+#[test]
+fn the_sessions_to_take_a_note_for_are_listed_with_what_they_do() {
+    let on_another =
+        did(8, "far", "needs_you", 1).replace(DEVICE, "00000000-0000-4000-8000-00000000000b");
+    let of_codex = did(7, "docs", "working", 1).replace("\"claude\"", "\"codex\"");
+    let without_id = did(6, "docs", "needs_you", 1).replace(&session_id(6), "s6");
+    let setup = logged(&[
+        did(1, "web", "finished", 120),
+        did(2, "web", "working", 5),
+        did(3, "site", "needs_you", 3),
+        did(4, "web", "needs_you", 70),
+        did(5, "docs", "ended", 1),
+        on_another,
+        of_codex,
+        without_id,
+        did(9, "\u{1b}[2J\u{202e}", "finished", 1),
+        did(10, &"x".repeat(40), "finished", 2),
+    ]);
+    let names = json!([
+        {"host": "claude", "session": session_id(2), "name": "login"},
+        {"host": "claude", "session": session_id(3), "name": "\u{7}\u{2066}"},
+        {"host": "codex", "session": session_id(4), "name": "wrong"},
+    ]);
+    fs::write(setup.path("home/session-names.json"), names.to_string()).unwrap();
+    // With a sync set up, what records an event would ask for one.
+    let sync = json!({"transport": "git", "url": setup.path("nowhere")});
+    fs::write(setup.path("home/sync.json"), sync.to_string()).unwrap();
+    let before = contents(setup.dir.path());
+    let entry = |number: usize, text: &str, state: &str| json!({"id": session_id(number), "text": text, "state": state});
+    let long = "x".repeat(31) + "…";
+    let expected = [
+        entry(4, "web", "waiting for you · 1h ago"),
+        entry(3, "site · ??", "waiting for you · 3m ago"),
+        entry(2, "web · login", "working for 5m"),
+        entry(9, "?[2J?", "finished · 1m ago"),
+        entry(10, &long, "finished · 2m ago"),
+        entry(1, "web", "finished · 2h ago"),
+    ];
+    assert_eq!(listed(&setup), expected);
+    assert_eq!(listed(&setup), expected);
+    // A sync in the background would write its files only after the command has ended.
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(contents(setup.dir.path()), before);
+}
+
+#[test]
+fn two_sessions_that_read_alike_are_told_apart_by_their_ids() {
+    let first = did(1, "web", "working", 2);
+    // At the very same time.
+    let second = first
+        .replace(&session_id(1), &session_id(2))
+        .replace("1-working", "2-working");
+    let setup = logged(&[second, first, did(3, "web", "working", 4)]);
+    let texts = listed(&setup);
+    let texts: Vec<&str> = texts
+        .iter()
+        .map(|one| one["text"].as_str().unwrap())
+        .collect();
+    // Here only the last characters differ. Of real ones, the first four do.
+    let whole = |number| format!("web · {}", session_id(number));
+    assert_eq!(texts, [&whole(1), &whole(2), "web"]);
+}
+
+#[test]
+fn a_long_list_of_sessions_keeps_the_first_twenty() {
+    let mut lines: Vec<String> = (1..=22)
+        .map(|i| did(i, "web", "finished", i as u64))
+        .collect();
+    lines.push(did(30, "web", "needs_you", 1));
+    let listed = listed(&logged(&lines));
+    let ids: Vec<&str> = listed
+        .iter()
+        .map(|one| one["id"].as_str().unwrap())
+        .collect();
+    let expected: Vec<String> = [30].into_iter().chain(1..=19).map(session_id).collect();
+    assert_eq!(ids, expected);
+}
+
+#[test]
+fn a_list_of_sessions_needs_nothing_and_says_what_it_misses() {
+    let setup = Setup::new();
+    assert_eq!(listed(&setup), Vec::<Value>::new());
+    assert!(!setup.path("home").exists());
+
+    let setup = logged(&["no event\n".into(), did(1, "web", "needs_you", 3)]);
+    let (code, out, errors) = setup.run(&["notes", "--sessions"]);
+    assert_eq!((code, sessions(&out).len()), (0, 1));
+    let start = "buddy notes: part of the event logs cannot be read";
+    assert!(
+        errors.starts_with(start) && errors.lines().count() == 1,
+        "{errors}"
+    );
+    // The names are only for show.
+    fs::write(setup.path("home/session-names.json"), "no list").unwrap();
+    assert_eq!(
+        sessions(&setup.run(&["notes", "--sessions"]).1)[0]["text"],
+        "web"
+    );
+
+    for option in [
+        &["--reset"][..],
+        &["--file", "Chat.md"],
+        &["--folder", "vault"],
+    ] {
+        let (code, out, _) = setup.run(&[&["notes", "--sessions"], option].concat());
+        assert_eq!((code, out.as_str()), (2, ""), "{option:?}");
+    }
+}
