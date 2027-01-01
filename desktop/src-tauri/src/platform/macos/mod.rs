@@ -1,3 +1,4 @@
+mod front;
 mod notice;
 mod updater;
 
@@ -7,6 +8,7 @@ use buddy_desktop_core::icon::Size;
 use buddy_desktop_core::process;
 use tauri::{App, WebviewWindow};
 
+pub use front::{put_away, remember_front};
 pub use notice::{ask_to_notify, notify};
 pub use updater::{Updater, finish_update, updater};
 
@@ -17,6 +19,7 @@ pub const ICON: Size = Size { side: 44, room: 40 };
 /// No icon in the Dock and no menu bar of its own: the menu is in the menu bar's tray.
 pub fn prepare(app: &mut App) -> Result<bool, String> {
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    front::keep_pet(app);
     notice::listen(app.handle());
     Ok(false)
 }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Take a note</title>
+    <link rel="stylesheet" href="note.css" />
+    <script type="module" src="note.js"></script>
+  </head>
+  <body>
+    <form id="form" autocomplete="off">
+      <label for="text">Note</label>
+      <textarea id="text" aria-describedby="keys" autofocus></textarea>
+      <p id="error" role="alert"></p>
+      <div id="end">
+        <p id="keys">Shift+Enter begins a new line</p>
+        <button id="cancel" type="button">Cancel</button>
+        <button id="save" type="submit">Save</button>
+      </div>
+    </form>
+  </body>
+</html>

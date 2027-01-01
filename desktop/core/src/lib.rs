@@ -24,6 +24,7 @@ pub mod locate;
 pub mod look;
 pub mod marks;
 pub mod menu;
+pub mod note;
 pub mod open;
 pub mod pixels;
 pub mod place;

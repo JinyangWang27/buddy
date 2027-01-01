@@ -1,0 +1,12 @@
+# Which page may call which commands of the app. Once there is such a file, a command that is in none of these is refused,
+# and so is one that the capability of the page, in `capabilities/`, does not name.
+
+[[permission]]
+identifier = "pet-page"
+description = "What the page of the pet calls."
+commands.allow = ["ready", "layout", "hold", "release", "dragging", "open", "menu"]
+
+[[permission]]
+identifier = "note-page"
+description = "What the page of the window for a note calls."
+commands.allow = ["note_ready", "save_note", "close_note"]

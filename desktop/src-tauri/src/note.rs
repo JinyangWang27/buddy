@@ -1,0 +1,101 @@
+//! The window for a note, which `Take a note…` in the menu opens. It is an ordinary window and takes the keyboard, which
+//! the pet never does.
+//!
+//! It is made when it is first wanted, and hidden when it is closed. So the text is only in its page, and is still there
+//! the next time. Nothing of it is logged or kept in the state.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::thread;
+
+use buddy_desktop_core::note;
+use tauri::{AppHandle, Manager, Webview, WebviewWindowBuilder};
+
+use crate::present::{is_visible, tell};
+use crate::state::{NOTE, Shared};
+use crate::threads::{on_main, run_buddy};
+use crate::{desk, platform};
+
+/// The user wants to take a note: opens the window, or brings the one that is open to the front.
+pub fn open(app: &AppHandle) {
+    if app.get_webview_window(NOTE).is_some() {
+        return show(app);
+    }
+    let shared = app.state::<Arc<Shared>>();
+    if shared.is_making_note.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    // Not from within an event, where Windows would wait for itself. Its page calls `show` once it has loaded, so that
+    // no empty window shows before.
+    thread::spawn(move || {
+        let made = make(&app);
+        let shared = app.state::<Arc<Shared>>();
+        shared.is_making_note.store(false, Ordering::Release);
+        if let Err(e) = made {
+            on_main(&app, move |app| {
+                tell(app, &format!("The window for a note did not open: {e}"));
+            });
+        }
+    });
+}
+
+fn make(app: &AppHandle) -> tauri::Result<()> {
+    let mut windows = app.config().app.windows.iter();
+    let config = windows.find(|window| window.label == NOTE);
+    let config = config.ok_or(tauri::Error::WindowNotFound)?;
+    WebviewWindowBuilder::from_config(app, config)?.build()?;
+    Ok(())
+}
+
+/// Shows the window beside the pet, or where it is if it shows already, with the keyboard. On the main thread.
+pub fn show(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(NOTE) else {
+        return;
+    };
+    if !window.is_visible().unwrap_or(false)
+        && let Some(place) = desk::beside_pet(app, &window, is_visible(app))
+    {
+        let _ = window.set_position(place);
+    }
+    platform::remember_front();
+    let _ = window.show();
+    let _ = window.set_focus();
+    // Also within the window, whose page may not have had it yet.
+    let _ = AsRef::<Webview>::as_ref(&window).set_focus();
+}
+
+/// Hides the window with all that is typed in it. On the main thread.
+pub fn close(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(NOTE) {
+        platform::put_away(app, &window);
+    }
+}
+
+/// Runs `buddy note` with this text. Once that worked, the window goes and the pet says what came of it. If it did not,
+/// the window stays and its page shows the reason. If the user has closed it meanwhile, the pet says it too.
+pub async fn save(app: &AppHandle, text: String) -> Result<(), String> {
+    let (answer, mut result) = tauri::async_runtime::channel(1);
+    run_buddy(
+        app,
+        move |buddy, env| note::take(&text, buddy, env),
+        move |app, taken| {
+            let _ = answer.try_send(taken.as_ref().map(drop).map_err(Clone::clone));
+            match taken {
+                Ok(told) => {
+                    close(app);
+                    tell(app, &told);
+                }
+                Err(why) if !is_open(app) => tell(app, &why),
+                Err(_) => {}
+            }
+        },
+    );
+    let ended = || Err("The app is about to end.".into());
+    result.recv().await.unwrap_or_else(ended)
+}
+
+fn is_open(app: &AppHandle) -> bool {
+    app.get_webview_window(NOTE)
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
+}

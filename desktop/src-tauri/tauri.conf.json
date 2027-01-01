@@ -24,6 +24,19 @@
         "acceptFirstMouse": true,
         "visibleOnAllWorkspaces": true,
         "visible": false
+      },
+      {
+        "label": "note",
+        "create": false,
+        "title": "Take a note",
+        "url": "note.html",
+        "width": 400,
+        "height": 210,
+        "minWidth": 300,
+        "minHeight": 180,
+        "minimizable": false,
+        "maximizable": false,
+        "visible": false
       }
     ],
     "security": {

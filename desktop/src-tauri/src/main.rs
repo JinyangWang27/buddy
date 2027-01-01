@@ -13,6 +13,7 @@ mod app;
 mod commands;
 mod desk;
 mod jump;
+mod note;
 mod page;
 mod platform;
 mod pointer;

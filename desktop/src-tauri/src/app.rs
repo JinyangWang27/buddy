@@ -6,16 +6,16 @@ use std::{env, process};
 
 use buddy_desktop_core::settings::Settings;
 use buddy_desktop_core::start::{self, AT_LOGIN, Second};
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Context, Manager, RunEvent, Runtime, WindowEvent};
 
 use crate::jump::{click, press_key};
 use crate::platform::Calls;
 use crate::present::{publish, settle, tell};
 use crate::showing::opened_again;
-use crate::state::Shared;
+use crate::state::{PET, Shared};
 use crate::threads::on_main;
 use crate::{
-    actions, commands, desk, platform, pointer, remind, settings, status, supervisor, tray,
+    actions, commands, desk, note, platform, pointer, remind, settings, status, supervisor, tray,
 };
 
 /// Names another folder for `settings.json` and `position.json`.
@@ -66,6 +66,19 @@ fn has_run(app: &AppHandle, folder: &Path) -> bool {
     start::has_run(folder, &web_view)
 }
 
+/// What happens to the window for a note. Its button to close hides it, as `Cancel` does, so that its text stays.
+fn on_note_event(app: &AppHandle, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { api, .. } = event {
+        api.prevent_close();
+        note::close(app);
+    }
+}
+
+/// The settings and the pages of the app. Only once in the program, because it also holds what macOS reads of it.
+fn context<R: Runtime>() -> Context<R> {
+    tauri::generate_context!()
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         // A second start shows the pet that runs instead of a second one.
@@ -88,9 +101,15 @@ pub fn run() {
             commands::release,
             commands::dragging,
             commands::open,
-            commands::menu
+            commands::menu,
+            commands::note_ready,
+            commands::save_note,
+            commands::close_note
         ])
         .on_window_event(|window, event| {
+            if window.label() != PET {
+                return on_note_event(window.app_handle(), event);
+            }
             platform::on_window_event(event);
             // The page draws the pet anew for a screen with another scale.
             if let WindowEvent::ScaleFactorChanged { .. } = event {
@@ -125,7 +144,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("the app could not be built");
     // Before it runs, because the window comes first then, and its web view makes a folder.
     let own = folder(app.handle());
@@ -140,4 +159,61 @@ pub fn run() {
         RunEvent::Exit => app.state::<Arc<Shared>>().stop_child(),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
+    use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder};
+    use tauri::webview::InvokeRequest;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    use super::*;
+    use crate::state::NOTE;
+
+    /// Whether the page of this window gets through to a command of the app, which a stand-in answers.
+    fn may_call(window: &str, command: &str) -> bool {
+        let app = mock_builder()
+            .invoke_handler(|invoke| {
+                invoke.resolver.resolve(true);
+                true
+            })
+            .build(context())
+            .unwrap();
+        let window = app.get_webview_window(window).unwrap_or_else(|| {
+            WebviewWindowBuilder::new(&app, window, WebviewUrl::default())
+                .build()
+                .unwrap()
+        });
+        let request = InvokeRequest {
+            cmd: command.into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: if cfg!(windows) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: InvokeBody::default(),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.into(),
+        };
+        matches!(get_ipc_response(&window, request), Ok(InvokeResponseBody::Json(yes)) if yes == "true")
+    }
+
+    #[test]
+    fn each_page_calls_its_own_commands_and_none_of_the_other() {
+        let pet = [
+            "ready", "layout", "hold", "release", "dragging", "open", "menu",
+        ];
+        let note = ["note_ready", "save_note", "close_note"];
+        for (own, other, commands) in [(PET, NOTE, &pet[..]), (NOTE, PET, &note[..])] {
+            for command in commands {
+                assert!(may_call(own, command), "{own} cannot call {command}");
+                assert!(!may_call(other, command), "{other} can call {command}");
+            }
+        }
+    }
 }

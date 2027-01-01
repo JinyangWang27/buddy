@@ -31,8 +31,9 @@ tauri-plugin-single-instance = "2"
 global-hotkey = "0.11"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# Tauri has them all already. Of this one, only whether a button of the mouse is held.
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
+# Tauri has them all already. Of this one, only whether a button of the mouse is held, which app is in front, and that the
+# pet stays when the app is hidden.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent", "NSResponder", "NSRunningApplication", "NSWindow", "NSWorkspace"] }
 # The rest is for notifications.
 block2 = "0.6"
 objc2 = "0.6"
@@ -47,6 +48,10 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_In
 # The same version as Tauri's.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
+
+[dev-dependencies]
+# Pages without a window, for what each may call.
+tauri = { version = "2", features = ["test"] }
 
 # For the test on a real desktop.
 [target.'cfg(windows)'.dev-dependencies]

@@ -22,15 +22,22 @@
 //! - `updater` gives the `Updater` that puts a new app into the place of this one, or `None` if it cannot be replaced.
 //!   `finish_update` does the last part of that, in a process of its own, and says whether this is one.
 //!
-//! Four files hold what several systems have in common: `plain`, where the pet always is an ordinary window, `keys`,
-//! where an app can take a key from all others, `points`, where each screen has points of its own, and `stays`, where the
-//! app cannot replace itself.
+//! - `remember_front` keeps which app is in front, before the window for a note takes the keyboard. `put_away` hides that
+//!   window and gives the keyboard back.
+//!
+//! All but these two are about the window of the pet alone. `app` hands on nothing of the other one.
+//!
+//! Five files hold what several systems have in common: `plain`, where the pet always is an ordinary window, `keys`,
+//! where an app can take a key from all others, `points`, where each screen has points of its own, `stays`, where the
+//! app cannot replace itself, and `front`, where the system itself gives the keyboard back.
 
 use buddy_desktop_core::aim::{Aim, Screens};
 use buddy_desktop_core::place::Spot;
 use tauri::menu::Menu;
 use tauri::{App, AppHandle, Manager, WebviewWindow, Wry};
 
+#[cfg(not(target_os = "macos"))]
+mod front;
 #[cfg(not(target_os = "linux"))]
 mod keys;
 #[cfg(target_os = "linux")]
@@ -46,6 +53,8 @@ mod stays;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(not(target_os = "macos"))]
+pub use front::*;
 #[cfg(not(target_os = "linux"))]
 pub use keys::*;
 #[cfg(target_os = "linux")]
