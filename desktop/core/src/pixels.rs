@@ -178,7 +178,7 @@ mod tests {
         Layout {
             room: None,
             width,
-            height: 128.0 + above,
+            height: 140.0 + above,
             pet: Some(rect((width - PET.0) / 2.0, 28.0 + above, PET.0, PET.1)),
             rects: Vec::new(),
         }
@@ -206,9 +206,9 @@ mod tests {
         let desk = desk();
         let ((x, y, width, height), scale) = put(None, &layout(false), &desk);
         assert_eq!(scale, 1.5);
-        // 24 points from the edges, above the taskbar.
-        assert_eq!((x + width, y + height), (2880 - 36, 1800 - 72 - 36));
-        assert_eq!((width, height), (228, 192));
+        // 24 points from the edges, above the taskbar, but for the 12 of the empty room below.
+        assert_eq!((x + width, y + height), (2880 - 36, 1800 - 72 - 36 + 18));
+        assert_eq!((width, height), (228, 210));
     }
 
     #[test]

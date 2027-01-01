@@ -10,9 +10,10 @@
 
 /** A unit of a pose is this part of the height of the pet, which is one pixel of a species. */
 export const UNITS = 16;
-/** How far the poses may reach beyond the picture at rest, in units: above it, and on each side. The padding of `#root`
- * in `style.css` leaves room for this at the largest size, where a unit has 8 CSS pixels. */
-export const ROOM = { above: 3.5, beside: 2 };
+/** The room around the picture at rest, in units: above it and on each side, as far as the poses may reach, and below
+ * it for the effects alone. The padding of `#root` in `style.css` leaves room for this at the largest size, where a
+ * unit has 8 CSS pixels. */
+export const ROOM = { above: 3.5, beside: 2, below: 2 };
 
 /** @type {Pose} */
 export const REST = { lift: 0, height: 1, lean: 0, swing: 0 };
