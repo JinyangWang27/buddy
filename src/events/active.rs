@@ -3,7 +3,7 @@
 use super::{Event, State};
 use crate::base::text::{ago, span};
 
-/// A session that waits, works, or has finished without that anybody has read its bottle.
+/// A session that waits or works, or that has finished and whose bottle nobody has opened.
 pub struct Active<'a> {
     /// The event that says so.
     pub event: &'a Event,

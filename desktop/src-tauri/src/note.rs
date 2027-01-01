@@ -97,8 +97,8 @@ pub async fn sessions(app: &AppHandle) -> Option<Vec<note::sessions::Session>> {
     result.recv().await.flatten()
 }
 
-/// Runs `buddy note` with this text, for this session if there is one. Once that worked, the window goes. If it did not, the window stays and its page shows
-/// the reason. What the pet tells is a rule of the core.
+/// Runs `buddy note` with this text, for this session if there is one. Once that worked, the window goes. If it did not,
+/// the window stays and its page shows the reason. What the pet tells is a rule of the core.
 pub async fn save(app: &AppHandle, text: String, session: Option<String>) -> Result<(), String> {
     let (answer, mut result) = tauri::async_runtime::channel(1);
     run_buddy(
