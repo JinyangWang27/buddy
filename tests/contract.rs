@@ -1,5 +1,5 @@
-//! Writes down what the real binary says to other programs: the stream of `buddy frames`, the answers of `buddy open`
-//! and `buddy status --json`. The files are in `tests/contract/`, and `desktop/core/tests/contract.rs` reads them with
+//! Writes down what the real binary says to other programs: the stream of `buddy frames`, the answers of `buddy open`,
+//! `buddy status --json` and `buddy notes --sessions`. The files are in `tests/contract/`, and `desktop/core/tests/contract.rs` reads them with
 //! the parsers of the desktop pet. Those in `tests/contract/mod/` are what the tests of `claude-mod/` replay.
 //! `tests/contract/README.md` tells how to write them anew.
 
@@ -456,6 +456,33 @@ fn the_status_says_what_the_file_holds() {
     fs::write(home.join("form.json"), "{\"form\":\"hatchling\"}").unwrap();
     lines.push(status(home));
     check("status.jsonl", &lines);
+}
+
+#[test]
+fn the_sessions_for_a_note_are_what_the_file_holds() {
+    let list = |home: &Path| only_line(&mut command(home, &["notes", "--sessions"]));
+    let dir = tempdir().unwrap();
+    let home = dir.path();
+    let mut lines = vec![list(home)];
+
+    fs::create_dir(home.join("events")).unwrap();
+    fs::write(home.join("device-id"), OWN).unwrap();
+    let (now, half) = (now(), 30_000);
+    // The IDs of the last two are alike up to their ends, so they show as a whole.
+    let log = [
+        event(OWN, "1", &id(1), "finished", now - AGE),
+        event(OWN, "2", &id(2), "working", now - 7 * 60_000 - half),
+        event(OWN, "3", &id(2), "working", now - 1000),
+        event(OWN, "4", &id(3), "needs_you", now - AGE),
+        event(OWN, "5", &id(4), "working", now - 8 * 60_000 - half),
+        event(OWN, "6", &id(5), "working", now - 8 * 60_000 - half),
+        event(OTHER, "7", &id(6), "needs_you", now - AGE),
+    ];
+    fs::write(home.join(format!("events/{OWN}.jsonl")), log.concat()).unwrap();
+    let names = json!([{"host": "claude", "session": id(3), "name": "login"}]);
+    fs::write(home.join("session-names.json"), names.to_string()).unwrap();
+    lines.push(list(home));
+    check("note-sessions.jsonl", &lines);
 }
 
 /// The stand-in for `tmux` is a shell script, as in the other tests of a jump.

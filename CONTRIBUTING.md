@@ -56,7 +56,7 @@ A few limits and rules exist in the mod and in the desktop pet, each with code o
 node --experimental-strip-types --test tests/mod_rules.test.mjs
 ```
 
-The desktop pet and the mod are guarded by files. [`tests/contract/`](tests/contract/README.md) holds what the real binary says in the stream, in the answers of `buddy open` and in `buddy status --json`, and `cargo test` fails if it says anything else. If you meant the change, write the files anew, look at the difference, run the tests of the pet's core, which read them, and write the recording of the mod as above.
+The desktop pet and the mod are guarded by files. [`tests/contract/`](tests/contract/README.md) holds what the real binary says in the stream, in the answers of `buddy open` and `buddy notes --sessions`, and in `buddy status --json`, and `cargo test` fails if it says anything else. If you meant the change, write the files anew, look at the difference, run the tests of the pet's core, which read them, and write the recording of the mod as above.
 
 ```sh
 BUDDY_WRITE_CONTRACT=1 cargo test --test contract

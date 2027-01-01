@@ -1,5 +1,5 @@
-// The page of the window for a note, on a stand-in for the browser: which keys save and close, and that the text stays
-// until it is noted.
+// The page of the window for a note, on a stand-in for the browser: which keys save and close, that the text and the
+// session it is for stay until it is noted, and which sessions the list has.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,9 +7,41 @@ import { test } from "node:test";
 
 let pages = 0;
 
-/** Loads the page anew. `answers` are those of `save_note`, each a promise. */
-async function open(...answers) {
+/** A list like that of a page: it has the value of one of its options, or none. */
+function select(self) {
+  const options = [{ text: "Just the file", value: "" }];
+  let chosen = options[0];
+  return Object.defineProperties(self, {
+    value: {
+      get: () => chosen?.value ?? "",
+      set: (value) => void (chosen = options.find((option) => option.value === value)),
+    },
+    length: {
+      set: (length) => {
+        options.length = length;
+        chosen = options.includes(chosen) ? chosen : options[0];
+      },
+    },
+    add: { value: (option) => void options.push(option) },
+    shown: { get: () => options.map(({ text }) => text) },
+    chosen: { get: () => chosen?.text },
+  });
+}
+
+/** Loads the page anew, and the app opens its window. `answers` are those of `save_note`, each a promise. */
+const open = (...answers) => openWith([], ...answers);
+
+/** The same with the answers of `note_sessions`. The last one is given again and again. */
+async function openWith(lists, ...answers) {
+  const page = await load(lists, ...answers);
+  await page.appOpens(true);
+  return page;
+}
+
+/** Loads the page in a window that is hidden. It stays visible for the page all the time, as on Windows. */
+async function load(lists, ...answers) {
   const calls = [];
+  const sessions = [];
   const node = () => {
     const self = {
       value: "",
@@ -18,21 +50,43 @@ async function open(...answers) {
       disabled: false,
       on: {},
       addEventListener: (name, handler) => (self.on[name] = handler),
-      focus: () => void (document.activeElement = self),
+      focus: () => {
+        const before = document.activeElement;
+        document.activeElement = self;
+        if (before !== self) {
+          before?.on.blur?.();
+        }
+      },
     };
     return self;
   };
-  const elements = {};
+  const elements = { session: select(node()), for: Object.assign(node(), { hidden: true }) };
   const document = Object.assign(node(), {
     getElementById: (id) => (elements[id] ??= node()),
     activeElement: null,
+    hidden: false,
+    visibilityState: "visible",
   });
+  let opened;
   const invoke = async (name, args) => {
-    calls.push(args ? [name, args.text] : [name]);
-    return name === "save_note" ? answers.shift() : undefined;
+    calls.push(args?.text === undefined ? [name] : [name, args.text]);
+    if (name === "note_ready") {
+      opened = args.opened;
+    }
+    if (name === "save_note") {
+      sessions.push(args.session);
+      return answers.shift();
+    }
+    return name === "note_sessions" ? (lists.length > 1 ? lists.shift() : lists[0]) : undefined;
   };
-  const window = { __TAURI__: { core: { invoke } } };
-  for (const [name, value] of Object.entries({ document, window })) {
+  const Option = function (text, value) {
+    Object.assign(this, { text, value });
+  };
+  const Channel = function (onmessage) {
+    this.onmessage = onmessage;
+  };
+  const window = { __TAURI__: { core: { invoke, Channel } } };
+  for (const [name, value] of Object.entries({ document, window, Option })) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   }
   pages += 1;
@@ -41,8 +95,20 @@ async function open(...answers) {
     const self = { isPrevented: false, preventDefault: () => void (self.isPrevented = true), ...more };
     return self;
   };
+  await settled();
   return {
     field: elements.text,
+    list: elements.session,
+    row: elements.for,
+    /** The sessions that the notes were saved for. */
+    sessions,
+    asks: () => calls.filter(([name]) => name === "note_sessions").length,
+    /** The user chooses `Take a note…`. If the window is hidden, it shows then. What `buddy` can answer at once is
+     * there. */
+    appOpens: async (wasHidden) => {
+      opened.onmessage(wasHidden);
+      await settled();
+    },
     error: elements.error,
     elements,
     document,
@@ -61,6 +127,12 @@ async function open(...answers) {
 }
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
+/** An answer that is an error. It is not one of this file while nobody has asked for it. */
+function failure(why) {
+  const answer = Promise.reject(why);
+  answer.catch(() => {});
+  return answer;
+}
 /** An answer that comes when it is told to. */
 function later() {
   const answer = {};
@@ -70,12 +142,14 @@ function later() {
 
 test("the window is asked for once the page is there, with the cursor in the field", async () => {
   const page = await open();
-  assert.deepEqual(page.calls, [["note_ready"]]);
+  assert.deepEqual(page.calls, [["note_ready"], ["note_sessions"]]);
   assert.equal(page.document.activeElement, page.field);
+  page.field.value = "a draft";
   // It is there again the next time, whatever had it before.
   page.elements.cancel.focus();
-  page.document.on.visibilitychange();
-  assert.equal(page.document.activeElement, page.field);
+  await page.appOpens(true);
+  assert.deepEqual([page.document.activeElement, page.field.value], [page.field, "a draft"]);
+  assert.equal(page.asks(), 2);
 });
 
 test("Enter saves the text as it is, and the field is empty once it is noted", async () => {
@@ -110,7 +184,7 @@ test("neither Enter nor Esc does anything while an input method composes", async
       assert.equal(page.press(key, composing), false);
     }
   }
-  assert.deepEqual(page.calls, [["note_ready"]]);
+  assert.deepEqual([page.saved(), page.closes()], [[], 0]);
   page.field.value = "你好";
   page.press("Enter", { keyCode: 13 });
   assert.deepEqual(page.saved(), ["你好"]);
@@ -145,7 +219,7 @@ test("a second Enter does not save twice, and nothing can be typed until the ans
 
 test("a failure keeps the text and shows the reason, until it is saved again", async () => {
   const again = later();
-  const page = await open(Promise.reject("the folder is not there. Nothing was noted."), again.promise);
+  const page = await open(failure("the folder is not there. Nothing was noted."), again.promise);
   page.field.value = "one\ntwo";
   page.press("Enter");
   await settled();
@@ -168,6 +242,181 @@ test("Esc and Cancel close the window and leave the text", async () => {
   page.elements.cancel.on.click();
   assert.equal(page.closes(), 2);
   assert.equal(page.field.value, "a draft");
+  assert.deepEqual(page.saved(), []);
+});
+
+const login = { id: "1", text: "web · login", state: "working for 5m" };
+const docs = { id: "2", text: "docs", state: "finished · 1m ago" };
+const FILE = "Just the file";
+
+test("the list has the sessions of this moment, and a note is for the file alone at first", async () => {
+  const waits = { ...login, state: "waiting for you · just now" };
+  const page = await openWith([[login, docs], [waits]], undefined);
+  assert.equal(page.row.hidden, false);
+  assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m", "docs — finished · 1m ago"]);
+  assert.equal(page.list.chosen, FILE);
+  await page.appOpens(true);
+  assert.deepEqual(page.list.shown, [FILE, "web · login — waiting for you · just now"]);
+  assert.equal(page.asks(), 2);
+  page.field.value = "a";
+  page.press("Enter");
+  assert.deepEqual(page.sessions, [null]);
+});
+
+test("the page asks only once its window opens, once each time, and for nothing but the app to tell it", async () => {
+  // It may have loaded anew in a hidden window.
+  const page = await load([[login]]);
+  assert.equal(page.document.activeElement, page.field);
+  assert.equal(page.asks(), 0);
+  // A web view that does see it makes no second question of it.
+  page.document.on.visibilitychange?.();
+  await page.appOpens(true);
+  page.document.on.visibilitychange?.();
+  assert.equal(page.asks(), 1);
+  await page.appOpens(true);
+  assert.equal(page.asks(), 2);
+});
+
+test("the item chosen again while the window shows asks anew, and leaves the cursor and the choice", async () => {
+  const page = await openWith([[login, docs], [docs]]);
+  page.field.value = "a draft";
+  page.list.focus();
+  page.list.value = login.id;
+  await page.appOpens(false);
+  assert.equal(page.asks(), 2);
+  assert.deepEqual([page.document.activeElement, page.list.value, page.field.value], [page.list, login.id, "a draft"]);
+  // The list may be open, so it is as it was.
+  assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m", "docs — finished · 1m ago"]);
+  page.field.focus();
+  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago", "web · login — not active now"]);
+  assert.equal(page.list.value, login.id);
+});
+
+test("a window that is opened while the page asks gets an answer of after that", async () => {
+  const [first, second] = [later(), later()];
+  const page = await openWith([first.promise, second.promise]);
+  await page.appOpens(true);
+  await page.appOpens(true);
+  assert.equal(page.asks(), 1);
+  first.resolve([login]);
+  await settled();
+  // However often it was opened, it asks once more, and what came too early never shows.
+  assert.deepEqual([page.asks(), page.row.hidden], [2, true]);
+  page.elements.save.focus();
+  page.list.focus();
+  page.field.focus();
+  assert.equal(page.row.hidden, true);
+  second.resolve([docs]);
+  await settled();
+  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago"]);
+  assert.equal(page.asks(), 2);
+});
+
+test("the window waits for no list, and the keyboard stays in the field when one comes", async () => {
+  const list = later();
+  const page = await openWith([list.promise], undefined, undefined);
+  assert.equal(page.row.hidden, true);
+  page.field.value = "before";
+  page.press("Enter");
+  await settled();
+  assert.deepEqual([page.saved(), page.sessions, page.field.value], [["before"], [null], ""]);
+  page.field.value = "typing";
+  list.resolve([login]);
+  await settled();
+  assert.equal(page.row.hidden, false);
+  assert.deepEqual([page.document.activeElement, page.field.value], [page.field, "typing"]);
+});
+
+test("without a list or without a session, only the field is there and nobody is told", async () => {
+  for (const answer of [null, [], failure("no such command")]) {
+    const page = await openWith([answer], undefined);
+    assert.deepEqual([page.row.hidden, page.error.textContent, page.list.shown], [true, "", [FILE]]);
+    page.field.value = "a";
+    page.press("Enter");
+    assert.deepEqual(page.sessions, [null]);
+  }
+});
+
+test("a note is for the session that is chosen, and the next one for the file alone again", async () => {
+  const page = await openWith([[login, docs]], failure("no room"), later().promise);
+  page.field.value = "a";
+  page.list.value = docs.id;
+  page.press("Enter");
+  assert.equal(page.list.disabled, true);
+  await settled();
+  // It did not work, so nothing changes.
+  assert.deepEqual([page.list.disabled, page.list.value, page.error.textContent], [false, docs.id, "no room"]);
+
+  const saved = await openWith([[login, docs]], undefined);
+  saved.field.value = "a";
+  saved.list.value = docs.id;
+  saved.elements.form.on.submit(saved.event());
+  await settled();
+  assert.deepEqual([saved.sessions, saved.list.chosen], [[docs.id], FILE]);
+});
+
+test("a draft that was closed keeps its session, also one that is gone from the list", async () => {
+  const other = { ...docs, state: "finished · 2m ago" };
+  const page = await openWith([[login, docs], [other, login], [other], [], null, [login]], undefined);
+  page.field.value = "a draft";
+  page.list.value = login.id;
+  page.press("Escape");
+  await page.appOpens(true);
+  assert.equal(page.list.chosen, "web · login — working for 5m");
+  await page.appOpens(true);
+  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 2m ago", "web · login — not active now"]);
+  assert.equal(page.list.value, login.id);
+  // It is still there, and is there only once, however often the list comes without it.
+  await page.appOpens(true);
+  assert.deepEqual([page.list.shown, page.row.hidden], [[FILE, "web · login — not active now"], false]);
+  // Now nobody knows what it does.
+  await page.appOpens(true);
+  assert.deepEqual([page.list.shown, page.list.chosen, page.row.hidden], [[FILE, "web · login"], "web · login", false]);
+  await page.appOpens(true);
+  assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m"]);
+  page.press("Enter");
+  assert.deepEqual(page.sessions, [login.id]);
+});
+
+test("a session that is gone leaves the list once the choice is another one", async () => {
+  const page = await openWith([[login, docs], [docs]], undefined);
+  page.list.value = login.id;
+  await page.appOpens(true);
+  page.list.value = "";
+  await page.appOpens(true);
+  assert.deepEqual([page.list.shown, page.list.chosen], [[FILE, "docs — finished · 1m ago"], FILE]);
+});
+
+test("a list that comes while the user is in the old one waits until they have left it", async () => {
+  const list = later();
+  const page = await openWith([[login], list.promise]);
+  await page.appOpens(true);
+  page.list.focus();
+  list.resolve([docs]);
+  await settled();
+  const before = [FILE, "web · login — working for 5m"];
+  assert.deepEqual(page.list.shown, before);
+  // The whole window loses the keyboard, and the list still has it in the page.
+  page.list.on.blur();
+  assert.deepEqual(page.list.shown, before);
+  page.list.value = login.id;
+  page.elements.save.focus();
+  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago", "web · login — not active now"]);
+  assert.equal(page.list.value, login.id);
+});
+
+test("Enter in the list saves nothing, and its other keys stay with it", async () => {
+  const page = await openWith([[login]]);
+  page.field.value = "a";
+  page.list.focus();
+  // What sends the form is the default of this event. That of `keydown` may open the list or take what is marked there.
+  const pressed = (key) => {
+    const event = page.event({ key });
+    page.list.on.keypress(event);
+    return event.isPrevented;
+  };
+  assert.deepEqual([pressed("Enter"), pressed(" ")], [true, false]);
+  assert.equal(page.list.on.keydown, undefined);
   assert.deepEqual(page.saved(), []);
 });
 

@@ -23,6 +23,7 @@ use buddy_desktop_core::status::{Answered, LastAsked};
 use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::{Question, Switch};
 use buddy_desktop_core::update::{Step, Version};
+use tauri::ipc::Channel;
 
 /// The labels of the two windows, as in `tauri.conf.json`. That of the pet is there from the start and always. The one
 /// for a note is made when it is first wanted, and then stays too.
@@ -65,6 +66,7 @@ pub struct Inner {
     pub jump: Jump,
     pub update: Update,
     pub status: Status,
+    pub note: Note,
 }
 
 /// The `buddy` that the pet runs.
@@ -74,6 +76,14 @@ pub struct Program {
     pub env: Vec<(OsString, OsString)>,
     /// The `buddy frames` that runs, to end it from elsewhere.
     pub child: Option<Child>,
+}
+
+/// The window for a note.
+#[derive(Default)]
+pub struct Note {
+    /// Tells its page of each opening, and whether the window was hidden until then. `None` until the page has loaded. Each
+    /// page that loads brings its own.
+    pub opened: Option<Channel<bool>>,
 }
 
 /// The key for the next session.
@@ -233,6 +243,7 @@ impl Shared {
                     is_updated,
                 },
                 status: Status::default(),
+                note: Note::default(),
             }),
             restart: AtomicBool::new(false),
             asked: AtomicU64::new(0),

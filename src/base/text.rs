@@ -26,22 +26,28 @@ fn is_direction(c: char) -> bool {
     )
 }
 
-/// A text of at most that many characters. One that was longer ends in `…`, without a space before it.
+/// A text of at most that many characters. One that was longer ends in `…`, without a space or another `…` before it.
 pub fn cut(text: &str, longest: usize) -> String {
     if text.chars().count() <= longest {
         return text.into();
     }
     let start: String = text.chars().take(longest.saturating_sub(1)).collect();
-    format!("{}…", start.trim_end())
+    let start = start.trim_end_matches(|c: char| c.is_whitespace() || c == '…');
+    format!("{start}…")
+}
+
+/// How long something took, from milliseconds. `None` for less than a minute.
+pub fn span(time: u64) -> Option<String> {
+    match time / MINUTE {
+        0 => None,
+        minutes @ 1..60 => Some(format!("{minutes}m")),
+        minutes => Some(format!("{}h", minutes / 60)),
+    }
 }
 
 /// How long ago something was, from milliseconds.
 pub fn ago(age: u64) -> String {
-    match age / MINUTE {
-        0 => "just now".into(),
-        minutes @ 1..60 => format!("{minutes}m ago"),
-        minutes => format!("{}h ago", minutes / 60),
-    }
+    span(age).map_or_else(|| "just now".into(), |span| format!("{span} ago"))
 }
 
 /// The same for what can be years old.
@@ -56,6 +62,22 @@ pub fn days_ago(age: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_leaves_one_mark_and_no_space_before_it() {
+        for (text, longest, expected) in [
+            ("abcdef", 6, "abcdef"),
+            ("abcdefg", 6, "abcde…"),
+            ("abcd efg", 6, "abcd…"),
+            // It was cut before.
+            ("abcd… · efg", 6, "abcd…"),
+            ("abc …  · efg", 6, "abc…"),
+            ("abcde…", 6, "abcde…"),
+            ("……………", 2, "…"),
+        ] {
+            assert_eq!(cut(text, longest), expected, "{text:?}");
+        }
+    }
 
     #[test]
     fn cleaning_keeps_joined_characters() {

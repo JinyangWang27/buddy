@@ -189,6 +189,15 @@ export interface Outcome {
   xp: number;
 }
 
+/** A session that a note can be taken for. */
+export interface NoteSession {
+  id: string;
+  /** Its folder and its name. */
+  text: string;
+  /** What it does and since when. */
+  state: string;
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -199,7 +208,11 @@ export interface Rect {
 declare global {
   interface Window {
     __TAURI__: {
-      core: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> };
+      core: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+        /** What the app sends to the page that gave it this with a command. */
+        Channel: new <T>(onmessage: (message: T) => void) => object;
+      };
       event: { listen<T>(event: string, handler: (event: { payload: T }) => void): Promise<() => void> };
     };
   }

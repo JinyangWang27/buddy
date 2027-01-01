@@ -693,6 +693,10 @@ The first three take a UUID and nothing else. They are only compared with what t
 
 A `buddy` that does not know the option ends with exit code 2 and opens nothing.
 
+### List the sessions to take a note for
+
+`buddy notes --sessions` prints one JSON object with the Claude Code sessions of this device that wait, work or have a finished bottle, each with the ID that `buddy note --session=ID` takes. It opens nothing. [Notes](notes.md#list-the-sessions) has its fields and its order. A `buddy` that does not know the option ends with exit code 2.
+
 ### Bring the terminal to the front
 
 With `--raise`, Buddy runs these after the terminal's own commands, also after a jump that failed. cmux, for one, may have refused a program from outside its terminals. For Rex, they run before its commands, because Rex goes back to the tab it showed last when it comes to the front. Buddy then waits until `lsappinfo front` names Rex, for one second at most. Ghostty, Terminal and iTerm2 are different, as said below.

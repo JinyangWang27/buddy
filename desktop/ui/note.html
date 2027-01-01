@@ -10,6 +10,12 @@
     <form id="form" autocomplete="off">
       <label for="text">Note</label>
       <textarea id="text" aria-describedby="keys" autofocus></textarea>
+      <div id="for" hidden>
+        <label for="session">For:</label>
+        <select id="session">
+          <option value="">Just the file</option>
+        </select>
+      </div>
       <p id="error" role="alert"></p>
       <div id="end">
         <p id="keys">Shift+Enter begins a new line</p>

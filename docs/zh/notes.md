@@ -1,11 +1,11 @@
 # 笔记
 
-**前六个[开发阶段](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#slices)已经完成**：`buddy note`（包括带 `--session` 和 `--done` 的用法）、`buddy notes`、Claude Code 里的 `/pet-note` 和 `/pet-note-done`，让笔记在 `buddy open`、`buddy watch`、Claude Code 和桌面宠物里再次出现，以及桌面宠物菜单里的 `Take a note…`（记笔记）。下一个阶段可以在那里选择会话。[路线图](https://github.com/JinyangWang27/buddy/blob/main/docs/roadmap.md#the-slices-of-notes)简要列出了这些阶段，[决策 037](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/037-notes-that-come-back.md) 记录了理由，以及哪些事由谁决定。
+**七个[开发阶段](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#slices)已全部完成**：`buddy note`（包括带 `--session` 和 `--done` 的用法）、`buddy notes`、Claude Code 里的 `/pet-note` 和 `/pet-note-done`，让笔记在 `buddy open`、`buddy watch`、Claude Code 和桌面宠物里再次出现，以及桌面宠物菜单里的 `Take a note…`（记笔记），在那里也可以选择会话。[路线图](https://github.com/JinyangWang27/buddy/blob/main/docs/roadmap.md#the-slices-of-notes)简要列出了这些阶段，[决策 037](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/037-notes-that-come-back.md) 记录了理由，以及哪些事由谁决定。
 
 智能体干活时，你突然想到一件事。Buddy 先替你记下，等它所属的会话需要你时再拿给你看。分两步：
 
 1. **记下**。`buddy note`、Claude Code 里的 `/pet-note`，或桌面宠物菜单里的 `Take a note…`，把文字追加到一个 Markdown 文件，文件夹由你选。
-2. **会话的笔记**。为某个会话记的笔记（`/pet-note` 记的就是），还会随该会话的下一个漂流瓶一起显示。
+2. **会话的笔记**。为某个会话记的笔记（`/pet-note` 记的就是，桌面宠物也可以这样记），还会随该会话的下一个漂流瓶一起显示。
 
 文件是你的，用什么编辑器打开都行。Buddy 只会往里追加。
 
@@ -14,16 +14,17 @@
 | 命令 | 作用 |
 | --- | --- |
 | `buddy note TEXT…` | 记一条笔记。多个单词用空格连接，所以只有 shell 会改动的内容才需要加引号。 |
-| `buddy note --session ID TEXT…` | 同上，但记给这个 ID 的 Claude Code 会话。mod 用的就是它。 |
+| `buddy note --session ID TEXT…` | 同上，但记给这个 ID 的 Claude Code 会话。mod 和桌面宠物用的就是它。 |
 | `buddy note` 或 `buddy note -`，配合管道 | 从 stdin 读取文字 |
 | `buddy note --done --session ID` | 立即[结束该会话的所有笔记](#end-the-notes-of-a-session)。Markdown 文件保持不变。 |
 | `buddy notes` | 显示笔记写到哪里。不做任何改动。 |
 | `buddy notes --folder PATH` | 在这台设备上，笔记写入这个文件夹 |
 | `buddy notes --file NAME` | 笔记写入该文件夹里的这个文件 |
 | `buddy notes --reset` | 忘掉以上两项选择 |
+| `buddy notes --sessions` | 以 JSON 列出[可以为其记笔记的会话](#list-the-sessions)，供其他程序使用。不做任何改动。 |
 | `/pet-note TEXT` | 在装了 mod 的 Claude Code 里：等同于 `buddy note`，记给输入它的那个会话 |
 | `/pet-note-done` | 在装了 mod 的 Claude Code 里：结束输入它的那个会话的所有笔记 |
-| `Take a note…` | 在桌面宠物的菜单里：打开[一个小窗口](#from-the-desktop-pet)，记一条普通笔记 |
+| `Take a note…` | 在桌面宠物的菜单里：打开[一个小窗口](#from-the-desktop-pet)记笔记，可以记给某个会话，也可以不指定 |
 
 `buddy note` 没有子命令，因为 `buddy note folder` 就是一条内容为“folder”的笔记。所以设置另用一个命令。
 
@@ -68,11 +69,15 @@ Noted in Buddy.md. It comes back with the next bottle of web · login.
 
 ### 用桌面宠物记
 
-[桌面宠物](desktop.md#take-a-note)的菜单里有 `Take a note…`，右键点击宠物和点击图标打开的菜单里都有。它打开一个带输入框的小窗口。记下的是**普通笔记**：只写入文件，不在别处显示。在那里选择会话是[下一个开发阶段](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#slices)。
+[桌面宠物](desktop.md#take-a-note)的菜单里有 `Take a note…`，右键点击宠物和点击图标打开的菜单里都有。它打开一个带输入框的小窗口。输入框下面的 `For:`（记给）说明这条笔记给谁。选 `Just the file`（只写入文件）时，记下的是**普通笔记**：只写入文件，不在别处显示。如果从列表里选了一个会话，笔记还会随它的下一个漂流瓶[再次出现](#a-note-that-comes-back)，和 `/pet-note` 一样。
 
 - **Enter 保存，Shift+Enter 换行，Esc 关闭窗口**。`Save`（保存）和 `Cancel`（取消）的作用与 Enter 和 Esc 相同。输入法正在组字时，这两个键归输入法用。
-- **应用运行 `buddy note`，并通过 stdin 传入文字**，用的程序和数据目录与它的其他命令相同。所以文字不会出现在进程列表里，开头的 `-` 也不用特别处理。
-- **记下之后，窗口关闭**，宠物说出回答，例如 `Noted in Buddy.md.`。退出码是 0 而 stderr 有内容时，也会一并说出。宠物隐藏或关闭时，如果笔记顺利写进了文件，它什么都不说，因为那样要弹出一个窗口，还得你去点掉。这时如果 stderr 有内容，仍会用窗口告诉你。
+- **列表里是这台设备上的 Claude Code 会话**：在等你的、在工作的，以及有已完成的漂流瓶的。每个会话都写明它此刻在做什么，例如 `web · login — waiting for you · 5m ago`。`Just the file` 排在第一位，默认选中。有哪些会话、按什么顺序排列，由 [`buddy notes --sessions`](#list-the-sessions) 决定。
+- **窗口每次打开时都会查询会话，但从不等结果**。所以输入框马上就能输入，`For:` 稍后才出现在它下面。窗口已经显示时再选一次 `Take a note…`，也会重新查询，光标、文字和选择都保持不变。没有会话时不显示它，因为只有一项的列表没什么可选。查不到时也不显示，比如 `buddy` 版本太旧、运行失败或超过十秒。这不会另外告诉你，普通笔记照常可以记。
+- **选择属于草稿**。关闭窗口或保存失败时，选择都会保留；保存之后，下一条笔记又回到 `Just the file`。如果选中的会话不在新的列表里，它仍然是选中的，并带有标记，例如 `web · login — not active now`（现在不活跃）。这样的笔记仍然会为它保留，[会话继续后就会显示](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#cases)。如果查不到会话，它也会留着，只是不写它在做什么。
+- **在列表里按 Enter 不会保存**；列表展开时，Esc 先关闭列表，而不是窗口。键盘焦点在列表里时，列表保持不变，等你离开后才换成更新的。
+- **应用运行 `buddy note`，并通过 stdin 传入文字**，用的程序和数据目录与它的其他命令相同。所以文字不会出现在进程列表里，开头的 `-` 也不用特别处理。会话以 `--session=ID` 传入，不是 UUID 的会被应用拒绝。
+- **记下之后，窗口关闭**，宠物说出回答，例如 `Noted in Buddy.md. It comes back with the next bottle of web · login.`。退出码是 0 而 stderr 有内容时，也会一并说出。宠物隐藏或关闭时，如果笔记顺利写进了文件，它什么都不说，因为那样要弹出一个窗口，还得你去点掉。这时如果 stderr 有内容，仍会用窗口告诉你。
 - **如果失败，窗口和文字都留着**，并显示原因，但不重复文字。它不会自动重试。
 
   | 情况 | 窗口显示的内容 |
@@ -84,7 +89,31 @@ Noted in Buddy.md. It comes back with the next bottle of web · login.
   | 以其他方式结束 | 说明它中断了或没有给出原因，最后一句同上 |
 
 - **关闭窗口后，你输入的文字还在**，用窗口自己的关闭按钮也一样。下次打开时它仍在那里，直到保存或[应用结束](#limits)。它只在应用的内存里，不在任何文件或日志里。如果笔记正在写入时你关闭了窗口，而写入失败了，宠物会说明原因。
-- **不会重复保存**。笔记正在写入时，输入框和 `Save` 都不接受操作。如果输入框是空的或只有空格，`Save` 什么都不做。
+- **不会重复保存**。笔记正在写入时，输入框、列表和 `Save` 都不接受操作。如果输入框是空的或只有空格，`Save` 什么都不做。
+
+### 列出会话
+
+```console
+$ buddy notes --sessions
+{"v":1,"sessions":[{"id":"00000000-0000-4000-8000-000000000001","text":"web · login","state":"waiting for you · 5m ago"}]}
+```
+
+它供那些让用户选择会话的程序使用，例如[桌面宠物的窗口](#from-the-desktop-pet)。它是 `buddy notes` 的选项，因为 `buddy note` 会把其他词都当作文字，而且这里只列出能有笔记的会话。
+
+| 字段 | 含义 |
+| --- | --- |
+| `v` | 回答的版本，目前是 1 |
+| `sessions` | 按顺序排列的会话，或空列表 |
+| `id` | 传给 `buddy note --session` 的 ID |
+| `text` | 文件夹和[你给它起的名称](agents.md#name-your-sessions)，各自最多 32 个字符，超出的截断并以 `…` 结尾。文件夹取自该会话的最后一个事件，和 [`buddy note` 的回答](#take-a-note)以及文件里写的一样。如果会话后来换了文件夹，它的漂流瓶上写的可能是另一个。 |
+| `state` | 它此刻在做什么、从什么时候开始，是可以直接显示的文字：`waiting for you · 5m ago`（在等你），`working for 12m`（在工作），第一分钟内是 `working`，或 `finished · 2h ago`（已完成） |
+
+- **只列出这台设备上的 Claude Code 会话**，因为[只有它们的笔记会再次出现](#limits)，并且只列出 `buddy note` 接受其 ID 的会话。
+- **在等你的排在最前面**，等得最久的在先。然后是在工作的，最晚开始的在先，因为那是你刚刚交代过的会话。最后是有已完成但未打开的漂流瓶的，最近的在先。什么算在等你、在工作和已完成，[和其他地方一样](https://github.com/JinyangWang27/buddy/blob/main/docs/domain-model.md#state)。已完成且漂流瓶已打开的会话不在列表里。
+- **工作了多久**，从提示词或回应之后的第一个事件算起；如果十分钟没有事件，就重新计算。所以会话继续工作时，顺序不变。
+- **最多列出 20 个**，和[数据流](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#the-stream)里的列表一样，因为再长就不好选了。所以最先舍去的是完成得最早的漂流瓶。
+- **同一个文件夹里的两个会话**，状态通常不同。如果状态也相同，两个都会加上各自 ID 的开头，例如 `web · 3f2a`，长度以能区分它们为准，至少四个字符。
+- **它只读取**，什么都不写，也不请求同步。没有数据目录时，列表为空。如果其他设备的日志读不了，或者某份日志只有几行读不了，stderr 会说明，其余的照常列出。如果这台设备的日志、日志文件夹或这台设备的 ID 读不了，命令以 1 失败，不输出列表，因为空列表的意思是没有会话。`buddy notes` 的其他选项不能和它一起用。
 
 ### 结束一个会话的笔记
 
@@ -180,7 +209,7 @@ check the lock file too
 
 ## 笔记属于哪个会话
 
-**只有 `--session ID` 能给笔记指定会话**。它指的是这台设备上的一个 Claude Code 会话，和 `buddy open` 的 [`--from`](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#open-from-a-program) 一样。`/pet-note` 传入的是自己所在会话的 ID。Buddy 不检查自己是否认识这个会话，因为会话在收到第一条提示词之前没有任何事件。
+**只有 `--session ID` 能给笔记指定会话**。它指的是这台设备上的一个 Claude Code 会话，和 `buddy open` 的 [`--from`](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#open-from-a-program) 一样。`/pet-note` 传入的是自己所在会话的 ID，桌面宠物传入的是[你选择的会话](#from-the-desktop-pet)的 ID。Buddy 不检查自己是否认识这个会话，因为会话在收到第一条提示词之前没有任何事件。
 
 不带这个选项时，比如在普通终端里，记的就是普通笔记：只写入文件，不在别处显示。
 
@@ -237,3 +266,4 @@ check the lock file too
 - 在桌面宠物的窗口里输入但没有保存的文字，应用一结束就没了：选了 `Quit Buddy`（退出 Buddy），在 Mac 上在那个窗口里按了 `Cmd+Q`，更新（它会结束应用，再启动新版本），或者应用崩溃。窗口里的页面崩溃时，文字也会丢失。它没有写到任何地方，应用也不会询问。菜单里的 `Restart`（重启）会保留它，因为那只是重新启动 `buddy frames`。
 - 智能体可以像运行其他命令一样运行 `buddy note`，Buddy 分辨不出来。这样的笔记看起来和你记的一样。
 - 只有 Claude Code 会话的笔记会再次出现。对其他智能体，笔记只是普通笔记。
+- **窗口打开期间，桌面宠物里的列表不会自己变化**，所以它对会话的描述可能已经过时。再选一次 `Take a note…` 可以得到新的列表。这对笔记没有影响。已完成且漂流瓶已被你打开的会话不在列表里，可以在那个会话里用 `/pet-note`。

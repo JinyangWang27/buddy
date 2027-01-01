@@ -1,5 +1,5 @@
 //! Reads what the CLI's own tests wrote down in `tests/contract/`: the stream of `buddy frames`, the answers of
-//! `buddy open` and `buddy status --json`. It needs no `buddy`.
+//! `buddy open`, `buddy status --json` and `buddy notes --sessions`. It needs no `buddy`.
 //!
 //! What the core understood is turned back into JSON and has to be the line it came from. So a field with another name
 //! is noticed too, also one that may be left out.
@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use buddy_desktop_core::again;
 use buddy_desktop_core::alpha::is_visible;
 use buddy_desktop_core::look::Look;
+use buddy_desktop_core::note::sessions;
 use buddy_desktop_core::open::{self, Answer};
 use buddy_desktop_core::status;
 use buddy_desktop_core::stream::{
@@ -346,6 +347,19 @@ fn every_answer_of_buddy_open_is_understood() {
     assert_eq!(seen.iter().collect::<Vec<_>>(), expected);
 }
 
+#[test]
+fn every_list_of_sessions_for_a_note_is_understood() {
+    let mut count = 0;
+    for (i, line) in lines("note-sessions.jsonl").iter().enumerate() {
+        let place = format!("note-sessions.jsonl, line {}", i + 1);
+        let listed = sessions::parse(line.as_bytes()).unwrap_or_else(|| panic!("{place}. {HELP}"));
+        count += listed.len();
+        let line = serde_json::from_str(line).unwrap();
+        same(&place, json!({"v": 1, "sessions": listed}), &line);
+    }
+    assert!(count > 1);
+}
+
 /// Takes the fields out that the core skips on purpose. They have to be there under these names.
 fn skip(object: &mut Map<String, Value>, fields: &[&str], place: &str) {
     for field in fields {
@@ -517,6 +531,7 @@ fn no_file_is_left_unread() {
     let read = [
         "again-own-pet.jsonl",
         "again.jsonl",
+        "note-sessions.jsonl",
         "open.jsonl",
         "shared.json",
         "status.jsonl",

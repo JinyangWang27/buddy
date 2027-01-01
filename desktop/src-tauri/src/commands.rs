@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use buddy_desktop_core::aim::{Drag, Hold};
 use buddy_desktop_core::hit::Layout;
+use buddy_desktop_core::note::sessions::Session;
 use buddy_desktop_core::place::Point;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use crate::jump::click;
@@ -127,16 +129,27 @@ pub fn menu(app: AppHandle, window: WebviewWindow, menus: tauri::State<'_, tray:
     });
 }
 
-/// The page of the window for a note has loaded.
+/// The page of the window for a note has loaded, and hears of each opening by this channel.
 #[tauri::command]
-pub fn note_ready(app: AppHandle) {
-    note::ready(&app);
+pub fn note_ready(app: AppHandle, opened: Channel<bool>) {
+    note::ready(&app, opened);
 }
 
-/// Adds this text to the user's notes. The error is the reason for the page to show.
+/// The sessions that a note can be taken for. `None` if nobody knows.
 #[tauri::command]
-pub async fn save_note(app: AppHandle, text: String) -> Result<(), String> {
-    note::save(&app, text).await
+pub async fn note_sessions(app: AppHandle) -> Option<Vec<Session>> {
+    note::sessions(&app).await
+}
+
+/// Adds this text to the user's notes, and keeps it for the session with this ID if there is one. The error is the
+/// reason for the page to show.
+#[tauri::command]
+pub async fn save_note(
+    app: AppHandle,
+    text: String,
+    session: Option<String>,
+) -> Result<(), String> {
+    note::save(&app, text, session).await
 }
 
 #[tauri::command]

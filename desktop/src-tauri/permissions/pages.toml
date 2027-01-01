@@ -9,4 +9,4 @@ commands.allow = ["ready", "layout", "hold", "release", "dragging", "open", "men
 [[permission]]
 identifier = "note-page"
 description = "What the page of the window for a note calls."
-commands.allow = ["note_ready", "save_note", "close_note"]
+commands.allow = ["note_ready", "note_sessions", "save_note", "close_note"]
