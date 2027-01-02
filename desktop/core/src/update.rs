@@ -161,6 +161,18 @@ fn is_link(file: &Path) -> bool {
     file.symlink_metadata().is_ok_and(|meta| meta.is_symlink())
 }
 
+/// Where a file lies, which may itself be a link, without links on the way to it.
+fn place(file: &Path) -> Option<PathBuf> {
+    Some(file.parent()?.canonicalize().ok()?.join(file.file_name()?))
+}
+
+/// The file, and if it is a link, each that it leads to, one after the other.
+fn links(file: &Path) -> impl Iterator<Item = PathBuf> {
+    let next = |file: &PathBuf| Some(file.parent()?.join(file.read_link().ok()?));
+    // Nobody has more, unless they go round in a circle.
+    std::iter::successors(Some(file.to_path_buf()), next).take(40)
+}
+
 impl Program {
     pub fn is_older(&self, newest: Version) -> bool {
         self.version.is_some_and(|version| version < newest)
@@ -186,11 +198,23 @@ impl Program {
         is_own.then(|| root.into())
     }
 
-    /// Whether it is the link that Homebrew sets anew with each version. The folder of one version goes with the next, so
-    /// whoever named that in the settings keeps it.
+    /// Whether it leads through a link that Homebrew sets anew with each version, in its `bin` or its `opt`. The folder of
+    /// one version goes with the next, so whoever named that in the settings, or in a link of their own, keeps it.
     fn is_from_homebrew(&self, _: Option<&Path>) -> bool {
-        let is_in = |file: &Path| file.to_string_lossy().contains("/Cellar/buddy/");
-        self.file.canonicalize().is_ok_and(|file| is_in(&file)) && !is_in(&self.file)
+        let Ok(target) = self.file.canonicalize() else {
+            return false;
+        };
+        let kegs = target.ancestors().find(|one| one.ends_with("Cellar/buddy"));
+        let Some(prefix) = kegs.and_then(|kegs| kegs.parent()?.parent()) else {
+            return false;
+        };
+        let [bin, opt] = ["bin/buddy", "opt/buddy"].map(|link| place(&prefix.join(link)));
+        links(&self.file).any(|file| {
+            let keg = file.parent().and_then(Path::parent);
+            let is_at =
+                |one: Option<PathBuf>, link: &Option<PathBuf>| one.is_some() && one == *link;
+            is_at(place(&file), &bin) || is_at(keg.and_then(place), &opt)
+        })
     }
 
     /// Who brought it. `None` for a download, and if nothing tells.
@@ -845,6 +869,24 @@ mod tests {
         assert_eq!(way(&linked), Some("Homebrew"));
         // The next version has another folder, and the settings would name one that is gone.
         assert_eq!(way(&keg), None);
+        // A link of the user's own, to a link of Homebrew or to the folder of one version, which the next one removes.
+        let opt = dir.path().join("homebrew/opt/buddy");
+        std::fs::create_dir_all(opt.parent().unwrap()).unwrap();
+        symlink("../Cellar/buddy/0.6.0", &opt).unwrap();
+        let in_opt = opt.join("bin/buddy");
+        assert_eq!(way(&in_opt), Some("Homebrew"));
+        for (name, to, expected) in [
+            ("to-bin", &linked, Some("Homebrew")),
+            ("to-opt", &in_opt, Some("Homebrew")),
+            ("to-keg", &keg, None),
+        ] {
+            let own = dir.path().join(name);
+            symlink(to, &own).unwrap();
+            assert_eq!(way(&own), expected, "{name}");
+        }
+        let own = dir.path().join("bin-of-keg");
+        symlink(keg.parent().unwrap(), &own).unwrap();
+        assert_eq!(way(&own.join("buddy")), None);
         // Something else in a folder with that name.
         let copied = dir.path().join("homebrew/tools/buddy");
         touch(&copied);
