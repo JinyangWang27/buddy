@@ -477,6 +477,8 @@ fn the_sessions_for_a_note_are_what_the_file_holds() {
         event(OWN, "5", &id(4), "working", now - 8 * 60_000 - half),
         event(OWN, "6", &id(5), "working", now - 8 * 60_000 - half),
         event(OTHER, "7", &id(6), "needs_you", now - AGE),
+        event(OWN, "8", &id(7), "working", now - AGE),
+        event(OWN, "9", &id(8), "ended", now - AGE),
     ];
     fs::write(home.join(format!("events/{OWN}.jsonl")), log.concat()).unwrap();
     let names = json!([{"host": "claude", "session": id(3), "name": "login"}]);

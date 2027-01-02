@@ -118,7 +118,7 @@ Each is one pull request. The first two are the first step and are of use withou
 | 4. In the stream and the mod (implemented) | [`notes` in the stream](notes.md#in-the-stream), and in the band and the pane, and [`/pet-note-done`](notes.md#in-the-mod) | A mod and a desktop pet from before read the new stream as they did the old one. No bottle loses its line to a note. |
 | 5. The desktop pet (implemented) | The note in the bubble | A click shows it below the text of the bottle. Reminders do not hold it. |
 | 6. A note from the desktop pet (implemented) | [`Take a note…`](notes.md#from-the-desktop-pet) in the menu, which opens a small window for a plain note | The text arrives as it was typed, and not in the arguments of the command. If it fails, the window keeps the text and says why. Nothing is saved twice or by a key that an input method uses. The pet itself still never takes the keyboard. |
-| 7. For a session, from the desktop pet (implemented) | A list in that window to choose a session of Claude Code, from [`buddy notes --sessions`](notes.md#list-the-sessions) | Without a choice, it is a plain note. With one, the note comes back with the next bottle of that session. With an older `buddy`, the window works without the list. |
+| 7. For a session, from the desktop pet (implemented) | A list in that window to choose a session of Claude Code, from [`buddy notes --sessions`](notes.md#list-the-sessions) | Without a choice, it is a plain note. With one, the note comes back with the next bottle of that session. Without a session or with an older `buddy`, the list has only `General notes`. |
 
 ## Candidates
 

@@ -10,15 +10,15 @@ use crate::base::names::is_id;
 use crate::base::stdio::say;
 use crate::base::text::cut;
 use crate::base::time;
-use crate::events::{Active, OwnDevice, State};
+use crate::events::{OwnDevice, SessionNow, State};
 use crate::store::{self, Gap, Store};
 
 use super::called;
 
 /// Version of the answer. A reader refuses one it does not know.
 const VERSION: u32 = 1;
-/// As in the stream: a list to choose from is of no use if it is longer. With more, those that finished longest ago are
-/// left out first.
+/// As in the stream: a list to choose from is of no use if it is longer. With more, those that are idle the
+/// longest are left out first.
 const MOST_SESSIONS: usize = 20;
 /// Longest folder and longest name in characters. A name has no more anyway.
 const LONGEST_PART: usize = 32;
@@ -73,20 +73,20 @@ pub fn tell(store: &Store) -> io::Result<()> {
 }
 
 fn choices(own: &OwnDevice, state: &State, now: u64) -> Vec<Choice> {
-    let active = state.active(now, &own.id, Agent::WITH_MOD.name());
+    let sessions = state.sessions_now(now, &own.id, Agent::WITH_MOD.name());
     // `buddy note` would refuse another ID.
-    let active = active.iter().filter(|active| is_id(&active.event.session));
-    let choice = |active: &Active| {
-        let name = own.sessions.iter().find(|name| name.is_of(active.event));
-        let parts = [Some(active.folder), name.map(|name| &*name.name)];
+    let sessions = (sessions.iter()).filter(|session| is_id(&session.event.session));
+    let choice = |session: &SessionNow| {
+        let name = own.sessions.iter().find(|name| name.is_of(session.event));
+        let parts = [Some(session.folder), name.map(|name| &*name.name)];
         let text = called(parts.map(|part| part.map(|part| cut(part, LONGEST_PART))));
         Choice {
-            id: active.event.session.clone(),
+            id: session.event.session.clone(),
             text: text.unwrap_or_else(|| NAMELESS.into()),
-            state: active.doing(now),
+            state: session.doing(now),
         }
     };
-    let mut choices: Vec<Choice> = active.take(MOST_SESSIONS).map(choice).collect();
+    let mut choices: Vec<Choice> = sessions.take(MOST_SESSIONS).map(choice).collect();
     tell_apart(&mut choices);
     choices
 }

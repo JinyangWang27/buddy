@@ -10,7 +10,7 @@ What the real binary wrote, one JSON object per line. `tests/contract.rs` runs i
 | `again.jsonl` | `buddy frames --again` for a species whose look changes with the evolution |
 | `again-own-pet.jsonl` | The same for a pet of the user's own that has one sheet, with the effects off |
 | `open.jsonl` | One answer of `buddy open` per line, in the order of the calls in `tests/contract.rs` |
-| `note-sessions.jsonl` | `buddy notes --sessions` without a data directory, and then with sessions that wait, work and have finished. Two of them read alike, and show their IDs. One of another device is left out. |
+| `note-sessions.jsonl` | `buddy notes --sessions` without a data directory, and then with sessions that wait, work, have finished and are idle. Two of them read alike, and show their IDs. One of another device and one that has ended are left out. |
 | `status.jsonl` | `buddy status --json` with no Buddy, with one that looks like the user's own pet, with a pet that cannot be drawn and a damaged `form.json`, which `forms.why_not` explains and is `null` for the others, with a Buddy that has evolved once and can do so again, and with the same one while another form is chosen |
 
 The folder `mod/` holds what only the tests of the mod need: whole scenes with real frames. They have no type of message and no field that the files above lack, so the tests of the desktop pet do not read them.
