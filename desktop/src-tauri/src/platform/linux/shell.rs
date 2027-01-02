@@ -25,6 +25,7 @@ unsafe extern "C" {
 }
 
 // `GtkLayerShellLayer`, `GtkLayerShellEdge` and `GtkLayerShellKeyboardMode`.
+const BOTTOM: c_int = 1;
 const OVERLAY: c_int = 3;
 const LEFT: c_int = 0;
 const TOP: c_int = 2;
@@ -55,6 +56,14 @@ pub fn init(window: &impl IsA<gtk::Window>) {
         gtk_layer_set_anchor(window, LEFT, 1);
         gtk_layer_set_anchor(window, TOP, 1);
     }
+}
+
+/// Puts the surface above all windows, or below them. It goes out with the next frame, which this asks for.
+pub fn keep_on_top(window: &impl IsA<gtk::Window>, is_on_top: bool) {
+    let layer = if is_on_top { OVERLAY } else { BOTTOM };
+    // SAFETY: the pointer is that of a window which the caller holds.
+    unsafe { gtk_layer_set_layer(raw(window), layer) }
+    window.upcast_ref::<gtk::Window>().queue_draw();
 }
 
 /// Shows the window on this monitor from now on. One that shows already is made anew there.

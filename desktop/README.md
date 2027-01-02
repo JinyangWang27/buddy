@@ -442,7 +442,7 @@ In Hyprland on a real computer. So far, the pet [showed there](../docs/tried-liv
 4. Whether your bar shows the icon, and whether its menu works there.
 5. Suspend and resume, and closing the lid with a second monitor.
 6. A [reminder](#reminders) with your notification service: whether it shows, and a click on it.
-7. [`Take a note…`](#take-a-note): whether the window takes the keyboard when it opens, and when the item is chosen again while it is behind another one. Whether the window from before has the keyboard after Enter and Esc. An input method, such as fcitx5. How it looks when it is tiled. The list `For:`: whether it opens in its place, with the mouse and with Tab and Space, and Esc closes only the list. `+`: whether the dialog comes up in front of this window, and the keyboard is back in this one after it. `−` removes the folder. Whether the sessions in a folder are indented.
+7. [`Take a note…`](#take-a-note): whether the window takes the keyboard when it opens, and when the item is chosen again while it is behind another one. Whether the window from before has the keyboard after Enter and Esc. An input method, such as fcitx5. How it looks when it is tiled. The list `For:`: whether it opens in its place, with the mouse and with Tab and Space, and Esc closes only the list. `+`: whether the dialog comes up in front of this window, and the keyboard is back in this one after it. `−` removes the folder. Whether the sessions in a folder are indented. Whether windows cover the pet while that dialog is open, and a click on the dialog there reaches it, and whether the pet is above all windows again after it.
 
 Results go into [Tried live](../docs/tried-live.md).
 

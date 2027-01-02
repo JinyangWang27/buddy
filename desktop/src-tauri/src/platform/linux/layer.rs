@@ -145,6 +145,17 @@ pub fn settle(app: &AppHandle) -> bool {
     true
 }
 
+/// Both go, or the glove would still take the clicks on what then covers the page.
+pub fn keep_on_top(app: &AppHandle, is_on_top: bool) {
+    if let Some(stage) = stage() {
+        for window in [&stage.page, &stage.glove] {
+            shell::keep_on_top(window, is_on_top);
+        }
+    } else if let Some(pet) = app.get_webview_window(PET) {
+        let _ = pet.set_always_on_top(is_on_top);
+    }
+}
+
 /// The page is about to draw something else, so other pixels take the mouse.
 pub fn follow_view() {
     if let Some(stage) = stage() {
