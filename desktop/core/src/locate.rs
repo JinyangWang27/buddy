@@ -85,6 +85,19 @@ pub fn download(home: Option<&Path>) -> Option<PathBuf> {
     below(home).last().map(|folder| folder.join(NAME))
 }
 
+/// Where `cargo install` puts `buddy` if the user has not told cargo another place.
+pub fn from_cargo(home: Option<&Path>) -> Option<PathBuf> {
+    below(home).next().map(|folder| folder.join(NAME))
+}
+
+/// The first program with this name in the folders of a `PATH`, such as that of `child_env`, which has the usual ones too.
+pub fn on_path(name: &str, path: &OsStr) -> Option<PathBuf> {
+    env::split_paths(path)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(name).with_extension(env::consts::EXE_EXTENSION))
+        .find(|file| can_run(file))
+}
+
 /// Why there is no `buddy` to run.
 #[derive(Debug, PartialEq)]
 pub enum Missing {
@@ -183,6 +196,20 @@ mod tests {
         let found = find_buddy(None, Some(&relative), Some(Path::new("home")));
         let mut places = FOLDERS.iter().map(|folder| Path::new(folder).join(NAME));
         assert!(found.is_err() || places.any(|place| found == Ok(place)));
+    }
+
+    #[test]
+    fn another_program_is_the_first_on_the_path_that_can_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = ["one", "two", "three"].map(|name| dir.path().join(name));
+        let path = env::join_paths(&folders).unwrap();
+        assert_eq!(on_path("cargo", &path), None);
+        put(&folders[0].join("cargo"), 0o644);
+        put(&folders[2].join("cargo"), 0o755);
+        assert_eq!(on_path("cargo", &path), Some(folders[2].join("cargo")));
+        put(&folders[1].join("cargo"), 0o755);
+        assert_eq!(on_path("cargo", &path), Some(folders[1].join("cargo")));
+        assert_eq!(on_path("sh", OsStr::new("bin")), None);
     }
 
     #[test]
