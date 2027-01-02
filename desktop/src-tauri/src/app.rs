@@ -104,6 +104,8 @@ pub fn run() {
             commands::menu,
             commands::note_ready,
             commands::note_sessions,
+            commands::add_note_folder,
+            commands::remove_note_folder,
             commands::save_note,
             commands::close_note
         ])
@@ -209,7 +211,14 @@ mod tests {
         let pet = [
             "ready", "layout", "hold", "release", "dragging", "open", "menu",
         ];
-        let note = ["note_ready", "note_sessions", "save_note", "close_note"];
+        let note = [
+            "note_ready",
+            "note_sessions",
+            "add_note_folder",
+            "remove_note_folder",
+            "save_note",
+            "close_note",
+        ];
         for (own, other, commands) in [(PET, NOTE, &pet[..]), (NOTE, PET, &note[..])] {
             for command in commands {
                 assert!(may_call(own, command), "{own} cannot call {command}");

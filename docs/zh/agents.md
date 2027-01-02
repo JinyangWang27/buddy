@@ -252,7 +252,9 @@ buddy connect hermes
 - 哪些 [Copilot CLI 的计划](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#copilot-cli-hook)等过你：最近 200 个这类事件的 ID，不含计划的任何内容
 - 桌面宠物是否已关闭
 - [`buddy look`](claude-code.md#one-look-for-every-view) 选了什么
-- 你为[笔记](notes.md#choose-the-folder)选的文件夹和文件名；如果没有选文件夹，还有笔记本身。选了自己的文件夹，笔记就在那里，不在数据目录里。一条笔记包含你键入的内容和时间，用了 `--session` 或 `/pet-note` 时，还有那个会话的文件夹和名字。
+- 你为[笔记](notes.md#choose-the-folder)选的文件夹和文件名；如果没有选文件夹，还有笔记本身。选了自己的文件夹，笔记就在那里，不在数据目录里。一条笔记包含你键入的内容和时间，用了 `--session` 或 `/pet-note` 时，还有那个会话的文件夹和名字。用了 `--for` 时，还有那个文件夹的名字。
+- 你为笔记加进列表的[文件夹](notes.md#folders-that-a-note-can-be-for)，存的是完整路径，最多 20 个
+- **每个 Claude Code 会话[启动时所在文件夹](notes.md#which-session-is-in-which-folder)的完整路径**，以及智能体和会话的 ID。靠它才知道哪些会话在上面哪个文件夹里。只保留最近写下的 200 个会话，你没有加过文件夹时也会保存。
 - [每条会再次出现的笔记](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#files)，也就是用 `--session` 或 `/pet-note` 记的笔记：第一行（最多 120 个字符）、时间、智能体和会话的 ID。每个会话最多 5 条，总共最多 200 条。超过七天的，会在下次记这类笔记时删除。
 - 状态栏里用了 [`buddy usage --tee`](status-line.md#the-limits-of-claude-code) 时：最近 20 个会话中，每个会话记录的 Claude Code 限额用量，以及会话的 ID
 - 运行过 [`buddy tokens`](tokens.md) 之后：一个给 ccusage 用的空设置文件；运行过 `buddy tokens on` 之后，还有“已打开”这一点和 ccusage 的版本
@@ -266,7 +268,7 @@ buddy connect hermes
 
 **计划中，目前不存储**：你自己的[技能](https://github.com/JinyangWang27/buddy/blob/main/docs/skills.md#learning)会让两份清单都增加内容。已学会的技能的 ID，包括你自己的技能，会进入你的同步仓库。仓库配方的任何信息都不会进去。
 
-**从不存储**：主机名、项目的完整路径（除非你在项目里学会了配方）、提示词、通知文字、助手消息、工具名称、工具的输入和输出，以及对话记录文件的路径。[`buddy tokens`](tokens.md) 显示的计数也不存储，除非你打开了它。
+**从不存储**：主机名、提示词、通知文字、助手消息、工具名称、工具的输入和输出，以及对话记录文件的路径。项目的完整路径从不写进事件，所以不会离开这台设备。[`buddy tokens`](tokens.md) 显示的计数也不存储，除非你打开了它。
 
 漂流瓶的文字由类型、智能体、项目和设备名称拼成，在本设备上还有[会话的名字](#name-your-sessions)。对于本设备的事件，设备名称用的总是[当前的名称](sync.md#labels)。在数据目录之外，`buddy note` 会往你所选文件夹里的文件追加内容，`buddy connect` 会把钩子条目连同 `buddy` 的完整路径写进智能体的设置，桌面宠物则把设置和屏幕上的位置存在[自己的文件夹](desktop.md#settings)里。
 

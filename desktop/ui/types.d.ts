@@ -196,6 +196,24 @@ export interface NoteSession {
   text: string;
   /** What it does and since when. */
   state: string;
+  /** The path of the folder in the list that it belongs to, if any. */
+  folder?: string;
+}
+
+/** A folder that the user added to the list. */
+export interface NoteFolder {
+  path: string;
+  /** The last part of the path, or more if two read alike. */
+  text: string;
+  /** Only the page says it, of one that was chosen and is gone from the list. */
+  isGone?: boolean;
+}
+
+/** What a note can be taken for. */
+export interface NoteList {
+  sessions: NoteSession[];
+  /** Missing if nobody knows them, as with an older `buddy`. */
+  folders?: NoteFolder[];
 }
 
 export interface Rect {

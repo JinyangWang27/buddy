@@ -349,15 +349,20 @@ fn every_answer_of_buddy_open_is_understood() {
 
 #[test]
 fn every_list_of_sessions_for_a_note_is_understood() {
-    let mut count = 0;
+    let (mut count, mut in_folder) = (0, 0);
     for (i, line) in lines("note-sessions.jsonl").iter().enumerate() {
         let place = format!("note-sessions.jsonl, line {}", i + 1);
         let listed = sessions::parse(line.as_bytes()).unwrap_or_else(|| panic!("{place}. {HELP}"));
-        count += listed.len();
+        count += listed.sessions.len();
+        in_folder += listed
+            .sessions
+            .iter()
+            .filter(|s| s.folder.is_some())
+            .count();
         let line = serde_json::from_str(line).unwrap();
-        same(&place, json!({"v": 1, "sessions": listed}), &line);
+        same(&place, json!(listed), &line);
     }
-    assert!(count > 1);
+    assert!(count > 1 && in_folder > 1);
 }
 
 /// Takes the fields out that the core skips on purpose. They have to be there under these names.

@@ -21,7 +21,7 @@ The hook never writes to stdout, because Claude Code adds the stdout of some hoo
 
 If [sync](sync.md#syncing-by-itself) is set up, the hook also starts a sync in the background after it recorded an event. It does not wait for it and says nothing about it. The background process holds none of the hook's pipes and has no terminal. Without a sync, the hook starts nothing. The same goes for the hooks of all other agents.
 
-Of the payload, Buddy uses `hook_event_name`, `session_id`, `notification_type`, `session_title` and the last part of `cwd`. [What is stored](agent-integration.md#what-is-stored) is the full list of what it keeps.
+Of the payload, Buddy uses `hook_event_name`, `session_id`, `notification_type`, `session_title` and `cwd`. Only the last part of `cwd` goes into the event. [What is stored](agent-integration.md#what-is-stored) is the full list of what it keeps.
 
 ### The name of a session
 
@@ -34,6 +34,17 @@ By the hooks reference, `UserPromptSubmit` has the field `session_title` if the 
 - The event is written first. If the name cannot be recorded, the reason is on stderr, and the hook goes on with the pane.
 - A view looks a name up by the agent and the ID of the session, and only for events of this device. It shows [a `?`](domain-model.md#events) for characters that control the terminal or the direction of the text.
 - It took a hook about half a millisecond more, 2.4 instead of 1.8, with 200 names on record. These are medians of 101 runs of a release build on a Linux server.
+
+### The folder of a session
+
+Claude Code sets `CLAUDE_PROJECT_DIR` for its hooks. Its [reference](https://code.claude.com/docs/en/hooks) calls that "the directory the session started in", and `cwd` follows Claude when it changes the directory. So the hook keeps the variable, to tell [which session is in which folder](notes.md#which-session-is-in-which-folder) of the list for notes.
+
+- The record is `session-folders.json` in the [data directory](architecture.md#data-directory), outside `events/`, and **never syncs**. It has the full path, for the 200 sessions that were written down last. One that is pushed out comes back with its next event.
+- If the variable is missing or is no full path, the `cwd` of the first event counts, and that of later ones changes nothing. The reference does not say that every event has the variable.
+- Every event but `SessionEnd` looks at the record, and it is written only if the session is new or the variable names another folder.
+- A path of more than 1024 bytes is not kept. Such a session has no folder in the list.
+- If it cannot be recorded, the reason is on stderr, without the path, and the hook goes on with the pane. The event is written by then.
+- The hooks of other agents do not do this.
 
 ### What connect changes
 
@@ -695,7 +706,7 @@ A `buddy` that does not know the option ends with exit code 2 and opens nothing.
 
 ### List the sessions to take a note for
 
-`buddy notes --sessions` prints one JSON object with the Claude Code sessions of this device that wait, work, have a finished bottle or are idle, each with the ID that `buddy note --session=ID` takes. It opens nothing. [Notes](notes.md#list-the-sessions) has its fields and its order. A `buddy` that does not know the option ends with exit code 2.
+`buddy notes --sessions` prints one JSON object with the Claude Code sessions of this device that wait, work, have a finished bottle or are idle, each with the ID that `buddy note --session=ID` takes. Its `folders` are those that the user added, each with the path that `buddy note --for=PATH` takes, and a session has the path of the one it is in. It opens nothing. [Notes](notes.md#list-the-sessions) has its fields and its order. A `buddy` that does not know the option ends with exit code 2.
 
 ### Bring the terminal to the front
 

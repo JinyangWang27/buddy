@@ -2,7 +2,13 @@
 
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// How long all folders of the user together may take to be looked up.
+const LOOKUP: Duration = Duration::from_secs(1);
 
 /// Who may read a file once it is replaced.
 pub enum Access<'a> {
@@ -27,6 +33,40 @@ pub fn dead_link(path: &Path) -> Option<io::Error> {
         let text = "leads to something that is not there, such as a disk that is not connected";
         io::Error::other(format!("the link {nearest:?} {text}"))
     })
+}
+
+/// The path without any link in it, and on a disk that ignores case with the case of the disk. Of a path whose end is not
+/// there, that goes for what is.
+pub fn real_path(path: &Path) -> PathBuf {
+    let real = path.ancestors().find_map(|known| {
+        let real = fs::canonicalize(known).ok()?;
+        Some(real.join(path.strip_prefix(known).ok()?))
+    });
+    // Without the slash that an empty end leaves.
+    real.map_or_else(|| path.into(), |real| real.components().collect())
+}
+
+/// The same for several at once. One on a disk that does not answer in time stays as it is, and holds up no other.
+pub fn real_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
+    real_within(paths, LOOKUP, real_path)
+}
+
+fn real_within(paths: &[PathBuf], limit: Duration, real: fn(&Path) -> PathBuf) -> Vec<PathBuf> {
+    let (sender, receiver) = mpsc::channel();
+    for (place, path) in paths.iter().cloned().enumerate() {
+        let sender = sender.clone();
+        // Nothing ends one that is stuck but the end of the program.
+        let _ = thread::Builder::new().spawn(move || sender.send((place, real(&path))));
+    }
+    drop(sender);
+    let end = Instant::now() + limit;
+    let mut known = paths.to_vec();
+    while let Ok((place, real)) =
+        receiver.recv_timeout(end.saturating_duration_since(Instant::now()))
+    {
+        known[place] = real;
+    }
+    known
 }
 
 /// What was not there is `None`. Behind a dead link, nobody knows whether it is there.
@@ -249,6 +289,22 @@ pub fn replace_file(
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_folder_on_a_disk_that_does_not_answer_holds_up_no_other() {
+        let real = |path: &Path| {
+            if path.ends_with("stuck") {
+                thread::sleep(Duration::from_secs(20));
+            }
+            path.join("real")
+        };
+        let paths = ["a", "stuck", "b"].map(PathBuf::from);
+        let start = Instant::now();
+        let known = real_within(&paths, Duration::from_secs(2), real);
+        assert!(start.elapsed() < Duration::from_secs(10));
+        let expected = ["a/real", "stuck", "b/real"].map(PathBuf::from);
+        assert_eq!(known, expected);
+    }
 
     #[test]
     fn a_file_is_replaced_or_stays_and_no_draft_is_left() {

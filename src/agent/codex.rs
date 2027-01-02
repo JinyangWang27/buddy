@@ -78,6 +78,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         session: payload.session_id,
         folder: payload.cwd,
         title: None,
+        start: None,
     }))
 }
 

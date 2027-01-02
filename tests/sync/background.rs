@@ -313,7 +313,14 @@ fn without_a_setup_nothing_starts_and_nothing_is_written() {
     a.ok(&["sync", "background"]);
     assert_eq!(
         files_but_panes(&a.home),
-        ["device-id", "events", "log.lock", "panes.lock"]
+        [
+            "device-id",
+            "events",
+            "log.lock",
+            "panes.lock",
+            "session-folders.json",
+            "session-folders.lock",
+        ]
     );
     assert!(!git.dir.join("fetches").exists());
 }
@@ -394,7 +401,15 @@ fn the_status_never_shows_or_keeps_a_login() {
     a.ok(&["sync", "off"]);
     assert_eq!(
         files_but_panes(&a.home),
-        ["device-id", "events", "log.lock", "panes.lock", "sync.lock"]
+        [
+            "device-id",
+            "events",
+            "log.lock",
+            "panes.lock",
+            "session-folders.json",
+            "session-folders.lock",
+            "sync.lock",
+        ]
     );
 }
 

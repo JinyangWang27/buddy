@@ -14,6 +14,7 @@ mod view;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process;
 
 use clap::{Args, Parser, Subcommand};
@@ -181,6 +182,10 @@ enum Command {
         /// first line of the note comes back with the next bottles of that session.
         #[arg(long, value_name = "ID", value_parser = id)]
         session: Option<String>,
+        /// The folder that the note is for, in place of a session. The entry names it. It changes nothing about where the
+        /// note goes: that is `buddy notes --folder`.
+        #[arg(long = "for", value_name = "PATH", conflicts_with_all = ["session", "done"])]
+        folder: Option<PathBuf>,
         /// End all notes of that session instead, so that none of them comes back. They stay in the Markdown file.
         #[arg(long, requires = "session", conflicts_with = "text")]
         done: bool,
@@ -192,6 +197,7 @@ enum Command {
         text: Vec<OsString>,
     },
     /// Print where `buddy note` adds notes on this device, or choose another place. Earlier notes stay where they are.
+    /// Also keeps the list of the folders that a note can be for.
     Notes(note::Request),
     /// Run a skill on what comes in through a pipe, or a recipe that was learned here. Exits with 1 if the answer is
     /// bad news, such as a failed test, with 2 if there is no answer that can be trusted, and with 3 or more if the
@@ -470,8 +476,14 @@ fn main() {
             done: true,
             ..
         } => finish("note", note::end_all(&session)),
-        Command::Note { session, text, .. } => {
-            finish("note", note::take(&text, session.as_deref()));
+        Command::Note {
+            session,
+            folder,
+            text,
+            ..
+        } => {
+            let taken = note::take(&text, session.as_deref(), folder.as_deref());
+            finish("note", taken);
         }
         Command::Notes(request) => finish("notes", note::settle(request)),
         Command::Run { skill, json } => run(&skill, json),

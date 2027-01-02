@@ -115,6 +115,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         kind,
         folder,
         title: None,
+        start: None,
         is_tool_call: ["post_tool_call", "post_approval_response"].contains(&&*event),
         is_about_plan: false,
         // What tells of a tool or an approval does not say where the user is. So the rest counts if a prompt was

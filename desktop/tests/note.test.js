@@ -1,5 +1,5 @@
-// The page of the window for a note, on a stand-in for the browser: which keys save and close, that the text and the
-// session it is for stay until it is noted, and which sessions the list has.
+// The page of the window for a note, on a stand-in for the browser: which keys save and close, that the text and what it
+// is for stay until it is noted, which folders and sessions the list has, and how folders come and go.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,6 +27,8 @@ function select(self) {
     },
     add: { value: (option) => void options.push(option) },
     shown: { get: () => options.map(({ text }) => text) },
+    /** What a screen reader says in place of the text. */
+    heard: { get: () => options.map(({ attributes }) => attributes?.["aria-label"]) },
     chosen: { get: () => chosen?.text },
   });
 }
@@ -34,7 +36,8 @@ function select(self) {
 /** Loads the page anew, and the app opens its window. `answers` are those of `save_note`, each a promise. */
 const open = (...answers) => openWith([], ...answers);
 
-/** The same with the answers of `note_sessions`. The last one is given again and again. */
+/** The same with the answers of `note_sessions`: what is in the list, or only the sessions, as from an older `buddy`. The
+ * last one is given again and again. */
 async function openWith(lists, ...answers) {
   const page = await load(lists, ...answers);
   await page.appOpens(true);
@@ -44,7 +47,7 @@ async function openWith(lists, ...answers) {
 /** Loads the page in a window that is hidden. It stays visible for the page all the time, as on Windows. */
 async function load(lists, ...answers) {
   const calls = [];
-  const sessions = [];
+  const [sessions, noted] = [[], []];
   const node = () => {
     const self = {
       value: "",
@@ -63,8 +66,11 @@ async function load(lists, ...answers) {
     };
     return self;
   };
-  const row = Object.assign(node(), { hidden: /id="for"[^>]* hidden/.test(html) });
-  const elements = { session: select(node()), for: row };
+  const written = (id) => Object.assign(node(), { hidden: new RegExp(`id="${id}"[^>]* hidden`).test(html) });
+  const row = written("for");
+  const elements = { session: select(node()), for: row, add: written("add"), remove: written("remove") };
+  /** What `buddy` or the user says to a change of the folders, each a promise, and the paths to remove. */
+  const [picks, removals, removed] = [[], [], []];
   const document = Object.assign(node(), {
     getElementById: (id) => (elements[id] ??= node()),
     activeElement: null,
@@ -79,12 +85,22 @@ async function load(lists, ...answers) {
     }
     if (name === "save_note") {
       sessions.push(args.session);
+      noted.push(args.folder);
       return answers.shift();
     }
-    return name === "note_sessions" ? (lists.length > 1 ? lists.shift() : lists[0]) : undefined;
+    if (name === "add_note_folder") {
+      return picks.shift();
+    }
+    if (name === "remove_note_folder") {
+      removed.push(args.path);
+      return removals.shift();
+    }
+    const list = name === "note_sessions" ? await (lists.length > 1 ? lists.shift() : lists[0]) : undefined;
+    return Array.isArray(list) ? { sessions: list } : list;
   };
   const Option = function (text, value) {
-    Object.assign(this, { text, value });
+    Object.assign(this, { text, value, attributes: {} });
+    this.setAttribute = (name, value) => void (this.attributes[name] = value);
   };
   const Channel = function (onmessage) {
     this.onmessage = onmessage;
@@ -106,6 +122,24 @@ async function load(lists, ...answers) {
     row,
     /** The sessions that the notes were saved for. */
     sessions,
+    /** The same of the folders. */
+    noted,
+    picks,
+    removals,
+    removed,
+    /** The user chooses an entry, which is not the same as when the page does. */
+    choose: (value) => {
+      elements.session.value = value;
+      elements.session.on.change();
+    },
+    /** Which of the two buttons for folders can be used, or null if they are not there. */
+    buttons: () => (elements.add.hidden && elements.remove.hidden ? null : [!elements.add.disabled, !elements.remove.disabled]),
+    /** The user presses one of them, which works only if it can be used. */
+    click: (id) => {
+      assert.deepEqual([elements[id].hidden, elements[id].disabled], [false, false], id);
+      elements[id].focus();
+      elements[id].on.click();
+    },
     asks: () => calls.filter(([name]) => name === "note_sessions").length,
     /** The user chooses `Take a note…`. If the window is hidden, it shows then. What `buddy` can answer at once is
      * there. */
@@ -418,6 +452,161 @@ test("the first sessions come into the list also while the user is in it", async
   list.resolve([login]);
   await settled();
   assert.deepEqual([page.list.shown, page.list.chosen], [[GENERAL, "web · login — working for 5m"], GENERAL]);
+});
+
+const web = { path: "/home/you/web", text: "web" };
+const work = { path: "/home/you/work", text: "work" };
+const inWeb = { ...login, folder: web.path };
+const DEEP = "\u2003";
+
+test("each folder stands above its sessions, and those in none come last", async () => {
+  const shop = { id: "3", text: "shop", state: "", folder: web.path };
+  const page = await openWith([{ sessions: [docs, inWeb, shop], folders: [web, work] }]);
+  assert.deepEqual(page.list.shown, [
+    GENERAL,
+    "web — folder",
+    `${DEEP}web · login — working for 5m`,
+    `${DEEP}shop`,
+    "work — folder",
+    "docs — finished · 1m ago",
+  ]);
+  const inside = ["web · login — working for 5m, in the folder web", "shop, in the folder web"];
+  assert.deepEqual(page.list.heard, [undefined, undefined, ...inside, undefined, undefined]);
+  assert.equal(page.list.chosen, GENERAL);
+});
+
+test("a note is for the folder or for the session that is chosen, and never for both", async () => {
+  const list = { sessions: [inWeb], folders: [web] };
+  const page = await openWith([list], failure("no room"), undefined, undefined, undefined);
+  for (const [value, chosen] of [[web.path, web.path], [web.path, ""], [login.id, ""], ["", ""]]) {
+    page.field.value = "a";
+    page.choose(value);
+    page.press("Enter");
+    await settled();
+    // The first one fails, and nothing changes.
+    assert.equal(page.list.value, chosen);
+  }
+  assert.deepEqual(page.noted, [web.path, web.path, null, null]);
+  assert.deepEqual(page.sessions, [null, null, login.id, null]);
+  assert.deepEqual(page.buttons(), [true, false]);
+});
+
+test("a folder can be removed only while it is chosen, and without folders there are no buttons", async () => {
+  const page = await openWith([{ sessions: [inWeb], folders: [web] }, { sessions: [], folders: [] }, [login], null]);
+  assert.deepEqual(page.buttons(), [true, false]);
+  page.choose(web.path);
+  assert.deepEqual(page.buttons(), [true, true]);
+  page.choose(login.id);
+  assert.deepEqual(page.buttons(), [true, false]);
+  page.choose("");
+  // None yet, a `buddy` that is older, and one that says nothing.
+  for (const buttons of [[true, false], null, null]) {
+    await page.appOpens(true);
+    assert.deepEqual(page.buttons(), buttons);
+  }
+  assert.equal((await load([[]])).buttons(), null);
+});
+
+test("a folder that the user picks is in the list and chosen at once, and its sessions follow", async () => {
+  const [pick, after] = [later(), later()];
+  const page = await openWith([{ sessions: [login], folders: [web] }, after.promise], undefined);
+  page.field.value = "a draft";
+  page.picks.push(pick.promise);
+  page.click("add");
+  // Nothing else can be done while the dialog is open, and it is opened once.
+  page.elements.add.on.click();
+  assert.deepEqual([page.buttons(), page.list.disabled, page.elements.save.disabled], [[false, false], true, true]);
+  page.press("Enter");
+  assert.deepEqual(page.saved(), []);
+  assert.equal(page.calls.filter(([name]) => name === "add_note_folder").length, 1);
+  pick.resolve(work);
+  await settled();
+  assert.deepEqual([page.list.value, page.field.value], [work.path, "a draft"]);
+  assert.deepEqual([page.document.activeElement, page.buttons()], [page.field, [true, true]]);
+  after.resolve({ sessions: [{ ...login, folder: work.path }], folders: [web, work] });
+  await settled();
+  const shown = [GENERAL, "web — folder", "work — folder", `${DEEP}web · login — working for 5m`];
+  assert.deepEqual([page.list.shown, page.list.value], [shown, work.path]);
+  page.press("Enter");
+  assert.deepEqual(page.noted, [work.path]);
+});
+
+test("a folder that is there already is chosen and is there once, and none that is picked changes nothing", async () => {
+  const page = await openWith([{ sessions: [], folders: [web, work] }]);
+  page.choose(work.path);
+  page.picks.push(null, web);
+  page.click("add");
+  await settled();
+  assert.deepEqual([page.list.value, page.asks(), page.error.textContent], [work.path, 1, ""]);
+  page.click("add");
+  await settled();
+  assert.deepEqual([page.list.value, page.list.shown], [web.path, [GENERAL, "web — folder", "work — folder"]]);
+});
+
+test("a folder that is removed leaves its sessions, and the note is for none again", async () => {
+  const after = later();
+  const page = await openWith([{ sessions: [inWeb], folders: [web] }, after.promise]);
+  page.field.value = "a draft";
+  page.choose(web.path);
+  page.removals.push(undefined);
+  page.click("remove");
+  await settled();
+  const shown = [GENERAL, "web · login — working for 5m"];
+  for (const answer of [() => {}, () => after.resolve({ sessions: [login], folders: [] })]) {
+    answer();
+    await settled();
+    assert.deepEqual([page.removed, page.list.shown, page.list.chosen], [[web.path], shown, GENERAL]);
+  }
+  assert.deepEqual([page.field.value, page.document.activeElement], ["a draft", page.field]);
+  assert.deepEqual(page.buttons(), [true, false]);
+});
+
+test("a folder that cannot be added or removed says why, and nothing else changes", async () => {
+  const page = await openWith([{ sessions: [], folders: [web] }], undefined);
+  page.field.value = "a draft";
+  page.choose(web.path);
+  page.picks.push(failure("no more fit"));
+  page.click("add");
+  await settled();
+  assert.equal(page.error.textContent, "no more fit");
+  page.removals.push(failure("it is damaged"));
+  page.click("remove");
+  assert.equal(page.error.textContent, "");
+  await settled();
+  const all = [page.error.textContent, page.list.value, page.field.value, page.asks()];
+  assert.deepEqual(all, ["it is damaged", web.path, "a draft", 1]);
+  page.press("Enter");
+  assert.deepEqual([page.error.textContent, page.noted], ["", [web.path]]);
+});
+
+test("a folder that was chosen and is gone from the list stays with the draft, and says so", async () => {
+  const gone = { sessions: [login], folders: [work] };
+  const page = await openWith([{ sessions: [inWeb], folders: [web, work] }, gone, gone, null], undefined);
+  page.field.value = "a draft";
+  page.choose(web.path);
+  for (let i = 0; i < 2; i++) {
+    await page.appOpens(true);
+    const shown = [GENERAL, "work — folder", "web — no longer in the list", "web · login — working for 5m"];
+    assert.deepEqual([page.list.shown, page.list.value], [shown, web.path]);
+    // It cannot be removed once more.
+    assert.deepEqual(page.buttons(), [true, false]);
+  }
+  await page.appOpens(true);
+  assert.deepEqual([page.list.shown, page.buttons()], [[GENERAL, "web — folder"], null]);
+  page.press("Enter");
+  assert.deepEqual(page.noted, [web.path]);
+});
+
+test("folders that come while the user is in the list wait until they have left it", async () => {
+  const list = later();
+  const page = await openWith([{ sessions: [], folders: [web] }, list.promise]);
+  await page.appOpens(true);
+  page.list.focus();
+  list.resolve({ sessions: [], folders: [web, work] });
+  await settled();
+  assert.deepEqual(page.list.shown, [GENERAL, "web — folder"]);
+  page.field.focus();
+  assert.deepEqual(page.list.shown, [GENERAL, "web — folder", "work — folder"]);
 });
 
 test("Enter in the list saves nothing, and its other keys stay with it", async () => {

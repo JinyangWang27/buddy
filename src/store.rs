@@ -1,6 +1,7 @@
 //! The data directory: this device's identity, its settings, and the locks over them. The parts hold the event logs,
-//! the record of panes and the file of the notes.
+//! the record of panes, the file of the notes, and the folders that notes can be for.
 
+mod folders;
 mod log;
 mod notes;
 mod panes;

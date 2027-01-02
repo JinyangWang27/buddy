@@ -484,6 +484,21 @@ fn the_sessions_for_a_note_are_what_the_file_holds() {
     let names = json!([{"host": "claude", "session": id(3), "name": "login"}]);
     fs::write(home.join("session-names.json"), names.to_string()).unwrap();
     lines.push(list(home));
+
+    // Absolute on every system. Nothing has to be there.
+    let root = if cfg!(windows) { "C:/" } else { "/" };
+    let started = |number: u8, folder: &str| json!({"host": "claude", "session": id(number), "folder": format!("{root}{folder}")});
+    // A folder in another one, and one without a session.
+    let folders = ["data/web", "data/web/app", "data/docs"];
+    let folders = folders.map(|folder| json!({"path": format!("{root}{folder}")}));
+    let started = json!([
+        started(1, "data/web"),
+        started(2, "data/web/app/src"),
+        started(3, "data")
+    ]);
+    fs::write(home.join("note-folders.json"), json!(folders).to_string()).unwrap();
+    fs::write(home.join("session-folders.json"), started.to_string()).unwrap();
+    lines.push(list(home).replace(&format!("\"{root}"), "\"/"));
     check("note-sessions.jsonl", &lines);
 }
 

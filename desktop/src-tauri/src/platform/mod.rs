@@ -10,6 +10,7 @@
 //!   and sizes the window, so that the pet stands on its spot.
 //! - `follow_view` hears of each view that the page is about to draw, and `on_window_event` of what happens to the
 //!   window.
+//! - `keep_on_top` puts the pet above all windows, where it is from the start, or lets others cover it.
 //! - `SHARES_PIXELS` tells whether the screens share one grid of physical pixels. Otherwise each has points of its own.
 //! - `page_unit` is the size of a CSS pixel in the units of the window, for a page with this `devicePixelRatio`.
 //! - `with_menu` shows the menu at the pointer.

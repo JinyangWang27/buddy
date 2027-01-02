@@ -37,9 +37,9 @@ pub fn plain(text: &str) -> String {
         .replace(|c: char| c.is_control() && c != '\n' && c != '\t', "?")
 }
 
-/// What to add to a file that ends with `end`, for a text from `plain` and the session it was taken for, if that is
-/// known. All of it is one item of a list, so no line of the text begins another entry.
-pub fn entry(text: &str, from: Option<&str>, now: Moment, end: &[u8]) -> String {
+/// What to add to a file that ends with `end`, for a text from `plain`. `origin` is the last line, which names the session
+/// or the folder that it was taken for. All of it is one item of a list, so no line of the text begins another entry.
+pub fn entry(text: &str, origin: Option<&str>, now: Moment, end: &[u8]) -> String {
     let mut entry = String::new();
     if !end.is_empty() && !end.ends_with(b"\n") {
         entry.push('\n');
@@ -58,8 +58,8 @@ pub fn entry(text: &str, from: Option<&str>, now: Moment, end: &[u8]) -> String 
         entry.push_str(line);
         entry.push('\n');
     }
-    if let Some(from) = from {
-        entry.push_str(&format!("  from {from}\n"));
+    if let Some(origin) = origin {
+        entry.push_str(&format!("  {origin}\n"));
     }
     entry
 }
@@ -140,10 +140,10 @@ mod tests {
     }
 
     #[test]
-    fn the_session_is_the_last_line() {
+    fn what_it_is_for_is_the_last_line() {
         let said = entry(
             "a\nb",
-            Some("web · login"),
+            Some("from web · login"),
             new_year_eve(),
             TODAY.as_bytes(),
         );

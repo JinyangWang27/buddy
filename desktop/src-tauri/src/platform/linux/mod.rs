@@ -16,7 +16,7 @@ use buddy_desktop_core::shortcut::Shortcut;
 use gtk::prelude::*;
 use tauri::{App, AppHandle, WebviewWindow};
 
-pub use layer::{follow_view, on_window_event, settle};
+pub use layer::{follow_view, keep_on_top, on_window_event, settle};
 pub use notice::{ask_to_notify, notify};
 
 /// Each bar shrinks it to a size of its own. This is enough for one of 32 at twice the scale.
