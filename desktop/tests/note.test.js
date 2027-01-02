@@ -7,9 +7,12 @@ import { test } from "node:test";
 
 let pages = 0;
 
-/** A list like that of a page: it has the value of one of its options, or none. */
+const html = readFileSync(new URL("../ui/note.html", import.meta.url), "utf8");
+
+/** The list of the page: it has the value of one of its options, or none. */
 function select(self) {
-  const options = [{ text: "Just the file", value: "" }];
+  const written = html.matchAll(/<option value="(.*?)">(.*?)<\/option>/g);
+  const options = [...written].map(([, value, text]) => ({ text, value }));
   let chosen = options[0];
   return Object.defineProperties(self, {
     value: {
@@ -60,7 +63,8 @@ async function load(lists, ...answers) {
     };
     return self;
   };
-  const elements = { session: select(node()), for: Object.assign(node(), { hidden: true }) };
+  const row = Object.assign(node(), { hidden: /id="for"[^>]* hidden/.test(html) });
+  const elements = { session: select(node()), for: row };
   const document = Object.assign(node(), {
     getElementById: (id) => (elements[id] ??= node()),
     activeElement: null,
@@ -99,7 +103,7 @@ async function load(lists, ...answers) {
   return {
     field: elements.text,
     list: elements.session,
-    row: elements.for,
+    row,
     /** The sessions that the notes were saved for. */
     sessions,
     asks: () => calls.filter(([name]) => name === "note_sessions").length,
@@ -247,16 +251,16 @@ test("Esc and Cancel close the window and leave the text", async () => {
 
 const login = { id: "1", text: "web · login", state: "working for 5m" };
 const docs = { id: "2", text: "docs", state: "finished · 1m ago" };
-const FILE = "Just the file";
+const GENERAL = "General notes";
 
-test("the list has the sessions of this moment, and a note is for the file alone at first", async () => {
+test("the list has the sessions of this moment, and a note is for none of them at first", async () => {
   const waits = { ...login, state: "waiting for you · just now" };
   const page = await openWith([[login, docs], [waits]], undefined);
   assert.equal(page.row.hidden, false);
-  assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m", "docs — finished · 1m ago"]);
-  assert.equal(page.list.chosen, FILE);
+  assert.deepEqual(page.list.shown, [GENERAL, "web · login — working for 5m", "docs — finished · 1m ago"]);
+  assert.equal(page.list.chosen, GENERAL);
   await page.appOpens(true);
-  assert.deepEqual(page.list.shown, [FILE, "web · login — waiting for you · just now"]);
+  assert.deepEqual(page.list.shown, [GENERAL, "web · login — waiting for you · just now"]);
   assert.equal(page.asks(), 2);
   page.field.value = "a";
   page.press("Enter");
@@ -286,9 +290,9 @@ test("the item chosen again while the window shows asks anew, and leaves the cur
   assert.equal(page.asks(), 2);
   assert.deepEqual([page.document.activeElement, page.list.value, page.field.value], [page.list, login.id, "a draft"]);
   // The list may be open, so it is as it was.
-  assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m", "docs — finished · 1m ago"]);
+  assert.deepEqual(page.list.shown, [GENERAL, "web · login — working for 5m", "docs — finished · 1m ago"]);
   page.field.focus();
-  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago", "web · login — not active now"]);
+  assert.deepEqual(page.list.shown, [GENERAL, "docs — finished · 1m ago", "web · login — not active now"]);
   assert.equal(page.list.value, login.id);
 });
 
@@ -301,21 +305,21 @@ test("a window that is opened while the page asks gets an answer of after that",
   first.resolve([login]);
   await settled();
   // However often it was opened, it asks once more, and what came too early never shows.
-  assert.deepEqual([page.asks(), page.row.hidden], [2, true]);
+  assert.deepEqual([page.asks(), page.list.shown], [2, [GENERAL]]);
   page.elements.save.focus();
   page.list.focus();
   page.field.focus();
-  assert.equal(page.row.hidden, true);
+  assert.deepEqual(page.list.shown, [GENERAL]);
   second.resolve([docs]);
   await settled();
-  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago"]);
+  assert.deepEqual(page.list.shown, [GENERAL, "docs — finished · 1m ago"]);
   assert.equal(page.asks(), 2);
 });
 
 test("the window waits for no list, and the keyboard stays in the field when one comes", async () => {
   const list = later();
   const page = await openWith([list.promise], undefined, undefined);
-  assert.equal(page.row.hidden, true);
+  assert.deepEqual([page.row.hidden, page.list.shown, page.list.chosen], [false, [GENERAL], GENERAL]);
   page.field.value = "before";
   page.press("Enter");
   await settled();
@@ -323,21 +327,22 @@ test("the window waits for no list, and the keyboard stays in the field when one
   page.field.value = "typing";
   list.resolve([login]);
   await settled();
-  assert.equal(page.row.hidden, false);
+  assert.deepEqual(page.list.shown, [GENERAL, "web · login — working for 5m"]);
   assert.deepEqual([page.document.activeElement, page.field.value], [page.field, "typing"]);
 });
 
-test("without a list or without a session, only the field is there and nobody is told", async () => {
+test("without a list or without a session, `For:` is there with its first entry and nobody is told", async () => {
   for (const answer of [null, [], failure("no such command")]) {
     const page = await openWith([answer], undefined);
-    assert.deepEqual([page.row.hidden, page.error.textContent, page.list.shown], [true, "", [FILE]]);
+    assert.deepEqual([page.row.hidden, page.error.textContent], [false, ""]);
+    assert.deepEqual([page.list.shown, page.list.chosen], [[GENERAL], GENERAL]);
     page.field.value = "a";
     page.press("Enter");
     assert.deepEqual(page.sessions, [null]);
   }
 });
 
-test("a note is for the session that is chosen, and the next one for the file alone again", async () => {
+test("a note is for the session that is chosen, and the next one for none again", async () => {
   const page = await openWith([[login, docs]], failure("no room"), later().promise);
   page.field.value = "a";
   page.list.value = docs.id;
@@ -352,7 +357,7 @@ test("a note is for the session that is chosen, and the next one for the file al
   saved.list.value = docs.id;
   saved.elements.form.on.submit(saved.event());
   await settled();
-  assert.deepEqual([saved.sessions, saved.list.chosen], [[docs.id], FILE]);
+  assert.deepEqual([saved.sessions, saved.list.chosen], [[docs.id], GENERAL]);
 });
 
 test("a draft that was closed keeps its session, also one that is gone from the list", async () => {
@@ -364,16 +369,16 @@ test("a draft that was closed keeps its session, also one that is gone from the 
   await page.appOpens(true);
   assert.equal(page.list.chosen, "web · login — working for 5m");
   await page.appOpens(true);
-  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 2m ago", "web · login — not active now"]);
+  assert.deepEqual(page.list.shown, [GENERAL, "docs — finished · 2m ago", "web · login — not active now"]);
   assert.equal(page.list.value, login.id);
   // It is still there, and is there only once, however often the list comes without it.
   await page.appOpens(true);
-  assert.deepEqual([page.list.shown, page.row.hidden], [[FILE, "web · login — not active now"], false]);
+  assert.deepEqual(page.list.shown, [GENERAL, "web · login — not active now"]);
   // Now nobody knows what it does.
   await page.appOpens(true);
-  assert.deepEqual([page.list.shown, page.list.chosen, page.row.hidden], [[FILE, "web · login"], "web · login", false]);
+  assert.deepEqual([page.list.shown, page.list.chosen], [[GENERAL, "web · login"], "web · login"]);
   await page.appOpens(true);
-  assert.deepEqual(page.list.shown, [FILE, "web · login — working for 5m"]);
+  assert.deepEqual(page.list.shown, [GENERAL, "web · login — working for 5m"]);
   page.press("Enter");
   assert.deepEqual(page.sessions, [login.id]);
 });
@@ -384,7 +389,7 @@ test("a session that is gone leaves the list once the choice is another one", as
   await page.appOpens(true);
   page.list.value = "";
   await page.appOpens(true);
-  assert.deepEqual([page.list.shown, page.list.chosen], [[FILE, "docs — finished · 1m ago"], FILE]);
+  assert.deepEqual([page.list.shown, page.list.chosen], [[GENERAL, "docs — finished · 1m ago"], GENERAL]);
 });
 
 test("a list that comes while the user is in the old one waits until they have left it", async () => {
@@ -394,14 +399,14 @@ test("a list that comes while the user is in the old one waits until they have l
   page.list.focus();
   list.resolve([docs]);
   await settled();
-  const before = [FILE, "web · login — working for 5m"];
+  const before = [GENERAL, "web · login — working for 5m"];
   assert.deepEqual(page.list.shown, before);
   // The whole window loses the keyboard, and the list still has it in the page.
   page.list.on.blur();
   assert.deepEqual(page.list.shown, before);
   page.list.value = login.id;
   page.elements.save.focus();
-  assert.deepEqual(page.list.shown, [FILE, "docs — finished · 1m ago", "web · login — not active now"]);
+  assert.deepEqual(page.list.shown, [GENERAL, "docs — finished · 1m ago", "web · login — not active now"]);
   assert.equal(page.list.value, login.id);
 });
 

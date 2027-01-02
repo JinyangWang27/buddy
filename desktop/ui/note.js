@@ -11,7 +11,6 @@ const element = (/** @type {string} */ id) => /** @type {HTMLElement} */ (docume
 const field = /** @type {HTMLTextAreaElement} */ (element("text"));
 const saveButton = /** @type {HTMLButtonElement} */ (element("save"));
 const error = element("error");
-const row = element("for");
 const list = /** @type {HTMLSelectElement} */ (element("session"));
 
 /** @typedef {import("./types").NoteSession} NoteSession */
@@ -44,8 +43,8 @@ async function ask() {
 }
 
 /** Shows the last answer, but not while the user is in the list, where it may be open. What was chosen stays chosen. If it
- * is gone, it says so, and if nobody knows, it stands there without what it does. Without a session, there is nothing to
- * choose. */
+ * is gone, it says so, and if nobody knows, it stands there without what it does. The first entry, for no session, is
+ * always there. */
 function update() {
   if (answer === undefined || document.activeElement === list) {
     return;
@@ -62,7 +61,6 @@ function update() {
     list.add(new Option(state ? `${text} — ${state}` : text, id));
   }
   list.value = chosen?.id ?? "";
-  row.hidden = sessions.length === 0;
 }
 
 /** Hands the text to the app, which hides the window once it is noted. Until then, the text and the session stay. */

@@ -75,10 +75,6 @@ button:focus {
   align-items: center;
 }
 
-#for[hidden] {
-  display: none;
-}
-
 /* The list of the system. A long name is cut in it, and shows whole once it is open. */
 select {
   flex: 1;
