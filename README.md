@@ -305,7 +305,7 @@ For any other repository, make an empty private one yourself. Then run this on e
 buddy sync git git@github.com:you/buddy-events.git
 ```
 
-After that, it syncs by itself. The repository then holds what each session did and when, its ID, its agent and the name of its folder, which bottles you opened, the name and ID of the device, and the name, the species and the evolutions of your Buddy. So keep it private. Read more about [what syncs, and what to do if something is lost](docs/sync.md).
+After that, it syncs by itself. The repository then holds what each session did and when, its ID, its agent and the name of its folder, which bottles you opened, the name and ID of the device, the name, the species and the evolutions of your Buddy, and after [`buddy tokens on`](docs/tokens.md#a-lifetime-of-tokens) how many tokens you used each day. So keep it private. Read more about [what syncs, and what to do if something is lost](docs/sync.md).
 
 ### Your own pet
 

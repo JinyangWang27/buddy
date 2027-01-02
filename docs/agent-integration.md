@@ -252,8 +252,8 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - Which [plans of Copilot CLI](integration-reference.md#copilot-cli-hook) waited for you: the IDs of the last 200 such events, and nothing of the plan
 - Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
-- The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` or `/pet-note` the folder and the name of that session.
-- For [each note that comes back](notes.md#files), which are those with `--session` or `/pet-note`: its first line, up to 120 characters of it, the time, the agent and the ID of the session. At most 5 for a session and 200 in all. One that is older than seven days goes with the next such note.
+- The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session`, `/pet-note` or a session chosen in the [desktop pet](notes.md#from-the-desktop-pet) the folder and the name of that session.
+- For [each note that comes back](notes.md#files), which are those for a session: its first line, up to 120 characters of it, the time, the agent and the ID of the session. At most 5 for a session and 200 in all. One that is older than seven days goes with the next such note.
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - After [`buddy tokens`](tokens.md), a file with empty settings for ccusage, and after `buddy tokens on`, that it is on and the version of ccusage
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program

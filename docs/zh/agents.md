@@ -252,8 +252,8 @@ buddy connect hermes
 - 哪些 [Copilot CLI 的计划](https://github.com/JinyangWang27/buddy/blob/main/docs/integration-reference.md#copilot-cli-hook)等过你：最近 200 个这类事件的 ID，不含计划的任何内容
 - 桌面宠物是否已关闭
 - [`buddy look`](claude-code.md#one-look-for-every-view) 选了什么
-- 你为[笔记](notes.md#choose-the-folder)选的文件夹和文件名；如果没有选文件夹，还有笔记本身。选了自己的文件夹，笔记就在那里，不在数据目录里。一条笔记包含你键入的内容和时间，用了 `--session` 或 `/pet-note` 时，还有那个会话的文件夹和名字。
-- [每条会再次出现的笔记](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#files)，也就是用 `--session` 或 `/pet-note` 记的笔记：第一行（最多 120 个字符）、时间、智能体和会话的 ID。每个会话最多 5 条，总共最多 200 条。超过七天的，会在下次记这类笔记时删除。
+- 你为[笔记](notes.md#choose-the-folder)选的文件夹和文件名；如果没有选文件夹，还有笔记本身。选了自己的文件夹，笔记就在那里，不在数据目录里。一条笔记包含你键入的内容和时间，用了 `--session`、`/pet-note`，或在[桌面宠物](notes.md#from-the-desktop-pet)里选了会话时，还有那个会话的文件夹和名字。
+- [每条会再次出现的笔记](https://github.com/JinyangWang27/buddy/blob/main/docs/notes.md#files)，也就是为某个会话记的笔记：第一行（最多 120 个字符）、时间、智能体和会话的 ID。每个会话最多 5 条，总共最多 200 条。超过七天的，会在下次记这类笔记时删除。
 - 状态栏里用了 [`buddy usage --tee`](status-line.md#the-limits-of-claude-code) 时：最近 20 个会话中，每个会话记录的 Claude Code 限额用量，以及会话的 ID
 - 运行过 [`buddy tokens`](tokens.md) 之后：一个给 ccusage 用的空设置文件；运行过 `buddy tokens on` 之后，还有“已打开”这一点和 ccusage 的版本
 - 你[学会的每个配方](test-results.md#what-an-approval-is)：它的定义、仓库的完整路径和程序的完整路径

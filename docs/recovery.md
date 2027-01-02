@@ -175,11 +175,13 @@ The old one is told once more that the copy is not the one it sent. Run `buddy s
 
 ## Another command is running
 
-A command that finds another one at work waits for up to five seconds. Then it changes nothing and says one of these. Try again after a moment.
+A command that finds another one at work waits for a moment, most of them for up to five seconds. Then it changes nothing and says one of these. Try again after a moment.
 
 | It says | What runs |
 | --- | --- |
 | ``another `buddy hatch`, `buddy rename`, `buddy species` or `buddy evolve` is running`` | One of them, in another terminal |
+| ``another `buddy look` is running``, ``another `buddy pet add` is running`` or ``another `buddy learn` or `buddy forget` is running`` | That command, in another terminal |
+| ``another `buddy tokens` is at work`` | Usually `buddy tokens on`, which waits for ccusage, in another terminal. `buddy tokens off` waits for it for over a minute, and a second `buddy tokens on` not at all. |
 | ``another `buddy sync` is running`` | A sync, which may have started by itself |
 | ``events are being added to this device's log all the time`` | Agents, so often that `buddy sync restore` never got its turn |
 | `` `buddy sync restore` is replacing this device's log `` | That command |

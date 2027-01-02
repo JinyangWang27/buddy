@@ -56,7 +56,7 @@ buddy sync setup
 buddy sync git git@github.com:you/buddy-events.git
 ```
 
-之后它会自动同步。仓库里会有这些内容：每个会话做了什么、在什么时候，它的 ID、智能体和文件夹名；你打开过哪些漂流瓶；设备的名字和 ID；你的 Buddy 的名字、物种和进化。所以请保持仓库私有。详见[同步哪些内容，以及丢失数据时怎么办](sync.md)。
+之后它会自动同步。仓库里会有这些内容：每个会话做了什么、在什么时候，它的 ID、智能体和文件夹名；你打开过哪些漂流瓶；设备的名字和 ID；你的 Buddy 的名字、物种和进化；运行过 [`buddy tokens on`](tokens.md#a-lifetime-of-tokens) 之后，还有你每天用了多少 token。所以请保持仓库私有。详见[同步哪些内容，以及丢失数据时怎么办](sync.md)。
 
 ## 你自己的宠物
 

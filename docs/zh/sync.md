@@ -67,7 +67,7 @@ Buddy 运行的是你自己的 `git`（2.31 或更高版本），使用你的凭
 
 没有服务，也不安装任何东西。钩子（hook）负责发送，视图负责接收。理由见[决策 008](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/008-who-runs-sync.md)。
 
-- **发送**：钩子记录了事件，用 `buddy open` 或在 `buddy watch` 里打开了漂流瓶，或者 Buddy 孵化、改名、更换物种时，Buddy 会在后台启动一次同步。钩子不等它，也不会因它而失败。
+- **发送**：钩子记录了事件，用 `buddy open` 或在 `buddy watch` 里打开了漂流瓶，Buddy 孵化、改名、更换物种或进化，或者 [`buddy tokens`](tokens.md#a-lifetime-of-tokens) 存下某一天的用量时，Buddy 会在后台启动一次同步。钩子不等它，也不会因它而失败。
 - **接收**：`buddy watch` 或 `buddy frames` 运行期间，距上次同步满 30 秒就启动一次新的。一台设备上的所有视图共用一份上次同步的记录，所以十个 Claude Code 会话的同步次数和一个一样多。没有视图时，在这台设备发送内容之前，什么都不会获取。每次同步都既发送又接收。
 
 | 间隔 | 时长 |
@@ -93,7 +93,7 @@ It last worked 12m ago.
 The latest attempt failed 1m ago: git fetch failed: Could not resolve host: github.com
 ```
 
-最后一行只在最近一次尝试失败时出现。显示的地址不含登录信息。如果这台设备的日志[丢了内容](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-log-that-lost-something)，或者副本[不是它发送的那份](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-copy-that-is-not-what-this-device-sent)，会多出一行；[要到下次同步才能确定](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#between-two-syncs)时也会。这一行与 `buddy status`、`buddy hatch`、`buddy rename` 和 `buddy species` 依据同一份记录，所以说法从不矛盾。如果上次同步扣下了日志没有发送，这一行写的是日志 `was not sent`（未发送），否则写它 `needs attention`（需要处理）。每有一份日志[因这台设备上的故障被跳过](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-log-that-is-skipped)，就再多一行。如果同步已设置、最近一次尝试成功或还没有尝试过，并且以上几种行都没有出现，退出码是 0，否则是 1。如果上次同步扣下了日志，但现在已经什么都不缺，会有一行说明，退出码是 0。如果 `buddy status` 提到了[被重写的日志](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-log-that-was-rewritten)，最后会有一行指向那里。这不是故障，不影响退出码。因仓库中的内容而被拒绝的日志在这里不提，只有 `buddy sync` 会提。
+最后一行只在最近一次尝试失败时出现。显示的地址不含登录信息。如果这台设备的日志[丢了内容](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-log-that-lost-something)，或者副本[不是它发送的那份](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-copy-that-is-not-what-this-device-sent)，会多出一行；[要到下次同步才能确定](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#between-two-syncs)时也会。这一行与 `buddy status`、`buddy hatch`、`buddy rename`、`buddy species` 和 `buddy evolve` 依据同一份记录，所以说法从不矛盾。如果上次同步扣下了日志没有发送，这一行写的是日志 `was not sent`（未发送），否则写它 `needs attention`（需要处理）。每有一份日志[因这台设备上的故障被跳过](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-log-that-is-skipped)，就再多一行。如果同步已设置、最近一次尝试成功或还没有尝试过，并且以上几种行都没有出现，退出码是 0，否则是 1。如果上次同步扣下了日志，但现在已经什么都不缺，会有一行说明，退出码是 0。如果 `buddy status` 提到了[被重写的日志](https://github.com/JinyangWang27/buddy/blob/main/docs/sync.md#a-log-that-was-rewritten)，最后会有一行指向那里。这不是故障，不影响退出码。因仓库中的内容而被拒绝的日志在这里不提，只有 `buddy sync` 会提。
 
 ## 同步哪些内容
 
